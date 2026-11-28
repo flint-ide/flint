@@ -55,10 +55,18 @@ var headless struct {
 const (
 	hintText         = "flint: this is Flint's headless build: run flint daemon <folder>… (flint help lists the commands)"
 	notRunningText   = "flint: Flint is not running: start it first (flint daemon <folder>)"
+	openUsageText    = "flint daemon <folder>…   run Flint for folders (flint daemon --help)"
 	alreadyRunsText  = "flint: Flint already runs for this configuration directory: use its command line, or set FLINT_CONFIG_DIR"
 	allowedDetached  = "no terminal; allowed by --allow-detached"
 	exitHeadlessHint = cli.ExitUsage
 )
+
+// setHeadlessTexts makes the command line name the daemon: when Flint is not
+// running and in flint help, where `flint <folder>` opens nothing here.
+func setHeadlessTexts() {
+	clisock.NotRunning = notRunningText
+	cli.OpenUsage = openUsageText
+}
 
 // daemonMain runs `flint daemon` (the supervisor) or the core, and returns
 // the exit status; any other arguments get the hint.

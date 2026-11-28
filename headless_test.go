@@ -15,6 +15,7 @@ import (
 
 	as "flint/internal/agentsession"
 	"flint/internal/cli"
+	"flint/internal/cli/clisock"
 	"flint/internal/console"
 	"flint/internal/orchestrate"
 	"flint/internal/sessions"
@@ -391,5 +392,22 @@ func TestHeadlessDaemonArguments(t *testing.T) {
 		if got := daemonMain(tc.args); got != tc.want {
 			t.Errorf("daemonMain(%q) = %d, want %d", tc.args, got, tc.want)
 		}
+	}
+}
+
+func TestHeadlessTexts(t *testing.T) {
+	prevNR, prevOU := clisock.NotRunning, cli.OpenUsage
+	t.Cleanup(func() { clisock.NotRunning, cli.OpenUsage = prevNR, prevOU })
+	setHeadlessTexts()
+	r, err := cli.NewRegistry(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	help := r.Help()
+	if strings.Contains(help, "flint [folder]") || !strings.Contains(help, "flint daemon <folder>") {
+		t.Errorf("flint help in the headless build:\n%s", help)
+	}
+	if !strings.Contains(clisock.NotRunning, "flint daemon") {
+		t.Errorf("NotRunning = %q", clisock.NotRunning)
 	}
 }

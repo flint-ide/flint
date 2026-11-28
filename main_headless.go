@@ -16,9 +16,7 @@ import (
 // talks to it.
 func main() {
 	sandbox.Main() // first: started as a sandbox launcher, this never returns
-	// The commands talk to the daemon and exit; they name it when it is not
-	// running.
-	clisock.NotRunning = notRunningText
+	setHeadlessTexts()
 	clisock.Main()
 	// Started with --agent-host this runs the background session host.
 	hostmode.Main(hostmode.Options{Version: diag.Version(version), Drivers: registerHostDrivers})

@@ -5,8 +5,6 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
-
-	"flint/internal/redact"
 )
 
 // Bounds of an AgentReport: enough to see what went wrong, small enough for a
@@ -30,11 +28,14 @@ var onlyVars = regexp.MustCompile(`^(?:\s*\{\{[^{}]*\}\}\s*)+$`)
 
 // AgentReport describes a failed exchange for an agent's chat draft: the
 // request as written (req, variables not substituted; nil when the request
-// the response came from is no longer in the file), the environment's name,
-// and the response or the error (errText), each part bounded. Credential
-// headers are redacted by name here; askAgent redacts the whole text by shape
-// afterwards. A "< file" body is named, never read.
-func AgentReport(req *Request, env string, resp *Response, errText string) string {
+// the response came from is no longer in the file, or when the file's text
+// could not be had: haveText false), the environment's name, and the response
+// or the error (errText), each part bounded. Credential headers are redacted
+// by name here; askAgent redacts the whole text by shape afterwards. A
+// "< file" body is named, never read. The URLs that were sent (in the error,
+// the response's URL and where redirects led) had the environment's values
+// filled in, so their query values and user info are left out (agentURLs).
+func AgentReport(req *Request, env string, resp *Response, errText string, haveText bool) string {
 	var b strings.Builder
 	switch {
 	case req != nil:
@@ -43,12 +44,17 @@ func AgentReport(req *Request, env string, resp *Response, errText string) strin
 			where += fmt.Sprintf(`; environment "%s"`, env)
 		}
 		fmt.Fprintf(&b, "Request (%s):\n\n%s\n", where, fencedText(requestText(*req), "http"))
+	case !haveText:
+		b.WriteString("The request's text is unavailable (the .http file could not be read).\n")
+		if resp != nil {
+			fmt.Fprintf(&b, "Request: %s %s\n", resp.Method, agentURLs(resp.URL))
+		}
 	case resp != nil:
 		b.WriteString("The request this response came from is no longer in the file (it was edited).\n")
-		fmt.Fprintf(&b, "Request: %s %s\n", resp.Method, redact.String(resp.URL))
+		fmt.Fprintf(&b, "Request: %s %s\n", resp.Method, agentURLs(resp.URL))
 	}
 	if errText = strings.TrimSpace(errText); errText != "" {
-		fmt.Fprintf(&b, "\nIt failed before a response arrived:\n\n%s\n", fencedText(cutBytes(errText, agentErrorBytes), ""))
+		fmt.Fprintf(&b, "\nIt failed before a response arrived:\n\n%s\n", fencedText(cutBytes(agentURLs(errText), agentErrorBytes), ""))
 	}
 	if resp != nil {
 		b.WriteString("\n" + responseText(resp))
@@ -87,7 +93,7 @@ func responseText(r *Response) string {
 	}
 	fmt.Fprintf(&b, "Response: %s %s", strings.TrimSpace(r.Proto), status)
 	if r.FinalURL != "" && r.FinalURL != r.URL {
-		fmt.Fprintf(&b, " (after redirects: %s)", redact.String(r.FinalURL))
+		fmt.Fprintf(&b, " (after redirects: %s)", agentURLs(r.FinalURL))
 	}
 	fmt.Fprintf(&b, ", %.0f ms\n\n", r.TimeMs)
 	var head strings.Builder
@@ -129,17 +135,60 @@ func writeHeaders(b *strings.Builder, headers []Header) {
 	}
 }
 
+// authSchemes are the Authorization schemes whose name a redacted value keeps.
+var authSchemes = map[string]bool{"bearer": true, "basic": true, "token": true, "digest": true}
+
 // headerValue is a header's value for the agent: "[redacted]" for credential
 // headers, unless the value is only {{variable}} references.
 func headerValue(h Header) string {
 	if sensitiveHeader.MatchString(h.Name) && !onlyVars.MatchString(h.Value) {
-		// "Bearer {{token}}" keeps the scheme and the variable's name.
-		if scheme, rest, ok := strings.Cut(h.Value, " "); ok && onlyVars.MatchString(rest) && !strings.ContainsAny(scheme, "{}=") {
+		// "Bearer {{token}}" keeps the scheme and the variable's name; any other
+		// first word may be a literal part of the credential ("live_abc {{suffix}}").
+		if scheme, rest, ok := strings.Cut(h.Value, " "); ok && onlyVars.MatchString(rest) && authSchemes[strings.ToLower(scheme)] {
 			return scheme + " " + strings.TrimSpace(rest)
 		}
 		return "[redacted]"
 	}
 	return cutBytes(h.Value, agentHeaderValueBytes)
+}
+
+// sentURL matches a URL in text (url.Error quotes it: Get "https://…": …).
+var sentURL = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s"'<>` + "`" + `]+`)
+
+// queryPart matches one parameter of a query or fragment: its separator, name and value.
+var queryPart = regexp.MustCompile(`([?&;#])([^?&;#=]*)(=?)([^?&;#]*)`)
+
+// agentURLs takes the user info and the query and fragment values out of every
+// URL in s: a URL as sent carries the environment's values (?key=…,
+// X-Amz-Signature=…, user:password@). Parameter names stay; values become
+// [redacted]. Bare parameters without "=" are redacted whole.
+func agentURLs(s string) string {
+	return sentURL.ReplaceAllStringFunc(s, func(u string) string {
+		scheme, rest, _ := strings.Cut(u, "://")
+		cut := strings.IndexAny(rest, "?#")
+		base, query := rest, ""
+		if cut >= 0 {
+			base, query = rest[:cut], rest[cut:]
+		}
+		host, path := base, ""
+		if slash := strings.IndexByte(base, '/'); slash >= 0 {
+			host, path = base[:slash], base[slash:]
+		}
+		if at := strings.LastIndexByte(host, '@'); at >= 0 {
+			host = "[credentials]@" + host[at+1:]
+		}
+		query = queryPart.ReplaceAllStringFunc(query, func(p string) string {
+			m := queryPart.FindStringSubmatch(p)
+			switch {
+			case m[3] == "=" && m[4] != "":
+				return m[1] + m[2] + "=[redacted]"
+			case m[3] == "" && m[2] != "":
+				return m[1] + "[redacted]"
+			}
+			return p
+		})
+		return scheme + "://" + host + path + query
+	})
 }
 
 // cutLines keeps the first lines and bytes of s; more is how many bytes were left out.

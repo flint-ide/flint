@@ -3,6 +3,8 @@ package httpfile
 import (
 	"strings"
 	"testing"
+
+	"flint/internal/redact"
 )
 
 func TestHeaderValue(t *testing.T) {
@@ -18,6 +20,10 @@ func TestHeaderValue(t *testing.T) {
 		{"Cookie", "sid=1", "[redacted]"},
 		{"Set-Cookie", "sid=1; Path=/", "[redacted]"},
 		{"X-Api-Key", "k", "[redacted]"},
+		{"X-Api-Key", "live_abc123 {{suffix}}", "[redacted]"},
+		{"Authorization", "Token {{t}}", "Token {{t}}"},
+		{"Authorization", "digest {{d}}", "digest {{d}}"},
+		{"Authorization", "Custom {{c}}", "[redacted]"},
 		{"X-APIKEY", "k", "[redacted]"},
 		{"X-Auth-Token", "k", "[redacted]"},
 		{"X-Client-Secret", "k", "[redacted]"},
@@ -72,8 +78,9 @@ func TestAgentReport(t *testing.T) {
 		env     string
 		resp    *Response
 		errText string
+		noText  bool // the .http file's text could not be had
 		want    []string
-		leaks   []string
+		leaks   []string // in the report, and still after redact.String (askAgent's step)
 	}{
 		{
 			name: "error response",
@@ -118,6 +125,32 @@ func TestAgentReport(t *testing.T) {
 			leaks: []string{"abcdef123"},
 		},
 		{
+			name:    "error with the resolved URL",
+			req:     &Request{Method: "GET", URL: "{{host}}/maps?key={{key}}"},
+			errText: `Get "https://maps.test/api?key=AIzaSyA-secret-key-123&mode=x": dial tcp: lookup maps.test: no such host`,
+			want:    []string{"{{host}}/maps?key={{key}}", `Get "https://maps.test/api?key=[redacted]&mode=[redacted]": dial tcp`},
+			leaks:   []string{"AIzaSyA-secret-key-123"},
+		},
+		{
+			name:  "signed redirect and resolved URL",
+			resp:  &Response{Method: "GET", URL: "https://app:pw@s3.test/b?X-Amz-Credential=AKIA%2Fx&X-Amz-Signature=deadbeef42", FinalURL: "https://cdn.test/o?X-Amz-Signature=cafe1234#frag=tok", Proto: "HTTP/1.1", StatusText: "403 Forbidden"},
+			want:  []string{"Request: GET https://[credentials]@s3.test/b?X-Amz-Credential=[redacted]&X-Amz-Signature=[redacted]", "after redirects: https://cdn.test/o?X-Amz-Signature=[redacted]#frag=[redacted]"},
+			leaks: []string{"deadbeef42", "cafe1234", "app:pw", "AKIA%2Fx", "tok"},
+		},
+		{
+			name:   "request text unavailable",
+			noText: true,
+			resp:   &Response{Method: "GET", URL: "https://x/a", Proto: "HTTP/1.1", StatusText: "500 Internal Server Error"},
+			want:   []string{"text is unavailable", "Request: GET https://x/a", "500 Internal Server Error"},
+			leaks:  []string{"no longer in the file"},
+		},
+		{
+			name:    "error, request text unavailable",
+			noText:  true,
+			errText: "connection refused",
+			want:    []string{"text is unavailable", "connection refused"},
+		},
+		{
 			name: "binary body described",
 			req:  &Request{Method: "GET", URL: "http://x/img"},
 			resp: &Response{Method: "GET", URL: "http://x/img", Proto: "HTTP/1.1", StatusText: "415 Unsupported Media Type", Kind: KindImage, ContentType: "image/png", Size: 1234},
@@ -125,7 +158,7 @@ func TestAgentReport(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := AgentReport(tc.req, tc.env, tc.resp, tc.errText)
+			got := AgentReport(tc.req, tc.env, tc.resp, tc.errText, !tc.noText)
 			for _, w := range tc.want {
 				if w == "(more bytes)" {
 					if !strings.Contains(got, "more bytes)\n") {
@@ -140,6 +173,9 @@ func TestAgentReport(t *testing.T) {
 			for _, l := range tc.leaks {
 				if strings.Contains(got, l) {
 					t.Errorf("%q in:\n%s", l, got)
+				}
+				if redacted := redact.String(got); strings.Contains(redacted, l) {
+					t.Errorf("%q survives redaction:\n%s", l, redacted)
 				}
 			}
 			if n := strings.Count(got, "line\n"); n > agentRequestBodyLines+agentResponseBodyLines {

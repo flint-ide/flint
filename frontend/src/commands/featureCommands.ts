@@ -25,6 +25,7 @@ import {
   useHttpClient,
 } from '../store/httpClient'
 import {
+  askAgentAboutStop,
   canDebug,
   debugSelected,
   debugFile,
@@ -302,6 +303,10 @@ function debugCommands(): Command[] {
     {
       id: 'debug.pause', title: 'Pause Program', category: 'Debug', keywords: 'break',
       when: () => useDebug.getState().session?.status === 'running', run: () => debugStep('pause'),
+    },
+    {
+      id: 'debug.askAgent', title: 'Ask Agent about Debugger Stop', category: 'Agent', keywords: 'claude codex panic exception breakpoint fix',
+      when: isPaused, run: () => askAgentAboutStop(),
     },
     { id: 'debug.stop', title: 'Stop Debugging', category: 'Debug', keys: 'Mod+F2', keywords: 'kill terminate', when: isDebugging, run: () => stopDebug() },
     {

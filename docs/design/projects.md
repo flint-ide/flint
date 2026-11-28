@@ -266,4 +266,4 @@ The coordinator above a project's repositories hands its ready items out. `deleg
 - The coordinator exists ([Delegating](#delegating-delegate_project_item)): an agent in a project's folder or one of its repositories delegates ready items and watches and steers their runs in every repository, each acting call with the user's yes. Not yet: an agent that waits for an item's plain agent tasks (without a workflow) across repositories through a tool of its own (it reads them with `get_project`), and any automatic delegation by an agent.
 - Milestones, budgets per item, assignees who are people.
 - Watching a project folder outside the workspace; live updates from a teammate's push.
-- Import from or synchronization with trackers.
+- Import from or synchronization with trackers: designed for GitHub Issues in [project-issues.md](project-issues.md) (import, refresh, report to the issue); other trackers later.

@@ -138,3 +138,34 @@ jobs:
         run: |
           wails3 task package:linux
           tar -tzf build/bin/flint-dev-linux-*.tar.gz
+
+  # The headless build (flint daemon, docs/design/headless.md) on a runner
+  # with no GTK, WebKit or Node installed: it must need none of them.
+  headless:
+    name: Headless (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: go vet (headless)
+        run: go vet -tags server,headless .
+
+      - name: Build (amd64 and arm64)
+        run: |
+          GOARCH=amd64 go build -tags server,headless -o /dev/null .
+          GOARCH=arm64 go build -tags server,headless -o /dev/null .
+
+      - name: Headless tests
+        run: go test -tags server,headless -run Headless .
+
+      - name: Smoke test (a real daemon; the build with cgo stops at its guard)
+        run: scripts/headless-smoke.sh

@@ -46,6 +46,8 @@ type Fake struct {
 
 	mu          sync.Mutex
 	pulls       []*pull
+	issues      []*Issue
+	comments    []string
 	requests    []Request
 	logRequests []Request
 	mutations   []string
@@ -65,7 +67,7 @@ type failure struct {
 // New returns a fake with the scenario loaded; Web and LogBase must be set
 // before it serves (Start does it).
 func New() *Fake {
-	return &Fake{Token: DefaultToken, pulls: scenario(), failNext: map[string]failure{}, nextID: 1000}
+	return &Fake{Token: DefaultToken, pulls: scenario(), issues: issueScenario(), failNext: map[string]failure{}, nextID: 1000}
 }
 
 // Start serves the fake and its log host on two httptest servers.
@@ -250,6 +252,10 @@ func (f *Fake) rest(w http.ResponseWriter, r *http.Request, body []byte) {
 		})
 		return
 	}
+	if r.URL.Path == "/api/v3/search/issues" && r.Method == http.MethodGet {
+		f.searchIssues(w, r)
+		return
+	}
 	m := repoPath.FindStringSubmatch(r.URL.Path)
 	if m == nil || m[1] != Owner || m[2] != Repo {
 		notFound(w)
@@ -257,6 +263,9 @@ func (f *Fake) rest(w http.ResponseWriter, r *http.Request, body []byte) {
 	}
 	parts := strings.Split(strings.Trim(m[3], "/"), "/")
 	get, post := r.Method == http.MethodGet, r.Method == http.MethodPost
+	if f.issueRoute(w, r, parts, body) {
+		return
+	}
 	switch {
 	case m[3] == "" && get:
 		f.answer(w, r, f.repoJSON())

@@ -9,6 +9,7 @@ import (
 
 	as "flint/internal/agentsession"
 	"flint/internal/config"
+	"flint/internal/redact"
 )
 
 const (
@@ -128,4 +129,31 @@ func (a *App) saveAgentPolicy(p as.Policy) error {
 	}
 	a.state = next
 	return nil
+}
+
+// ChatContext is text on its way into a chat draft (frontend askAgent): the
+// prompt and the texts of its attachments.
+type ChatContext struct {
+	Prompt      string               `json:"prompt"`
+	Attachments []ChatContextSnippet `json:"attachments"`
+}
+
+// ChatContextSnippet is one attachment of a ChatContext.
+type ChatContextSnippet struct {
+	Path string `json:"path"`
+	// Text is "" for a whole-file or line-range attachment (the agent reads the
+	// file), and comes back "" for a file that holds credentials as a whole.
+	Text string `json:"text"`
+}
+
+// RedactContext redacts what askAgent is about to put in a draft: every hand-off
+// to an agent passes through here (redact.ForAgent), so one rule applies to
+// all of them. Paths stay as they are: the agent needs them.
+func (c *AgentChatAPI) RedactContext(in ChatContext) ChatContext {
+	out := ChatContext{Prompt: redact.String(in.Prompt), Attachments: make([]ChatContextSnippet, len(in.Attachments))}
+	for i, a := range in.Attachments {
+		text, _ := redact.ForAgent(a.Path, a.Text)
+		out.Attachments[i] = ChatContextSnippet{Path: a.Path, Text: text}
+	}
+	return out
 }

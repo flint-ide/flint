@@ -71,6 +71,8 @@ export {
     CIJob,
     CILog,
     CIReport,
+    ChatContext,
+    ChatContextSnippet,
     Collected,
     ComparedTask,
     DefinedAgent,

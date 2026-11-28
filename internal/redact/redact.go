@@ -179,3 +179,14 @@ func SecretFile(path string) bool {
 	}
 	return false
 }
+
+// ForAgent prepares text from path (empty for text that is not from a file)
+// for an agent's chat draft: credentials and the home directory are redacted,
+// and nothing of a secret file is passed on (secret reports true, text is "").
+// Every agent hand-off goes through it, so there is one rule.
+func ForAgent(path, text string) (out string, secret bool) {
+	if path != "" && SecretFile(path) {
+		return "", true
+	}
+	return String(text), false
+}

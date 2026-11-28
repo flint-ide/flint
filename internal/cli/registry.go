@@ -12,6 +12,11 @@ var (
 	flagRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,23}$`)
 )
 
+// OpenUsage is Help's second usage line, how this build starts Flint. The
+// headless build, where `flint <folder>` opens nothing, sets its own (like
+// clisock.NotRunning).
+var OpenUsage = "flint [folder]   open a folder in Flint"
+
 // reserved flags every command has.
 var reserved = []string{"json", "help", "folder"}
 
@@ -115,7 +120,7 @@ func (r *Registry) inGroup(group string) []Command {
 func (r *Registry) Help() string {
 	var b strings.Builder
 	b.WriteString("usage: flint <command> [arguments] [--json]\n")
-	b.WriteString("       flint [folder]   open a folder in Flint\n")
+	fmt.Fprintf(&b, "       %s\n", OpenUsage)
 	for _, g := range Groups {
 		cmds := r.inGroup(g)
 		if len(cmds) == 0 {

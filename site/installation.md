@@ -7,7 +7,7 @@ This page covers downloading Flint, opening it for the first time, the `flint` c
 - macOS 12 (Monterey) or later.
 - An Apple silicon or Intel Mac. Release builds are universal, so the same download runs on both.
 
-Flint also runs on Linux (x86_64 and arm64); see [Linux](#linux) below.
+Flint also runs on Linux (x86_64 and arm64); see [Linux](#linux) below. For servers, CI and containers there is a [headless build](#headless-servers-ci-containers) without a window.
 
 ## Download
 
@@ -81,6 +81,19 @@ This installs the `flint` command in `~/.local/bin`, a Flint launcher in your de
 ### Uninstall on Linux
 
 Delete `~/.local/bin/flint`, `~/.local/share/applications/io.github.flint_ide.flint.desktop`, `~/.local/share/icons/hicolor/512x512/apps/io.github.flint_ide.flint.png`, and, to remove your data, `~/.config/flint` and `~/.local/state/flint`. Stored passwords are `flint-db` items in your keyring (Seahorse, KWalletManager); delete the connections in Flint first to remove them.
+
+## Headless (servers, CI, containers)
+
+The headless build runs Flint without a window, for the [command line](reference/cli.md) only: `flint daemon <folder>…` opens the folders and the `flint` commands talk to it (see [Run Flint headless](how-to/run-flint-headless.md)). It is one static binary for Linux, x86_64 or arm64, and needs no GTK, WebKit or display. Every release has `Flint-headless-vX.Y.Z-linux-amd64.tar.gz` and `Flint-headless-vX.Y.Z-linux-arm64.tar.gz`, checked by the same `SHA256SUMS.txt`:
+
+```bash
+tar -xzf Flint-headless-vX.Y.Z-linux-amd64.tar.gz
+install -m 755 flint-headless-vX.Y.Z-linux-amd64/bin/flint ~/.local/bin/flint
+```
+
+To build it yourself you need Go only (no C compiler, Node or GTK headers): `make headless` (or `wails3 task headless`) writes `build/bin/flint-headless`.
+
+What it needs on the machine: `git`, and the agent CLIs you use (`claude`, `codex`) installed and signed in as the user that runs the daemon.
 
 ## First launch
 

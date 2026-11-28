@@ -60,6 +60,7 @@ func nextTitle(t *testing.T, r *recorder, ok func(Info) bool) Info {
 }
 
 func TestTitleFollowsForegroundCommand(t *testing.T) {
+	requirePTY(t)
 	rec := newRecorder()
 	m := NewManager(rec)
 	dir := t.TempDir()

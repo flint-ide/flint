@@ -187,6 +187,7 @@ func nextState(t *testing.T, r *recorder, want string) {
 }
 
 func TestTerminalReportsAgentStateAndPassesTheSequenceThrough(t *testing.T) {
+	requirePTY(t)
 	rec := newRecorder()
 	m := NewManager(rec)
 	if err := m.Start("t1", Options{Cwd: t.TempDir(), Shell: "/bin/sh"}); err != nil {
@@ -215,6 +216,7 @@ func TestTerminalReportsAgentStateAndPassesTheSequenceThrough(t *testing.T) {
 // such a command the way Claude Code spawns one (same session and process group,
 // stdout and stderr piped) and checks the scanner sees what it wrote to /dev/tty.
 func TestHookWritesToTheControllingTerminal(t *testing.T) {
+	requirePTY(t)
 	rec := newRecorder()
 	m := NewManager(rec)
 	if err := m.Start("t1", Options{Cwd: t.TempDir(), Shell: "/bin/sh"}); err != nil {
@@ -232,6 +234,7 @@ func TestHookWritesToTheControllingTerminal(t *testing.T) {
 }
 
 func TestAgentGoesIdleWhenTheProgramLeaves(t *testing.T) {
+	requirePTY(t)
 	rec := newRecorder()
 	m := NewManager(rec)
 	if err := m.Start("t1", Options{Cwd: t.TempDir(), Shell: "/bin/sh", Args: []string{"-i"}}); err != nil {
@@ -249,6 +252,7 @@ func TestAgentGoesIdleWhenTheProgramLeaves(t *testing.T) {
 }
 
 func TestTerminalWithoutAnAgentReportsNothing(t *testing.T) {
+	requirePTY(t)
 	rec := newRecorder()
 	m := NewManager(rec)
 	if err := m.Start("t1", Options{Cwd: t.TempDir(), Shell: "/bin/sh", Args: []string{"-i"}}); err != nil {

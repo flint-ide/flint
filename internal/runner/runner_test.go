@@ -138,6 +138,7 @@ func TestStopKillsProcessGroup(t *testing.T) {
 }
 
 func TestPTYModeAndInput(t *testing.T) {
+	requirePTY(t)
 	rec := newRecorder()
 	m := NewManager(rec)
 	if err := m.Start("p", Spec{PTY: true, Cols: 90, Rows: 20, Steps: []runconfig.Command{sh("read x; echo got-$x; stty size")}}); err != nil {

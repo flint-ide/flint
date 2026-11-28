@@ -1,4 +1,4 @@
-//go:build !server
+//go:build !server || headless
 
 package main
 
@@ -25,8 +25,8 @@ func (a *App) startCLI() {
 		return
 	}
 	srv, err := clisock.Start(clisock.Options{
-		Paths: clisock.PathsFor(a.configDir), Registry: reg, Classify: a.classifyCaller, Confirm: a.confirmDecision,
-		ConfirmAgent: a.confirmAgentCLI,
+		Paths: clisock.PathsFor(a.configDir), Registry: reg, Classify: a.cliClassifier(a.classifyCaller), Confirm: a.confirmDecision,
+		ConfirmAgent: a.confirmAgentCLI, Unlock: a.cliLock(),
 	})
 	if err != nil {
 		a.logf("command line: %v", err)

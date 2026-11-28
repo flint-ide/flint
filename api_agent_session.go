@@ -32,6 +32,7 @@ func newAgentManager(a *App) *as.Manager {
 		a.tasks.Observe(e)    // agent tasks follow their chats (tasks_state.go)
 		a.observeChat(e)      // states and output for orchestration, notices (chat_notify.go)
 		a.observeUsage(e)     // usage_state.go
+		a.headlessEvent(e)    // the console answers what the chat would (daemon_headless.go)
 	})
 	m.SetActionGate(a.actionGate()) // Flint's tools that act always ask (api_mcp_actions.go)
 	registerDrivers(m, a.untrusted, a.agentConfig, a.offerMCP)

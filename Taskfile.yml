@@ -6,6 +6,7 @@
 #   host:package:all  the four release archives of it
 #   dev            the app with live reload of Go and the frontend
 #   server         the app as an HTTP server for a browser (no window), for UI checks
+#   headless       build/bin/flint-headless: flint daemon and the command line, no GTK or WebKit (Linux)
 version: '3'
 
 vars:
@@ -175,6 +176,14 @@ tasks:
     summary: Runs Flint with live reload (Go rebuilds on change, the page reloads)
     cmds:
       - wails3 dev -config ./build/config.yml -port {{.DEV_PORT}}
+
+  headless:
+    summary: Builds build/bin/flint-headless, the static headless build (flint daemon; no window, GTK, WebKit or frontend)
+    env:
+      CGO_ENABLED: 0
+    cmds:
+      - mkdir -p {{.BIN_DIR}}
+      - go build -tags server,headless -trimpath -ldflags "{{.LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}}-headless .
 
   server:
     summary: Runs Flint as an HTTP server for a browser (no window); frontend from dist

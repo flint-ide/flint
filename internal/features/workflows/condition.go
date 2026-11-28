@@ -10,7 +10,9 @@ import (
 )
 
 // Conditions (docs/design/workflows.md, "Conditions"): a step with if is
-// started as any step, and its goroutine reads the condition first. When
+// started as any step, and its condition is read before it is taken: in
+// its goroutine outside a group, and for a group once for every member
+// before any of them is taken (launch). When
 // it does not hold the step is done without being taken (Run.notRun). When
 // Flint cannot tell which files changed, the step runs: a condition only
 // ever leaves a step out on an answer Flint is sure of.
@@ -35,51 +37,97 @@ func gitChangedPaths(ctx context.Context, worktree, base string) ([]string, erro
 	return paths, nil
 }
 
-// conditionHolds reads the condition of the start s and reports whether
-// the step is to be taken; when it is not, the step is marked not run.
-func (e *engine) conditionHolds(ctx context.Context, r Run, s stepStart) bool {
-	if r.Steps[s.member].If == nil {
+// condResult is a decided condition: whether the step is taken, why not
+// (the step's output), a note for the log when Flint could not tell, and
+// stopped when the start was stopped while it was read.
+type condResult struct {
+	holds     bool
+	why, note string
+	stopped   bool
+}
+
+// changeSet reads the files a run's task changed once, for every condition
+// that asks: the members of a group read the same answer, taken before any
+// of them started (their scripts change the worktree while they run).
+type changeSet struct {
+	e     *engine
+	task  string
+	read  bool
+	paths []string
+	note  string // why Flint could not tell ("" when paths is the answer)
+}
+
+// get reads the changed files, the first time only.
+func (c *changeSet) get(ctx context.Context) ([]string, string) {
+	if c.read {
+		return c.paths, c.note
+	}
+	t, ok := c.e.host.AgentTasks(ctx, []string{c.task})[c.task]
+	switch {
+	case !ok || t.Stale || t.Worktree == "" || t.Base == "":
+		c.note = "could not tell which files changed (the task has no worktree or base branch): the step runs"
+	default:
+		paths, err := c.e.changedPaths(ctx, t.Worktree, t.Base)
+		if err != nil {
+			c.note = fmt.Sprintf("could not tell which files changed (%v): the step runs", err)
+		}
+		c.paths = paths
+	}
+	if ctx.Err() == nil { // a stopped read is no answer to keep
+		c.read = true
+	}
+	return c.paths, c.note
+}
+
+// conditionHolds applies the decided condition res of the start s and
+// reports whether the step is to be taken; when it is not, the step is
+// marked not run.
+func (e *engine) conditionHolds(r Run, s stepStart, res condResult) bool {
+	if res.stopped {
+		return false // Stop decides, or Flint quits (interrupted at the next start)
+	}
+	if res.note != "" {
+		_ = e.completeStep(r.ID, s, func(r Run, m int, _ policy, now int64) Run { return r.clone().logged(now, m, res.note) })
+	}
+	if res.holds {
 		return true
 	}
-	holds, why, note := e.evalCondition(ctx, r, s.member)
-	if note != "" {
-		_ = e.completeStep(r.ID, s, func(r Run, m int, _ policy, now int64) Run { return r.clone().logged(now, m, note) })
-	}
-	if holds {
-		return true
-	}
-	_ = e.completeStep(r.ID, s, func(r Run, m int, p policy, now int64) Run { return r.notRun(m, why, p, now) })
+	_ = e.completeStep(r.ID, s, func(r Run, m int, p policy, now int64) Run { return r.notRun(m, res.why, p, now) })
 	return false
 }
 
-// evalCondition decides step m's condition: whether it holds, why not
-// (the step's output), and a note for the log when Flint could not tell.
-func (e *engine) evalCondition(ctx context.Context, r Run, m int) (holds bool, why, note string) {
+// evalCondition decides step m's condition, reading the changed files from
+// changes. A step without one is taken.
+func (e *engine) evalCondition(ctx context.Context, r Run, m int, changes *changeSet) condResult {
+	if r.Steps[m].If == nil {
+		return condResult{holds: true}
+	}
 	c := *r.Steps[m].If
 	if c.Step != "" {
 		got := r.stepOutcome(c.Step)
 		if (got == c.Outcome) != c.Not {
-			return true, "", ""
+			return condResult{holds: true}
 		}
-		return false, fmt.Sprintf("if %s: %s %s", conditionText(c, r.Steps), r.titleOf(c.Step), outcomeWords(got)), ""
+		return condResult{why: fmt.Sprintf("if %s: %s %s", conditionText(c, r.Steps), r.titleOf(c.Step), outcomeWords(got))}
 	}
 	patterns := strings.Join(c.Changed, ", ")
-	t, ok := e.host.AgentTasks(ctx, []string{r.Task})[r.Task]
-	if !ok || t.Stale || t.Worktree == "" || t.Base == "" {
-		return true, "", "could not tell which files changed (the task has no worktree or base branch): the step runs"
+	paths, note := changes.get(ctx)
+	if ctx.Err() != nil {
+		return condResult{stopped: true}
 	}
-	paths, err := e.changedPaths(ctx, t.Worktree, t.Base)
-	if err != nil {
-		return true, "", fmt.Sprintf("could not tell which files changed (%v): the step runs", err)
+	if note != "" {
+		return condResult{holds: true, note: note}
 	}
-	match, path := anyMatch(c.Changed, paths)
+	match, path, err := anyMatch(ctx, c.Changed, paths)
 	switch {
+	case err != nil:
+		return condResult{stopped: true}
 	case match != c.Not:
-		return true, "", ""
+		return condResult{holds: true}
 	case c.Not:
-		return false, fmt.Sprintf("%s changed, which matches %s", path, patterns), ""
+		return condResult{why: fmt.Sprintf("%s changed, which matches %s", path, patterns)}
 	}
-	return false, "no changed file matches " + patterns, ""
+	return condResult{why: "no changed file matches " + patterns}
 }
 
 // stepOutcome is how the step id ended: passed, continued, skipped, or ""

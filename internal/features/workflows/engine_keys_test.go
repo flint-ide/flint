@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"flint/internal/feature"
@@ -336,5 +337,66 @@ func TestEngineConditions(t *testing.T) {
 				t.Errorf("view if %q %q", v.Steps[1].If, v.Steps[2].If)
 			}
 		})
+	}
+}
+
+const groupConditionWorkflow = `## Code
+
+Code it.
+
+## Test
+type: script
+run: test
+parallel: checks
+if: changed src/**
+
+## Lint
+type: script
+run: lint
+parallel: checks
+
+## Docs review
+type: review
+parallel: checks
+if: changed docs/**
+
+## Approve
+type: gate
+`
+
+// The conditions of a group's members are read once, before any member
+// starts: a sibling's script never changes what a condition sees.
+func TestEngineGroupConditionsReadBeforeTheMembers(t *testing.T) {
+	f := newFixture(t)
+	f.h.SetRunResult("test", feature.RunResult{ID: "run-t", Output: "ok"}, nil)
+	f.h.SetRunResult("lint", feature.RunResult{ID: "run-l", Output: "ok"}, nil)
+	var mu sync.Mutex
+	var asked, runsThen []int
+	f.e.changedPaths = func(_ context.Context, _, _ string) ([]string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		asked = append(asked, 1)
+		runsThen = append(runsThen, len(f.h.Runs())+len(f.h.StepChats()))
+		return []string{"docs/a.md"}, nil
+	}
+	writeFile(t, filepath.Join(ProjectDir(f.root), "gc.md"), groupConditionWorkflow)
+	v := f.start("gc")
+	f.finishFirst(v.ID, "RESULT: DONE")
+	chat := f.memberChat(v.ID, 3)
+	f.h.SetChatOutput(chat, "RESULT: PASS")
+	f.h.FinishChat(chat, feature.ChatResult{State: "finished"})
+	r := f.waitFor(v.ID, "the gate", func(r Run) bool { return r.State == StateWaiting })
+	if !r.Records[1].NotRun || r.Records[2].NotRun || r.Records[3].NotRun {
+		t.Errorf("not run: %v %v %v", r.Records[1].NotRun, r.Records[2].NotRun, r.Records[3].NotRun)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(asked) != 1 || runsThen[0] != 0 {
+		t.Errorf("changed files read %d times, after %v starts", len(asked), runsThen)
+	}
+	for _, call := range f.h.Runs() {
+		if call.Name == "test" {
+			t.Error("the script left out by its condition ran")
+		}
 	}
 }

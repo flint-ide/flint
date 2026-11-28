@@ -19,7 +19,9 @@ func (e *engine) advance(id string) {
 // launch takes the steps change has just started in r (those started after
 // the run's Exec was from): a chat or a script each, in a goroutine. A gate
 // waits for the user, and the first step's first start is the task's own
-// first chat (taskContext).
+// first chat (taskContext). The conditions of a group's members are read
+// together, before any member is taken, so a sibling's script never
+// changes what a member's condition sees.
 func (e *engine) launch(r Run, from int) {
 	if r.State != StateRunning || !r.valid() {
 		return
@@ -29,36 +31,79 @@ func (e *engine) launch(r Run, from int) {
 	}
 	lo, hi := r.group(r.Current)
 	if hi-lo == 1 {
-		e.launchStep(r, stepStart{member: r.Current, exec: r.Exec})
+		s := stepStart{member: r.Current, exec: r.Exec}
+		ctx, ok := e.track(r.ID, s)
+		if !ok {
+			return
+		}
+		e.wg.Add(1)
+		go func() {
+			defer e.wg.Done()
+			defer e.untrack(r.ID, s.exec)
+			e.take(ctx, r, s, e.evalCondition(ctx, r, s.member, &changeSet{e: e, task: r.Task}))
+		}()
 		return
 	}
+	type tracked struct {
+		s   stepStart
+		ctx context.Context
+	}
+	var starts []tracked
+	siblingRuns := false
 	for m := lo; m < hi; m++ {
-		if rec := r.Records[m]; rec.State == StepRunning && rec.Exec > from {
-			e.launchStep(r, stepStart{member: m, exec: rec.Exec})
+		rec := r.Records[m]
+		if rec.State == StepRunning && rec.Exec <= from {
+			siblingRuns = true
+		}
+		if rec.State == StepRunning && rec.Exec > from {
+			s := stepStart{member: m, exec: rec.Exec}
+			if ctx, ok := e.track(r.ID, s); ok {
+				starts = append(starts, tracked{s, ctx})
+			}
 		}
 	}
-}
-
-// launchStep takes one start of a step in a goroutine: its condition
-// first, then its chat or script.
-func (e *engine) launchStep(r Run, s stepStart) {
-	ctx, ok := e.track(r.ID, s)
-	if !ok {
+	if len(starts) == 0 {
 		return
 	}
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
-		defer e.untrack(r.ID, s.exec)
-		if !e.conditionHolds(ctx, r, s) {
-			return
+		// Every member's condition first, with one read of the changed
+		// files (Stop cancels every member's context at once).
+		// A member the fallback agent takes again while its siblings still
+		// run keeps its condition: it held when the group started, and the
+		// siblings' scripts have changed the worktree since.
+		changes := &changeSet{e: e, task: r.Task}
+		results := make([]condResult, len(starts))
+		for k, t := range starts {
+			if siblingRuns {
+				results[k] = condResult{holds: true}
+				continue
+			}
+			results[k] = e.evalCondition(t.ctx, r, t.s.member, changes)
 		}
-		if r.Steps[s.member].Kind == KindScript {
-			e.takeScript(ctx, r, s)
-		} else {
-			e.takeChat(ctx, r, s)
+		for k, t := range starts {
+			e.wg.Add(1)
+			go func() {
+				defer e.wg.Done()
+				defer e.untrack(r.ID, t.s.exec)
+				e.take(t.ctx, r, t.s, results[k])
+			}()
 		}
 	}()
+}
+
+// take takes one start of a step whose condition was decided (cond): its
+// chat or script, or nothing when the condition leaves it out.
+func (e *engine) take(ctx context.Context, r Run, s stepStart, cond condResult) {
+	if !e.conditionHolds(r, s, cond) {
+		return
+	}
+	if r.Steps[s.member].Kind == KindScript {
+		e.takeScript(ctx, r, s)
+	} else {
+		e.takeChat(ctx, r, s)
+	}
 }
 
 // track records the start s of run id, with a context Stop and Close

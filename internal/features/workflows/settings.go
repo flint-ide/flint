@@ -1,13 +1,10 @@
 package workflows
 
 import (
-	"errors"
 	"flint/internal/agentdefs"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 
 	"flint/internal/agenttask"
 	"flint/internal/settings"
@@ -58,7 +55,7 @@ const (
 	// maxResumeAfter is 12 hours: a provider's limit resets within a day.
 	maxResumeAfter = 720
 	// maxWritable bounds sandboxWritable.
-	maxWritable = 10
+	maxWritable = settings.MaxSandboxWritable
 )
 
 // Section is the "workflows" key.
@@ -102,13 +99,7 @@ func normalizeSettings(s Settings) Settings {
 	if checkSandbox(s.Sandbox) != nil {
 		s.Sandbox = SandboxOn
 	}
-	writable := []string{}
-	for _, dir := range s.SandboxWritable {
-		if len(writable) < maxWritable && writablePath(dir, "") == nil && !slices.Contains(writable, dir) {
-			writable = append(writable, dir)
-		}
-	}
-	s.SandboxWritable = writable
+	s.SandboxWritable = settings.NormalizeSandboxWritable(s.SandboxWritable)
 	s.Schedules = normalizeSchedules(s.Schedules)
 	return s
 }
@@ -160,43 +151,10 @@ func checkSandbox(v string) error {
 	return nil
 }
 
-// checkWritable checks sandboxWritable as it is saved: at most maxWritable
-// folders, each absolute (or ~/…) and clean, and existing (with home).
+// checkWritable checks sandboxWritable as it is saved (the check shared
+// with agentTasks.sandboxWritable).
 func checkWritable(list []string, home string) error {
-	if len(list) > maxWritable {
-		return fmt.Errorf("workflows.sandboxWritable lists at most %d folders", maxWritable)
-	}
-	for _, dir := range list {
-		if err := writablePath(dir, home); err != nil {
-			return fmt.Errorf("workflows.sandboxWritable: %w", err)
-		}
-	}
-	return nil
-}
-
-// writablePath checks one sandboxWritable folder: absolute, or ~/ and a
-// path, clean and without control characters; with home set, it must also
-// be a folder that exists.
-func writablePath(dir, home string) error {
-	rest, tilde := strings.CutPrefix(dir, "~/")
-	abs := dir
-	if tilde {
-		abs = "/" + rest // checked for cleanliness as an absolute path
-	}
-	switch {
-	case dir == "" || len(dir) > maxPath:
-		return errors.New("a folder must be an absolute path")
-	case strings.IndexFunc(dir, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0:
-		return fmt.Errorf("%q contains control characters", dir)
-	case !filepath.IsAbs(abs) || filepath.Clean(abs) != abs || abs == "/" && tilde:
-		return fmt.Errorf("%q is not an absolute, clean path (like /Users/me/cache or ~/cache)", dir)
-	case home == "":
-		return nil
-	}
-	if info, err := os.Stat(expandHome(dir, home)); err != nil || !info.IsDir() {
-		return fmt.Errorf("%s is not a folder", dir)
-	}
-	return nil
+	return settings.CheckSandboxWritable("workflows.sandboxWritable", list, home)
 }
 
 // expandHome replaces a leading ~/ with home.

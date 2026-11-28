@@ -1,13 +1,16 @@
 package settings
 
 import (
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
 
 func TestAgentTasksDefaults(t *testing.T) {
 	d := Default().AgentTasks
-	if d.WorktreeDir != "" || d.BranchPrefix != "agent/" || d.MaxParallel != 3 {
+	if d.WorktreeDir != "" || d.BranchPrefix != "agent/" || d.MaxParallel != 3 || d.Sandbox != SandboxOff || d.Confined() || d.SandboxWritable == nil || d.SandboxLocalSockets {
 		t.Errorf("defaults = %+v", d)
 	}
 	if err := Validate(Default()); err != nil {
@@ -81,7 +84,59 @@ func TestAgentTasksNormalize(t *testing.T) {
 	}
 	// An older file without the key gets the defaults.
 	s, _ = decode([]byte(`{"theme":"dark"}`))
-	if s.AgentTasks != Default().AgentTasks {
+	if !reflect.DeepEqual(s.AgentTasks, Default().AgentTasks) {
 		t.Errorf("missing key = %+v", s.AgentTasks)
+	}
+}
+
+func TestAgentTasksSandbox(t *testing.T) {
+	tests := []struct {
+		json     string
+		sandbox  string
+		writable []string
+	}{
+		{`{}`, SandboxOff, []string{}},
+		{`{"agentTasks":{"sandbox":"on"}}`, SandboxOn, []string{}},
+		{`{"agentTasks":{"sandbox":"off"}}`, SandboxOff, []string{}},
+		{`{"agentTasks":{"sandbox":""}}`, SandboxOff, []string{}},
+		// a newer Flint's value asked for confinement: read as on
+		{`{"agentTasks":{"sandbox":"strict"}}`, SandboxOn, []string{}},
+		{`{"agentTasks":{"sandboxWritable":["~/.cache/go-build","relative","/a/../b","/x","/x"]}}`, SandboxOff, []string{"~/.cache/go-build", "/x"}},
+	}
+	for _, tt := range tests {
+		s, err := decode([]byte(tt.json))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.AgentTasks.Sandbox != tt.sandbox || !reflect.DeepEqual(s.AgentTasks.SandboxWritable, tt.writable) {
+			t.Errorf("%s: %+v", tt.json, s.AgentTasks)
+		}
+	}
+	if CheckAgentTasks(AgentTasks{Sandbox: "strict"}) == nil {
+		t.Error("an unknown sandbox value can be saved")
+	}
+	home := t.TempDir()
+	if err := os.Mkdir(filepath.Join(home, "cache"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	many := make([]string, MaxSandboxWritable+1)
+	for i := range many {
+		many[i] = "/x"
+	}
+	for _, c := range []struct {
+		list []string
+		ok   bool
+	}{
+		{[]string{"~/cache"}, true},
+		{[]string{filepath.Join(home, "cache")}, true},
+		{[]string{"~/missing"}, false},
+		{[]string{"relative"}, false},
+		{[]string{"/a\nb"}, false},
+		{many, false},
+	} {
+		err := CheckSandboxWritable("agentTasks.sandboxWritable", c.list, home)
+		if (err == nil) != c.ok {
+			t.Errorf("%q: %v", c.list, err)
+		}
 	}
 }

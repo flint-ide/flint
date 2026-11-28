@@ -41,7 +41,7 @@ func (a *App) loadDefinedAgents() loadedAgents {
 	defer a.definedMu.Unlock()
 	var roots []agentdefs.Root
 	for _, r := range a.projectRoots() {
-		roots = append(roots, agentdefs.Root{Path: r, Trusted: a.isTrusted(r)})
+		roots = append(roots, agentdefs.Root{Path: r, Trusted: a.runTrusted(r)})
 	}
 	set := agentdefs.Load(agentdefs.PersonalDir(a.configDir), roots, customAgentID(a.currentSettings()))
 	// Under settingsMu, as the custom agents are registered (updateSettings),

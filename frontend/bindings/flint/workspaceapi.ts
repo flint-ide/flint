@@ -85,7 +85,9 @@ export function InitialFolder(): $CancellablePromise<string> {
 }
 
 /**
- * IsTrusted reports whether a folder is trusted (Restricted Mode is off there).
+ * IsTrusted reports whether Restricted Mode is off in a folder: it is
+ * trusted, and no sandboxed agent wrote it (runTrusted: the frontend starts
+ * terminals and run configurations only there).
  */
 export function IsTrusted(path: string): $CancellablePromise<boolean> {
     return $Call.ByID(3808977924, path);

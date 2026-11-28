@@ -22,6 +22,10 @@ import (
 	"flint/internal/testrun"
 )
 
+// errSandboxedAction answers an acting tool's call from a sandboxed agent
+// task's worktree.
+var errSandboxedAction = errors.New("Flint runs this tool outside the sandbox, so a sandboxed agent task cannot use it: run the command with your own shell tool instead, inside the sandbox")
+
 // The tools of Flint's MCP server that act for an agent (run_tests,
 // run_configuration, send_http_request, and run_sql_query of the Database
 // feature) do what the user does in the UI, through the same code, so the
@@ -160,6 +164,13 @@ func (a *App) actionGate() as.ActionGate {
 
 // approveAction is the MCP server's question before an acting tool runs.
 func (a *App) approveAction(ctx context.Context, call mcpserver.Approval) error {
+	if call.Granted == nil && a.sandboxedWorktree(call.Root) {
+		// run_tests, run_configuration, send_http_request, run_sql_query run
+		// in Flint, outside the sandbox: a sandboxed agent's worktree would
+		// run its code with the user's rights. (The orchestration tools
+		// start agents in the same folder, which are confined in turn.)
+		return errSandboxedAction
+	}
 	if call.Granted != nil {
 		// The orchestration tools: one grant per chat, not one dialog per call
 		// (orch_grant.go). The agent's own permission card does not count here.

@@ -20,6 +20,9 @@ func (t *TerminalAPI) ClaudeCommand(folder string) (string, error) {
 	if folder == "" {
 		return "", errors.New("no folder is open")
 	}
+	if a.sandboxedWorktree(folder) {
+		return "", fmt.Errorf("%s is a sandboxed agent task's worktree: Flint starts no agent there outside the sandbox", filepath.Base(folder))
+	}
 	if _, err := a.rootOf(folder); err != nil {
 		return "", err
 	}

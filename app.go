@@ -200,9 +200,9 @@ func NewApp() (*App, error) {
 	a.debugEvents = newDebugEvents(a)
 	a.debugs = dap.NewManager(a.debugEvents)
 	a.lsp = lsp.NewManager()
-	a.lsp.Trusted = a.isTrusted
+	a.lsp.Trusted = a.runTrusted // not a confined agent's worktree
 	a.lsp.Config = func(language string) lsp.ServerConfig { return a.currentSettings().ServerConfig(language) }
-	git.Untrusted = func(dir string) bool { return !a.isTrusted(dir) }
+	git.Untrusted = func(dir string) bool { return !a.runTrusted(dir) }
 	git.Guard = a.gitGuard // a confined agent's worktree (agents_sandbox.go)
 	a.profiles = newProfiles()
 	// Before anything reads settings or state: their sections and keys.

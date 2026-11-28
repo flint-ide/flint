@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -67,19 +68,27 @@ func (a *App) trustedFolders() []string {
 	return append([]string{}, a.state.TrustedFolders...)
 }
 
-// IsTrusted reports whether a folder is trusted (Restricted Mode is off there).
-func (w *WorkspaceAPI) IsTrusted(path string) bool { return w.app.isTrusted(path) }
+// errSandboxedTrust refuses trusting a sandboxed agent task's worktree.
+var errSandboxedTrust = errors.New("a sandboxed agent wrote this worktree: Flint runs none of its code outside the sandbox. review its branch and merge it into a checkout you trust")
+
+// IsTrusted reports whether Restricted Mode is off in a folder: it is
+// trusted, and no sandboxed agent wrote it (runTrusted: the frontend starts
+// terminals and run configurations only there).
+func (w *WorkspaceAPI) IsTrusted(path string) bool { return w.app.runTrusted(path) }
 
 // TrustFolder trusts a folder and starts what Restricted Mode held back.
 func (w *WorkspaceAPI) TrustFolder(path string) error {
 	if _, err := requireDir(path); err != nil {
 		return err
 	}
+	if w.app.sandboxedWorktree(path) {
+		return errSandboxedTrust
+	}
 	if err := w.app.setTrust(path, true); err != nil {
 		return err
 	}
 	for _, root := range w.app.projectRoots() {
-		if w.app.isTrusted(root) {
+		if w.app.runTrusted(root) {
 			w.app.lsp.Retrust(root)
 		}
 	}

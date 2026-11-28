@@ -106,8 +106,19 @@ func (c *AgentChatAPI) SetPolicy(p as.Policy) error {
 	return c.app.saveAgentPolicy(p)
 }
 
-// untrusted reports a folder in Restricted Mode, for the agent drivers.
-func (a *App) untrusted(cwd string) bool { return !a.isTrusted(cwd) }
+// untrusted reports a folder in Restricted Mode, for the agent drivers'
+// chats. A sandboxed agent task's worktree is one for a chat that is not
+// confined (the setting was switched off since): its project settings and
+// hooks were written by a confined agent. With the setting on, every chat
+// there is confined (agentSandbox) and loads them inside the sandbox.
+func (a *App) untrusted(cwd string) bool {
+	return !a.isTrusted(cwd) || !a.currentSettings().AgentTasks.Confined() && a.markedSandboxed(cwd)
+}
+
+// untrustedRun reports a folder whose code Flint does not run outside the
+// sandbox (runTrusted), for Flint's own agent runs (commit messages,
+// inline edits).
+func (a *App) untrustedRun(dir string) bool { return !a.runTrusted(dir) }
 
 func (a *App) agentPolicy() (as.Policy, bool) {
 	a.stateMu.Lock()

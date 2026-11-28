@@ -192,6 +192,8 @@ type SessionInfo struct {
 	Engine string `json:"engine"`
 	Model  string `json:"model,omitempty"`
 	Cwd    string `json:"cwd"`
+	// Profile is what a defined agent's chat may do (Profile); nil for none.
+	Profile *Profile `json:"profile,omitempty"`
 }
 
 // Sink receives events; drivers must call it sequentially per session (in order).

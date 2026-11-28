@@ -27,8 +27,10 @@ import (
 // the supervisor the user started runs the core, a second process of the
 // same binary in a session of its own, and gives it the terminal only on a
 // file descriptor. Whatever the core starts for an agent inherits neither
-// that descriptor nor a controlling terminal, so no agent can read the
-// console or type into it.
+// that descriptor nor a controlling terminal, nor the variables that name
+// a tmux or screen pane. That keeps the console from agents only as far as
+// the terminal does: a same-user process that reaches a tmux or screen
+// server can still type into it (docs/design/headless.md).
 
 // headlessBuild: this is the headless build.
 const headlessBuild = true
@@ -49,6 +51,9 @@ var headless struct {
 	console *console.Console
 	// allowDetached: --allow-detached.
 	allowDetached bool
+	// unlock releases the command line's lock, which the core takes before
+	// it reads any state and hands to the socket (cliLock); nil once handed.
+	unlock func()
 }
 
 // The headless build's sentences.
@@ -97,23 +102,34 @@ func parseDaemon(args []string) (o daemon.Options, status int, done bool) {
 	return o, 0, false
 }
 
-// probeLock fails when a Flint (the desktop app or a daemon) holds the
-// command line's lock for this configuration directory.
-func probeLock() error {
+// takeLock takes the command line's lock for this configuration directory,
+// and fails with alreadyRunsText when a Flint (the desktop app or a daemon)
+// holds it.
+func takeLock() (release func(), err error) {
 	dir, err := config.Dir()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	p := clisock.PathsFor(dir)
 	if err := hostmode.PrepareRunDir(p.Dir); err != nil {
-		return err
+		return nil, err
 	}
-	release, err := hostmode.AcquireLock(p.Lock)
+	release, err = hostmode.AcquireLock(p.Lock)
 	if errors.Is(err, hostmode.ErrAlreadyRunning) {
-		return errors.New(alreadyRunsText)
+		return nil, errors.New(alreadyRunsText)
 	}
 	if err != nil {
-		return fmt.Errorf("flint: %w", err)
+		return nil, fmt.Errorf("flint: %w", err)
+	}
+	return release, nil
+}
+
+// probeLock fails as takeLock does, and lets the lock go: the supervisor's
+// early check, the core takes it for good.
+func probeLock() error {
+	release, err := takeLock()
+	if err != nil {
+		return err
 	}
 	release()
 	return nil
@@ -202,6 +218,9 @@ func runCore(args []string) int {
 		return status
 	}
 	headless.allowDetached = o.AllowDetached
+	// Before NewApp: what the core starts for an agent inherits this
+	// environment.
+	scrubMultiplexerEnv()
 	if !o.NoConsole && console.IsTerminal(consoleFD) {
 		if c, err := console.Open(consoleFD); err == nil {
 			headless.console = c
@@ -214,10 +233,15 @@ func runCore(args []string) int {
 		}
 		fmt.Printf(format, args...)
 	}
-	if err := probeLock(); err != nil {
+	// Held from here: a second daemon started at the same time is refused
+	// with alreadyRunsText, not by the socket later.
+	unlock, err := takeLock()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return cli.ExitFailed
 	}
+	headless.unlock = unlock
+	defer releaseCoreLock()
 	diag.SetupWith(diag.Options{Stderr: headless.console == nil})
 	slog.Info("start", "version", diag.Version(version), "headless", true, "console", headless.console != nil)
 	a, err := NewApp()
@@ -261,6 +285,42 @@ func runCore(args []string) int {
 	waitForStop()
 	stopCore(cancel, a.shutdown)
 	return 0
+}
+
+// multiplexerEnv name the terminal multiplexer (and terminal) the daemon was
+// started in: its server, session and pane. An agent that inherits them can
+// type into that pane (tmux send-keys -t "$TMUX_PANE" yes Enter), so the core
+// drops them before it starts anything. This only hides the way: any process
+// of the same user that finds the multiplexer's socket can still type into
+// the console (site/how-to/run-flint-headless.md).
+var multiplexerEnv = []string{
+	"TMUX", "TMUX_PANE", // tmux
+	"STY", "WINDOW", // GNU screen
+	"ZELLIJ", "ZELLIJ_SESSION_NAME", "ZELLIJ_PANE_ID", // Zellij
+	"WEZTERM_PANE", "WEZTERM_UNIX_SOCKET", // WezTerm
+	"KITTY_LISTEN_ON", "KITTY_WINDOW_ID", // kitty's remote control
+}
+
+// scrubMultiplexerEnv unsets multiplexerEnv in this process.
+func scrubMultiplexerEnv() {
+	for _, k := range multiplexerEnv {
+		_ = os.Unsetenv(k)
+	}
+}
+
+// cliLock hands the lock the core took to the command line's socket, once.
+func (a *App) cliLock() func() {
+	unlock := headless.unlock
+	headless.unlock = nil
+	return unlock
+}
+
+// releaseCoreLock lets the lock go when the socket never got it.
+func releaseCoreLock() {
+	if headless.unlock != nil {
+		headless.unlock()
+		headless.unlock = nil
+	}
 }
 
 // openDaemonFolders trusts the folders when asked, then opens the first and

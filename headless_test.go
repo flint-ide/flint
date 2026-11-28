@@ -411,3 +411,81 @@ func TestHeadlessTexts(t *testing.T) {
 		t.Errorf("NotRunning = %q", clisock.NotRunning)
 	}
 }
+
+func TestHeadlessScrubMultiplexerEnv(t *testing.T) {
+	for _, tc := range []struct{ name, value string }{
+		{"TMUX", "/tmp/tmux-1000/default,1234,0"},
+		{"TMUX_PANE", "%3"},
+		{"STY", "1234.pts-0.host"},
+		{"WINDOW", "0"},
+		{"ZELLIJ_SESSION_NAME", "s"},
+		{"WEZTERM_PANE", "1"},
+		{"KITTY_LISTEN_ON", "unix:/tmp/kitty"},
+	} {
+		t.Setenv(tc.name, tc.value)
+	}
+	t.Setenv("FLINT_SCRUB_KEEP", "kept")
+	scrubMultiplexerEnv()
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		for _, gone := range multiplexerEnv {
+			if name == gone {
+				t.Errorf("%s is still in the core's environment", name)
+			}
+		}
+	}
+	if os.Getenv("FLINT_SCRUB_KEEP") != "kept" {
+		t.Error("an unrelated variable was dropped")
+	}
+	for _, name := range []string{"TMUX", "TMUX_PANE", "STY"} {
+		if _, ok := os.LookupEnv(name); ok {
+			t.Errorf("%s is set", name)
+		}
+	}
+}
+
+// The core holds the command line's lock from its start: a second daemon
+// started at the same time hears that Flint already runs, and the socket
+// gets the lock without taking it again.
+func TestHeadlessCoreHoldsTheLock(t *testing.T) {
+	dir, err := os.MkdirTemp("", "fl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Setenv("FLINT_CONFIG_DIR", dir)
+	withHeadless(t, nil, false)
+
+	if err := probeLock(); err != nil {
+		t.Fatalf("probe with no Flint: %v", err)
+	}
+	unlock, err := takeLock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	headless.unlock = unlock
+	for _, check := range []struct {
+		name string
+		err  error
+	}{
+		{"probe", probeLock()},
+		{"take", func() error { _, err := takeLock(); return err }()},
+	} {
+		if check.err == nil || check.err.Error() != alreadyRunsText {
+			t.Errorf("%s while a core holds the lock: %v", check.name, check.err)
+		}
+	}
+	a := &App{}
+	handed := a.cliLock()
+	if handed == nil || a.cliLock() != nil || headless.unlock != nil {
+		t.Fatal("the lock is handed to the socket once")
+	}
+	releaseCoreLock() // nothing left to release
+	if err := probeLock(); err == nil {
+		t.Error("the handed lock was released")
+	}
+	handed()
+	if err := probeLock(); err != nil {
+		t.Errorf("after the socket let go: %v", err)
+	}
+}

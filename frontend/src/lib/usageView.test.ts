@@ -42,6 +42,11 @@ test('alert text names the scope and the amounts', () => {
   assert.equal(isPaused([a], true), true)
   assert.equal(isPaused([{ ...a, overridden: true }], true), false)
   assert.equal(isPaused([a], false), false)
+  // A defined agent's own budget always pauses it, until overridden.
+  const agent: BudgetAlert = { ...a, scope: 'agent', key: '2026-11-01/reviewer', limit: 3, spent: 3.04, estimated: false }
+  assert.equal(alertText(agent), 'Daily budget of reviewer reached: $3.04 of $3.00')
+  assert.equal(isPaused([agent], false), true)
+  assert.equal(isPaused([{ ...agent, overridden: true }], false), false)
 })
 
 test('project name is the folder name', () => {

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	as "flint/internal/agentsession"
 	"flint/internal/lsp"
 	"flint/internal/mcptools"
 	"flint/internal/settings"
@@ -97,6 +98,40 @@ func TestMCPServerFollowsTrustAndSettings(t *testing.T) {
 	}
 	if status, _ := mcpPost(t, srv.URL, srv.Token, `{"jsonrpc":"2.0","id":4,"method":"ping"}`); status != http.StatusForbidden {
 		t.Fatalf("trust revoked: %d", status)
+	}
+}
+
+// A defined agent's chat is offered only its flint-tools: none gives it no
+// server, a list gives it a token that lists and calls only those.
+func TestOfferMCPFollowsTheProfile(t *testing.T) {
+	a := &App{configDir: t.TempDir(), settings: settings.Default()}
+	a.mcp, a.mcpSources = newMCP(a)
+	t.Cleanup(func() { _ = a.mcp.Close() })
+	project := t.TempDir()
+	if err := a.setTrust(project, true); err != nil {
+		t.Fatal(err)
+	}
+	none := as.WithProfile(context.Background(), as.Profile{Agent: "r", NoFlintTools: true})
+	if srv, ok := a.offerMCP(none, project); ok {
+		t.Fatalf("flint-tools: none was offered %+v", srv)
+	}
+	list := as.WithProfile(context.Background(), as.Profile{Agent: "r", FlintTools: []string{"get_diagnostics"}})
+	srv, ok := a.offerMCP(list, project)
+	if !ok {
+		t.Fatal("flint-tools list: no server")
+	}
+	_, body := mcpPost(t, srv.URL, srv.Token, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	if !strings.Contains(body, "get_diagnostics") || strings.Contains(body, "get_editor_state") {
+		t.Fatalf("tools/list: %s", body)
+	}
+	if _, body = mcpPost(t, srv.URL, srv.Token, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_editor_state"}}`); !strings.Contains(body, "unknown tool") {
+		t.Fatalf("a tool left out was called: %s", body)
+	}
+	// Limits only: every tool, as without a profile.
+	limits := as.WithProfile(context.Background(), as.Profile{Agent: "r", MaxTurns: 3})
+	all, _ := a.offerMCP(limits, project)
+	if _, body = mcpPost(t, all.URL, all.Token, `{"jsonrpc":"2.0","id":3,"method":"tools/list"}`); !strings.Contains(body, "get_editor_state") {
+		t.Fatalf("a profile without flint-tools narrowed the tools: %s", body)
 	}
 }
 

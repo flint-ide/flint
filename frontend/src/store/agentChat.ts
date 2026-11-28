@@ -21,7 +21,7 @@ import { createReorderer, type Reorderer } from '../lib/reorder'
 import type { SavedChat } from '../lib/sessionSnapshot'
 import { useEditor } from './editor'
 import { loadAgentDefs } from './agentDefs'
-import { savedEngine } from '../lib/agentDefs'
+import { savedEngine, type ProfileInfo } from '../lib/agentDefs'
 import { chatSignalled, setChatNoter, tabClosed } from './alerts'
 import { createChatAnnouncer } from '../lib/chatAnnouncer'
 
@@ -40,6 +40,8 @@ export interface ChatSession {
   dormant?: boolean
   /** The chat whose agent started this one (start_agent); its turn ends are told to that parent, not to the user. */
   parent?: string
+  /** What a defined agent's chat may do (SessionInfo.profile); absent for none, or not known yet for a restored chat. */
+  profile?: ProfileInfo
 }
 
 interface AgentChatState {
@@ -129,6 +131,7 @@ export const useAgentChat = createStore<AgentChatState>((set, get) => ({
     const session: ChatSession = {
       id: info.id, agent: info.agent, engine: info.engine, cwd: info.cwd, model: info.model, chat: emptyChat, draft: '', attachments: [],
       ...(opts?.parent ? { parent: opts.parent } : {}),
+      ...(info.profile ? { profile: info.profile } : {}),
     }
     set((s) => ({ sessions: { ...s.sessions, [info.id]: session }, order: [...s.order, info.id] }))
     useEditor.getState().openChat(info.id, session.agent, opts?.background)
@@ -226,7 +229,7 @@ async function wake(s: ChatSession): Promise<void> {
     }))
   }
   link(s.id, info.id)
-  update(s.id, (cs) => ({ ...cs, dormant: false, engine: info.engine || cs.engine, model: info.model || cs.model }))
+  update(s.id, (cs) => ({ ...cs, dormant: false, engine: info.engine || cs.engine, model: info.model || cs.model, profile: info.profile ?? undefined }))
 }
 
 /** A restored transcript is idle: nothing runs and unanswered questions expired. */

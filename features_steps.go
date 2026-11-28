@@ -333,7 +333,7 @@ func shortText(s string, n int) string {
 
 // BudgetPause is budgetPause for no task: today's budget, which every new
 // turn is checked against.
-func (h featureHost) BudgetPause() error { return h.a.budgetPause("") }
+func (h featureHost) BudgetPause() error { return h.a.budgetPause("", "") }
 
 // GitHubIssues is the app's GitHub client (nil before it exists: never a
 // typed nil in the interface).

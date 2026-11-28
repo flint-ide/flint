@@ -69,7 +69,7 @@ A defined agent runs on a driver of its engine, with two differences:
   - Codex: the developer instructions of `thread/start` (and of resume).
   - If an engine has no such channel, the fallback is to put the instructions in front of the first prompt of a new conversation, invisibly to the chat's transcript. Version 1 should not need it.
 
-Everything else is the engine's: permissions and the approval policy, Flint's MCP server and its tools, Restricted Mode handling of the working folder, usage and cost.
+Everything else is the engine's: permissions and the approval policy, Flint's MCP server and its tools, Restricted Mode handling of the working folder, usage and cost. A [profile](agent-profiles.md) in the definition can narrow the permissions and tools and add limits, never widen them.
 
 Rules that follow:
 
@@ -93,7 +93,7 @@ Rules that follow:
 
 ## Security
 
-- A definition can only choose an engine, a model and text. It cannot add arguments, tools, permissions or environment, so it cannot widen what an agent may do; the engine's settings and the approval policy stay the user's.
+- A definition can only choose an engine, a model, text and a [profile](agent-profiles.md). It cannot add arguments, tools, permissions or environment, so it cannot widen what an agent may do; a profile only takes tools and approvals away and adds limits. The engine's settings and the approval policy stay the user's.
 - A tier adds nothing that can be injected: it resolves only to a model string from the user's own settings (validated with `agent.CheckModel`) or a built-in default, so a project file can name a tier but not decide what it means.
 - The instructions are passed as one argument or one protocol field, never through a shell, and never parsed as flags.
 - Project definitions follow workspace trust (above). Trusting a folder already lets its `CLAUDE.md` and `AGENTS.md` instruct agents; a definition adds no new kind of power.
@@ -102,6 +102,6 @@ Rules that follow:
 
 - Custom ACP agents as engines (pinned or as the default engine).
 - Running one role on a chosen engine from a picker (for Compare agents across engines).
-- Per-agent permissions and tool sets, a scope (repositories or paths), budgets and turn limits, and the machine an agent runs on.
+- Per-agent permissions and tool sets, a scope (paths), budgets and turn limits: done in [Agent profiles](agent-profiles.md). The machine an agent runs on and a scope across repositories are still open.
 - The background session host (`hostmode`) registers native drivers only, as it does for custom agents; defined agents come with its settings sync.
 - Workflows between agents (run the reviewer when a task finishes).

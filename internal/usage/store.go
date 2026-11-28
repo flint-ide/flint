@@ -313,12 +313,34 @@ func (s *Store) prune(f file, today string) file {
 		tasks[r.Task] = true
 	}
 	f.Overrides = slices.DeleteFunc(f.Overrides, func(o Override) bool {
-		if o.Scope == ScopeDay {
+		switch o.Scope {
+		case ScopeDay:
 			return o.Key < first
+		case ScopeAgent:
+			day, _, _ := strings.Cut(o.Key, "/")
+			return day < first
 		}
 		return !tasks[o.Key]
 	})
 	return f
+}
+
+// Turns is how many turns chat (the id it started as) has reported usage
+// for, over every day kept: a chat's turn count for max-turns, which
+// survives a restart and a resume.
+func (s *Store) Turns(chat string) int {
+	if s == nil || chat == "" {
+		return 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, r := range s.f.Rows {
+		if r.Chat == chat {
+			n += r.Turns
+		}
+	}
+	return n
 }
 
 // firstKept is the oldest day inside the retention.

@@ -99,10 +99,18 @@ export function shortDay(day: string): string {
 
 /** One line about a spent budget, for the chat header and notifications. */
 export function alertText(a: BudgetAlert, taskTitle = ''): string {
-  const what = a.scope === 'task' ? `Task budget${taskTitle ? ` of “${taskTitle}”` : ''}` : 'Daily budget'
+  const what =
+    a.scope === 'task'
+      ? `Task budget${taskTitle ? ` of “${taskTitle}”` : ''}`
+      : a.scope === 'agent'
+        ? `Daily budget of ${a.key.slice(a.key.indexOf('/') + 1)}`
+        : 'Daily budget'
   if (a.kind === 'tokens') return `${what} reached: ${formatTokens(a.spent)} of ${formatTokens(a.limit)} tokens`
   return `${what} reached: ${formatCost(a.spent)} of ${formatCost(a.limit)}${a.estimated ? ' (partly estimated)' : ''}`
 }
 
-/** Whether new turns are paused by the alerts (pause on, one not overridden). */
-export const isPaused = (alerts: BudgetAlert[], pause: boolean): boolean => pause && alerts.some((a) => !a.overridden)
+/**
+ * Whether new turns are paused by the alerts: one is not overridden and pause is on, or it is
+ * a defined agent's own budget (scope "agent"), which always pauses that agent.
+ */
+export const isPaused = (alerts: BudgetAlert[], pause: boolean): boolean => alerts.some((a) => !a.overridden && (pause || a.scope === 'agent'))

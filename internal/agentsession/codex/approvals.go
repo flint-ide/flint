@@ -88,8 +88,11 @@ func (s *session) fileApproval(id, params json.RawMessage) {
 		tc.Input = joinNonEmpty(tc.Input, "Reason: "+p.Reason)
 	}
 	if p.GrantRoot != "" {
-		// Widening the sandbox lasts for the whole session: always ask the user.
-		tc.Kind = agentsession.ToolOther
+		// Widening the sandbox lasts for the whole session: an edit of the
+		// whole root, which only "approve everything" answers by itself, a
+		// profile without edit tools refuses and a scope checks.
+		tc.Grants = []string{agentsession.ToolSetEdit}
+		tc.Paths = []string{absPath(s.cwd, p.GrantRoot)}
 		tc.Title = "Allow writes under " + p.GrantRoot
 		tc.Input = joinNonEmpty(tc.Input, "Allow writes under: "+p.GrantRoot)
 	}
@@ -114,6 +117,26 @@ func (s *session) permissionsApproval(id, params json.RawMessage) {
 		Kind:  agentsession.ToolOther,
 		Title: orDefault(p.Reason, "Grant additional permissions"),
 		Input: prettyJSON(raw),
+	}
+	if _, ok := granted["network"]; ok {
+		// Network access is the web: a profile without it refuses this.
+		tc.Kind = agentsession.ToolFetch
+		tc.Grants = append(tc.Grants, agentsession.ToolSetWeb)
+	}
+	if fs, ok := granted["fileSystem"]; ok {
+		var f struct {
+			Write []string `json:"write"`
+		}
+		// Unreadable: writes to unknown places, which no scope contains.
+		if json.Unmarshal(fs, &f) != nil || len(f.Write) > 0 {
+			// Writes are edits of the granted roots: a profile without edit
+			// tools refuses them and a scope checks them.
+			tc.Kind = agentsession.ToolEdit
+			tc.Grants = append(tc.Grants, agentsession.ToolSetEdit)
+			for _, w := range f.Write {
+				tc.Paths = append(tc.Paths, absPath(s.cwd, w))
+			}
+		}
 	}
 	deny := permissionsResponse{Permissions: map[string]json.RawMessage{}, Scope: "turn"}
 	answer := func(option string) (any, bool) {

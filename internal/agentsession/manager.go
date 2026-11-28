@@ -35,6 +35,10 @@ func (p Policy) autoApproves(tc ToolCall, cwd string, folders ...string) bool {
 	if p.AutoApproveAll {
 		return true
 	}
+	if len(tc.Grants) > 0 {
+		// Widening the sandbox lasts for the whole session.
+		return false
+	}
 	switch tc.Kind {
 	case ToolEdit, ToolMove, ToolDelete:
 		return p.AutoApproveEdits && allInside(tc.Paths, cwd, folders...)
@@ -110,7 +114,14 @@ func Inside(path, cwd string) bool {
 		path = filepath.Join(cwd, path)
 	}
 	rel, err := filepath.Rel(root, resolveExisting(filepath.Clean(path)))
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../") && !filepath.IsAbs(rel)
+	return err == nil && !escapes(rel, filepath.Separator) && !filepath.IsAbs(rel)
+}
+
+// escapes reports whether rel, a result of filepath.Rel on a system whose
+// separator is sep, leaves its base folder (".." or "../x"; on Windows
+// "..\\x").
+func escapes(rel string, sep byte) bool {
+	return rel == ".." || strings.HasPrefix(rel, ".."+string(sep))
 }
 
 // Resolve cleans path and resolves the symlinks in its longest existing prefix.
@@ -167,6 +178,13 @@ type managed struct {
 	// reviewer: the chat reviews another agent's code (WithReviewer); no
 	// permission request of it is answered without the user.
 	reviewer bool
+	// profile narrows what the session may do (a defined agent's, see
+	// Profiled); nil for none.
+	profile *Profile
+	// withheld are the "always allow" options taken out of the session's
+	// open requests (Profile.KeepsAsking), by request id; guarded by
+	// Manager.mu.
+	withheld map[string][]string
 }
 
 // NewManager creates a manager that forwards events to emit.
@@ -319,6 +337,12 @@ func (m *Manager) open(ctx context.Context, agent string, d Driver, cwd string, 
 		return SessionInfo{}, fmt.Errorf("unknown agent %q", agent)
 	}
 	s := &managed{agent: agent, cwd: cwd, folders: Folders(ctx), driver: d, reviewer: Reviewer(ctx)}
+	if pd, ok := d.(Profiled); ok {
+		if p := pd.Profile(); !p.IsZero() {
+			s.profile = &p
+			ctx = WithProfile(ctx, p) // for the MCP provider (flint-tools)
+		}
+	}
 	var sessionID string
 	var idMu sync.Mutex
 	slot := &CallerSlot{}
@@ -343,6 +367,10 @@ func (m *Manager) open(ctx context.Context, agent string, d Driver, cwd string, 
 		info.Engine = cmp.Or(info.Agent, agent)
 	}
 	info.Agent = agent
+	if s.profile != nil {
+		p := *s.profile
+		info.Profile = &p
+	}
 	m.mu.Lock()
 	switch {
 	case m.closed:
@@ -395,6 +423,20 @@ func (m *Manager) route(s *managed, e Event) {
 			return
 		}
 	}
+	decision := DecideAsk
+	if e.Kind == KindPermission && e.Permission != nil && s.profile != nil {
+		var why string
+		decision, why = s.profile.Decide(e.Permission.ToolCall, s.cwd, s.folders, policy)
+		if decision == DecideRefuse {
+			// The definition says no: neither a grant nor the user can allow
+			// it from the chat.
+			m.refuse(s, e, why)
+			return
+		}
+		if s.profile.KeepsAsking() {
+			e.Permission = m.withhold(s, *e.Permission)
+		}
+	}
 	if e.Kind == KindPermission && e.Permission != nil && s.reviewer {
 		// A reviewer chat: the user answers every request (WithReviewer).
 		if req, acts := m.gateAction(e.SessionID, s.cwd, *e.Permission); acts {
@@ -419,7 +461,8 @@ func (m *Manager) route(s *managed, e Event) {
 			m.emit(e)
 			return
 		}
-		if opt, ok := autoOption(policy, s, *e.Permission); ok {
+		auto := s.profile == nil && policy.autoApproves(e.Permission.ToolCall, s.cwd, s.folders...) || decision == DecideAuto
+		if opt, ok := allowOption(*e.Permission); auto && ok {
 			// Answer off the driver's goroutine: drivers may hold locks while emitting.
 			go func() {
 				if err := s.driver.Respond(e.SessionID, e.Permission.ID, opt); err != nil {
@@ -432,17 +475,64 @@ func (m *Manager) route(s *managed, e Event) {
 	m.emit(e)
 }
 
-func autoOption(policy Policy, s *managed, req PermissionRequest) (string, bool) {
-	if !policy.autoApproves(req.ToolCall, s.cwd, s.folders...) {
-		return "", false
-	}
-	// Prefer a one-off allow so a policy change takes effect immediately.
-	for _, kind := range []string{AllowOnce, AllowAlways} {
+// allowOption is the option that allows req, preferring a one-off allow so
+// a policy change takes effect immediately.
+func allowOption(req PermissionRequest) (string, bool) {
+	return optionOf(req, AllowOnce, AllowAlways)
+}
+
+// optionOf is the first of req's options of one of kinds, in that order.
+func optionOf(req PermissionRequest, kinds ...string) (string, bool) {
+	for _, kind := range kinds {
 		if i := slices.IndexFunc(req.Options, func(o PermissionOption) bool { return o.Kind == kind }); i >= 0 {
 			return req.Options[i].ID, true
 		}
 	}
 	return "", false
+}
+
+// withhold returns req without its "always allow" options and remembers
+// them, so Respond refuses them too: a standing grant would let the engine
+// run later calls without asking Flint (Claude Code's setMode acceptEdits or
+// a rule, Codex's acceptForSession), past the profile's scope and approvals.
+func (m *Manager) withhold(s *managed, req PermissionRequest) *PermissionRequest {
+	var ids []string
+	opts := make([]PermissionOption, 0, len(req.Options))
+	for _, o := range req.Options {
+		if o.Kind == AllowAlways {
+			ids = append(ids, o.ID)
+			continue
+		}
+		opts = append(opts, o)
+	}
+	req.Options = opts
+	if len(ids) > 0 {
+		m.mu.Lock()
+		if s.withheld == nil {
+			s.withheld = map[string][]string{}
+		}
+		s.withheld[req.ID] = ids
+		m.mu.Unlock()
+	}
+	return &req
+}
+
+// refuse answers a request the session's profile refuses with its reject
+// option and says why in the chat. A request without a reject option is
+// shown to the user with the reason, which is better than leaving the agent
+// waiting.
+func (m *Manager) refuse(s *managed, e Event, why string) {
+	m.emit(Event{SessionID: e.SessionID, Kind: KindError, Text: "refused: " + why})
+	opt, ok := optionOf(*e.Permission, RejectOnce, RejectAlways)
+	if !ok {
+		m.emit(e)
+		return
+	}
+	go func() {
+		if err := s.driver.Respond(e.SessionID, e.Permission.ID, opt); err != nil {
+			m.emit(Event{SessionID: e.SessionID, Kind: KindError, Text: "refuse failed: " + err.Error()})
+		}
+	}()
 }
 
 // Prompt starts a turn in the background; progress arrives as events, from
@@ -521,6 +611,15 @@ func (m *Manager) Respond(sessionID, requestID, optionID string) error {
 	s, err := m.get(sessionID)
 	if err != nil {
 		return err
+	}
+	m.mu.Lock()
+	withheld := slices.Contains(s.withheld[requestID], optionID)
+	if !withheld {
+		delete(s.withheld, requestID)
+	}
+	m.mu.Unlock()
+	if withheld {
+		return fmt.Errorf("option %q is not offered to %s", optionID, cmp.Or(s.profile.Agent, "this agent"))
 	}
 	// Before the agent hears the answer: its call must find the approval.
 	m.settleAction(sessionID, requestID, optionID)

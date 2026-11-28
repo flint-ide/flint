@@ -4,19 +4,23 @@
 // a tier (agent.Tiers), which each engine maps to a model in settings. The file format is
 // the prompt library's (prompts.FrontMatter).
 //
-// A definition only chooses an engine, a model and text: it cannot add
-// arguments, tools, permissions or environment to the agent it describes.
+// A definition chooses an engine, a model, text and a profile
+// (agentsession.Profile, docs/design/agent-profiles.md): it cannot add
+// arguments, tools, permissions or environment to the agent it describes; a
+// profile can only take tools and approvals away and add limits.
 package agentdefs
 
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"flint/internal/agent"
+	as "flint/internal/agentsession"
 	"flint/internal/prompts"
 )
 
@@ -43,7 +47,10 @@ type Definition struct {
 	Model string `json:"model"`
 	// Instructions are the standing instructions (the file's body).
 	Instructions string `json:"instructions"`
-	Source       Source `json:"source"`
+	// Profile narrows what the agent may do and adds limits; the zero value
+	// (no profile keys) narrows nothing.
+	Profile as.Profile `json:"profile"`
+	Source  Source     `json:"source"`
 	// Path is the Markdown file.
 	Path string `json:"path"`
 }
@@ -67,8 +74,9 @@ func ValidName(name string) bool {
 	return len(name) <= maxName && namePattern.MatchString(name)
 }
 
-// Parse reads a definition file. Keys: description, engine, model. Unknown
-// keys are ignored, so newer files still load.
+// Parse reads a definition file. Keys: description, engine, model and the
+// profile's (profileKeys). Unknown keys are ignored, so newer files still
+// load.
 func Parse(name string, data []byte) (Definition, error) {
 	if !ValidName(name) {
 		return Definition{}, fmt.Errorf("name %q: use lowercase letters, digits and dashes, starting with a letter (at most %d)", name, maxName)
@@ -79,6 +87,12 @@ func Parse(name string, data []byte) (Definition, error) {
 	}
 	d := Definition{Name: name}
 	for _, f := range fields {
+		if ok, err := parseProfileKey(&d.Profile, f.Key, f.Value); ok {
+			if err != nil {
+				return Definition{}, err
+			}
+			continue
+		}
 		switch f.Key {
 		case "description":
 			if utf8.RuneCountInString(f.Value) > maxDescription {
@@ -99,6 +113,12 @@ func Parse(name string, data []byte) (Definition, error) {
 	}
 	if d.Model != "" && d.Engine == "" && !agent.IsTier(d.Model) {
 		return Definition{}, errors.New("a model needs an engine: model names belong to one engine (or use a tier: fast, balanced or strong)")
+	}
+	if d.Profile.OutsideScope != "" && d.Profile.Scope == nil {
+		return Definition{}, errors.New("outside-scope needs a scope")
+	}
+	if !d.Profile.IsZero() {
+		d.Profile.Agent = name
 	}
 	d.Instructions = strings.TrimSpace(body)
 	switch {
@@ -150,5 +170,6 @@ func ResolveEngine(d Definition, defaultAgent string, installed []agent.Kind) (a
 // Same reports whether two definitions run the same way (the description and
 // path do not matter to a running agent).
 func (d Definition) Same(o Definition) bool {
-	return d.Name == o.Name && d.Engine == o.Engine && d.Model == o.Model && d.Instructions == o.Instructions
+	return d.Name == o.Name && d.Engine == o.Engine && d.Model == o.Model && d.Instructions == o.Instructions &&
+		reflect.DeepEqual(d.Profile, o.Profile)
 }

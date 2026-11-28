@@ -146,6 +146,10 @@ func fillFileChange(tc *agentsession.ToolCall, cwd string, changes []fileUpdateC
 	var fallback []string
 	for _, ch := range changes {
 		tc.Paths = append(tc.Paths, absPath(cwd, ch.Path))
+		if ch.Kind.MovePath != "" {
+			// A move writes its target too: scope and auto-approval check both.
+			tc.Paths = append(tc.Paths, absPath(cwd, ch.Kind.MovePath))
+		}
 		allDeleted = allDeleted && ch.Kind.Type == "delete"
 		if d, ok := buildDiff(cwd, ch, applied); ok {
 			tc.Diffs = append(tc.Diffs, d)

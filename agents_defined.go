@@ -119,6 +119,29 @@ func (a *App) resumeChatWith(ctx context.Context, loaded loadedAgents, name, cwd
 	return a.agents.Resume(ctx, name, cwd, sessionID)
 }
 
+// definedProfile is the profile of defined agent name as its files say now,
+// nil when name is no defined agent or its definition has no profile. It
+// reads the files without building drivers or taking the definitions' lock,
+// so the task queue may call it while it holds its own.
+func (a *App) definedProfile(name string) *as.Profile {
+	if name == "" || isNative(name) {
+		return nil
+	}
+	s := a.currentSettings()
+	if _, custom := s.CustomAgent(name); custom {
+		return nil
+	}
+	var roots []agentdefs.Root
+	for _, r := range a.projectRoots() {
+		roots = append(roots, agentdefs.Root{Path: r, Trusted: a.isTrusted(r)})
+	}
+	d, ok := agentdefs.Load(agentdefs.PersonalDir(a.configDir), roots, customAgentID(s)).Find(name)
+	if !ok || d.Profile.IsZero() {
+		return nil
+	}
+	return &d.Profile
+}
+
 // customAgentID reports the ids of s's custom agents.
 func customAgentID(s settings.Settings) func(string) bool {
 	return func(name string) bool {

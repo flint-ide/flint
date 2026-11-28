@@ -83,8 +83,7 @@ func (o outcome) apply(r Run, p policy, now int64) Run {
 // group, the member's own end in one.
 func (o outcome) applyTo(r Run, m int, p policy, now int64) Run {
 	if o.pass && o.kept != nil {
-		r = r.clone()
-		r.Records[m].Artifacts = o.kept
+		r = r.withKept(m, o.kept)
 	}
 	if !r.grouped() {
 		r = o.apply(r, p, now)
@@ -202,32 +201,32 @@ func (e *engine) takeChat(ctx context.Context, r Run, s stepStart) {
 		return // Flint quits: the step is interrupted at the next start
 	}
 	out := e.host.ChatOutput(chat, outputLines)
-	o := e.withArtifacts(ctx, r, m, chatOutcome(kind, res, out))
+	o, release := e.withArtifacts(ctx, r, m, chatOutcome(kind, res, out))
 	_ = e.completeStep(id, s, o.applyTo)
+	release()
 }
 
 // withArtifacts checks the files step m must leave when o would pass it:
 // a file that is missing fails a script like a non-zero exit (with rework),
 // and an agent step waits for the user, its feedback saying what is
 // missing.
-func (e *engine) withArtifacts(ctx context.Context, r Run, m int, o outcome) outcome {
+// release ends the reservation of the copies' bytes: call it once the
+// step's end is recorded (completeStep).
+func (e *engine) withArtifacts(ctx context.Context, r Run, m int, o outcome) (_ outcome, release func()) {
 	if !o.pass || len(r.Steps[m].Artifacts) == 0 {
-		return o
+		return o, func() {}
 	}
-	if cur, ok := e.get(r.ID); ok {
-		r = cur // the files earlier steps kept count against the run's bound
-	}
-	kept, err := e.checkArtifacts(ctx, r, m)
+	kept, release, err := e.checkArtifacts(ctx, r, m)
 	if err == nil {
 		o.kept = kept
-		return o
+		return o, release
 	}
 	if r.Steps[m].Kind == KindScript {
-		return failed(err.Error(), o.output, true)
+		return failed(err.Error(), o.output, true), release
 	}
 	f := failed(err.Error(), o.output, false)
 	f.feedback = "The step ended without the files it must leave: " + err.Error() + "."
-	return f
+	return f, release
 }
 
 // dropChat stops a chat that was opened for a step start the run no longer
@@ -261,13 +260,14 @@ func (e *engine) takeScript(ctx context.Context, r Run, s stepStart) {
 	if err != nil {
 		o = failed(err.Error(), res.Output, false)
 	}
-	o = e.withArtifacts(ctx, r, s.member, o)
+	o, release := e.withArtifacts(ctx, r, s.member, o)
 	_ = e.completeStep(id, s, func(r Run, m int, p policy, now int64) Run {
 		if res.ID != "" {
 			r = r.withRunTab(m, res.ID)
 		}
 		return o.applyTo(r, m, p, now)
 	})
+	release()
 }
 
 // maxChangedNamed bounds the paths changedReason names.

@@ -115,7 +115,9 @@ func validRun(r Run) error {
 // validRunKeys checks what the keys parallel, artifacts and if left in a
 // stored run: groups of the allowed kinds and sizes, standing together,
 // the current step at a group's first; conditions naming earlier steps;
-// starts no later than the run's; kept files within their bounds.
+// starts no later than the run's; files the steps declare. The bound of
+// the kept copies is not checked here: Start marks the copies past it not
+// kept (boundKept) instead of dropping the run.
 func validRunKeys(r Run) error {
 	if err := checkGroups(r.Steps); err != nil {
 		return err
@@ -128,7 +130,6 @@ func validRunKeys(r Run) error {
 			return errors.New("the current step is not the first of its group")
 		}
 	}
-	var kept int64
 	for i, rec := range r.Records {
 		if rec.Exec > r.Exec || rec.Exec < 0 {
 			return fmt.Errorf("record %d: exec %d", i+1, rec.Exec)
@@ -140,13 +141,7 @@ func validRunKeys(r Run) error {
 			if a.Path != r.Steps[i].Artifacts[k] || a.Size < 0 || !sha256Hex.MatchString(a.SHA256) {
 				return fmt.Errorf("record %d: invalid artifact", i+1)
 			}
-			if a.Kept {
-				kept += a.Size
-			}
 		}
-	}
-	if kept > maxRunArtifacts {
-		return errors.New("kept artifacts over their bound")
 	}
 	return nil
 }

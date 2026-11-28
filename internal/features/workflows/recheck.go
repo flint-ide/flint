@@ -44,8 +44,10 @@ func (e *engine) recheck(id string) error {
 	var missing error
 	if step := r.Steps[r.Current]; !limit && Decide(step.Kind, word).Pass && len(step.Artifacts) > 0 {
 		ctx, cancel := context.WithTimeout(e.baseCtx(), requestTimeout)
-		kept, missing = e.checkArtifacts(ctx, r, r.Current)
+		var release func()
+		kept, release, missing = e.checkArtifacts(ctx, r, r.Current)
 		cancel()
+		defer release() // after the change below recorded them
 	}
 	_, err := e.change(id, func(cur Run) (Run, error) {
 		if cur.Recheckable() && (cur.Exec != r.Exec || cur.Current != r.Current || cur.Records[cur.Current].Chat != chat) {
@@ -64,8 +66,7 @@ func (e *engine) recheck(id string) error {
 			return cur.logged(now, cur.Current, "Checked again: "+missing.Error()), nil
 		}
 		if kept != nil && cur.Recheckable() {
-			cur = cur.clone()
-			cur.Records[cur.Current].Artifacts = kept
+			cur = cur.withKept(cur.Current, kept)
 		}
 		return cur.Rechecked(out, p.maxAttempts, now)
 	})

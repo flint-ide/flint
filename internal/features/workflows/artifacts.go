@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"unicode/utf8"
 )
 
@@ -68,51 +69,148 @@ func (e *engine) worktree(ctx context.Context, r Run) string {
 }
 
 // checkArtifacts checks and keeps the files step m of r must leave. The
-// error is the reason the step fails, naming the file.
-func (e *engine) checkArtifacts(ctx context.Context, r Run, m int) ([]Artifact, error) {
+// error is the reason the step fails, naming the file. The bytes of the
+// copies it keeps are reserved against the run's bound (reserveKept) until
+// release is called, after the step's end recorded them: members of a group
+// that end at the same time never keep more than the bound together.
+func (e *engine) checkArtifacts(ctx context.Context, r Run, m int) (_ []Artifact, release func(), _ error) {
+	reserved := int64(0)
+	release = func() { e.releaseKept(r.ID, reserved) }
 	paths := r.Steps[m].Artifacts
 	if len(paths) == 0 {
-		return nil, nil
+		return nil, release, nil
 	}
 	dir := e.worktree(ctx, r)
 	if dir == "" {
-		return nil, errors.New("the task's worktree is gone: Flint could not check the files the step must leave")
+		return nil, release, errors.New("the task's worktree is gone: Flint could not check the files the step must leave")
 	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return nil, fmt.Errorf("Flint could not open the task's worktree to check the files the step must leave: %w", err)
+		return nil, release, fmt.Errorf("Flint could not open the task's worktree to check the files the step must leave: %w", err)
 	}
 	defer root.Close()
 	maxSize := int64(Section.Get(e.host.Settings()).ArtifactMaxKiB) << 10
-	used := int64(0)
-	for i, rec := range r.Records {
-		if i == m {
-			continue
-		}
-		for _, a := range rec.Artifacts {
-			if a.Kept {
-				used += a.Size
-			}
-		}
-	}
 	keep := e.artifactsRoot()
 	out := make([]Artifact, 0, len(paths))
 	for n, p := range paths {
 		data, err := readArtifact(root, p, maxSize)
 		if err != nil {
-			return nil, err
+			release()
+			return nil, func() {}, err
 		}
 		sum := sha256.Sum256(data)
 		a := Artifact{Path: p, Size: int64(len(data)), SHA256: hex.EncodeToString(sum[:])}
-		if keep != "" && used+a.Size <= maxRunArtifacts {
+		if keep != "" && e.reserveKept(r.ID, m, a.Size) {
 			if err := writeKept(keptPath(keep, r.ID, r.Steps[m].ID, n), data); err == nil {
 				a.Kept = true
-				used += a.Size
+				reserved += a.Size
+			} else {
+				e.releaseKept(r.ID, a.Size)
 			}
 		}
 		out = append(out, a)
 	}
-	return out, nil
+	return out, release, nil
+}
+
+// reserveKept reserves size bytes of run id's bound for a copy step m
+// keeps: what the other steps' records keep and what is reserved already
+// (by members ending now) count. It reports whether the copy fits.
+func (e *engine) reserveKept(id string, m int, size int64) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	used := e.reserved[id]
+	if i := e.index(id); i >= 0 {
+		for k, rec := range e.runs[i].Records {
+			if k != m {
+				used += keptBytes(rec.Artifacts)
+			}
+		}
+	}
+	if used+size > maxRunArtifacts {
+		return false
+	}
+	if e.reserved == nil {
+		e.reserved = map[string]int64{}
+	}
+	e.reserved[id] += size
+	return true
+}
+
+// releaseKept ends a reservation of reserveKept.
+func (e *engine) releaseKept(id string, size int64) {
+	if size == 0 {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.reserved[id] -= size; e.reserved[id] <= 0 {
+		delete(e.reserved, id)
+	}
+}
+
+// keptBytes is the size of the files of list a copy is kept of.
+func keptBytes(list []Artifact) int64 {
+	n := int64(0)
+	for _, a := range list {
+		if a.Kept {
+			n += a.Size
+		}
+	}
+	return n
+}
+
+// withKept records files as what step m left. A copy that would take the
+// run past its bound (what the other steps keep counting first) is marked
+// not kept: the bound holds in the record whatever order the steps ended
+// in, and a stored run is never refused over it.
+func (r Run) withKept(m int, files []Artifact) Run {
+	r = r.clone()
+	used := int64(0)
+	for k, rec := range r.Records {
+		if k != m {
+			used += keptBytes(rec.Artifacts)
+		}
+	}
+	files = slices.Clone(files)
+	for k := range files {
+		if !files[k].Kept {
+			continue
+		}
+		if files[k].Size > maxRunArtifacts-used {
+			files[k].Kept = false
+			continue
+		}
+		used += files[k].Size
+	}
+	r.Records[m].Artifacts = files
+	return r
+}
+
+// boundKept marks the copies past the run's bound not kept, in step order
+// (a run stored by an engine that let them through), and reports whether
+// it changed any.
+func boundKept(r Run) (Run, bool) {
+	used, changed := int64(0), false
+	for i := range r.Records {
+		files := r.Records[i].Artifacts
+		for k, a := range files {
+			if !a.Kept {
+				continue
+			}
+			if a.Size <= maxRunArtifacts-used {
+				used += a.Size
+				continue
+			}
+			if !changed {
+				r, changed = r.clone(), true
+			}
+			files = slices.Clone(files) // never changed in place (clone)
+			files[k].Kept = false
+			r.Records[i].Artifacts = files
+		}
+	}
+	return r, changed
 }
 
 // readArtifact reads the artifact p inside root: a regular file that is not

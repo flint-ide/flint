@@ -27,9 +27,10 @@ func (e *engine) start(ctx context.Context) {
 			changed = true // not a run this engine wrote
 			continue
 		}
-		next := r
+		next, over := boundKept(r)
+		changed = changed || over
 		if !byTask(r) {
-			next = restarted(r.Interrupted(now), now)
+			next = restarted(next.Interrupted(now), now)
 		}
 		changed = changed || next.State != r.State
 		kept = append(kept, next)

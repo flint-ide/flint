@@ -252,8 +252,59 @@ func TestEngineArtifactBounds(t *testing.T) {
 	r, _ := f.e.get(v.ID)
 	r.Steps = slices.Clone(r.Steps)
 	r.Steps[0].Artifacts = []string{"out/PLAN.md"}
-	if _, err := f.e.checkArtifacts(t.Context(), r, 0); err == nil || !strings.Contains(err.Error(), "out/PLAN.md") {
+	if _, _, err := f.e.checkArtifacts(t.Context(), r, 0); err == nil || !strings.Contains(err.Error(), "out/PLAN.md") {
 		t.Errorf("a path out of the worktree: %v", err)
+	}
+}
+
+// Two members of a group that keep their files at the same time keep no
+// more than the run's bound together: what one reserved counts for the
+// other before either recorded its files.
+func TestEngineGroupKeepsWithinTheBound(t *testing.T) {
+	f := newFixture(t)
+	f.settings(base(func(s *Settings) { s.ArtifactMaxKiB = maxArtifactKiB }))
+	writeFile(t, filepath.Join(ProjectDir(f.root), "checks.md"), groupWorkflow)
+	v := f.start("checks")
+	wt := f.worktree(v.ID)
+	big := strings.Repeat("x", maxRunArtifacts/2) // 16 MiB each
+	writeFile(t, filepath.Join(wt, "a.bin"), big)
+	writeFile(t, filepath.Join(wt, "b.bin"), big)
+	r, _ := f.e.get(v.ID)
+	r.Steps = slices.Clone(r.Steps)
+	r.Steps[1].Artifacts = []string{"a.bin", "b.bin"}
+	r.Steps[2].Artifacts = []string{"a.bin", "b.bin"}
+	var kept [2][]Artifact
+	var release [2]func()
+	errs := make(chan error, 2)
+	for k := range 2 {
+		go func() {
+			var err error
+			kept[k], release[k], err = f.e.checkArtifacts(t.Context(), r, k+1)
+			errs <- err
+		}()
+	}
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := keptBytes(kept[0]) + keptBytes(kept[1]); got != maxRunArtifacts {
+		t.Errorf("kept %d bytes together, want %d", got, maxRunArtifacts)
+	}
+	// Recorded in either order, the run stays within its bound and valid.
+	r.Records = slices.Clone(r.Records)
+	r.Records[1].Artifacts, r.Records[2].Artifacts = nil, nil
+	both := r.withKept(2, kept[1]).withKept(1, kept[0])
+	if got := keptBytes(both.Records[1].Artifacts) + keptBytes(both.Records[2].Artifacts); got > maxRunArtifacts {
+		t.Errorf("recorded %d bytes", got)
+	}
+	release[0]()
+	release[1]()
+	f.e.mu.Lock()
+	left := len(f.e.reserved)
+	f.e.mu.Unlock()
+	if left != 0 {
+		t.Errorf("reservations left: %d", left)
 	}
 }
 

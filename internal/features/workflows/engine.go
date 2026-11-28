@@ -53,6 +53,9 @@ type engine struct {
 	// execs are the step starts being taken now, by run id (the members of
 	// a group run side by side).
 	execs map[string][]execution
+	// reserved are the bytes of the copies steps are keeping now and have
+	// not recorded yet, by run id (artifacts.go, reserveKept).
+	reserved map[string]int64
 	// timers resume the runs held by a limit (workflows.resumeAfterMinutes),
 	// by run id; closed: Close ran, no timer is armed again.
 	timers map[string]resumeTimer

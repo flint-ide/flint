@@ -119,12 +119,13 @@ The response opens in a tab next to the `.http` file. It shows the status, time,
 - Bodies over 5 MB are shown partially; **Save to file** writes the whole body.
 - **Copy as curl** (or "Copy Request as curl") copies the request as a `curl` command.
 - Flint keeps a short history of the last few responses of each request, in memory only. Nothing is written to disk.
+- When the request fails (no connection, TLS, timeout, a missing variable) or the status is 400 or more, **Ask agent** in the response bar (or "Ask Agent about HTTP Failure") puts the request in the agent chat's draft as you wrote it, the environment's name, the status, headers and the first 60 lines of the body, or the error. Variables stay as `{{name}}`, so values from your environment files never go along; `Authorization`, `Cookie`, `Set-Cookie` and other credential headers show `[redacted]` unless they only hold variables; a `< file` body is named but not read. In URLs as they were sent (in an error message, or where a redirect led), query values and user names and passwords are replaced by `[redacted]`. `⌥`-click sends right away.
 
 Flint doesn't write headers or variable values to its log.
 
 ## Command palette
 
-"Send Request", "New HTTP Request File", "Select HTTP Environment", "Copy Request as curl", "Toggle HTTP Follow Redirects" and "Clear HTTP Cookies".
+"Send Request", "New HTTP Request File", "Select HTTP Environment", "Copy Request as curl", "Toggle HTTP Follow Redirects", "Clear HTTP Cookies" and "Ask Agent about HTTP Failure".
 
 ## Related
 

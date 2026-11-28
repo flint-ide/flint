@@ -278,6 +278,14 @@ func (s *Session) Variables(ctx context.Context, ref int) ([]Variable, error) {
 	return out.Variables, err
 }
 
+// ExceptionInfo asks why threadID stopped on an exception; an adapter that
+// does not support it answers with an error.
+func (s *Session) ExceptionInfo(ctx context.Context, threadID int) (ExceptionInfo, error) {
+	var out ExceptionInfo
+	err := s.conn.Request(ctx, "exceptionInfo", map[string]any{"threadId": threadID}, &out)
+	return out, err
+}
+
 // Evaluate evaluates expr in frameID ("repl" context: also accepts dlv commands).
 func (s *Session) Evaluate(ctx context.Context, expr string, frameID int) (EvaluateResult, error) {
 	var out EvaluateResult

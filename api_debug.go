@@ -12,6 +12,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"flint/internal/dap"
 	"flint/internal/runconfig"
@@ -304,6 +305,32 @@ func (d *DebugAPI) Scopes(id string, frameID int) ([]dap.Scope, error) {
 
 func (d *DebugAPI) Variables(id string, ref int) ([]dap.Variable, error) {
 	return withSession(id, d, func(ctx context.Context, s *dap.Session) ([]dap.Variable, error) { return s.Variables(ctx, ref) })
+}
+
+// maxExceptionText bounds an exception's description on its way to the UI
+// (and from there to an agent's draft): a panic can carry a huge value.
+const maxExceptionText = 4 << 10
+
+// ExceptionInfo describes the exception (Delve: the panic) a thread stopped
+// on, its description cut at maxExceptionText bytes.
+func (d *DebugAPI) ExceptionInfo(id string, threadID int) (dap.ExceptionInfo, error) {
+	return withSession(id, d, func(ctx context.Context, s *dap.Session) (dap.ExceptionInfo, error) {
+		info, err := s.ExceptionInfo(ctx, threadID)
+		info.Description = cutText(info.Description, maxExceptionText)
+		return info, err
+	})
+}
+
+// cutText keeps the first max bytes of s (on a rune boundary) and says so.
+func cutText(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	cut := max
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "…"
 }
 
 // Evaluate evaluates an expression in a frame (0: no frame).

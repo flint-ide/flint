@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { dap } from '../../wails/models'
 import {
-  debugStep, evaluate, restartDebug, selectFrame, stopDebug, toggleVariable, useDebug, type DebugSession,
+  askAgentAboutStop, debugStep, evaluate, restartDebug, selectFrame, stopDebug, toggleVariable, useDebug, type DebugSession,
 } from '../../store/debug'
 import { usePersistentNumber } from '../../lib/usePersistentNumber'
 import { Splitter } from '../layout/Splitter'
 import { RerunIcon, StopIcon } from '../run/RunWidget'
 import { formatKeys } from '../../lib/commands'
-import { IconButton, Input, ViewToolbar, ToolbarSeparator } from '@flint-ide/ui'
+import { modifierName } from '../../lib/platform'
+import { isExceptionStop } from '../../lib/failurePrompts'
+import { Button, IconButton, Input, ViewToolbar, ToolbarSeparator } from '@flint-ide/ui'
 
 /** The debug tab: stepping toolbar, frames, variables and the console. */
 export function DebugView() {
@@ -33,6 +35,16 @@ export function DebugView() {
         <StepButton title="Step Over (F8)" disabled={!paused} onClick={() => void debugStep('next')}>↷</StepButton>
         <StepButton title="Step Into (F7)" disabled={!paused} onClick={() => void debugStep('stepIn')}>↓</StepButton>
         <StepButton title={`Step Out (${formatKeys('Shift+F8')})`} disabled={!paused} onClick={() => void debugStep('stepOut')}>↑</StepButton>
+        {paused && (
+          <Button
+            variant="plain"
+            size="sm"
+            title={`Send the stop reason, the top frames and this frame's variables (values cut short) to the agent chat (${modifierName('Alt')}-click sends right away)`}
+            onClick={(e) => void askAgentAboutStop(e.altKey)}
+          >
+            {isExceptionStop(session.stopReason) ? 'Fix with agent' : 'Ask agent'}
+          </Button>
+        )}
         <span className={`run-status ${statusClass(session)}`}>{statusText(session)}</span>
       </ViewToolbar>
       <div className="run-body" ref={body}>

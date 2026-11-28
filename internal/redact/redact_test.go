@@ -145,3 +145,31 @@ func TestSecretFile(t *testing.T) {
 		}
 	}
 }
+
+// Text cut to a bound before it is redacted (an agent prompt's "…"), and SQL
+// statements that set a password.
+func TestSecretsCutAndSQL(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"dsn postgres://app:hunter2…", "dsn postgres://[credentials]…"},
+		{"postgres://app:hun…", "postgres://[credentials]…"},
+		{"postgres://app:hunter2@db:5432/app", "postgres://[credentials]@db:5432/app"},
+		{"http://localhost:8080/x", "http://localhost:8080/x"},
+		{`password = "hunter2-very-long…`, `password = "[redacted]"`},
+		{"dbPassword = \"hunter2\nnext", "dbPassword = \"[redacted]\"\nnext"},
+		{`apiKey = 'abc123…`, `apiKey = '[redacted]'`},
+		{"CREATE USER app WITH PASSWORD 'hunter2';", "CREATE USER app WITH PASSWORD '[redacted]';"},
+		{"ALTER ROLE app ENCRYPTED PASSWORD 'it''s secret' VALID UNTIL 'x'", "ALTER ROLE app ENCRYPTED PASSWORD '[redacted]' VALID UNTIL 'x'"},
+		{"create user 'a'@'%' identified by 'hunter2'", "create user 'a'@'%' identified by '[redacted]'"},
+		{`ALTER USER a IDENTIFIED WITH mysql_native_password BY "hunter2"`, `ALTER USER a IDENTIFIED WITH mysql_native_password BY "[redacted]"`},
+		{"CREATE ROLE r PASSWORD 'hunter2…", "CREATE ROLE r PASSWORD '[redacted]'"},
+		{"SELECT * FROM users ORDER BY 'name'", "SELECT * FROM users ORDER BY 'name'"},
+	} {
+		got := Secrets(tc.in)
+		if got != tc.want {
+			t.Errorf("Secrets(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+		if again := Secrets(got); again != got {
+			t.Errorf("Secrets not idempotent for %q: %q", got, again)
+		}
+	}
+}

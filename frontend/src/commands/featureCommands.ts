@@ -15,6 +15,8 @@ import { useWorkspace } from '../store/workspace'
 import { checkoutPullRequest, detailsKey, loadDetails, loadPullRequests, openInBrowser, usePullRequests } from '../store/pullRequests'
 import {
   activeHttpFile,
+  askAgentAboutHttp,
+  canAskAgentAboutHttp,
   clearCookies,
   copyRequestAsCurl,
   newHttpFile,
@@ -23,6 +25,7 @@ import {
   useHttpClient,
 } from '../store/httpClient'
 import {
+  askAgentAboutStop,
   canDebug,
   debugSelected,
   debugFile,
@@ -50,6 +53,8 @@ import {
   extensionTestFile,
   failedTests,
   fixFailedTestsWithAgent,
+  fixRunExitWithAgent,
+  fixableRunKey,
   newRunConfig,
   rerun,
   rerunFailedTests,
@@ -155,6 +160,14 @@ function httpCommands(): Command[] {
         sendAtCursor(target.view, target.path)
       },
     },
+    {
+      id: 'http.askAgent', title: 'Ask Agent about HTTP Failure', category: 'Agent', keywords: 'claude codex request error status fix',
+      when: () => canAskAgentAboutHttp(httpPath()),
+      run: () => {
+        const path = httpPath()
+        return path ? askAgentAboutHttp(path) : undefined
+      },
+    },
     { id: 'http.newFile', title: 'New HTTP Request File', category: 'HTTP Client', keywords: 'rest api client scratch .http', run: () => newHttpFile() },
     {
       id: 'http.selectEnv', title: 'Select HTTP Environment', category: 'HTTP Client', keywords: 'env variables dev prod http-client.env.json',
@@ -234,6 +247,10 @@ function runCommands(): Command[] {
       id: 'test.fixWithAgent', title: 'Fix Failed Tests with Agent', category: 'Agent', keywords: 'claude codex tests',
       when: hasFailures, run: () => fixFailedTestsWithAgent(),
     },
+    {
+      id: 'run.fixExitWithAgent', title: 'Fix Failed Run with Agent', category: 'Agent', keywords: 'claude codex exit code crash build',
+      when: () => !!fixableRunKey(), run: () => fixRunExitWithAgent(),
+    },
   ]
 }
 
@@ -286,6 +303,10 @@ function debugCommands(): Command[] {
     {
       id: 'debug.pause', title: 'Pause Program', category: 'Debug', keywords: 'break',
       when: () => useDebug.getState().session?.status === 'running', run: () => debugStep('pause'),
+    },
+    {
+      id: 'debug.askAgent', title: 'Ask Agent about Debugger Stop', category: 'Agent', keywords: 'claude codex panic exception breakpoint fix',
+      when: isPaused, run: () => askAgentAboutStop(),
     },
     { id: 'debug.stop', title: 'Stop Debugging', category: 'Debug', keys: 'Mod+F2', keywords: 'kill terminate', when: isDebugging, run: () => stopDebug() },
     {

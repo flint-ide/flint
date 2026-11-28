@@ -11,7 +11,9 @@ import (
 
 // secretPatterns match credentials by their shape; each is replaced by its
 // label. Private keys come first: a BEGIN/END pair, then a key cut off by the
-// end of the text, then one whose BEGIN line was cut off at the start.
+// end of the text, then one whose BEGIN line was cut off at the start. Text
+// handed to an agent is often cut to a bound (with "…") before it gets here,
+// so a URL's credentials cut off before the "@" are matched too.
 var secretPatterns = []struct {
 	re    *regexp.Regexp
 	label string
@@ -26,16 +28,21 @@ var secretPatterns = []struct {
 	{regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b`), "[jwt]"},
 	{regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}`), "$1 [redacted]"},
 	{regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://)[^\s/:@]+:[^\s/@]+@`), "$1[credentials]@"},
+	{regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://)[^\s/:@…]+:[^\s/@…]*…`), "$1[credentials]…"},
+	// SQL: CREATE/ALTER USER|ROLE … [ENCRYPTED] PASSWORD '…', MySQL's IDENTIFIED [WITH plugin] BY '…'.
+	{regexp.MustCompile(`(?im)\b(password|identified(?:\s+with\s+\w+)?\s+by)(\s+)'(?:[^'\n]|'')*(?:'|…|$)`), "$1$2'[redacted]'"},
+	{regexp.MustCompile(`(?im)\b(password|identified(?:\s+with\s+\w+)?\s+by)(\s+)"[^"\n]*(?:"|…|$)`), `$1$2"[redacted]"`},
 }
 
 // keyValue matches an assignment to a name that says it holds a secret:
 // DB_PASSWORD=…, dbPassword = "…", "api_key": "…", token: …. The name may
 // carry any identifier prefix or suffix (AWS_SECRET_ACCESS_KEY, clientSecret).
 // Groups: 1 line start (export), 2 name, 3 separator, then the value: 4 "…",
-// 5 '…', 6 `…`, 7 unquoted.
+// 5 '…', 6 `…`, 7 unquoted. A quoted value whose closing quote was cut off
+// (it ends the line, or at the "…" of a cut) counts as quoted.
 var keyValue = regexp.MustCompile(`(?im)(^[ \t]*(?:export[ \t]+)?)?\b([a-z0-9_.-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|authorization|credentials?)[a-z0-9_]*)` +
 	`(["']?[ \t]*(?::=|[:=])[ \t]*)` +
-	`(?:"([^"\n]*)"|'([^'\n]*)'|` + "`([^`\\n]*)`" + `|([^\s"'` + "`" + `,;\[][^\s"'` + "`" + `,;]*))`)
+	`(?:"([^"\n]*)(?:"|$)|'([^'\n]*)(?:'|$)|` + "`([^`\\n]*)(?:`|$)" + `|([^\s"'` + "`" + `,;\[][^\s"'` + "`" + `,;]*))`)
 
 // codeValue: an unquoted value that is code, not a secret — a call, a member
 // access (process.env.X, cfg.Secret), a variable reference, an operator.
@@ -178,4 +185,15 @@ func SecretFile(path string) bool {
 		return true
 	}
 	return false
+}
+
+// ForAgent prepares text from path (empty for text that is not from a file)
+// for an agent's chat draft: credentials and the home directory are redacted,
+// and nothing of a secret file is passed on (secret reports true, text is "").
+// Every agent hand-off goes through it, so there is one rule.
+func ForAgent(path, text string) (out string, secret bool) {
+	if path != "" && SecretFile(path) {
+		return "", true
+	}
+	return String(text), false
 }

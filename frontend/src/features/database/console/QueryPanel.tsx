@@ -9,6 +9,8 @@ import { useDatabase } from '../store/database'
 import { useScratch } from '../../../store/scratch'
 import { confirmAction } from '../../../store/dialog'
 import { registerSqlConsole } from '../store/sqlConsole'
+import { askAgentAboutSql } from '../store/sqlAgent'
+import { modifierName } from '../../../lib/platform'
 import { EditableResults } from '../results/EditableResults'
 import { ExplainView } from '../results/ExplainView'
 import { Splitter } from '../../../components/layout/Splitter'
@@ -34,11 +36,24 @@ interface RunState {
   /** Connection and database the run went to: results stay tied to them (table OIDs are per database). */
   connId: string
   database: string
+  /** The connection's driver and read-only flag at the time (for Ask agent). */
+  driver: string
+  readOnly: boolean
 }
 
 const idle: RunState = {
   running: false, kind: 'query', analyze: false, sql: '', result: null, explain: null, error: null, notice: null, startedAt: 0,
-  connId: '', database: '',
+  connId: '', database: '', driver: '', readOnly: false,
+}
+
+/** The run failed on a connection (not "pick a connection"): the agent can look at it. */
+const failedOnConnection = (s: RunState) => !s.running && !!s.error && !!s.connId && !!s.sql
+
+/** Hands a failed run to the agent chat. */
+function askAgentAbout(s: RunState, send: boolean): boolean {
+  if (!failedOnConnection(s)) return false
+  void askAgentAboutSql({ connId: s.connId, database: s.database, driver: s.driver, readOnly: s.readOnly, sql: s.sql, error: s.error! }, send)
+  return true
 }
 
 export interface QueryRunner {
@@ -84,7 +99,11 @@ export function useQueryRunner(connId: string, database: string): QueryRunner {
     const id = crypto.randomUUID()
     queryId.current = id
     const { connId: runConn, database: runDb } = latest.current
-    setState({ ...idle, running: true, kind, analyze, sql, startedAt: Date.now(), connId: runConn, database: runDb })
+    const conn = useDatabase.getState().connections.find((c) => c.id === runConn)
+    setState({
+      ...idle, running: true, kind, analyze, sql, startedAt: Date.now(), connId: runConn, database: runDb,
+      driver: conn?.driver ?? '', readOnly: !!conn?.readOnly,
+    })
     return id
   }, [])
 
@@ -182,11 +201,16 @@ export function QueryPanel({ tabId, scratchId, connId, database, runner, editor,
   }, [conn, loadDatabases])
 
   const explainAtCursor = runner.explainAtCursor
+  // The palette command reads the latest state through a ref (no re-registration per run).
+  const stateRef = useRef(state)
+  stateRef.current = state
   useEffect(
     () =>
       registerSqlConsole(tabId, {
         explain: (analyze) => view.current && explainAtCursor(view.current, analyze),
         showHistory: () => setHistoryOpen(true),
+        askAgent: (send) => askAgentAbout(stateRef.current, send),
+        canAskAgent: () => failedOnConnection(stateRef.current),
       }),
     [tabId, view, explainAtCursor],
   )
@@ -331,7 +355,22 @@ function ResultArea({ state, conn, onRerun }: ResultProps) {
     const what = state.kind === 'explain' ? (state.analyze ? 'Analyzing…' : 'Explaining…') : 'Running…'
     return <div className="placeholder">{what} <code>{abbreviate(state.sql)}</code></div>
   }
-  if (state.error) return <div className="placeholder error selectable">{state.error}</div>
+  if (state.error) {
+    if (!failedOnConnection(state)) return <div className="placeholder error selectable">{state.error}</div>
+    return (
+      <div className="placeholder error selectable">
+        <div>{state.error}</div>
+        <Button
+          variant="plain"
+          size="sm"
+          title={`Send the statement, the error, the driver and the table names to the agent chat, never the connection's credentials (${modifierName('Alt')}-click sends right away)`}
+          onClick={(e) => void askAgentAbout(state, e.altKey)}
+        >
+          Ask agent
+        </Button>
+      </div>
+    )
+  }
   if (state.notice) return <div className="placeholder muted">{state.notice}</div>
   if (state.explain) return <div className="result-area"><ExplainView result={state.explain} sql={state.sql} /></div>
   const r = state.result

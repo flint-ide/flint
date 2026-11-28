@@ -19,6 +19,7 @@ import { useWorkspace } from './workspace'
 import { followedRoot, rootFor } from './activeRoot'
 import { askAgent } from '../lib/askAgent'
 import { failedTestsPrompt } from '../lib/agentPrompt'
+import { describeRunCommand, describeTestRequest, failedExit, runExitPrompt } from '../lib/failurePrompts'
 import { runSummary } from '../lib/alerts'
 import { alertDone } from './alerts'
 import { parseRunAdoption } from '../lib/runAdopt'
@@ -309,6 +310,44 @@ export async function fixFailedTestsWithAgent(send = false): Promise<void> {
   await askAgent({ prompt: failedTestsPrompt(failed, root), attachments, send, root })
 }
 
+/**
+ * Whether a run ended in a way "Fix with agent" can help with: not stopped by the
+ * user, and non-zero, killed or not started. For tests only when no test failed:
+ * then the failed-tests prompt is the better one.
+ */
+export function canFixRunExit(session: RunSession | undefined | null): session is RunSession {
+  if (!session || session.running || !failedExit(session.exit)) return false
+  return session.kind === 'config' || failedNodes(session.tests).length === 0
+}
+
+/** The session "Fix Failed Run with Agent" acts on: the active run tab, else the last run. */
+export function fixableRunKey(): string | null {
+  const key = currentKey()
+  return key && canFixRunExit(useRun.getState().sessions[key]) ? key : null
+}
+
+/** Hands a failed run (command, how it ended, the end of its output) to the agent chat. */
+export async function fixRunExitWithAgent(key: string | null = fixableRunKey(), send = false): Promise<void> {
+  const session = key ? useRun.getState().sessions[key] : undefined
+  if (!canFixRunExit(session)) return showToast('The last run did not fail')
+  const root = session.root ?? rootFor(session.request?.file ?? session.request?.dirs[0] ?? session.bases[0])
+  const config = session.config
+  const prompt = runExitPrompt(
+    {
+      title: session.title,
+      kind: session.kind,
+      command: config ? describeRunCommand(config) : session.request ? describeTestRequest(session.request, root) : session.title,
+      cwd: session.bases[0] ?? root,
+      // Names only: values may be credentials and are never read into a prompt.
+      envNames: Object.keys(config?.env ?? {}).sort(),
+      exit: session.exit!,
+      output: outputs.get(key!)?.text ?? '',
+    },
+    root,
+  )
+  await askAgent({ prompt, send, root })
+}
+
 /** ⌃⇧R: the test at the cursor in a test file, else the selected configuration. */
 export async function runContext(): Promise<void> {
   const { tabs, activeId } = useEditor.getState()
@@ -348,6 +387,7 @@ export async function closeRunSession(key: string): Promise<void> {
   if (session) dropRun(session.runId)
   consoles.delete(key)
   backlog.delete(key)
+  outputs.delete(key)
   sizes.delete(key)
   useRun.setState((s) => {
     const { [key]: _, ...sessions } = s.sessions
@@ -460,6 +500,20 @@ const backlog = new Map<string, Uint8Array[]>()
 const sizes = new Map<string, { cols: number; rows: number }>()
 const MAX_BACKLOG_CHUNKS = 2000
 
+/**
+ * The end of each session's output as text, for "Fix with agent" (outputTail cuts
+ * lines from it then). Private like backlog, not store state: it changes per chunk.
+ */
+const outputs = new Map<string, { decoder: TextDecoder; text: string }>()
+const MAX_OUTPUT_CHARS = 64 * 1024
+
+function keepOutput(key: string, data: Uint8Array): void {
+  let out = outputs.get(key)
+  if (!out) outputs.set(key, (out = { decoder: new TextDecoder(), text: '' }))
+  out.text += out.decoder.decode(data, { stream: true })
+  if (out.text.length > MAX_OUTPUT_CHARS * 2) out.text = out.text.slice(-MAX_OUTPUT_CHARS)
+}
+
 /** A mounted run view registers its xterm; output from before is replayed. */
 export function attachConsole(key: string, sink: RunConsole): () => void {
   consoles.set(key, sink)
@@ -471,6 +525,7 @@ export function attachConsole(key: string, sink: RunConsole): () => void {
 }
 
 function writeConsole(key: string, data: Uint8Array): void {
+  keepOutput(key, data)
   const sink = consoles.get(key)
   if (sink) return sink.write(data)
   // Appended in place (a private buffer, not store state): copying it per chunk made a
@@ -482,6 +537,7 @@ function writeConsole(key: string, data: Uint8Array): void {
 
 function resetConsole(key: string): void {
   backlog.delete(key)
+  outputs.delete(key)
   consoles.get(key)?.reset()
 }
 

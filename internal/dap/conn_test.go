@@ -90,3 +90,47 @@ func TestRequestFailsWhenAdapterGoesAway(t *testing.T) {
 		t.Fatalf("err = %v, want ErrClosed", err)
 	}
 }
+
+func TestExceptionInfo(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		body    any
+		errMsg  string
+		want    ExceptionInfo
+		wantErr bool
+	}{
+		{
+			name: "panic",
+			body: map[string]any{"exceptionId": "panic", "description": "runtime error: index out of range [3] with length 2", "breakMode": "unhandled"},
+			want: ExceptionInfo{ExceptionID: "panic", Description: "runtime error: index out of range [3] with length 2", BreakMode: "unhandled"},
+		},
+		{
+			name:    "not supported",
+			body:    map[string]any{"error": map[string]any{"format": "unsupported command"}},
+			errMsg:  "failed",
+			wantErr: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotThread float64
+			c, _ := fakeAdapter(t, func(m message) (any, string) {
+				var args map[string]any
+				_ = json.Unmarshal(m.Arguments, &args)
+				gotThread, _ = args["threadId"].(float64)
+				return tc.body, tc.errMsg
+			})
+			s := newSession()
+			s.conn = c
+			got, err := s.ExceptionInfo(context.Background(), 7)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
+			}
+			if !tc.wantErr && got != tc.want {
+				t.Errorf("ExceptionInfo = %+v, want %+v", got, tc.want)
+			}
+			if gotThread != 7 {
+				t.Errorf("threadId = %v, want 7", gotThread)
+			}
+		})
+	}
+}

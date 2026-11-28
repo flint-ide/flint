@@ -13,6 +13,8 @@ import * as RunAPI from '../../bindings/flint/runapi'
 import type { TestMark } from '../lib/testFiles'
 import { rootFor } from './activeRoot'
 import { extensionDebuggerFor } from '../lib/extensionTools'
+import { askAgent } from '../lib/askAgent'
+import { DEBUG_VARIABLES, debugStopPrompt, isExceptionStop } from '../lib/failurePrompts'
 
 // One debug session at a time (Go via Delve), shown in the "debug" tab: the
 // adapter's events drive it, requests go through DebugAPI.
@@ -303,6 +305,36 @@ export async function evaluate(expr: string): Promise<void> {
     line = `${expr}: ${errorMessage(err)}`
   }
   print(s.id, `› ${line}\n`)
+}
+
+/**
+ * Hands where the program stopped to the agent chat: the stop reason and the
+ * adapter's text, the exception's description, the top frames and the shown
+ * frame's top-level variables (their values cut short), with the frame's line
+ * attached. It only reads: no expression is evaluated, so asking cannot change
+ * the program's state.
+ */
+export async function askAgentAboutStop(send = false): Promise<void> {
+  const s = useDebug.getState().session
+  if (!s || s.status !== 'paused') return showToast('The debugger is not paused')
+  const frame = s.frames.find((f) => f.id === s.frameId) ?? s.frames[0]
+  let exception: { id: string; description?: string } | undefined
+  if (isExceptionStop(s.stopReason)) {
+    // Not every adapter supports exceptionInfo: the prompt then goes without it.
+    const info = await DebugAPI.ExceptionInfo(s.id, s.threadId || 1).catch(() => null)
+    if (info) exception = { id: info.exceptionId, description: info.description }
+  }
+  const variables: dap.Variable[] = []
+  const scopes = frame && frame.id === s.frameId ? s.scopes : []
+  for (const scope of scopes.filter((sc) => !sc.expensive)) {
+    if (variables.length >= DEBUG_VARIABLES + 1) break
+    const vars = s.vars[scope.variablesReference] ?? (await DebugAPI.Variables(s.id, scope.variablesReference).catch(() => null)) ?? []
+    variables.push(...vars)
+  }
+  const path = frame?.source?.path
+  const root = rootFor(path)
+  const prompt = debugStopPrompt({ reason: s.stopReason ?? 'pause', text: s.stopText, exception, frames: s.frames, frame, variables }, root)
+  await askAgent({ prompt, attachments: path ? [{ path, startLine: frame.line, endLine: frame.line }] : [], send, root: root || undefined })
 }
 
 function update(id: string, fn: (s: DebugSession) => Partial<DebugSession>): void {

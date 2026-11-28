@@ -39,6 +39,11 @@ export const databaseCommands: readonly Command[] = [
     run: () => activeSqlConsole()?.showHistory(),
   },
   {
+    id: 'database.askAgent', title: 'Ask Agent about Query Error', category: 'Agent', keywords: 'claude codex sql error fix',
+    when: () => !!activeSqlConsole()?.canAskAgent(),
+    run: () => void activeSqlConsole()?.askAgent(false),
+  },
+  {
     id: 'db.newConnection', title: 'New Database Connection…', category: 'Database', keywords: 'postgres clickhouse add',
     run: () => {
       useWorkspace.getState().setSidebar('database')

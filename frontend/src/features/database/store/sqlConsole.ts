@@ -6,6 +6,10 @@ export interface SqlConsoleActions {
   /** EXPLAIN the statement under the cursor (analyze: ANALYZE / ClickHouse PIPELINE). */
   explain: (analyze: boolean) => void
   showHistory: () => void
+  /** Hands the last run's error to the agent; false when the last run did not fail. */
+  askAgent: (send: boolean) => boolean
+  /** Whether the last run ended with an error the agent can look at. */
+  canAskAgent: () => boolean
 }
 
 let consoles = new Map<string, SqlConsoleActions>()

@@ -2,6 +2,7 @@ package workflows
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -104,7 +105,7 @@ func TestChatOutcome(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := chatOutcome(c.kind, c.res, c.out); got != c.want {
+			if got := chatOutcome(c.kind, c.res, c.out); !reflect.DeepEqual(got, c.want) {
 				t.Errorf("chatOutcome = %+v, want %+v", got, c.want)
 			}
 		})
@@ -122,7 +123,7 @@ func TestScriptOutcome(t *testing.T) {
 		{feature.RunResult{Code: -1, Stopped: true, Output: "y"}, failed("it was stopped", "y", false)},
 	}
 	for _, c := range cases {
-		if got := scriptOutcome(c.res); got != c.want {
+		if got := scriptOutcome(c.res); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("scriptOutcome(%+v) = %+v, want %+v", c.res, got, c.want)
 		}
 	}

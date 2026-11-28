@@ -67,6 +67,14 @@ type Step struct {
 	OnFail string `json:"onFail,omitempty"`
 	// Text is the step's instructions (agent, review) or what to check (gate).
 	Text string `json:"text,omitempty"`
+	// Parallel is the name of the group of consecutive script and review
+	// steps this step runs at the same time with ("" = alone).
+	Parallel string `json:"parallel,omitempty"`
+	// Artifacts are the files an agent or script step must leave in the
+	// worktree, relative to its top.
+	Artifacts []string `json:"artifacts,omitempty"`
+	// If is when the step runs (nil = always).
+	If *Condition `json:"if,omitempty"`
 }
 
 // Source says where a workflow comes from.
@@ -90,7 +98,7 @@ type Workflow struct {
 }
 
 var (
-	stepKeys = []string{"type", "agent", "run", "on-fail", "workflow"}
+	stepKeys = []string{"type", "agent", "run", "on-fail", "workflow", "parallel", "artifacts", "if"}
 	keyLine  = regexp.MustCompile(`^([A-Za-z][A-Za-z-]*):(.*)$`)
 )
 
@@ -140,6 +148,12 @@ func Parse(name string, data []byte) (Workflow, error) {
 		w.Steps = append(w.Steps, step)
 	}
 	if err := checkOnFail(w.Steps); err != nil {
+		return Workflow{}, err
+	}
+	if err := checkGroups(w.Steps); err != nil {
+		return Workflow{}, err
+	}
+	if err := checkConditions(w.Steps); err != nil {
 		return Workflow{}, err
 	}
 	return w, nil
@@ -234,6 +248,8 @@ func (s *Step) set(key, value string) error {
 			return fmt.Errorf("workflow %q is not a workflow's name", value)
 		}
 		s.Workflow = value
+	case "parallel", "artifacts", "if":
+		return s.setNew(key, value)
 	}
 	return nil
 }
@@ -269,6 +285,7 @@ func (s Step) check() error {
 		}
 		errs = append(errs, deny(s.Agent != "", "agent"), deny(s.Run != "", "run"), deny(s.OnFail != "", "on-fail"), deny(s.Text != "", "text"))
 	}
+	errs = append(errs, s.checkNew())
 	return errors.Join(errs...)
 }
 
@@ -304,6 +321,12 @@ func Resolve(w Workflow, find func(name string) (Workflow, bool)) ([]Step, error
 	}
 	if steps[0].Kind != KindAgent {
 		return nil, fmt.Errorf("the first step must be an agent step, %q is a %s step", steps[0].Title, steps[0].Kind)
+	}
+	if err := checkGroups(steps); err != nil {
+		return nil, err
+	}
+	if err := checkConditions(steps); err != nil {
+		return nil, err
 	}
 	seen := map[string]bool{}
 	for _, s := range steps {
@@ -342,6 +365,7 @@ func resolve(w Workflow, find func(string) (Workflow, bool), path []string) ([]S
 			if in.OnFail != "" {
 				in.OnFail = s.ID + "-" + in.OnFail
 			}
+			in = in.prefixed(s.ID)
 			out = append(out, in)
 		}
 	}

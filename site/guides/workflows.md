@@ -105,7 +105,7 @@ Line by line:
 - **`type: review`** makes a new chat of another agent review the change. It passes when the reviewer ends with `RESULT: PASS`; otherwise its findings go back to `Implement`.
 - **`type: gate`** is a step for you. The run waits until you click Approve.
 
-A fifth kind, `type: workflow` with `workflow: <name>`, runs another workflow's steps in its place (at most 3 levels, no cycles). The limits: 30 steps after sub-workflows are put in, 64 KiB per file, 16,000 characters per step, and the first step must be an agent step. A file that breaks a rule is listed under **Problems** in the Workflows panel with the reason and is not offered.
+A fifth kind, `type: workflow` with `workflow: <name>`, runs another workflow's steps in its place (at most 3 levels, no cycles). Three more keys are optional: `parallel` ([Run checks at the same time](#run-checks-at-the-same-time)), `artifacts` ([Ask a step for a file](#ask-a-step-for-a-file)) and `if` ([Run a step only when it is needed](#run-a-step-only-when-it-is-needed)). The limits: 30 steps after sub-workflows are put in, 64 KiB per file, 16,000 characters per step, and the first step must be an agent step. A file that breaks a rule is listed under **Problems** in the Workflows panel with the reason and is not offered.
 
 A workflow file holds names, not commands: the agents and run configurations you already have. It cannot define a command line, an environment or a permission.
 
@@ -135,6 +135,71 @@ The first time you start a workflow with a script step in a repository, and you 
 **First run in a Go or npm project.** The step runs in the [sandbox](#the-sandbox), which writes only in the run's folder and temp folders and has no network. A first failure is usually a build cache or a download. Add the cache folder under **Settings ▸ Workflows ▸ Extra folders a script may write**: `~/Library/Caches/go-build` (macOS) or `~/.cache/go-build` (Linux) for Go, `~/.npm` for npm. Turn on **Allow network in the sandbox** if the test downloads dependencies. A failed sandboxed step says so in the run's error.
 
 `on-fail` decides what a failure does. With it, the work goes back to that agent step with the reason and the steps from there run again, until the step passes or has been taken `maxAttempts` times. Without it, a failed step makes the run Failed at once and waits for you.
+
+## Run checks at the same time
+
+Steps that only check the work can run side by side: give them the same `parallel` name and put them next to each other.
+
+```markdown
+## Test
+type: script
+run: test
+parallel: checks
+on-fail: Implement
+
+## Lint
+type: script
+run: lint
+parallel: checks
+on-fail: Implement
+
+## Review
+type: review
+parallel: checks
+on-fail: Implement
+```
+
+The three start together, each in its own run tab or chat, and the diagram draws them as one column under **At the same time**. When the last of them ends, Flint decides for the group:
+
+- **Every step passed** (or was left out by its condition): the run goes on after the group.
+- **A step failed and cannot send the work back** (a reviewer's `RESULT: BLOCKED` or no verdict, a script you stopped, a step without `on-fail`, or one that used up its attempts): the run is Failed and its error names every failed step. **Retry** takes again only the steps that did not pass; **Continue anyway** passes every failed step of the group (the dialog names them).
+- **Every failed step has `on-fail`** and attempts left: the work goes back once, to the earliest of their `on-fail` steps, and that agent is told what each failed step said, all at once.
+- **A step was stopped by a usage limit** and nothing failed: the run is paused by the limit, and **Resume** starts only that step.
+
+A failing step does not stop the others: what they find goes back to the agent too. Only `script` and `review` steps can run at the same time: two agents would edit the same worktree, and an approval waits for you alone. A group has 2 to 6 steps, its steps stand next to each other, and two scripts of one group cannot run the same configuration. A reviewer that runs next to a script is told that files may change while it reads.
+
+## Ask a step for a file
+
+`artifacts` names the files an agent or script step must leave in the worktree, separated by commas:
+
+```markdown
+## Plan
+artifacts: PLAN.md
+
+Write the plan to PLAN.md. Do not change code.
+
+## Test
+type: script
+run: test
+artifacts: reports/junit.xml
+on-fail: Implement
+```
+
+When the step would pass, Flint checks each file: it must be in the worktree (not a link, not outside it), not empty, and at most **Settings ▸ Workflows ▸ Largest file a step may leave** (1 MiB by default). A script step that misses one fails like a non-zero exit, so `on-fail` sends the work back with the reason ("the step did not leave reports/junit.xml"). An agent step that misses one waits for you: ask the agent in its chat to write the file and choose **Check again**, or choose **Retry**, whose new chat is told what was missing.
+
+Flint keeps a copy of each file with the run (at most 32 MiB per run, removed with the run). The step's detail in the run tab lists the files with their size: **Show** shows the copy as plain text, **Open in worktree** opens the file as it is now. Later steps are told which files earlier steps left ("PLAN.md (from Plan)"); they read them in the worktree. From the terminal, `flint run artifact <run> --step plan --path PLAN.md` prints the copy.
+
+## Run a step only when it is needed
+
+`if` makes a step run only when a condition holds. When it does not, the step is **Skipped**, with the reason, and the run goes on.
+
+- `if: changed docs/**, *.md`: the step runs when a file the task changed matches one of the patterns. "Changed" is everything the task's worktree changed since it branched: commits, uncommitted edits and new files that are not ignored. `*` and `?` match within a name, `**` across folders; a pattern without `/` matches a name in any folder, one with `/` matches from the top.
+- `if: not changed *.go`: the step runs when no changed file matches.
+- `if: Test continued`: the step runs when you chose **Continue anyway** past the earlier step `Test`. `passed` means the step passed by its own result, `skipped` that its own condition left it out; `not` before the step turns it round (`if: not Lint passed`).
+
+A condition is read each time the step starts, so after a send-back it looks at the new work. An approval step always waits for you, so it cannot have `if`; nor can the first step.
+
+**Use `changed` for extra checks, never for the check that must always run.** What changed is decided by the agent's work: an agent that puts its change outside a pattern leaves out a step that names it. When Flint cannot tell what changed (git fails, more than 20,000 files), the step runs, and the run's log says why.
 
 ## When the agent hits a usage limit
 

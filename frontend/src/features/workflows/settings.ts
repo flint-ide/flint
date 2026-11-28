@@ -40,6 +40,8 @@ export interface WorkflowSettings {
   sandboxWritable: string[]
   /** Runs started at a time (at most 20). */
   schedules: Schedule[]
+  /** The largest file a step may leave (its artifacts), in KiB (1 to 16384). */
+  artifactMaxKiB: number
 }
 
 declare module '../../lib/settingsSections' {
@@ -57,6 +59,7 @@ export const DEFAULT_WORKFLOW_SETTINGS: WorkflowSettings = Object.freeze({
   sandboxNetwork: false,
   sandboxWritable: Object.freeze([]) as unknown as string[],
   schedules: Object.freeze([]) as unknown as Schedule[],
+  artifactMaxKiB: 1024,
 })
 
 const AGENT_NAME = /^[a-z][a-z0-9-]{0,31}$/
@@ -167,6 +170,7 @@ export function coerceWorkflowSettings(v: unknown): WorkflowSettings {
     sandboxNetwork: o.sandboxNetwork === true,
     sandboxWritable: coerceWritable(o.sandboxWritable),
     schedules: coerceSchedules(o.schedules),
+    artifactMaxKiB: intIn(o.artifactMaxKiB, 1, 16384, DEFAULT_WORKFLOW_SETTINGS.artifactMaxKiB),
   }
 }
 

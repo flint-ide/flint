@@ -41,6 +41,8 @@ type Settings struct {
 	SandboxWritable []string `json:"sandboxWritable"`
 	// Schedules start runs at a time of day (schedule.go).
 	Schedules []Schedule `json:"schedules"`
+	// ArtifactMaxKiB bounds each file a step must leave (artifacts.go).
+	ArtifactMaxKiB int `json:"artifactMaxKiB"`
 }
 
 // The values of Settings.Sandbox.
@@ -59,6 +61,9 @@ const (
 	maxResumeAfter = 720
 	// maxWritable bounds sandboxWritable.
 	maxWritable = 10
+	// defaultArtifactKiB and maxArtifactKiB bound artifactMaxKiB.
+	defaultArtifactKiB = 1024
+	maxArtifactKiB     = 16384
 )
 
 // Section is the "workflows" key.
@@ -71,7 +76,7 @@ var Section = &settings.Section[Settings]{
 }
 
 func defaultSettings() Settings {
-	return Settings{MaxAttempts: defaultMaxAttempts, Sandbox: SandboxOn, SandboxWritable: []string{}, Schedules: []Schedule{}}
+	return Settings{MaxAttempts: defaultMaxAttempts, Sandbox: SandboxOn, SandboxWritable: []string{}, Schedules: []Schedule{}, ArtifactMaxKiB: defaultArtifactKiB}
 }
 
 func cloneSettings(s Settings) Settings {
@@ -102,6 +107,9 @@ func normalizeSettings(s Settings) Settings {
 	if checkSandbox(s.Sandbox) != nil {
 		s.Sandbox = SandboxOn
 	}
+	if checkArtifactKiB(s.ArtifactMaxKiB) != nil {
+		s.ArtifactMaxKiB = defaultArtifactKiB
+	}
 	writable := []string{}
 	for _, dir := range s.SandboxWritable {
 		if len(writable) < maxWritable && writablePath(dir, "") == nil && !slices.Contains(writable, dir) {
@@ -129,6 +137,9 @@ func checkSettings(s Settings) error {
 	if err := checkWritable(s.SandboxWritable, userHome()); err != nil {
 		return err
 	}
+	if err := checkArtifactKiB(s.ArtifactMaxKiB); err != nil {
+		return err
+	}
 	return checkSchedules(s.Schedules)
 }
 
@@ -149,6 +160,13 @@ func checkFallback(agent string) error {
 func checkResumeAfter(n int) error {
 	if n < 0 || n > maxResumeAfter {
 		return fmt.Errorf("workflows.resumeAfterMinutes must be between 0 (wait for you) and %d", maxResumeAfter)
+	}
+	return nil
+}
+
+func checkArtifactKiB(n int) error {
+	if n < 1 || n > maxArtifactKiB {
+		return fmt.Errorf("workflows.artifactMaxKiB must be between 1 and %d", maxArtifactKiB)
 	}
 	return nil
 }

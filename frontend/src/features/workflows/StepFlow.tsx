@@ -3,8 +3,8 @@ import { IconButton } from '@flint-ide/ui'
 import { ChevronLeft, ChevronRight } from '@flint-ide/ui/icons'
 import { centredScroll, flowLayout, LINK_WIDTH, NODE_MAX, NODE_MIN, scrollEdges, stepForKey } from './flowLayout'
 import { KindTile, ReworkNote, StatusMark } from './StepParts'
-import { linkState, stepLook, type StepLook } from './stepLook'
-import { attemptsText, onFailHint, stepKind, stepWho, type RunInfo, type StepInfo } from './workflows'
+import { columnLinkState, stepLook, type StepLook } from './stepLook'
+import { artifactsLabel, attemptsText, conditionLabel, flowColumns, onFailHint, stepKind, stepWho, type RunInfo, type StepInfo } from './workflows'
 
 interface Props {
   steps: readonly StepInfo[]
@@ -46,7 +46,9 @@ function useWidth<T extends HTMLElement>() {
 export function StepFlow({ steps, defaultAgent, run, selected = -1, onSelect, label }: Props) {
   const { ref: frame, width } = useWidth<HTMLDivElement>()
   const line = useRef<HTMLOListElement>(null)
-  const { vertical, overflow } = flowLayout(width, steps.length)
+  // A parallel group is one column of stacked blocks: the layout counts columns, not steps.
+  const columns = flowColumns(steps)
+  const { vertical, overflow } = flowLayout(width, columns.length)
   const [edges, setEdges] = useState({ before: false, after: false })
   const looks = steps.map((s, i) => stepLook(run ?? null, i, s))
   const current = run ? run.current : -1
@@ -58,7 +60,7 @@ export function StepFlow({ steps, defaultAgent, run, selected = -1, onSelect, la
     const next = vertical ? { before: false, after: false } : scrollEdges(el.scrollLeft, el.clientWidth, el.scrollWidth)
     setEdges((e) => (e.before === next.before && e.after === next.after ? e : next))
   }, [vertical])
-  useLayoutEffect(measure, [measure, width, steps.length])
+  useLayoutEffect(measure, [measure, width, columns.length])
 
   // The step the run is at comes into view when the tab opens and whenever the run moves on.
   useEffect(() => {
@@ -66,7 +68,7 @@ export function StepFlow({ steps, defaultAgent, run, selected = -1, onSelect, la
     const at = current >= 0 ? current : selected
     const node = el?.querySelector<HTMLElement>(`[data-index="${at}"]`)
     if (!el || !node || vertical) return
-    const item = node.parentElement ?? node
+    const item = node.closest<HTMLElement>('.wf-flow-item') ?? node
     el.scrollTo({ left: centredScroll(item.offsetLeft, node.offsetWidth, el.clientWidth, el.scrollWidth), behavior: 'auto' })
     measure()
   }, [current, run?.state, vertical, overflow, steps.length]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -103,10 +105,11 @@ export function StepFlow({ steps, defaultAgent, run, selected = -1, onSelect, la
         // A read-only line that scrolls is reachable by keyboard itself (its blocks are not buttons).
         tabIndex={!onSelect && overflow && !vertical ? 0 : undefined}
       >
-        {steps.map((step, i) => (
-          <li key={`${step.id}:${i}`} className="wf-flow-item">
+        {columns.map((col, c) => {
+          const node = (i: number) => (
             <StepNode
-              step={step}
+              key={`${steps[i].id}:${i}`}
+              step={steps[i]}
               index={i}
               look={looks[i]}
               steps={steps}
@@ -116,9 +119,24 @@ export function StepFlow({ steps, defaultAgent, run, selected = -1, onSelect, la
               tabIndex={i === focusable ? 0 : -1}
               onSelect={onSelect}
             />
-            {i < steps.length - 1 && <span className="wf-link" data-state={linkState(looks, i)} aria-hidden />}
-          </li>
-        ))}
+          )
+          const members = Array.from({ length: col.end - col.start }, (_, k) => col.start + k)
+          return (
+            <li key={`${steps[col.start].id}:${col.start}`} className="wf-flow-item" data-group={col.group || undefined}>
+              {col.group ? (
+                <div className="wf-group" role="group" aria-label={`At the same time: ${members.map((i) => steps[i].title).join(', ')}`}>
+                  <span className="wf-group-label" title={`The steps of the group “${col.group}” run at the same time`}>
+                    At the same time <span className="wf-group-name">{col.group}</span>
+                  </span>
+                  {members.map(node)}
+                </div>
+              ) : (
+                node(col.start)
+              )}
+              {c < columns.length - 1 && <span className="wf-link" data-state={columnLinkState(looks, col.start, col.end)} aria-hidden />}
+            </li>
+          )
+        })}
       </ol>
       {!vertical && edges.before && (
         <IconButton className="wf-flow-nav" data-side="before" variant="plain" size="sm" shape="circle" tabIndex={-1} aria-label="Show earlier steps" title="Earlier steps" onClick={() => page(-1)}>
@@ -156,7 +174,9 @@ function StepNode({ step, index, look, steps, defaultAgent, current, selected, t
   const who = command || stepWho(step, defaultAgent)
   const attempts = attemptsText(step)
   const fail = onFailHint(step, steps)
-  const foot = !!look.label || !!attempts || !!fail
+  const cond = conditionLabel(step)
+  const leaves = artifactsLabel(step)
+  const foot = !!look.label || !!attempts || !!fail || !!cond || !!leaves
   const body = (
     <>
       <span className="wf-node-head">
@@ -177,6 +197,8 @@ function StepNode({ step, index, look, steps, defaultAgent, current, selected, t
         <span className="wf-node-foot">
           {look.label && <span className="wf-node-state" data-status={look.status}>{look.label}</span>}
           {attempts && <span className="wf-node-attempt">{attempts}</span>}
+          {cond && <span className="wf-node-note truncate" title={step.notRun && step.output ? step.output : cond}>{cond}</span>}
+          {leaves && <span className="wf-node-note truncate" title={(step.artifacts ?? []).join(', ')}>{leaves}</span>}
           <ReworkNote text={fail} />
         </span>
       )}

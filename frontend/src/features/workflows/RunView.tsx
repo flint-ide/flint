@@ -10,7 +10,7 @@ import {
   actionHint, AGENT_ANSWER_NOTE, capitalize, canRecheck, chatButton, DONE_NOTE, holdDetail, initialStep, logLines, orderedActions, originText,
   primaryAction, runIdOf, runStateLabel, runStatus, runTabTitle, runTone, type ActionInfo, type RunInfo,
 } from './workflows'
-import { loadRuns, openRunChat, openStepRun, openTask, perform, showTaskChanges, useWorkflows } from './store'
+import { loadRuns, openInWorktree, openRunChat, openStepRun, openTask, perform, readArtifact, showTaskChanges, useWorkflows } from './store'
 import { Alert, AlertDescription, Button, Count, Progress, ProgressLabel, ProgressValue } from '@flint-ide/ui'
 import { Check, Hand, LoaderCircle, Pause, Square, Workflow, X, type LucideIcon } from '@flint-ide/ui/icons'
 
@@ -49,6 +49,7 @@ function Run({ run }: { run: RunInfo }) {
             steps={run.steps}
             defaultAgent={run.agent}
             look={stepLook(run, selected, step)}
+            files={{ read: (path) => readArtifact(run.id, step.id, path), open: (path) => void openInWorktree(run, path) }}
             actions={
               <>
                 {step.kind !== 'script' && step.kind !== 'gate' && <ChatButton run={run} index={selected} />}

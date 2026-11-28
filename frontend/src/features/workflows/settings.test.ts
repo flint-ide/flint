@@ -52,6 +52,11 @@ describe('workflow settings', () => {
     const s = coerceWorkflowSettings({ maxAttempts: 5, fallbackAgent: 'codex', resumeAfterMinutes: 30 })
     assert.deepEqual([s.maxAttempts, s.fallbackAgent, s.resumeAfterMinutes], [5, 'codex', 30])
   })
+  it('bounds the largest file a step may leave, defaulting an older file', () => {
+    assert.equal(coerceWorkflowSettings({}).artifactMaxKiB, 1024)
+    assert.equal(coerceWorkflowSettings({ artifactMaxKiB: 64 }).artifactMaxKiB, 64)
+    for (const v of [0, 16385, -1, 'big', 1.5]) assert.equal(coerceWorkflowSettings({ artifactMaxKiB: v }).artifactMaxKiB, 1024)
+  })
   it('survives a save and a load', () => {
     const s = coerceWorkflowSettings({ sandbox: 'on', sandboxWritable: ['/a'], schedules: [schedule({ days: ['mon', 'fri'] })] })
     assert.deepEqual(coerceWorkflowSettings(JSON.parse(JSON.stringify(s))), s)

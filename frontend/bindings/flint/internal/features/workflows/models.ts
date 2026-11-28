@@ -6,6 +6,84 @@
 import { Create as $Create } from "@wailsio/runtime";
 
 /**
+ * ArtifactContent is a kept copy as the run view shows it: plain text (at
+ * most 1 MiB, Cut when longer), or Binary with its size.
+ */
+export class ArtifactContent {
+    "path": string;
+    "size": number;
+    "text": string;
+    "cut": boolean;
+    "binary": boolean;
+
+    /** Creates a new ArtifactContent instance. */
+    constructor($$source: Partial<ArtifactContent> = {}) {
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("size" in $$source)) {
+            this["size"] = 0;
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+        if (!("cut" in $$source)) {
+            this["cut"] = false;
+        }
+        if (!("binary" in $$source)) {
+            this["binary"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ArtifactContent instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ArtifactContent {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ArtifactContent($$parsedSource as Partial<ArtifactContent>);
+    }
+}
+
+/**
+ * ArtifactView is a file a step left: its size, whether Flint keeps a copy
+ * (API.Artifact shows it) and, when not, why.
+ */
+export class ArtifactView {
+    "path": string;
+    "size": number;
+    "kept": boolean;
+    "note": string;
+
+    /** Creates a new ArtifactView instance. */
+    constructor($$source: Partial<ArtifactView> = {}) {
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("size" in $$source)) {
+            this["size"] = 0;
+        }
+        if (!("kept" in $$source)) {
+            this["kept"] = false;
+        }
+        if (!("note" in $$source)) {
+            this["note"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ArtifactView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ArtifactView {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ArtifactView($$parsedSource as Partial<ArtifactView>);
+    }
+}
+
+/**
  * CoordinatePrompt is the prompt of Coordinate with Agent… for a chat's
  * draft.
  */
@@ -556,6 +634,23 @@ export class StepView {
     "takenBy": string;
 
     /**
+     * Parallel is the name of the group of steps that run at the same time
+     * with this one ("" = alone); Artifacts the files it must leave; If
+     * when it runs, as the user reads it ("changed docs/**", "Test
+     * continued"; "" = always).
+     */
+    "parallel": string;
+    "artifacts": string[];
+    "if": string;
+
+    /**
+     * NotRun: in a run, the step's condition did not hold (Output says
+     * why). Kept are the files its latest attempt left.
+     */
+    "notRun": boolean;
+    "kept": ArtifactView[];
+
+    /**
      * Command is what a script step runs, as the folder's checkout
      * resolves its run configuration ("npm run test"); CommandProblem why
      * it cannot be resolved. Set by List only (scripts.go).
@@ -607,6 +702,21 @@ export class StepView {
         if (!("takenBy" in $$source)) {
             this["takenBy"] = "";
         }
+        if (!("parallel" in $$source)) {
+            this["parallel"] = "";
+        }
+        if (!("artifacts" in $$source)) {
+            this["artifacts"] = [];
+        }
+        if (!("if" in $$source)) {
+            this["if"] = "";
+        }
+        if (!("notRun" in $$source)) {
+            this["notRun"] = false;
+        }
+        if (!("kept" in $$source)) {
+            this["kept"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -615,7 +725,15 @@ export class StepView {
      * Creates a new StepView instance from a string or object.
      */
     static createFrom($$source: any = {}): StepView {
+        const $$createField15_0 = $$createType2;
+        const $$createField18_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("artifacts" in $$parsedSource) {
+            $$parsedSource["artifacts"] = $$createField15_0($$parsedSource["artifacts"]);
+        }
+        if ("kept" in $$parsedSource) {
+            $$parsedSource["kept"] = $$createField18_0($$parsedSource["kept"]);
+        }
         return new StepView($$parsedSource as Partial<StepView>);
     }
 }
@@ -692,3 +810,5 @@ const $$createType5 = StepView.createFrom;
 const $$createType6 = $Create.Array($$createType5);
 const $$createType7 = LogEntry.createFrom;
 const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = ArtifactView.createFrom;
+const $$createType10 = $Create.Array($$createType9);

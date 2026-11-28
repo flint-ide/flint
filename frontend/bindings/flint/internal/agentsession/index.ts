@@ -4,5 +4,6 @@
 export {
     Attachment,
     Policy,
+    Profile,
     SessionInfo
 } from "./models.js";

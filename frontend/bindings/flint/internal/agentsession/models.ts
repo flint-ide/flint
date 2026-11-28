@@ -80,6 +80,98 @@ export class Policy {
 }
 
 /**
+ * A Profile is what a defined agent may do (docs/design/agent-profiles.md):
+ * the tools it has, which of its requests Flint answers by itself, where it
+ * may edit, the Flint MCP tools it gets and its limits. A profile only
+ * narrows: every decision intersects it with the user's global Policy and
+ * settings, so no profile can approve what the global policy asks about. The
+ * zero value narrows nothing.
+ */
+export class Profile {
+    /**
+     * Agent is the defined agent's name, for the reasons Flint gives.
+     */
+    "agent": string;
+
+    /**
+     * Tools are the tools the agent has (ProfileTools); nil: all of them.
+     * When set it always holds ToolSetRead.
+     */
+    "tools"?: string[];
+
+    /**
+     * AutoApprove lists the kinds of request Flint may answer by itself
+     * (ProfileApprovals); nil: all three. ApproveNone: none, the user
+     * answers every request.
+     */
+    "autoApprove"?: string[];
+    "approveNone"?: boolean;
+
+    /**
+     * Scope are globs (relative to the chat's folder) the agent may edit;
+     * nil: anywhere the global policy allows.
+     */
+    "scope"?: string[];
+
+    /**
+     * OutsideScope is what happens to an edit outside Scope: OutsideAsk
+     * ("" too) or OutsideRefuse.
+     */
+    "outsideScope"?: string;
+
+    /**
+     * FlintTools are the tools of Flint's MCP server the agent's chats are
+     * offered (of those switched on in Settings); nil: all. NoFlintTools: none.
+     */
+    "flintTools"?: string[];
+    "noFlintTools"?: boolean;
+
+    /**
+     * MaxTurns bounds the turns of one chat; 0: no limit.
+     */
+    "maxTurns"?: number;
+
+    /**
+     * DailyUSD and DailyTokens are the agent's own daily budget; 0: none.
+     */
+    "dailyUsd"?: number;
+    "dailyTokens"?: number;
+
+    /** Creates a new Profile instance. */
+    constructor($$source: Partial<Profile> = {}) {
+        if (!("agent" in $$source)) {
+            this["agent"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Profile instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Profile {
+        const $$createField1_0 = $$createType0;
+        const $$createField2_0 = $$createType0;
+        const $$createField4_0 = $$createType0;
+        const $$createField6_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("tools" in $$parsedSource) {
+            $$parsedSource["tools"] = $$createField1_0($$parsedSource["tools"]);
+        }
+        if ("autoApprove" in $$parsedSource) {
+            $$parsedSource["autoApprove"] = $$createField2_0($$parsedSource["autoApprove"]);
+        }
+        if ("scope" in $$parsedSource) {
+            $$parsedSource["scope"] = $$createField4_0($$parsedSource["scope"]);
+        }
+        if ("flintTools" in $$parsedSource) {
+            $$parsedSource["flintTools"] = $$createField6_0($$parsedSource["flintTools"]);
+        }
+        return new Profile($$parsedSource as Partial<Profile>);
+    }
+}
+
+/**
  * SessionInfo is returned when a session starts.
  */
 export class SessionInfo {
@@ -99,6 +191,11 @@ export class SessionInfo {
     "engine": string;
     "model"?: string;
     "cwd": string;
+
+    /**
+     * Profile is what a defined agent's chat may do (Profile); nil for none.
+     */
+    "profile"?: Profile | null;
 
     /** Creates a new SessionInfo instance. */
     constructor($$source: Partial<SessionInfo> = {}) {
@@ -122,7 +219,16 @@ export class SessionInfo {
      * Creates a new SessionInfo instance from a string or object.
      */
     static createFrom($$source: any = {}): SessionInfo {
+        const $$createField5_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("profile" in $$parsedSource) {
+            $$parsedSource["profile"] = $$createField5_0($$parsedSource["profile"]);
+        }
         return new SessionInfo($$parsedSource as Partial<SessionInfo>);
     }
 }
+
+// Private type creation functions
+const $$createType0 = $Create.Array($Create.Any);
+const $$createType1 = Profile.createFrom;
+const $$createType2 = $Create.Nullable($$createType1);

@@ -35,7 +35,28 @@ import { Dropdown, type DropdownItem } from '../ui/Dropdown'
 import { BudgetWarning } from './BudgetWarning'
 import { usePromptPicker } from './PromptPicker'
 import { formatKeys } from '../../lib/commands'
+import { definitionOf, profileDetails, profileSummary } from '../../lib/agentDefs'
+import { useAgentDefs } from '../../store/agentDefs'
 import { isMac } from '../../lib/platform'
+
+/**
+ * What a defined agent's chat may do: its profile's summary, with the whole profile as the
+ * tooltip. A restored chat that has not reconnected shows its definition's profile as it is
+ * now, which is what it resumes with.
+ */
+function ProfileChip({ session }: { session: ChatSession }) {
+  const defined = useAgentDefs((s) => s.defined)
+  const profile = session.profile ?? (session.dormant ? definitionOf(session.agent, defined)?.profile : undefined)
+  const summary = profileSummary(profile)
+  if (!summary) return null
+  return (
+    <span title={profileDetails(profile)}>
+      <Badge color="grey" badgeStyle="light_border" size="sm">
+        {summary}
+      </Badge>
+    </span>
+  )
+}
 
 /** Conversation with a coding agent: streamed replies, tool calls, plan and questions. */
 // memo: chunks for one session must not re-render the others (actions are stable).
@@ -93,7 +114,12 @@ export const AgentChat = memo(function AgentChat({ session, active }: { session:
       <ChatHeader
         title={session.agent}
         subtitle={session.model}
-        meta={<ChatUsage totals={totals} />}
+        meta={
+          <>
+            <ProfileChip session={session} />
+            <ChatUsage totals={totals} />
+          </>
+        }
         actions={
           <>
             <Checkbox

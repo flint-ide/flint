@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"flint/internal/agentdefs"
+	as "flint/internal/agentsession"
 )
 
 // DefinedAgent is an agent definition as Settings and the agent pickers
@@ -28,6 +29,9 @@ type DefinedAgent struct {
 	// (the engine's own model applies) or no engine is installed.
 	ResolvedModel string           `json:"resolvedModel"`
 	Source        agentdefs.Source `json:"source"`
+	// Profile is what the agent may do (its tools, approvals, scope and
+	// limits); nil for a definition without one.
+	Profile *as.Profile `json:"profile,omitempty"`
 	// Path is the Markdown file, for Open.
 	Path string `json:"path"`
 }
@@ -66,9 +70,14 @@ func (s *AgentDefsAPI) List() AgentDefinitions {
 		if err == nil {
 			model = definedModel(d, engine, v.settings.AgentConfig(string(engine)))
 		}
+		var profile *as.Profile
+		if !d.Profile.IsZero() {
+			p := d.Profile
+			profile = &p
+		}
 		out.Agents = append(out.Agents, DefinedAgent{
 			Name: d.Name, Description: d.Description, Engine: d.Engine, ResolvedEngine: string(engine),
-			Model: d.Model, ResolvedModel: model, Source: d.Source, Path: d.Path,
+			Model: d.Model, ResolvedModel: model, Source: d.Source, Profile: profile, Path: d.Path,
 		})
 	}
 	return out

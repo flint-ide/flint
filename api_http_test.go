@@ -1,0 +1,62 @@
+package main
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"flint/internal/httpfile"
+)
+
+func TestHTTPAgentReport(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Set-Cookie", "sid=s3cret")
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error":"bad token"}`))
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	h := &HTTPAPI{app: &App{ctx: context.Background(), http: httpfile.NewClient(), roots: []string{dir}}}
+	text := "GET " + srv.URL + "/me\nAuthorization: Bearer literal-123\n"
+	target := httpfile.Target{Path: filepath.Join(dir, "api.http"), Text: text, Line: 1}
+	resp, err := h.Send("1", target, SendOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name       string
+		text       string
+		responseID string
+		errText    string
+		want       []string
+		leaks      []string
+		wantErr    bool
+	}{
+		{name: "response", text: text, responseID: resp.ID, want: []string{"GET " + srv.URL + "/me", "Authorization: [redacted]", "401 Unauthorized", "Set-Cookie: [redacted]", "bad token"}, leaks: []string{"literal-123", "s3cret"}},
+		{name: "edited request", text: "GET " + srv.URL + "/other\n", responseID: resp.ID, want: []string{"no longer in the file", "401 Unauthorized"}},
+		{name: "error only", text: text, errText: "connection refused", want: []string{"GET " + srv.URL + "/me", "connection refused"}, leaks: []string{"Response:"}},
+		{name: "response gone", text: text, responseID: "nope", wantErr: true},
+		{name: "nothing to report", text: "### empty\n", wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := h.AgentReport(httpfile.Target{Path: target.Path, Text: tc.text, Line: 1}, tc.responseID, tc.errText)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("missing %q in:\n%s", w, got)
+				}
+			}
+			for _, l := range tc.leaks {
+				if strings.Contains(got, l) {
+					t.Errorf("%q in:\n%s", l, got)
+				}
+			}
+		})
+	}
+}

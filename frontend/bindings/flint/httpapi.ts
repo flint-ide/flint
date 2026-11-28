@@ -21,6 +21,18 @@ import * as httpfile$0 from "./internal/httpfile/models.js";
 import * as $models from "./models.js";
 
 /**
+ * AgentReport describes a failed exchange for an agent's chat draft: the
+ * request at target.Line as written (variables not substituted: the
+ * environment's values never go along), the environment's name, and the kept
+ * response responseID or, without one, the error errText. When the request
+ * at that line no longer is the one the response came from (the file was
+ * edited), the response is described alone.
+ */
+export function AgentReport(target: httpfile$0.Target, responseID: string, errText: string): $CancellablePromise<string> {
+    return $Call.ByID(3285062207, target, responseID, errText);
+}
+
+/**
  * Cancel aborts a running Send.
  */
 export function Cancel(id: string): $CancellablePromise<void> {

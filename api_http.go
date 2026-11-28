@@ -85,6 +85,33 @@ func (h *HTTPAPI) Curl(target httpfile.Target, opts SendOptions) (string, error)
 	return httpfile.Curl(p, opts.FollowRedirects && !p.NoRedirect), nil
 }
 
+// AgentReport describes a failed exchange for an agent's chat draft: the
+// request at target.Line as written (variables not substituted: the
+// environment's values never go along), the environment's name, and the kept
+// response responseID or, without one, the error errText. When the request
+// at that line no longer is the one the response came from (the file was
+// edited), the response is described alone.
+func (h *HTTPAPI) AgentReport(target httpfile.Target, responseID, errText string) (string, error) {
+	var resp *httpfile.Response
+	if responseID != "" {
+		r, ok := h.app.http.Response(responseID)
+		if !ok {
+			return "", errResponseGone
+		}
+		resp = r
+	}
+	var req *httpfile.Request
+	if r, err := httpfile.Parse(target.Text).RequestAt(target.Line); err == nil {
+		req = &r
+	} else if resp == nil && errText == "" {
+		return "", err
+	}
+	if req != nil && resp != nil && httpfile.KeyOf(*req) != resp.Key {
+		req = nil
+	}
+	return httpfile.AgentReport(req, target.Env, resp, errText), nil
+}
+
 // ClearCookies forgets the cookies collected for a file.
 func (h *HTTPAPI) ClearCookies(path string) {
 	h.app.http.ClearCookies(path)

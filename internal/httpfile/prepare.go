@@ -134,6 +134,10 @@ func unwrapPathError(err error) error {
 }
 
 // requestKey names a request stably while lines move: its name, else method and URL.
+// KeyOf is the key of r a Response carries (Response.Key): the same request
+// across edits of its file.
+func KeyOf(r Request) string { return requestKey(r) }
+
 func requestKey(r Request) string {
 	if r.Name != "" {
 		return "name:" + r.Name

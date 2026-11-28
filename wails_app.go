@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"os"
 	"sync"
@@ -118,9 +119,15 @@ func (a *App) copyText(text string) {
 	}
 }
 
+// errNoBrowser: the headless build has no browser to open a link in.
+var errNoBrowser = errors.New("not available in the headless build: no browser")
+
 // openURL opens an http(s) link in the default browser.
 func (a *App) openURL(link string) error {
 	if a.wails == nil {
+		if headlessBuild {
+			return errNoBrowser
+		}
 		return nil
 	}
 	return a.wails.Browser.OpenURL(link)

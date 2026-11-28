@@ -102,6 +102,6 @@ Rules that follow:
 
 - Custom ACP agents as engines (pinned or as the default engine).
 - Running one role on a chosen engine from a picker (for Compare agents across engines).
-- Per-agent permissions and tool sets, a scope (paths), budgets and turn limits: designed in [Agent profiles](agent-profiles.md). The machine an agent runs on and a scope across repositories are still open.
+- Per-agent permissions and tool sets, a scope (paths), budgets and turn limits: done in [Agent profiles](agent-profiles.md). The machine an agent runs on and a scope across repositories are still open.
 - The background session host (`hostmode`) registers native drivers only, as it does for custom agents; defined agents come with its settings sync.
 - Workflows between agents (run the reviewer when a task finishes).

@@ -113,21 +113,9 @@ func (e *engine) cancelExec(id string) {
 	}
 }
 
-// complete applies the end of a step start (exec) to the run, unless the
-// run moved on since (or the start was already ended: a hold).
-func (e *engine) complete(id string, exec int, fn func(r Run, p policy, now int64) Run) error {
-	p, now := e.policy(), e.now()
-	_, err := e.change(id, func(r Run) (Run, error) {
-		if r.Over() || r.Exec != exec || !r.valid() || r.Records[r.Current].State != StepRunning {
-			return r, errStale
-		}
-		return fn(r, p, now), nil
-	})
-	return err
-}
-
 // completeStep applies the end of the start s to the run, unless the run no
-// longer waits for it: complete for a step outside a group, the member's own
+// longer waits for it (it moved on, or the start was already ended: a hold):
+// the run's latest start for a step outside a group, the member's own
 // running start in one. fn gets the step's index.
 func (e *engine) completeStep(id string, s stepStart, fn func(r Run, m int, p policy, now int64) Run) error {
 	p, now := e.policy(), e.now()

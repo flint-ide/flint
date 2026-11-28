@@ -14,7 +14,7 @@ import {
 } from './agentSandbox'
 
 describe('sandboxLines', () => {
-  it('says where the agent writes, that the network is on, and what was not granted', () => {
+  it('says where the agent writes, what it can still read, that the network is on, and what was not granted', () => {
     const lines = sandboxLines({
       mechanism: 'Landlock (ABI 6) and seccomp',
       writes: ['the worktree', "git's objects and refs", '/tmp'],
@@ -26,8 +26,10 @@ describe('sandboxLines', () => {
       "The agent runs in the operating system's sandbox (Landlock (ABI 6) and seccomp).",
       "Writes only to: the worktree, git's objects and refs, /tmp.",
       "Cannot read: keys, credentials, shell history, keychains, browser profiles, Flint's folder.",
-      'Network: on (needed for the model provider). It can still send what it reads.',
+      'Can still read: your environment variables (a token exported in your shell profile), its own login (~/.claude/.credentials.json, ~/.codex/auth.json) and your other files.',
+      'Network: on (needed for the model provider). It can send anything it can read to any host.',
       'Local sockets: closed.',
+      "Flint's tools that run things for the agent (tests, run configurations, HTTP and SQL requests) are refused: they would run outside the sandbox.",
       'Every action is still asked or approved by your approval policy.',
       'Not closed on this system: Signals are not scoped.',
       "Not granted: the folder ~/nope is not granted: it doesn't exist",

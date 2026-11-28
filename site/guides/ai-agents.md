@@ -499,6 +499,45 @@ In [Restricted Mode](restricted-mode.md), a task's worktree is trusted when the 
 
 The worktree folder, the branch prefix and the number of tasks working at the same time are settings (Settings ▸ Agents ▸ Agent tasks; [`agentTasks`](../reference/settings.md#agenttasks) in `settings.json`).
 
+### The sandbox for agent tasks
+
+**Settings ▸ Agents ▸ Agent tasks ▸ Run agent tasks in a sandbox** (`agentTasks.sandbox`, off by default) starts the agent of every chat in an agent task's worktree inside the operating system's sandbox (Landlock and seccomp on Linux, `sandbox-exec` on macOS), the one [extensions](extensions.md) and a workflow's [script steps](workflows.md#the-sandbox) run in. That covers the chat of **New Agent Task**, a project item's **Delegate**, and every agent and review step of a [workflow](workflows.md) run. Chats in a workspace folder are not confined.
+
+A confined agent, and every command, MCP server and sub-agent it starts:
+
+- **writes only** its worktree (and a joint group's other worktrees), the parts of git it needs to commit on its branch (git's objects, its own worktree folder, and the branches in its branch's folder: `agent/…` for the default prefix; not `main`, other branches, tags, hooks or config), the temporary folders, its login file (`~/.claude/.credentials.json`, `~/.codex/auth.json`, so it can refresh it), a private copy of its configuration folder for the task, and the folders you add under **Extra folders an agent may write**;
+- **cannot read** your SSH and GPG keys, cloud, registry and Git credentials, `.netrc`, password stores, shell and tool history, keychains, browser profiles or Flint's own folder;
+- **cannot change** `~/.claude` or `~/.codex` (settings, hooks, MCP servers, shell snapshots, transcripts), which your other chats and terminals run and resume from. It runs with a private copy made by Flint, in the worktree's own git folder (`.git/worktrees/<name>/flint-agent/`): your configuration is linked in read-only, its transcripts and shell snapshots are its own, and the copy goes when the worktree is removed;
+- on Linux **cannot open local sockets** (the Docker socket, `ssh-agent`) unless you turn on **Allow local sockets**;
+- **keeps the network**: it must reach its model provider.
+
+The chat's header shows **Sandboxed** with a shield; its tooltip says where the agent writes, what it can still read and what was asked for but not granted. A workflow step's card shows the same chip. No chip means the agent is not confined.
+
+**Flint runs none of the worktree's code outside the sandbox.** Once the switch is on, a task's worktree is in Restricted Mode for everything Flint itself runs there: language servers, terminals and run configurations do not start on their own, the commit message and inline edit agents ignore the project's agent settings, git hooks do not run, and Flint's MCP tools that run things (run tests, run configurations, HTTP and SQL requests) refuse a sandboxed agent's calls (it runs its tests with its own shell, inside the sandbox). This stays after you switch the setting off: a chat started there later is not confined and ignores the project's agent settings. Review the branch and merge it into a checkout you trust to run its code.
+
+**Your approval policy still applies.** Every edit, read and command is asked or approved exactly as in any chat; the sandbox only limits what an approved action can reach. Even with **Do everything**, a confined agent cannot read `~/.ssh` or write outside its worktree.
+
+**When the sandbox is not available** (another system, a Linux kernel without Landlock), a task's chat does not start, with "the sandbox is not available here (…): switch off “Run agent tasks in a sandbox” in Settings ▸ Agents ▸ Agent tasks to run agents without it". Flint never starts it unconfined while the switch is on. Settings shows under the switch whether this system has the sandbox.
+
+**Common folders to add.** A build that writes a cache outside the worktree fails with a permission error: add `~/.cache/go-build` (Linux) or `~/Library/Caches/go-build` (macOS) for Go, `~/.npm` for npm. A custom ACP agent's own data folder needs to be added too. Folders that are, hold or sit inside a protected place (your home folder itself, `~/.ssh`) or configuration that runs outside the sandbox (`~/.claude`, `~/.claude.json`, `~/.codex`, `~/.config`, `~/.local/bin`, shell profiles) are not granted, and the tooltip says so. `git push` over SSH needs `ssh-agent` or your keys, which the sandbox closes: push from Flint (**Create PR**) or your terminal instead. `git stash`, tags and fetching into remote branches fail too (they write outside the task's branch folder).
+
+**Sandboxed tasks need a branch prefix with a folder** (`agentTasks.branchPrefix`, `agent/` by default): a branch at the top of `refs/heads` sits next to `main`, and the chat does not start. A repository that keeps its refs in the reftable format cannot be confined either.
+
+**On macOS**, Claude Code keeps its login in the Keychain, which the sandbox closes: if a confined Claude Code is not logged in, export `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) or `ANTHROPIC_API_KEY` in your shell profile. Codex's own sandbox cannot start inside Flint's there, so a confined Codex runs without it and asks before each command it does not know to be read-only. Claude Code's own optional sandbox cannot start inside Flint's on macOS either: switch one of them off.
+
+A change applies to chats started or resumed afterwards; a running chat keeps what it started with. A confined chat runs in the window, not in the background session host, so it ends when you close the window. A confined chat's conversation lives in the task's private copy: with the switch off, Open cannot resume it and starts a new one.
+
+**What the sandbox does NOT protect:**
+
+- **The network is open.** The agent can send anything it can read, including your source code and the files outside the protected list (other repositories, documents), to any host, and reach services on your machine and network over TCP (a local database, a development server, a cloud metadata endpoint).
+- **Local sockets on macOS** (and on Linux when you allow them): the Docker socket can start a container with your files mounted; `ssh-agent` signs with your keys without revealing them.
+- **Environment variables and its own login.** The agent gets Flint's environment, as any chat does; a token exported in your shell profile is readable. It can read and rewrite its own login file (`~/.claude/.credentials.json`, `~/.codex/auth.json`), and read everything outside the protected list, `~/.claude` and `~/.codex` included.
+- **Git's objects and the branches next to its own.** It can add objects to the repository and replace loose ones (which can change what a commit of another branch contains until git checks it), and move the other branches in its branch's folder (the other agent tasks' `agent/…` branches). `main`, tags and other folders of branches are out of reach.
+- **The code it writes.** What the agent wrote runs with your rights when you run it outside the sandbox: your own terminal, an unsandboxed workflow script step, the build of a later merge. Flint itself starts nothing there on its own (above).
+- **Folders you add.** A folder unconfined programs later run from (`~/.local/bin`, a build cache) is a way out: add only what the agent needs.
+- **Your own git in the worktree.** Flint refuses to run git in a worktree whose links to its repository the agent changed ("the agent changed how git finds this worktree's repository"); git you run yourself there is not checked.
+- **The rest of the system.** On macOS system services stay reachable; on Linux `/proc` stays readable, and an older kernel closes less (the tooltip lists what). Chats already running are not confined by switching the setting on.
+
 ## Usage and budgets
 
 Flint records what every agent turn of Claude Code and Codex used, as it happens: input tokens (with the cached part, when the agent reports it), output tokens, and the cost in USD when the agent reports one. Claude Code reports a cost; Codex usually doesn't, so its turns count as tokens only. Flint never makes up a price: if you want a cost for those turns, give the model a price in Settings ▸ Usage (USD per million input, output and, optionally, cached input tokens), and every cost computed from it is marked as an estimate (`~$0.40 est.`). Without a cached-input price, cached tokens are left out of the estimate (the panel says so) rather than priced as fresh input. When Claude Code reports a turn per model (a sub-agent on another model), each model's share is counted under that model. Custom ACP agents don't report usage, so their chats aren't recorded.

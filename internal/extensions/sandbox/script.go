@@ -68,7 +68,7 @@ func BuildScript(r ScriptRequest) (Policy, error) {
 		GOOS: r.GOOS, ExecAny: true, Network: r.Network, LocalSockets: r.Network,
 		Protected: denied,
 	}
-	check := func(real string) string { return refuseScript(real, r.Home, denied) }
+	check := func(real string) string { return refuseWrite(real, r.Home, denied, "a script") }
 	if r.Worktree == "" || !path.IsAbs(r.Worktree) {
 		return Policy{}, errors.New("sandbox: the worktree is not an absolute path")
 	}
@@ -105,7 +105,7 @@ func BuildScript(r ScriptRequest) (Policy, error) {
 	}
 	p.Write = append(p.Write, scriptDevices...)
 	if r.GOOS == "linux" {
-		p.Read = readableAround("/", denied, r, scriptReadDepth)
+		p.Read = readableAround("/", denied, r.Resolve, r.ReadDir, scriptReadDepth)
 		p.Read = slices.DeleteFunc(p.Read, func(s string) bool { return containsPath(p.Write, s) })
 	}
 	return p, nil
@@ -115,39 +115,45 @@ func BuildScript(r ScriptRequest) (Policy, error) {
 // system's keychains on macOS) and the background host's run directory,
 // each as given and where its links lead.
 func (r ScriptRequest) protected() []string {
-	list := ProtectedPaths(r.GOOS, r.Home, r.ConfigDir)
-	if r.GOOS == "darwin" {
+	return protectedList(r.GOOS, r.Home, r.ConfigDir, r.RunDir, r.Resolve)
+}
+
+// protectedList is ScriptRequest.protected for any confined process that
+// may read the rest of what the user can (a script step, an agent).
+func protectedList(goos, home, configDir, runDir string, resolve func(string) (string, error)) []string {
+	list := ProtectedPaths(goos, home, configDir)
+	if goos == "darwin" {
 		list = append(list, "/Library/Keychains")
 	}
-	if r.RunDir != "" {
-		list = append(list, path.Clean(r.RunDir))
+	if runDir != "" {
+		list = append(list, path.Clean(runDir))
 	}
 	out := make([]string, 0, len(list))
 	for _, p := range list {
 		if !slices.Contains(out, p) {
 			out = append(out, p)
 		}
-		if real, err := r.Resolve(p); err == nil && !slices.Contains(out, real) {
+		if real, err := resolve(p); err == nil && !slices.Contains(out, real) {
 			out = append(out, real)
 		}
 	}
 	return out
 }
 
-// refuseScript says why a script may not write real; "" when it may. Every
-// protected place is denied, so a folder that is one, sits inside one or
-// holds one is refused (Landlock has no "except", and the macOS profile
-// would open what it holds again).
-func refuseScript(real, home string, denied []string) string {
+// refuseWrite says why who ("a script", "an agent") may not write real; ""
+// when it may. Every protected place is denied, so a folder that is one,
+// sits inside one or holds one is refused (Landlock has no "except", and
+// the macOS profile would open what it holds again).
+func refuseWrite(real, home string, denied []string, who string) string {
 	if real == "/" || real == home {
-		return "it is too wide; name the folders the script needs"
+		return "it is too wide; name the folders " + who + " needs"
 	}
 	for _, d := range denied {
 		switch {
 		case within(d, real):
-			return fmt.Sprintf("it is inside %s, which a script may not read", tilde(d, home))
+			return fmt.Sprintf("it is inside %s, which %s may not read", tilde(d, home), who)
 		case within(real, d):
-			return fmt.Sprintf("it contains %s; name the folders the script needs", tilde(d, home))
+			return fmt.Sprintf("it contains %s; name the folders %s needs", tilde(d, home), who)
 		}
 	}
 	return ""
@@ -158,17 +164,17 @@ func refuseScript(real, home string, denied []string) string {
 // them, and the entries of those that do, to depth. A link is judged by
 // where it leads and never followed into a folder that holds a denied place.
 // The system folders LinuxRules always grants are left out.
-func readableAround(dir string, denied []string, r ScriptRequest, depth int) []string {
+func readableAround(dir string, denied []string, resolve func(string) (string, error), readDir func(string) ([]string, error), depth int) []string {
 	var out []string
 	var walk func(dir string, depth int)
 	walk = func(dir string, depth int) {
-		names, err := r.ReadDir(dir)
+		names, err := readDir(dir)
 		if err != nil {
 			return
 		}
 		for _, name := range names {
 			entry := path.Join(dir, name)
-			real, err := r.Resolve(entry)
+			real, err := resolve(entry)
 			switch {
 			case err != nil:
 			case slices.ContainsFunc(denied, func(d string) bool { return within(d, real) }):

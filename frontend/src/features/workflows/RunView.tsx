@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
 import type { ContributedTab } from '../../lib/features'
 import { useEditor } from '../../store/editor'
+import { ChatSandboxChip } from '../../components/agent/SandboxChip'
 import { WorkflowDialogs } from './Dialogs'
 import { StepDetail } from './StepDetail'
 import { StepFlow } from './StepFlow'
@@ -52,6 +53,7 @@ function Run({ run }: { run: RunInfo }) {
             files={{ read: (path) => readArtifact(run.id, step.id, path), open: (path) => void openInWorktree(run, path) }}
             actions={
               <>
+                {step.kind !== 'script' && step.kind !== 'gate' && <ChatSandboxChip chatId={step.chat} />}
                 {step.kind !== 'script' && step.kind !== 'gate' && <ChatButton run={run} index={selected} />}
                 {step.kind === 'script' && (
                   <span title={step.runTab ? 'Show the output of this step' : 'This step has not run yet'}>

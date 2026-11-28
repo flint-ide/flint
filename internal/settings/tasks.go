@@ -22,7 +22,30 @@ type AgentTasks struct {
 	// MaxParallel is how many agent tasks may work at the same time; a task
 	// started beyond it waits in the queue until one settles. 0 = no limit.
 	MaxParallel int `json:"maxParallel"`
+	// Sandbox is "on" to start the agent of every chat in an agent task's
+	// worktree inside the operating system's sandbox
+	// (docs/design/agent-sandbox.md); "off" (the default, also for a
+	// missing value) runs it with the user's rights. An unknown value (a
+	// newer Flint's) reads as on, the safe reading of a request for
+	// confinement; saving one is refused.
+	Sandbox string `json:"sandbox"`
+	// SandboxWritable are more folders a confined agent may write (a build
+	// cache, a custom agent's data folder): absolute or ~/…, at most
+	// MaxSandboxWritable.
+	SandboxWritable []string `json:"sandboxWritable"`
+	// SandboxLocalSockets lets a confined agent open Unix sockets (Linux;
+	// macOS cannot close them while the network is open).
+	SandboxLocalSockets bool `json:"sandboxLocalSockets"`
 }
+
+// The values of AgentTasks.Sandbox.
+const (
+	SandboxOff = "off"
+	SandboxOn  = "on"
+)
+
+// Confined reports whether agent tasks' agents run in the sandbox.
+func (a AgentTasks) Confined() bool { return a.Sandbox == SandboxOn }
 
 const (
 	maxWorktreeDirLen   = 1024
@@ -35,7 +58,7 @@ const (
 )
 
 func defaultAgentTasks() AgentTasks {
-	return AgentTasks{BranchPrefix: defaultBranchPrefix, MaxParallel: defaultMaxParallel}
+	return AgentTasks{BranchPrefix: defaultBranchPrefix, MaxParallel: defaultMaxParallel, Sandbox: SandboxOff, SandboxWritable: []string{}}
 }
 
 // prefixChars are the characters a prefix may use; git allows more, but these
@@ -50,7 +73,13 @@ func CheckAgentTasks(a AgentTasks) error {
 	if err := checkBranchPrefix(a.BranchPrefix); err != nil {
 		return err
 	}
-	return checkMaxParallel(a.MaxParallel)
+	if err := checkMaxParallel(a.MaxParallel); err != nil {
+		return err
+	}
+	if a.Sandbox != "" && a.Sandbox != SandboxOff && a.Sandbox != SandboxOn {
+		return fmt.Errorf("agentTasks.sandbox must be %q or %q", SandboxOff, SandboxOn)
+	}
+	return CheckSandboxWritable("agentTasks.sandboxWritable", a.SandboxWritable, userHome())
 }
 
 func checkMaxParallel(n int) error {
@@ -104,5 +133,12 @@ func normalizeAgentTasks(a AgentTasks) AgentTasks {
 	if checkMaxParallel(a.MaxParallel) != nil {
 		a.MaxParallel = def.MaxParallel
 	}
+	switch a.Sandbox {
+	case "", SandboxOff:
+		a.Sandbox = SandboxOff
+	default:
+		a.Sandbox = SandboxOn // a newer Flint's value asked for confinement
+	}
+	a.SandboxWritable = NormalizeSandboxWritable(a.SandboxWritable)
 	return a
 }

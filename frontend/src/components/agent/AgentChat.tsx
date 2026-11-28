@@ -33,6 +33,7 @@ import { rootOf } from '../../lib/workspaceRoots'
 import { FileLink, PermissionCard, ToolCallRow, UsageLine, ChatUsage } from './ChatItems'
 import { Dropdown, type DropdownItem } from '../ui/Dropdown'
 import { BudgetWarning } from './BudgetWarning'
+import { SandboxChip } from './SandboxChip'
 import { usePromptPicker } from './PromptPicker'
 import { formatKeys } from '../../lib/commands'
 import { definitionOf, profileDetails, profileSummary } from '../../lib/agentDefs'
@@ -117,6 +118,7 @@ export const AgentChat = memo(function AgentChat({ session, active }: { session:
         meta={
           <>
             <ProfileChip session={session} />
+            <SandboxChip view={session.sandbox} />
             <ChatUsage totals={totals} />
           </>
         }

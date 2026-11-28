@@ -153,6 +153,56 @@ export class AgentInfo {
 }
 
 /**
+ * AgentSandboxSupport says whether this system can run agents in the
+ * sandbox, and with what, for Settings ▸ Agents ▸ Agent tasks.
+ */
+export class AgentSandboxSupport {
+    "available": boolean;
+    "mechanism": string;
+    "reason": string;
+    "gaps": string[];
+
+    /**
+     * LocalSocketsAlwaysOpen: this system cannot close local sockets while
+     * the network is open (macOS).
+     */
+    "localSocketsAlwaysOpen": boolean;
+
+    /** Creates a new AgentSandboxSupport instance. */
+    constructor($$source: Partial<AgentSandboxSupport> = {}) {
+        if (!("available" in $$source)) {
+            this["available"] = false;
+        }
+        if (!("mechanism" in $$source)) {
+            this["mechanism"] = "";
+        }
+        if (!("reason" in $$source)) {
+            this["reason"] = "";
+        }
+        if (!("gaps" in $$source)) {
+            this["gaps"] = [];
+        }
+        if (!("localSocketsAlwaysOpen" in $$source)) {
+            this["localSocketsAlwaysOpen"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AgentSandboxSupport instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AgentSandboxSupport {
+        const $$createField3_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("gaps" in $$parsedSource) {
+            $$parsedSource["gaps"] = $$createField3_0($$parsedSource["gaps"]);
+        }
+        return new AgentSandboxSupport($$parsedSource as Partial<AgentSandboxSupport>);
+    }
+}
+
+/**
  * AgentText is text from a file on its way to an agent's chat draft.
  */
 export class AgentText {

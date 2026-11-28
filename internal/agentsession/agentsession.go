@@ -200,6 +200,9 @@ type SessionInfo struct {
 	Cwd    string `json:"cwd"`
 	// Profile is what a defined agent's chat may do (Profile); nil for none.
 	Profile *Profile `json:"profile,omitempty"`
+	// Sandbox is set when the agent runs in the operating system's sandbox
+	// (WithConfiner); nil means it is not confined.
+	Sandbox *SandboxView `json:"sandbox,omitempty"`
 }
 
 // Sink receives events; drivers must call it sequentially per session (in order).

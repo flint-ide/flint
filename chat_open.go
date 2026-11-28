@@ -78,10 +78,17 @@ func (a *App) openChatWith(ctx context.Context, r ChatRequest, loaded loadedAgen
 	if err != nil {
 		return as.SessionInfo{}, err
 	}
+	// An agent task's chat with agentTasks.sandbox on starts confined, or
+	// not at all (agents_sandbox.go).
+	ctx, sb, err := a.confine(ctx, loaded, r.Agent, engine, r.Cwd)
+	if err != nil {
+		return as.SessionInfo{}, err
+	}
 	info, err := a.startChat(ctx, drv, r.Agent, r.Cwd)
 	if err != nil {
 		return info, &agentStartError{err}
 	}
+	a.confined(&info, sb)
 	a.bindTaskChat(info, r.Cwd, r.Parent == "", "")
 	a.usageChats.bind(info.ID, usageChat{chat: info.ID, agent: info.Agent, cwd: r.Cwd, model: info.Model, profile: info.Profile, turnsBefore: a.usage.Turns(info.ID)})
 	node := orchestrate.Node{ID: info.ID, Agent: info.Agent, Role: r.Role, Parent: r.Parent, Cwd: r.Cwd}
@@ -177,6 +184,7 @@ func (a *App) adoptChat(info as.SessionInfo, cwd string) {
 // forgetChat drops everything Flint keeps about a chat that ended.
 func (a *App) forgetChat(id string) {
 	a.tasks.Unbind(id)
+	a.chatSandboxes.drop(id)
 	a.usageChats.unbind(id)
 	// The grant goes before the registry entry: a child registered in between
 	// finds its parent still there but inherits nothing, never a grant at a

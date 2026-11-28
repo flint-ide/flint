@@ -184,7 +184,7 @@ describe('debugStopPrompt', () => {
     assert.match(p, /Exception:\n\n```\npanic\nruntime error: index out of range/)
     assert.match(p, /- pkg\.f1\n/) // no source: the name alone
     assert.match(p, new RegExp(`- pkg\\.f${DEBUG_FRAMES - 1} \\(pkg/f${DEBUG_FRAMES - 1}\\.go:${DEBUG_FRAMES}\\)\n- …3 more frames`))
-    assert.match(p, new RegExp(`v0 string = ${'x'.repeat(DEBUG_VALUE_CHARS)}…\n`))
+    assert.match(p, new RegExp(`v0 = ${'x'.repeat(DEBUG_VALUE_CHARS)}…  \\(string\\)\n`))
     assert.match(p, /…and 2 more$/)
     assert.ok(!new RegExp(`v${DEBUG_VARIABLES} `).test(p))
   })

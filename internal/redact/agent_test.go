@@ -1,6 +1,8 @@
 package redact
 
 import (
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 )
@@ -52,5 +54,43 @@ func TestStringIdempotent(t *testing.T) {
 		if strings.Contains(once, "hunter2") || strings.Contains(once, "s3cret") {
 			t.Errorf("String(%q) = %q", in, once)
 		}
+	}
+}
+
+// TestBuiltPromptsRedacted runs the prompts the frontend builds for failures
+// (failurePrompts.ts; testdata/agent_prompts.json is kept in step by
+// failurePrompts.redact.test.ts) through String, the redaction
+// AgentChatAPI.RedactContext applies to every prompt: no secret may survive.
+func TestBuiltPromptsRedacted(t *testing.T) {
+	data, err := os.ReadFile("testdata/agent_prompts.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prompts []struct {
+		Name    string   `json:"name"`
+		Prompt  string   `json:"prompt"`
+		Secrets []string `json:"secrets"`
+	}
+	if err := json.Unmarshal(data, &prompts); err != nil {
+		t.Fatal(err)
+	}
+	if len(prompts) == 0 {
+		t.Fatal("no prompts")
+	}
+	for _, p := range prompts {
+		t.Run(p.Name, func(t *testing.T) {
+			got := String(p.Prompt)
+			for _, s := range p.Secrets {
+				if !strings.Contains(p.Prompt, s) {
+					t.Errorf("%q is not in the built prompt", s)
+				}
+				if strings.Contains(got, s) {
+					t.Errorf("%q survives redaction:\n%s", s, got)
+				}
+			}
+			if again := String(got); again != got {
+				t.Errorf("redaction not idempotent:\n%s\n---\n%s", got, again)
+			}
+		})
 	}
 }

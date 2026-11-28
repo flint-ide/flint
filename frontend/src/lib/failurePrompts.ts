@@ -293,10 +293,14 @@ export function frameLine(f: DebugFrame, root: string): string {
   return f.source?.path ? `${f.name} (${relativePath(f.source.path, root)}:${f.line})` : f.name
 }
 
-/** "count int = 3", the value cut at DEBUG_VALUE_CHARS. */
+/**
+ * "count = 3  (int)", the value cut at DEBUG_VALUE_CHARS. The name is followed
+ * by " = " directly, as in an assignment, so redaction's name rules see it
+ * (password = "…" is redacted; "password string = …" would not be).
+ */
 export function variableLine(v: DebugVariable): string {
   const value = cut(v.value.replace(/\s*\n\s*/g, ' '), DEBUG_VALUE_CHARS)
-  return `${v.name}${v.type ? ` ${v.type}` : ''} = ${value}`
+  return `${v.name} = ${value}${v.type ? `  (${v.type})` : ''}`
 }
 
 /** Prompt describing where a debugged program stopped. */

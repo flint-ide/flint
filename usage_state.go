@@ -41,6 +41,9 @@ type usageChat struct {
 	// profile is a defined agent's profile (its turn limit and budget); nil
 	// for none.
 	profile *as.Profile
+	// turnsBefore are the turns usage.json holds for chat when it was bound
+	// (a resumed chat's earlier turns).
+	turnsBefore int
 }
 
 // limits are the usage budgets of settings s for chat c: with its defined
@@ -61,15 +64,40 @@ func agentLimits(l usage.Limits, agent string, p *as.Profile) usage.Limits {
 type usageChats struct {
 	mu    sync.Mutex
 	chats map[string]usageChat
+	// turns counts each chat's turns since Flint started, from its first
+	// bind's turnsBefore, at every turn_end: the turns that report no usage
+	// (an error, a cancel) count for max-turns too, and a turn counts before
+	// the next prompt, whenever its usage is written.
+	turns map[string]int
 }
 
 func (u *usageChats) bind(sessionID string, c usageChat) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.chats == nil {
-		u.chats = map[string]usageChat{}
+		u.chats, u.turns = map[string]usageChat{}, map[string]int{}
 	}
 	u.chats[sessionID] = c
+	if _, ok := u.turns[c.chat]; !ok {
+		u.turns[c.chat] = c.turnsBefore
+	}
+}
+
+// turnEnded counts a turn of sessionID's chat.
+func (u *usageChats) turnEnded(sessionID string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if c, ok := u.chats[sessionID]; ok {
+		u.turns[c.chat]++
+	}
+}
+
+// turnCount is how many turns chat had: those counted since Flint started
+// or, when more, recorded (stored) in usage.json.
+func (u *usageChats) turnCount(chat string, stored int) int {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return max(u.turns[chat], stored)
 }
 
 func (u *usageChats) get(sessionID string) (usageChat, bool) {
@@ -119,6 +147,11 @@ func (a *App) closeUsage() {
 // observeUsage records a usage event off the agent's goroutine (the file is
 // written once per turn, never while events are being stamped).
 func (a *App) observeUsage(e as.Event) {
+	if e.Kind == as.KindTurnEnd {
+		// Synchronously: the next prompt's gate must see this turn.
+		a.usageChats.turnEnded(e.SessionID)
+		return
+	}
 	if e.Kind != as.KindUsage || e.Usage == nil || a.usage == nil {
 		return
 	}
@@ -222,7 +255,7 @@ func (a *App) agentGate(s settings.Usage, agent, chat string, p *as.Profile) err
 	if p == nil || a.usage == nil {
 		return nil
 	}
-	if p.MaxTurns > 0 && chat != "" && a.usage.Turns(chat) >= p.MaxTurns {
+	if p.MaxTurns > 0 && chat != "" && a.usageChats.turnCount(chat, a.usage.Turns(chat)) >= p.MaxTurns {
 		turns := "turns"
 		if p.MaxTurns == 1 {
 			turns = "turn"

@@ -165,6 +165,43 @@ func TestAgentLimits(t *testing.T) {
 	}
 }
 
+// max-turns counts every turn_end as it is emitted: turns that report no
+// usage (an error, a cancel) count too, and the gate after a turn sees it
+// before its usage is written; a resumed chat starts from its stored turns.
+func TestTurnLimitCountsEveryTurn(t *testing.T) {
+	a := usageApp(t, func(u *settings.Usage) { u.PauseOverBudget = false })
+	p := &as.Profile{Agent: "reviewer", MaxTurns: 2}
+	a.usageChats.bind("r1", usageChat{chat: "r1", agent: "reviewer", cwd: "/work/repo", profile: p})
+	a.observeUsage(as.Event{SessionID: "r1", Kind: as.KindTurnEnd, StopReason: as.StopCancelled})
+	if err := a.usageGate("r1"); err != nil {
+		t.Fatalf("one turn of two: %v", err)
+	}
+	// Its usage arrives, but is written later (a goroutine): not yet here.
+	a.observeUsage(as.Event{SessionID: "r1", Kind: as.KindTurnEnd, StopReason: as.StopEndTurn})
+	if err := a.usageGate("r1"); err == nil || !strings.Contains(err.Error(), "limit of 2 turns") {
+		t.Fatalf("second turn without usage: %v", err)
+	}
+	// Recorded usage of those turns does not count them twice.
+	b := usageApp(t, func(u *settings.Usage) { u.PauseOverBudget = false })
+	b.usageChats.bind("r2", usageChat{chat: "r2", agent: "reviewer", cwd: "/work/repo", profile: p})
+	b.recordUsage("r2", mustChat(t, b, "r2"), &as.Usage{InputTokens: 1})
+	b.observeUsage(as.Event{SessionID: "r2", Kind: as.KindTurnEnd})
+	if err := b.usageGate("r2"); err != nil {
+		t.Fatalf("one turn with usage counted twice: %v", err)
+	}
+	// A resumed chat (a new session id) starts from what usage.json holds.
+	c := usageApp(t, func(u *settings.Usage) { u.PauseOverBudget = false })
+	c.usageChats.bind("old", usageChat{chat: "r3", agent: "reviewer", cwd: "/work/repo", profile: p})
+	c.recordUsage("old", mustChat(t, c, "old"), &as.Usage{InputTokens: 1})
+	restarted := usageApp(t, func(u *settings.Usage) { u.PauseOverBudget = false })
+	restarted.usage = c.usage
+	restarted.usageChats.bind("new", usageChat{chat: "r3", agent: "reviewer", cwd: "/work/repo", profile: p, turnsBefore: c.usage.Turns("r3")})
+	restarted.observeUsage(as.Event{SessionID: "new", Kind: as.KindTurnEnd, StopReason: as.StopCancelled})
+	if err := restarted.usageGate("new"); err == nil {
+		t.Fatal("a resumed chat forgot its stored turn")
+	}
+}
+
 // A queued task of a defined agent whose daily budget is spent does not
 // start, with pauseOverBudget off: the profile is read from its file.
 func TestBudgetPauseReadsTheAgentsProfile(t *testing.T) {

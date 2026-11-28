@@ -87,7 +87,7 @@ export function describeRunCommand(c: RunCommandConfig): string     // "go run -
 
 - `RunExitInfo`: `{ title, kind, command, cwd, envNames, exit: RunExit, output }`. `exit` becomes "exited with code 2", "killed by SIGSEGV" or "failed to start: <error>". Environment **values** are never read into the prompt, only the names. Prompt: *"`<title>` failed (exited with code 2). Find out why and fix it:"* followed by the command block and the output tail (`(last 80 lines)` when cut).
 - `SqlErrorInfo`: `{ driver, database, readOnly, sql, error, tables: {schema, name}[] }`. There is no field for host, port, user, password or connection name, so the builder cannot leak them; the type is the guarantee and a test pins it. Tables named in the statement (case-insensitive identifier match, with or without schema) come first, then the rest in order, cut at `SQL_MAX_TABLES` with "…and N more". The tables come from the console's schema cache (`useDatabase().schemas` for the connection and database), loading them if needed; a failure to load leaves the list out rather than blocking the hand-off.
-- `DebugStopInfo`: `{ reason, text, exception?: {id, description}, frames, frame?, variables }` (`frame` is the one the variables belong to). Frames with a source show `name (rel/path.go:42)`, the others `name`. A variable is `name type = value`, the value cut at `DEBUG_VALUE_CHARS` with `…`; children are not expanded. The attachment is the shown frame's file with `startLine`/`endLine` at its line (no text: the agent reads the file).
+- `DebugStopInfo`: `{ reason, text, exception?: {id, description}, frames, frame?, variables }` (`frame` is the one the variables belong to). Frames with a source show `name (rel/path.go:42)`, the others `name`. A variable is `name = value  (type)`, the value cut at `DEBUG_VALUE_CHARS` with `…` (the name is followed by ` = ` directly, so redaction's secret-name rule applies: `password = "…"` is redacted, `password string = …` would not be); children are not expanded. The attachment is the shown frame's file with `startLine`/`endLine` at its line (no text: the agent reads the file).
 
 ### Run exits (`store/run.ts`)
 
@@ -118,9 +118,9 @@ func AgentReport(req *Request, env string, resp *Response, errText string) strin
 func (h *HTTPAPI) AgentReport(target httpfile.Target, responseID, errText string) (string, error)
 ```
 
-- Header values are replaced by `[redacted]` when the name is `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie` or contains `token`, `secret`, `password`, `api-key`/`apikey`, `session` or `auth` (case-insensitive), **unless** the whole value is one or more `{{variable}}` references, which tell the agent which variable is involved without its value (`Authorization: Bearer {{token}}` stays).
+- Header values are replaced by `[redacted]` when the name is `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie` or contains `token`, `secret`, `password`, `api-key`/`apikey`, `session` or `auth` (case-insensitive), **unless** the whole value is one or more `{{variable}}` references, which tell the agent which variable is involved without its value (`Authorization: Bearer {{token}}` stays). Before such references, only a known scheme name is kept (`Bearer`, `Basic`, `Token`, `Digest`, case-insensitive); any other first word may be part of the credential (`X-Api-Key: live_abc {{suffix}}` becomes `[redacted]`).
 - Request body: the inline body, first 40 lines / 2 KiB; a `< file` body is named, not read.
-- Response: status line, final URL (through `redact.String`, which removes `user:pass@` and `token=…` query values), headers as above, the display body's first `HTTP_BODY_LINES` lines / 4 KiB with "(N more bytes)".
+- Response: status line, final URL, headers as above, the display body's first `HTTP_BODY_LINES` lines / 4 KiB with "(N more bytes)".
 - The response tab remembers the text and line of the request it sent (`HttpView.sent`). The report reads the editor's current text when the file is open (else the sent text); if the request at that line no longer has the response's `Key`, it is looked up by its key, and when it is gone the report says so and gives the response alone with the method and URL.
 
 ### Debugger (`internal/dap`, `api_debug.go`, `store/debug.ts`)
@@ -146,6 +146,10 @@ func (h *HTTPAPI) AgentReport(target httpfile.Target, responseID, errText string
   - Run: environment values are never included; output goes through redaction.
   - Debugger: variable values are cut short and redacted; no expression is evaluated.
 - **Bounded:** every part has a line, byte or count limit (above), so a huge body, a chatty process or a deep stack cannot fill the draft or the model's context.
+- **URLs as sent:** the error text (Go's `*url.Error` quotes the resolved URL), the response's URL and the final URL after redirects had the environment's values filled in. `httpfile.agentURLs` replaces the user info of every URL in them with `[credentials]` and every query and fragment value with `[redacted]` (names stay: `?key=[redacted]&X-Amz-Signature=[redacted]`).
+- **Request text unavailable:** when the `.http` file is not open and nothing was sent from it, `HTTPAPI.AgentReport` reads the saved `.http`/`.rest` file (at most 4 MB); when that fails, the report says the request's text is unavailable rather than that it was edited.
+- **Cut before redaction:** prompts are bounded in the frontend and redacted in Go afterwards, so `internal/redact` also matches a secret whose end was cut: `scheme://user:pass…` cut before the `@`, and a quoted value of a secret-named key whose closing quote was cut (it ends at the line's end). SQL `PASSWORD '…'` (CREATE/ALTER USER/ROLE) and MySQL `IDENTIFIED [WITH plugin] BY '…'` are redacted by shape.
+- **Built prompts checked by the Go redaction:** `failurePrompts.redact.test.ts` writes the prompts the builders produce, with secrets in them, to `internal/redact/testdata/agent_prompts.json` (and fails when the file is stale); `TestBuiltPromptsRedacted` runs each through `redact.String` and fails when a secret survives.
 - **Secret files:** a snippet of a file `redact.SecretFile` recognises loses its text in every hand-off, not only in merge conflicts.
 - Restricted Mode is unchanged: the actions only fill a draft, and chats already refuse to start in untrusted folders where they must.
 

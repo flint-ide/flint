@@ -215,6 +215,150 @@ The engine uses the paths Flint already has, through narrow additions to `featur
 - **Schedules are the user's, and run what the user saved.** They live only in the user's settings, start only in an open, trusted workspace folder, never overlap with their own previous run, respect the usage budget and never ask anything (script steps without a sandbox only where the user already said yes). A repository's workflow file overrides a built-in or personal one and the checkout's `.flint/run.json` says what a script runs, so a schedule runs only the definition it was saved with ([Schedules](#schedules)).
 - **Bounded.** 30 steps, `maxAttempts` per step, 12 automatic resumes per step after a limit, 100 runs kept, 200 log entries per run, 20 schedules (8,000 bytes of task each), 10 writable folders for the sandbox, 200 checkouts allowed to run scripts without it.
 
+## Parallel steps, artifacts and conditions
+
+This section is the design of the next increment. It adds three keys to a step, in this order of priority, each shippable on its own (one commit each, parallel steps first): `parallel` (consecutive steps that run at the same time), `artifacts` (files a step must leave), `if` (a step that runs only when a condition holds). When it is implemented, the key table of [The file](#the-file), the action table of [How a run moves](#how-a-run-moves), "Not yet" and the reference take it in; until then this section is the source.
+
+**Backward compatible by construction.** Every new key is optional and has no default effect: a file without them parses to the same `Step` values (the new fields empty and left out of JSON with `omitempty`), a run without them takes exactly the transitions it takes today (a step outside a group is a group of one), the built-ins are not changed, a stored run without the new fields validates and resumes as before, and a schedule's fingerprint hashes the new fields only when they are set, so the fingerprints of existing schedules stay the same and no schedule says "changed" after the update. Format, run and fingerprint tests pin all of this: every existing test passes unchanged, and a table runs the built-ins and the example files of the guide through `Parse`, `Resolve` and a full fake run, comparing them with golden results taken before the change.
+
+### What the user writes
+
+```markdown
+## Plan
+artifacts: PLAN.md
+
+Write the plan to PLAN.md. Do not change code.
+
+## Implement
+
+Implement PLAN.md. Commit your work.
+
+## Test
+type: script
+run: test
+parallel: checks
+artifacts: reports/junit.xml
+on-fail: Implement
+
+## Lint
+type: script
+run: lint
+parallel: checks
+on-fail: Implement
+
+## Review
+type: review
+parallel: checks
+on-fail: Implement
+
+## Docs review
+type: review
+if: changed docs/**, *.md
+on-fail: Implement
+
+## Second look
+type: review
+if: Test continued
+
+## Approve
+type: gate
+```
+
+| Key | Steps | Meaning |
+|---|---|---|
+| `parallel` | `script`, `review` | A group name (made a slug like a title). Consecutive steps with the same name run at the same time. |
+| `artifacts` | `agent`, `script` | Files the step must leave in the worktree, comma-separated paths relative to its top. |
+| `if` | `agent`, `script`, `review` (not the first step) | `changed <patterns>`, `not changed <patterns>`, or `<earlier step> passed`, `continued` or `skipped`. |
+
+A key given to a step kind it is not for is refused like `run` on an agent step today ("a gate step has no if"), so a typo never changes what runs silently.
+
+### Parallel steps
+
+**The rule of the format.** Steps with the same `parallel` name form a group; they must stand next to each other ("the steps of the group \"checks\" must stand next to each other"), a group has 2 to 6 steps ("a group needs at least two steps": a lone `parallel` is a mistake, not a no-op), and two groups have different names. Members are `script` and `review` steps only:
+
+- An `agent` step is refused ("agent steps run one at a time: they would edit the same worktree"). One worktree has one writer; parallel agents need worktrees of their own and a merge (Not yet).
+- A `gate` is refused: a gate waits for you alone, and never next to work that goes on without you.
+- A `workflow` step is refused; a sub-workflow's own groups keep working when it is put in (their names are prefixed with the naming step's id, like ids and `on-fail`), so a group never spans the edge of a sub-workflow.
+- Two scripts of one group may not name the same run configuration ("two steps of the group run test"): the same command twice at once in one worktree is never meant, and the two would write the same outputs.
+- Each member keeps its own `on-fail` (an earlier agent step, as today; the steps before a group are the only candidates since agent steps are never members). Members count against the 30 steps.
+
+**How a group runs.** `Run.Current` points at the group's first member; `Run.group(i)` returns the half-open range of the group step `i` is in (one step for a step without `parallel`). Every step outside a group behaves as today, because a group of one is today's step.
+
+- `Started` starts every pending member of the current group in one change: each record goes running and gets `Record.Exec`, the run's `Exec` of that start (bumped once per member). `launch` takes each member in its own goroutine. A completion applies only while its member's record is running with that `Exec` (`complete(id, member, exec, …)`), so a member restarted by the fallback agent never makes its siblings' completions stale, and a stored record without `Exec` (an older run) is never running after a restart anyway (`Interrupted`).
+- The engine's `execution` for a run holds one context and the set of member starts in flight: `track` adds one, `untrack` removes one and cancels the context when none is left; Stop and Close cancel it for all members.
+- `Ended(member, outcome)` marks the member's record (done, failed, or back to pending for a limit, with its output) and changes nothing else while another member still runs. A failing member does not stop its siblings: their results are part of what the work gets back, and a script half-way is not worth killing.
+- When no member runs any more, `settle` decides for the group, in this order:
+  1. **A hard failure waits for you.** Some member failed without rework (a reviewer's BLOCKED or no verdict, a script stopped in its tab or that could not start, a failure with no `on-fail`, or one whose attempts reached `maxAttempts`): the run is `failed` and its `Error` names each failed member with its reason ("2 of 3 steps failed: Test: it exited with code 1 · Review: the review found problems").
+  2. **Rework goes to the earliest target.** Every failed member has `on-fail` and attempts left: the work goes back to the earliest of their `on-fail` steps (everything after it is taken again anyway, the whole group included), and `Feedback` joins each failed member's "The step %q failed: …" and its output, each part cut to an equal share of the stored bound, so the agent sees every finding at once.
+  3. **A limit holds the group.** No member failed and a member was stopped by a limit (with no fallback): the run is held as today (`Hold`, the count being the member's), the members that passed keep their result, and **Resume** starts only the members that did not pass.
+  4. **Otherwise the group passed** (every member done, or not run by its condition) and the run advances past the group's last member: done, paused if a pause was asked for, or the next step.
+- **The user's actions on a group:** **Retry** starts the members that did not pass (failed or pending) again, keeping the feedback; the passed ones keep their result, since nothing changed the code in between. **Continue anyway** passes every failed member (each marked continued) and goes on; the command line's dialog names them ("Continue past the failed steps Test, Lint?"). **Check again** reads every failed review member's chat again and settles once more. **Send back** to a member of the current group means its first member. **Pause** while a group runs holds the run after the group settles. **Stop** fails every running member, cancels the scripts and stops every chat.
+- **The fallback agent** after a member's own usage limit restarts that member at once, as for a step today; while a pause was asked for, it stays pending and the group settles as held.
+- **Prompts.** `stepList` joins the members of a group with " + " instead of " · " ("4. Test (script) + 5. Lint (script) + 6. Review (now)"), and a review member's prompt adds one line: "Other steps run in this folder at the same time as this one (Test, Lint): files may change while you read." `TaskRun.AtLastStep` looks at the end of the current group.
+- **Host.** Nothing new: several `StartStepChat` and `RunConfiguration` calls for one task at once, each with its own chat or run tab. The implementation checks that two run tabs of one task's different configurations run side by side and that `RunConfiguration`'s fingerprint is taken per call (each run's window is checked on its own, so a change at any moment of the group falls in at least one member's window).
+
+### Artifacts
+
+**The rule of the format.** `artifacts: PLAN.md, reports/junit.xml`: at most 8 paths per step, each relative to the worktree's top with `/` between folders, no empty, `.` or `..` part, no leading `/`, no `\`, no comma (the separator), not `.git` or inside it, at most 200 bytes, with the character rules of titles. Only `agent` and `script` steps: a reviewer does not change files, and a gate is yours. No patterns in this version: a step names the files it must leave.
+
+**The check.** When a step that declares artifacts would pass (`RESULT: DONE`, exit 0), the engine checks each file before it passes it, outside the lock, in the task's worktree (`Host.AgentTasks` gives its folder): opened through `os.OpenRoot(worktree)`, so a path that leaves the worktree, also through a link in a folder on the way, is refused; the file itself must not be a link, must be a regular file, not empty, and at most `workflows.artifactMaxKiB` (default 1024, 1 to 16384). The step fails otherwise, with the reason naming the file: "the step did not leave PLAN.md", "PLAN.md is empty", "PLAN.md is a link: an artifact must be a file in the worktree", "reports/junit.xml is larger than 1024 KiB (workflows.artifactMaxKiB)".
+
+- A **script** step that misses an artifact fails like a non-zero exit: with `on-fail`, the work goes back with that reason and the script's output.
+- An **agent** step that misses one waits for you, and its `Feedback` says what is missing, so **Retry** starts a chat that is told; **Check again** reads the end of the chat again and checks the files again (you may have asked the agent in its chat to write the file).
+
+**Kept with the run.** A step that passed its check has its files copied, for its latest attempt, to `<config dir>/workflow-artifacts/<run id>/<step id>/<n>` (`n` the path's place in its list; folders 0700, files 0600, a temporary file and a rename), copied from the file the check opened. `Record.Artifacts` lists `{path, size, sha256, kept}`. A run keeps at most 32 MiB of copies (a constant: it bounds what 100 runs keep); a file over what is left is not kept (`kept: false`, "not kept: a run keeps at most 32 MiB") and the step still passes. The copies are removed with the run (Remove, and the pruning to 100 runs), and at Start every folder there that names no stored run is removed. They are a record for you, not an input of the run: a later step reads the file in the worktree, which may have changed since.
+
+**Named in later prompts.** A step's prompt gets, after the intro, a block "===== Files earlier steps left =====" listing each passed step's artifacts: "- PLAN.md (from Plan)". Only names: Flint never puts a file's content in a prompt; the agent reads it in the worktree.
+
+**Seen in the run tab and from the command line.** `StepView.artifacts` are the declared paths, `StepView.kept` the record's (`ArtifactView{path, size, kept, note}`). `API.Artifact(run, step, path)` returns the kept copy of a path the record lists (nothing else; text up to 1 MiB with `cut`, or `binary` with the size), shown as plain text in the step's detail; **Open in worktree** opens the worktree's file in the editor while the worktree exists. `flint run artifact <run> --step <s> --path <p>` writes the kept copy to standard output (a reading command: agents may use it, as `run show`); `run show --json` and `get_workflow_runs` list the artifacts with the step.
+
+### Conditions
+
+**The rule of the format.** One `if` per step, one of:
+
+- `if: changed <pattern>, <pattern>…` (at most 10 patterns, each at most 200 bytes): the step runs when a changed file matches one of them. `not changed …` runs it when none does. Patterns follow `.gitignore`'s simple part: `*` and `?` within a name, `**` across folders, a pattern without `/` matches a name in any folder (`*.md`), one with `/` matches from the top (`docs/**`). No `!`, `[…]` or `\` (refused, so a pattern means what it reads). The matcher is ours, pure and table-tested (`match.go`), about fifty lines.
+- `if: <step> passed`, `continued` or `skipped`, optionally with `not` before the step: `<step>` is the title or id of an **earlier** step that is not in the same group (any kind; for a gate, `passed` is approved). `passed` means it passed by its own result (DONE, PASS, exit 0, your approval), `continued` that you chose Continue anyway, `skipped` that its own condition did not hold. After `Resolve` the step's id is prefixed like `on-fail`. When the condition is read, every earlier step is done (a send-back resets the target and everything after it), so the answer is always defined.
+- Not on a `gate` ("a gate always waits for you": no work of an agent decides whether you are asked), not on a `workflow` step (Not yet), not on the first step (it is the task's own first chat).
+
+**When it is read.** Each time the step is started, so after a send-back it is read again on the new work. The start is a step start as today (record running, `Exec`), and the member's goroutine reads the condition first: the step outcome conditions from the run, a `changed` condition from git. When it does not hold, `NotRun(member, why)` marks the record done with `NotRun` and the reason as its output ("no changed file matches docs/**, *.md"), takes back the counted attempt (as a limit's `unstarted` does), checks no artifacts, and the run (or the group, for which it counts as passed) goes on. The log says "Skipped Docs review: no changed file matches docs/**, *.md".
+
+**What changed.** The task's worktree against its merge base with the task's base branch (`AgentTask.Base`): commits, uncommitted edits and untracked files that are not ignored, a deleted file and both names of a rename included. A new `git.Repo.ChangedPaths(ctx, base, max)` (`internal/git/changed.go`, its own file: `diff --name-only -z --no-renames --no-ext-diff <merge base> --` and `ls-files --others --exclude-standard -z`, through the package's safe configuration), at most 20,000 paths. **When Flint cannot tell, the step runs**: no worktree, no merge base, a git error or more paths than that runs the step, with a log line saying why ("could not tell which files changed (…): the step runs"). A condition can only ever leave out a step on an answer Flint is sure of.
+
+### UI
+
+- **The diagram and the run tab** (`StepFlow.tsx`, `flowLayout.ts`, `stepLook.ts`, `StepDetail.tsx`, pure helpers in `workflows.ts`): a group is one column of stacked cards under a label "At the same time" with the group's name; `flowLayout` counts columns, not steps, so a row's width and the vertical stepper's switch follow; in the vertical stepper the members are indented under the label. The arrow keys still move through the steps in their order. A card shows "if changed docs/**" or "if Test continued" and "leaves PLAN.md"; in a run a step not run by its condition shows a muted "Skipped" state with its reason, and a failed group marks each failed member. The step detail lists the declared files and, after the step, each kept file with its size, **Show** (the kept copy, plain text in the detail; never rendered as HTML) and **Open in worktree**. The Run Workflow… preview and the Workflow diagram tab use the same component, so they show it too.
+- **Settings ▸ Workflows** gains "Largest file a step may leave (KiB)" (`workflows.artifactMaxKiB`).
+- **The guide** (`site/guides/workflows.md`) gets three sections: "Run checks at the same time", "Ask a step for a file", "Run a step only when it is needed" (with the warning below on `changed` conditions on checks). `docs/FEATURES.md` gets the keys; `site/why-flint.md` keeps only "across several repositories" in its reason to choose another tool; `docs/ARCHITECTURE.md` lists `workflow-artifacts/`.
+
+### Security
+
+- **Still names, not commands.** The new keys hold a group name, paths, patterns and step titles. A path is only ever read by Flint, inside the worktree, through `os.OpenRoot`, never through a link, bounded; Flint executes nothing because of a key, and no key reaches a command line (patterns are matched in Go; git gets fixed arguments, the merge base as a hash and the base as `refs/heads/…`).
+- **Gates and decisions are unchanged.** A gate cannot be in a group or have a condition, so it always waits for you, alone. Approving and Continue anyway stay the user's on every path (`steer_workflow_run` refuses them, `run continue` asks in Flint's dialog, which names every failed member); `TestNoToolReachesApproveOrSkip` keeps covering the files. A condition never passes a failed step: it is read before the step starts, and a step it leaves out is "skipped", which a later `if: X passed` does not take for passed.
+- **One writer per worktree.** Agent steps never run in parallel; members are scripts and reviewers, and a reviewer asks for every edit and command as before. A reviewer that runs beside a script reads a worktree that may change: the prompt says so, and its chat is still started as a reviewer's (no project settings or instruction files).
+- **A script still cannot plant what later steps run.** Each member script's `RunResult.Changed` stops the whole run at once, as today, and also cancels its siblings and stops their chats.
+- **A `changed` condition is decided by the agent's work.** An agent that moves its change outside a pattern leaves out a step that names it. That is the workflow author's choice, and the guide says so: use `changed` for extra checks (a docs review), never for the check that must always run; and when Flint cannot tell what changed, the step runs.
+- **Artifacts.** The copies live in Flint's folder with owner-only permissions, are bounded (`artifactMaxKiB` per file, 32 MiB per run, 8 per step) and removed with the run; `API.Artifact` serves only a path the record lists, of a run that exists, and the UI shows it as text. Their content goes to no agent and no provider.
+- **Stored runs** are validated for the new fields: group names of the id form, members consecutive, of the allowed kinds and 2 to 6, `Current` at a group's first member; artifact paths of the format's form and at most 8; records' artifact sizes, hashes and the 32 MiB sum; a condition's kind, patterns and step id (an earlier step); `Record.Exec` at most `Run.Exec`. A run that does not validate is dropped, as today.
+- **Bounded.** 6 steps per group, 8 artifacts per step, `artifactMaxKiB` per file (at most 16 MiB), 32 MiB of copies per run, 10 patterns per condition, 20,000 changed paths read.
+
+### Tests
+
+- `format_test.go`: every new key, each refusal (kind, adjacency, group size, duplicate run, bad paths, patterns with `!`, `[` or `\`, `if` on a gate, a workflow step and the first step, a later or same-group step in `if`), groups and conditions through `Resolve` (prefixed names and ids), and the golden comparison of the built-ins and the guide's examples.
+- `match_test.go`: the matcher's table (`*`, `?`, `**` at the start, middle and end, names in any folder, anchored patterns, dot files).
+- `run_test.go`: a group that passes; one member failing with rework (the earliest target, joined feedback, attempts); a hard failure next to a rework failure; a limit in a group (Resume starts only that member); the fallback inside a group; Retry, Continue anyway, Check again, Send back to a member, Pause and Stop on a group; `Interrupted` with running members; `NotRun` in and outside a group; artifact failures of agent and script steps; every transition of a run without the new keys unchanged.
+- `engine_test.go` (fake host): members start at once and complete in any order; a stale completion of a fallback-restarted member is ignored; Stop cancels every member; a member's `Changed` stops the run and its siblings; artifacts checked, copied, bounded, removed with the run and at Start; a link and a path out of the worktree refused; `changed` conditions with a fake changed-paths function, and an error that runs the step.
+- `internal/git/changed_test.go`: commits, edits, untracked, ignored, deletions, renames, the bound.
+- `prompt_test.go`, `views_test.go`, `validate`/`state_test.go`, `schedule_trust_test.go` (fingerprints of files without the keys unchanged), `cli_test.go` (`run artifact` is reading), `security_test.go` (no `if` on a gate, no gate in a group).
+- Frontend: `flowLayout.test.ts` (columns), `stepLook.test.ts` (skipped, group failure), `workflows.test.ts` (labels of conditions and artifacts).
+
+### Not yet (after this increment)
+
+- Parallel agent steps: each would need its own worktree and a merge of their branches.
+- A run across several repositories: a [project item](projects.md) already starts one run per repository; a run whose steps work in several repositories (a joint group's worktrees) is a separate design.
+- Other rules for a group: pass when some members pass, or stop the siblings as soon as one fails.
+- Patterns in `artifacts` (`reports/*.xml`), artifacts of review steps, and comparing a step's files between attempts.
+- Conditions that combine (`and`, `or`), conditions on a `workflow` step, and outcomes beyond passed, continued and skipped (a failure that lets the run go on).
+
 ## Not yet
 
-Parallel steps, artifacts declared per step, a run across several repositories, conditions other than pass or fail.
+Parallel steps, artifacts declared per step and conditions other than pass or fail are designed in [Parallel steps, artifacts and conditions](#parallel-steps-artifacts-and-conditions). A run across several repositories.

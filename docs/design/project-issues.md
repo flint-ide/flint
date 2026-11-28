@@ -1,6 +1,6 @@
 # Projects: importing and following GitHub issues
 
-Status: designed, not implemented. This document extends [projects.md](projects.md) and is the contract for the implementation; where the code and this text disagree, fix one of them in the same pull request.
+Status: implemented (first version: GitHub Issues). This document extends [projects.md](projects.md) and is the contract for the implementation; where the code and this text disagree, fix one of them in the same pull request.
 
 ## Problem
 
@@ -210,6 +210,17 @@ All Go tests use `internal/github/githubtest` (extended: issues in the scenario,
 ## Documentation
 
 `site/guides/projects.md` gets a section "Issues from GitHub" (import, the refresh rule, report, what agents are told, the search lag), `site/reference/cli.md` the commands, `docs/FEATURES.md` the feature, `docs/ARCHITECTURE.md` the `feature.Host` method, the `projectIssues` setting and the `projectReported` state key, and [projects.md](projects.md) the new keys in its item table.
+
+## Implementation notes
+
+Where the code goes beyond or differs from the text above:
+
+- `feature.GitHubIssues` also has `WebURL` and `IssueURL` (the configured site and an issue's page), so a report names only pull requests on the tracker's own site and **Open Issue** builds its URL in Go. `Tracker` has the matching `Host`, `IssueURL` and `LinkOK`.
+- `API.IssueSources(folder)` gives the Import Issues… dialog its repositories (with the reason a repository can't be picked), `maxResults` and why nothing can be imported; `PreviewIssues` takes the repository's name in `IssueQuery.Repo`.
+- Two items linked to one issue both carry `issueProblem` (each names the other file), not only the second.
+- `flint project import-issues` takes the numbers as one comma-separated argument (`12,15,#18`): the command line has no repeated arguments.
+- Conflicts found by a refresh are kept in memory until the next refresh (or Use Issue Title, or Close Project), not in `state.json`.
+- The refresh result is shown in a toast with its details inline (Flint's toasts have no button).
 
 ## Not yet
 

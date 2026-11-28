@@ -54,26 +54,33 @@ func TestStartConfined(t *testing.T) {
 	}
 }
 
-func TestSandboxState(t *testing.T) {
+func TestSandboxHome(t *testing.T) {
 	env := map[string]string{}
 	get := func(k string) string { return env[k] }
-	root, data := SandboxState("/home/me", get)
-	if root != "/home/me/.claude" || !slices.Contains(data, "/home/me/.claude/projects") || !slices.Contains(data, "/home/me/.claude/.credentials.json") {
-		t.Errorf("%s %v", root, data)
+	h := SandboxHome("/home/me", get)
+	if h.Root != "/home/me/.claude" || h.Env != "CLAUDE_CONFIG_DIR" || h.Seed[".claude.json"] != "/home/me/.claude.json" {
+		t.Errorf("%+v", h)
 	}
-	for _, d := range data {
-		for _, conf := range []string{"settings.json", "hooks", "agents", "commands", "plugins", "skills", "CLAUDE.md"} {
-			if d == "/home/me/.claude/"+conf {
-				t.Errorf("configuration %s is data", d)
-			}
+	// What unconfined chats source or resume from is the chat's own.
+	for _, data := range []string{"projects", "shell-snapshots", "session-env", "file-history", "todos"} {
+		if !slices.Contains(h.Data, data) {
+			t.Errorf("%s is not private", data)
 		}
 	}
+	for _, conf := range []string{"settings.json", "hooks", "agents", "commands", "plugins", "skills", "CLAUDE.md", ".credentials.json"} {
+		if slices.Contains(h.Data, conf) {
+			t.Errorf("configuration %s is data", conf)
+		}
+	}
+	if !slices.Equal(h.Login, []string{".credentials.json"}) {
+		t.Errorf("login %v", h.Login)
+	}
 	env["CLAUDE_CONFIG_DIR"] = "/cfg/claude"
-	if root, data := SandboxState("/home/me", get); root != "/cfg/claude" || data[0] != "/cfg/claude/projects" {
-		t.Errorf("%s %v", root, data)
+	if h := SandboxHome("/home/me", get); h.Root != "/cfg/claude" || h.Seed[".claude.json"] != "/cfg/claude/.claude.json" {
+		t.Errorf("%+v", h)
 	}
 	env["CLAUDE_CONFIG_DIR"] = "relative"
-	if root, _ := SandboxState("/home/me", get); root != "/home/me/.claude" {
-		t.Errorf("relative CLAUDE_CONFIG_DIR: %s", root)
+	if h := SandboxHome("/home/me", get); h.Root != "/home/me/.claude" {
+		t.Errorf("relative CLAUDE_CONFIG_DIR: %s", h.Root)
 	}
 }

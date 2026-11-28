@@ -3,35 +3,34 @@ package codex
 import (
 	"path/filepath"
 	"runtime"
+
+	"flint/internal/agentsession"
 )
 
 // goos is the system innerSandbox decides for (tests replace it).
 var goos = runtime.GOOS
 
-// sandboxData are the folders and files of Codex's home that it writes while
-// it runs: sessions, logs, history and its refreshed login. config.toml (MCP
-// servers, notify), AGENTS.md, prompts, rules and skills stay read-only for
-// a confined chat: the user's unconfined chats run them.
-var sandboxData = []string{"sessions", "archived_sessions", "log", "history.jsonl", "auth.json"}
+// sandboxData are what Codex writes in its home while it runs: sessions,
+// logs, history and caches. A confined chat gets its own, in a private
+// folder; it never writes the user's, from which unconfined chats resume.
+var sandboxData = []string{"sessions", "archived_sessions", "log", "history.jsonl", "version.json", "models_cache.json"}
 
-// SandboxState implements agentsession.StateDirs: $CODEX_HOME (else
-// ~/.codex) and its data.
-func (d *Driver) SandboxState(home string, env func(string) string) (string, []string) {
-	return SandboxState(home, env)
+// SandboxHome implements agentsession.StateDirs: $CODEX_HOME (else
+// ~/.codex) and its login file.
+func (d *Driver) SandboxHome(home string, env func(string) string) agentsession.EngineHome {
+	return SandboxHome(home, env)
 }
 
-// SandboxState is Driver.SandboxState without a driver.
-func SandboxState(home string, env func(string) string) (string, []string) {
+// SandboxHome is Driver.SandboxHome without a driver.
+func SandboxHome(home string, env func(string) string) agentsession.EngineHome {
 	root := env("CODEX_HOME")
 	if !filepath.IsAbs(root) {
 		root = filepath.Join(home, ".codex")
 	}
-	root = filepath.Clean(root)
-	data := make([]string, len(sandboxData))
-	for i, name := range sandboxData {
-		data[i] = filepath.Join(root, name)
+	return agentsession.EngineHome{
+		Name: "codex", Env: "CODEX_HOME", Root: filepath.Clean(root),
+		Data: sandboxData, Login: []string{"auth.json"},
 	}
-	return root, data
 }
 
 // innerSandbox is the sandbox and approval policy Codex's thread starts

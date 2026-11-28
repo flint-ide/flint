@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 )
 
 // A confined chat: its agent process starts inside the operating system's
@@ -69,15 +72,131 @@ func RefuseConfiner(ctx context.Context, agent string) error {
 	return nil
 }
 
-// StateDirs is implemented by a driver whose engine keeps data it must
-// write to run (transcripts, logs, a refreshed login): a confined chat may
-// write them, and nothing else of the engine's folder, whose configuration
-// (hooks, MCP servers, rules) the user's unconfined chats run.
+// StateDirs is implemented by a driver whose engine keeps its configuration
+// and data in one folder (~/.claude, ~/.codex). A confined chat never writes
+// the user's folder: unconfined chats and terminals run what is there
+// (hooks, MCP servers, shell snapshots) and load its transcripts on resume.
+// It gets a private folder of its own instead (PrivateHome), named to the
+// engine by Home.Env.
 type StateDirs interface {
-	// SandboxState returns the engine's folder (root) and the folders and
-	// files in it that the agent writes (data), all absolute; env looks up
-	// the environment the agent gets.
-	SandboxState(home string, env func(string) string) (root string, data []string)
+	// SandboxHome describes the engine's folder; env looks up the
+	// environment the agent gets.
+	SandboxHome(home string, env func(string) string) EngineHome
+}
+
+// EngineHome is an engine's configuration folder, as a confined chat's
+// private copy is made from it.
+type EngineHome struct {
+	// Name is the private folder's name ("claude").
+	Name string
+	// Env is the variable that tells the engine where its folder is
+	// (CLAUDE_CONFIG_DIR).
+	Env string
+	// Root is the user's folder, absolute and clean.
+	Root string
+	// Data are names in Root that the engine writes as it runs
+	// (transcripts, shell snapshots, history): the private folder gets its
+	// own, empty, instead of a link.
+	Data []string
+	// Login are names of the login files the engine refreshes: linked, and
+	// the user's file is written in place (PrivateHome returns it).
+	Login []string
+	// Seed are files copied into the private folder once, when missing:
+	// name there → the user's file (Claude Code's ~/.claude.json, which it
+	// rewrites as it runs).
+	Seed map[string]string
+}
+
+// maxSeed bounds a seed file copied into a private folder.
+const maxSeed = 32 << 20
+
+// PrivateHome makes or refreshes a confined chat's private copy of h at dir
+// (created 0700): every entry of h.Root but its data and seeds is a symbolic
+// link to the user's entry (read-only for the agent: the sandbox grants
+// none of their targets), seeds are copied once, and entries the chat made
+// are left as they are. It returns the user's login files that exist, to
+// grant (a refreshed login is written in place). A missing Root gives an
+// empty folder. dir must be given without symbolic links.
+func PrivateHome(h EngineHome, dir string) ([]string, error) {
+	if !filepath.IsAbs(h.Root) || !filepath.IsAbs(dir) {
+		return nil, errors.New("sandbox: the agent's folder is not an absolute path")
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, fmt.Errorf("sandbox: the agent's private folder: %w", err)
+	}
+	// dir is a real path (no links): the chat's earlier agent wrote its
+	// parent and could have made a part of it a link elsewhere.
+	if real, err := filepath.EvalSymlinks(dir); err != nil || real != filepath.Clean(dir) {
+		return nil, fmt.Errorf("sandbox: the agent's private folder %s is not a folder of its own", dir)
+	}
+	exists := func(name string) bool {
+		_, err := os.Lstat(filepath.Join(dir, name))
+		return err == nil
+	}
+	for name, from := range h.Seed {
+		if exists(name) || !validName(name) {
+			continue
+		}
+		if err := copySeed(from, filepath.Join(dir, name)); err != nil {
+			return nil, err
+		}
+	}
+	entries, err := os.ReadDir(h.Root)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("sandbox: read %s: %w", h.Root, err)
+	}
+	var login []string
+	for _, e := range entries {
+		name := e.Name()
+		if slices.Contains(h.Data, name) || h.Seed[name] != "" || exists(name) {
+			if slices.Contains(h.Login, name) && isLink(filepath.Join(dir, name)) {
+				login = append(login, filepath.Join(h.Root, name))
+			}
+			continue
+		}
+		if err := os.Symlink(filepath.Join(h.Root, name), filepath.Join(dir, name)); err != nil {
+			return nil, fmt.Errorf("sandbox: link %s: %w", name, err)
+		}
+		if slices.Contains(h.Login, name) {
+			login = append(login, filepath.Join(h.Root, name))
+		}
+	}
+	return login, nil
+}
+
+func validName(name string) bool {
+	return name != "" && name != "." && name != ".." && filepath.Base(name) == name
+}
+
+func isLink(p string) bool {
+	info, err := os.Lstat(p)
+	return err == nil && info.Mode()&os.ModeSymlink != 0
+}
+
+// copySeed copies the regular file from to to (0600); a missing from is no
+// error (the engine starts without it).
+func copySeed(from, to string) error {
+	info, err := os.Stat(from)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxSeed {
+		return fmt.Errorf("sandbox: cannot copy %s into the agent's private folder", from)
+	}
+	data, err := os.ReadFile(from)
+	if err != nil {
+		return fmt.Errorf("sandbox: %w", err)
+	}
+	if err := os.WriteFile(to, data, 0o600); err != nil {
+		return fmt.Errorf("sandbox: %w", err)
+	}
+	return nil
+}
+
+// SetEnv returns env with key set to value (an earlier value removed).
+func SetEnv(env []string, key, value string) []string {
+	out := slices.DeleteFunc(slices.Clone(env), func(kv string) bool { return strings.HasPrefix(kv, key+"=") })
+	return append(out, key+"="+value)
 }
 
 // SandboxView is what the UI shows of a confined chat (SessionInfo.Sandbox).

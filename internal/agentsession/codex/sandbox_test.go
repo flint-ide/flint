@@ -75,13 +75,13 @@ func TestStartConfined(t *testing.T) {
 	}
 }
 
-func TestSandboxState(t *testing.T) {
+func TestSandboxHome(t *testing.T) {
 	env := map[string]string{"CODEX_HOME": "/x/codex"}
-	root, data := SandboxState("/home/me", func(k string) string { return env[k] })
-	if root != "/x/codex" || !slices.Contains(data, "/x/codex/sessions") || slices.Contains(data, "/x/codex/config.toml") {
-		t.Errorf("%s %v", root, data)
+	h := SandboxHome("/home/me", func(k string) string { return env[k] })
+	if h.Root != "/x/codex" || h.Env != "CODEX_HOME" || !slices.Contains(h.Data, "sessions") || slices.Contains(h.Data, "config.toml") || !slices.Equal(h.Login, []string{"auth.json"}) {
+		t.Errorf("%+v", h)
 	}
-	if root, _ := SandboxState("/home/me", func(string) string { return "" }); root != "/home/me/.codex" {
-		t.Errorf("default root %s", root)
+	if h := SandboxHome("/home/me", func(string) string { return "" }); h.Root != "/home/me/.codex" {
+		t.Errorf("default root %s", h.Root)
 	}
 }

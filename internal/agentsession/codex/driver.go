@@ -156,8 +156,15 @@ func (d *Driver) start(ctx context.Context, cwd, resumeID string, sink agentsess
 		mcp.Revoke()
 		return agentsession.SessionInfo{}, fmt.Errorf("codex: %w", err)
 	}
+	// A confined chat (agentsession.WithConfiner) starts through the
+	// sandbox launcher; the supportsHTTPMCP probe above runs no agent code.
+	argv, env, err := agentsession.Confine(ctx, append([]string{path}, args...), env)
+	if err != nil {
+		mcp.Revoke()
+		return agentsession.SessionInfo{}, fmt.Errorf("codex: %w", err)
+	}
 	s := newSession(cwd, sink)
-	proc, err := startProcess(spawnSpec{path: path, args: args, dir: cwd, env: env}, s.handleRequest, s.handleNotification, s.onExit)
+	proc, err := startProcess(spawnSpec{path: argv[0], args: argv[1:], dir: cwd, env: env}, s.handleRequest, s.handleNotification, s.onExit)
 	if err != nil {
 		mcp.Revoke()
 		s.events.close()
@@ -172,7 +179,7 @@ func (d *Driver) start(ctx context.Context, cwd, resumeID string, sink agentsess
 	s.proc = proc
 	s.mu.Unlock()
 
-	info, err := s.handshake(ctx, opts, resumeID)
+	info, err := s.handshake(ctx, opts, resumeID, agentsession.Confined(ctx))
 	if err == nil {
 		err = d.register(info.ID, s)
 	}

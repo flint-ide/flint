@@ -236,6 +236,14 @@ func (m *Manager) retire(d Driver) {
 	})
 }
 
+// Driver returns the driver registered under name (nil for none), for
+// what Flint asks a driver besides chats (its StateDirs).
+func (m *Manager) Driver(name string) Driver {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.drivers[name]
+}
+
 // Agents lists registered driver names, sorted.
 func (m *Manager) Agents() []string {
 	m.mu.Lock()

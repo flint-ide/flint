@@ -1,0 +1,79 @@
+//go:build !windows
+
+package claude
+
+import (
+	"context"
+	"slices"
+	"testing"
+	"time"
+
+	"flint/internal/agentsession"
+	"flint/internal/agentsession/confinetest"
+)
+
+// A confined chat's CLI starts through the confiner, on Start and on
+// Resume, with the arguments it would have had; an unconfined one doesn't.
+func TestStartConfined(t *testing.T) {
+	for _, resume := range []bool{false, true} {
+		opts, _ := fakeOptions(t, "text")
+		d := New(opts)
+		w := confinetest.New(t)
+		ctx, cancel := context.WithTimeout(agentsession.WithConfiner(context.Background(), w.Confiner()), 10*time.Second)
+		var info agentsession.SessionInfo
+		var err error
+		if resume {
+			info, err = d.Resume(ctx, newWorkspace(t), "11111111-2222-3333-4444-555555555555", (&recorder{}).sink)
+		} else {
+			info, err = d.Start(ctx, newWorkspace(t), (&recorder{}).sink)
+		}
+		cancel()
+		// The fake CLI knows no --resume and exits: what matters is that
+		// it was started through the wrapper.
+		if err != nil && !resume {
+			t.Fatalf("start: %v", err)
+		}
+		_ = d.Stop(info.ID)
+		_ = d.Close()
+		runs := w.Runs()
+		if len(runs) != 1 || runs[0][1] != opts.Binary || !slices.Contains(runs[0], "--input-format") || slices.Contains(runs[0], "--resume") != resume {
+			t.Errorf("resume %v: the wrapper ran %q", resume, runs)
+		}
+	}
+	opts, _ := fakeOptions(t, "text")
+	d := New(opts)
+	t.Cleanup(func() { _ = d.Close() })
+	w := confinetest.New(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := d.Start(ctx, newWorkspace(t), (&recorder{}).sink); err != nil {
+		t.Fatal(err)
+	}
+	if runs := w.Runs(); len(runs) != 0 {
+		t.Errorf("an unconfined chat went through the wrapper: %q", runs)
+	}
+}
+
+func TestSandboxState(t *testing.T) {
+	env := map[string]string{}
+	get := func(k string) string { return env[k] }
+	root, data := SandboxState("/home/me", get)
+	if root != "/home/me/.claude" || !slices.Contains(data, "/home/me/.claude/projects") || !slices.Contains(data, "/home/me/.claude/.credentials.json") {
+		t.Errorf("%s %v", root, data)
+	}
+	for _, d := range data {
+		for _, conf := range []string{"settings.json", "hooks", "agents", "commands", "plugins", "skills", "CLAUDE.md"} {
+			if d == "/home/me/.claude/"+conf {
+				t.Errorf("configuration %s is data", d)
+			}
+		}
+	}
+	env["CLAUDE_CONFIG_DIR"] = "/cfg/claude"
+	if root, data := SandboxState("/home/me", get); root != "/cfg/claude" || data[0] != "/cfg/claude/projects" {
+		t.Errorf("%s %v", root, data)
+	}
+	env["CLAUDE_CONFIG_DIR"] = "relative"
+	if root, _ := SandboxState("/home/me", get); root != "/home/me/.claude" {
+		t.Errorf("relative CLAUDE_CONFIG_DIR: %s", root)
+	}
+}

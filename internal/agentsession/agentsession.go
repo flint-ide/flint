@@ -192,6 +192,9 @@ type SessionInfo struct {
 	Engine string `json:"engine"`
 	Model  string `json:"model,omitempty"`
 	Cwd    string `json:"cwd"`
+	// Sandbox is set when the agent runs in the operating system's sandbox
+	// (WithConfiner); nil means it is not confined.
+	Sandbox *SandboxView `json:"sandbox,omitempty"`
 }
 
 // Sink receives events; drivers must call it sequentially per session (in order).

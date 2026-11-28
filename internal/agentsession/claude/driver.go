@@ -188,7 +188,14 @@ func (d *Driver) start(ctx context.Context, cwd, id string, resume bool, sink ag
 		mcp.Revoke()
 		return agentsession.SessionInfo{}, fmt.Errorf("claude: %w", err)
 	}
-	s, err := spawn(path, args, cwd, buildEnv(opts.Env, cwd, mcp), id, mcp != nil, sink)
+	// A confined chat (agentsession.WithConfiner) starts through the
+	// sandbox launcher; argv and env as they are otherwise.
+	argv, env, err := agentsession.Confine(ctx, append([]string{path}, args...), buildEnv(opts.Env, cwd, mcp))
+	if err != nil {
+		mcp.Revoke()
+		return agentsession.SessionInfo{}, fmt.Errorf("claude: %w", err)
+	}
+	s, err := spawn(argv, resume, cwd, env, id, mcp != nil, sink)
 	if err != nil {
 		mcp.Revoke()
 		return agentsession.SessionInfo{}, err

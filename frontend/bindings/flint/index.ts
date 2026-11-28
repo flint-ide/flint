@@ -65,6 +65,7 @@ export {
 export {
     AgentDefinitions,
     AgentInfo,
+    AgentSandboxSupport,
     AgentText,
     BudgetStatus,
     CIFileRef,

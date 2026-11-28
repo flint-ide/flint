@@ -87,8 +87,9 @@ func (l loadedAgents) route(name, engine string) (drv as.Driver, k string, err e
 // it hands to a driver, never across a connection to another process.
 func (a *App) startChat(ctx context.Context, drv as.Driver, name, cwd string) (as.SessionInfo, error) {
 	// The in-process manager reads what the context carries (additional
-	// folders, a reviewer's mark), which another process would not get.
-	if drv != nil || len(as.Folders(ctx)) > 0 || as.Reviewer(ctx) {
+	// folders, a reviewer's mark, a confiner), which another process would
+	// not get: a confined chat does not survive closing the window.
+	if drv != nil || len(as.Folders(ctx)) > 0 || as.Reviewer(ctx) || as.Confined(ctx) {
 		if a.agentMgr == nil {
 			return as.SessionInfo{}, errors.New("agent sessions are not available")
 		}
@@ -110,13 +111,23 @@ func (a *App) resumeChatWith(ctx context.Context, loaded loadedAgents, name, cwd
 	if ctx, err = a.withJointFolders(ctx, name, k, cwd); err != nil {
 		return as.SessionInfo{}, err
 	}
-	if drv != nil || len(as.Folders(ctx)) > 0 { // as startChat
+	ctx, sb, err := a.confine(ctx, loaded, name, k, cwd)
+	if err != nil {
+		return as.SessionInfo{}, err
+	}
+	var info as.SessionInfo
+	if drv != nil || len(as.Folders(ctx)) > 0 || as.Confined(ctx) { // as startChat
 		if a.agentMgr == nil {
 			return as.SessionInfo{}, errors.New("agent sessions are not available")
 		}
-		return a.agentMgr.ResumeWith(ctx, name, cwd, sessionID, drv)
+		info, err = a.agentMgr.ResumeWith(ctx, name, cwd, sessionID, drv)
+	} else {
+		info, err = a.agents.Resume(ctx, name, cwd, sessionID)
 	}
-	return a.agents.Resume(ctx, name, cwd, sessionID)
+	if err == nil {
+		a.confined(&info, sb)
+	}
+	return info, err
 }
 
 // customAgentID reports the ids of s's custom agents.

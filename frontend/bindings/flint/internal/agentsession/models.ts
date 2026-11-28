@@ -80,6 +80,69 @@ export class Policy {
 }
 
 /**
+ * SandboxView is what the UI shows of a confined chat (SessionInfo.Sandbox).
+ * Flint sets it, never a driver.
+ */
+export class SandboxView {
+    /**
+     * Mechanism names what enforces it ("Landlock (ABI 6) and seccomp").
+     */
+    "mechanism": string;
+
+    /**
+     * Writes are where the agent may write, as the user reads them.
+     */
+    "writes": string[];
+
+    /**
+     * LocalSockets: Unix sockets can be opened (always on macOS).
+     */
+    "localSockets": boolean;
+
+    /**
+     * Gaps are what this system cannot close; Notes what was asked for and
+     * not granted.
+     */
+    "gaps"?: string[];
+    "notes"?: string[];
+
+    /** Creates a new SandboxView instance. */
+    constructor($$source: Partial<SandboxView> = {}) {
+        if (!("mechanism" in $$source)) {
+            this["mechanism"] = "";
+        }
+        if (!("writes" in $$source)) {
+            this["writes"] = [];
+        }
+        if (!("localSockets" in $$source)) {
+            this["localSockets"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SandboxView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SandboxView {
+        const $$createField1_0 = $$createType0;
+        const $$createField3_0 = $$createType0;
+        const $$createField4_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("writes" in $$parsedSource) {
+            $$parsedSource["writes"] = $$createField1_0($$parsedSource["writes"]);
+        }
+        if ("gaps" in $$parsedSource) {
+            $$parsedSource["gaps"] = $$createField3_0($$parsedSource["gaps"]);
+        }
+        if ("notes" in $$parsedSource) {
+            $$parsedSource["notes"] = $$createField4_0($$parsedSource["notes"]);
+        }
+        return new SandboxView($$parsedSource as Partial<SandboxView>);
+    }
+}
+
+/**
  * SessionInfo is returned when a session starts.
  */
 export class SessionInfo {
@@ -99,6 +162,12 @@ export class SessionInfo {
     "engine": string;
     "model"?: string;
     "cwd": string;
+
+    /**
+     * Sandbox is set when the agent runs in the operating system's sandbox
+     * (WithConfiner); nil means it is not confined.
+     */
+    "sandbox"?: SandboxView | null;
 
     /** Creates a new SessionInfo instance. */
     constructor($$source: Partial<SessionInfo> = {}) {
@@ -122,7 +191,16 @@ export class SessionInfo {
      * Creates a new SessionInfo instance from a string or object.
      */
     static createFrom($$source: any = {}): SessionInfo {
+        const $$createField5_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("sandbox" in $$parsedSource) {
+            $$parsedSource["sandbox"] = $$createField5_0($$parsedSource["sandbox"]);
+        }
         return new SessionInfo($$parsedSource as Partial<SessionInfo>);
     }
 }
+
+// Private type creation functions
+const $$createType0 = $Create.Array($Create.Any);
+const $$createType1 = SandboxView.createFrom;
+const $$createType2 = $Create.Nullable($$createType1);

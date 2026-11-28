@@ -17,6 +17,20 @@ import * as acpdriver$0 from "./internal/agentsession/acpdriver/models.js";
 // @ts-ignore: Unused imports
 import * as settings$0 from "./internal/settings/models.js";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as $models from "./models.js";
+
+/**
+ * AgentSandboxSupport reports what Settings shows next to "Run agent tasks
+ * in a sandbox".
+ */
+export function AgentSandboxSupport(): $CancellablePromise<$models.AgentSandboxSupport> {
+    return $Call.ByID(513391984).then(($result: any) => {
+        return $$createType0($result);
+    });
+}
+
 /**
  * CheckAgent reports why an agent's settings would not be saved ("" when they
  * would), so Settings can show the error next to the field.
@@ -66,7 +80,7 @@ export function Get(): $CancellablePromise<settings$0.Settings> {
  */
 export function ProbeCustomAgent(id: string): $CancellablePromise<acpdriver$0.AgentInfo> {
     return $Call.ByID(3601295811, id).then(($result: any) => {
-        return $$createType0($result);
+        return $$createType1($result);
     });
 }
 
@@ -81,4 +95,5 @@ export function Save(next: settings$0.Settings): $CancellablePromise<settings$0.
 }
 
 // Private type creation functions
-const $$createType0 = acpdriver$0.AgentInfo.createFrom;
+const $$createType0 = $models.AgentSandboxSupport.createFrom;
+const $$createType1 = acpdriver$0.AgentInfo.createFrom;

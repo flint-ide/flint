@@ -4,5 +4,6 @@
 export {
     Attachment,
     Policy,
+    SandboxView,
     SessionInfo
 } from "./models.js";

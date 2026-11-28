@@ -26,7 +26,8 @@ import {
   type TaskInfo,
 } from './projects'
 import { dependencyNotes, priorityColor } from './cardParts'
-import { addContext, cancelStart, delegateItem, itemKey, openContext, openItemFile, openItemTask, openWorkflowRun, renameOldConfig, setStatus, useProjects } from './store'
+import { addContext, cancelStart, delegateItem, itemKey, openContext, openIssue, openItemFile, openItemTask, openWorkflowRun, renameOldConfig, reportToIssue, setStatus, takeIssueTitle, useProjects } from './store'
+import { issueHint } from './issues'
 import { Badge, Button, ListGroup, ListItem, TaskCard } from '@flint-ide/ui'
 import { MarkerBadge, TaskStateBadge } from '../../components/tasks/badges'
 import { runStateText, runStateTone } from '../../lib/workflowRuns'
@@ -91,6 +92,8 @@ export function ItemCard({ project, item, ...rest }: ItemCardProps) {
         <span title={item.together ? 'The repositories one agent works in together' : 'The repositories Delegate starts an agent task in'}>{reposText(item)}</span>,
         together && <MarkerBadge tone={together.cls} title={together.hint}>{together.label}</MarkerBadge>,
         item.workflow && <MarkerBadge title={`Each agent task of this item is taken through the workflow ${item.workflow}`}>{`Workflow: ${item.workflow}`}</MarkerBadge>,
+        item.issue && <IssueLink folder={project.path} item={item} />,
+        ...(item.labels ?? []).map((l) => <MarkerBadge key={`label:${l}`} title="A label of the item">{l}</MarkerBadge>),
       ]}
       notes={dependencyNotes(dependencyLines(item, project.items))}
       actions={<ItemActions project={project} item={item} />}
@@ -151,6 +154,22 @@ function TaskLine({ t, all }: { t: TaskInfo; all: TaskInfo[] }) {
   )
 }
 
+/** The item's issue as a link (Go builds the URL and opens it); a problem or a conflict is marked. */
+function IssueLink({ folder, item }: { folder: string; item: ItemInfo }) {
+  const issue = item.issue
+  if (!issue) return null
+  return (
+    <span className="project-issue">
+      <Button variant="link" size="sm" disabled={!!issue.problem} onClick={() => void openIssue(folder, item.id)} title={issueHint(issue)}>
+        {issue.ref}
+      </Button>
+      {issue.problem && <MarkerBadge tone="warn" title={issue.problem}>issue problem</MarkerBadge>}
+      {issue.conflict && <MarkerBadge tone="warn" title={issueHint(issue)}>title conflict</MarkerBadge>}
+      {issue.report && <MarkerBadge title="The item's work is done: Report to Issue… comments on the issue (Flint asks first)">report</MarkerBadge>}
+    </span>
+  )
+}
+
 /** Delegate, Open and the status menu: the actions of a row and of a card. */
 function ItemActions({ project, item }: { project: ProjectData; item: ItemInfo }) {
   const busy = useProjects((s) => !!s.busy[itemKey(project.path, item.id)])
@@ -172,6 +191,12 @@ function ItemActions({ project, item }: { project: ProjectData; item: ItemInfo }
         <Button variant="ghost" size="sm" disabled={busy} onClick={() => void cancelStart(project.path, item.id)} title="Don't start this item by itself when its dependencies are done">Cancel start</Button>
       )}
       <Button variant="ghost" size="sm" onClick={() => openItemFile(item)} title={item.path}>Open</Button>
+      {item.issue?.conflict && (
+        <Button variant="ghost" size="sm" onClick={() => void takeIssueTitle(project.path, item.id)} title={`Give the item the issue's title: "${item.issue.conflict}"`}>Use Issue Title</Button>
+      )}
+      {item.issue?.report && (
+        <Button variant="ghost" size="sm" onClick={() => void reportToIssue(project.path, item.id)} title="Comment on the issue with the item's pull requests, and optionally close it: Flint shows the comment and asks first">Report to Issue…</Button>
+      )}
       <Dropdown
         minWidth={140}
         items={BOARD_STATUSES.map((s) => ({

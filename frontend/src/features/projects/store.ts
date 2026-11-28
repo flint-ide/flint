@@ -61,6 +61,8 @@ import {
   type Status,
   type TaskInfo,
 } from './projects'
+import { importSummary, refreshSummary, type IssueQueryInfo } from './issues'
+import type { IssuePreview, IssueSources } from '../../../bindings/flint/internal/features/projects/models'
 
 /** Where a dialog is drawn: in the panel (the commands switch to it) or in a board tab. */
 export type DialogHost = 'panel' | 'board'
@@ -69,6 +71,7 @@ export type ProjectDialog =
   | { kind: 'newProject'; folder: string }
   | { kind: 'newItem'; folder: string; host: DialogHost }
   | { kind: 'plan'; folder: string; host: DialogHost }
+  | { kind: 'importIssues'; folder: string; host: DialogHost }
 
 interface Loaded {
   project: ProjectData | null
@@ -439,6 +442,95 @@ export function openWorkflowRun(id: string): void {
 }
 
 export const openItemFile = (item: ItemInfo): void => useEditor.getState().openFile(item.path)
+
+// ---- issues (docs/design/project-issues.md): the UI passes names, numbers and ids; Go fetches and writes.
+
+/** Import Issues…: the repository, the filter, the preview and the choice, in the panel (or the board that asked). */
+export function openImportIssues(folder: string, host: DialogHost = 'panel'): void {
+  if (!folder) {
+    showToast('Open or create a project first: Open Project… or New Project…', 'error')
+    return
+  }
+  if (host === 'panel') useWorkspace.getState().setSidebar('projects')
+  useProjects.setState({ dialog: { kind: 'importIssues', folder, host } })
+}
+
+/** The repositories Import Issues… offers, or the error to show. */
+export async function issueSources(folder: string): Promise<{ sources: IssueSources | null; error: string }> {
+  try {
+    return { sources: await API.IssueSources(folder), error: '' }
+  } catch (err) {
+    return { sources: null, error: errorMessage(err) }
+  }
+}
+
+/** One search: the issues of a repository of the project, those already linked marked. */
+export async function previewIssues(folder: string, query: IssueQueryInfo): Promise<{ preview: IssuePreview | null; error: string }> {
+  try {
+    return { preview: await API.PreviewIssues(folder, query), error: '' }
+  } catch (err) {
+    return { preview: null, error: errorMessage(err) }
+  }
+}
+
+/** Makes items from the chosen issues (Go reads each one again); the toast says what was created and skipped. */
+export async function importIssues(folder: string, repo: string, numbers: number[]): Promise<string> {
+  try {
+    const r = await API.ImportIssues(folder, repo, numbers)
+    const s = importSummary(r)
+    showToast(s.text, s.tone, 8000)
+    void loadProject(folder)
+    return ''
+  } catch (err) {
+    return errorMessage(err)
+  }
+}
+
+/** Refresh from Issues: updates linked items by the one rule and says what it did (details on demand). */
+export async function refreshIssues(folder: string): Promise<void> {
+  if (!folder) return
+  try {
+    const r = await API.RefreshIssues(folder)
+    const s = refreshSummary(r)
+    void loadProject(folder)
+    if (s.details.length === 0) return showToast(s.text, 'info')
+    showToast(`${s.text}\n${s.details.join('\n')}`, r.conflicts.length || r.errors.length ? 'error' : 'info', 12000)
+  } catch (err) {
+    showToast(errorMessage(err), 'error')
+  }
+}
+
+/** Use Issue Title: after a conflict, the item takes its issue's title. */
+export async function takeIssueTitle(folder: string, id: string): Promise<void> {
+  try {
+    await API.TakeIssueTitle(folder, id)
+    void loadProject(folder)
+  } catch (err) {
+    showToast(errorMessage(err), 'error')
+  }
+}
+
+/** Report to Issue…: Go builds the comment and asks in a native dialog; nothing is sent without that yes. */
+export async function reportToIssue(folder: string, id: string): Promise<void> {
+  try {
+    const r = await API.ReportToIssue(folder, id)
+    if (r.cancelled) return
+    if (r.warning) showToast(r.warning, 'error', 8000)
+    else showToast(r.closed ? 'Commented on the issue and closed it' : 'Commented on the issue', 'info')
+    void loadProject(folder)
+  } catch (err) {
+    showToast(errorMessage(err), 'error')
+  }
+}
+
+/** Opens an item's issue in the browser; Go builds the URL from the reference and the configured host. */
+export async function openIssue(folder: string, id: string): Promise<void> {
+  try {
+    await API.OpenIssue(folder, id)
+  } catch (err) {
+    showToast(errorMessage(err), 'error')
+  }
+}
 
 /**
  * Rename flint-backlog.json to flint-project.json: the one action of a project in the Backlog preview's format.

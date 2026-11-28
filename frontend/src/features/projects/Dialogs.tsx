@@ -9,6 +9,7 @@ import { useSettings } from '../../store/settings'
 import { useActiveFeatures } from '../../lib/activeFeatures'
 import { goalLength, goalProblem, isRestrictedError, MAX_GOAL, NO_WORKFLOW, pickPlanAgent, WORKFLOW_HELP, type WorkflowOption } from './projects'
 import { closeDialog, createProject, createItem, listWorkflows, planWithAgent, trustProject, useProjects, type DialogHost } from './store'
+import { ImportIssuesDialog } from './IssuesDialog'
 import { Alert, Button, Field, FieldDescription, FieldLabel, Form, FormActions, Input, Textarea } from '@flint-ide/ui'
 
 const basename = (p: string) => p.replace(/\/+$/, '').slice(p.replace(/\/+$/, '').lastIndexOf('/') + 1)
@@ -19,6 +20,7 @@ export function ProjectDialogs({ host }: { host: DialogHost }) {
   if (!dialog) return null
   if (dialog.kind === 'newProject') return host === 'panel' ? <NewProjectDialog folder={dialog.folder} /> : null
   if (dialog.host !== host) return null
+  if (dialog.kind === 'importIssues') return <ImportIssuesDialog folder={dialog.folder} />
   return dialog.kind === 'plan' ? <PlanDialog folder={dialog.folder} /> : <NewItemDialog folder={dialog.folder} />
 }
 

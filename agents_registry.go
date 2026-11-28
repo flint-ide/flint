@@ -21,17 +21,19 @@ import (
 // new session.
 func registerDrivers(m *as.Manager, untrusted func(cwd string) bool, config func(agent.Kind) agent.Config, mcp as.MCPProvider) {
 	for _, k := range agentdefs.Engines() {
-		m.Register(string(k), nativeDriver(k, untrusted, func() agent.Config { return config(k) }, mcp, ""))
+		m.Register(string(k), nativeDriver(k, untrusted, func() agent.Config { return config(k) }, mcp, "", as.Profile{}))
 	}
 }
 
 // nativeDriver is the driver of native agent k. settings is read on every
-// start; instructions are a defined agent's standing instructions ("" for none).
-func nativeDriver(k agent.Kind, untrusted func(cwd string) bool, settings func() agent.Config, mcp as.MCPProvider, instructions string) as.Driver {
+// start; instructions are a defined agent's standing instructions ("" for
+// none) and profile its profile (the zero value for none): every session of
+// the driver runs with it (agentsession.Profiled).
+func nativeDriver(k agent.Kind, untrusted func(cwd string) bool, settings func() agent.Config, mcp as.MCPProvider, instructions string, profile as.Profile) as.Driver {
 	if k == agent.Codex {
-		return codex.New(codex.Options{Untrusted: untrusted, MCP: mcp, Settings: settings, Instructions: instructions})
+		return codex.New(codex.Options{Untrusted: untrusted, MCP: mcp, Settings: settings, Instructions: instructions, Profile: profile})
 	}
-	return claude.New(claude.Options{Untrusted: untrusted, MCP: mcp, Settings: settings, Instructions: instructions})
+	return claude.New(claude.Options{Untrusted: untrusted, MCP: mcp, Settings: settings, Instructions: instructions, Profile: profile})
 }
 
 // syncCustomAgents registers one ACP driver per custom agent in next and
@@ -118,7 +120,7 @@ func newDefinedAgent(d agentdefs.Definition, untrusted func(cwd string) bool, co
 	da := &definedAgent{def: d, engines: map[agent.Kind]as.Driver{}, resolve: resolve}
 	for _, k := range agentdefs.Engines() {
 		settings := func() agent.Config { return definedConfig(d, k, config(k)) }
-		da.engines[k] = nativeDriver(k, untrusted, settings, mcp, d.Instructions)
+		da.engines[k] = nativeDriver(k, untrusted, settings, mcp, d.Instructions, d.Profile)
 	}
 	return da
 }

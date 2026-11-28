@@ -42,6 +42,11 @@ func TestSettings(t *testing.T) {
 		{base(func(s *Settings) { s.Sandbox = "docker" }), base(nil), true},
 		{base(func(s *Settings) { s.Sandbox = "OFF" }), base(nil), true},
 		{base(func(s *Settings) { s.Sandbox = "" }), base(nil), true},
+		// artifactMaxKiB: 1 to 16384; 0 (a file from before the key) is the default.
+		{base(func(s *Settings) { s.ArtifactMaxKiB = 64 }), base(func(s *Settings) { s.ArtifactMaxKiB = 64 }), false},
+		{base(func(s *Settings) { s.ArtifactMaxKiB = 16384 }), base(func(s *Settings) { s.ArtifactMaxKiB = 16384 }), false},
+		{base(func(s *Settings) { s.ArtifactMaxKiB = 0 }), base(nil), true},
+		{base(func(s *Settings) { s.ArtifactMaxKiB = 16385 }), base(nil), true},
 		// Nil lists (an old file, JSON null) become empty ones.
 		{base(func(s *Settings) { s.SandboxWritable, s.Schedules = nil, nil }), base(nil), false},
 	}
@@ -53,7 +58,7 @@ func TestSettings(t *testing.T) {
 			t.Errorf("check(%+v) = %v", c.in, err)
 		}
 	}
-	if d := Section.Default(); !reflect.DeepEqual(d, Settings{MaxAttempts: 3, Sandbox: "on", SandboxWritable: []string{}, Schedules: []Schedule{}}) {
+	if d := Section.Default(); !reflect.DeepEqual(d, Settings{MaxAttempts: 3, Sandbox: "on", SandboxWritable: []string{}, Schedules: []Schedule{}, ArtifactMaxKiB: 1024}) {
 		t.Errorf("default %+v", d)
 	}
 }

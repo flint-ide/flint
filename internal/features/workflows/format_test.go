@@ -2,6 +2,7 @@ package workflows
 
 import (
 	"flint/internal/agentdefs"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -53,7 +54,7 @@ func TestParseDesignExample(t *testing.T) {
 		t.Fatalf("%d steps, want %d: %+v", len(w.Steps), len(want), w.Steps)
 	}
 	for i := range want {
-		if w.Steps[i] != want[i] {
+		if !reflect.DeepEqual(w.Steps[i], want[i]) {
 			t.Errorf("step %d = %+v, want %+v", i, w.Steps[i], want[i])
 		}
 	}
@@ -267,7 +268,7 @@ func TestResolve(t *testing.T) {
 		if _, err := Resolve(w, find); err != nil {
 			t.Fatal(err)
 		}
-		if w.Steps[1] != before || len(w.Steps) != 3 {
+		if !reflect.DeepEqual(w.Steps[1], before) || len(w.Steps) != 3 {
 			t.Errorf("workflow changed: %+v", w.Steps)
 		}
 	})

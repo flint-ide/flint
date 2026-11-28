@@ -74,14 +74,14 @@ func (e *engine) tasksPass() {
 				_ = e.stop(r.ID, reasonRemoved)
 			}
 		case byTask(r):
-			e.firstStep(r, t)
+			e.firstStep(ctx, r, t)
 		}
 	}
 }
 
 // firstStep follows the first step of r, taken by its task's own chat, from
 // the state of the task t.
-func (e *engine) firstStep(r Run, t feature.AgentTask) {
+func (e *engine) firstStep(ctx context.Context, r Run, t feature.AgentTask) {
 	// r was read before the tasks were looked up (git work, off the lock):
 	// the chat Flint opened for the task may have been recorded since, so
 	// the run is read again and a run that moved on meanwhile is left alone.
@@ -105,8 +105,8 @@ func (e *engine) firstStep(r Run, t feature.AgentTask) {
 			return
 		}
 		out := e.host.ChatOutput(chat, outputLines)
-		o := chatOutcome(r.Steps[0].Kind, feature.ChatResult{State: agenttask.Finished}, out)
-		_ = e.completeByTask(r, o.apply)
+		o := e.withArtifacts(ctx, r, 0, chatOutcome(r.Steps[0].Kind, feature.ChatResult{State: agenttask.Finished}, out))
+		_ = e.completeByTask(r, func(r Run, p policy, now int64) Run { return o.applyTo(r, 0, p, now) })
 	case agenttask.Failed, agenttask.Interrupted:
 		reason := t.Error
 		switch {

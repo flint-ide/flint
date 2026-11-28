@@ -35,6 +35,8 @@ const (
 var (
 	// stepID is a resolved step's id: slugs joined by dashes.
 	stepID = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+	// sha256Hex is an artifact's hash.
+	sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	// runStates and stepStates are the states a run and a record may have.
 	runStates  = []string{StateRunning, StateWaiting, StateFailed, StatePaused, StateDone, StateStopped}
 	stepStates = []string{StepPending, StepRunning, StepDone, StepFailed}
@@ -104,7 +106,49 @@ func validRun(r Run) error {
 			break
 		}
 	}
+	if err := validRunKeys(r); err != nil {
+		bad("%v", err)
+	}
 	return errors.Join(errs...)
+}
+
+// validRunKeys checks what the keys parallel, artifacts and if left in a
+// stored run: groups of the allowed kinds and sizes, standing together,
+// the current step at a group's first; conditions naming earlier steps;
+// starts no later than the run's; kept files within their bounds.
+func validRunKeys(r Run) error {
+	if err := checkGroups(r.Steps); err != nil {
+		return err
+	}
+	if err := checkConditions(r.Steps); err != nil {
+		return err
+	}
+	if r.Current < len(r.Steps) {
+		if lo, _ := r.group(r.Current); lo != r.Current {
+			return errors.New("the current step is not the first of its group")
+		}
+	}
+	var kept int64
+	for i, rec := range r.Records {
+		if rec.Exec > r.Exec || rec.Exec < 0 {
+			return fmt.Errorf("record %d: exec %d", i+1, rec.Exec)
+		}
+		if len(rec.Artifacts) > len(r.Steps[i].Artifacts) {
+			return fmt.Errorf("record %d: more files than the step declares", i+1)
+		}
+		for k, a := range rec.Artifacts {
+			if a.Path != r.Steps[i].Artifacts[k] || a.Size < 0 || !sha256Hex.MatchString(a.SHA256) {
+				return fmt.Errorf("record %d: invalid artifact", i+1)
+			}
+			if a.Kept {
+				kept += a.Size
+			}
+		}
+	}
+	if kept > maxRunArtifacts {
+		return errors.New("kept artifacts over their bound")
+	}
+	return nil
 }
 
 // validStep checks a stored step: a known kind, an id and a title of their
@@ -130,6 +174,37 @@ func validStep(st Step) error {
 		return errors.New("invalid workflow")
 	case len(st.Text) > MaxText || hasHidden(st.Text):
 		return errors.New("invalid text")
+	case st.Parallel != "" && (len(st.Parallel) > maxStoredID || !stepID.MatchString(st.Parallel)):
+		return errors.New("invalid group")
+	case len(st.Artifacts) > MaxArtifacts:
+		return errors.New("too many artifacts")
+	}
+	for _, p := range st.Artifacts {
+		if checkArtifactPath(p) != nil || hasHidden(p) {
+			return errors.New("invalid artifact")
+		}
+	}
+	if err := validCondition(st.If); err != nil {
+		return err
+	}
+	return st.checkNew()
+}
+
+// validCondition checks a stored condition: patterns of the format's form,
+// or a step id and an outcome.
+func validCondition(c *Condition) error {
+	switch {
+	case c == nil:
+		return nil
+	case c.Step == "" && (len(c.Changed) == 0 || len(c.Changed) > MaxPatterns || c.Outcome != ""):
+		return errors.New("invalid condition")
+	case c.Step != "" && (len(c.Changed) > 0 || len(c.Step) > maxStoredID || !stepID.MatchString(c.Step) || !slices.Contains(outcomes, c.Outcome)):
+		return errors.New("invalid condition")
+	}
+	for _, p := range c.Changed {
+		if checkPattern(p) != nil || hasHidden(p) {
+			return errors.New("invalid condition")
+		}
 	}
 	return nil
 }
@@ -147,6 +222,12 @@ func validRecord(rec Record) error {
 		return errors.New("invalid agent")
 	case len(rec.Output) > MaxOutput:
 		return errors.New("output over its bound")
+	case len(rec.Reason) > MaxNote || hasHidden(rec.Reason):
+		return errors.New("invalid reason")
+	case rec.Limit != "" && rec.Limit != LimitBudget && rec.Limit != LimitAgent:
+		return errors.New("invalid limit")
+	case len(rec.Artifacts) > MaxArtifacts:
+		return errors.New("too many artifacts")
 	}
 	return nil
 }

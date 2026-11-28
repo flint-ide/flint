@@ -114,6 +114,27 @@ func (a *API) cliCommands() []cli.Command {
 			Path: "run show", Summary: "Show a run: its steps, what it waits for, its log", Kind: cli.Reads, Args: runArg,
 			Run: func(_ context.Context, c *cli.Call) (cli.Result, error) { return a.runResult(c.Arg(0)) },
 		},
+		{
+			Path: "run artifact", Summary: "Print the copy Flint keeps of a file a step left", Kind: cli.Reads, Args: runArg,
+			Flags: []cli.Flag{
+				{Name: "step", Value: "<step>", Usage: "the step's id", Required: true, Max: maxStoredID},
+				{Name: "path", Value: "<path>", Usage: "the file's path in the worktree, as the step names it", Required: true, Max: MaxArtifactPath},
+			},
+			Run: func(_ context.Context, c *cli.Call) (cli.Result, error) {
+				content, err := a.Artifact(c.Arg(0), c.String("step"), c.String("path"))
+				switch {
+				case err != nil:
+					return cli.Result{}, err
+				case content.Binary:
+					return cli.Result{}, fmt.Errorf("%s is not text (%d bytes)", content.Path, content.Size)
+				}
+				res := cli.Result{Text: content.Text, JSON: content}
+				if content.Cut {
+					res.Note = "The file is longer than 1 MiB: only its beginning is shown."
+				}
+				return res, nil
+			},
+		},
 		a.humanCommand("run approve", "Approve: pass the approval step the run waits at", "Only you can approve: agents cannot run this command.", approveDecision, a.Approve),
 		steer(cli.Command{
 			Path: "run send-back", Summary: "Take the steps from one step on again, with a note", Kind: cli.Acts, Args: runArg,

@@ -2,6 +2,7 @@ package workflows
 
 import (
 	"context"
+	"slices"
 )
 
 // advance starts the run's next step, if it has one to start now (change
@@ -15,67 +16,99 @@ func (e *engine) advance(id string) {
 	})
 }
 
-// launch takes the step change has just started in r: a chat or a script,
-// in a goroutine. A gate waits for the user, and the first step's first
-// start is the task's own first chat (taskContext).
-func (e *engine) launch(r Run) {
+// launch takes the steps change has just started in r (those started after
+// the run's Exec was from): a chat or a script each, in a goroutine. A gate
+// waits for the user, and the first step's first start is the task's own
+// first chat (taskContext).
+func (e *engine) launch(r Run, from int) {
 	if r.State != StateRunning || !r.valid() {
 		return
 	}
-	kind := r.Steps[r.Current].Kind
 	if r.Current == 0 && r.Exec == 1 {
 		return
 	}
-	ctx, ok := e.track(r)
+	lo, hi := r.group(r.Current)
+	if hi-lo == 1 {
+		e.launchStep(r, stepStart{member: r.Current, exec: r.Exec})
+		return
+	}
+	for m := lo; m < hi; m++ {
+		if rec := r.Records[m]; rec.State == StepRunning && rec.Exec > from {
+			e.launchStep(r, stepStart{member: m, exec: rec.Exec})
+		}
+	}
+}
+
+// launchStep takes one start of a step in a goroutine: its condition
+// first, then its chat or script.
+func (e *engine) launchStep(r Run, s stepStart) {
+	ctx, ok := e.track(r.ID, s)
 	if !ok {
 		return
 	}
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
-		defer e.untrack(r.ID, r.Exec)
-		if kind == KindScript {
-			e.takeScript(ctx, r)
+		defer e.untrack(r.ID, s.exec)
+		if !e.conditionHolds(ctx, r, s) {
+			return
+		}
+		if r.Steps[s.member].Kind == KindScript {
+			e.takeScript(ctx, r, s)
 		} else {
-			e.takeChat(ctx, r)
+			e.takeChat(ctx, r, s)
 		}
 	}()
 }
 
-// track records the step r has just started, with a context Stop and Close
-// cancel. It fails when the run moved on meanwhile (a Stop in between).
-func (e *engine) track(r Run) (context.Context, bool) {
+// track records the start s of run id, with a context Stop and Close
+// cancel. It fails when the run moved on meanwhile (a Stop in between). A
+// step outside a group replaces what the run was taking (a stale start);
+// a member of a group runs next to its siblings.
+func (e *engine) track(id string, s stepStart) (context.Context, bool) {
 	base := e.baseCtx()
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	i := e.index(r.ID)
-	if e.closed || i < 0 || e.runs[i].Over() || e.runs[i].Exec != r.Exec {
+	i := e.index(id)
+	if e.closed || i < 0 || !e.runs[i].live(s) {
 		return nil, false
 	}
-	if old, ok := e.execs[r.ID]; ok {
-		old.cancel() // stale: the run started a step again
+	list := e.execs[id]
+	if !e.runs[i].grouped() {
+		for _, old := range list {
+			old.cancel() // stale: the run started a step again
+		}
+		list = nil
 	}
 	ctx, cancel := context.WithCancel(base)
-	e.execs[r.ID] = execution{exec: r.Exec, cancel: cancel}
+	e.execs[id] = append(slices.Clone(list), execution{exec: s.exec, cancel: cancel})
 	return ctx, true
 }
 
 func (e *engine) untrack(id string, exec int) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if x, ok := e.execs[id]; ok && x.exec == exec {
-		x.cancel()
-		delete(e.execs, id)
+	list := e.execs[id]
+	k := slices.IndexFunc(list, func(x execution) bool { return x.exec == exec })
+	if k < 0 {
+		return
 	}
+	list[k].cancel()
+	list = slices.Delete(slices.Clone(list), k, k+1)
+	if len(list) == 0 {
+		delete(e.execs, id)
+		return
+	}
+	e.execs[id] = list
 }
 
-// cancelExec cancels the step run id is taking.
+// cancelExec cancels every step run id is taking.
 func (e *engine) cancelExec(id string) {
 	e.mu.Lock()
-	x, ok := e.execs[id]
+	list := e.execs[id]
 	delete(e.execs, id)
 	e.mu.Unlock()
-	if ok {
+	for _, x := range list {
 		x.cancel()
 	}
 }
@@ -89,6 +122,20 @@ func (e *engine) complete(id string, exec int, fn func(r Run, p policy, now int6
 			return r, errStale
 		}
 		return fn(r, p, now), nil
+	})
+	return err
+}
+
+// completeStep applies the end of the start s to the run, unless the run no
+// longer waits for it: complete for a step outside a group, the member's own
+// running start in one. fn gets the step's index.
+func (e *engine) completeStep(id string, s stepStart, fn func(r Run, m int, p policy, now int64) Run) error {
+	p, now := e.policy(), e.now()
+	_, err := e.change(id, func(r Run) (Run, error) {
+		if !r.live(s) || r.Records[s.member].State != StepRunning {
+			return r, errStale
+		}
+		return fn(r, s.member, p, now), nil
 	})
 	return err
 }
@@ -107,6 +154,12 @@ func (e *engine) policy() policy {
 func (e *engine) current(id string, exec int) bool {
 	r, ok := e.get(id)
 	return ok && !r.Over() && r.Exec == exec
+}
+
+// alive reports whether the run still waits for the start s.
+func (e *engine) alive(id string, s stepStart) bool {
+	r, ok := e.get(id)
+	return ok && r.live(s)
 }
 
 // stop stops the run and everything it started that still runs: its

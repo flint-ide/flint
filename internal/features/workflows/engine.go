@@ -50,8 +50,9 @@ type engine struct {
 	// version counts the changes of runs, so a slower save of an older
 	// snapshot never overwrites a newer one.
 	version int
-	// execs are the steps being taken now, by run id.
-	execs map[string]execution
+	// execs are the step starts being taken now, by run id (the members of
+	// a group run side by side).
+	execs map[string][]execution
 	// timers resume the runs held by a limit (workflows.resumeAfterMinutes),
 	// by run id; closed: Close ran, no timer is armed again.
 	timers map[string]resumeTimer
@@ -72,6 +73,10 @@ type engine struct {
 	// changed, when set, runs after every applied change (tests).
 	changed func()
 
+	// changedPaths lists the files a task's worktree changed since its base
+	// (conditions); tests replace it.
+	changedPaths func(ctx context.Context, worktree, base string) ([]string, error)
+
 	// chats are the chats each run's steps opened, by run id, so Stop ends
 	// every one still open (a step's record keeps only its latest attempt's).
 	// In memory only: chats do not outlive Flint.
@@ -88,8 +93,8 @@ type resumeTimer struct {
 	stop  func() bool
 }
 
-// execution is the step a run is taking: its start (Run.Exec) and the
-// cancel of the context it runs under.
+// execution is a step start a run is taking: its Exec and the cancel of
+// the context it runs under.
 type execution struct {
 	exec   int
 	cancel context.CancelFunc
@@ -103,9 +108,11 @@ func newEngine(h feature.Host) *engine {
 		afterFunc: func(d time.Duration, f func()) func() bool {
 			return time.AfterFunc(d, f).Stop
 		},
-		execs:  map[string]execution{},
+		execs:  map[string][]execution{},
 		timers: map[string]resumeTimer{},
 		chats:  map[string][]string{},
+
+		changedPaths: gitChangedPaths,
 	}
 }
 
@@ -192,7 +199,7 @@ func (e *engine) change(id string, fn func(Run) (Run, error)) (Run, error) {
 		e.mu.Unlock()
 		return Run{}, err
 	}
-	started := false
+	started, from := false, next.Exec
 	if _, ok := next.Next(); ok && next.Task != "" && !e.closed {
 		next, started = next.Started(now), true
 	}
@@ -208,7 +215,7 @@ func (e *engine) change(id string, fn func(Run) (Run, error)) (Run, error) {
 	}
 	e.changedRuns(id)
 	if started {
-		e.launch(next)
+		e.launch(next, from)
 	}
 	return next, nil
 }
@@ -256,9 +263,14 @@ func (e *engine) waitRun(ctx context.Context, id string, cond func(Run) bool) (R
 // once it has its agent task (setTask).
 func (e *engine) add(r Run) {
 	e.mu.Lock()
-	defer e.mu.Unlock()
+	n := len(e.runs)
 	e.runs = prune(append(slices.Clone(e.runs), r))
+	pruned := len(e.runs) <= n
 	e.changedLocked()
+	e.mu.Unlock()
+	if pruned {
+		e.sweepArtifacts() // the copies of the runs pruned
+	}
 }
 
 // forget drops a run that is over.
@@ -278,6 +290,7 @@ func (e *engine) forget(id string) error {
 	e.changedLocked()
 	e.mu.Unlock()
 	e.changedRuns(id)
+	e.sweepArtifacts()
 	return nil
 }
 

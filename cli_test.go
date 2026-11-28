@@ -53,7 +53,7 @@ func TestCLICommandKinds(t *testing.T) {
 	}
 	reads := []string{
 		"workflow list", "workflow show", "workflow coordinate",
-		"run list", "run show", "run wait",
+		"run list", "run show", "run wait", "run artifact",
 		"project list", "project show", "project items", "project plan",
 		"task list", "task show", "task diff", "task compare",
 	}

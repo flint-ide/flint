@@ -4,7 +4,7 @@ export GOPROXY ?= https://proxy.golang.org,direct
 PG_PORT ?= 55432
 CH_HTTP_PORT ?= 58123
 
-.PHONY: dev build server docs vuln test test-go test-web test-integration test-db-up test-db-down install lint
+.PHONY: dev build server headless docs vuln test test-go test-web test-integration test-db-up test-db-down install lint
 
 dev: ## Run with live reload (Go rebuilds on change, the page reloads)
 	$(WAILS) task dev
@@ -14,6 +14,11 @@ build: ## Build build/bin/flint.app
 
 server: ## Flint as an HTTP server for a browser, no window (http://localhost:8080)
 	$(WAILS) task server -- "$(CURDIR)"
+
+VERSION ?= dev
+
+headless: ## build/bin/flint-headless: no window, no GTK or WebKit, static (Linux; see site/how-to/run-flint-headless.md)
+	CGO_ENABLED=0 go build -tags server,headless -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o build/bin/flint-headless .
 
 test: test-go test-web ## Unit tests (Go + frontend)
 

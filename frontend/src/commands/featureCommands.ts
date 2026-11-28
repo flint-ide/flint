@@ -50,6 +50,8 @@ import {
   extensionTestFile,
   failedTests,
   fixFailedTestsWithAgent,
+  fixRunExitWithAgent,
+  fixableRunKey,
   newRunConfig,
   rerun,
   rerunFailedTests,
@@ -233,6 +235,10 @@ function runCommands(): Command[] {
     {
       id: 'test.fixWithAgent', title: 'Fix Failed Tests with Agent', category: 'Agent', keywords: 'claude codex tests',
       when: hasFailures, run: () => fixFailedTestsWithAgent(),
+    },
+    {
+      id: 'run.fixExitWithAgent', title: 'Fix Failed Run with Agent', category: 'Agent', keywords: 'claude codex exit code crash build',
+      when: () => !!fixableRunKey(), run: () => fixRunExitWithAgent(),
     },
   ]
 }

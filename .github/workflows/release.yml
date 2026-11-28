@@ -329,7 +329,7 @@ jobs:
 
       - name: Test
         run: |
-          go test -tags server,headless -run Headless .
+          go test -tags server,headless . ./internal/console/ ./internal/daemon/ ./internal/cli/...
           scripts/headless-smoke.sh
 
       - name: Package

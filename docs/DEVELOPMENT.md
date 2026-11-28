@@ -44,6 +44,7 @@ make server     # Flint as an HTTP server for a browser, no window (DEV ONLY, se
 make headless   # build/bin/flint-headless: flint daemon, no window, GTK or WebKit (Linux, Go only)
 make install    # copy to /Applications and install the `flint` command in ~/.local/bin
 make test       # Go (race) + frontend (tsc + node --test)
+make test-headless  # the headless build's tests (CGO_ENABLED=0, no -race)
 make lint       # go vet + gofmt check
 make vuln       # govulncheck + npm audit
 flint .         # open the current directory (after make install)
@@ -158,7 +159,7 @@ build/bin/flint .
 
 `package:linux` packs a prefix layout: `bin/flint`, `share/applications/io.github.flint_ide.flint.desktop` and the icon in `share/icons/hicolor/512x512/apps`. `tar -xzf build/bin/flint-dev-linux-amd64.tar.gz -C ~/.local` installs it for the current user (the launcher appears in the desktop's app list; `~/.local/bin` must be on `PATH`). The binary is the `flint` command: a second `flint <folder>` hands the folder to the running Flint, as on macOS.
 
-`make headless` builds the headless binary (`build/bin/flint-headless`, see [ARCHITECTURE.md](ARCHITECTURE.md#headless-build)) with Go alone: no C compiler, GTK headers or frontend. Its tests need the tags: `CGO_ENABLED=0 go test -tags server,headless -run Headless .`, and `scripts/headless-smoke.sh` builds it and drives a real daemon.
+`make headless` builds the headless binary (`build/bin/flint-headless`, see [ARCHITECTURE.md](ARCHITECTURE.md#headless-build)) with Go alone: no C compiler, GTK headers or frontend. Its tests need the tags and no cgo, so `make test` (which uses `-race`, and so cgo) does not run them: `make test-headless` runs the whole root package and the daemon's packages (`internal/console`, `internal/daemon`, `internal/cli/...`) with `CGO_ENABLED=0 go test -tags server,headless`, without `-race`; and `scripts/headless-smoke.sh` builds it and drives a real daemon.
 
 `make dev`, `make server` and `make test` work as on macOS; `make build` and `make install` build the macOS app bundle, so use the tasks above.
 
@@ -199,6 +200,7 @@ make test-db-down
 ```
 
 - `make test-go`: `go test ./internal/... -race -cover`.
+- `make test-headless`: `CGO_ENABLED=0 go test -tags server,headless` over the root package and the daemon's packages. No `-race`: the race detector needs cgo, and with cgo the headless build stops at its guard (`headless_guard.go`).
 - `make test-web`: `npm run typecheck` (`tsc --noEmit`) and `npm test` (`go run ../cmd/webbuild --test`, which compiles `src/**/*.test.ts(x)` to a temporary directory and runs `node --test`). Tests use `node:test` and `node:assert`; there is no jest or vitest.
 - `make test-integration`: Go tests with the `integration` build tag against throwaway Postgres 16 and ClickHouse 24.8 containers started by `make test-db-up`. Ports default to 55432 (Postgres) and 58123 (ClickHouse HTTP, the only ClickHouse port Flint uses) and can be changed with `PG_PORT` and `CH_HTTP_PORT`. The ClickHouse tests read `FLINT_TEST_CH_HTTP`. They cover exact 64-bit and Decimal values, per-console sessions, cancellation (checked in `system.processes`) and errors in the middle of a stream.
 - GitHub tests use `internal/github/githubtest`, a fake GitHub (REST, GraphQL, device flow and a separate host for redirected job logs) on a loopback `httptest` server, so they never contact GitHub. Account tests use a fake keyring, never the real Keychain.
@@ -214,7 +216,7 @@ make lint       # go vet ./... and gofmt -l (fails on unformatted files)
 make vuln       # govulncheck (pinned version, via go run) and npm audit of runtime dependencies
 ```
 
-CI (`.github/workflows/ci.yml`) runs on every pull request and on pushes to `main`. The macOS job runs the bindings staleness check, frontend tests and typecheck, gofmt, go vet, `go test -race ./...`, a build with the `production` and `server` tags, govulncheck, and `npm audit --omit=dev --audit-level=high`. The Linux jobs (Ubuntu 24.04, x86_64 and arm64) run the frontend tests, go vet, `go test -race ./...`, the `server` build and `wails3 task package:linux`. The headless job (Ubuntu, with no GTK, WebKit or Node installed, `CGO_ENABLED=0`) vets and builds `-tags server,headless` for amd64 and arm64, runs its tests (`go test -tags server,headless -run Headless .`) and `scripts/headless-smoke.sh`. CodeQL (`.github/workflows/codeql.yml`) analyzes the Go and TypeScript code.
+CI (`.github/workflows/ci.yml`) runs on every pull request and on pushes to `main`. The macOS job runs the bindings staleness check, frontend tests and typecheck, gofmt, go vet, `go test -race ./...`, a build with the `production` and `server` tags, govulncheck, and `npm audit --omit=dev --audit-level=high`. The Linux jobs (Ubuntu 24.04, x86_64 and arm64) run the frontend tests, go vet, `go test -race ./...`, the `server` build and `wails3 task package:linux`. The headless job (Ubuntu, with no GTK, WebKit or Node installed, `CGO_ENABLED=0`) vets and builds `-tags server,headless` for amd64 and arm64, runs its tests (`make test-headless`'s command: the whole root package and the daemon's packages) and `scripts/headless-smoke.sh`. CodeQL (`.github/workflows/codeql.yml`) analyzes the Go and TypeScript code.
 
 ## npm policy
 

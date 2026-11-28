@@ -164,8 +164,10 @@ jobs:
           GOARCH=amd64 go build -tags server,headless -o /dev/null .
           GOARCH=arm64 go build -tags server,headless -o /dev/null .
 
+      # The whole root package (cli_test.go and the rest built for headless)
+      # and the daemon's packages; make test-headless.
       - name: Headless tests
-        run: go test -tags server,headless -run Headless .
+        run: go test -tags server,headless . ./internal/console/ ./internal/daemon/ ./internal/cli/...
 
       - name: Smoke test (a real daemon; the build with cgo stops at its guard)
         run: scripts/headless-smoke.sh

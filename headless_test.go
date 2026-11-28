@@ -21,8 +21,8 @@ import (
 	"flint/internal/sessions"
 )
 
-// The headless build's own behaviour (CGO_ENABLED=0 go test -tags
-// server,headless -run Headless .). Every test sets the daemon's state it
+// The headless build's own behaviour (make test-headless: CGO_ENABLED=0 go
+// test -tags server,headless .). Every test sets the daemon's state it
 // needs and puts it back.
 
 func withHeadless(t *testing.T, c *console.Console, allowDetached bool) {

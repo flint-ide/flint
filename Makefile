@@ -4,7 +4,7 @@ export GOPROXY ?= https://proxy.golang.org,direct
 PG_PORT ?= 55432
 CH_HTTP_PORT ?= 58123
 
-.PHONY: dev build server headless docs vuln test test-go test-web test-integration test-db-up test-db-down install lint
+.PHONY: dev build server headless docs vuln test test-go test-headless test-web test-integration test-db-up test-db-down install lint
 
 dev: ## Run with live reload (Go rebuilds on change, the page reloads)
 	$(WAILS) task dev
@@ -24,6 +24,9 @@ test: test-go test-web ## Unit tests (Go + frontend)
 
 test-go:
 	go test ./internal/... -race -cover
+
+test-headless: ## The headless build's tests: the root package and the daemon's packages, no cgo, so no -race
+	CGO_ENABLED=0 go test -tags server,headless . ./internal/console/ ./internal/daemon/ ./internal/cli/...
 
 test-web:
 	cd frontend && npm run typecheck && npm test

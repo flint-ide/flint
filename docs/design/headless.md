@@ -129,7 +129,7 @@ Flint's own frame and the cleaning make a spoofed question visibly different onl
 
 **Make, Task, CI, release.**
 - `make headless` and `task headless`: `CGO_ENABLED=0 go build -tags server,headless -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o build/bin/flint-headless .`. This needs neither the frontend nor GTK.
-- CI gets a job "Headless (Linux)" on `ubuntu-latest` **without** installing GTK, WebKit or Node: `go vet` and a build with the headless tags for amd64 and arm64, the headless tests in package `main` (`CGO_ENABLED=0 go test -tags server,headless -run Headless .`), and `scripts/headless-smoke.sh`. The macOS and Linux jobs keep their builds and run the new packages' tests through `go test ./...`.
+- CI gets a job "Headless (Linux)" on `ubuntu-latest` **without** installing GTK, WebKit or Node: `go vet` and a build with the headless tags for amd64 and arm64, the whole package `main` and the daemon's packages built for headless (`make test-headless`: `CGO_ENABLED=0 go test -tags server,headless . ./internal/console/ ./internal/daemon/ ./internal/cli/...`, no `-race`, which needs cgo), and `scripts/headless-smoke.sh`. The macOS and Linux jobs keep their builds and run the new packages' tests through `go test ./...`.
 - The release gets a job `headless` on `ubuntu-latest` that cross-compiles both architectures (pure Go, no runner per architecture) into `Flint-headless-vX.Y.Z-linux-amd64.tar.gz` and `…-linux-arm64.tar.gz`. Each holds `flint-headless-vX.Y.Z-linux-<arch>/bin/flint` and `LICENSE`, and is uploaded as `release-headless`. `publish` adds it to `needs`, and its existing `Flint-*` checksum and provenance globs cover the new archives.
 
 ## Security

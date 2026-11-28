@@ -39,6 +39,21 @@ export interface StepInfo {
   /** A script step in a listing: the command line its run configuration resolves to, or why it cannot be resolved. */
   command?: string
   commandProblem?: string
+  /** The group of steps it runs at the same time with ('' alone), the files it must leave, when it runs ('' always). */
+  parallel?: string
+  artifacts?: string[]
+  if?: string
+  /** In a run: its condition did not hold (output says why); the files its latest attempt left. */
+  notRun?: boolean
+  kept?: ArtifactInfo[]
+}
+
+export interface ArtifactInfo {
+  path: string
+  size: number
+  /** Flint keeps a copy (Show reads it); note says why not. */
+  kept: boolean
+  note: string
 }
 
 export interface LogInfo {
@@ -280,8 +295,9 @@ export const stoppedStep = (run: Pick<RunInfo, 'state' | 'current'>, index: numb
   run.state === 'stopped' && index === run.current && step.state === 'failed'
 
 /** A step's state as a badge; null in a workflow's definition (no run, no state). stopped: see stoppedStep. */
-export function stepBadge(step: Pick<StepInfo, 'state' | 'skipped'>, stopped = false): StepBadge | null {
+export function stepBadge(step: Pick<StepInfo, 'state' | 'skipped' | 'notRun'>, stopped = false): StepBadge | null {
   if (step.skipped) return { label: 'Continued', tone: 'yellow' }
+  if (step.notRun && step.state === 'done') return { label: 'Skipped', tone: 'grey' }
   if (stopped) return { label: 'Stopped', tone: 'grey' }
   switch (step.state) {
     case 'pending': return { label: 'Not started', tone: 'grey' }
@@ -314,6 +330,59 @@ export function findStep<T extends Pick<StepInfo, 'id' | 'title'>>(steps: readon
 export function onFailHint(step: Pick<StepInfo, 'onFail'>, steps: readonly Pick<StepInfo, 'id' | 'title'>[]): string {
   if (!step.onFail) return ''
   return `fails → back to ${findStep(steps, step.onFail)?.title ?? step.onFail}`
+}
+
+// ---- parallel groups, conditions, artifacts
+
+/** A column of the diagram: one step, or the steps of a parallel group (Go: keys.go), from start to end (exclusive). */
+export interface FlowColumn {
+  start: number
+  end: number
+  /** The group's name; '' for a step alone. */
+  group: string
+}
+
+/** The steps as columns: consecutive steps with the same parallel name stand in one column. */
+export function flowColumns(steps: readonly Pick<StepInfo, 'parallel'>[]): FlowColumn[] {
+  const out: FlowColumn[] = []
+  steps.forEach((s, i) => {
+    const group = s.parallel ?? ''
+    const last = out[out.length - 1]
+    if (group && last && last.group === group && last.end === i) last.end = i + 1
+    else out.push({ start: i, end: i + 1, group })
+  })
+  return out
+}
+
+/** "if changed docs/**" on a card; '' for a step that always runs. */
+export const conditionLabel = (step: Pick<StepInfo, 'if'>): string => (step.if ? `if ${step.if}` : '')
+
+/** "leaves PLAN.md", "leaves PLAN.md +1" on a card; '' for a step that must leave nothing. */
+export function artifactsLabel(step: Pick<StepInfo, 'artifacts'>): string {
+  const list = step.artifacts ?? []
+  if (list.length === 0) return ''
+  return `leaves ${list[0]}${list.length > 1 ? ` +${list.length - 1}` : ''}`
+}
+
+/** A file size: "820 B", "12.4 KiB", "3.1 MiB". */
+export function sizeText(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`
+}
+
+/** The files of a step for its detail: each declared path with what the latest attempt left of it. */
+export function artifactRows(step: Pick<StepInfo, 'artifacts' | 'kept'>): { path: string; left: ArtifactInfo | null }[] {
+  return (step.artifacts ?? []).map((path) => ({ path, left: step.kept?.find((k) => k.path === path) ?? null }))
+}
+
+/** The titles of the failed steps of the group the run is at (Continue anyway passes them all). */
+export function failedInGroup(run: Pick<RunInfo, 'steps' | 'current'>): string[] {
+  const at = run.steps[run.current]
+  if (!at) return []
+  const col = flowColumns(run.steps).find((c) => c.start <= run.current && run.current < c.end)
+  if (!col) return []
+  return run.steps.slice(col.start, col.end).filter((s) => s.state === 'failed').map((s) => s.title)
 }
 
 /** "Attempt 2" for a step taken more than once. */
@@ -398,7 +467,12 @@ const ACTIONS: Record<string, ActionInfo> = {
 
 /** The tooltip of an action for this run: Approve on the last step finishes the run. */
 export function actionHint(action: ActionInfo, run: Pick<RunInfo, 'steps' | 'current'>): string {
-  return action.name === 'approve' && run.current >= run.steps.length - 1 ? 'Approve and finish the run' : action.hint
+  if (action.name === 'approve' && run.current >= run.steps.length - 1) return 'Approve and finish the run'
+  const failed = failedInGroup(run)
+  if (failed.length > 1 && (action.name === 'skip' || action.name === 'retry')) {
+    return action.name === 'skip' ? `Pass the failed steps ${failed.join(', ')} and go on` : `Take the failed steps ${failed.join(', ')} again`
+  }
+  return action.hint
 }
 
 /** The fixed order of the buttons: what moves the run first, what ends it last. */

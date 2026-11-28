@@ -29,6 +29,9 @@ export function WorkflowsSection() {
       <Row label="Resume after" hint="A run that is “Paused by a limit” goes on by itself after this long. 0 means it waits until you click Resume.">
         <NumberField value={settings.resumeAfterMinutes} min={0} max={720} step={5} suffix="minutes" onCommit={(resumeAfterMinutes) => set({ resumeAfterMinutes })} />
       </Row>
+      <Row label="Largest file a step may leave" hint="A step that must leave a file (artifacts: in its workflow) fails when the file is larger. Flint keeps a copy with the run, at most 32 MiB per run.">
+        <NumberField value={settings.artifactMaxKiB} min={1} max={16384} step={256} suffix="KiB" onCommit={(artifactMaxKiB) => set({ artifactMaxKiB })} />
+      </Row>
       <h3>Sandbox</h3>
       <Row label="Run script steps in a sandbox" hint="On by default. A script step can write only in the run's folder and temp folders and has no network. If a build or test needs a cache folder or the network, add the folder or allow the network below. Agent steps are not affected.">
         <Switch checked={settings.sandbox === 'on'} onCheckedChange={(on) => set({ sandbox: on ? 'on' : 'off' })} />

@@ -20,10 +20,10 @@ type AgentWorktree struct {
 	// Path is the worktree: read, written and run. It must exist and may
 	// not be or hold a protected place.
 	Path string
-	// GitWrite are the worktree's own git folder and the common folder's
-	// objects, refs, logs and reftable (those that exist). Each must exist
-	// and be grantable: a commit that fails halfway is worse than a chat
-	// that does not start.
+	// GitWrite are the worktree's own git folder, the common folder's
+	// objects and the folders of its branch under refs/heads and
+	// logs/refs/heads. Each must exist and be grantable: a commit that
+	// fails halfway is worse than a chat that does not start.
 	GitWrite []string
 }
 
@@ -47,6 +47,10 @@ type AgentRequest struct {
 	TempDirs []string
 	State    []string
 	Writable []string
+	// EngineRoots are the agents' configuration folders ($CLAUDE_CONFIG_DIR,
+	// $CODEX_HOME): with ConfigPlaces, no Writable folder may be, hold or
+	// sit inside one.
+	EngineRoots []string
 	// LocalSockets: Unix sockets may be opened (agentTasks.sandboxLocalSockets).
 	// macOS cannot close them while the network is open.
 	LocalSockets bool
@@ -110,20 +114,27 @@ func BuildAgent(r AgentRequest) (Policy, AgentWhat, error) {
 			}
 		}
 	}
+	config := append(ConfigPlaces(r.GOOS, r.Home), r.EngineRoots...)
 	grant := func(shown, dir, kind string) {
 		if !path.IsAbs(dir) {
 			p.Notes = append(p.Notes, fmt.Sprintf("%s %s is not granted: it is not an absolute path", shown, dir))
 			return
 		}
 		real, err := r.Resolve(path.Clean(dir))
+		var why string
 		switch {
 		case err != nil:
-			p.Notes = append(p.Notes, fmt.Sprintf("%s %s is not granted: it doesn't exist", shown, tilde(dir, r.Home)))
+			why = "it doesn't exist"
 		case check(real) != "":
-			p.Notes = append(p.Notes, fmt.Sprintf("%s %s is not granted: %s", shown, tilde(dir, r.Home), check(real)))
-		default:
-			add(real, kind)
+			why = check(real)
+		case kind == "user":
+			why = configPlace(dir, config, r.Resolve, r.Home)
 		}
+		if why != "" {
+			p.Notes = append(p.Notes, fmt.Sprintf("%s %s is not granted: %s", shown, tilde(dir, r.Home), why))
+			return
+		}
+		add(real, kind)
 	}
 	for _, dir := range r.TempDirs {
 		grant("the temporary folder", dir, "temp")
@@ -142,4 +153,51 @@ func BuildAgent(r AgentRequest) (Policy, AgentWhat, error) {
 		p.Read = slices.DeleteFunc(p.Read, func(s string) bool { return containsPath(p.Write, s) })
 	}
 	return p, what, nil
+}
+
+// ConfigPlaces are where the user's agents and tools keep configuration
+// that runs commands outside the sandbox (hooks, MCP servers, shell
+// snapshots, login items, programs on PATH): a confined agent's
+// configuration stays read-only, so a folder the user adds may not be, hold
+// or sit inside one.
+func ConfigPlaces(goos, home string) []string {
+	rel := []string{".claude", ".claude.json", ".codex", ".config", ".local/bin", ".local/share/applications", ".gitconfig", ".bashrc", ".zshrc", ".profile"}
+	if goos == "darwin" {
+		rel = append(rel, "Library/LaunchAgents", "Library/Application Support/Claude")
+	}
+	out := make([]string, len(rel))
+	for i, r := range rel {
+		out[i] = path.Join(home, r)
+	}
+	return out
+}
+
+// configPlace says why dir may not be granted for being, holding or sitting
+// inside one of places ("" when it may), comparing both as given and with
+// links resolved.
+func configPlace(dir string, places []string, resolve func(string) (string, error), home string) string {
+	if !path.IsAbs(dir) {
+		return ""
+	}
+	cands := []string{path.Clean(dir)}
+	if real, err := resolve(path.Clean(dir)); err == nil {
+		cands = append(cands, real)
+	}
+	for _, place := range places {
+		if place == "" || !path.IsAbs(place) {
+			continue
+		}
+		ps := []string{path.Clean(place)}
+		if real, err := resolve(path.Clean(place)); err == nil {
+			ps = append(ps, real)
+		}
+		for _, c := range cands {
+			for _, p := range ps {
+				if within(p, c) || within(c, p) {
+					return fmt.Sprintf("it is, holds or is inside %s, configuration that runs outside the sandbox", tilde(path.Clean(place), home))
+				}
+			}
+		}
+	}
+	return ""
 }

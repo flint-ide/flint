@@ -31,9 +31,19 @@ export function Evaluate(id: string, expr: string, frameID: number): $Cancellabl
     });
 }
 
+/**
+ * ExceptionInfo describes the exception (Delve: the panic) a thread stopped
+ * on, its description cut at maxExceptionText bytes.
+ */
+export function ExceptionInfo(id: string, threadID: number): $CancellablePromise<dap$0.ExceptionInfo> {
+    return $Call.ByID(2879650552, id, threadID).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
 export function Scopes(id: string, frameID: number): $CancellablePromise<dap$0.Scope[]> {
     return $Call.ByID(3235397958, id, frameID).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType3($result);
     });
 }
 
@@ -42,7 +52,7 @@ export function Scopes(id: string, frameID: number): $CancellablePromise<dap$0.S
  */
 export function SetBreakpoints(id: string, path: string, bps: dap$0.SourceBreakpoint[]): $CancellablePromise<dap$0.Breakpoint[]> {
     return $Call.ByID(736395523, id, path, bps).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
@@ -51,7 +61,7 @@ export function SetBreakpoints(id: string, path: string, bps: dap$0.SourceBreakp
  */
 export function StackTrace(id: string, threadID: number): $CancellablePromise<dap$0.StackFrame[]> {
     return $Call.ByID(3663894470, id, threadID).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType7($result);
     });
 }
 
@@ -96,25 +106,26 @@ export function Stop(id: string): $CancellablePromise<void> {
 
 export function Threads(id: string): $CancellablePromise<dap$0.Thread[]> {
     return $Call.ByID(3167548256, id).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
     });
 }
 
 export function Variables(id: string, ref: number): $CancellablePromise<dap$0.Variable[]> {
     return $Call.ByID(3880497436, id, ref).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType11($result);
     });
 }
 
 // Private type creation functions
 const $$createType0 = dap$0.EvaluateResult.createFrom;
-const $$createType1 = dap$0.Scope.createFrom;
-const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = dap$0.Breakpoint.createFrom;
-const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = dap$0.StackFrame.createFrom;
-const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = dap$0.Thread.createFrom;
-const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = dap$0.Variable.createFrom;
-const $$createType10 = $Create.Array($$createType9);
+const $$createType1 = dap$0.ExceptionInfo.createFrom;
+const $$createType2 = dap$0.Scope.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = dap$0.Breakpoint.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = dap$0.StackFrame.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = dap$0.Thread.createFrom;
+const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = dap$0.Variable.createFrom;
+const $$createType11 = $Create.Array($$createType10);

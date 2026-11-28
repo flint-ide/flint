@@ -59,6 +59,37 @@ export class EvaluateResult {
     }
 }
 
+/**
+ * ExceptionInfo is the adapter's account of the exception a thread stopped on
+ * (Delve: the panic or fatal error). Details are left out: Flint shows the
+ * description and the stack it already has.
+ */
+export class ExceptionInfo {
+    "exceptionId": string;
+    "description"?: string;
+    "breakMode": string;
+
+    /** Creates a new ExceptionInfo instance. */
+    constructor($$source: Partial<ExceptionInfo> = {}) {
+        if (!("exceptionId" in $$source)) {
+            this["exceptionId"] = "";
+        }
+        if (!("breakMode" in $$source)) {
+            this["breakMode"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ExceptionInfo instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ExceptionInfo {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ExceptionInfo($$parsedSource as Partial<ExceptionInfo>);
+    }
+}
+
 export class Scope {
     "name": string;
     "variablesReference": number;

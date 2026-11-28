@@ -49,12 +49,13 @@ func TestCLICommandKinds(t *testing.T) {
 		"project open", "project new", "project close", "project add", "project status", "project delegate",
 		"project start-when-ready", "project cancel-start", "project context", "project locate", "project clone",
 		"project cancel-clone", "project rename-config",
+		"project import-issues", "project refresh-issues", "project use-issue-title", "project report",
 		"task new", "task start", "task update", "task merge", "task pr", "task remove",
 	}
 	reads := []string{
 		"workflow list", "workflow show", "workflow coordinate",
 		"run list", "run show", "run wait",
-		"project list", "project show", "project items", "project plan",
+		"project list", "project show", "project items", "project plan", "project issues",
 		"task list", "task show", "task diff", "task compare",
 	}
 	// The commands that act which an agent outside Flint may run after the
@@ -62,12 +63,14 @@ func TestCLICommandKinds(t *testing.T) {
 	// here, on purpose: the user's decisions (run approve, run continue,
 	// run check), starting an item when ready (an agent never delegates a
 	// waiting item), a clone (trusted at once inside a trusted folder) and
-	// run remove (no agent tool removes runs).
+	// run remove (no agent tool removes runs), and project report (it writes
+	// to an issue under the user's name).
 	agentAsks := []string{
 		"workflow new", "workflow run",
 		"run send-back", "run retry", "run pause", "run resume", "run stop",
 		"project open", "project new", "project close", "project add", "project status", "project delegate",
 		"project cancel-start", "project context", "project locate", "project cancel-clone", "project rename-config",
+		"project import-issues", "project refresh-issues", "project use-issue-title",
 		"task new", "task start", "task update", "task merge", "task pr", "task remove",
 	}
 	var got []string

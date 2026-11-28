@@ -60,6 +60,10 @@ type API struct {
 	// beforeCompare runs in writeStatus once the new file is written, just
 	// before the old one is compared (tests: an editor saving meanwhile).
 	beforeCompare func()
+	// conflicts are the title conflicts the last refresh of each project
+	// found (folder → item id → the issue's title), under mu: they last
+	// until the next refresh.
+	conflicts map[string]map[string]string
 
 	clones cloner
 }
@@ -145,6 +149,10 @@ type ItemView struct {
 	// ("" = one agent per task).
 	Workflow string `json:"workflow"`
 	Body     string `json:"body"`
+	// Labels are the item's labels (text only).
+	Labels []string `json:"labels"`
+	// Issue is the item's link to an issue (null when it has none).
+	Issue *IssueView `json:"issue"`
 	// Path is the item's file, to open in the editor.
 	Path string `json:"path"`
 	// AgentProblem says why Delegate can't start the item's agent now.
@@ -442,6 +450,14 @@ func (a *API) Close(folder string) error {
 				return err
 			}
 		}
+		rs := a.reported()
+		if _, ok := rs[key]; ok {
+			delete(rs, key)
+			if err := a.host.SaveState(stateReported, rs); err != nil {
+				return err
+			}
+		}
+		delete(a.conflicts, key)
 		a.clones.cancel(key)
 	}
 	a.emit("")
@@ -498,6 +514,9 @@ func (a *API) Load(folder string) (Project, error) {
 		}
 		b.Items = append(b.Items, v)
 	}
+	if !l.Config.OldFormat {
+		b.Problems = append(b.Problems, a.issueViews(ctx, real, l.Config, l.Items, b.Items)...)
+	}
 	if len(waiting) > 0 {
 		// A dependency may have become done in the editor: the starter looks
 		// (it starts nothing that it tried before unless something changed).
@@ -541,7 +560,13 @@ func itemView(folder string, it Item, ls []Link, tasks map[string]feature.AgentT
 	v := ItemView{
 		ID: it.ID, Title: it.Title, Status: it.Status, Priority: it.Priority, Agent: it.Agent,
 		Repos: nonNil(it.Repos), Together: it.Together, Workflow: it.Workflow, Body: it.Body, Path: ItemFile(folder, it.ID), Tasks: []TaskView{},
-		Failed: Failed(ls), After: nonNil(it.After), WaitingFor: []string{}, Ready: true,
+		Failed: Failed(ls), After: nonNil(it.After), WaitingFor: []string{}, Ready: true, Labels: nonNil(it.Labels),
+	}
+	if !it.Issue.IsZero() {
+		v.Issue = &IssueView{Ref: it.Issue.String(), Tracker: "GitHub"}
+		if it.IssueSync.OK {
+			v.Issue.State = it.IssueSync.State
+		}
 	}
 	for _, l := range ls {
 		tv := TaskView{ID: l.Task, Repo: l.Repo, State: l.State, PullRequest: l.PullRequest, Merged: l.Merged, Gone: l.Gone,

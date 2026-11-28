@@ -1,6 +1,9 @@
 package workflows
 
-import "strings"
+import (
+	"context"
+	"strings"
+)
 
 // matchPath reports whether the slash-separated path matches pattern, with
 // the simple part of .gitignore's rules: * and ? stand for characters within
@@ -16,30 +19,48 @@ func matchPath(pattern, path string) bool {
 		// A name: any folder.
 		pattern = "**/" + strings.TrimPrefix(pattern, "/")
 	}
-	return matchParts(strings.Split(strings.TrimPrefix(pattern, "/"), "/"), strings.Split(path, "/"))
+	return matchParts(splitPattern(strings.TrimPrefix(pattern, "/")), strings.Split(path, "/"))
 }
 
-// matchParts matches the parts of a pattern against the parts of a path.
-func matchParts(pat, name []string) bool {
-	for len(pat) > 0 {
-		if pat[0] == "**" {
-			pat = pat[1:]
-			if len(pat) == 0 {
-				return len(name) > 0 // "docs/**" is what is inside docs
-			}
-			for i := 0; i <= len(name); i++ {
-				if matchParts(pat, name[i:]) {
-					return true
-				}
-			}
-			return false
+// splitPattern splits a pattern into its parts, a run of ** folded into
+// one: they mean the same and each would multiply the work.
+func splitPattern(pattern string) []string {
+	parts := strings.Split(pattern, "/")
+	out := parts[:0:0]
+	for _, p := range parts {
+		if p == "**" && len(out) > 0 && out[len(out)-1] == "**" {
+			continue
 		}
-		if len(name) == 0 || !matchName(pat[0], name[0]) {
-			return false
-		}
-		pat, name = pat[1:], name[1:]
+		out = append(out, p)
 	}
-	return len(name) == 0
+	return out
+}
+
+// matchParts matches the parts of a pattern against the parts of a path,
+// by dynamic programming over (pattern part, path part): at most
+// len(pat)*len(name) name matches, however many ** the pattern has.
+func matchParts(pat, name []string) bool {
+	// ok[j] reports whether pat[i:] matches name[j:], for the current i
+	// (from the end of the pattern back to its start).
+	ok := make([]bool, len(name)+1)
+	ok[len(name)] = true // the empty pattern matches the empty path
+	next := make([]bool, len(name)+1)
+	for i := len(pat) - 1; i >= 0; i-- {
+		last := i == len(pat)-1
+		for j := len(name); j >= 0; j-- {
+			switch {
+			case pat[i] == "**" && last:
+				next[j] = j < len(name) // "docs/**" is what is inside docs
+			case pat[i] == "**":
+				// No folder (pat[i+1:] at j), or one more (** again at j+1).
+				next[j] = ok[j] || (j < len(name) && next[j+1])
+			default:
+				next[j] = j < len(name) && ok[j+1] && matchName(pat[i], name[j])
+			}
+		}
+		ok, next = next, ok
+	}
+	return ok[0]
 }
 
 // matchName matches one name against a pattern of *, ? and plain
@@ -71,13 +92,17 @@ func matchName(pat, name string) bool {
 }
 
 // anyMatch reports whether a path of paths matches a pattern of patterns.
-func anyMatch(patterns, paths []string) (bool, string) {
-	for _, path := range paths {
+// It ends early with ctx's error (Stop, or Flint quits).
+func anyMatch(ctx context.Context, patterns, paths []string) (bool, string, error) {
+	for n, path := range paths {
+		if n%256 == 0 && ctx.Err() != nil {
+			return false, "", ctx.Err()
+		}
 		for _, p := range patterns {
 			if matchPath(p, path) {
-				return true, path
+				return true, path, nil
 			}
 		}
 	}
-	return false, ""
+	return false, "", nil
 }

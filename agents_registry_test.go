@@ -11,6 +11,7 @@ import (
 
 	"flint/internal/acp/acptest"
 	"flint/internal/agent"
+	"flint/internal/agentdefs"
 	"flint/internal/agenthost/hostmode"
 	as "flint/internal/agentsession"
 	"flint/internal/agentsession/acpdriver"
@@ -156,6 +157,20 @@ func TestInstalledAgentsAndConflictAgent(t *testing.T) {
 	for _, tt := range tests {
 		if got := conflictAgent(tt.preferred, tt.available, engine); got != tt.want {
 			t.Errorf("conflictAgent(%q, %v) = %q, want %q", tt.preferred, tt.available, got, tt.want)
+		}
+	}
+}
+
+// Every engine driver of a defined agent runs its sessions with the
+// definition's profile (agentsession.Profiled), so the manager decides
+// their requests with it.
+func TestDefinedAgentDriversCarryTheProfile(t *testing.T) {
+	d := agentdefs.Definition{Name: "reviewer", Instructions: "x", Profile: as.Profile{Agent: "reviewer", Tools: []string{"read"}}}
+	da := newDefinedAgent(d, nil, func(agent.Kind) agent.Config { return agent.Config{} }, nil, nil)
+	for _, k := range agentdefs.Engines() {
+		p, ok := da.engines[k].(as.Profiled)
+		if !ok || p.Profile().Agent != "reviewer" || p.Profile().Has(as.ToolSetEdit) {
+			t.Errorf("%s driver: profiled %v", k, ok)
 		}
 	}
 }

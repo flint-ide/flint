@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -111,4 +113,81 @@ func mustChat(t *testing.T, a *App, id string) usageChat {
 		t.Fatalf("chat %s not bound", id)
 	}
 	return c
+}
+
+// A defined agent's turn limit and daily budget pause it whatever
+// pauseOverBudget says, leave other agents running, and Continue anyway
+// lifts the budget (not the turn limit).
+func TestAgentLimits(t *testing.T) {
+	a := usageApp(t, func(u *settings.Usage) { u.PauseOverBudget = false })
+	reviewer := &as.Profile{Agent: "reviewer", MaxTurns: 2, DailyUSD: 1}
+	a.usageChats.bind("r1", usageChat{chat: "r1", agent: "reviewer", cwd: "/work/repo", profile: reviewer})
+	a.usageChats.bind("w1", usageChat{chat: "w1", agent: "writer", cwd: "/work/repo", profile: &as.Profile{Agent: "writer", DailyUSD: 1}})
+	a.usageChats.bind("c1", usageChat{chat: "c1", agent: "claude", cwd: "/work/repo"})
+	a.recordUsage("r1", mustChat(t, a, "r1"), &as.Usage{InputTokens: 1, OutputTokens: 1, CostUSD: 0.6})
+	if err := a.usageGate("r1"); err != nil {
+		t.Fatalf("under the limits: %v", err)
+	}
+	a.recordUsage("r1", mustChat(t, a, "r1"), &as.Usage{InputTokens: 1, OutputTokens: 1, CostUSD: 0.6})
+	err := a.usageGate("r1")
+	if err == nil || !strings.Contains(err.Error(), "reached reviewer's limit of 2 turns") {
+		t.Fatalf("turn limit: %v", err)
+	}
+	// A new chat of the same agent starts from 0 turns, but the agent's
+	// budget is spent.
+	a.usageChats.bind("r2", usageChat{chat: "r2", agent: "reviewer", cwd: "/work/repo", profile: reviewer})
+	err = a.usageGate("r2")
+	if err == nil || !strings.Contains(err.Error(), "reviewer's daily budget of $1.00 is spent ($1.20)") || !strings.Contains(err.Error(), "daily-usd") {
+		t.Fatalf("agent budget: %v", err)
+	}
+	if err := a.usageGate("w1"); err != nil {
+		t.Errorf("another agent is paused: %v", err)
+	}
+	if err := a.usageGate("c1"); err != nil {
+		t.Errorf("a plain chat is paused: %v", err)
+	}
+	if err := a.budgetPause("", "claude"); err != nil {
+		t.Errorf("budgetPause for a native agent: %v", err)
+	}
+	api := &UsageAPI{app: a}
+	st := api.Budget("r2")
+	if len(st.Alerts) != 1 || st.Alerts[0].Scope != usage.ScopeAgent {
+		t.Fatalf("the warning shows the agent budget: %+v", st)
+	}
+	if err := api.Override("r2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.usageGate("r2"); err != nil {
+		t.Errorf("Continue anyway did not lift the agent budget: %v", err)
+	}
+	if err := a.usageGate("r1"); err == nil {
+		t.Error("Continue anyway lifted the turn limit")
+	}
+}
+
+// A queued task of a defined agent whose daily budget is spent does not
+// start, with pauseOverBudget off: the profile is read from its file.
+func TestBudgetPauseReadsTheAgentsProfile(t *testing.T) {
+	a := usageApp(t, func(u *settings.Usage) { u.PauseOverBudget = false })
+	dir := filepath.Join(a.configDir, "agents")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "reviewer.md"), []byte("---\ndaily-tokens: 10\n---\nReview.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p := a.definedProfile("reviewer"); p == nil || p.DailyTokens != 10 || p.Agent != "reviewer" {
+		t.Fatalf("definedProfile = %+v", p)
+	}
+	if err := a.budgetPause("", "reviewer"); err != nil {
+		t.Fatalf("nothing spent yet: %v", err)
+	}
+	a.usageChats.bind("r", usageChat{chat: "r", agent: "reviewer", cwd: "/work/repo"})
+	a.recordUsage("r", mustChat(t, a, "r"), &as.Usage{InputTokens: 20, OutputTokens: 1})
+	if err := a.budgetPause("", "reviewer"); err == nil || !strings.Contains(err.Error(), "reviewer's daily budget of 10 tokens") {
+		t.Errorf("budgetPause = %v", err)
+	}
+	if err := a.budgetPause("", "writer"); err != nil {
+		t.Errorf("another agent: %v", err)
+	}
 }

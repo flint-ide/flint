@@ -20,6 +20,11 @@ func TestLimitKind(t *testing.T) {
 		{"paused: today's budget of 100 tokens is spent (120). Choose Continue anyway in the budget warning above the chat, or raise the budget in Settings ▸ Usage", LimitBudget},
 		{"start Claude for task 0123456789abcdef: paused: this task's budget of $5.00 is spent ($5.10, partly estimated). Choose …", LimitBudget},
 		{"Paused: Today's budget of $20.00 is spent ($21.00)", LimitBudget},
+		// A defined agent's own limits (agentGate).
+		{"paused: reviewer's daily budget of $3.00 is spent ($3.04). Choose Continue anyway …", LimitBudget},
+		{"paused: this chat reached api-dev's limit of 1 turn. Start a new chat with api-dev, …", LimitBudget},
+		{"paused: this chat reached reviewer's limit of 20 turns.", LimitBudget},
+		{"the agent's daily budget is spent", ""},
 		// The providers'.
 		{"Quota exceeded", LimitAgent},
 		{"You've hit your limit · resets 3pm (Europe/Warsaw)", LimitAgent},

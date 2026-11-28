@@ -30,9 +30,12 @@ var (
 	// budgetText is the wording of Flint's refusal of a turn over budget
 	// (usageGate and describeAlert in package main, usage_state.go):
 	// "paused: today's budget of 100 tokens is spent (120). Choose …" or
-	// "paused: this task's budget of $5.00 is spent ($5.10). …". A test in
-	// package main (TestUsageGateIsAWorkflowHold) fails when it changes.
-	budgetText = regexp.MustCompile(`(?i)\bpaused: (today's|this task's) budget\b[^\n]*?\bis spent\b`)
+	// "paused: this task's budget of $5.00 is spent ($5.10). …", and a
+	// defined agent's own limits (agentGate): "paused: reviewer's daily
+	// budget of $3.00 is spent ($3.04). …" or "paused: this chat reached
+	// reviewer's limit of 20 turns. …". A test in package main
+	// (TestUsageGateIsAWorkflowHold) fails when they change.
+	budgetText = regexp.MustCompile(`(?i)\bpaused: ((today's|this task's|[a-z][a-z0-9-]*'s daily) budget\b[^\n]*?\bis spent\b|this chat reached [a-z][a-z0-9-]*'s limit of \d+ turns?\b)`)
 
 	// limitText are the providers' words for a quota or rate limit. Every
 	// pattern is a whole phrase between word boundaries, so "limited", "the

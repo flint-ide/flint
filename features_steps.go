@@ -333,4 +333,4 @@ func shortText(s string, n int) string {
 
 // BudgetPause is budgetPause for no task: today's budget, which every new
 // turn is checked against.
-func (h featureHost) BudgetPause() error { return h.a.budgetPause("") }
+func (h featureHost) BudgetPause() error { return h.a.budgetPause("", "") }

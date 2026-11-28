@@ -60,7 +60,7 @@ flint: not approved in Flint
 
 Unanswered in time, it says `flint: the user did not answer Flint's question in time, so nothing was run` (exit 1). There is no "Always allow": every call is asked. The rules of the agents' own tools still hold, and Flint checks them before it asks:
 
-- **Your decisions stay yours.** `flint run approve`, `flint run continue` and `flint run check` are refused to every agent, with no dialog: an agent can never approve a gate, check a failed step again or continue past it. Nor can an agent run `flint project start-when-ready` (an agent never delegates an item that waits for others), `flint project clone` (a clone into a trusted folder is trusted at once) or `flint run remove`:
+- **Your decisions stay yours.** `flint run approve`, `flint run continue` and `flint run check` are refused to every agent, with no dialog: an agent can never approve a gate, check a failed step again or continue past it. Nor can an agent run `flint project start-when-ready` (an agent never delegates an item that waits for others), `flint project clone` (a clone into a trusted folder is trusted at once), `flint project report` (it writes to an issue under your name) or `flint run remove`:
 
   ```text
   flint: only you can take this decision: an agent (claude) cannot run flint run approve, not even with your yes. Run it yourself in a terminal.
@@ -68,7 +68,7 @@ Unanswered in time, it says `flint: the user did not answer Flint's question in 
 
 - **Not from inside handed-out work.** A command sent from an agent task's worktree (the work of an agent task or of a workflow step) is refused: work Flint handed out never hands out or steers work.
 - **Trusted folders only.** The folder of a command marked *folder*, the project of a `project` command, the folder a run started from and an agent task's repository must be trusted: nothing an agent sends acts in [Restricted Mode](../guides/restricted-mode.md).
-- **The same switches as the tools.** In Settings ▸ Agent Context ▸ Actions: `flint workflow run` and the `flint run` commands need **Run and steer workflows** (`mcpServer.actions.workflows`), `flint project delegate` needs **Delegate project items** (`mcpServer.actions.delegate`) and `flint project add` needs **Add project items** (`mcpServer.actions.projects`). All are off by default.
+- **The same switches as the tools.** In Settings ▸ Agent Context ▸ Actions: `flint workflow run` and the `flint run` commands need **Run and steer workflows** (`mcpServer.actions.workflows`), `flint project delegate` needs **Delegate project items** (`mcpServer.actions.delegate`) and `flint project add`, `import-issues`, `refresh-issues` and `use-issue-title` need **Add project items** (`mcpServer.actions.projects`). All are off by default.
 
 `flint <command> --help` says whether an agent can run the command.
 
@@ -147,6 +147,11 @@ flint run wait "$id"; [ $? -eq 3 ] && flint run show "$id"
 | `flint project clone <repo> <parent>` | | Clones a repository into a new folder inside `<parent>` (**Clone…**), after Flint's own dialog. |
 | `flint project cancel-clone` | | Stops the project's running clone. |
 | `flint project rename-config [<project>]` | | Renames an old project's `flint-backlog.json` to `flint-project.json`. |
+| `flint project issues [<project>] --repo <name> [--state open\|closed\|all] [--label <a,b>] [--milestone <title>] [--assignee <login\|none>] [--search <text>]` | reads | The preview of **Import Issues…**: number, state, title, labels, "imported as <item>". |
+| `flint project import-issues --repo <name> <number,…>` | | Makes an item from each issue (`12,15,#18`), linked to it; an issue already linked is skipped. |
+| `flint project refresh-issues [<project>]` | | **Refresh from Issues**: prints what was updated, the conflicts and the notes. |
+| `flint project use-issue-title <item>` | | Gives the item its issue's title after a conflict. |
+| `flint project report <item>` | | **Report to Issue…**: comments on the item's issue (and optionally closes it) after Flint's own dialog. Needs `projectIssues.writeBack`. |
 
 The item commands take `--project <folder|name>`.
 

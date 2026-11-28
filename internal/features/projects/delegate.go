@@ -294,7 +294,7 @@ func (a *API) prepare(real, id, root string, auto *autoStart, by string) (delega
 	pc := ReadContext(real)
 	reqs := make([]feature.NewAgentTask, len(targets))
 	for i, t := range targets {
-		o := origin{Project: real, Item: id, Repo: t.repo, By: by}
+		o := origin{Project: real, Item: id, Repo: t.repo, By: by, Issue: it.Issue.String()}
 		if !trusted {
 			// What the confirmation shows is all its chat may get
 			// (restrictedContext).

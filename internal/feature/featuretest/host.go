@@ -87,6 +87,8 @@ type Host struct {
 	sandbox  feature.SandboxSupport
 	// budget is BudgetPause's answer.
 	budget error
+	// issues is GitHubIssues' answer (SetGitHubIssues).
+	issues feature.GitHubIssues
 }
 
 // StepChat is one StartStepChat call and the chat it opened ("" when it
@@ -874,6 +876,21 @@ func (h *Host) BudgetPause() error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.budget
+}
+
+// GitHubIssues returns what SetGitHubIssues set (nil by default).
+func (h *Host) GitHubIssues() feature.GitHubIssues {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.issues
+}
+
+// SetGitHubIssues makes GitHubIssues return gh (tests give it a client
+// against githubtest's fake GitHub).
+func (h *Host) SetGitHubIssues(gh feature.GitHubIssues) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.issues = gh
 }
 
 // SetBudgetPause makes BudgetPause return err.

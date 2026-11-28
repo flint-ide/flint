@@ -3,6 +3,7 @@
 // (the generated binding classes fit them structurally).
 import { isWithin } from '../../lib/fileTree'
 import { jointLead, stateInfo } from '../../lib/agentTasks'
+import type { IssueView } from './issues'
 
 export interface RepoView {
   name: string
@@ -67,6 +68,10 @@ export interface ItemInfo {
   waiting: WaitingInfo | null
   /** The workflow that takes each of the item's agent tasks (the item's `workflow:` key); '' when none. */
   workflow: string
+  /** The item's labels (text only). */
+  labels?: string[]
+  /** The item's link to an issue (null when none). */
+  issue?: IssueView | null
 }
 
 export interface ProblemInfo {

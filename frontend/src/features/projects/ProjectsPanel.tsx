@@ -38,6 +38,8 @@ import {
   toggleGroup,
   trustProject,
   useProjects,
+  openImportIssues,
+  refreshIssues,
 } from './store'
 import { Button, IconButton, PanelHeader, TaskCard, TreeRow, TreeSection } from '@flint-ide/ui'
 import { CountBadge, MarkerBadge } from '../../components/tasks/badges'
@@ -75,6 +77,8 @@ export function ProjectsPanel() {
                 { label: 'New Project…', onSelect: () => void newProject() },
                 { label: 'Plan with Agent…', disabled: !info || oldFormat, hint: oldFormat ? 'old format' : undefined, onSelect: () => openPlan(selected) },
                 { label: 'Show Board', disabled: !info, onSelect: () => info && openBoard(info) },
+                { label: 'Import Issues…', disabled: !info || oldFormat, hint: oldFormat ? 'old format' : undefined, onSelect: () => openImportIssues(selected) },
+                { label: 'Refresh from Issues', disabled: !info || oldFormat, hint: oldFormat ? 'old format' : undefined, onSelect: () => void refreshIssues(selected) },
                 ...(getCommand('workflows.run') ? [{ label: 'Run Workflow…', onSelect: () => runCommandById('workflows.run') }] : []),
                 { type: 'separator' },
                 { label: 'Close Project', disabled: !canClose(info), hint: info?.workspace ? 'workspace folder' : undefined, onSelect: () => info && void closeProject(info) },

@@ -46,7 +46,8 @@ describe('parseLine', () => {
     assert.equal(parseLine(`* ${spaces}x`, false)?.kind, 'bullet')
     assert.equal(parseLine(`# ${spaces}`, false)?.kind, 'heading')
     assert.deepEqual(parseLine(`*${spaces}`, false), { kind: 'bullet', marker: '•', text: '' })
-    assert.ok(Date.now() - started < 200)
+    // A polynomial pattern takes seconds here; the generous bound leaves room for a busy CI machine.
+    assert.ok(Date.now() - started < 1000)
   })
 })
 

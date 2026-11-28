@@ -31,6 +31,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"flint/internal/cli"
+	"flint/internal/github"
 	"flint/internal/mcpserver"
 	"flint/internal/settings"
 	"flint/internal/terminal"
@@ -356,6 +357,28 @@ type Host interface {
 	// budget is spent and usage.pauseOverBudget is on (nil otherwise). A
 	// feature that starts work by itself (a schedule) asks before it does.
 	BudgetPause() error
+
+	// GitHubIssues is Flint's GitHub client, narrowed to issues (the
+	// Projects feature's import, refresh and report); nil when the app has
+	// no client. The token never reaches the feature: the client attaches
+	// it to requests to the configured API only.
+	GitHubIssues() GitHubIssues
+}
+
+// GitHubIssues is what a feature may do with GitHub issues
+// (*github.Client implements it). Every call is made on the user's request;
+// nothing polls.
+type GitHubIssues interface {
+	// Host is the configured GitHub host ("github.com"), WebURL its site
+	// ("https://github.com"); "" when the settings name none.
+	Host() string
+	WebURL() string
+	// IssueURL is an issue's page on the configured host.
+	IssueURL(owner, name string, number int) (string, error)
+	SearchIssues(ctx context.Context, owner, name string, q github.IssueQuery, limit int) (github.IssuePage, error)
+	Issue(ctx context.Context, owner, name string, number int) (github.Issue, error)
+	CommentIssue(ctx context.Context, owner, name string, number int, body string) error
+	CloseIssue(ctx context.Context, owner, name string, number int) error
 }
 
 // StepChatOptions are how Host.StartStepChat opens a step's chat.

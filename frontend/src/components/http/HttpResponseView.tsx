@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { EditorState, type Extension } from '@codemirror/state'
 import type { HttpTab } from '../../store/editor'
 import {
+  askAgentAboutHttp,
+  canAskAgentAboutHttp,
   cancelRequest,
   copyResponseAsCurl,
   saveResponseBody,
@@ -14,6 +16,7 @@ import { languageFor } from '../../lib/language'
 import { CodeEditor } from '../editor/CodeEditor'
 import { Select } from '../ui/Select'
 import { formatKeys } from '../../lib/commands'
+import { modifierName } from '../../lib/platform'
 import { Button, ViewToolbar } from '@flint-ide/ui'
 
 const NO_HISTORY: HttpResponse[] = []
@@ -26,6 +29,8 @@ export function HttpResponseView({ tab, active }: { tab: HttpTab; active: boolea
   const history = useHttpClient((s) => s.files[tab.path]?.history ?? NO_HISTORY)
   // After a failed send the previous response would look like its result: show the error alone.
   const shown = error ? null : response
+  // Re-evaluated whenever the file's view changes (the selectors above).
+  const canAsk = !pending && canAskAgentAboutHttp(tab.path)
 
   return (
     <div className="http-response">
@@ -45,6 +50,16 @@ export function HttpResponseView({ tab, active }: { tab: HttpTab; active: boolea
               hint: new Date(h.at).toLocaleTimeString(),
             }))}
           />
+        )}
+        {canAsk && (
+          <Button
+            variant="ghost"
+            size="sm"
+            title={`Send the request as written (credential headers redacted, variables not filled in), the environment's name and the response or error to the agent chat (${modifierName('Alt')}-click sends right away)`}
+            onClick={(e) => void askAgentAboutHttp(tab.path, e.altKey)}
+          >
+            Ask agent
+          </Button>
         )}
         {shown && (
           <Button variant="ghost" size="sm" title="Copy the request that produced this response as a curl command" onClick={() => void copyResponseAsCurl(shown.id)}>

@@ -14,6 +14,9 @@ import {
   describeTestRequest,
   failedExit,
   frameLine,
+  httpFailed,
+  httpFailurePrompt,
+  HTTP_CANCELLED,
   isExceptionStop,
   orderTables,
   outputLines,
@@ -197,5 +200,22 @@ describe('debugStopPrompt', () => {
     assert.equal(isExceptionStop('panic'), true)
     assert.equal(isExceptionStop('step'), false)
     assert.equal(frameLine({ name: 'fmt.Println', line: 9, source: { path: '/usr/go/src/fmt/print.go' } }, '/p'), 'fmt.Println (/usr/go/src/fmt/print.go:9)')
+  })
+})
+
+describe('httpFailed / httpFailurePrompt', () => {
+  it('offers the agent for failed sends and error statuses, not for cancels or successes', () => {
+    assert.equal(httpFailed({ error: 'dial tcp: connection refused', response: null }), true)
+    assert.equal(httpFailed({ error: HTTP_CANCELLED, response: null }), false)
+    assert.equal(httpFailed({ error: null, response: { status: 404 } }), true)
+    assert.equal(httpFailed({ error: null, response: { status: 500 } }), true)
+    assert.equal(httpFailed({ error: null, response: { status: 302 } }), false)
+    assert.equal(httpFailed({ error: null, response: null }), false)
+  })
+
+  it('words the failure and keeps the report', () => {
+    assert.match(httpFailurePrompt('REPORT', 503), /^This HTTP request got a server error\..*without asking me\.\n\nREPORT$/s)
+    assert.match(httpFailurePrompt('REPORT', 404), /^This HTTP request got an error response/)
+    assert.match(httpFailurePrompt('REPORT'), /^This HTTP request failed\./)
   })
 })

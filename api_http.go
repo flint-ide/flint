@@ -90,7 +90,8 @@ func (h *HTTPAPI) Curl(target httpfile.Target, opts SendOptions) (string, error)
 // environment's values never go along), the environment's name, and the kept
 // response responseID or, without one, the error errText. When the request
 // at that line no longer is the one the response came from (the file was
-// edited), the response is described alone.
+// edited), it is looked up by its key, and the response is described alone
+// when it is gone.
 func (h *HTTPAPI) AgentReport(target httpfile.Target, responseID, errText string) (string, error) {
 	var resp *httpfile.Response
 	if responseID != "" {
@@ -100,14 +101,21 @@ func (h *HTTPAPI) AgentReport(target httpfile.Target, responseID, errText string
 		}
 		resp = r
 	}
+	file := httpfile.Parse(target.Text)
 	var req *httpfile.Request
-	if r, err := httpfile.Parse(target.Text).RequestAt(target.Line); err == nil {
+	if r, err := file.RequestAt(target.Line); err == nil {
 		req = &r
 	} else if resp == nil && errText == "" {
 		return "", err
 	}
-	if req != nil && resp != nil && httpfile.KeyOf(*req) != resp.Key {
-		req = nil
+	if resp != nil && (req == nil || httpfile.KeyOf(*req) != resp.Key) {
+		req = nil // lines moved, or another request is there now: find it by its key
+		for i := range file.Requests {
+			if httpfile.KeyOf(file.Requests[i]) == resp.Key {
+				req = &file.Requests[i]
+				break
+			}
+		}
 	}
 	return httpfile.AgentReport(req, target.Env, resp, errText), nil
 }

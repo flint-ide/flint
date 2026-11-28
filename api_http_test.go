@@ -37,6 +37,7 @@ func TestHTTPAgentReport(t *testing.T) {
 		wantErr    bool
 	}{
 		{name: "response", text: text, responseID: resp.ID, want: []string{"GET " + srv.URL + "/me", "Authorization: [redacted]", "401 Unauthorized", "Set-Cookie: [redacted]", "bad token"}, leaks: []string{"literal-123", "s3cret"}},
+		{name: "moved request", text: "### first\nGET http://other/\n\n###\n" + text, responseID: resp.ID, want: []string{"GET " + srv.URL + "/me", "Authorization: [redacted]", "401 Unauthorized"}, leaks: []string{"no longer in the file"}},
 		{name: "edited request", text: "GET " + srv.URL + "/other\n", responseID: resp.ID, want: []string{"no longer in the file", "401 Unauthorized"}},
 		{name: "error only", text: text, errText: "connection refused", want: []string{"GET " + srv.URL + "/me", "connection refused"}, leaks: []string{"Response:"}},
 		{name: "response gone", text: text, responseID: "nope", wantErr: true},

@@ -5,12 +5,14 @@ import { httpfile, main } from '../wails/models'
 import { ClipboardSetText, EventsOn } from '../wails/runtime'
 import { HTTP_FILE_TEMPLATE, envDir, freeHttpFileName, isHttpFile, suggestedFileName } from '../lib/httpFiles'
 import { rootOf } from '../lib/workspaceRoots'
-import { httpTabId, useEditor } from './editor'
+import { fileTabId, httpTabId, useEditor, viewFor } from './editor'
 import { useWorkspace } from './workspace'
 import { activeRoot } from './activeRoot'
 import { activeFilePath } from './gitHistory'
 import { openContextMenu } from './contextMenu'
 import { showToast } from './dialog'
+import { askAgent } from '../lib/askAgent'
+import { HTTP_CANCELLED, httpFailed, httpFailurePrompt } from '../lib/failurePrompts'
 
 // HTTP client for .http / .rest files (IntelliJ's HTTP Client): requests go out only
 // from Send (⌘↵ / ▶ / the palette), through Go. Responses stay in memory: the shown
@@ -26,6 +28,8 @@ export interface HttpView {
   error: string | null
   /** Kept responses of the file, newest first, without bodies. */
   history: HttpResponse[]
+  /** The file's text and the line of the last request sent from here (for Ask agent). */
+  sent: { text: string; line: number } | null
 }
 
 interface HttpClientState {
@@ -38,7 +42,7 @@ interface HttpClientState {
 
 export const useHttpClient = createStore<HttpClientState>(() => ({ files: {}, envs: {}, followRedirects: true }))
 
-const EMPTY: HttpView = { pending: null, response: null, error: null, history: [] }
+const EMPTY: HttpView = { pending: null, response: null, error: null, history: [], sent: null }
 
 function update(path: string, patch: Partial<HttpView>): void {
   useHttpClient.setState((s) => ({ files: { ...s.files, [path]: { ...(s.files[path] ?? EMPTY), ...patch } } }))
@@ -70,7 +74,7 @@ export async function sendRequest(path: string, text: string, line: number, labe
   const previous = viewOf(path).pending
   if (previous) void HTTP.Cancel(previous.id) // one request per file at a time
   const id = crypto.randomUUID()
-  update(path, { pending: { id, label, startedAt: Date.now() }, error: null })
+  update(path, { pending: { id, label, startedAt: Date.now() }, error: null, sent: { text, line } })
   useEditor.getState().openHttpResponse(path)
   const current = () => viewOf(path).pending?.id === id
   try {
@@ -86,7 +90,33 @@ export function cancelRequest(path: string): void {
   const pending = viewOf(path).pending
   if (!pending) return
   void HTTP.Cancel(pending.id)
-  update(path, { pending: null, error: 'Request cancelled' })
+  update(path, { pending: null, error: HTTP_CANCELLED })
+}
+
+/** Whether the response tab of path shows a failure the agent can look at. */
+export function canAskAgentAboutHttp(path: string | null): path is string {
+  if (!path) return false
+  const v = viewOf(path)
+  return !v.pending && httpFailed(v) && (!!v.response || !!v.sent)
+}
+
+/**
+ * Hands the shown failure of path's response tab to the agent chat: the request as
+ * written (variables unresolved, credential headers redacted), the environment's
+ * name, and the response or the error (HTTPAPI.AgentReport builds it in Go).
+ */
+export async function askAgentAboutHttp(path: string, send = false): Promise<void> {
+  if (!canAskAgentAboutHttp(path)) return showToast('No failed request to ask about')
+  const v = viewOf(path)
+  // The editor's text when the file is open (the response may be from history), else what was sent.
+  const text = viewFor(fileTabId(path))?.state.doc.toString() ?? v.sent?.text ?? ''
+  const response = v.error ? null : v.response
+  try {
+    const report = await HTTP.AgentReport(targetOf(path, text, v.sent?.line ?? 1), response?.id ?? '', v.error ?? '')
+    await askAgent({ prompt: httpFailurePrompt(report, response?.status), send, root: rootOf(useWorkspace.getState().roots, path) || undefined })
+  } catch (err) {
+    showToast(errorMessage(err), 'error')
+  }
 }
 
 /** Shows a response from the file's history. */

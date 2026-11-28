@@ -239,6 +239,26 @@ export function sqlErrorPrompt(q: SqlErrorInfo): string {
   return parts.join('\n\n')
 }
 
+// ---------- HTTP client ----------
+
+/** The message a cancelled send leaves (store/httpClient); not a failure to ask about. */
+export const HTTP_CANCELLED = 'Request cancelled'
+
+/**
+ * Whether a response tab shows a failure worth asking about: a send that failed
+ * (network, TLS, timeout, a request Flint could not prepare), or a status ≥ 400.
+ */
+export function httpFailed(v: { error: string | null; response: { status: number } | null }): boolean {
+  if (v.error) return v.error !== HTTP_CANCELLED
+  return !!v.response && v.response.status >= 400
+}
+
+/** Prompt around HTTPAPI.AgentReport's description of the exchange. */
+export function httpFailurePrompt(report: string, status?: number): string {
+  const what = status ? `This HTTP request got ${status >= 500 ? 'a server error' : 'an error response'}` : 'This HTTP request failed'
+  return `${what}. Find out why and tell me how to fix the request or the code that serves it. Do not send requests that change data without asking me.\n\n${report}`
+}
+
 // ---------- debugger ----------
 
 /** The parts of DAP types the prompt needs (dap.StackFrame and dap.Variable fit). */

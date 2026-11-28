@@ -15,6 +15,8 @@ import { useWorkspace } from '../store/workspace'
 import { checkoutPullRequest, detailsKey, loadDetails, loadPullRequests, openInBrowser, usePullRequests } from '../store/pullRequests'
 import {
   activeHttpFile,
+  askAgentAboutHttp,
+  canAskAgentAboutHttp,
   clearCookies,
   copyRequestAsCurl,
   newHttpFile,
@@ -155,6 +157,14 @@ function httpCommands(): Command[] {
         // Loaded with the .http editor, so already there.
         const { sendAtCursor } = await import('../lib/httpEditor')
         sendAtCursor(target.view, target.path)
+      },
+    },
+    {
+      id: 'http.askAgent', title: 'Ask Agent about HTTP Failure', category: 'Agent', keywords: 'claude codex request error status fix',
+      when: () => canAskAgentAboutHttp(httpPath()),
+      run: () => {
+        const path = httpPath()
+        return path ? askAgentAboutHttp(path) : undefined
       },
     },
     { id: 'http.newFile', title: 'New HTTP Request File', category: 'HTTP Client', keywords: 'rest api client scratch .http', run: () => newHttpFile() },

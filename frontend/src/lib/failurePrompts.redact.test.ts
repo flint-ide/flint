@@ -110,6 +110,8 @@ function built(): Golden[] {
   ]
 }
 
+// Node's process, not declared for the app's type check (webbuild runs tests in frontend/).
+const { process } = globalThis as unknown as { process: { cwd(): string; env: Record<string, string | undefined> } }
 const goldenPath = join(process.cwd(), '..', 'internal', 'redact', 'testdata', 'agent_prompts.json')
 
 describe('failure prompts for Go redaction', () => {

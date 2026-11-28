@@ -37,3 +37,13 @@ declare module 'node:vm' {
   const vm: { runInNewContext: typeof runInNewContext }
   export default vm
 }
+
+// failurePrompts.redact.test.ts keeps a fixture the Go tests read in step.
+declare module 'node:fs' {
+  export function readFileSync(path: string, encoding: 'utf8'): string
+  export function writeFileSync(path: string, data: string): void
+}
+
+declare module 'node:path' {
+  export function join(...parts: string[]): string
+}

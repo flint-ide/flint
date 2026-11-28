@@ -108,7 +108,8 @@ export function canAskAgentAboutHttp(path: string | null): path is string {
 export async function askAgentAboutHttp(path: string, send = false): Promise<void> {
   if (!canAskAgentAboutHttp(path)) return showToast('No failed request to ask about')
   const v = viewOf(path)
-  // The editor's text when the file is open (the response may be from history), else what was sent.
+  // The editor's text when the file is open (the response may be from history), else what was
+  // sent; with neither, "" makes AgentReport read the saved file (or say the text is unavailable).
   const text = viewFor(fileTabId(path))?.state.doc.toString() ?? v.sent?.text ?? ''
   const response = v.error ? null : v.response
   try {

@@ -27,7 +27,9 @@ import * as $models from "./models.js";
  * response responseID or, without one, the error errText. When the request
  * at that line no longer is the one the response came from (the file was
  * edited), it is looked up by its key, and the response is described alone
- * when it is gone.
+ * when it is gone. Without target.Text (the file is not open in an editor and
+ * nothing was sent from it) the file is read from disk; when that fails too,
+ * the report says the request's text is unavailable.
  */
 export function AgentReport(target: httpfile$0.Target, responseID: string, errText: string): $CancellablePromise<string> {
     return $Call.ByID(3285062207, target, responseID, errText);

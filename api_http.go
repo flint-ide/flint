@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"flint/internal/httpfile"
@@ -91,7 +92,9 @@ func (h *HTTPAPI) Curl(target httpfile.Target, opts SendOptions) (string, error)
 // response responseID or, without one, the error errText. When the request
 // at that line no longer is the one the response came from (the file was
 // edited), it is looked up by its key, and the response is described alone
-// when it is gone.
+// when it is gone. Without target.Text (the file is not open in an editor and
+// nothing was sent from it) the file is read from disk; when that fails too,
+// the report says the request's text is unavailable.
 func (h *HTTPAPI) AgentReport(target httpfile.Target, responseID, errText string) (string, error) {
 	var resp *httpfile.Response
 	if responseID != "" {
@@ -101,11 +104,17 @@ func (h *HTTPAPI) AgentReport(target httpfile.Target, responseID, errText string
 		}
 		resp = r
 	}
+	haveText := target.Text != ""
+	if !haveText && target.Path != "" {
+		if data, err := readAgentHTTPFile(target.Path); err == nil {
+			target.Text, haveText = string(data), true
+		}
+	}
 	file := httpfile.Parse(target.Text)
 	var req *httpfile.Request
 	if r, err := file.RequestAt(target.Line); err == nil {
 		req = &r
-	} else if resp == nil && errText == "" {
+	} else if resp == nil && errText == "" && haveText {
 		return "", err
 	}
 	if resp != nil && (req == nil || httpfile.KeyOf(*req) != resp.Key) {
@@ -117,7 +126,29 @@ func (h *HTTPAPI) AgentReport(target httpfile.Target, responseID, errText string
 			}
 		}
 	}
-	return httpfile.AgentReport(req, target.Env, resp, errText), nil
+	if !haveText && resp == nil && errText == "" {
+		return "", errors.New("the request's text is unavailable")
+	}
+	return httpfile.AgentReport(req, target.Env, resp, errText, haveText), nil
+}
+
+// maxAgentHTTPFile bounds the .http file AgentReport reads from disk.
+const maxAgentHTTPFile = 4 << 20
+
+// readAgentHTTPFile is a .http file's content, if it is a regular .http or
+// .rest file of at most maxAgentHTTPFile bytes: no other file is read for an agent.
+func readAgentHTTPFile(path string) ([]byte, error) {
+	if ext := strings.ToLower(filepath.Ext(path)); ext != ".http" && ext != ".rest" {
+		return nil, fmt.Errorf("%s is not a .http file", filepath.Base(path))
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > maxAgentHTTPFile {
+		return nil, fmt.Errorf("%s is not a .http file of at most %d MB", filepath.Base(path), maxAgentHTTPFile>>20)
+	}
+	return os.ReadFile(path)
 }
 
 // ClearCookies forgets the cookies collected for a file.

@@ -18,6 +18,7 @@
 - [Use terminals](how-to/use-terminals.md)
 - [Work with agents](how-to/work-with-agents.md)
 - [Run and test](how-to/run-and-test.md)
+- [Run Flint headless](how-to/run-flint-headless.md)
 - [Use the HTTP client](how-to/use-the-http-client.md)
 - [Manage AWS profiles](how-to/manage-aws-profiles.md)
 - [Use Docker](how-to/use-docker.md)

@@ -1,6 +1,6 @@
 # Headless: Flint without a window, for servers, CI and containers
 
-Status: version 1 designed, not built. This document is the contract for the implementation; where the code and this text disagree, fix one of them in the same pull request.
+Status: version 1 built. This document is the contract for the implementation; where the code and this text disagree, fix one of them in the same pull request.
 
 ## Problem
 
@@ -43,15 +43,15 @@ A question on the console looks like this, between fixed lines that Flint draws:
 ```
 ──── Flint asks ─────────────────────────────────────────────
 Approve this step?
-"Export fails on empty input" · bug-fix · step review
-Asked from the command line (pid 4121, flint)
+  "Export fails on empty input" · bug-fix · step review
+  Asked from the command line (pid 4121, flint).
 Type yes to Approve, or press Enter to cancel:
 ```
 
 - **To say yes, type the word `yes`.** Anything else, including an empty line, is Cancel, the default. A choice lists its buttons numbered from 1. Typing a button's number picks it; anything else is Cancel.
 - **One question at a time.** Questions wait their turn. A question that waits behind another and whose asker gives up (its context ends) is never shown. A question already on screen stays until it is answered, like a native dialog: its asker ignores a late answer. Enter dismisses it.
 - **Nothing answers in advance.** Pending input is flushed (`TCFLSH`, `TCIFLUSH`) just before a question is printed, and lines typed while no question is shown are thrown away. A `yes` typed early, or pasted, answers nothing.
-- **Text is cleaned.** Titles, messages and buttons go through `cli.Clean` (control and bidi characters removed, as for command output), and a message is cut at 4,000 bytes with "…". A run title or a tool call written by an agent cannot move the cursor, clear the screen or fake the frame.
+- **Text is cleaned.** Titles, messages and buttons go through `cli.Clean` (control and bidi characters removed, as for command output), and a message is cut at 4,000 bytes with "…" and indented by two spaces, so none of its lines starts where Flint's own lines do. After the answer Flint draws a closing rule. A run title or a tool call written by an agent cannot move the cursor, clear the screen or fake the frame.
 - **Ctrl-D or a closed terminal ends the console.** From then on every question is refused, as with no console. The daemon keeps running only while its foreground process lives (see [Process layout](#process-layout)), so closing the terminal stops it: use `tmux`, `screen` or a service manager to keep it running.
 
 **Agents' permission requests.** In the desktop app, a request the approval policy does not answer (`agentsession.Policy`, `state.json`'s `agentPolicy`, the same in both builds) is shown in the chat, and the user answers it there (`AgentChatAPI.Respond`). Headless has no chat view, so such a request would wait forever and the step would hang. Instead, the manager's event callback (`newAgentManager`) also calls `a.headlessEvent(e)`, which does nothing outside the headless build. In the headless build, for a `KindPermission` event that is still open (one the manager has not already answered by policy, grant or gate: `route` in `internal/agentsession/manager.go`), it asks on the console in a goroutine of its own: "Allow <agent> to <tool call title>?", with the chat, the folder, the tool call's kind, its locations and command (redacted, cleaned, bounded) and the request's options as buttons. The answer goes through `agents.Respond`. With no console, or on Cancel, it answers with the request's `reject_once` option, or `reject_always` when that is the only reject option, or cancels the turn (`agents.Cancel`) when there is no reject option at all. The refusal is logged and printed: "refused an agent's permission request (no one to ask): <title>". So an unattended daemon refuses what the policy does not allow, and a step that needed it fails with the agent's own explanation instead of hanging. To let agents do more unattended, configure the agent CLI's own allow-list (Claude Code's `permissions.allow`, Codex's approval mode), which Flint does not override.
@@ -63,7 +63,7 @@ The command line's caller check (`clisock.Classify`, `internal/cli/clisock/class
 - A human in a terminal (an SSH session, a `tmux` pane) is let through as today.
 - Anything the daemon started for an agent (a step's chat, an agent task's chat, a script step, the agent CLI's own shell commands) reaches Flint through a child that is not a terminal tab's shell, so it is an agent's caller with `InFlint`. Every command that acts is refused to it, human decisions with `cli.UserOnlyText`. The headless build has no terminal tabs, so there is no shell to let through.
 - An agent CLI the user runs outside the daemon is classified as today: refused, or (`cli.AgentAsks` commands) asked on the console, refused with no console.
-- **Detached and unknown callers** get the read-only commands and no command that acts, as today. With **`--allow-detached`** the headless build wraps the classifier (`cliClassifier`, which returns `a.classifyCaller` outside the headless build): a caller that is `Detached`, and only that kind, is treated as a human from the command line, and `What` gets "no terminal; allowed by --allow-detached", so a question names it. It never changes an agent's or an unknown caller's classification. It never makes a human decision pass on its own: `run approve` still needs `yes` on the console, and with no console (CI) it is refused. The price is written in the flag's help: a background job an agent left behind (parent re-parented to init) looks the same as a CI step, so use the flag only where no agent of yours runs outside Flint (a CI job, a container).
+- **Detached and unknown callers** get the read-only commands and no command that acts, as today. With **`--allow-detached`** the headless build wraps the classifier (`cliClassifier`, which returns the classifier it is given outside the headless build): a caller that is `Detached`, and only that kind, is treated as a human from the command line, and `What` and `Program` get "no terminal; allowed by --allow-detached", so a question names it (the question names the program). It never changes an agent's or an unknown caller's classification. It never makes a human decision pass on its own: `run approve` still needs `yes` on the console, and with no console (CI) it is refused. The price is written in the flag's help: a background job an agent left behind (parent re-parented to init) looks the same as a CI step, so use the flag only where no agent of yours runs outside Flint (a CI job, a container).
 
 `--allow-detached` is a flag and not a setting: it describes how this daemon is attached, and a setting would also apply to the desktop app.
 
@@ -105,11 +105,11 @@ What remains: a process of the same user can open the terminal's device (`/dev/p
   - It builds `NewApp()`, sets `a.alerts` with `newAlertsAPI` (the server stub: no notifications), and calls `a.startup(ctx)`. That starts the features and then the socket, as the Wails lifecycle service does. A daemon whose socket did not start (`a.cliServer.Load() == nil`) shuts down and exits 1 with "the command line could not start: see <log>".
   - Then `shellenv.Load()`, `WorkspaceAPI.TrustFolder` for `--trust`, and `WorkspaceAPI.OpenFolder` / `AddRoot` for the folders: the window's own functions, so validation, watchers, `features.RootsChanged` and the recent-folders list behave as when the window opens them.
   - Then it prints `ready`.
-  - On a signal or lifeline EOF it calls `a.shutdown()` and cancels the context, in the order the Wails lifecycle uses on quit (the implementation checks `application.App`'s shutdown and mirrors it; a test fixes the order).
+  - On a signal or lifeline EOF it cancels the context, then calls `a.shutdown()`: the order of Wails' `shutdownServices` (the context first, then the services in reverse, the lifecycle service last). A test fixes the order.
 - **`confirm_headless.go`** (`headless`): `askNative` and `chooseNative` on the console (`a.ctx` ends a question on quit), false and "" without one.
 - **`headless_off.go`** (`!headless`) and the headless side in `daemon_headless.go` provide the three seams the shared code calls:
   - `const headlessBuild` makes `openURL` return "not available in the headless build: no browser" instead of a silent nil when there is no Wails app (`wails_app.go`, one line).
-  - `a.cliClassifier()` is used by `startCLI` (`cli_server.go`, one line).
+  - `a.cliClassifier(a.classifyCaller)` is used by `startCLI` (`cli_server.go`, one line): it wraps the classifier, which the server build does not compile, so the seam takes it as an argument.
   - `a.headlessEvent(e)` is called by `newAgentManager` (`api_agent_session.go`, one line).
 
   Everything else that touches the window already checks `a.wails == nil` / `a.window == nil` (`emit`, title, background, quit, clipboard, menu) or is reachable only from bindings, which the headless build doesn't serve (the file pickers). No interface over the window is introduced: the two dialog functions per build are the seam, as `confirm.go` / `confirm_server.go` already are.
@@ -141,17 +141,17 @@ What remains: a process of the same user can open the terminal's device (`/dev/p
 - **Package `main`, headless tag** (`*_headless_test.go`, run in the headless CI job):
   - `askNative` / `chooseNative` with no console return false / "", and with a console fed `yes` return true.
   - `cliClassifier` with `--allow-detached` turns only `Detached` into a human caller, leaves agent and unknown callers alone, and is the plain classifier without the flag; a human decision from an allowed detached caller with no console is refused through `cli.DispatchWith`.
-  - `headlessEvent` with the fake agent driver the session tests use: an open permission request with no console is answered with its `reject_once` option, one already answered by the policy is left alone, and one with no reject option cancels the turn.
+  - `headlessEvent` with the fake agent driver the session tests use: an open permission request with no console is answered with its `reject_once` option (`reject_always` when it is the only one), one with no reject option cancels the turn, and on the console a button's number answers with that option. One already answered by the policy is never emitted by the manager (`route`; covered by agentsession's tests), so `headlessEvent` never sees it.
   - `openURL` returns the headless error.
   - A source test: `main_headless.go` and `daemon_headless.go` never mention `application.`.
-- **Build matrix**: CI builds the desktop (`production`), server and headless variants, and checks that `CGO_ENABLED=1 go build -tags server,headless` fails with the guard's identifier.
-- **`scripts/headless-smoke.sh`** (step 3 of this change, runs in the headless CI job; temporary `FLINT_CONFIG_DIR` and folders, no network):
-  - Build: the build succeeds with `CGO_ENABLED=0`; `go list -deps -tags server,headless .` names no `gtk`/`webkit` package; the binary is static (`file` / `ldd`).
+- **Build matrix**: CI builds the desktop (`production`), server and headless variants; the guard is checked by the smoke test. `CGO_ENABLED=1 go build -tags server,headless` fails with the guard's identifier where the GTK headers are installed.
+- **`scripts/headless-smoke.sh`** (runs in the headless CI job and the release; temporary `FLINT_CONFIG_DIR` and folders, no network):
+  - Build: the build succeeds with `CGO_ENABLED=0`; `go list -deps -tags server,headless .` names no `gtk`/`webkit` package and no package with cgo files; the binary is static (`file`); `go list` selects the guard with cgo on or without the `server` tag (a cgo build on a runner without GTK would fail in Wails before reaching the guard).
   - Arguments: `flint` alone and `flint <folder>` print the hint and exit 2; `flint daemon` with no folder exits 2; a command with no daemon prints the daemon's not-running sentence.
   - A running daemon (`--trust`, standard input not a terminal):
     - `state.json` lists the folder as trusted.
     - `flint workflow list` and `flint help` succeed.
-    - `flint workflow run …` from the script (no terminal) is refused with the detached sentence.
+    - `flint workflow run …` from the script (no terminal) is refused with the detached sentence (or as an agent's, when the script itself runs under an agent CLI).
     - A second daemon on the same configuration directory exits 1 with the "already runs" sentence.
     - The daemon holds no TCP socket.
     - SIGTERM stops it with status 0 and removes `cli.sock` and `cli.token`.

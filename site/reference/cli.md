@@ -7,13 +7,14 @@ flint workflow run bug-fix --task "The export button does nothing on Safari"
 flint run wait 3f2a9c0d1e4b5a6f && flint task pr 7b1c2d3e
 ```
 
-Flint must be running: otherwise every command says `flint: Flint is not running: start it first (flint <folder>)` and exits with status 1.
+Flint must be running: otherwise every command says `flint: Flint is not running: start it first (flint <folder>)` and exits with status 1. Without a window (a server, CI, a container), run the headless build's `flint daemon <folder>…` instead: the same commands talk to it, and its questions are asked on the daemon's terminal. See [Run Flint headless](../how-to/run-flint-headless.md).
 
 ## Installing
 
 - **macOS, Homebrew:** the cask links `flint` into your `PATH`.
 - **macOS, `make install`:** installs `scripts/flint` as `~/.local/bin/flint`.
 - **Linux:** the archive's `bin/flint` is Flint itself; the same binary runs the commands.
+- **Linux, headless:** the headless archive's `bin/flint` runs the commands and `flint daemon` ([Run Flint headless](../how-to/run-flint-headless.md)).
 
 On macOS `flint` is a small script: `flint [folder]` opens a folder as before, and for a command it runs the app's own binary (`flint.app/Contents/MacOS/flint`), which sends the command and exits within milliseconds, without a window or a Dock icon.
 

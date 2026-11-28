@@ -170,9 +170,15 @@ Open chats are part of the window's session. After a restart you see the transcr
 | **Fix with agent** on a language server problem | Path, line and column, severity, source, message and the surrounding lines |
 | **Fix all N in file** (`⌥⇧⌘L`) | Every problem in the file |
 | **Fix with agent** in the Tests tab, or "Fix Failed Tests with Agent" | The failed tests and their output |
+| **Fix with agent** in a run tab that failed, or "Fix Failed Run with Agent" | The command, how it ended and the last 80 lines of output (environment variable names, never their values) |
+| **Ask agent** under a SQL error, or "Ask Agent about Query Error" | The statement, the error, the database type and name and its table names; never the host, user or password |
+| **Ask agent** on a failed HTTP response, or "Ask Agent about HTTP Failure" | The request as written (variables not filled in, credential headers redacted), the status, headers and the start of the body, or the error |
+| **Fix with agent** / **Ask agent** in the paused debugger, or "Ask Agent about Debugger Stop" | Why it stopped, the panic message, the top stack frames and the frame's variables (values cut short) |
 | **Diagnose with AI** in the [Kubernetes extension](kubernetes.md)'s panel | Rollout state, problems, events and recent logs, with secrets redacted |
 
-Context goes to the chat of the folder it belongs to: the active or most recently used chat there, or a new chat with the default agent if there is none. It lands in the draft so you can add your own words before sending. `⌥`-click sends it immediately.
+Context goes to the chat of the folder it belongs to: the active or most recently used chat there, or a new chat with the default agent if there is none. It lands in the draft so you can add your own words before sending. `⌥`-click sends it immediately. Each action has a palette command you can bind a key to in Settings ▸ Keybindings.
+
+Everything Flint adds to the draft this way is redacted first, in one place: tokens, keys, passwords and your home folder are replaced, and from a credentials file (`.env`, keys, kubeconfig) only the path goes along. If redaction fails, nothing is added. What you type yourself is left alone.
 
 ## Prompt library
 

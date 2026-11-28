@@ -63,6 +63,10 @@ Output appears in a tab, and `path:line` locations in it are clickable. The proc
 
 With several folders in the window, each folder remembers its own selected configuration.
 
+### When a run fails
+
+If the program exits with a non-zero code, is killed by a signal you didn't send with Stop, or can't start, its tab shows **Fix with agent** (or "Fix Failed Run with Agent" in the palette). It puts the command line, the working directory, how the run ended and the last 80 lines of output in the agent chat's draft, so you can add to it before sending; `⌥`-click sends it right away. The environment variables the configuration sets are named, but their values are never included, and the whole text is redacted (tokens, passwords, your home folder) before it reaches the draft.
+
 ## Tests
 
 ### Running tests from the gutter
@@ -78,9 +82,9 @@ After a run, each test shows ✓ (passed), ✗ (failed) or ↷ (skipped) next to
 
 ### The Tests tab
 
-Results open in the **Tests** tab: a tree of packages and tests with status and duration, failure output with clickable locations, **Rerun failed tests**, rerun of a single test, and **Fix with agent**, which sends the failures to the agent chat.
+Results open in the **Tests** tab: a tree of packages and tests with status and duration, failure output with clickable locations, **Rerun failed tests**, rerun of a single test, and **Fix with agent**, which sends the failures to the agent chat. When the run fails without a failing test (the package doesn't compile, `TestMain` panics), **Fix with agent** sends the test run, how it ended and the end of its output instead.
 
-Command palette entries: "Run Tests in File", "Run Package Tests", "Rerun Failed Tests" and "Fix Failed Tests with Agent".
+Command palette entries: "Run Tests in File", "Run Package Tests", "Rerun Failed Tests", "Fix Failed Tests with Agent" and "Fix Failed Run with Agent".
 
 ### Supported runners
 
@@ -122,6 +126,8 @@ The editor highlights the current line. The **Debug** tab shows the stack frames
 | `⌘F2` | Stop |
 
 "Pause Program" in the palette pauses a running program.
+
+While the program is paused, the toolbar offers **Fix with agent** when it stopped on a panic or exception, and **Ask agent** on a breakpoint or step ("Ask Agent about Debugger Stop" in the palette). The agent's draft gets why it stopped, the panic message, the top 10 stack frames with `file:line`, and the variables of the frame you're looking at (at most 40, each value cut at 120 characters); the frame's line is attached. Flint only reads what the debugger already shows: no expression is evaluated, so asking never changes the program's state. `⌥`-click sends right away.
 
 ## Profiling Go programs
 

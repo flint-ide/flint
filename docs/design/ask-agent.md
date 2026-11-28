@@ -1,6 +1,6 @@
 # Ask the agent from every failure: database, HTTP, debugger, run exits
 
-Status: design, not implemented yet. This document is the contract for the implementation; where the code and this text disagree, fix one of them in the same pull request.
+Status: implemented. Where the code and this text disagree, fix one of them in the same pull request.
 
 ## Problem
 
@@ -80,13 +80,14 @@ export const DEBUG_VALUE_CHARS = 120
 export function runExitPrompt(r: RunExitInfo, root: string): string
 export function sqlErrorPrompt(q: SqlErrorInfo): string
 export function debugStopPrompt(d: DebugStopInfo, root: string): string
-export function outputTail(text: string, lines: number): string   // ANSI/OSC stripped, \r progress collapsed
-export function describeRunCommand(c: RunConfig): string            // "go run -race ./cmd/app -- --port 8080"
+export function outputLines(text: string): string[]                // ANSI/OSC stripped, \r progress collapsed
+export function outputTail(text: string, lines: number): string   // the last lines of outputLines, each cut
+export function describeRunCommand(c: RunCommandConfig): string     // "go run -race ./cmd/app --port 8080"
 ```
 
 - `RunExitInfo`: `{ title, kind, command, cwd, envNames, exit: RunExit, output }`. `exit` becomes "exited with code 2", "killed by SIGSEGV" or "failed to start: <error>". Environment **values** are never read into the prompt, only the names. Prompt: *"`<title>` failed (exited with code 2). Find out why and fix it:"* followed by the command block and the output tail (`(last 80 lines)` when cut).
 - `SqlErrorInfo`: `{ driver, database, readOnly, sql, error, tables: {schema, name}[] }`. There is no field for host, port, user, password or connection name, so the builder cannot leak them; the type is the guarantee and a test pins it. Tables named in the statement (case-insensitive identifier match, with or without schema) come first, then the rest in order, cut at `SQL_MAX_TABLES` with "…and N more". The tables come from the console's schema cache (`useDatabase().schemas` for the connection and database), loading them if needed; a failure to load leaves the list out rather than blocking the hand-off.
-- `DebugStopInfo`: `{ reason, text, exception?: {id, description}, frames: StackFrame[], variables: Variable[] }`. Frames with a source show `name (rel/path.go:42)`, the others `name`. A variable is `name type = value`, the value cut at `DEBUG_VALUE_CHARS` with `…`; children are not expanded. The attachment is the shown frame's file with `startLine`/`endLine` at its line (no text: the agent reads the file).
+- `DebugStopInfo`: `{ reason, text, exception?: {id, description}, frames, frame?, variables }` (`frame` is the one the variables belong to). Frames with a source show `name (rel/path.go:42)`, the others `name`. A variable is `name type = value`, the value cut at `DEBUG_VALUE_CHARS` with `…`; children are not expanded. The attachment is the shown frame's file with `startLine`/`endLine` at its line (no text: the agent reads the file).
 
 ### Run exits (`store/run.ts`)
 
@@ -99,7 +100,7 @@ export function describeRunCommand(c: RunConfig): string            // "go run -
 
 - `RunState` remembers the driver and read-only flag of the connection the run went to (it already keeps `connId` and `database`).
 - `ResultArea` shows **Ask agent** below the error text; the console's `registerSqlConsole` actions gain `askAgent(send)` for the palette command.
-- `features/database/lib/` is not used for the builder: it lives in `lib/failurePrompts.ts` with the others so the four share bounds and tests. The database feature module adds only the button and the command (registered with its other commands in `features/database/commands.ts`).
+- `features/database/lib/` is not used for the builder: it lives in `lib/failurePrompts.ts` with the others so the four share bounds and tests. The database feature module adds the button, the command (registered with its other commands in `features/database/commands.ts`) and `store/sqlAgent.ts`, which resolves the default database and gathers the table names from the schema cache (waiting at most 3 s for a load).
 
 ### HTTP client (`internal/httpfile`, `api_http.go`, `store/httpClient.ts`)
 
@@ -110,7 +111,7 @@ The request as written and the response headers are best read in Go, which parse
 // AgentReport describes a failed exchange for an agent: the request as written
 // (variables unresolved), the environment's name, and the response or the error,
 // bounded, with credential headers redacted. Not yet redacted by shape: askAgent does that.
-func AgentReport(req Request, env string, resp *Response, errText string) string
+func AgentReport(req *Request, env string, resp *Response, errText string) string // req nil: no longer in the file
 
 // api_http.go
 // AgentReport parses the request at target.Line and adds the kept response id (or errText).
@@ -120,7 +121,7 @@ func (h *HTTPAPI) AgentReport(target httpfile.Target, responseID, errText string
 - Header values are replaced by `[redacted]` when the name is `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie` or contains `token`, `secret`, `password`, `api-key`/`apikey`, `session` or `auth` (case-insensitive), **unless** the whole value is one or more `{{variable}}` references, which tell the agent which variable is involved without its value (`Authorization: Bearer {{token}}` stays).
 - Request body: the inline body, first 40 lines / 2 KiB; a `< file` body is named, not read.
 - Response: status line, final URL (through `redact.String`, which removes `user:pass@` and `token=…` query values), headers as above, the display body's first `HTTP_BODY_LINES` lines / 4 KiB with "(N more bytes)".
-- The response tab remembers the line of the request each response or error came from (`HttpView.sentLine`, set by `send`). If the file was edited and the parsed request at that line no longer has the response's `Key`, the report says so and gives the response alone with the method and final URL.
+- The response tab remembers the text and line of the request it sent (`HttpView.sent`). The report reads the editor's current text when the file is open (else the sent text); if the request at that line no longer has the response's `Key`, it is looked up by its key, and when it is gone the report says so and gives the response alone with the method and URL.
 
 ### Debugger (`internal/dap`, `api_debug.go`, `store/debug.ts`)
 

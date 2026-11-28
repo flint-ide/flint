@@ -37,6 +37,7 @@ A SQL console is a scratchpad: it saves automatically and is still there after a
 - `⌘↵` runs the statement under the cursor, or the selection.
 - Autocompletion uses the selected database's schema.
 - Results appear in a table that handles up to 200,000 rows, with export to TSV or JSON.
+- When a statement fails (or the connection does), **Ask agent** under the error puts the statement, the error, the database type and name, whether the connection is read-only and the names of up to 100 tables (the ones the statement uses first) in the agent chat's draft; "Ask Agent about Query Error" in the palette does the same and `⌥`-click sends right away. The host, user, password and the connection's name are never included, and the agent is asked not to change data or schema without asking you.
 
 ## Query history
 

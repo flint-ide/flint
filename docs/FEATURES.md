@@ -152,7 +152,8 @@ Persistent SQL consoles and notes (MD/TXT) with autosave. `⌘↵` runs the quer
 - A shared panel in the right dock (`+` → claude / codex / a custom agent): streamed response, tool calls with a mini diff, the plan, and the list of changed files.
 - Edits and reads go through without asking (the "auto: edits" policy), except outside the chat's folder and inside the protected folders (`.git`, `.claude`, `.codex`, `.vscode`, `.idea` and `.flint`, which holds the workflows, run configurations, agents, roles and prompts Flint runs), which ask; commands ask for permission.
 - `⌘L` attaches the selection or the current file to the conversation.
-- "Send to agent" (LSP problems, terminal output) uses the shared `askAgent` (`frontend/src/lib/askAgent.ts`): it picks the active or most recently used chat of the folder the content belongs to (the file's folder, or the active tab's folder when there is no file). If there is none, it opens a new chat in that project with the preferred agent. The content goes into the draft so you can add to it; `⌥`-click sends it immediately.
+- "Send to agent" / "Fix with agent" / "Ask agent" everywhere a failure shows (LSP problems, terminal output, failed tests, a run that exits non-zero, a SQL error, a failed HTTP request, a debugger stopped on a panic, CI, review threads, merge conflicts, failed agent tasks) uses the shared `askAgent` (`frontend/src/lib/askAgent.ts`): it picks the active or most recently used chat of the folder the content belongs to (the file's folder, or the active tab's folder when there is no file). If there is none, it opens a new chat in that project with the preferred agent. The content goes into the draft so you can add to it; `⌥`-click sends it immediately. Each has a palette command in the *Agent* category with no default key (bind one in Settings ▸ Keybindings).
+- **Everything put in a draft is redacted in one place**: before `askAgent` touches the draft it sends the prompt and the attachments' texts through `AgentChatAPI.RedactContext` (`internal/redact`: credentials by shape and by key name, the home directory as `~`); a snippet of a credentials file (`.env`, keys, kubeconfig…) is attached by its path alone. If that step fails nothing is added (an error toast says so). Only what Flint adds is redacted, never what you typed.
 - Prompt library (`internal/prompts`, `PromptsAPI`, `components/agent/PromptPicker.tsx`): typing `/` in any chat lists Markdown prompts from `.flint/prompts` (repository), the config dir's `prompts/` (personal) and the built-in `/review`, `/test`, `/explain`, `/fix` (`prompts.builtins`), project over personal over built-in. Optional front matter: `description`, `agent`, `args`. Choosing one fills the draft with `{{selection}}` and `{{problems}}` (redacted; no selection from a credentials file), `{{file}}`, `{{diff}}` (bounded, redacted, credentials files such as `.env` left out and only named; `redact.SecretFile`), `{{branch}}` and the args filled in (one pass); nothing is sent automatically. Text that matches no prompt, or anything sent after `Esc`, reaches the agent unchanged (`/compact`). "Run Prompt…" and "New Prompt…" in the palette. Files are read when the list opens (no watcher, no polling); only regular files ≤ 64 KB that stay inside the folder (and the project) after resolving links. In Restricted Mode project prompts are marked "untrusted repo" and can't replace a built-in or personal one.
 - The chat header shows usage: cumulative input/output tokens, cost in USD when the agent reports it (codex usually does not), and a context fill bar (for example "42% context"), with details in a tooltip. The status bar shows the total for the folder (with several folders, for the whole workspace, broken down in the tooltip). Usage is part of the saved session.
 
@@ -363,6 +364,7 @@ PR review inside the IDE through GitHub's REST and GraphQL APIs (`internal/githu
 - Without configurations Flint detects Go `main` packages, `Makefile` targets and `package.json` scripts on its own (they are written to the file only after you edit them).
 - Selector with ▶ Run / ↻ Rerun / ■ Stop in the title bar. Output goes to a tab with xterm.js and clickable `path:line`.
 - The process runs in a PTY in its own process group, so Stop (SIGINT, then SIGKILL after 3 s) also ends child processes (`go run`, `npm run`).
+- A run that ends with a non-zero exit code, is killed by a signal you did not send with Stop, or fails to start shows **Fix with agent** in its tab ("Fix Failed Run with Agent" in the palette: the active run tab, else the last run): the draft gets the configuration's name and type, its command line, the working directory, the **names** (never the values) of the environment variables it sets, how it ended and the last 80 lines of output (colours and progress redraws removed, lines cut at 500 characters).
 - The `debug` field is reserved for the DAP debugger (`dlv dap`), and `profileURL` points at the program's `net/http/pprof` endpoint for profiling (see [Profiling](#profiling-go)).
 
 ### Tests
@@ -371,6 +373,7 @@ PR review inside the IDE through GitHub's REST and GraphQL APIs (`internal/githu
 - ▶ next to `package` (or on line 1 of a JS file) runs the whole file; `⌥`-click runs the whole package.
 - The result is shown next to each test: ✓ / ✗ / ↷.
 - *Tests* tab: a tree of packages and tests with status and duration, failure output with clickable locations, "Rerun failed", and rerun of a single test.
+- **Fix with agent** on the *Tests* tab hands the failed tests (name, location, the last 40 lines of each one's output) to the agent; a run that fails without a failed test (a build error, a panic in `TestMain`, a crashed runner) gets the same button with the run-exit prompt (the test request, how it ended, the output's end).
 - Go: `go test -json`, parsed in Go. JS: `node --test --test-reporter=tap` (also through the repository's `test` script, `webbuild --test`). Other runners (jest, vitest) run through the `test` script and report only the exit code.
 
 ### Debugger
@@ -380,6 +383,7 @@ PR review inside the IDE through GitHub's REST and GraphQL APIs (`internal/githu
 - Breakpoints: click in the gutter of `.go` files, or `⌘F8`. They move with edits and are part of the saved session.
 - When stopped, the editor shows the current line, and the *Debug* tab shows stack frames, variables (expanded lazily) and a console with program output and expression evaluation.
 - Stepping: `F9` resume, `F8` step over, `F7` step into, `⇧F8` step out, `⌘F2` stop.
+- While paused the toolbar has **Fix with agent** (stopped on a panic or exception) or **Ask agent** (a breakpoint or step); "Ask Agent about Debugger Stop" in the palette. The draft gets the stop reason, the adapter's text and the exception's description (DAP `exceptionInfo`, cut at 4 KiB), the top 10 frames as `function (path:line)`, and the shown frame's top-level variables (at most 40, values cut at 120 characters, not expanded), with the frame's line attached. Nothing is evaluated, so asking does not change the program's state.
 - Requires `dlv` (`go install github.com/go-delve/delve/cmd/dlv@latest`) and macOS developer mode (`sudo DevToolsSecurity -enable`).
 
 ### Profiling (Go)
@@ -411,6 +415,7 @@ PR review inside the IDE through GitHub's REST and GraphQL APIs (`internal/githu
 - The SQL console has a database selector next to the connection, and the scratchpad remembers the choice.
 - The database in a profile is only a default and is optional. Without it Flint connects to `postgres` (ClickHouse: `default`).
 - SQL autocompletion from the selected database's schema; read-only mode.
+- A run or EXPLAIN that ends with an error (including "cannot connect") shows **Ask agent** under the error ("Ask Agent about Query Error" in the palette). The draft gets the driver, the database's name, whether the connection is read-only, the statement, the error and up to 100 table names of that database (the ones the statement names first). The host, port, user, password and the connection's name are never part of it, and the agent is asked not to run statements that change data or schema without asking you.
 
 ### Query history
 
@@ -461,6 +466,7 @@ IntelliJ-style `.http` / `.rest` files with requests to your own APIs.
 - Go sends the request (`net/http`): 30 s timeout, Cancel, a separate cookie jar per file, and readable TLS errors.
 - The response opens in a tab right after the file: status, time, size, collapsible headers, and the body in a read-only editor with JSON / XML / HTML highlighting (Go formats JSON; the type comes from `Content-Type` or is detected from the body). For bodies over 5 MB the beginning is shown, and "Save to file" writes the whole body.
 - "Copy as curl" and a history of the last few responses for each request (in memory only, with a limit).
+- **Ask agent** in the response toolbar when the send failed (network, TLS, timeout, a request Flint could not prepare) or the status is 400 or more ("Ask Agent about HTTP Failure" in the palette). Go writes the description (`HTTPAPI.AgentReport`): the request **as written** in the `.http` file (variables not filled in, so environment values never go along), the environment's name, the status line, the final URL, the response headers and the first 60 lines / 4 KiB of the body, or the error. `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie` and headers whose names contain token, secret, password, api-key, session or auth are `[redacted]` unless their value is only `{{variable}}` references (`Bearer {{token}}` stays); a `< file` body is named, not read.
 - Palette: "Send Request", "New HTTP Request File", "Select HTTP Environment", "Copy Request as curl", "Toggle HTTP Follow Redirects", "Clear HTTP Cookies".
 
 **Add `http-client.private.env.json` to `.gitignore`**: it holds secrets (tokens, passwords). Flint does not write headers or variable values to its logs.

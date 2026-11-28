@@ -104,6 +104,12 @@ type ToolCall struct {
 	Output string `json:"output,omitempty"`
 	// Diffs are file edits proposed or made by the call.
 	Diffs []Diff `json:"diffs,omitempty"`
+	// Grants are the tool sets (ToolSetEdit, ToolSetWeb) a permission
+	// request would widen the agent's sandbox with for the rest of its
+	// session (a Codex grant root or permissions request; Paths are the
+	// granted roots). Such a request is answered automatically only under
+	// "approve everything", never in a chat whose profile narrows approvals.
+	Grants []string `json:"-"`
 }
 
 // Diff is a file edit. OldText is empty for new files.

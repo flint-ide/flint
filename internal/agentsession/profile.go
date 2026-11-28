@@ -104,6 +104,13 @@ func (p Profile) NarrowsApproval() bool {
 	return p.ApproveNone || p.AutoApprove != nil || p.Scope != nil
 }
 
+// KeepsAsking reports whether the chat may not get standing grants ("always
+// allow" answers): the profile narrows approvals, keeps edits to a scope or
+// leaves tools out, and only answers given call by call keep it so.
+func (p Profile) KeepsAsking() bool {
+	return p.NarrowsApproval() || p.Tools != nil
+}
+
 // AllowsFlintTool reports whether a chat with this profile is offered the
 // Flint MCP tool name (when the user switched it on).
 func (p Profile) AllowsFlintTool(name string) bool {
@@ -148,6 +155,11 @@ func (p Profile) Decide(tc ToolCall, cwd string, folders []string, global Policy
 	if name == "" {
 		name = "this agent"
 	}
+	for _, g := range tc.Grants {
+		if !p.Has(g) {
+			return DecideRefuse, name + " may not widen its sandbox with " + g
+		}
+	}
 	edit := false
 	switch tc.Kind {
 	case ToolEdit, ToolMove, ToolDelete:
@@ -170,22 +182,29 @@ func (p Profile) Decide(tc ToolCall, cwd string, folders []string, global Policy
 		}
 		return DecideAsk, ""
 	}
-	eff := p.Narrow(global)
-	auto := false
-	switch tc.Kind {
-	case ToolRead, ToolSearch:
-		auto = eff.Reads && (global.AutoApproveAll || allInside(tc.Paths, cwd, folders...))
-	case ToolEdit, ToolMove, ToolDelete:
-		// With a scope the protected folders ask even under "approve
-		// everything": allInside leaves them out.
-		auto = eff.Edits && (global.AutoApproveAll && p.Scope == nil || allInside(tc.Paths, cwd, folders...))
-	default:
-		auto = eff.Others
+	auto := p.decideKind(tc, p.Narrow(global), cwd, folders, global)
+	if len(tc.Grants) > 0 {
+		// Widening the sandbox for the session: only under "approve
+		// everything" and a profile that narrows no approval.
+		auto = global.AutoApproveAll && !p.NarrowsApproval()
 	}
 	if auto {
 		return DecideAuto, ""
 	}
 	return DecideAsk, ""
+}
+
+// decideKind reports whether Flint answers a request of tc's kind by itself.
+func (p Profile) decideKind(tc ToolCall, eff Effective, cwd string, folders []string, global Policy) bool {
+	switch tc.Kind {
+	case ToolRead, ToolSearch:
+		return eff.Reads && (global.AutoApproveAll || allInside(tc.Paths, cwd, folders...))
+	case ToolEdit, ToolMove, ToolDelete:
+		// With a scope the protected folders ask even under "approve
+		// everything": allInside leaves them out.
+		return eff.Edits && (global.AutoApproveAll && p.Scope == nil || allInside(tc.Paths, cwd, folders...))
+	}
+	return eff.Others
 }
 
 // InScope reports whether paths is non-empty and every path (absolute, or
@@ -204,7 +223,7 @@ func (p Profile) InScope(paths []string, cwd string, folders []string) bool {
 		real := Resolve(f)
 		if !slices.ContainsFunc(roots, func(root string) bool {
 			rel, err := filepath.Rel(Resolve(root), real)
-			if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) {
+			if err != nil || rel == "." || escapes(rel, filepath.Separator) || filepath.IsAbs(rel) {
 				return false
 			}
 			return MatchScope(p.Scope, filepath.ToSlash(rel))
@@ -220,6 +239,10 @@ func (p Profile) InScope(paths []string, cwd string, folders []string) bool {
 // in .gitignore; a glob that matches a folder covers everything inside it.
 func MatchScope(globs []string, rel string) bool {
 	segs := strings.Split(rel, "/")
+	if slices.Contains(segs, "..") {
+		// Never a path inside the root, whatever "**" would match.
+		return false
+	}
 	for _, g := range globs {
 		pat := strings.Split(strings.TrimSuffix(g, "/"), "/")
 		if len(pat) == 1 {

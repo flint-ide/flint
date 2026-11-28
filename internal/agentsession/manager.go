@@ -35,6 +35,10 @@ func (p Policy) autoApproves(tc ToolCall, cwd string, folders ...string) bool {
 	if p.AutoApproveAll {
 		return true
 	}
+	if len(tc.Grants) > 0 {
+		// Widening the sandbox lasts for the whole session.
+		return false
+	}
 	switch tc.Kind {
 	case ToolEdit, ToolMove, ToolDelete:
 		return p.AutoApproveEdits && allInside(tc.Paths, cwd, folders...)
@@ -110,7 +114,14 @@ func Inside(path, cwd string) bool {
 		path = filepath.Join(cwd, path)
 	}
 	rel, err := filepath.Rel(root, resolveExisting(filepath.Clean(path)))
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../") && !filepath.IsAbs(rel)
+	return err == nil && !escapes(rel, filepath.Separator) && !filepath.IsAbs(rel)
+}
+
+// escapes reports whether rel, a result of filepath.Rel on a system whose
+// separator is sep, leaves its base folder (".." or "../x"; on Windows
+// "..\\x").
+func escapes(rel string, sep byte) bool {
+	return rel == ".." || strings.HasPrefix(rel, ".."+string(sep))
 }
 
 // Resolve cleans path and resolves the symlinks in its longest existing prefix.
@@ -170,6 +181,10 @@ type managed struct {
 	// profile narrows what the session may do (a defined agent's, see
 	// Profiled); nil for none.
 	profile *Profile
+	// withheld are the "always allow" options taken out of the session's
+	// open requests (Profile.KeepsAsking), by request id; guarded by
+	// Manager.mu.
+	withheld map[string][]string
 }
 
 // NewManager creates a manager that forwards events to emit.
@@ -418,6 +433,9 @@ func (m *Manager) route(s *managed, e Event) {
 			m.refuse(s, e, why)
 			return
 		}
+		if s.profile.KeepsAsking() {
+			e.Permission = m.withhold(s, *e.Permission)
+		}
 	}
 	if e.Kind == KindPermission && e.Permission != nil && s.reviewer {
 		// A reviewer chat: the user answers every request (WithReviewer).
@@ -471,6 +489,32 @@ func optionOf(req PermissionRequest, kinds ...string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// withhold returns req without its "always allow" options and remembers
+// them, so Respond refuses them too: a standing grant would let the engine
+// run later calls without asking Flint (Claude Code's setMode acceptEdits or
+// a rule, Codex's acceptForSession), past the profile's scope and approvals.
+func (m *Manager) withhold(s *managed, req PermissionRequest) *PermissionRequest {
+	var ids []string
+	opts := make([]PermissionOption, 0, len(req.Options))
+	for _, o := range req.Options {
+		if o.Kind == AllowAlways {
+			ids = append(ids, o.ID)
+			continue
+		}
+		opts = append(opts, o)
+	}
+	req.Options = opts
+	if len(ids) > 0 {
+		m.mu.Lock()
+		if s.withheld == nil {
+			s.withheld = map[string][]string{}
+		}
+		s.withheld[req.ID] = ids
+		m.mu.Unlock()
+	}
+	return &req
 }
 
 // refuse answers a request the session's profile refuses with its reject
@@ -567,6 +611,15 @@ func (m *Manager) Respond(sessionID, requestID, optionID string) error {
 	s, err := m.get(sessionID)
 	if err != nil {
 		return err
+	}
+	m.mu.Lock()
+	withheld := slices.Contains(s.withheld[requestID], optionID)
+	if !withheld {
+		delete(s.withheld, requestID)
+	}
+	m.mu.Unlock()
+	if withheld {
+		return fmt.Errorf("option %q is not offered to %s", optionID, cmp.Or(s.profile.Agent, "this agent"))
 	}
 	// Before the agent hears the answer: its call must find the approval.
 	m.settleAction(sessionID, requestID, optionID)

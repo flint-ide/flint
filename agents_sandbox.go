@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -38,9 +39,6 @@ const agentSandboxOff = "switch off “Run agent tasks in a sandbox” in Settin
 type chatSandbox struct {
 	confiner as.Confiner
 	view     *as.SandboxView
-	// common are the worktrees' common git folders, by worktree, for the
-	// task's mark (git.Guard).
-	common map[string]string
 }
 
 // definition is the defined agent name is in loaded (nil for any other
@@ -63,15 +61,14 @@ func (a *App) confine(ctx context.Context, loaded loadedAgents, name, engine, cw
 	return as.WithConfiner(ctx, sb.confiner), sb, nil
 }
 
-// confined records a confined chat that started: its view for the UI and
-// the mark on its tasks.
+// confined records a confined chat that started: its view for the UI (its
+// tasks were marked before it started, agentSandbox).
 func (a *App) confined(info *as.SessionInfo, sb *chatSandbox) {
 	if sb == nil {
 		return
 	}
 	info.Sandbox = sb.view
 	a.chatSandboxes.set(info.ID, sb.view)
-	a.markSandboxed(sb)
 }
 
 // chatSandboxes are the views of the running confined chats, by chat id.
@@ -93,14 +90,21 @@ func (c *chatSandboxes) drop(id string) { c.m.Delete(id) }
 
 // agentSandbox returns the sandbox a chat of engine in cwd starts in, with
 // the additional folders of ctx (a joint group's worktrees): nil when the
-// setting is off or cwd is no agent task's worktree, an error when it must
-// be confined and cannot be. def is the defined agent the chat starts as
-// (nil otherwise); this version ignores it: per-agent sandbox settings plug
-// in here.
+// setting is off or cwd is in no agent task's worktree, an error when it must
+// be confined and cannot be. Before it returns a sandbox, the tasks are
+// marked (persisted) as worked in by a confined agent: from then on Flint
+// guards its git there and runs none of the worktree's code unconfined
+// (sandboxedWorktree). def is the defined agent the chat starts as (nil
+// otherwise); this version ignores it: per-agent sandbox settings plug in
+// here.
 func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentdefs.Definition) (*chatSandbox, error) {
 	_ = def
 	cfg := a.currentSettings().AgentTasks
-	if !cfg.Confined() || len(a.tasksByFolder(cwd)) == 0 {
+	if !cfg.Confined() {
+		return nil, nil
+	}
+	store := a.taskStore()
+	if _, ok := taskContaining(store, cleanFolder(cwd)); !ok {
 		return nil, nil
 	}
 	s := probeSandbox()
@@ -115,21 +119,41 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 		return fail(err)
 	}
 	home = realPath(home)
-	sb := &chatSandbox{common: map[string]string{}}
+	common := map[string]string{} // worktree → its common git folder
 	var worktrees []sandbox.AgentWorktree
+	var refs []string
 	for _, dir := range append([]string{cwd}, as.Folders(ctx)...) {
-		w, common, err := gitGrants(ctx, dir)
+		task, ok := taskContaining(store, cleanFolder(dir))
+		if !ok {
+			return fail(fmt.Errorf("%s is not in an agent task's worktree", dir))
+		}
+		key := task.Worktree
+		w, c, err := gitGrants(ctx, key, task.Branch)
 		if err != nil {
 			return fail(err)
 		}
 		worktrees = append(worktrees, w)
-		sb.common[filepath.Clean(dir)] = common
+		common[key] = c
+		if r := branchFolder(task.Branch) + "/…"; !slices.Contains(refs, r) {
+			refs = append(refs, r)
+		}
 	}
-	root, data := a.engineState(engine, home)
+	// The engine's private folder, in the worktree's own git folder (which
+	// the agent writes, and git removes with the worktree).
+	var envKey, envValue, userRoot string
+	var login []string
+	if h, ok := a.engineHome(engine, home); ok {
+		private := filepath.Join(worktrees[0].GitWrite[0], "flint-agent", h.Name)
+		if login, err = as.PrivateHome(h, private); err != nil {
+			return fail(err)
+		}
+		envKey, envValue, userRoot = h.Env, private, h.Root
+	}
 	policy, what, err := sandbox.BuildAgent(sandbox.AgentRequest{
 		GOOS: runtime.GOOS, Home: home, ConfigDir: realPath(a.configDir), RunDir: hostmode.RunDir(a.configDir),
-		Worktrees: worktrees, TempDirs: scriptTempDirs(), State: prepareState(root, data),
+		Worktrees: worktrees, TempDirs: scriptTempDirs(), State: login,
 		Writable:     expandAll(cfg.SandboxWritable, home),
+		EngineRoots:  a.engineRoots(home),
 		LocalSockets: cfg.SandboxLocalSockets,
 		Resolve:      filepath.EvalSymlinks, ReadDir: sandbox.DirNames,
 	})
@@ -140,9 +164,16 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 	if err != nil {
 		return fail(err)
 	}
+	if err := a.markSandboxed(common); err != nil {
+		return fail(fmt.Errorf("cannot remember the task as sandboxed: %w", err))
+	}
+	sb := &chatSandbox{}
 	sb.confiner = func(argv, env []string) ([]string, []string, error) {
 		if !filepath.IsAbs(argv[0]) {
 			return nil, nil, fmt.Errorf("%s is not an absolute path", argv[0])
+		}
+		if envKey != "" {
+			env = as.SetEnv(env, envKey, envValue)
 		}
 		args, extra, err := sandbox.Command(launcher, policy, s, argv)
 		if err != nil {
@@ -150,16 +181,39 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 		}
 		return args, append(env, extra...), nil
 	}
-	sb.view = sandboxView(s, policy, what, home, root)
+	sb.view = sandboxView(s, policy, what, home, userRoot, refs)
 	return sb, nil
 }
 
+// taskContaining is the task whose worktree is dir or holds it (dir from
+// cleanFolder).
+func taskContaining(s agenttask.Store, dir string) (agenttask.Task, bool) {
+	for _, tasks := range s {
+		for _, t := range tasks {
+			if t.Worktree != "" && inFolder(t.Worktree, dir) {
+				return t, true
+			}
+		}
+	}
+	return agenttask.Task{}, false
+}
+
+// branchFolder is the folder of refs/heads a task's branch is in ("flint"
+// for flint/fix-login): what a confined agent may write of the branches.
+func branchFolder(branch string) string {
+	return path.Dir(branch)
+}
+
 // gitGrants asks git where worktree's git data is and returns what a
-// confined agent may write of it: the worktree's own git folder and the
-// common folder's objects, refs, logs and reftable (those that exist), not
-// its hooks, config or top. A folder that is no linked worktree (its git
-// folder is the common one) cannot be granted without them.
-func gitGrants(ctx context.Context, worktree string) (sandbox.AgentWorktree, string, error) {
+// confined agent may write of it, and the common git folder: the
+// worktree's own git folder (first), the common folder's objects, and the
+// folder of its branch under refs/heads and logs/refs/heads. Not the other
+// branches' folders, tags, hooks, config, packed-refs or the top. A folder
+// that is no linked worktree (its git folder is the common one), a branch
+// at the top of refs/heads (its folder holds every branch) and a
+// repository with the reftable format (one folder for every ref) cannot be
+// granted.
+func gitGrants(ctx context.Context, worktree, branch string) (sandbox.AgentWorktree, string, error) {
 	repo, err := git.Open(ctx, worktree)
 	if err != nil {
 		return sandbox.AgentWorktree{}, "", fmt.Errorf("git in %s: %w", worktree, err)
@@ -168,52 +222,51 @@ func gitGrants(ctx context.Context, worktree string) (sandbox.AgentWorktree, str
 	if gitDir == common || filepath.Dir(gitDir) != filepath.Join(common, "worktrees") {
 		return sandbox.AgentWorktree{}, "", fmt.Errorf("%s is not a worktree of its repository", worktree)
 	}
-	w := sandbox.AgentWorktree{Path: worktree, GitWrite: []string{gitDir}}
-	for _, part := range []string{"objects", "refs", "logs", "reftable"} {
-		p := filepath.Join(common, part)
-		if isDir(p) {
-			w.GitWrite = append(w.GitWrite, p)
+	if isDir(filepath.Join(common, "reftable")) {
+		return sandbox.AgentWorktree{}, "", errors.New("the repository keeps its branches in the reftable format, whose one folder holds every branch: the sandbox cannot give the agent its branch alone")
+	}
+	folder := branchFolder(branch)
+	if branch == "" || folder == "." || path.Clean(branch) != branch || path.IsAbs(branch) || strings.Contains(branch, "..") {
+		return sandbox.AgentWorktree{}, "", fmt.Errorf("the task's branch %q is at the top of refs/heads, next to every other branch: set a branch prefix ending in / (Settings ▸ Agents ▸ Agent tasks) for sandboxed tasks", branch)
+	}
+	w := sandbox.AgentWorktree{Path: worktree, GitWrite: []string{gitDir, filepath.Join(common, "objects")}}
+	for _, top := range []string{"refs/heads", "logs/refs/heads"} {
+		dir := filepath.Join(common, filepath.FromSlash(top), filepath.FromSlash(folder))
+		// Git writes a branch's lock file next to it and creates the
+		// folder only when it is missing: the sandbox grants what exists.
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return sandbox.AgentWorktree{}, "", fmt.Errorf("git's folder for the task's branch: %w", err)
 		}
+		w.GitWrite = append(w.GitWrite, dir)
 	}
 	return w, common, nil
 }
 
-// engineState is the engine's data folder and what of it the agent writes
-// (agentsession.StateDirs), read from the driver registered under engine;
-// "" and nil for an engine that says nothing (a custom agent: the user adds
-// its folder to agentTasks.sandboxWritable).
-func (a *App) engineState(engine, home string) (string, []string) {
+// engineHome describes the engine's configuration folder, from the driver
+// registered under engine (agentsession.StateDirs); false for an engine
+// that says nothing (a custom agent: the user adds its folder to
+// agentTasks.sandboxWritable).
+func (a *App) engineHome(engine, home string) (as.EngineHome, bool) {
 	if a.agentMgr == nil {
-		return "", nil
+		return as.EngineHome{}, false
 	}
 	sd, ok := a.agentMgr.Driver(engine).(as.StateDirs)
 	if !ok {
-		return "", nil
+		return as.EngineHome{}, false
 	}
-	return sd.SandboxState(home, os.Getenv)
+	return sd.SandboxHome(home, os.Getenv), true
 }
 
-// prepareState creates the data folders of an engine that are missing
-// (Landlock grants only what exists, and the agent cannot create them in
-// its read-only root) and leaves out the data files that don't exist yet
-// (the engine writes them the first time it runs unconfined). Nothing is
-// created when the root itself is missing, and only the given names inside
-// it. A data entry with an extension is a file.
-func prepareState(root string, data []string) []string {
-	if root == "" || !isDir(root) {
+// engineRoots are the configuration folders of every registered engine
+// that has one: no folder the user adds may be, hold or sit inside one.
+func (a *App) engineRoots(home string) []string {
+	if a.agentMgr == nil {
 		return nil
 	}
 	var out []string
-	for _, d := range data {
-		if filepath.Dir(d) != root {
-			continue
-		}
-		if _, err := os.Lstat(d); err == nil {
-			out = append(out, d)
-			continue
-		}
-		if filepath.Ext(d) == "" && os.Mkdir(d, 0o700) == nil {
-			out = append(out, d)
+	for _, name := range a.agentMgr.Agents() {
+		if h, ok := a.engineHome(name, home); ok && !slices.Contains(out, h.Root) {
+			out = append(out, h.Root)
 		}
 	}
 	return out
@@ -230,8 +283,10 @@ func expandAll(dirs []string, home string) []string {
 
 // sandboxView is what the chat header and the step card say of a confined
 // chat: where its agent writes (as the user reads it), local sockets, this
-// system's gaps and what was not granted.
-func sandboxView(s sandbox.Support, p sandbox.Policy, what sandbox.AgentWhat, home, stateRoot string) *as.SandboxView {
+// system's gaps and what was not granted. userRoot is the engine's
+// configuration folder the chat has a private copy of, refs the branch
+// folders it may write.
+func sandboxView(s sandbox.Support, p sandbox.Policy, what sandbox.AgentWhat, home, userRoot string, refs []string) *as.SandboxView {
 	v := &as.SandboxView{Mechanism: s.Mechanism, LocalSockets: p.LocalSockets || runtime.GOOS == "darwin", Notes: slices.Clone(p.Notes)}
 	if runtime.GOOS == "linux" {
 		v.Gaps = slices.Clone(s.Gaps)
@@ -254,32 +309,37 @@ func sandboxView(s sandbox.Support, p sandbox.Policy, what sandbox.AgentWhat, ho
 				add("the worktree " + tildePath(w, home))
 			}
 		case "git":
-			add("git's objects and refs")
+			add("git's objects and the branches " + strings.Join(refs, ", "))
 		case "state":
-			add("the agent's data in " + tildePath(stateRoot, home))
+			add("its login " + tildePath(w, home))
 		case "device":
 		default:
 			add(tildePath(w, home))
 		}
 	}
+	if userRoot != "" {
+		add("its own data, in a private copy of " + tildePath(userRoot, home) + " for this task")
+	}
 	return v
 }
 
 // markSandboxed remembers, on every task whose worktree a confined chat
-// works in, that a confined agent could write its git links, and the
-// common git folder they must lead to (git.Guard).
-func (a *App) markSandboxed(sb *chatSandbox) {
+// is about to work in, that a confined agent could write it, and the
+// common git folder its links must lead to (git.Guard), keyed by worktree.
+// It is saved before the agent starts: a chat whose mark cannot be saved
+// does not start.
+func (a *App) markSandboxed(common map[string]string) error {
 	err := a.saveTasks(func(s agenttask.Store) (agenttask.Store, error) {
 		changed := false
-		for worktree, common := range sb.common {
+		for worktree, c := range common {
 			id := s.ByWorktree(worktree)
 			if id == "" {
 				continue
 			}
-			if _, t, ok := s.Find(id); ok && (!t.Sandboxed || t.GitCommon != common) {
+			if _, t, ok := s.Find(id); ok && (!t.Sandboxed || t.GitCommon != c) {
 				changed = true
 				s = s.Update(id, func(t agenttask.Task) agenttask.Task {
-					t.Sandboxed, t.GitCommon = true, common
+					t.Sandboxed, t.GitCommon = true, c
 					return t
 				})
 			}
@@ -289,9 +349,51 @@ func (a *App) markSandboxed(sb *chatSandbox) {
 		}
 		return s, nil
 	})
-	if err != nil && !errors.Is(err, errUnchanged) {
-		a.logf("mark sandboxed task: %v", err)
+	if errors.Is(err, errUnchanged) {
+		return nil
 	}
+	return err
+}
+
+// sandboxedWorktree: dir is in the worktree of an agent task that a
+// confined agent worked in, or will (the setting is on). Flint runs none of
+// such a folder's code outside the sandbox (runTrusted): the agent wrote
+// it, and its project settings, hooks and build files would run with the
+// user's rights.
+func (a *App) sandboxedWorktree(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	dir = cleanFolder(dir)
+	on := a.currentSettings().AgentTasks.Confined()
+	for _, tasks := range a.taskStore() {
+		for _, t := range tasks {
+			if t.Worktree != "" && (t.Sandboxed || on) && inFolder(t.Worktree, dir) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// markedSandboxed: dir is in the worktree of a task marked Sandboxed.
+func (a *App) markedSandboxed(dir string) bool {
+	dir = cleanFolder(dir)
+	for _, tasks := range a.taskStore() {
+		for _, t := range tasks {
+			if t.Sandboxed && t.Worktree != "" && inFolder(t.Worktree, dir) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// runTrusted: Flint may run dir's own code outside the sandbox (language
+// servers, headless agents, terminals, run configurations, git hooks): dir
+// is trusted and no confined agent wrote it.
+func (a *App) runTrusted(dir string) bool {
+	return a.isTrusted(dir) && !a.sandboxedWorktree(dir)
 }
 
 // gitGuard is git.Guard: git does not run in the worktree of a task a
@@ -299,12 +401,13 @@ func (a *App) markSandboxed(sb *chatSandbox) {
 // remove does) when the worktree's links to its repository are no longer
 // what git made (sandbox.GitLinks).
 func (a *App) gitGuard(dir string, args []string) error {
+	dir = cleanFolder(dir)
 	for _, tasks := range a.taskStore() {
 		for _, t := range tasks {
 			if !t.Sandboxed || t.Worktree == "" || t.GitCommon == "" {
 				continue
 			}
-			if !inFolder(t.Worktree, dir) && !slices.ContainsFunc(args, func(arg string) bool { return filepath.IsAbs(arg) && inFolder(t.Worktree, arg) }) {
+			if !inFolder(t.Worktree, dir) && !slices.ContainsFunc(args, func(arg string) bool { return filepath.IsAbs(arg) && inFolder(t.Worktree, cleanFolder(arg)) }) {
 				continue
 			}
 			if _, err := os.Lstat(t.Worktree); errors.Is(err, os.ErrNotExist) {

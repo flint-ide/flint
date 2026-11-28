@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,19 +18,25 @@ import (
 	"flint/internal/extensions/sandbox"
 	"flint/internal/feature"
 	"flint/internal/git"
+	"flint/internal/mcpserver"
 	"flint/internal/settings"
 )
 
 // confineDriver is a fake agent that starts no process: it records the
 // command line it would have started (/bin/agent, through as.Confine) and
-// says its engine writes ~/.agent/data (as.StateDirs).
+// says its engine's folder is ~/.agent, named by AGENT_HOME, with its data
+// in data and its login in auth.json (as.StateDirs).
 type confineDriver struct {
-	mu     sync.Mutex
-	next   int
-	starts [][]string // argv then env, per start or resume
+	mu      sync.Mutex
+	next    int
+	starts  [][]string // argv then env, per start or resume
+	onStart func()     // called before the process would start
 }
 
 func (d *confineDriver) open(ctx context.Context, id, cwd string) (as.SessionInfo, error) {
+	if d.onStart != nil {
+		d.onStart()
+	}
 	argv, env, err := as.Confine(ctx, []string{"/bin/agent", "--flag"}, []string{"A=1"})
 	if err != nil {
 		return as.SessionInfo{}, err
@@ -51,9 +59,8 @@ func (d *confineDriver) Resume(ctx context.Context, cwd, id string, _ as.Sink) (
 	return d.open(ctx, id, cwd)
 }
 
-func (d *confineDriver) SandboxState(home string, _ func(string) string) (string, []string) {
-	root := filepath.Join(home, ".agent")
-	return root, []string{filepath.Join(root, "data"), filepath.Join(root, "auth.json")}
+func (d *confineDriver) SandboxHome(home string, _ func(string) string) as.EngineHome {
+	return as.EngineHome{Name: "agent", Env: "AGENT_HOME", Root: filepath.Join(home, ".agent"), Data: []string{"data"}, Login: []string{"auth.json"}}
 }
 
 func (d *confineDriver) Prompt(context.Context, string, string, []as.Attachment) (string, error) {
@@ -100,8 +107,13 @@ func newSandboxFixture(t *testing.T) *sandboxFixture {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", home)
-	if err := os.MkdirAll(filepath.Join(home, ".agent"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(home, ".agent", "data"), 0o755); err != nil {
 		t.Fatal(err)
+	}
+	for _, name := range []string{"settings.json", "auth.json"} {
+		if err := os.WriteFile(filepath.Join(home, ".agent", name), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	f.app.settings.AgentTasks.Sandbox = settings.SandboxOn
 	probe, launcher, guard := probeSandbox, sandboxLauncher, git.Guard
@@ -123,10 +135,53 @@ func (f *sandboxFixture) open(cwd string) (as.SessionInfo, error) {
 func (f *sandboxFixture) launched(t *testing.T) string {
 	t.Helper()
 	got := f.drv.last()
-	if len(got) < 4 || got[0] != "/opt/flint/flint" || got[1] != sandbox.LaunchArg || got[2] != "A=1" || !strings.HasPrefix(got[3], "FLINT_SANDBOX_LAUNCH=") {
+	if len(got) < 5 || got[0] != "/opt/flint/flint" || got[1] != sandbox.LaunchArg || got[2] != "A=1" ||
+		!strings.HasPrefix(got[3], "AGENT_HOME=") || !strings.HasPrefix(got[4], "FLINT_SANDBOX_LAUNCH=") {
 		t.Fatalf("started %q, want the launcher", got)
 	}
-	return got[3]
+	return got[4]
+}
+
+// linuxWrites are the paths a Linux launch specification lets the agent
+// write (more than read and run).
+func linuxWrites(t *testing.T, spec string) []string {
+	t.Helper()
+	var launch struct {
+		Linux struct {
+			Paths []struct {
+				Path   string `json:"path"`
+				Access uint64 `json:"access"`
+			} `json:"paths"`
+		} `json:"linux"`
+	}
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(spec, "FLINT_SANDBOX_LAUNCH=")), &launch); err != nil {
+		t.Fatal(err)
+	}
+	var read uint64
+	for _, p := range launch.Linux.Paths {
+		if p.Path == "/usr" {
+			read = p.Access
+		}
+	}
+	var out []string
+	for _, p := range launch.Linux.Paths {
+		if p.Access&^read != 0 {
+			out = append(out, p.Path)
+		}
+	}
+	return out
+}
+
+// privateHome is the agent's private folder of the task's chats.
+func (f *sandboxFixture) privateHome(t *testing.T) string {
+	t.Helper()
+	for _, kv := range f.drv.last() {
+		if v, ok := strings.CutPrefix(kv, "AGENT_HOME="); ok {
+			return v
+		}
+	}
+	t.Fatal("no AGENT_HOME")
+	return ""
 }
 
 func TestAgentTaskChatStartsConfined(t *testing.T) {
@@ -136,25 +191,41 @@ func TestAgentTaskChatStartsConfined(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec := f.launched(t)
-	common := filepath.Join(f.repo, ".git")
-	for _, part := range []string{`"/bin/agent","--flag"`, f.task.Worktree, filepath.Join(common, "objects"), filepath.Join(common, "worktrees"), filepath.Join(f.home, ".agent", "data")} {
+	common := realPath(filepath.Join(f.repo, ".git"))
+	for _, part := range []string{`"/bin/agent","--flag"`, f.task.Worktree, filepath.Join(common, "objects"), filepath.Join(common, "worktrees"),
+		filepath.Join(common, "refs", "heads", "agent") + `"`, filepath.Join(common, "logs", "refs", "heads", "agent") + `"`, filepath.Join(f.home, ".agent", "auth.json")} {
 		if !strings.Contains(spec, part) {
 			t.Errorf("the launch lacks %s:\n%s", part, spec)
+		}
+	}
+	// Not the other branches, the user's agent folder or its data.
+	if runtime.GOOS == "linux" {
+		written := linuxWrites(t, spec)
+		for _, p := range []string{filepath.Join(common, "refs"), filepath.Join(common, "refs", "heads"), filepath.Join(common, "logs"), filepath.Join(f.home, ".agent"), filepath.Join(f.home, ".agent", "data")} {
+			if slices.Contains(written, p) {
+				t.Errorf("the launch grants writing %s: %q", p, written)
+			}
 		}
 	}
 	if info.Sandbox == nil || info.Sandbox.Mechanism != "Test sandbox" {
 		t.Fatalf("info.Sandbox = %+v", info.Sandbox)
 	}
-	for _, w := range []string{"the worktree", "git's objects and refs", "the agent's data in ~/.agent"} {
+	for _, w := range []string{"the worktree", "git's objects and the branches agent/…", "its login ~/.agent/auth.json", "its own data, in a private copy of ~/.agent for this task"} {
 		if !slices.Contains(info.Sandbox.Writes, w) {
 			t.Errorf("Writes = %q, lacks %q", info.Sandbox.Writes, w)
 		}
 	}
-	if !isDir(filepath.Join(f.home, ".agent", "data")) {
-		t.Error("the engine's data folder was not created")
+	// The private folder: in the worktree's own git folder, the user's
+	// configuration linked, the data its own.
+	private := f.privateHome(t)
+	if filepath.Dir(filepath.Dir(private)) != filepath.Join(common, "worktrees", filepath.Base(f.task.Worktree)) {
+		t.Errorf("private folder %s", private)
 	}
-	if _, err := os.Stat(filepath.Join(f.home, ".agent", "auth.json")); err == nil {
-		t.Error("a data file was created")
+	if target, err := os.Readlink(filepath.Join(private, "settings.json")); err != nil || target != filepath.Join(f.home, ".agent", "settings.json") {
+		t.Errorf("settings: %q %v", target, err)
+	}
+	if _, err := os.Lstat(filepath.Join(private, "data")); err == nil {
+		t.Error("the user's data folder is shared with the confined chat")
 	}
 	if f.app.chatSandboxes.get(info.ID) == nil {
 		t.Error("the view is not kept for the chat")
@@ -176,6 +247,15 @@ func TestAgentTaskChatStartsConfined(t *testing.T) {
 
 func TestAgentSandboxOnlyForTaskWorktrees(t *testing.T) {
 	f := newSandboxFixture(t)
+	// A folder inside a task's worktree is confined like the worktree.
+	sub := filepath.Join(f.task.Worktree, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := f.open(sub); err != nil || info.Sandbox == nil {
+		t.Fatalf("a chat in a worktree's folder: %+v %v", info.Sandbox, err)
+	}
+	f.launched(t)
 	info, err := f.open(f.repo) // a workspace folder
 	if err != nil {
 		t.Fatal(err)
@@ -264,6 +344,14 @@ func TestGitGuard(t *testing.T) {
 	if err := f.app.gitGuard(f.repo, []string{"worktree", "remove", f.task.Worktree}); err == nil {
 		t.Error("git worktree remove of the repointed worktree runs")
 	}
+	// Named through a link, as the task's path is stored with links resolved.
+	link := filepath.Join(t.TempDir(), "wt")
+	if err := os.Symlink(f.task.Worktree, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.app.gitGuard(link, nil); err == nil {
+		t.Error("git runs in the repointed worktree named through a link")
+	}
 	// The mark survives a restart: a new store read from state.json.
 	f.app.state = appState{}
 	if err := config.LoadJSON(f.app.statePath(), &f.app.state); err != nil {
@@ -271,5 +359,94 @@ func TestGitGuard(t *testing.T) {
 	}
 	if err := f.app.gitGuard(f.task.Worktree, nil); err == nil {
 		t.Error("after a reload git runs in the repointed worktree")
+	}
+}
+
+// The task is marked before its agent starts, and a chat whose mark cannot
+// be saved does not start.
+func TestAgentSandboxMarksBeforeStart(t *testing.T) {
+	f := newSandboxFixture(t)
+	f.drv.onStart = func() {
+		if _, task, _ := f.app.taskStore().Find(f.task.ID); !task.Sandboxed {
+			t.Error("the agent starts before its task is marked")
+		}
+	}
+	if _, err := f.open(f.task.Worktree); err != nil {
+		t.Fatal(err)
+	}
+	f.drv.onStart = nil
+	other := f.create("Other task")
+	before := f.drv.count()
+	state := f.app.statePath()
+	if err := os.Remove(state); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(state, 0o700); err != nil { // state.json cannot be written
+		t.Fatal(err)
+	}
+	_, err := f.open(other.Worktree)
+	if err == nil || !strings.Contains(err.Error(), "cannot remember the task as sandboxed") {
+		t.Fatalf("err = %v", err)
+	}
+	if f.drv.count() != before {
+		t.Error("an agent started without its mark")
+	}
+}
+
+// A branch at the top of refs/heads would need every branch writable.
+func TestAgentSandboxBranchAtTop(t *testing.T) {
+	f := newSandboxFixture(t)
+	f.app.settings.AgentTasks.BranchPrefix = ""
+	top := f.create("Top branch")
+	_, err := f.open(top.Worktree)
+	if err == nil || !strings.Contains(err.Error(), "is at the top of refs/heads") {
+		t.Fatalf("err = %v", err)
+	}
+	if f.drv.count() != 0 {
+		t.Error("an agent started")
+	}
+}
+
+// Flint runs none of a sandboxed worktree's code outside the sandbox: no
+// language server, headless agent, terminal or run configuration, no git
+// hooks and no acting MCP tool; its chats load the project's settings
+// only confined.
+func TestSandboxedWorktreeRunsNothingUnconfined(t *testing.T) {
+	f := newSandboxFixture(t)
+	wt := f.task.Worktree
+	if !f.app.isTrusted(wt) {
+		t.Fatal("the task's worktree is not trusted")
+	}
+	// With the setting on, before any chat started.
+	if f.app.runTrusted(wt) || !f.app.untrustedRun(filepath.Join(wt, "pkg")) || (&WorkspaceAPI{app: f.app}).IsTrusted(wt) {
+		t.Error("a worktree a confined agent will write runs its code unconfined")
+	}
+	if f.app.untrusted(wt) {
+		t.Error("a confined chat ignores the project's settings")
+	}
+	if err := f.app.approveAction(context.Background(), mcpserver.Approval{Root: wt, Tool: "run_tests"}); !errors.Is(err, errSandboxedAction) {
+		t.Errorf("acting tool: %v", err)
+	}
+	if _, err := (&TerminalAPI{app: f.app}).ClaudeCommand(wt); err == nil || !strings.Contains(err.Error(), "sandboxed") {
+		t.Error("an agent with hooks starts in a terminal there")
+	}
+	if err := (&WorkspaceAPI{app: f.app}).TrustFolder(wt); !errors.Is(err, errSandboxedTrust) {
+		t.Errorf("trust: %v", err)
+	}
+	if !f.app.runTrusted(f.repo) {
+		t.Error("the main checkout lost its trust")
+	}
+	if _, err := f.open(wt); err != nil {
+		t.Fatal(err)
+	}
+	// The setting off: the mark stays, and an unconfined chat there loads
+	// nothing of the project.
+	f.app.settings.AgentTasks.Sandbox = settings.SandboxOff
+	if f.app.runTrusted(wt) || !f.app.untrusted(wt) {
+		t.Error("after the setting went off the worktree's code runs unconfined")
+	}
+	other := f.create("Other task")
+	if !f.app.runTrusted(other.Worktree) || f.app.untrusted(other.Worktree) {
+		t.Error("a task never confined is restricted")
 	}
 }

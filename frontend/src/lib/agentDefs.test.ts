@@ -124,10 +124,11 @@ describe('profileSummary', () => {
     ['no profile', undefined, ''],
     ['null', null, ''],
     ['limits only', { agent: 'r', maxTurns: 1 }, '1 turn'],
-    ['read-only reviewer', { agent: 'r', tools: ['read', 'commands'], approveNone: true, maxTurns: 20, dailyUsd: 3 }, 'read-only · no web · asks for everything · 20 turns · $3/day'],
+    ['reviewer with commands', { agent: 'r', tools: ['read', 'commands'], approveNone: true, maxTurns: 20, dailyUsd: 3 }, 'no edit tools · no web · asks for everything · 20 turns · $3/day'],
     ['read only', { agent: 'r', tools: ['read'] }, 'read-only · no commands · no web'],
-    ['scoped', { agent: 'r', scope: ['internal/api/**', 'docs/api/**'], dailyTokens: 2_000_000 }, 'edits internal/api/**, docs/api/** · 2M tokens/day'],
-    ['scope refused outside', { agent: 'r', scope: ['src/**'], outsideScope: 'refuse' }, 'edits src/** only'],
+    ['scoped', { agent: 'r', scope: ['internal/api/**', 'docs/api/**'], dailyTokens: 2_000_000 }, 'edit tools: internal/api/**, docs/api/** (commands not scoped) · 2M tokens/day'],
+    ['scope refused outside', { agent: 'r', scope: ['src/**'], outsideScope: 'refuse' }, 'edit tools: src/** only (commands not scoped)'],
+    ['scope without commands', { agent: 'r', tools: ['read', 'edit'], scope: ['src/**'], outsideScope: 'refuse' }, 'no commands · no web · edit tools: src/** only'],
     ['approvals', { agent: 'r', autoApprove: ['reads', 'edits'] }, 'auto-approves reads, edits'],
     ['flint tools', { agent: 'r', flintTools: ['get_diagnostics'] }, '1 Flint tool'],
     ['no flint tools', { agent: 'r', noFlintTools: true }, 'no Flint tools'],
@@ -143,11 +144,15 @@ describe('profileSummary', () => {
       [
         'Tools: read, edit',
         'Flint answers by itself: reads (when Settings ▸ Agents does too)',
-        'Edits only in: src/** (outside: asks)',
+        'Edit tools only in: src/** (outside: asks)',
         'Flint tools: get_diagnostics',
         'Turns per chat: 5',
         'Daily budget: 1,000 tokens',
       ].join('\n'),
+    )
+    assert.equal(
+      profileDetails({ agent: 'r', scope: ['src/**'], outsideScope: 'refuse' }).split('\n')[2],
+      'Edit tools only in: src/** (outside: refused); commands are not limited to it',
     )
     assert.equal(profileDetails({ agent: 'r', approveNone: true }), 'Tools: all\nFlint answers by itself: nothing: you answer every request')
   })

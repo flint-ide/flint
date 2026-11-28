@@ -57,18 +57,23 @@ function compactTokens(n: number): string {
 
 /**
  * One line about a profile for pickers and the chat header:
- * "read-only · asks for everything · 20 turns · $3/day", "edits internal/api/** · 2M tokens/day".
+ * "read-only · no web · asks for everything · 20 turns · $3/day",
+ * "edit tools: internal/api/** (commands not scoped) · 2M tokens/day".
  * '' for no profile.
  */
 export function profileSummary(p: ProfileInfo | null | undefined): string {
   if (!p) return ''
   const parts: string[] = []
+  const commands = hasTool(p, 'commands')
   if (p.tools) {
-    if (!hasTool(p, 'edit')) parts.push('read-only')
-    if (!hasTool(p, 'commands')) parts.push('no commands')
+    // Commands can change files too: "read-only" only without them.
+    if (!hasTool(p, 'edit')) parts.push(commands ? 'no edit tools' : 'read-only')
+    if (!commands) parts.push('no commands')
     if (!hasTool(p, 'web')) parts.push('no web')
   }
-  if (p.scope?.length && hasTool(p, 'edit')) parts.push(`edits ${p.scope.join(', ')}${p.outsideScope === 'refuse' ? ' only' : ''}`)
+  if (p.scope?.length && hasTool(p, 'edit')) {
+    parts.push(`edit tools: ${p.scope.join(', ')}${p.outsideScope === 'refuse' ? ' only' : ''}${commands ? ' (commands not scoped)' : ''}`)
+  }
   if (p.approveNone) parts.push('asks for everything')
   else if (p.autoApprove) parts.push(p.autoApprove.length ? `auto-approves ${p.autoApprove.join(', ')}` : 'asks for everything')
   if (p.noFlintTools) parts.push('no Flint tools')
@@ -85,7 +90,11 @@ export function profileDetails(p: ProfileInfo | null | undefined): string {
   const tools = p.tools ? ['read', 'edit', 'commands', 'web'].filter((t) => hasTool(p, t)).join(', ') : 'all'
   const approve = p.approveNone ? 'nothing: you answer every request' : p.autoApprove ? p.autoApprove.join(', ') || 'nothing' : 'as Settings ▸ Agents'
   const lines = [`Tools: ${tools}`, `Flint answers by itself: ${approve}${p.approveNone || !p.autoApprove ? '' : ' (when Settings ▸ Agents does too)'}`]
-  if (p.scope?.length) lines.push(`Edits only in: ${p.scope.join(', ')} (outside: ${p.outsideScope === 'refuse' ? 'refused' : 'asks'})`)
+  if (p.scope?.length) {
+    const outside = p.outsideScope === 'refuse' ? 'refused' : 'asks'
+    const cmds = hasTool(p, 'commands') ? '; commands are not limited to it' : ''
+    lines.push(`Edit tools only in: ${p.scope.join(', ')} (outside: ${outside})${cmds}`)
+  }
   if (p.noFlintTools) lines.push('Flint tools: none')
   else if (p.flintTools) lines.push(`Flint tools: ${p.flintTools.join(', ')}`)
   if (p.maxTurns) lines.push(`Turns per chat: ${p.maxTurns}`)

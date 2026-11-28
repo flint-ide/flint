@@ -69,9 +69,13 @@ type Issue struct {
 	Body    string `json:"body"`
 	BodyCut bool   `json:"bodyCut"`
 	// State is open or closed.
-	State  string   `json:"state"`
-	Labels []string `json:"labels"`
-	Author string   `json:"author"`
+	State string `json:"state"`
+	// StateReason is why a closed issue was closed: completed, not_planned,
+	// duplicate, "other" for a value Flint doesn't know, or "" when GitHub
+	// gave none (older issues) or the issue is open.
+	StateReason string   `json:"stateReason"`
+	Labels      []string `json:"labels"`
+	Author      string   `json:"author"`
 	// URL is the issue's page, built by Flint on the configured web host.
 	URL     string    `json:"url"`
 	Updated time.Time `json:"updated"`
@@ -230,11 +234,12 @@ func SearchString(owner, name string, q IssueQuery) (string, error) {
 
 // restIssue is an issue as the REST API answers it (also in search results).
 type restIssue struct {
-	Number int    `json:"number"`
-	Title  string `json:"title"`
-	Body   string `json:"body"`
-	State  string `json:"state"`
-	Labels []struct {
+	Number      int    `json:"number"`
+	Title       string `json:"title"`
+	Body        string `json:"body"`
+	State       string `json:"state"`
+	StateReason string `json:"state_reason"`
+	Labels      []struct {
 		Name string `json:"name"`
 	} `json:"labels"`
 	User struct {
@@ -289,14 +294,28 @@ func (r restIssue) issue(a Auth, owner, name string) Issue {
 			labels = append(labels, l.Name)
 		}
 	}
-	state := "open"
+	state, reason := "open", ""
 	if strings.EqualFold(r.State, "closed") {
-		state = "closed"
+		state, reason = "closed", stateReason(r.StateReason)
 	}
 	return Issue{
-		Number: r.Number, Title: strings.ToValidUTF8(r.Title, ""), Body: body, BodyCut: cut, State: state, Labels: labels,
+		Number: r.Number, Title: strings.ToValidUTF8(r.Title, ""), Body: body, BodyCut: cut, State: state, StateReason: reason, Labels: labels,
 		Author: r.User.Login, URL: issueURL(a.Web, owner, name, r.Number), Updated: r.UpdatedAt, Owner: owner, Repo: name,
 	}
+}
+
+// stateReason is a closed issue's state_reason as Flint knows it: one of
+// GitHub's values, "" for none, "other" for anything else.
+func stateReason(s string) string {
+	switch s = strings.ToLower(strings.TrimSpace(s)); s {
+	case "", "completed", "not_planned", "duplicate":
+		return s
+	case "reopened":
+		// A closed issue that was reopened once and closed again without a
+		// reason: GitHub keeps the old value.
+		return ""
+	}
+	return "other"
 }
 
 // SearchIssues runs one search of owner/name's issues (no further pages):

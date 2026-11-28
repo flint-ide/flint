@@ -146,6 +146,32 @@ func TestIssue(t *testing.T) {
 	}
 }
 
+func TestIssueStateReason(t *testing.T) {
+	f := newFixture(t)
+	tests := []struct {
+		state, reason string
+		want          string
+	}{
+		{"open", "", ""},
+		{"open", "reopened", ""},
+		{"closed", "completed", "completed"},
+		{"closed", "", ""},
+		{"closed", "not_planned", "not_planned"},
+		{"closed", "NOT_PLANNED", "not_planned"},
+		{"closed", "duplicate", "duplicate"},
+		{"closed", "reopened", ""},
+		{"closed", "<b>spam</b>", "other"},
+	}
+	for i, tt := range tests {
+		n := 60 + i
+		f.fake.SetIssue(githubtest.Issue{Number: n, Title: "R", State: tt.state, StateReason: tt.reason, Author: "x"})
+		is, err := f.c.Issue(ctx(), githubtest.Owner, githubtest.Repo, n)
+		if err != nil || is.StateReason != tt.want {
+			t.Errorf("%s/%q: reason %q, %v; want %q", tt.state, tt.reason, is.StateReason, err, tt.want)
+		}
+	}
+}
+
 func TestIssueBodyCut(t *testing.T) {
 	f := newFixture(t)
 	f.fake.SetIssue(githubtest.Issue{Number: 50, Title: "Big", Body: strings.Repeat("é", MaxIssueBody), State: "open", Author: "x"})
@@ -166,8 +192,8 @@ func TestCommentAndClose(t *testing.T) {
 	if got := f.fake.Comments(); len(got) != 1 || got[0] != "1: Done with Flint" {
 		t.Errorf("comments = %q", got)
 	}
-	if is, _ := f.fake.IssueState(1); is.State != "closed" {
-		t.Errorf("state = %q", is.State)
+	if is, _ := f.fake.IssueState(1); is.State != "closed" || is.StateReason != "completed" {
+		t.Errorf("state = %q (%q)", is.State, is.StateReason)
 	}
 	var sawPatch bool
 	for _, r := range f.fake.Requests() {

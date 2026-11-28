@@ -30,14 +30,16 @@ const (
 
 // Issue is one issue of the fake (exported for tests that change one).
 type Issue struct {
-	Number    int
-	Title     string
-	Body      string
-	State     string // open or closed
-	Labels    []string
-	Milestone string
-	Assignees []string
-	Author    string
+	Number int
+	Title  string
+	Body   string
+	State  string // open or closed
+	// StateReason is a closed issue's state_reason ("" answers null).
+	StateReason string
+	Labels      []string
+	Milestone   string
+	Assignees   []string
+	Author      string
 	// Repo is the repository the issue lives in now ("" = the scenario's);
 	// another value makes it transferred.
 	Repo string
@@ -52,7 +54,7 @@ func issueScenario() []*Issue {
 			State: "open", Labels: []string{"bug", "needs, triage"}, Author: "mallory"},
 		{Number: IssueLong, Title: "Document the API", Body: strings.Repeat("All the endpoints need docs, with examples.\n", 480),
 			State: "open", Labels: []string{"docs"}, Author: "bob"},
-		{Number: IssueClosed, Title: "Old docs", Body: "Done long ago.", State: "closed", Labels: []string{"docs"}, Author: "bob"},
+		{Number: IssueClosed, Title: "Old docs", Body: "Done long ago.", State: "closed", StateReason: "completed", Labels: []string{"docs"}, Author: "bob"},
 		{Number: IssueTransferred, Title: "Moved away", Body: "Lives elsewhere now.", State: "open", Author: "carol", Repo: Owner + "/elsewhere"},
 	}
 }
@@ -105,8 +107,12 @@ func (f *Fake) issueJSON(is *Issue) map[string]any {
 	for _, l := range is.Labels {
 		labels = append(labels, map[string]any{"name": l})
 	}
+	var reason any
+	if is.StateReason != "" {
+		reason = is.StateReason
+	}
 	return map[string]any{
-		"number": is.Number, "title": is.Title, "body": is.Body, "state": is.State, "labels": labels,
+		"number": is.Number, "title": is.Title, "body": is.Body, "state": is.State, "state_reason": reason, "labels": labels,
 		"user": map[string]any{"login": is.Author}, "updated_at": "2026-11-20T10:00:00Z",
 		"html_url":       fmt.Sprintf("%s/%s/issues/%d", f.Web, repo, is.Number),
 		"repository_url": f.Web + "/api/v3/repos/" + repo,
@@ -145,6 +151,7 @@ func (f *Fake) issueRoute(w http.ResponseWriter, r *http.Request, parts []string
 		is := f.issue(atoi(parts[1]))
 		if is != nil && in["state"] == "closed" {
 			is.State = "closed"
+			is.StateReason, _ = in["state_reason"].(string)
 		}
 		f.mu.Unlock()
 		if is == nil {

@@ -53,6 +53,9 @@ A step starts at a `## Title` line. The lines right after it, up to the first em
 | `run` | a `script` step's run configuration, by name |
 | `on-fail` | an earlier `agent` step the work goes back to when a `script` or `review` step fails |
 | `workflow` | the workflow a `workflow` step runs in its place |
+| `parallel` | a group name: consecutive `script` and `review` steps with the same one run at the same time ([Parallel steps](#parallel-steps)) |
+| `artifacts` | files an `agent` or `script` step must leave in the worktree, comma-separated ([Artifacts](#artifacts)) |
+| `if` | when an `agent`, `script` or `review` step runs: `changed <patterns>`, `not changed <patterns>`, or `<earlier step> passed`, `continued` or `skipped` ([Conditions](#conditions)) |
 
 | Type | What happens | Passes when |
 |---|---|---|
@@ -85,8 +88,8 @@ What you can do, and when:
 | Approve | `waiting` | The gate passes. |
 | Send back… (with a note) | `waiting`, `failed`, `paused` | The steps from the chosen one are taken again; the note goes to its agent. |
 | Check again | `failed` at an agent or review step with a chat | The end of the step's chat is read again and judged as the first time. |
-| Retry | `failed` | The failed step is taken again. |
-| Continue anyway | `failed` | The failed step counts as passed (marked continued); a pause asked for earlier ends. |
+| Retry | `failed` | The failed step is taken again; in a parallel group, every step of it that did not pass. |
+| Continue anyway | `failed` | The failed step counts as passed (marked continued); in a group, every failed step of it; a pause asked for earlier ends. |
 | Pause / Resume | `running` / `paused` | The run stops before the next step / goes on. |
 | Stop | any but `done` | The running chat's turn or script is stopped; the run is over. The agent task stays. |
 | Resume (after a limit) | `paused` by a limit | The step a limit stopped is taken again; that start was not counted as an attempt. Send back and Stop work as for any paused run. |
@@ -217,9 +220,9 @@ The engine uses the paths Flint already has, through narrow additions to `featur
 
 ## Parallel steps, artifacts and conditions
 
-This section is the design of the next increment. It adds three keys to a step, in this order of priority, each shippable on its own (one commit each, parallel steps first): `parallel` (consecutive steps that run at the same time), `artifacts` (files a step must leave), `if` (a step that runs only when a condition holds). When it is implemented, the key table of [The file](#the-file), the action table of [How a run moves](#how-a-run-moves), "Not yet" and the reference take it in; until then this section is the source.
+Three optional keys of a step: `parallel` (consecutive steps that run at the same time), `artifacts` (files a step must leave), `if` (a step that runs only when a condition holds). The key table of [The file](#the-file), the action table of [How a run moves](#how-a-run-moves) and [FEATURES.md](../FEATURES.md#workflows) list them; this section is how they work. Code: `keys.go` (format), `group.go` (a group's transitions), `artifacts.go`, `condition.go`, `match.go`.
 
-**Backward compatible by construction.** Every new key is optional and has no default effect: a file without them parses to the same `Step` values (the new fields empty and left out of JSON with `omitempty`), a run without them takes exactly the transitions it takes today (a step outside a group is a group of one), the built-ins are not changed, a stored run without the new fields validates and resumes as before, and a schedule's fingerprint hashes the new fields only when they are set, so the fingerprints of existing schedules stay the same and no schedule says "changed" after the update. Format, run and fingerprint tests pin all of this: every existing test passes unchanged, and a table runs the built-ins and the example files of the guide through `Parse`, `Resolve` and a full fake run, comparing them with golden results taken before the change.
+**Backward compatible by construction.** Every new key is optional and has no default effect: a file without them parses to the same `Step` values (the new fields empty and left out of JSON with `omitempty`), a run without them takes exactly the transitions it takes today (a step outside a group is a group of one), the built-ins are not changed, a stored run without the new fields validates and resumes as before, and a schedule's fingerprint hashes the new fields only when they are set, so the fingerprints of existing schedules stay the same and no schedule says "changed" after the update. Format, run and fingerprint tests pin all of this: every existing test passes (four of them compare steps and records with `reflect.DeepEqual` instead of `==`, since a step now holds a slice), and `compat_test.go` runs the built-ins and the example of [The file](#the-file) through `Parse`, `Resolve`, a full run with a rework and the user's actions, comparing a hash of every step, prompt and run state with the one taken before the change.
 
 ### What the user writes
 
@@ -294,6 +297,7 @@ A key given to a step kind it is not for is refused like `run` on an agent step 
   4. **Otherwise the group passed** (every member done, or not run by its condition) and the run advances past the group's last member: done, paused if a pause was asked for, or the next step.
 - **The user's actions on a group:** **Retry** starts the members that did not pass (failed or pending) again, keeping the feedback; the passed ones keep their result, since nothing changed the code in between. **Continue anyway** passes every failed member (each marked continued) and goes on; the command line's dialog names them ("Continue past the failed steps Test, Lint?"). **Check again** reads every failed review member's chat again and settles once more. **Send back** to a member of the current group means its first member. **Pause** while a group runs holds the run after the group settles. **Stop** fails every running member, cancels the scripts and stops every chat.
 - **The fallback agent** after a member's own usage limit restarts that member at once, as for a step today; while a pause was asked for, it stays pending and the group settles as held.
+- **What a member's record keeps.** While a group runs, a member's failure is kept on its record (`Record.Reason`, `Record.Rework`) and a limit that stopped it (`Record.Limit`, the member pending), because the group decides only once none runs; outside a group these stay empty and `Run.Error` and `Run.Hold` say it as before.
 - **Prompts.** `stepList` joins the members of a group with " + " instead of " · " ("4. Test (script) + 5. Lint (script) + 6. Review (now)"), and a review member's prompt adds one line: "Other steps run in this folder at the same time as this one (Test, Lint): files may change while you read." `TaskRun.AtLastStep` looks at the end of the current group.
 - **Host.** Nothing new: several `StartStepChat` and `RunConfiguration` calls for one task at once, each with its own chat or run tab. The implementation checks that two run tabs of one task's different configurations run side by side and that `RunConfiguration`'s fingerprint is taken per call (each run's window is checked on its own, so a change at any moment of the group falls in at least one member's window).
 
@@ -308,7 +312,7 @@ A key given to a step kind it is not for is refused like `run` on an agent step 
 
 **Kept with the run.** A step that passed its check has its files copied, for its latest attempt, to `<config dir>/workflow-artifacts/<run id>/<step id>/<n>` (`n` the path's place in its list; folders 0700, files 0600, a temporary file and a rename), copied from the file the check opened. `Record.Artifacts` lists `{path, size, sha256, kept}`. A run keeps at most 32 MiB of copies (a constant: it bounds what 100 runs keep); a file over what is left is not kept (`kept: false`, "not kept: a run keeps at most 32 MiB") and the step still passes. The copies are removed with the run (Remove, and the pruning to 100 runs), and at Start every folder there that names no stored run is removed. They are a record for you, not an input of the run: a later step reads the file in the worktree, which may have changed since.
 
-**Named in later prompts.** A step's prompt gets, after the intro, a block "===== Files earlier steps left =====" listing each passed step's artifacts: "- PLAN.md (from Plan)". Only names: Flint never puts a file's content in a prompt; the agent reads it in the worktree.
+**Named in its own prompt and later ones.** The step's own prompt says which files to leave ("Before you end, leave these files in this folder (Flint checks them): PLAN.md."). A step's prompt gets, after the intro, a block "===== Files earlier steps left =====" listing each passed step's artifacts: "- PLAN.md (from Plan)". Only names: Flint never puts a file's content in a prompt; the agent reads it in the worktree.
 
 **Seen in the run tab and from the command line.** `StepView.artifacts` are the declared paths, `StepView.kept` the record's (`ArtifactView{path, size, kept, note}`). `API.Artifact(run, step, path)` returns the kept copy of a path the record lists (nothing else; text up to 1 MiB with `cut`, or `binary` with the size), shown as plain text in the step's detail; **Open in worktree** opens the worktree's file in the editor while the worktree exists. `flint run artifact <run> --step <s> --path <p>` writes the kept copy to standard output (a reading command: agents may use it, as `run show`); `run show --json` and `get_workflow_runs` list the artifacts with the step.
 
@@ -361,4 +365,5 @@ A key given to a step kind it is not for is refused like `run` on an agent step 
 
 ## Not yet
 
-Parallel steps, artifacts declared per step and conditions other than pass or fail are designed in [Parallel steps, artifacts and conditions](#parallel-steps-artifacts-and-conditions). A run across several repositories.
+- A run across several repositories: a [project item](projects.md) starts one run per repository; a run whose steps work in several repositories is a separate design.
+- Parallel agent steps, other rules for a group, patterns in `artifacts`, conditions that combine: see [Not yet (after this increment)](#not-yet-after-this-increment).

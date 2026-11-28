@@ -60,6 +60,7 @@ func waitExit(t *testing.T, r *recorder) int {
 }
 
 func TestShellRoundTrip(t *testing.T) {
+	requirePTY(t)
 	rec := newRecorder()
 	m := NewManager(rec)
 	if err := m.Start("t1", Options{Cwd: t.TempDir(), Shell: "/bin/sh"}); err != nil {
@@ -80,6 +81,7 @@ func TestShellRoundTrip(t *testing.T) {
 }
 
 func TestEnvironmentAndCwd(t *testing.T) {
+	requirePTY(t)
 	rec := newRecorder()
 	m := NewManager(rec)
 	dir := t.TempDir()
@@ -99,6 +101,7 @@ func TestEnvironmentAndCwd(t *testing.T) {
 }
 
 func TestResizeAndClose(t *testing.T) {
+	requirePTY(t)
 	rec := newRecorder()
 	m := NewManager(rec)
 	if err := m.Start("t3", Options{Shell: "/bin/sh", Cols: 100, Rows: 30}); err != nil {
@@ -118,6 +121,7 @@ func TestResizeAndClose(t *testing.T) {
 }
 
 func TestCloseAll(t *testing.T) {
+	requirePTY(t)
 	rec := newRecorder()
 	m := NewManager(rec)
 	if err := m.Start("a", Options{Shell: "/bin/sh"}); err != nil {
@@ -135,6 +139,7 @@ func TestWinsizeDefaults(t *testing.T) {
 }
 
 func TestCwdFollowsCd(t *testing.T) {
+	requirePTY(t)
 	rec := newRecorder()
 	m := NewManager(rec)
 	t.Cleanup(m.CloseAll)

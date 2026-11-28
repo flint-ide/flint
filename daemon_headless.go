@@ -135,6 +135,25 @@ func probeLock() error {
 	return nil
 }
 
+// backgroundText: started with & the daemon leaves the terminal to the shell.
+const backgroundText = "flint daemon: started in the background: no console, every question is refused (run it in the foreground, e.g. in tmux, to answer them)"
+
+// consoleFor decides whether the supervisor gives the core the terminal: not
+// with --no-console, only when standard input and output are a terminal,
+// and only when the supervisor's process group owns it. Started in the
+// background (flint daemon <folder> &) the core, in a session of its own,
+// would read the terminal without SIGTTIN and take the shell's next line as
+// a question's answer, so it runs without a console and note says so.
+func consoleFor(noConsole, terminal, foreground bool) (give bool, note string) {
+	switch {
+	case noConsole || !terminal:
+		return false, ""
+	case !foreground:
+		return false, backgroundText
+	}
+	return true, ""
+}
+
 // supervise starts the core and waits for it, forwarding Ctrl-C, SIGTERM
 // and SIGHUP as SIGTERM (a second signal kills it); it exits as the core
 // did.
@@ -159,7 +178,11 @@ func supervise(args []string) int {
 	}
 	defer lifeWrite.Close()
 	extra := []*os.File{lifeRead}
-	if !o.NoConsole && console.IsTerminal(0) && console.IsTerminal(1) {
+	give, note := consoleFor(o.NoConsole, console.IsTerminal(0) && console.IsTerminal(1), console.InForeground(0))
+	if note != "" {
+		fmt.Fprintln(os.Stderr, note)
+	}
+	if give {
 		if tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0); err == nil {
 			defer tty.Close()
 			extra = append(extra, tty)

@@ -489,3 +489,23 @@ func TestHeadlessCoreHoldsTheLock(t *testing.T) {
 		t.Errorf("after the socket let go: %v", err)
 	}
 }
+
+func TestHeadlessConsoleOnlyInTheForeground(t *testing.T) {
+	for _, tc := range []struct {
+		name                            string
+		noConsole, terminal, foreground bool
+		give                            bool
+		note                            string
+	}{
+		{"foreground terminal", false, true, true, true, ""},
+		{"background (cmd &)", false, true, false, false, backgroundText},
+		{"no terminal", false, false, false, false, ""},
+		{"--no-console", true, true, true, false, ""},
+		{"--no-console in the background", true, true, false, false, ""},
+	} {
+		give, note := consoleFor(tc.noConsole, tc.terminal, tc.foreground)
+		if give != tc.give || note != tc.note {
+			t.Errorf("%s: consoleFor = %v, %q", tc.name, give, note)
+		}
+	}
+}

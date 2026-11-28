@@ -15,6 +15,15 @@ func IsTerminal(fd int) bool {
 	return err == nil
 }
 
+// InForeground reports whether this process's group is the foreground
+// process group of the terminal at fd (TIOCGPGRP equals getpgrp()): false
+// when fd is no terminal, is not this process's controlling terminal, or
+// the shell runs this process in the background (cmd &).
+func InForeground(fd int) bool {
+	pgrp, err := unix.IoctlGetInt(fd, unix.TIOCGPGRP)
+	return err == nil && pgrp == unix.Getpgrp()
+}
+
 // Open is the console on the terminal at fd, which it reads and writes;
 // pending input is flushed (TCFLSH, TCIFLUSH) before each question.
 func Open(fd int) (*Console, error) {

@@ -113,6 +113,7 @@ func (s *session) handshake(ctx context.Context, opts Options, resumeID string) 
 	}
 	approval := orDefault(opts.ApprovalPolicy, DefaultApprovalPolicy)
 	sandbox := orDefault(opts.Sandbox, DefaultSandbox)
+	approval, sandbox = narrowed(opts.Profile, approval, sandbox)
 	method := methodThreadStart
 	var params any = threadStartParams{Cwd: s.cwd, Model: opts.Model, ApprovalPolicy: approval, Sandbox: sandbox, DeveloperInstructions: opts.Instructions}
 	if resumeID != "" {

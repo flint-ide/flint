@@ -99,7 +99,41 @@ type Options struct {
 	// and resume as one --append-system-prompt=… argument, so the text is
 	// never parsed as flags.
 	Instructions string
+	// Profile narrows what every session may do (a defined agent's,
+	// agentsession.Profile): the tools it leaves out are disallowed
+	// (--disallowedTools, which no allow rule undoes), and a profile that
+	// narrows approvals keeps the "default" permission mode, so edits reach
+	// Flint as questions.
+	Profile agentsession.Profile
 }
+
+// disallowedTools are Claude Code's tools of each tool set a profile can
+// leave out.
+var disallowedTools = map[string][]string{
+	agentsession.ToolSetEdit:     {"Edit", "Write", "MultiEdit", "NotebookEdit"},
+	agentsession.ToolSetCommands: {"Bash", "BashOutput", "KillShell"},
+	agentsession.ToolSetWeb:      {"WebFetch", "WebSearch"},
+}
+
+// profileArgs are the flags of profile p: --disallowedTools with each tool
+// it leaves out, as separate values (the option is variadic: Flint's next
+// flag ends it).
+func profileArgs(p agentsession.Profile) []string {
+	var tools []string
+	for _, set := range agentsession.ProfileTools {
+		if !p.Has(set) {
+			tools = append(tools, disallowedTools[set]...)
+		}
+	}
+	if len(tools) == 0 {
+		return nil
+	}
+	return append([]string{"--disallowedTools"}, tools...)
+}
+
+// Profile is the profile every session of d runs with
+// (agentsession.Profiled).
+func (d *Driver) Profile() agentsession.Profile { return d.opts.Profile }
 
 // current returns the options for a new session.
 func (o Options) current() Options {
@@ -382,18 +416,18 @@ func (s *session) shutdownAsFailure() {
 // user put last in the extra arguments ends at Flint's first flag.
 func buildArgs(sessionID string, resume bool, opts Options, untrusted bool, mcp *agentsession.MCPServer, folders []string) ([]string, error) {
 	mode := opts.PermissionMode
-	if mode == "" {
+	if mode == "" || opts.Profile.NarrowsApproval() {
 		mode = defaultPermissionMode
 	}
-	args := []string{
-		"-p",
+	args := append([]string{"-p"}, profileArgs(opts.Profile)...)
+	args = append(args,
 		"--input-format", "stream-json",
 		"--output-format", "stream-json",
 		"--verbose", // required by stream-json output
 		"--include-partial-messages",
 		"--permission-prompt-tool", "stdio",
 		"--permission-mode", mode,
-	}
+	)
 	for _, f := range folders {
 		args = append(args, "--add-dir", f)
 	}

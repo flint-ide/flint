@@ -58,6 +58,29 @@ type Options struct {
 	// conversation (a defined agent's, internal/agentdefs): the
 	// developerInstructions of thread/start and thread/resume.
 	Instructions string
+	// Profile narrows what every session may do (a defined agent's,
+	// agentsession.Profile): see narrowed.
+	Profile agentsession.Profile
+}
+
+// Profile is the profile every session of d runs with
+// (agentsession.Profiled).
+func (d *Driver) Profile() agentsession.Profile { return d.opts.Profile }
+
+// narrowed is the approval policy and sandbox of a thread under profile p:
+// without edit tools the sandbox is read-only; without commands, or with
+// approvals narrowed or a scope, the policy is "untrusted", so Codex asks
+// before every edit and every command that is not one of its known reads
+// (with "on-request" it edits inside its workspace without asking, and a
+// scope could not be kept). It only ever tightens what it is given.
+func narrowed(p agentsession.Profile, approval, sandbox string) (string, string) {
+	if !p.Has(agentsession.ToolSetEdit) {
+		sandbox = "read-only"
+	}
+	if !p.Has(agentsession.ToolSetCommands) || p.NarrowsApproval() {
+		approval = "untrusted"
+	}
+	return approval, sandbox
 }
 
 // current returns the options for a new session.

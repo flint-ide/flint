@@ -115,6 +115,10 @@ func (s *session) permissionsApproval(id, params json.RawMessage) {
 		Title: orDefault(p.Reason, "Grant additional permissions"),
 		Input: prettyJSON(raw),
 	}
+	if _, ok := granted["network"]; ok {
+		// Network access is the web: a profile without it refuses this.
+		tc.Kind = agentsession.ToolFetch
+	}
 	deny := permissionsResponse{Permissions: map[string]json.RawMessage{}, Scope: "turn"}
 	answer := func(option string) (any, bool) {
 		switch option {

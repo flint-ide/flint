@@ -531,7 +531,7 @@ If your team's work starts as GitHub issues, import them as items instead of cop
 4. Click **Preview**. Flint shows up to 50 issues (Settings ▸ Projects ▸ Issues per search), most recently updated first, and says when GitHub found more. Hover a row for the start of its text. GitHub's search lags a little: an issue opened a moment ago may be missing.
 5. Tick the issues you want and click **Import**.
 
-Each issue becomes an item in `todo` (`done` for a closed issue), with priority normal, the repository you picked in `repos`, the issue's labels and `issue: owner/repo#123`. An issue that is already linked by an item of the project is shown greyed out ("in the project as rate-limit-checkout") and is never imported twice, also when you import again later.
+Each issue becomes an item in `todo` (`done` for an issue closed as completed; one closed as not planned or as a duplicate stays in `todo`, and you are told), with priority normal, the repository you picked in `repos`, the issue's labels and `issue: owner/repo#123`. An issue that is already linked by an item of the project is shown greyed out ("in the project as rate-limit-checkout") and is never imported twice, also when you import again later.
 
 Anyone who can open an issue wrote its text, and it becomes an agent's task, so Flint writes it carefully:
 
@@ -545,14 +545,16 @@ The text is plain Markdown in the item's file: Flint never shows it as HTML.
 
 ### Refresh from issues
 
-**Refresh from Issues** (the same menus, or `flint project refresh-issues`) reads the issue of every linked item. It never runs by itself. The rule: **Flint writes only what you didn't change, and moves a status only from `todo` to `done`. Every other difference is reported, never applied.**
+**Refresh from Issues** (the same menus, or `flint project refresh-issues`) reads the issue of every linked item. It never runs by itself. The rule: **Flint writes only what you didn't change, and moves a status only from `todo` to `done` when the issue was closed as completed. Every other difference is reported, never applied.**
 
 - The issue was renamed and you didn't change the item's title: the item gets the new title.
 - You changed the item's title and the issue's didn't change: your title stays.
 - Both changed: the item keeps your title, and the row shows a title conflict with **Use Issue Title**, which takes the issue's. It is reported on every refresh until you choose.
-- The issue was closed: an item in `todo` moves to `done`. One in `doing` or `review` stays, and you are told.
+- The issue was closed as completed: an item in `todo` moves to `done`. One in `doing` or `review` stays, and you are told.
+- The issue was closed as not planned, as a duplicate or for another reason: the item keeps its status, and you are told. Only finished work moves an item to `done`, since that can start items waiting on it.
 - The issue was reopened: you are told; the item's status is yours to set.
 - The issue was deleted, transferred or can't be seen with your account: you are told, and the item is left alone.
+- An issue that can't be read (GitHub answered with an error) is listed with its item, and the other items are refreshed. When you are not signed in, a rate limit is used up or GitHub is too slow, the refresh stops before it writes anything.
 
 The item's text, labels, assignees and milestones are not refreshed: the text is yours to edit.
 

@@ -8,8 +8,8 @@ import (
 
 // Refresh of linked items from their issues (docs/design/project-issues.md,
 // "Refresh"). The one rule: refresh writes only what the user did not
-// change, and moves a status only from todo to done; every other difference
-// is reported, never applied.
+// change, and moves a status only from todo to done, only when the issue was
+// closed as completed; every other difference is reported, never applied.
 
 // SyncResult is what refresh does with one item.
 type SyncResult struct {
@@ -25,9 +25,9 @@ type SyncResult struct {
 }
 
 // SyncItem decides what refresh does with item it, linked to an issue whose
-// title and state are issueTitle and issueState now. issueTitle is the
-// GitHub title as it is; it is made plain as on import.
-func SyncItem(it Item, issueTitle, issueState string) SyncResult {
+// title, state and close reason are issueTitle, issueState and reason now.
+// issueTitle is the GitHub title as it is; it is made plain as on import.
+func SyncItem(it Item, issueTitle, issueState, reason string) SyncResult {
 	var r SyncResult
 	title := cleanTitle(issueTitle, it.Issue.ID)
 	h := titleHash(title)
@@ -54,11 +54,13 @@ func SyncItem(it Item, issueTitle, issueState string) SyncResult {
 	ref := it.Issue.String()
 	switch {
 	case state == issueClosed && (!base.OK || base.State == issueOpen):
-		switch it.Status {
-		case StatusTodo:
+		switch {
+		case it.Status == StatusTodo && !closedAsDone(state, reason):
+			r.Note = fmt.Sprintf("%s was closed on GitHub %s: the item stays in todo, its status is yours to set", ref, reasonText(reason))
+		case it.Status == StatusTodo:
 			r.Fields = append(r.Fields, prompts.Field{Key: "status", Value: StatusDone})
 			r.Updated = append(r.Updated, "status")
-		case StatusDoing, StatusReview:
+		case it.Status == StatusDoing || it.Status == StatusReview:
 			r.Note = fmt.Sprintf("%s was closed on GitHub while the item is in %s", ref, it.Status)
 		}
 	case state == issueOpen && base.OK && base.State == issueClosed:

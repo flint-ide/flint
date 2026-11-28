@@ -27,6 +27,25 @@ const (
 	issueClosed = "closed"
 )
 
+// closedAsDone reports whether an issue in state, closed for reason, counts
+// as finished work: closed as completed, or without a reason (GitHub gives
+// none for issues closed before it kept one). Not planned, duplicate and
+// any other reason do not.
+func closedAsDone(state, reason string) bool {
+	return state == issueClosed && (reason == "" || reason == "completed")
+}
+
+// reasonText is a close reason for people ("as not planned").
+func reasonText(reason string) string {
+	switch reason {
+	case "not_planned":
+		return "as not planned"
+	case "duplicate":
+		return "as a duplicate"
+	}
+	return "for another reason"
+}
+
 // syncBase is the issue-sync key: the issue's state and the hash of its
 // title (made plain as on import) at the last import or refresh.
 type syncBase struct {

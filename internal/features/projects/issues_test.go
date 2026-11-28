@@ -144,6 +144,9 @@ func TestCleanText(t *testing.T) {
 	if got := cleanTitle("  Crash\u200b on \u202eempty\tcart  ", "2"); got != "Crash  on  empty cart" && got != "Crash on empty cart" {
 		t.Errorf("title = %q", got)
 	}
+	if got := cleanTitle("Leaked ghp_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8 in logs", "3"); strings.Contains(got, "ghp_A1b2") || !strings.HasPrefix(got, "Leaked ") {
+		t.Errorf("title with a token = %q", got)
+	}
 	if got := cleanTitle("\u200b", "7"); got != "Issue #7" {
 		t.Errorf("empty title = %q", got)
 	}
@@ -193,6 +196,28 @@ func TestBuildIssueItemFile(t *testing.T) {
 	}
 }
 
+func TestItemFromIssueStatus(t *testing.T) {
+	ref, _ := ParseIssueRef("acme/api#5")
+	tests := []struct {
+		state, reason string
+		status        string
+		note          string
+	}{
+		{"open", "", StatusTodo, ""},
+		{"closed", "completed", StatusDone, ""},
+		{"closed", "", StatusDone, ""},
+		{"closed", "not_planned", StatusTodo, "acme/api#5 was closed as not planned: imported in todo"},
+		{"closed", "duplicate", StatusTodo, "acme/api#5 was closed as a duplicate: imported in todo"},
+		{"closed", "other", StatusTodo, "for another reason"},
+	}
+	for _, tt := range tests {
+		got := itemFromIssue(TrackerIssue{Ref: ref, Title: "T", State: tt.state, Reason: tt.reason})
+		if got.Status != tt.status || (tt.note == "") != (got.Note == "") || !strings.Contains(got.Note, tt.note) || got.Sync.State != tt.state {
+			t.Errorf("%s/%s: %+v", tt.state, tt.reason, got)
+		}
+	}
+}
+
 func TestSyncItem(t *testing.T) {
 	ref, _ := ParseIssueRef("acme/api#1")
 	base := func(state, title string) syncBase { return syncBase{State: state, Hash: titleHash(title), OK: true} }
@@ -203,6 +228,7 @@ func TestSyncItem(t *testing.T) {
 		name          string
 		it            Item
 		title, state  string
+		reason        string
 		updated       []string
 		newTitle      string
 		conflict      string
@@ -216,8 +242,13 @@ func TestSyncItem(t *testing.T) {
 		{name: "user renamed", it: linked("Mine", "todo", base("open", "A")), title: "A", state: "open"},
 		{name: "both renamed", it: linked("Mine", "todo", base("open", "A")), title: "B", state: "open", conflict: "B"},
 		{name: "no base, differs", it: linked("Mine", "todo", syncBase{}), title: "B", state: "open", conflict: "B", wantSync: "open " + titleHash("B")},
-		{name: "closed, todo", it: linked("A", "todo", base("open", "A")), title: "A", state: "closed", updated: []string{"status"}, statusWritten: "done", wantSync: "closed " + titleHash("A")},
+		{name: "closed, todo", it: linked("A", "todo", base("open", "A")), title: "A", state: "closed", reason: "completed", updated: []string{"status"}, statusWritten: "done", wantSync: "closed " + titleHash("A")},
 		{name: "closed, no base", it: linked("A", "todo", syncBase{}), title: "A", state: "closed", updated: []string{"status"}, statusWritten: "done", wantSync: "closed " + titleHash("A")},
+		{name: "not planned, todo", it: linked("A", "todo", base("open", "A")), title: "A", state: "closed", reason: "not_planned", note: "was closed on GitHub as not planned: the item stays in todo", wantSync: "closed " + titleHash("A")},
+		{name: "duplicate, no base", it: linked("A", "todo", syncBase{}), title: "A", state: "closed", reason: "duplicate", note: "as a duplicate", wantSync: "closed " + titleHash("A")},
+		{name: "other reason, todo", it: linked("A", "todo", base("open", "A")), title: "A", state: "closed", reason: "other", note: "for another reason", wantSync: "closed " + titleHash("A")},
+		{name: "not planned, doing", it: linked("A", "doing", base("open", "A")), title: "A", state: "closed", reason: "not_planned", note: "while the item is in doing", wantSync: "closed " + titleHash("A")},
+		{name: "not planned, done", it: linked("A", "done", base("open", "A")), title: "A", state: "closed", reason: "not_planned", wantSync: "closed " + titleHash("A")},
 		{name: "closed, doing", it: linked("A", "doing", base("open", "A")), title: "A", state: "closed", note: "was closed on GitHub while the item is in doing", wantSync: "closed " + titleHash("A")},
 		{name: "closed, review", it: linked("A", "review", base("open", "A")), title: "A", state: "closed", note: "in review", wantSync: "closed " + titleHash("A")},
 		{name: "closed, done", it: linked("A", "done", base("open", "A")), title: "A", state: "closed", wantSync: "closed " + titleHash("A")},
@@ -226,7 +257,7 @@ func TestSyncItem(t *testing.T) {
 		{name: "title made plain", it: linked("A b", "todo", base("open", "A b")), title: "A\u200bb", state: "open"},
 	}
 	for _, tt := range tests {
-		r := SyncItem(tt.it, tt.title, tt.state)
+		r := SyncItem(tt.it, tt.title, tt.state, tt.reason)
 		get := func(k string) string {
 			for _, f := range r.Fields {
 				if f.Key == k {

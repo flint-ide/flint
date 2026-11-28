@@ -167,12 +167,14 @@ func TestRefreshIssues(t *testing.T) {
 		"mine":     item("My own title", "doing", "issue: acme/widgets#3", sync("open", "Document the API")),
 		"both":     item("Both changed", "todo", "issue: acme/widgets#2", sync("open", "Old")),
 		"closed":   item("Old docs", "todo", "issue: acme/widgets#4", sync("open", "Old docs")),
+		"dropped":  item("Not wanted", "todo", "issue: acme/widgets#6", sync("open", "Not wanted")),
 		"gone":     item("Moved away", "todo", "issue: acme/widgets#5"),
 		"elsewhee": item("Elsewhere", "todo", "issue: acme/other#5"),
 		"plain":    item("Plain", "todo"),
 	})
 	f.fake.SetIssue(githubtest.Issue{Number: 1, Title: "Rate limit the checkout and cart APIs", Body: "x", State: "open", Author: "alice"})
 	f.fake.SetIssue(githubtest.Issue{Number: 3, Title: "Document the API", Body: "x", State: "closed", Author: "bob"})
+	f.fake.SetIssue(githubtest.Issue{Number: 6, Title: "Not wanted", Body: "x", State: "closed", StateReason: "not_planned", Author: "bob"})
 	// A waiting start of the renamed item follows Flint's own rewrite.
 	before, _, _ := ReadItemFile(f.plan, "renamed")
 	_ = f.h.SaveState(stateWaiting, waits{f.plan: {"renamed": {Since: testTime(0), Hash: itemHash(before)}}})
@@ -181,11 +183,12 @@ func TestRefreshIssues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Checked != 5 || len(r.Updated) != 2 || len(r.Conflicts) != 1 || r.Conflicts[0].ID != "both" || len(r.Errors) != 1 || r.Errors[0].ID != "elsewhee" {
+	if r.Checked != 6 || len(r.Updated) != 2 || len(r.Conflicts) != 1 || r.Conflicts[0].ID != "both" || len(r.Errors) != 1 || r.Errors[0].ID != "elsewhee" {
 		t.Fatalf("refresh = %+v", r)
 	}
 	notes := strings.Join(r.Notes, "\n")
-	if !strings.Contains(notes, "acme/widgets#3 was closed on GitHub while the item is in doing") || !strings.Contains(notes, "acme/widgets#5 was not found") {
+	if !strings.Contains(notes, "acme/widgets#3 was closed on GitHub while the item is in doing") || !strings.Contains(notes, "acme/widgets#5 was not found") ||
+		!strings.Contains(notes, "acme/widgets#6 was closed on GitHub as not planned") {
 		t.Errorf("notes = %s", notes)
 	}
 	if got := f.read("renamed"); !strings.Contains(got, "title: Rate limit the checkout and cart APIs\n") || !strings.Contains(got, sync("open", "Rate limit the checkout and cart APIs")) {
@@ -197,6 +200,9 @@ func TestRefreshIssues(t *testing.T) {
 	}
 	if got := f.read("closed"); !strings.Contains(got, "status: done") || !strings.Contains(got, sync("closed", "Old docs")) {
 		t.Errorf("closed:\n%s", got)
+	}
+	if got := f.read("dropped"); !strings.Contains(got, "status: todo") || !strings.Contains(got, sync("closed", "Not wanted")) {
+		t.Errorf("closed as not planned:\n%s", got)
 	}
 	if got := f.read("mine"); !strings.Contains(got, "title: My own title") || !strings.Contains(got, "status: doing") || !strings.Contains(got, sync("closed", "Document the API")) {
 		t.Errorf("mine:\n%s", got)
@@ -232,6 +238,44 @@ func TestRefreshIssues(t *testing.T) {
 	f.fake.FailNext("/api/v3/repos/acme/widgets/issues/", 401, nil, `{"message":"Bad credentials"}`)
 	_, err = f.api.RefreshIssues(f.plan)
 	wantErr(t, err, "not signed in")
+}
+
+// One issue that can't be read is that item's error; the others are
+// refreshed.
+func TestRefreshKeepsGoing(t *testing.T) {
+	f := newIssueFixture(t, map[string]string{
+		"rate":  item("Rate limit the checkout API", "todo", "issue: acme/widgets#1", "issue-sync: open "+titleHash("Rate limit the checkout API")),
+		"close": item("Old docs", "todo", "issue: acme/widgets#4", "issue-sync: open "+titleHash("Old docs")),
+	})
+	f.fake.FailNext("/api/v3/repos/acme/widgets/issues/1", 500, nil, `{"message":"Server Error"}`)
+	r, err := f.api.RefreshIssues(f.plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Checked != 2 || len(r.Errors) != 1 || r.Errors[0].ID != "rate" || !strings.Contains(r.Errors[0].Reason, "acme/widgets#1: ") ||
+		len(r.Updated) != 1 || r.Updated[0].ID != "close" {
+		t.Fatalf("refresh = %+v", r)
+	}
+	if got := f.read("close"); !strings.Contains(got, "status: done") {
+		t.Errorf("close:\n%s", got)
+	}
+	// A rate limit concerns every issue: the refresh stops, writes nothing.
+	f.fake.FailNext("/api/v3/repos/acme/widgets/issues/1", 403, map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1"}, `{"message":"API rate limit exceeded"}`)
+	_, err = f.api.RefreshIssues(f.plan)
+	wantErr(t, err, "rate limit")
+}
+
+// The import of an issue closed as not planned keeps it in todo, and says so.
+func TestImportNotPlanned(t *testing.T) {
+	f := newIssueFixture(t, nil)
+	f.fake.SetIssue(githubtest.Issue{Number: 6, Title: "Not wanted", Body: "x", State: "closed", StateReason: "not_planned", Author: "bob"})
+	r, err := f.api.ImportIssues(f.plan, "widgets", []int{6})
+	if err != nil || len(r.Created) != 1 || len(r.Notes) != 1 || !strings.Contains(r.Notes[0], "acme/widgets#6 was closed as not planned: imported in todo") {
+		t.Fatalf("import = %+v, %v", r, err)
+	}
+	if got := f.read(r.Created[0].ID); !strings.Contains(got, "status: todo") || !strings.Contains(got, "issue-sync: closed ") {
+		t.Errorf("item:\n%s", got)
+	}
 }
 
 func TestRefreshSkipsChangedFile(t *testing.T) {
@@ -270,14 +314,16 @@ func TestReportToIssue(t *testing.T) {
 		t.Error("Report not offered")
 	}
 
-	f.h.Choice = "Cancel"
+	rec := &choiceRecorder{Host: f.h}
+	f.api.host = rec
+	f.h.Choice = ""
 	r, err := f.api.ReportToIssue(f.plan, "rate")
 	if err != nil || !r.Cancelled || len(f.fake.Comments()) != 0 {
 		t.Fatalf("cancel = %+v, %v, %v", r, err, f.fake.Comments())
 	}
-	f.h.Choice = ""
-	if r, _ := f.api.ReportToIssue(f.plan, "rate"); !r.Cancelled || len(f.fake.Comments()) != 0 {
-		t.Fatalf("dismissed = %+v", r)
+	// Host.Choose adds Cancel: the question doesn't offer its own.
+	if strings.Join(rec.buttons, "|") != "Comment and Close|Comment" {
+		t.Errorf("buttons = %q", rec.buttons)
 	}
 	asked := f.h.Asked()
 	q := asked[len(asked)-1]
@@ -418,4 +464,15 @@ func TestIssueCLI(t *testing.T) {
 
 func taskStart(o origin) feature.TaskStart {
 	return feature.TaskStart{Origin: o.String(), Worktree: "/wt", Branch: "agent/x", Base: "main"}
+}
+
+// choiceRecorder is a host that remembers the buttons of the last Choose.
+type choiceRecorder struct {
+	*featuretest.Host
+	buttons []string
+}
+
+func (c *choiceRecorder) Choose(title, message string, buttons []string) string {
+	c.buttons = buttons
+	return c.Host.Choose(title, message, buttons)
 }

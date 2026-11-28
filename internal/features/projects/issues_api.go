@@ -340,6 +340,9 @@ func (a *API) ImportIssues(folder, repo string, numbers []int) (ImportResult, er
 		if parts.Dropped > 0 {
 			res.Notes = append(res.Notes, fmt.Sprintf("%s: %d label(s) left out (at most %d)", ref, parts.Dropped, MaxLabels))
 		}
+		if parts.Note != "" {
+			res.Notes = append(res.Notes, parts.Note)
+		}
 	}
 	a.mu.Unlock()
 	if len(res.Created) > 0 {
@@ -419,7 +422,7 @@ func (a *API) RefreshIssues(folder string) (RefreshResult, error) {
 	defer cancel()
 	got := fetchIssues(ctx, tr, refs)
 	for _, f := range got {
-		if f.err != nil && !trackerMiss(f.err) {
+		if f.err != nil && trackerDown(f.err) {
 			return RefreshResult{}, f.err
 		}
 	}
@@ -429,8 +432,12 @@ func (a *API) RefreshIssues(folder string) (RefreshResult, error) {
 	for _, f := range got {
 		id := ids[f.ref.key()]
 		res.Checked++
-		if f.err != nil {
+		switch {
+		case f.err != nil && trackerMiss(f.err):
 			res.Notes = append(res.Notes, fmt.Sprintf("%s %s", f.ref, f.err))
+			continue
+		case f.err != nil:
+			res.Errors = append(res.Errors, ItemError{ID: id, Reason: fmt.Sprintf("%s: %s", f.ref, f.err)})
 			continue
 		}
 		data, file, err := ReadItemFile(real, id)
@@ -443,7 +450,7 @@ func (a *API) RefreshIssues(folder string) (RefreshResult, error) {
 			res.Errors = append(res.Errors, ItemError{ID: id, Reason: "the file changed while Flint was reading the issue: refresh again"})
 			continue
 		}
-		r := SyncItem(it, f.issue.Title, f.issue.State)
+		r := SyncItem(it, f.issue.Title, f.issue.State, f.issue.Reason)
 		if r.Conflict != "" {
 			conflicts[id] = r.Conflict
 			res.Conflicts = append(res.Conflicts, SyncConflict{ID: id, Ref: f.ref.String(), IssueTitle: r.Conflict})
@@ -575,11 +582,10 @@ type ReportResult struct {
 	Warning string `json:"warning"`
 }
 
-// The buttons of the report's question.
+// The buttons of the report's question (Host.Choose adds Cancel).
 const (
 	btnClose   = "Comment and Close"
 	btnComment = "Comment"
-	btnCancel  = "Cancel"
 )
 
 func (a *API) reported() reports {
@@ -635,9 +641,9 @@ func (a *API) ReportToIssue(folder, id string) (ReportResult, error) {
 		return ReportResult{}, err
 	}
 	comment := reportComment(id, work)
-	buttons := []string{btnClose, btnComment, btnCancel}
+	buttons := []string{btnClose, btnComment}
 	if is.State == issueClosed {
-		buttons = []string{btnComment, btnCancel}
+		buttons = []string{btnComment}
 	}
 	msg := fmt.Sprintf("%s: %s\n%s (%s)\n\nFlint will post this comment on %s as you:\n\n%s",
 		it.Issue, cleanTitle(is.Title, it.Issue.ID), is.URL, issueState(is.State), tr.Name(), comment)
@@ -709,6 +715,7 @@ func (a *API) issueViews(ctx context.Context, real string, c Config, items []Ite
 	}
 	writeBack := a.issueSettings().WriteBack && a.host.Trusted(real) && err == nil
 	conflicts := a.conflictsOf(real)
+	reported := a.reported()[real]
 	var out []Problem
 	for i := range views {
 		v := views[i].Issue
@@ -722,7 +729,7 @@ func (a *API) issueViews(ctx context.Context, real string, c Config, items []Ite
 		if v.Problem != "" {
 			out = append(out, Problem{File: itemPath(views[i].ID), Reason: v.Problem})
 		} else if writeBack && views[i].Status == StatusDone {
-			v.Report = len(unreported(deliveredWork(views[i].Tasks, tr.LinkOK), a.reported()[real][views[i].ID])) > 0
+			v.Report = len(unreported(deliveredWork(views[i].Tasks, tr.LinkOK), reported[views[i].ID])) > 0
 		}
 	}
 	return out

@@ -43,6 +43,15 @@ var (
 	errIssueIsPull   = errors.New("is a pull request")
 )
 
+// trackerDown reports the errors that concern the tracker as a whole (a
+// rate limit, the sign-in, the time Flint allows), not one issue: asking
+// about the other issues would fail the same way.
+func trackerDown(err error) bool {
+	var rl *github.RateLimitError
+	return errors.As(err, &rl) || errors.Is(err, github.ErrNotAuthenticated) ||
+		errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
+}
+
 // providerGitHub is the provider of a reference without a prefix.
 const providerGitHub = "github"
 
@@ -131,6 +140,9 @@ type TrackerIssue struct {
 	Body    string
 	BodyCut bool
 	State   string // open or closed
+	// Reason is why a closed issue was closed: completed, not_planned,
+	// duplicate, other, or "" when the tracker gave none.
+	Reason  string
 	Labels  []string
 	Author  string
 	URL     string
@@ -208,7 +220,7 @@ func (g githubTracker) Search(ctx context.Context, src Source, q IssueQuery, lim
 func fromGitHub(is github.Issue) TrackerIssue {
 	return TrackerIssue{
 		Ref:   IssueRef{Provider: providerGitHub, Space: is.Owner + "/" + is.Repo, ID: strconv.Itoa(is.Number)},
-		Title: is.Title, Body: is.Body, BodyCut: is.BodyCut, State: is.State, Labels: is.Labels, Author: is.Author, URL: is.URL, Updated: is.Updated,
+		Title: is.Title, Body: is.Body, BodyCut: is.BodyCut, State: is.State, Reason: is.StateReason, Labels: is.Labels, Author: is.Author, URL: is.URL, Updated: is.Updated,
 	}
 }
 

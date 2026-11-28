@@ -19,10 +19,11 @@ import (
 // maxExcerpt bounds the preview's text of an issue (a row's tooltip).
 const maxExcerpt = 300
 
-// cleanTitle is an issue's title as an item's: plain, spaces collapsed,
-// at most MaxTitle characters, "Issue #N" when nothing is left.
+// cleanTitle is an issue's title as an item's: plain, secrets redacted,
+// spaces collapsed, at most MaxTitle characters, "Issue #N" when nothing is
+// left.
 func cleanTitle(title, id string) string {
-	t := strings.Join(strings.Fields(textsafe.Plain(title)), " ")
+	t := strings.Join(strings.Fields(redact.Secrets(textsafe.Plain(title))), " ")
 	if utf8.RuneCountInString(t) > MaxTitle {
 		t = strings.TrimSpace(string([]rune(t)[:MaxTitle-1])) + "…"
 	}
@@ -129,18 +130,23 @@ type issueItem struct {
 	Labels              []string
 	Dropped             int
 	Sync                syncBase
+	// Note is said to the user: a closed issue that is not finished work.
+	Note string
 }
 
 // itemFromIssue cleans an issue into an item's parts.
 func itemFromIssue(is TrackerIssue) issueItem {
 	title := cleanTitle(is.Title, is.Ref.ID)
 	labels, dropped := cleanLabels(is.Labels)
-	status := StatusTodo
-	if is.State == issueClosed {
+	status, note := StatusTodo, ""
+	switch {
+	case closedAsDone(is.State, is.Reason):
 		status = StatusDone
+	case is.State == issueClosed:
+		note = fmt.Sprintf("%s was closed %s: imported in todo", is.Ref, reasonText(is.Reason))
 	}
 	return issueItem{
-		Title: title, Body: cleanBody(is.Body, is.URL, is.BodyCut, len(title)), Status: status, Labels: labels, Dropped: dropped,
+		Title: title, Body: cleanBody(is.Body, is.URL, is.BodyCut, len(title)), Status: status, Labels: labels, Dropped: dropped, Note: note,
 		Sync: syncBase{State: issueState(is.State), Hash: titleHash(title), OK: true},
 	}
 }
@@ -154,7 +160,7 @@ func issueState(s string) string {
 
 // BuildIssueItemFile writes the item file of an imported issue for project
 // c: the item works in repo (a name of c), is linked to the issue, and
-// starts in todo (done for a closed issue). The file is checked with the
+// starts in todo (done for an issue closed as completed). The file is checked with the
 // parser: it says exactly what was meant, or it is refused.
 func BuildIssueItemFile(id, repo string, is TrackerIssue, c Config) ([]byte, error) {
 	if is.Ref.IsZero() {

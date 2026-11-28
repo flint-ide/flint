@@ -26,7 +26,8 @@ import * as $models from "./models.js";
  * environment's values never go along), the environment's name, and the kept
  * response responseID or, without one, the error errText. When the request
  * at that line no longer is the one the response came from (the file was
- * edited), the response is described alone.
+ * edited), it is looked up by its key, and the response is described alone
+ * when it is gone.
  */
 export function AgentReport(target: httpfile$0.Target, responseID: string, errText: string): $CancellablePromise<string> {
     return $Call.ByID(3285062207, target, responseID, errText);

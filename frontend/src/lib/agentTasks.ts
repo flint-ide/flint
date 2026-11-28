@@ -4,6 +4,7 @@ import { isWithin } from './fileTree'
 import { formatCost, formatTokens } from './usage'
 import { emptyChat } from './agentReducer'
 import type { SavedChat } from './sessionSnapshot'
+import { coerceSandboxMode, coerceWritableFolders } from './agentSandbox'
 
 /** Mirrors Go's TaskView. */
 export interface TaskView {
@@ -354,9 +355,22 @@ export interface AgentTaskSettings {
   branchPrefix: string
   /** How many tasks may work at the same time; more wait in the queue. 0 = no limit. */
   maxParallel: number
+  /** 'on' runs the agents of agent tasks' chats in the OS sandbox (lib/agentSandbox.ts). */
+  sandbox: 'on' | 'off'
+  /** More folders a confined agent may write. */
+  sandboxWritable: string[]
+  /** A confined agent may open Unix sockets (Linux). */
+  sandboxLocalSockets: boolean
 }
 
-export const DEFAULT_AGENT_TASKS: AgentTaskSettings = Object.freeze({ worktreeDir: '', branchPrefix: 'agent/', maxParallel: 3 })
+export const DEFAULT_AGENT_TASKS: AgentTaskSettings = Object.freeze({
+  worktreeDir: '',
+  branchPrefix: 'agent/',
+  maxParallel: 3,
+  sandbox: 'off',
+  sandboxWritable: Object.freeze([]) as unknown as string[],
+  sandboxLocalSockets: false,
+})
 
 /** Go's maxMaxParallel. */
 export const MAX_PARALLEL_LIMIT = 32
@@ -392,5 +406,8 @@ export function coerceAgentTasks(v: unknown): AgentTaskSettings {
     worktreeDir: typeof o.worktreeDir === 'string' && validWorktreeDir(o.worktreeDir) ? o.worktreeDir : d.worktreeDir,
     branchPrefix: typeof o.branchPrefix === 'string' && validBranchPrefix(o.branchPrefix) ? o.branchPrefix : d.branchPrefix,
     maxParallel: validMaxParallel(o.maxParallel) ? o.maxParallel : d.maxParallel,
+    sandbox: coerceSandboxMode(o.sandbox),
+    sandboxWritable: coerceWritableFolders(o.sandboxWritable),
+    sandboxLocalSockets: o.sandboxLocalSockets === true,
   }
 }

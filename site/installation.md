@@ -110,7 +110,7 @@ This writes `build\bin\flint.exe` and `build\bin\flint.com`, the command for ter
 
 **What is missing, and comes in later versions:**
 
-- **A sandbox.** Flint has no sandbox for Windows yet; see "Agents and workflows" above for what that means. **New Claude Terminal** and reopening the agent a terminal ran are still refused (start the agent in a chat, or type the command yourself).
+- **A sandbox.** Flint has no sandbox for Windows yet; see "Agents, workflows and extension programs" above for what that means. **New Claude Terminal** and reopening the agent a terminal ran are still refused (start the agent in a chat, or type the command yourself).
 - **Small differences in terminals:** a tab's folder does not follow `cd` (a restarted Flint reopens it where it started), agent CLIs in a tab show no working or waiting badge, a background job of PowerShell shows as the running command in the tab title, run configurations and tests still run with pipes, not in a terminal, and the debugger cannot debug JavaScript tests whose run goes through a project script (a `package.json` script): it says so, and tests run directly with Node can be debugged.
 - **Move to Trash**, **Reveal in File Explorer** and **file watching** (the file tree refreshes when you ask it to).
 - Installer, code signing, automatic updates and `winget`.

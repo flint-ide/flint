@@ -160,3 +160,21 @@ func TestBoundKept(t *testing.T) {
 		t.Errorf("withKept %+v", w.Records[3].Artifacts)
 	}
 }
+
+// A schedule's fingerprint leaves the step's model out: it is a cost
+// choice that grants nothing.
+func TestFingerprintIgnoresTheModel(t *testing.T) {
+	f, sc := trustFixture(t)
+	before, err := f.api.fingerprint(sc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(ProjectDir(f.root), "check.md"), strings.Replace(scriptWorkflow, "## Plan\n", "## Plan\nmodel: fast\n", 1))
+	after, err := f.api.fingerprint(sc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before != after {
+		t.Error("a model changed the fingerprint")
+	}
+}

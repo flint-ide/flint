@@ -36,6 +36,7 @@ import (
 	"flint/internal/settings"
 	"flint/internal/terminal"
 	"flint/internal/tools"
+	"flint/internal/usage"
 )
 
 // Module declares a feature.
@@ -133,6 +134,10 @@ type Instance struct {
 	// end can never come before the feature knows the chat. It must return
 	// quickly.
 	TaskChatStarted func(start TaskStart, chat string)
+	// TaskChatModel is asked, with TaskContext, for the model the chat of an
+	// agent task's start runs on (a workflow's first step: its model:). A
+	// zero ModelChoice leaves the model to the agent. It must return quickly.
+	TaskChatModel func(start TaskStart) ModelChoice
 	// CLI are the feature's commands of the flint command line (package
 	// cli): each calls the functions the feature's bound API calls, and says
 	// whether it reads or acts.
@@ -327,6 +332,16 @@ type Host interface {
 	// or not trusted, the usage budget is spent). When the chat reopened
 	// but the prompt was refused, the id is returned next to the error.
 	ContinueStepChat(ctx context.Context, taskID, agent, chat, prompt string, opts StepChatOptions) (string, error)
+	// ChatModel is the model a chat of agent ("" = the default agent) would
+	// run on with the step model (a tier, or a model name that belongs to the
+	// engine stepAgent pins; "" = none), from the settings and the agent
+	// definitions as they are now: step model over a defined agent's model
+	// over the engine's settings (agent.ChooseModel). It errors for a model
+	// name whose stepAgent does not run on exactly one engine.
+	ChatModel(agent, stepAgent, model string) (ModelChoice, error)
+	// TaskUsage is what the agent task's chats have used (all kept days),
+	// priced with the settings' prices; empty for a task without usage.
+	TaskUsage(taskID string) usage.TaskUsage
 	// WaitChat blocks until the chat's running turn is over (at once when
 	// none runs) and returns how it ended; an error the agent reports in
 	// the middle of a turn does not end the wait. No polling. A chat that is
@@ -400,6 +415,10 @@ type GitHubIssues interface {
 
 // StepChatOptions are how Host.StartStepChat opens a step's chat.
 type StepChatOptions struct {
+	// Model is the model the chat runs on ("" = the agent's own) and Engine
+	// the engine it was chosen for (ModelChoice): it applies only when the
+	// chat resolves to that engine. It is checked with agent.CheckModel.
+	Model, Engine string
 	// Reviewer: the chat reviews code another agent wrote in the worktree.
 	// It is started without the worktree's project settings and instruction
 	// files where the agent's engine has a switch for it (Claude Code:
@@ -442,6 +461,20 @@ type ChatQuestionOption struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Kind string `json:"kind"`
+}
+
+// ModelChoice is the model a chat runs on (Host.ChatModel).
+type ModelChoice struct {
+	// Agent is the agent the chat runs on and Engine its engine ("" for a
+	// custom agent).
+	Agent, Engine string
+	// Model is the model to pass; "" leaves it to the agent's own default.
+	Model string
+	// From is the layer that chose Model: agent.FromStep, FromAgent,
+	// FromSettings or FromCLI.
+	From string
+	// Note says why a step model did not apply ("" when it did or none was set).
+	Note string
 }
 
 // RunLaunch is a run configuration's resolved launch (Host.RunLaunch).
@@ -863,6 +896,23 @@ func (s *Set) TaskChatStarted(start TaskStart, chat string) {
 			p.TaskChatStarted(start, chat)
 		}
 	}
+}
+
+// TaskChatModel asks the modules for the model of the chat Flint starts for
+// an agent task (Instance.TaskChatModel); the first module with an opinion
+// wins.
+func (s *Set) TaskChatModel(start TaskStart) ModelChoice {
+	if s == nil {
+		return ModelChoice{}
+	}
+	for _, p := range s.parts {
+		if p.TaskChatModel != nil {
+			if c := p.TaskChatModel(start); c.Model != "" {
+				return c
+			}
+		}
+	}
+	return ModelChoice{}
 }
 
 // TaskWorkflow asks the one module that takes workflows to plan the run of

@@ -70,7 +70,7 @@ func TestSettings(t *testing.T) {
 			t.Errorf("check(%+v) = %v", c.in, err)
 		}
 	}
-	if d := Section.Default(); !reflect.DeepEqual(d, Settings{MaxAttempts: 3, ResumeInterrupted: true, Sandbox: "on", SandboxNetwork: "loopback", SandboxWritable: []string{}, Schedules: []Schedule{}, ArtifactMaxKiB: 1024}) {
+	if d := Section.Default(); !reflect.DeepEqual(d, Settings{MaxAttempts: 3, ResumeInterrupted: true, Sandbox: "on", SandboxNetwork: "loopback", SandboxWritable: []string{}, Schedules: []Schedule{}, ArtifactMaxKiB: 1024, UseStepModels: true}) {
 		t.Errorf("default %+v", d)
 	}
 }
@@ -231,5 +231,28 @@ func TestSandboxNetworkFromFile(t *testing.T) {
 	out, err := json.Marshal(base(nil))
 	if err != nil || !strings.Contains(string(out), `"sandboxNetwork":"loopback"`) {
 		t.Errorf("saved as %s (%v)", out, err)
+	}
+}
+
+func TestSettingsUseStepModels(t *testing.T) {
+	settings.Register(Section)
+	for _, c := range []struct {
+		name, json string
+		want       bool
+	}{
+		{"missing section", `{}`, true},
+		{"missing key", `{"workflows": {"maxAttempts": 2}}`, true},
+		{"on", `{"workflows": {"useStepModels": true}}`, true},
+		{"off", `{"workflows": {"useStepModels": false}}`, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var s settings.Settings
+			if err := json.Unmarshal([]byte(c.json), &s); err != nil {
+				t.Fatal(err)
+			}
+			if got := Section.Get(settings.Normalize(s)).UseStepModels; got != c.want {
+				t.Errorf("useStepModels = %v, want %v", got, c.want)
+			}
+		})
 	}
 }

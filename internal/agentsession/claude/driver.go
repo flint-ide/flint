@@ -198,6 +198,9 @@ func (d *Driver) start(ctx context.Context, cwd, id string, resume bool, sink ag
 		return agentsession.SessionInfo{}, ErrClosed
 	}
 	opts := d.opts.current()
+	if m := agentsession.Model(ctx); m != "" {
+		opts.Model = m
+	}
 	// Flint's own additional folders (a joint agent task's other worktrees),
 	// checked here too: trusted like cwd, existing, absolute.
 	folders := agentsession.Folders(ctx)

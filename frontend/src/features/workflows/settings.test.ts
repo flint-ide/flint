@@ -80,6 +80,9 @@ describe('workflow settings', () => {
   })
   it('bounds the largest file a step may leave, defaulting an older file', () => {
     assert.equal(coerceWorkflowSettings({}).artifactMaxKiB, 1024)
+    assert.equal(coerceWorkflowSettings({}).useStepModels, true)
+    assert.equal(coerceWorkflowSettings({ useStepModels: false }).useStepModels, false)
+    for (const v of [true, 'no', 0, null]) assert.equal(coerceWorkflowSettings({ useStepModels: v }).useStepModels, true)
     assert.equal(coerceWorkflowSettings({ artifactMaxKiB: 64 }).artifactMaxKiB, 64)
     for (const v of [0, 16385, -1, 'big', 1.5]) assert.equal(coerceWorkflowSettings({ artifactMaxKiB: v }).artifactMaxKiB, 1024)
   })

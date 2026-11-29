@@ -81,10 +81,11 @@ func compatTrace(t *testing.T, w Workflow, find func(string) (Workflow, bool)) s
 // compatGolden are compatTrace's hashes of the built-ins and the design's example, taken before the
 // keys parallel, artifacts and if were added, and taken again (prompts only) when the step
 // instruction gained the rules of a step's turn and a reviewer's tools (and again when
-// a reviewer's git moved to Flint's review tools).
+// a reviewer's git moved to Flint's review tools), and again when the built-ins got their model tiers
+// (TestBuiltinTiers pins the only difference).
 var compatGolden = map[string]string{
-	"bug-fix": "71c6cf3484202e4a199193a8c4d24be81276864c780b0a53088aed45fcee4b24",
-	"feature": "90f1741e05247323e8e35a57f9574cabc9f52f696877b6f59afb9b549dbfa192",
+	"bug-fix": "f8e551e3202250cb9177e7569b112ebf5b103ab374a0cb89f2cc611a397fa4e9",
+	"feature": "ba97fbc1e9cb5459f712472546178636d9faa2b428e4f6f5bc7d59b218f22539",
 	"example": "5e1cc7e20913eedaf9977e708c33abbc7b5bcc9ac6de71af235dd5e45c042069",
 }
 
@@ -101,6 +102,31 @@ func TestBuiltinsBehaveAsBefore(t *testing.T) {
 		got := compatTrace(t, w, Find(list))
 		if want, ok := compatGolden[w.Name]; !ok || got != want {
 			t.Errorf("%s: trace %s, want %s", w.Name, got, want)
+		}
+	}
+}
+
+// TestBuiltinTiers pins the built-ins' model choice: the plan, the
+// reproduction and the review decide whether the work is right (strong),
+// implementing a written plan is the bulk of the tokens (balanced).
+func TestBuiltinTiers(t *testing.T) {
+	list, problems := Builtins()
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	want := map[string]map[string]string{
+		"feature": {"plan": "strong", "implement": "balanced", "review": "strong", "approve": ""},
+		"bug-fix": {"reproduce": "strong", "fix": "balanced", "review": "strong", "approve": ""},
+	}
+	for _, w := range list {
+		tiers, ok := want[w.Name]
+		if !ok {
+			continue
+		}
+		for _, s := range w.Steps {
+			if s.Model != tiers[s.ID] {
+				t.Errorf("%s/%s: model %q, want %q", w.Name, s.ID, s.Model, tiers[s.ID])
+			}
 		}
 	}
 }

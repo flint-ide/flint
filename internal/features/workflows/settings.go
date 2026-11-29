@@ -64,6 +64,9 @@ type Settings struct {
 	// a repository's git configuration from running a program for the
 	// reviewer (agentsession.UnaskedCommander).
 	CodexReview string `json:"codexReview"`
+	// UseStepModels (default on) lets a step's model: choose the model of
+	// its chat; off, every step runs on the run's agent and its model.
+	UseStepModels bool `json:"useStepModels"`
 }
 
 // CodexReviewAllow is the value of Settings.CodexReview that lets a review
@@ -140,6 +143,7 @@ func defaultSettings() Settings {
 	return Settings{
 		MaxAttempts: defaultMaxAttempts, ResumeInterrupted: true, Sandbox: SandboxOn, SandboxNetwork: NetworkLoopback,
 		SandboxWritable: []string{}, Schedules: []Schedule{}, ArtifactMaxKiB: defaultArtifactKiB,
+		UseStepModels: true,
 	}
 }
 

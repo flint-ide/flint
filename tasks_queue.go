@@ -259,6 +259,9 @@ func (a *App) startTaskChat(task agenttask.Task) {
 	defer cancel()
 	origin := taskOrigin
 	a.watchFirstTurn(task)
+	// The model a feature chose for this chat (a workflow's first step).
+	choice := a.features.TaskChatModel(start)
+	ctx = a.stepChatContext(ctx, task.Agent, feature.StepChatOptions{Model: choice.Model, Engine: choice.Engine})
 	info, err := a.openChat(ctx, ChatRequest{
 		Agent: task.Agent, Cwd: task.Worktree, Prompt: prompt, TaskID: task.ID, Origin: &origin,
 		opened: func(id string) { a.features.TaskChatStarted(start, id) },

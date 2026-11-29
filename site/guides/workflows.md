@@ -25,6 +25,7 @@ The run tab is the one place a run is steered from.
 
 - **The toolbar** has the run's title, its state (Running, Waiting, Failed, Paused, Done or Stopped) and the buttons that make sense right now.
 - **The row of cards** is one card per step: its number and title, its kind (Agent, Script, Review, Your approval or Workflow), who takes it, its state (Not started, Running, Done, Failed or Skipped), "Attempt 2" when it was taken again, and "fails → back to Implement" when a failure sends the work back. The card the run is at is highlighted. Click a card to see that step below.
+- **Model and cost** show on each card ("opus · 412k tokens · $3.10"; `≈$3.10` when Flint estimated the price because the agent reported none), in the toolbar (the whole run) and in a **Cost** card, which also lists what other chats in the task used. The figures come from [Usage](settings.md#usage) and update while the tab is shown. When some tokens have no price, or the run forgot its oldest chats, the card says so in words.
 - **A step's details** are its text, the end of what the agent said or the script printed, and **Open chat** (agent and review steps) or **Open run tab** (script steps), which take you to the real chat or run.
 - **Task** is what you asked for, with **Open task** (the folder and the chat) and **Show changes**, which opens the task in the Agent Tasks panel with the changed files, Merge and Create PR.
 - **Log** lists what happened, with times.
@@ -228,6 +229,37 @@ Flint keeps a copy of each file with the run (at most 32 MiB per run, removed wi
 A condition is read each time the step starts, so after a send-back it looks at the new work. An approval step always waits for you, so it cannot have `if`; nor can the first step.
 
 **Use `changed` for extra checks, never for the check that must always run.** What changed is decided by the agent's work: an agent that puts its change outside a pattern leaves out a step that names it. When Flint cannot tell what changed (git fails, more than 20,000 files), the step runs, and the run's log says why.
+
+## Choose a model per step
+
+Not every step needs your strongest model. `model:` picks the model of a step's chat:
+
+```markdown
+## Plan
+model: strong
+
+Write the plan to PLAN.md. Do not change code.
+
+## Implement
+model: balanced
+
+Implement PLAN.md. Commit your work.
+
+## Review
+type: review
+model: strong
+on-fail: Implement
+```
+
+- A **tier**, `fast`, `balanced` or `strong`, works with any agent: it means the model you set for that tier in **Settings ▸ Agents** (Claude Code starts with `haiku`, `sonnet` and `opus`; Codex has no defaults, so a tier you did not map leaves the step on the agent's own model, and Run Workflow says so).
+- A **model name** (`model: claude-haiku-4-5`) belongs to one program, so the step needs `agent:` naming `claude`, `codex` or a [defined agent](ai-agents.md#defined-agents) with an `engine`. Flint refuses to start a run that has a model name with an agent that runs on more than one.
+- `model` is for agent and review steps. Script, approval and workflow steps have none.
+
+**Which model wins**: the step's `model`, then the model of the [defined agent](ai-agents.md#defined-agents) that takes the step, then the model of the run's agent from Settings ▸ Agents, then the CLI's own default. If the agent you start a run with is Codex and a step asks for `strong`, which you did not map, the next layer decides.
+
+**What the built-in workflows choose**: planning, reproducing a bug and the review are on `strong`, because they decide whether the work is right: a weak plan or a missed bug costs far more than the tokens it saves. Implementing or fixing from a written plan is where most tokens go, and does well on `balanced`. Use `fast` for mechanical steps such as a changelog entry. Keep review on a strong model: a reviewer that is weaker than the implementer misses what the implementer got wrong.
+
+Run Workflow… shows the model each step will use with the agent you picked. To ignore every `model:` and run all steps on the run's agent, turn off **Use each step's model** in **Settings ▸ Workflows** (`workflows.useStepModels`).
 
 ## When the agent hits a usage limit
 

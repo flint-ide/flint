@@ -167,6 +167,9 @@ func (d *Driver) start(ctx context.Context, cwd, resumeID string, sink agentsess
 	}
 	shellenv.Wait()
 	opts := d.opts.current()
+	if m := agentsession.Model(ctx); m != "" {
+		opts.Model = m
+	}
 	path, err := resolveCommand(orDefault(opts.Binary, "codex"), buildEnv(opts.Env, nil))
 	if err != nil {
 		return agentsession.SessionInfo{}, err

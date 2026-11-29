@@ -66,6 +66,8 @@ export interface WorkflowSettings {
   reviewerAsks: boolean
   /** "allow" lets a review step run on Codex, which runs the commands it considers read-only without asking Flint; "" (the default) refuses it. */
   codexReview: '' | 'allow'
+  /** A step's model: key chooses the model of its chat (on by default); off, every step runs on the run's agent and its model. */
+  useStepModels: boolean
 }
 
 declare module '../../lib/settingsSections' {
@@ -89,6 +91,7 @@ export const DEFAULT_WORKFLOW_SETTINGS: WorkflowSettings = Object.freeze({
   artifactMaxKiB: 1024,
   reviewerAsks: false,
   codexReview: '',
+  useStepModels: true,
 })
 
 const AGENT_NAME = /^[a-z][a-z0-9-]{0,31}$/
@@ -207,6 +210,8 @@ export function coerceWorkflowSettings(v: unknown): WorkflowSettings {
     reviewerAsks: o.reviewerAsks === true,
     // Only a literal "allow" lets a reviewer run on Codex.
     codexReview: o.codexReview === 'allow' ? 'allow' : '',
+    // On unless the file says a literal false (Go: the section is decoded over its default).
+    useStepModels: o.useStepModels !== false,
   }
 }
 

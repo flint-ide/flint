@@ -58,6 +58,9 @@ export function WorkflowsSection() {
       >
         <Switch checked={settings.codexReview === 'allow'} onCheckedChange={(on) => set({ codexReview: on ? 'allow' : '' })} />
       </Row>
+      <Row label="Use each step's model (fast, balanced, strong)" hint="A step's model: key picks the model of its chat, so planning and review can use a strong model and implementing a cheaper one. Off: every step runs on the run's agent and its model. Which model a tier means is set in Settings ▸ Agents.">
+        <Switch checked={settings.useStepModels} onCheckedChange={(useStepModels) => set({ useStepModels })} />
+      </Row>
       <h3>Sandbox</h3>
       <Row label="Run script steps in a sandbox" hint="On by default. A script step can write only in the run's folder, a temporary folder of its own (TMPDIR) and the shared temp folders, and reaches only its own loopback. If a build or test needs a cache folder, the network, Unix sockets or a terminal, allow it below. Agent steps are not affected.">
         <Switch checked={settings.sandbox === 'on'} onCheckedChange={(on) => set({ sandbox: on ? 'on' : 'off' })} />

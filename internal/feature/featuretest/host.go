@@ -18,6 +18,7 @@ import (
 	"flint/internal/feature"
 	"flint/internal/settings"
 	"flint/internal/terminal"
+	"flint/internal/usage"
 )
 
 var _ feature.Host = (*Host)(nil)
@@ -92,6 +93,10 @@ type Host struct {
 	// ScriptSandbox.
 	launches map[string]feature.RunLaunch
 	sandbox  feature.SandboxSupport
+	// chatModel answers ChatModel (SetChatModel); taskUsage answers TaskUsage
+	// (SetTaskUsage).
+	chatModel func(agent, stepAgent, model string) (feature.ModelChoice, error)
+	taskUsage map[string]usage.TaskUsage
 	// budget is BudgetPause's answer.
 	budget error
 	// issues is GitHubIssues' answer (SetGitHubIssues).
@@ -106,6 +111,8 @@ type StepChat struct {
 	// Reviewer, ReviewerAsks and CodexReview are the call's
 	// StepChatOptions.
 	Reviewer, ReviewerAsks, CodexReview bool
+	// Model and Engine are the call's StepChatOptions'.
+	Model, Engine string
 }
 
 // RunCall is one RunConfiguration call; Sandbox is its options' (a copy).
@@ -705,7 +712,7 @@ func (h *Host) SetAgents(def string, available ...string) {
 func (h *Host) StartStepChat(ctx context.Context, taskID, agent, prompt string, opts feature.StepChatOptions) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	call := StepChat{Task: taskID, Agent: agent, Prompt: prompt, Reviewer: opts.Reviewer, ReviewerAsks: opts.ReviewerAsks, CodexReview: opts.CodexReview}
+	call := StepChat{Task: taskID, Agent: agent, Prompt: prompt, Reviewer: opts.Reviewer, ReviewerAsks: opts.ReviewerAsks, CodexReview: opts.CodexReview, Model: opts.Model, Engine: opts.Engine}
 	err := h.stepErr
 	switch {
 	case err != nil:
@@ -1023,4 +1030,52 @@ func (h *Host) SetScriptSandbox(s feature.SandboxSupport) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.sandbox = s
+}
+
+// SetChatModel sets ChatModel's answer (nil: a tier maps to its own name on
+// the agent's name as an engine, a model name belongs to the step's agent,
+// every agent runs on one engine).
+func (h *Host) SetChatModel(f func(agent, stepAgent, model string) (feature.ModelChoice, error)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.chatModel = f
+}
+
+// ChatModel returns what SetChatModel set; by default the model is the
+// step's, with "step" as its source, on the engine named like the agent
+// ("claude" for no agent).
+func (h *Host) ChatModel(agent, stepAgent, model string) (feature.ModelChoice, error) {
+	h.mu.Lock()
+	f := h.chatModel
+	h.mu.Unlock()
+	if f != nil {
+		return f(agent, stepAgent, model)
+	}
+	if agent == "" {
+		agent = "claude"
+	}
+	if model == "" {
+		return feature.ModelChoice{Agent: agent, Engine: agent, From: "cli"}, nil
+	}
+	return feature.ModelChoice{Agent: agent, Engine: agent, Model: model, From: "step"}, nil
+}
+
+// SetTaskUsage sets what TaskUsage reports for a task.
+func (h *Host) SetTaskUsage(taskID string, u usage.TaskUsage) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.taskUsage == nil {
+		h.taskUsage = map[string]usage.TaskUsage{}
+	}
+	h.taskUsage[taskID] = u
+}
+
+// TaskUsage returns what SetTaskUsage set (empty by default).
+func (h *Host) TaskUsage(taskID string) usage.TaskUsage {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if u, ok := h.taskUsage[taskID]; ok {
+		return u
+	}
+	return usage.TaskUsage{Chats: map[string]usage.Totals{}, ChatModels: map[string][]string{}}
 }

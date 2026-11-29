@@ -215,3 +215,55 @@ func dayBefore(day string, n int) string {
 	t, _ := time.ParseInLocation(dayLayout, day, time.Local)
 	return t.AddDate(0, 0, -n).Format(dayLayout)
 }
+
+// TaskUsage is what one task has cost, per chat (Store.TaskUsage).
+type TaskUsage struct {
+	// Chats are the totals of each chat of the task that has rows.
+	Chats map[string]Totals `json:"chats"`
+	// ChatModels are the models each chat spent on, biggest spender first.
+	ChatModels map[string][]string `json:"chatModels"`
+	// Total is everything recorded for the task, rows without a chat too.
+	Total Totals `json:"total"`
+	// Estimated: some cost is an estimate from the prices.
+	Estimated bool `json:"estimated"`
+	// Unpriced: some tokens have neither a reported cost nor a price.
+	Unpriced bool `json:"unpriced"`
+}
+
+// TaskUsage reads the rows of task (all days that are kept) in one pass,
+// with estimates from prices.
+func (s *Store) TaskUsage(task string, prices Prices) TaskUsage {
+	out := TaskUsage{Chats: map[string]Totals{}, ChatModels: map[string][]string{}}
+	if s == nil || task == "" {
+		return out
+	}
+	s.mu.Lock()
+	f, _ := s.snapshot()
+	s.mu.Unlock()
+	models := map[string]map[string]Totals{}
+	for _, r := range f.Rows {
+		if r.Task != task {
+			continue
+		}
+		p := priced(r, prices)
+		out.Total = out.Total.add(p.t)
+		out.Estimated = out.Estimated || p.estimated
+		out.Unpriced = out.Unpriced || p.unpriced
+		if r.Chat == "" {
+			continue
+		}
+		out.Chats[r.Chat] = out.Chats[r.Chat].add(p.t)
+		if models[r.Chat] == nil {
+			models[r.Chat] = map[string]Totals{}
+		}
+		models[r.Chat][r.Model] = models[r.Chat][r.Model].add(p.t)
+	}
+	for chat, m := range models {
+		for _, g := range ranked(m) {
+			if g.Key != "" {
+				out.ChatModels[chat] = append(out.ChatModels[chat], g.Key)
+			}
+		}
+	}
+	return out
+}

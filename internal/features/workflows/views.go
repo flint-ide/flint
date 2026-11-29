@@ -66,6 +66,13 @@ type StepView struct {
 	Run    string `json:"run"`
 	OnFail string `json:"onFail"`
 	Text   string `json:"text"`
+	// Model is the step's model: key ("" = none). In a run, ModelUsed is
+	// the model its latest attempt was asked to run on ("" = its agent's
+	// own) and ModelFrom the layer that chose it ("step", "agent",
+	// "settings" or "cli").
+	Model     string `json:"model"`
+	ModelUsed string `json:"modelUsed"`
+	ModelFrom string `json:"modelFrom"`
 	// The step's record in a run ("" / 0 in a WorkflowView): State is
 	// pending, running, done or failed; Chat the chat of its latest attempt,
 	// RunTab the run tab of a script's; Output the end of what it said.
@@ -194,7 +201,7 @@ func Actions(r Run) []string {
 
 func stepView(s Step, steps []Step) StepView {
 	v := StepView{
-		ID: s.ID, Title: s.Title, Kind: string(s.Kind), Agent: s.Agent, Run: s.Run, OnFail: s.OnFail, Text: s.Text,
+		ID: s.ID, Title: s.Title, Kind: string(s.Kind), Agent: s.Agent, Run: s.Run, OnFail: s.OnFail, Text: s.Text, Model: s.Model,
 		Parallel: s.Parallel, Artifacts: slices.Clone(s.Artifacts), Kept: []ArtifactView{}, Outputs: []OutputFile{},
 	}
 	if v.Artifacts == nil {
@@ -261,6 +268,7 @@ func runView(r Run, taskState string) RunView {
 			sv.State, sv.Attempts, sv.Chat, sv.RunTab, sv.Output, sv.Skipped = rec.State, rec.Attempts, rec.Chat, rec.RunTab, rec.Output, rec.Skipped
 			sv.TakenBy, sv.NotRun, sv.Failures = rec.Agent, rec.NotRun, rec.Failures
 			sv.Outputs = append(sv.Outputs, rec.Outputs...)
+			sv.ModelUsed, sv.ModelFrom = rec.Model, rec.ModelFrom
 			for _, a := range rec.Artifacts {
 				av := ArtifactView{Path: a.Path, Size: a.Size, Kept: a.Kept}
 				if !a.Kept {

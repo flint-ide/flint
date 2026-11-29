@@ -47,7 +47,9 @@ func (a *API) cliCommands() []cli.Command {
 		},
 		{
 			Path: "workflow show", Summary: "Show a workflow's steps", Kind: cli.Reads, Folder: true,
-			Args: []cli.Arg{{Name: "name", Max: 64}}, Run: a.cliShow,
+			Args:  []cli.Arg{{Name: "name", Max: 64}},
+			Flags: []cli.Flag{{Name: "agent", Value: "<agent>", Usage: "also show the model each step would run on with this agent", Max: maxArg}},
+			Run:   a.cliShow,
 		},
 		{
 			Path: "workflow new", Summary: "Write a starter workflow to .flint/workflows/<name>.md", Kind: cli.Acts, Folder: true,
@@ -112,7 +114,7 @@ func (a *API) cliCommands() []cli.Command {
 		{Path: "run list", Summary: "List the workflow runs, newest first", Kind: cli.Reads, Run: a.cliRuns},
 		{
 			Path: "run show", Summary: "Show a run: its steps, what it waits for, its log", Kind: cli.Reads, Args: runArg,
-			Run: func(_ context.Context, c *cli.Call) (cli.Result, error) { return a.runResult(c.Arg(0)) },
+			Run: a.runShow,
 		},
 		{
 			Path: "run artifact", Summary: "Print the copy Flint keeps of a file a step left", Kind: cli.Reads, Args: runArg,
@@ -255,6 +257,17 @@ func (a *API) cliShow(_ context.Context, c *cli.Call) (cli.Result, error) {
 			b.WriteString("cannot run: " + w.Problem + "\n")
 		}
 		b.WriteString("\n" + stepTable(w.Steps, false))
+		if c.Has("agent") {
+			text, models, err := a.showModels(c, w)
+			if err != nil {
+				return cli.Result{}, err
+			}
+			b.WriteString(text)
+			return cli.Result{Text: b.String(), JSON: struct {
+				WorkflowView
+				Models []StepModelView `json:"models"`
+			}{w, models}}, nil
+		}
 		return cli.Result{Text: b.String(), JSON: w}, nil
 	}
 	return cli.Result{}, fmt.Errorf("there is no workflow named %q here", name)
@@ -262,7 +275,7 @@ func (a *API) cliShow(_ context.Context, c *cli.Call) (cli.Result, error) {
 
 // stepTable lists steps; withState adds what happened to them in a run.
 func stepTable(steps []StepView, withState bool) string {
-	header := []string{"#", "STEP", "KIND", "BY", "ON FAIL"}
+	header := []string{"#", "STEP", "KIND", "BY", "MODEL", "ON FAIL"}
 	if withState {
 		header = append(header, "STATE")
 	}
@@ -275,7 +288,11 @@ func stepTable(steps []StepView, withState bool) string {
 		if s.TakenBy != "" {
 			by = s.TakenBy + " (fallback)"
 		}
-		r := []string{fmt.Sprint(i + 1), s.Title, s.Kind, by, s.OnFail}
+		model := s.Model
+		if withState && s.ModelUsed != "" {
+			model = s.ModelUsed
+		}
+		r := []string{fmt.Sprint(i + 1), s.Title, s.Kind, by, model, s.OnFail}
 		if withState {
 			st := stepStateWord(s.State)
 			if s.Attempts > 1 {

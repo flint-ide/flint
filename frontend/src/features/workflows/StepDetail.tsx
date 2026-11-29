@@ -7,6 +7,9 @@ import {
   artifactRows,
   attemptsText,
   conditionLabel,
+  costLabel,
+  modelKey,
+  modelLabel,
   noTextNote,
   onFailHint,
   outputLabel,
@@ -17,6 +20,7 @@ import {
   stepWho,
   type OutputContent,
   type QuestionInfo,
+  type StepCostInfo,
   type StepInfo,
 } from './workflows'
 
@@ -47,17 +51,23 @@ interface Props {
   /** Answers the question the step's chat waits on (the run tab); omitted, the question shows without buttons. */
   onAnswer?: (q: QuestionInfo, option: { id: string; name: string }) => void | Promise<void>
   output?: OutputActions
+  /** In a run: what the step cost. In Run Workflow…: the model it would run on. */
+  cost?: StepCostInfo
+  modelNote?: string
+  modelTitle?: string
 }
 
 /**
  * The step picked in the line, as a panel: its tile, title, kind and who takes it, its state; then what it is
  * told (prose) next to what it said or printed last (monospace). The diagram view and the run tab share it.
  */
-export function StepDetail({ step, index, steps, defaultAgent, look, actions, files, output, onAnswer }: Props) {
+export function StepDetail({ step, index, steps, defaultAgent, look, actions, files, output, onAnswer, cost, modelNote, modelTitle }: Props) {
   const fail = onFailHint(step, steps)
   const cond = conditionLabel(step)
   const attempts = attemptsText(step)
   const said = outputLabel(step)
+  const model = modelNote ?? (cost || step.modelUsed ? modelLabel(step) : modelKey(step))
+  const spent = cost ? costLabel(cost.totals, cost.estimated) : ''
   const who = step.kind === 'script' && step.command ? step.command : stepWho(step, defaultAgent)
   return (
     <section className="wf-detail" aria-label={`Step ${index + 1}: ${step.title}`} data-status={look?.status ?? 'none'}>
@@ -73,6 +83,8 @@ export function StepDetail({ step, index, steps, defaultAgent, look, actions, fi
             <span className={step.kind === 'script' && step.command ? 'fui-mono' : undefined}>{who}</span>
             {step.takenBy && step.agent && <span title="This agent reached its usage limit">instead of {step.agent}</span>}
             {attempts && <span>{attempts}</span>}
+            {model && <span title={modelTitle ?? 'The model this step runs on'}>{model}</span>}
+            {spent && <span title={costTitle(cost)}>{spent}</span>}
             {cond && <span title="The step runs only when this holds">{cond.charAt(0).toUpperCase() + cond.slice(1)}</span>}
             {step.parallel && <span title="These steps run at the same time">At the same time: {step.parallel}</span>}
             <ReworkNote text={fail} />
@@ -231,3 +243,13 @@ function FilesPane({ step, files }: { step: StepInfo; files?: FileActions }) {
     </div>
   )
 }
+
+/** The details behind a step's cost: its chats, turns, and token kinds. */
+function costTitle(cost?: StepCostInfo): string {
+  if (!cost) return ''
+  const t = cost.totals
+  const lines = [`${cost.chats} chat${cost.chats === 1 ? '' : 's'}, ${t.turns} turn${t.turns === 1 ? '' : 's'}`, `Input: ${t.inputTokens.toLocaleString()} tokens (incl. cache)`, `Output: ${t.outputTokens.toLocaleString()} tokens`]
+  if (cost.models.length > 0) lines.push(`Models: ${cost.models.join(', ')}`)
+  return lines.join('\n')
+}
+

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Modal } from '../../components/layout/Modal'
 import { Select } from '../../components/ui/Select'
 import { AgentPicker, useDefaultAgent } from './AgentPicker'
@@ -7,9 +7,9 @@ import { StepFlow } from './StepFlow'
 import {
   COORDINATE_EXPLAIN, COORDINATE_TOOL_OFF, goalProblem, isRestrictedError, MAX_GOAL,
   defaultSendBack, nameProblem, noteProblem, pickWorkflow, sendBackChoices, sendBackLabel, sourceLabel, stepCount, taskProblem, usable,
-  whereItRuns,
+  whereItRuns, previewModel, previewNote, type StepModelInfo,
 } from './workflows'
-import { closeDialog, coordinateWithAgent, createWorkflow, openAgentContextSettings, sendBack, startRun, trustWorkflowFolder, useWorkflows } from './store'
+import { closeDialog, coordinateWithAgent, createWorkflow, loadStepModels, openAgentContextSettings, sendBack, startRun, trustWorkflowFolder, useWorkflows } from './store'
 import { Alert, Button, Field, FieldDescription, FieldLabel, Form, FormActions, Input, Textarea } from '@flint-ide/ui'
 
 export type DialogHost = 'panel' | 'run'
@@ -133,6 +133,24 @@ function RunDialog({ dir, initial }: { dir: string; initial: string }) {
   const picked = pickWorkflow(workflows, choice)
   const workflow = workflows.find((w) => w.name === picked)
   const chosen = agent || fallback
+  // The model each step would run on with the chosen agent and the current settings.
+  const [models, setModels] = useState<StepModelInfo[]>([])
+  useEffect(() => {
+    let stale = false
+    setModels([])
+    if (workflow && usable(workflow)) {
+      void loadStepModels(dir, workflow.name, chosen).then((m) => {
+        if (!stale) setModels(m)
+      })
+    }
+    return () => {
+      stale = true
+    }
+  }, [dir, workflow, chosen])
+  const notes = Object.fromEntries(
+    models.map((m) => [m.step, previewModel(m, workflow?.steps.find((s) => s.id === m.step)?.model ?? '')]).filter(([, n]) => n),
+  )
+  const modelsOff = models.some((m) => m.off)
   const problem = taskProblem(description)
   const ready = !busy && !!workflow && !problem && !!chosen
   const submit = async () => {
@@ -175,8 +193,10 @@ function RunDialog({ dir, initial }: { dir: string; initial: string }) {
             <Field>
               <FieldLabel>{`What it does (${stepCount(workflow.steps.length)}, one after the other)`}</FieldLabel>
               <div className="wf-preview">
-                <StepFlow steps={workflow.steps} defaultAgent={chosen} label={`Steps of ${workflow.name}`} />
+                <StepFlow steps={workflow.steps} defaultAgent={chosen} label={`Steps of ${workflow.name}`} notes={notes} />
               </div>
+              {modelsOff && <FieldDescription>Every step runs on the agent's model (Settings ▸ Workflows).</FieldDescription>}
+              {models.some((m) => m.note) && <FieldDescription>{models.filter((m) => m.note && !m.off).map((m) => previewNote(m)).join(' ')}</FieldDescription>}
             </Field>
           )}
           {workflow && <ScriptNotice steps={workflow.steps} sandbox={listed?.listing?.sandbox ?? ''} allowed={listed?.listing?.unsandboxedOK ?? false} dir={dir} onSettings={closeDialog} />}

@@ -234,6 +234,8 @@ func (e *engine) takeChat(ctx context.Context, r Run, s stepStart) {
 	opts := feature.StepChatOptions{Reviewer: kind == KindReview}
 	opts.ReviewerAsks = opts.Reviewer && set.ReviewerAsks
 	opts.CodexReview = opts.Reviewer && set.CodexReview == CodexReviewAllow
+	choice := e.chooseModel(r, m)
+	opts.Model, opts.Engine = choice.Model, choice.Engine
 	chat, err := e.host.StartStepChat(ctx, r.Task, r.memberAgent(m), stepPrompt(r, m, true), opts)
 	e.addChat(id, chat)
 	if err != nil {
@@ -243,6 +245,7 @@ func (e *engine) takeChat(ctx context.Context, r Run, s stepStart) {
 		}
 		o := failure(err.Error(), err.Error(), "")
 		_ = e.completeStep(id, s, func(r Run, m int, p policy, now int64) Run {
+			r = r.withModel(m, choice.Model, choice.From)
 			if chat != "" {
 				r = r.withChat(m, chat)
 			}
@@ -250,7 +253,9 @@ func (e *engine) takeChat(ctx context.Context, r Run, s stepStart) {
 		})
 		return
 	}
-	if e.completeStep(id, s, func(r Run, m int, _ policy, _ int64) Run { return r.withChat(m, chat) }) != nil {
+	if e.completeStep(id, s, func(r Run, m int, _ policy, _ int64) Run {
+		return r.withModel(m, choice.Model, choice.From).withChat(m, chat)
+	}) != nil {
 		e.dropChat(id, s, chat)
 		return
 	}

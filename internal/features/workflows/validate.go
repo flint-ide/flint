@@ -2,6 +2,7 @@ package workflows
 
 import (
 	"errors"
+	"flint/internal/agent"
 	"flint/internal/agentdefs"
 	"flint/internal/textsafe"
 	"fmt"
@@ -100,6 +101,15 @@ func validRun(r Run) error {
 			bad("record %d: %v", i+1, err)
 		}
 	}
+	if len(r.Chats) > MaxChats {
+		bad("%d chats", len(r.Chats))
+	}
+	for _, c := range r.Chats {
+		if !stepID.MatchString(c.Step) || len(c.Step) > maxStoredID || c.Chat == "" || len(c.Chat) > maxStoredChat || hasHidden(c.Chat) || agent.CheckModel(c.Model) != nil {
+			bad("invalid chat entry")
+			break
+		}
+	}
 	for _, l := range r.Log {
 		if len(l.Text) > maxStoredLogText || len(l.Step) > maxStoredID {
 			bad("log entry over its bound")
@@ -167,6 +177,8 @@ func validStep(st Step) error {
 		return errors.New("invalid on-fail")
 	case st.Workflow != "" && !ValidName(st.Workflow):
 		return errors.New("invalid workflow")
+	case agent.CheckModel(st.Model) != nil:
+		return errors.New("invalid model")
 	case len(st.Text) > MaxText || hasHidden(st.Text):
 		return errors.New("invalid text")
 	case st.Parallel != "" && (len(st.Parallel) > maxStoredID || !stepID.MatchString(st.Parallel)):
@@ -217,6 +229,8 @@ func validRecord(rec Record) error {
 		return errors.New("invalid chat or run tab")
 	case rec.Agent != "" && !agentdefs.ValidName(rec.Agent):
 		return errors.New("invalid agent")
+	case agent.CheckModel(rec.Model) != nil || len(rec.ModelFrom) > 16 || hasHidden(rec.ModelFrom):
+		return errors.New("invalid model")
 	case len(rec.Output) > MaxOutput:
 		return errors.New("output over its bound")
 	case len(rec.Reason) > MaxNote || hasHidden(rec.Reason):

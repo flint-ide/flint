@@ -73,6 +73,10 @@ func (a *API) fingerprint(sc Schedule) (string, error) {
 	}
 	field("checkout", repo.Root)
 	for _, st := range steps {
+		// Not the step's model: it is a cost choice, bounded by the budget,
+		// that grants nothing, and leaving it out keeps every schedule of a
+		// built-in from stopping with "changed" after the built-ins got
+		// their model tiers.
 		field("step", st.ID, string(st.Kind), st.Agent, st.Run, st.OnFail, st.Text)
 		// The keys parallel, artifacts and if count only when set, so the
 		// fingerprint of a workflow without them stays what it was.

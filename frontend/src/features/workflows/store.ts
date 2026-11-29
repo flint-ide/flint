@@ -18,7 +18,7 @@ import { trustFolder } from '../../store/trust'
 import { loadTasks, openTask as openAgentTask, showFolder, toggleChanges, useTasks } from '../../store/agentTasks'
 import { useAgentDefs, loadAgentDefs } from '../../store/agentDefs'
 import type { ScheduleView } from '../../../bindings/flint/internal/features/workflows/models'
-import { chatButton, sizeText, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, needsYou, workflowForPath, workflowViewKey, workflowViewTitle, type OutputContent, type QuestionInfo, type RunInfo, type StepInfo, type WorkflowInfo } from './workflows'
+import { chatButton, sizeText, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, needsYou, workflowForPath, workflowViewKey, workflowViewTitle, type OutputContent, type QuestionInfo, type RunCostInfo, type RunInfo, type StepInfo, type StepModelInfo, type WorkflowInfo } from './workflows'
 
 export interface Listing {
   workflows: WorkflowInfo[]
@@ -56,9 +56,11 @@ interface WorkflowsState {
   dialog: WorkflowDialog | null
   /** The schedules with their next start; null before the first answer. */
   schedules: ScheduleView[] | null
+  /** What each run cost, by run id (read when its tab is shown). */
+  costs: Record<string, RunCostInfo>
 }
 
-export const useWorkflows = createStore<WorkflowsState>(() => ({ runs: null, error: '', lists: {}, busy: {}, dialog: null, schedules: null }))
+export const useWorkflows = createStore<WorkflowsState>(() => ({ runs: null, error: '', lists: {}, busy: {}, dialog: null, schedules: null, costs: {} }))
 
 // ---- reading
 
@@ -72,6 +74,53 @@ export async function loadRuns(): Promise<void> {
     if (seq === runsSeq) useWorkflows.setState({ runs, error: '' })
   } catch (err) {
     if (seq === runsSeq) useWorkflows.setState({ error: errorMessage(err) })
+  }
+}
+
+/** Reads what a run cost; the previous figures stay when the read fails. */
+export async function loadCost(runId: string): Promise<void> {
+  try {
+    const cost = await API.RunCost(runId)
+    useWorkflows.setState((s) => ({ costs: { ...s.costs, [runId]: cost } }))
+  } catch {
+    // The tab only shows it; the next change reads it again.
+  }
+}
+
+/** The shortest time between two reads of a run's cost while its tab is shown (usage changes with every turn). */
+const COST_EVERY_MS = 2000
+
+/**
+ * Keeps the cost of a run read while its tab is visible: now, on "workflows:changed" and on "usage:changed",
+ * at most every COST_EVERY_MS. Returns the unsubscribe.
+ */
+export function followRunCost(runId: string): () => void {
+  let last = 0
+  let pending: ReturnType<typeof setTimeout> | undefined
+  const read = () => {
+    pending = undefined
+    last = Date.now()
+    void loadCost(runId)
+  }
+  const ask = () => {
+    if (pending) return
+    const wait = Math.max(0, last + COST_EVERY_MS - Date.now())
+    pending = setTimeout(read, wait)
+  }
+  const offs = [EventsOn('usage:changed', ask), EventsOn('workflows:changed', ask)]
+  ask()
+  return () => {
+    clearTimeout(pending)
+    offs.forEach((off) => off())
+  }
+}
+
+/** The model each agent and review step of a workflow would run on with the agent (API.StepModels); [] when it cannot be read. */
+export async function loadStepModels(dir: string, workflow: string, agent: string): Promise<StepModelInfo[]> {
+  try {
+    return (await API.StepModels(dir, workflow, agent)) ?? []
+  } catch {
+    return []
   }
 }
 

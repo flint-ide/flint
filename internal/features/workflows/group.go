@@ -91,7 +91,7 @@ type stepStart struct {
 func (r Run) withChat(m int, chat string) Run {
 	r = r.clone()
 	r.Records[m].Chat = chat
-	return r
+	return r.addChat(m, chat)
 }
 
 func (r Run) withRunTab(m int, id string) Run {

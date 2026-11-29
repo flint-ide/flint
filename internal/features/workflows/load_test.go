@@ -87,7 +87,7 @@ func TestLoadDir(t *testing.T) {
 		}
 	}
 	write("good.md", "---\ndescription: ok\n---\n## A\n\ndo it\n")
-	write("bad.md", "## A\nmodel: x\n\ndo it\n")
+	write("bad.md", "## A\nspeed: x\n\ndo it\n")
 	write("Bad Name.md", "## A\n\ndo it\n")
 	write("notes.txt", "ignored")
 	write(".hidden.md", "## A\n\nx\n")

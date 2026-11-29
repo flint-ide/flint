@@ -120,9 +120,8 @@ func spawn(argv []string, resume bool, cwd string, env []string, id string, flin
 	if err != nil {
 		return nil, fmt.Errorf("claude: %w", err)
 	}
-	cmd := launch.Command(context.Background())
+	cmd := launch.Command(context.Background(), env)
 	cmd.Dir = cwd
-	cmd.Env = env
 	cmd.WaitDelay = pipeWaitDelay
 	isolateProcessTree(cmd)
 

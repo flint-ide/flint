@@ -174,9 +174,8 @@ func spawn(path string, opts Options, env []string, h Handler) (*Client, error) 
 	if err != nil {
 		return nil, fmt.Errorf("acp: %w", err)
 	}
-	cmd := launch.Command(context.Background())
+	cmd := launch.Command(context.Background(), env)
 	cmd.Dir = opts.Dir
-	cmd.Env = env
 	cmd.WaitDelay = pipeWaitDelay
 	isolateProcessTree(cmd)
 

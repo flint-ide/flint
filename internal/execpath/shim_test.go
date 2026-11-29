@@ -1,6 +1,7 @@
 package execpath
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -160,5 +161,55 @@ func TestResolveCmdExe(t *testing.T) {
 	}
 	if _, err := resolve("windows", sys, noNode, `C:\x\a.cmd`, []string{strings.Repeat("x", 8200)}); err == nil || !strings.Contains(err.Error(), "too long") {
 		t.Errorf("long line: %v", err)
+	}
+}
+
+// Every launch through cmd.exe carries NoDefaultCurrentDirectoryInExePath=1,
+// whatever env the caller passes; a native launch keeps env as it is.
+func TestCmdLaunchEnvBlocksCurrentDirectory(t *testing.T) {
+	sys := `C:\Windows\System32`
+	noNode := func() (string, error) { return "", errors.New("no node") }
+	brokenDir, brokenShim := shimFixture(t, currentShim, true)
+	os.Remove(filepath.Join(brokenDir, "node_modules", "@anthropic-ai", "claude-code", "cli.js"))
+	pnpmShim := filepath.Join(t.TempDir(), "claude.cmd")
+	write(t, pnpmShim, "@SETLOCAL\r\n\"%_prog%\" \"%~dp0\\..\\a\\bin.js\" %*\r\n", 0o644)
+	want := NoCwdVar + "=1"
+	for name, path := range map[string]string{
+		"plain .cmd": `C:\x\agent.cmd`, "bat": `C:\x\agent.BAT`,
+		"pnpm shim": pnpmShim, "npm shim whose unwrap fails": brokenShim,
+	} {
+		l, err := resolve("windows", sys, noNode, path, []string{"a=b"})
+		if err != nil || !l.ViaCmd() {
+			t.Fatalf("%s: %+v, %v", name, l, err)
+		}
+		for envName, env := range map[string][]string{
+			"nil (Flint's own)": nil,
+			"caller's":          {`PATH=C:\bin`, "nodefaultcurrentdirectoryinexepath=0"},
+			"empty":             {},
+		} {
+			got := l.Command(context.Background(), env).Env
+			n := 0
+			for _, kv := range got {
+				if k, _, _ := strings.Cut(kv, "="); strings.EqualFold(k, NoCwdVar) {
+					n++
+					if kv != want {
+						t.Errorf("%s, %s env: %q", name, envName, kv)
+					}
+				}
+			}
+			if n != 1 {
+				t.Errorf("%s, %s env: %d entries for %s in %q", name, envName, n, NoCwdVar, got)
+			}
+			if envName == "caller's" && !slices.Contains(got, `PATH=C:\bin`) {
+				t.Errorf("%s: the caller's environment was lost: %q", name, got)
+			}
+		}
+	}
+	native, _ := resolve("windows", sys, noNode, `C:\x\claude.exe`, nil)
+	if env := native.Command(context.Background(), nil).Env; env != nil {
+		t.Errorf("a native launch got its own environment: %q", env)
+	}
+	if env := native.Command(context.Background(), []string{"A=1"}).Env; !slices.Equal(env, []string{"A=1"}) {
+		t.Errorf("a native launch's environment changed: %q", env)
 	}
 }

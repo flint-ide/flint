@@ -87,9 +87,8 @@ func startProcess(spec spawnSpec, onRequest requestFunc, onNotify notificationFu
 	if err != nil {
 		return nil, fmt.Errorf("codex: %w", err)
 	}
-	cmd := launch.Command(context.Background())
+	cmd := launch.Command(context.Background(), spec.env)
 	cmd.Dir = spec.dir
-	cmd.Env = spec.env
 	cmd.WaitDelay = pipeWaitDelay
 	isolateProcessTree(cmd)
 

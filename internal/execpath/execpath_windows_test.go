@@ -4,6 +4,7 @@ package execpath
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -38,7 +39,7 @@ func TestFindWindowsPathext(t *testing.T) {
 
 func run(t *testing.T, l Launch) string {
 	t.Helper()
-	out, err := l.Command(context.Background()).CombinedOutput()
+	out, err := l.Command(context.Background(), nil).CombinedOutput()
 	if err != nil {
 		t.Fatalf("%+v: %v: %s", l, err, out)
 	}
@@ -87,5 +88,29 @@ func TestPlainCmdThroughCmdExe(t *testing.T) {
 func TestSameEnvKeyOnWindows(t *testing.T) {
 	if !SameEnvKey("Path", "PATH") {
 		t.Error("environment names are case-insensitive on Windows")
+	}
+}
+
+// A .cmd started in an untrusted project that calls a bare `node` must not
+// run a node.bat planted in that project (its working directory).
+func TestCmdLaunchIgnoresProgramInWorkingDirectory(t *testing.T) {
+	project := t.TempDir()
+	write(t, filepath.Join(project, "node.bat"), "@echo DECOY\r\n", 0o644)
+	write(t, filepath.Join(project, "node.cmd"), "@echo DECOY\r\n", 0o644)
+	bin := t.TempDir()
+	write(t, filepath.Join(bin, "node.bat"), "@echo FROM-PATH\r\n", 0o644)
+	agent := filepath.Join(t.TempDir(), "agent.cmd")
+	write(t, agent, "@echo off\r\nnode\r\n", 0o644)
+	l, err := Resolve(agent, nil)
+	if err != nil || !l.ViaCmd() {
+		t.Fatalf("%+v, %v", l, err)
+	}
+	root := os.Getenv("SystemRoot")
+	env := []string{"PATH=" + bin + ";" + root + `\System32`, "PATHEXT=.COM;.EXE;.BAT;.CMD", "SystemRoot=" + root}
+	cmd := l.Command(context.Background(), env)
+	cmd.Dir = project
+	out, _ := cmd.CombinedOutput()
+	if strings.Contains(string(out), "DECOY") || !strings.Contains(string(out), "FROM-PATH") {
+		t.Errorf("output = %q, want the PATH node, not the project's", out)
 	}
 }

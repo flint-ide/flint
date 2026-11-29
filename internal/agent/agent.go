@@ -94,7 +94,7 @@ func Headless(ctx context.Context, k Kind, cfg Config, dir, prompt, input, instr
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", k, err)
 	}
-	cmd := launch.Command(ctx)
+	cmd := launch.Command(ctx, nil)
 	cmd.Stdin = strings.NewReader(stdin)
 	cmd.Dir = dir
 	// The run gets its own process group: cancelling kills the CLI and what

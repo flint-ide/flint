@@ -207,10 +207,42 @@ func unwrapNpmShim(path string, args []string, node func() (string, error)) (Lau
 	return Launch{Path: interp, Args: append([]string{abs}, args...)}, true
 }
 
-// Command is exec.CommandContext for l, with the exact command line set on
-// Windows when cmd.exe is involved.
-func (l Launch) Command(ctx context.Context) *exec.Cmd {
+// NoCwdVar, set to "1" in a cmd.exe's environment, keeps cmd.exe from
+// searching the working directory before PATH for a bare program name: a .cmd
+// shim that runs `node` must not find a node.exe or node.bat planted in the
+// project it is started in (docs/design/windows.md, stage c).
+const NoCwdVar = "NoDefaultCurrentDirectoryInExePath"
+
+// ViaCmd says whether l runs through cmd.exe (a .cmd or .bat on Windows).
+func (l Launch) ViaCmd() bool { return l.CmdLine != "" }
+
+// Env is the environment l's process gets for env (nil: Flint's own): env
+// itself, except that a launch through cmd.exe always has NoCwdVar=1 (any
+// other value of it, in any case, is replaced). Nil for nil when l does not
+// use cmd.exe, so exec keeps inheriting.
+func (l Launch) Env(env []string) []string {
+	if !l.ViaCmd() {
+		return env
+	}
+	if env == nil {
+		env = os.Environ()
+	}
+	out := make([]string, 0, len(env)+1)
+	for _, kv := range env {
+		if k, _, _ := strings.Cut(kv, "="); strings.EqualFold(k, NoCwdVar) {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return append(out, NoCwdVar+"=1")
+}
+
+// Command is exec.CommandContext for l with the environment l.Env(env) (nil:
+// Flint's own), and the exact command line set on Windows when cmd.exe is
+// involved. Callers must not replace cmd.Env afterwards: pass it here.
+func (l Launch) Command(ctx context.Context, env []string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, l.Path, l.Args...)
+	cmd.Env = l.Env(env)
 	setCmdLine(cmd, l.CmdLine)
 	return cmd
 }

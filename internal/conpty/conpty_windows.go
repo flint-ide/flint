@@ -26,10 +26,11 @@ func Available() bool {
 
 // Console is a program running in a pseudo-console, with its job.
 type Console struct {
-	pc   windows.Handle // the pseudo-console
-	job  windows.Handle
-	proc windows.Handle
-	pid  int
+	pc    windows.Handle // the pseudo-console
+	jobMu sync.RWMutex   // guards job: Kill holds it shared, Close takes it to close the handle
+	job   windows.Handle
+	proc  windows.Handle
+	pid   int
 
 	in, out windows.Handle // our ends: the console's input, its output
 	readMu  sync.Mutex     // held while a Read is in progress
@@ -272,15 +273,27 @@ func (c *Console) HangUp() { go c.closePseudoConsole() }
 
 // Kill ends every process in the console's job. Once Close has begun it does
 // nothing: Close ends the job itself and then closes its handle, which a late
-// Kill must not use.
+// Kill must not use (the handle could even have been reused for another
+// object). The job handle is held shared across the check and the call, and
+// Close takes it exclusively to close the handle.
 func (c *Console) Kill() error {
-	if c.closing.Load() {
+	c.jobMu.RLock()
+	defer c.jobMu.RUnlock()
+	if c.closing.Load() || c.job == 0 {
 		return nil
 	}
-	return c.kill()
+	return windows.TerminateJobObject(c.job, 1)
 }
 
-func (c *Console) kill() error { return windows.TerminateJobObject(c.job, 1) }
+// kill ends the job for Close, which has set closing and not yet closed it.
+func (c *Console) kill() error {
+	c.jobMu.RLock()
+	defer c.jobMu.RUnlock()
+	if c.job == 0 {
+		return nil
+	}
+	return windows.TerminateJobObject(c.job, 1)
+}
 
 // Exited is closed once the program has ended.
 func (c *Console) Exited() <-chan struct{} { return c.exited }
@@ -305,14 +318,23 @@ func (c *Console) Close() error {
 			side.mu.Unlock()
 		}
 		windows.CloseHandle(c.proc)
+		c.jobMu.Lock()
 		windows.CloseHandle(c.job) // last: KILL_ON_JOB_CLOSE ends any leftover
+		c.job = 0
+		c.jobMu.Unlock()
 	})
 	return nil
 }
 
 // Processes lists the live processes of the console's job.
 func (c *Console) Processes() ([]Proc, error) {
-	ids, err := jobPIDs(c.job)
+	c.jobMu.RLock()
+	var ids []uint32
+	var err error
+	if c.job != 0 {
+		ids, err = jobPIDs(c.job)
+	}
+	c.jobMu.RUnlock()
 	if err != nil {
 		return nil, err
 	}

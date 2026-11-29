@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -264,6 +265,35 @@ func TestCloseKillsLeftovers(t *testing.T) {
 	}
 	c.Close()
 	waitGone(t, child)
+}
+
+// Kill racing Close (the hang-up timer fires as the shell exits) must never
+// use the job handle Close has closed. Run with -race.
+func TestKillRacesClose(t *testing.T) {
+	for range 20 {
+		c := startHelper(t, "leave")
+		var wg sync.WaitGroup
+		for range 4 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_ = c.Kill()
+				_, _ = c.Processes()
+			}()
+		}
+		wg.Add(1)
+		go func() { defer wg.Done(); c.Close() }()
+		wg.Wait()
+		if err := c.Kill(); err != nil {
+			t.Fatalf("Kill after Close = %v, want nil", err)
+		}
+		c.jobMu.RLock()
+		job := c.job
+		c.jobMu.RUnlock()
+		if job != 0 {
+			t.Fatal("Close left the job handle set")
+		}
+	}
 }
 
 func TestResizeAfterExitIsAnError(t *testing.T) {

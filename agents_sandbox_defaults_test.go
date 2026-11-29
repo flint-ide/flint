@@ -607,3 +607,16 @@ func TestWorkspaceChatRefusesConfigurationFolders(t *testing.T) {
 		}
 	})
 }
+
+// On macOS confined workspace chats are refused, so Settings does not offer
+// them and says why.
+func TestAgentSandboxSupportWorkspaceDarwin(t *testing.T) {
+	f := newSandboxFixture(t)
+	sandboxGOOS = "darwin"
+	t.Cleanup(func() { sandboxGOOS = runtime.GOOS })
+	probeSandbox = func() sandbox.Support { return sandbox.Support{Available: true, Mechanism: "Test sandbox"} }
+	s := (&SettingsAPI{app: f.app}).AgentSandboxSupport()
+	if s.Workspace || !strings.Contains(s.WorkspaceReason, "macOS") {
+		t.Errorf("support = %+v", s)
+	}
+}

@@ -228,20 +228,3 @@ func splitNUL(b []byte) []string {
 	}
 	return strings.Split(s, "\x00")
 }
-
-// HooksPath is the folder git runs dir's hooks from: .git/hooks, or where
-// core.hooksPath points (absolute, as git reports it relative to dir).
-func HooksPath(ctx context.Context, dir string) (string, error) {
-	out, err := run(ctx, dir, nil, "rev-parse", "--git-path", "hooks")
-	if err != nil {
-		return "", err
-	}
-	p := strings.TrimSpace(string(out))
-	if p == "" {
-		return "", fmt.Errorf("git reported no hooks folder")
-	}
-	if !filepath.IsAbs(p) {
-		p = filepath.Join(dir, p)
-	}
-	return filepath.Clean(p), nil
-}

@@ -221,8 +221,8 @@ func (a *App) workspaceSandbox(cfg settings.AgentTasks, cwd, engine string) (*ch
 	if !s.Available {
 		return nil, fmt.Errorf("the sandbox is not available here (%s): %s", s.Reason, agentSandboxWorkspaceOff)
 	}
-	if runtime.GOOS == "darwin" {
-		return fail(errors.New("on macOS .git is only a rule of the sandbox profile, and a hard link to a file in it has not been checked to be refused there"))
+	if sandboxGOOS == "darwin" {
+		return fail(errors.New(workspaceDarwinReason))
 	}
 	s.ReadOnly, s.ReadOnlyReason = probeReadOnly()
 	if runtime.GOOS == "linux" && !s.ReadOnly {

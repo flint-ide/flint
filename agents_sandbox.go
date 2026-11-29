@@ -671,7 +671,9 @@ func (s *SettingsAPI) AgentSandboxSupport() AgentSandboxSupport {
 		out.WorkspaceReason = p.Reason
 	default:
 		out.Workspace = true
-		if runtime.GOOS == "linux" {
+		if sandboxGOOS == "darwin" {
+			out.Workspace, out.WorkspaceReason = false, workspaceDarwinReason
+		} else if sandboxGOOS == "linux" {
 			out.Workspace, out.WorkspaceReason = probeReadOnly()
 		}
 	}
@@ -682,6 +684,9 @@ func (s *SettingsAPI) AgentSandboxSupport() AgentSandboxSupport {
 	}
 	return out
 }
+
+// workspaceDarwinReason is why confined workspace chats are refused on macOS.
+const workspaceDarwinReason = "on macOS .git is only a rule of the sandbox profile, and a hard link to a file in it has not been checked to be refused there"
 
 // CacheView is one folder of the "your own caches" list, for Settings.
 type CacheView struct {

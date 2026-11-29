@@ -74,6 +74,30 @@ func TestClassifyWindowsTrees(t *testing.T) {
 	}
 }
 
+// A window reopened after the host started attaches to a host whose parent
+// (the window that started it) has ended. It learns the host's pid on
+// connecting (HostPID), so a command from a background-terminal tab is
+// attached; with no host connection it is detached.
+func TestClassifyReopenedWindowHostPID(t *testing.T) {
+	const console = `C:\Users\a\flint\flint.com`
+	win := func(ppid int, args ...string) fakeProc { return fakeProc{ppid: ppid, uid: 0, args: args} }
+	tree := fakeTree{
+		100: win(0, `C:\Users\a\flint\flint.exe`),
+		// The host's parent (pid 99) is gone: Windows does not re-parent.
+		700: win(99, `C:\Users\a\flint\flint.exe`, "--agent-host"),
+		450: win(700, `C:\Windows\System32\cmd.exe`),
+		500: win(450, console, "run", "approve"),
+	}
+	facts := Facts{Self: 100, Windows: true}
+	if got := Classify(500, tree, facts); !got.Detached {
+		t.Errorf("without a host connection: %+v, want detached", got)
+	}
+	facts.HostPID = 700
+	if got := Classify(500, tree, facts); got.Detached || got.Agent || got.Unknown {
+		t.Errorf("with the host's pid learned on connect: %+v, want attached", got)
+	}
+}
+
 func TestAgentNamesOnWindows(t *testing.T) {
 	n := AgentNamesOn(true, `C:\x\Goose-CLI.EXE`, `D:\flint.exe`, "")
 	if !n["goose-cli"] || n["Goose-CLI.EXE"] || n["flint"] {

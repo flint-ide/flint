@@ -31,6 +31,28 @@ var spawned atomic.Int64
 // a command line a process can make up (clisock.Facts.HostPID).
 func Spawned() int { return int(spawned.Load()) }
 
+// connected is the pid of the host this process last connected to.
+var connected atomic.Int64
+
+// HostPID is the pid of the background host this process talks to: the
+// process at the other end of the last connection, as the kernel recorded it
+// (SO_PEERCRED, or the named pipe's server process id on Windows), so a
+// window reopened after the host was started elsewhere knows it too; else the
+// one this process started. Never a command line (clisock.Facts.HostPID).
+func HostPID() int {
+	if p := int(connected.Load()); p > 0 {
+		return p
+	}
+	return Spawned()
+}
+
+// recordHost remembers the host at the other end of conn.
+func recordHost(conn net.Conn) {
+	if pid, err := peerPID(conn); err == nil && pid > 0 {
+		connected.Store(int64(pid))
+	}
+}
+
 // Dial connects to the running host of configDir and performs hello. cfg
 // carries the version and the handlers; Dial fills in the token. A host that
 // is not there is ErrNotRunning (wrapped), which is the cue to Spawn one. A
@@ -71,6 +93,7 @@ func dialSocket(ctx context.Context, configDir string) (hostSocket, error) {
 	if err != nil {
 		return hostSocket{}, err
 	}
+	recordHost(conn)
 	return hostSocket{conn, token}, nil
 }
 

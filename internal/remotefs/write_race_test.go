@@ -6,7 +6,9 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 
 	"flint/internal/remoteproto"
 )
@@ -81,5 +83,56 @@ func TestWriteParentSwapAfterResolve(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, ".git", "hooks", "pre-commit")); string(b) != "echo one\n" {
 		t.Errorf(".git/hooks/pre-commit = %q", b)
+	}
+}
+
+// Saves of one file based on the same version, from several sessions at
+// once: exactly one succeeds, every other gets the conflict.
+func TestConcurrentWritesOneWins(t *testing.T) {
+	dir := folder(t)
+	put(t, filepath.Join(dir, "a.txt"), "one")
+	_, v := readText(t, newFS(true), dir, "a.txt")
+	// Widen the window between the version check and the rename.
+	setHook(t, func(s string) {
+		if s == "checked" {
+			time.Sleep(20 * time.Millisecond)
+		}
+	})
+	const n = 8
+	var wg sync.WaitGroup
+	errs := make([]error, n)
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			f := newFS(true) // one FS per session
+			_, errs[i] = f.Write(context.Background(), dir, wp(dir, "a.txt", "writer "+string(rune('a'+i)), v))
+		}()
+	}
+	wg.Wait()
+	ok, conflicts := 0, 0
+	winner := ""
+	for i, err := range errs {
+		switch code(err) {
+		case 0:
+			ok++
+			winner = "writer " + string(rune('a'+i))
+		case remoteproto.CodeConflict:
+			conflicts++
+		default:
+			t.Errorf("write %d: %v", i, err)
+		}
+	}
+	if ok != 1 || conflicts != n-1 {
+		t.Fatalf("%d succeeded, %d conflicts; want 1 and %d", ok, conflicts, n-1)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "a.txt")); string(b) != winner {
+		t.Errorf("file = %q, want %q", b, winner)
+	}
+	pathLocksMu.Lock()
+	left := len(pathLocks)
+	pathLocksMu.Unlock()
+	if left != 0 {
+		t.Errorf("%d path locks left", left)
 	}
 }

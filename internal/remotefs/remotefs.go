@@ -431,12 +431,14 @@ func cutRune(b []byte) []byte {
 // (openDir), and the check, the temporary file and the rename all go through
 // that handle by the file's base name: a directory swapped for a link (to
 // .git/hooks, say) after the path was resolved cannot redirect the save.
+// Saves of one file are serialised across sessions (lockPath), so of two
+// saves based on the same version exactly one succeeds.
 func (f *FS) Write(ctx context.Context, folder string, p remoteproto.WriteParams) (remoteproto.Version, error) {
 	data, err := base64.StdEncoding.DecodeString(p.Data)
 	if err != nil || len(data) > remoteproto.MaxEdit {
 		return remoteproto.Version{}, &Error{Code: remoteproto.CodeTooLarge, Message: "write: more than a remote workspace can edit"}
 	}
-	root, _, err := f.open(folder)
+	root, top, err := f.open(folder)
 	if err != nil {
 		return remoteproto.Version{}, err
 	}
@@ -451,6 +453,8 @@ func (f *FS) Write(ctx context.Context, folder string, p remoteproto.WriteParams
 	if real == "." {
 		return remoteproto.Version{}, refuse("write: not a file")
 	}
+	unlock := lockPath(filepath.Join(top, filepath.FromSlash(real)))
+	defer unlock()
 	testHook("resolved")
 	dir, base := pathpkg.Split(real)
 	parent, err := openDir(root, strings.TrimSuffix(dir, "/"))
@@ -579,6 +583,40 @@ func openChildDir(cur *os.Root, name string) (*os.Root, error) {
 
 // errFolderChanged refuses a save whose directory was swapped meanwhile.
 var errFolderChanged = refuse("write: the file's folder changed while it was saved")
+
+// pathLocks serialise the saves of one file (by its absolute resolved path)
+// in the whole daemon: every session's FS shares them, so the version check
+// and the rename of one save never interleave with another's.
+var (
+	pathLocksMu sync.Mutex
+	pathLocks   = map[string]*pathLock{}
+)
+
+type pathLock struct {
+	mu   sync.Mutex
+	refs int
+}
+
+// lockPath locks path and returns the unlock.
+func lockPath(path string) func() {
+	pathLocksMu.Lock()
+	l := pathLocks[path]
+	if l == nil {
+		l = &pathLock{}
+		pathLocks[path] = l
+	}
+	l.refs++
+	pathLocksMu.Unlock()
+	l.mu.Lock()
+	return func() {
+		l.mu.Unlock()
+		pathLocksMu.Lock()
+		if l.refs--; l.refs == 0 {
+			delete(pathLocks, path)
+		}
+		pathLocksMu.Unlock()
+	}
+}
 
 // writable reports whether the daemon's user may write the file itself, as a
 // local save (which writes in place) would need. The save renames a new file

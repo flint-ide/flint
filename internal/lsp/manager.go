@@ -81,6 +81,7 @@ type Manager struct {
 	actions    map[string]map[int]storedAction
 	nextAction int
 	closed     bool
+	unhook     func()         // removes the extension-languages hook
 	stopping   sync.WaitGroup // servers Reconfigure stops, so Shutdown waits for them too
 }
 
@@ -94,7 +95,7 @@ func NewManager() *Manager {
 	}
 	// An extension installed, updated, turned off or removed: its languages'
 	// servers restart (or stop) for the documents open in them.
-	onExtensionLanguagesChanged(func(languages []string) {
+	m.unhook = onExtensionLanguagesChanged(func(languages []string) {
 		for _, l := range languages {
 			m.Reconfigure(l)
 		}
@@ -242,7 +243,14 @@ func (m *Manager) Shutdown() {
 	m.closed = true // servers still starting are killed by start() when they finish
 	servers := m.servers
 	m.servers = map[key]*entry{}
+	m.docs = map[string]*document{}
+	m.actions = nil
+	unhook := m.unhook
+	m.unhook = nil
 	m.mu.Unlock()
+	if unhook != nil {
+		unhook() // the registry must not keep a shut-down manager alive
+	}
 	var wg sync.WaitGroup
 	for _, e := range servers {
 		select {

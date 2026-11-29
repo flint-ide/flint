@@ -350,7 +350,7 @@ No test needs a real language server or debug adapter. The fakes are the test bi
     - `LSPFormat` returns the edits.
     - A `remote:diagnostics` event arrives with the address.
     - `Disconnect` leaves no fake server process on the daemon side.
-  - **Trust refusal.** In an untrusted folder, `LSPOpen` of a file of the custom language is not served. Its status carries the remote's Restricted Mode reason, prefixed by the machine, and the fake server never started. `DebugStart` of a debugpy configuration is refused with the remote's Restricted Mode sentence, and the fake interpreter never started.
+  - **Trust refusal.** In an untrusted folder, `LSPOpen` of a file of the custom language is `served` with the `restricted` state. Its status carries the remote's Restricted Mode reason, prefixed by the machine, and the fake server never started. `DebugStart` of a debugpy configuration is refused with the remote's Restricted Mode sentence, and the fake interpreter never started.
   - **A remote debug session.** The daemon's `debug.python` is a fake interpreter that runs the fake adapter for `-m debugpy.adapter`. The folder is trusted and has a `python` configuration in `.flint/run.json`.
     - `RunConfigs` lists it as `debugpy`.
     - `DebugStart` with a breakpoint on `app.py` starts it.
@@ -409,7 +409,9 @@ Differences between the text above and the code, found while building:
 - **The desktop's own `ended`** carries a reason (`dropped`, `closed`, `flood`) that the binding turns into the sentence with the machine's name. The binding prints it to the console as an `important` line.
 - **Remote breakpoints are not saved with the session** yet: they live in the debug store for the run of the app (`parseBreakpoints` still accepts only absolute local paths).
 - **Debug start line.** The binding writes "Starting on <machine>…" to the console before the start; the adapter's name is on the Debug tab through the frontend's `debugStartLine`.
-- **Per-session managers** each register the extension-languages restart hook of `internal/lsp` once, and the hook is not removed when the manager is shut down (it does nothing after `Shutdown`).
+- **Per-session managers** register the extension-languages restart hook of `internal/lsp`; `Shutdown` removes it and clears the manager's documents, so a closed session leaves nothing in the daemon.
+- **Untrusted folder, `lsp.open`.** It returns `served: true` with the `restricted` state and the remote's reason (so the editor shows the reason and the document is closed normally); no server starts.
+- **Closing a tab during its open**: the desktop's client waits for the open, then closes the document if it was served; edits typed meanwhile are sent after it.
 - **Tests**: the fake language server and debug adapter are `internal/remotecode/codetest`, a package only test binaries link; each test binary calls `codetest.MaybeRun` first. The end-to-end tests start them through small scripts (`FLINT_FAKE_LSP=1 exec <test binary>`), so one test binary can be both.
 
 ## Not yet

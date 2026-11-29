@@ -95,6 +95,9 @@ export function remoteLspClient(machine: string, folder: string, path: string): 
   if (!uri) return null
   const name = () => machineName(machine)
   let served = false
+  let opening: Promise<void> = Promise.resolve()
+  let closed = false
+  let latest: string | null = null // text typed while the open was in flight
   const none = () => new Error(unservedLine(name(), useRemoteLsp.getState().docs[uri]?.message ?? ''))
   const call = async <T>(fn: () => Promise<T>): Promise<T> => {
     try {
@@ -112,24 +115,35 @@ export function remoteLspClient(machine: string, folder: string, path: string): 
     key: uri,
     currentDiagnostics: () => remoteDiagnostics.current(uri),
     subscribeDiagnostics: (fn) => remoteDiagnostics.subscribe(uri, fn),
-    async open(text) {
-      try {
-        const st = await RemoteWorkspaceAPI.LSPOpen(machine, folder, path, text)
-        served = st.served
-        setDoc(uri, { machine, folder, language: st.language, state: st.state, message: st.message, served: st.served })
-      } catch (err) {
-        served = false
-        const text = remoteErrorText(err)
-        setDoc(uri, { machine, folder, language: '', state: isTooOld(err) ? 'unavailable' : 'failed', message: isTooOld(err) ? tooOldNotice(name()) : text, served: false })
+    open(text) {
+      const run = async () => {
+        try {
+          const st = await RemoteWorkspaceAPI.LSPOpen(machine, folder, path, text)
+          served = st.served
+          if (closed) return
+          setDoc(uri, { machine, folder, language: st.language, state: st.state, message: st.message, served: st.served })
+        } catch (err) {
+          served = false
+          if (closed) return
+          const msg = remoteErrorText(err)
+          setDoc(uri, { machine, folder, language: '', state: isTooOld(err) ? 'unavailable' : 'failed', message: isTooOld(err) ? tooOldNotice(name()) : msg, served: false })
+        }
       }
+      opening = run()
+      return opening
     },
     async change(text) {
-      if (served) await call(() => RemoteWorkspaceAPI.LSPChange(machine, folder, path, text))
+      latest = text
+      await opening
+      if (!served || closed || latest !== text) return // a newer text follows, or nothing is open
+      await call(() => RemoteWorkspaceAPI.LSPChange(machine, folder, path, text))
     },
     close() {
+      closed = true
       remoteDiagnostics.clear(uri)
       dropDoc(uri)
-      if (served) void RemoteWorkspaceAPI.LSPClose(machine, folder, path).catch(() => undefined)
+      // An open still in flight is closed once it has been served.
+      void opening.then(() => (served ? RemoteWorkspaceAPI.LSPClose(machine, folder, path) : undefined)).catch(() => undefined)
     },
     async completion(line, character) {
       if (!served) return { incomplete: false, items: [] } as unknown as lsp.CompletionList

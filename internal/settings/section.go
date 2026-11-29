@@ -32,6 +32,9 @@ type Section[T any] struct {
 	Check func(T) error
 	// Clone deep-copies a value that holds slices or maps; nil copies by value.
 	Clone func(T) T
+	// Restart lists the section's values that are read once, so a change
+	// takes effect later (see RestartKeys); nil when every value applies live.
+	Restart []RestartKey
 }
 
 // Get returns the section's value in s, or its default when s has none (the
@@ -62,6 +65,7 @@ type AnySection interface {
 	normalize(v any) any
 	check(v any) error
 	clone(v any) any
+	restartKeys() []RestartKey
 }
 
 // SectionKey is the section's JSON key.
@@ -109,6 +113,8 @@ func (sec *Section[T]) clone(v any) any {
 	}
 	return v
 }
+
+func (sec *Section[T]) restartKeys() []RestartKey { return sec.Restart }
 
 func (sec *Section[T]) copyOf(v T) T {
 	if sec.Clone != nil {
@@ -252,11 +258,23 @@ func (s *Settings) UnmarshalJSON(data []byte) error {
 		v, decErr := sec.decode(r, next[sec.SectionKey()])
 		next[sec.SectionKey()] = v
 		if err == nil {
-			err = decErr
+			err = inSection(sec.SectionKey(), decErr)
 		}
 	}
 	s.sections = next
 	return err
+}
+
+// inSection prefixes a section's type error with the section's key, so
+// Problem names "workflows.sandboxWritable", not "sandboxWritable".
+func inSection(key string, err error) error {
+	var typ *json.UnmarshalTypeError
+	if !errors.As(err, &typ) {
+		return err
+	}
+	out := *typ
+	out.Field = strings.TrimSuffix(key+"."+typ.Field, ".")
+	return &out
 }
 
 // sectionDefaults is the default of every registered section.
@@ -281,7 +299,7 @@ func normalizeSections(s Settings) map[string]any {
 func checkSections(s Settings) error {
 	for _, sec := range registered() {
 		if err := sec.check(sec.value(s)); err != nil {
-			return err
+			return newProblem(sec.SectionKey(), err)
 		}
 	}
 	return nil

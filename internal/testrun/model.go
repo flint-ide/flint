@@ -6,7 +6,8 @@ package testrun
 import (
 	"os"
 	"path/filepath"
-	"strings"
+
+	"flint/internal/pathcmp"
 )
 
 // Status of a test or package.
@@ -108,5 +109,5 @@ func findUp(dir, name string) string {
 
 func within(path, dir string) bool {
 	rel, err := filepath.Rel(dir, path)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
+	return err == nil && !pathcmp.Escapes(rel)
 }

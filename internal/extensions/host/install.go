@@ -17,6 +17,7 @@ import (
 
 	"flint/internal/extensions/manifest"
 	"flint/internal/extensions/sandbox"
+	"flint/internal/pathcmp"
 )
 
 // Limits on a folder being installed.
@@ -432,5 +433,5 @@ func randomSuffix() string {
 
 // within: path is root or inside it (both cleaned and absolute).
 func within(root, path string) bool {
-	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
+	return pathcmp.Within(root, path)
 }

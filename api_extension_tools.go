@@ -10,6 +10,7 @@ import (
 	"flint/internal/dap"
 	"flint/internal/extensions/vars"
 	"flint/internal/lsp"
+	"flint/internal/pathcmp"
 	"flint/internal/terminal"
 	"flint/internal/testrun"
 )
@@ -46,7 +47,7 @@ func fileInRoot(root, path string) error {
 	if !filepath.IsAbs(path) {
 		return fmt.Errorf("file %q is not absolute", path)
 	}
-	if rel, err := filepath.Rel(root, path); err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
+	if rel, err := filepath.Rel(root, path); err != nil || pathcmp.Escapes(rel) {
 		return fmt.Errorf("%s is not inside the workspace folder %s", filepath.Base(path), root)
 	}
 	return nil

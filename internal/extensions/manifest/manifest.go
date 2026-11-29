@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 
+	"flint/internal/pathcmp"
 	"flint/internal/settings"
 )
 
@@ -324,7 +325,7 @@ func (r Run) forOS(goos string) *RunOS {
 
 // within: path is root or inside it (both cleaned and absolute).
 func within(root, path string) bool {
-	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
+	return pathcmp.Within(root, path)
 }
 
 // HasPermission reports whether the manifest declares perm ("secrets"); a

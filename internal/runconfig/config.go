@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"flint/internal/config"
+	"flint/internal/pathcmp"
 )
 
 // Location of the configurations inside a project.
@@ -375,5 +376,5 @@ func validateCwd(cwd string) error {
 
 func escapes(rel string) bool {
 	clean := filepath.Clean(rel)
-	return clean == ".." || strings.HasPrefix(clean, "../")
+	return pathcmp.Escapes(clean)
 }

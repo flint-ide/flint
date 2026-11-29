@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"flint/internal/pathcmp"
 	"flint/internal/shellenv"
 )
 
@@ -214,7 +215,7 @@ func (r *Repo) Rel(path string) (string, error) {
 
 func relInside(root, path string) (string, bool) {
 	rel, err := filepath.Rel(root, path)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
+	if err != nil || pathcmp.Escapes(rel) {
 		return "", false
 	}
 	return filepath.ToSlash(rel), true

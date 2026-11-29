@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"flint/internal/git"
+	"flint/internal/pathcmp"
 	"flint/internal/prompts"
 	"flint/internal/redact"
 )
@@ -164,7 +165,7 @@ func displayPath(file, root string) string {
 	}
 	file = filepath.Clean(file)
 	if root != "" {
-		if rel, err := filepath.Rel(root, file); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
+		if rel, err := filepath.Rel(root, file); err == nil && !pathcmp.Escapes(rel) {
 			return filepath.ToSlash(rel)
 		}
 	}

@@ -20,6 +20,7 @@ import (
 	"flint/internal/egress"
 	"flint/internal/extensions/sandbox"
 	"flint/internal/git"
+	"flint/internal/pathcmp"
 	"flint/internal/settings"
 )
 
@@ -613,8 +614,7 @@ func (a *App) gitGuard(dir string, args []string) error {
 
 // inFolder: p is root or inside it (both cleaned).
 func inFolder(root, p string) bool {
-	root, p = filepath.Clean(root), filepath.Clean(p)
-	return p == root || strings.HasPrefix(p, root+string(filepath.Separator))
+	return pathcmp.Within(root, p)
 }
 
 // AgentSandboxSupport says whether this system can run agents in the

@@ -3,8 +3,11 @@ package git
 import (
 	"context"
 	"errors"
-	"path/filepath"
+	"runtime"
 	"strings"
+
+	"flint/internal/pathcmp"
+	"path/filepath"
 )
 
 // Worktree is an entry of `git worktree list`.
@@ -29,6 +32,12 @@ func (r *Repo) Worktrees(ctx context.Context) ([]Worktree, error) {
 }
 
 func parseWorktrees(out []byte, current string) []Worktree {
+	return parseWorktreesOS(runtime.GOOS, out, current)
+}
+
+// parseWorktreesOS has the system as a parameter: Git for Windows prints
+// C:/src/app.worktrees/x, which must compare equal to a stored C:\src\… path.
+func parseWorktreesOS(goos string, out []byte, current string) []Worktree {
 	list := []Worktree{}
 	var wt *Worktree
 	for _, field := range splitNUL(out) {
@@ -38,6 +47,9 @@ func parseWorktrees(out []byte, current string) []Worktree {
 		}
 		key, val, _ := strings.Cut(field, " ")
 		if key == "worktree" {
+			if goos == "windows" {
+				val = strings.ReplaceAll(val, "/", `\`)
+			}
 			list = append(list, Worktree{Path: val, Main: len(list) == 0, Current: sameDir(val, current)})
 			wt = &list[len(list)-1]
 			continue
@@ -65,9 +77,9 @@ func sameDir(a, b string) bool {
 	ra, errA := filepath.EvalSymlinks(a)
 	rb, errB := filepath.EvalSymlinks(b)
 	if errA != nil || errB != nil {
-		return filepath.Clean(a) == filepath.Clean(b)
+		return pathcmp.Same(a, b)
 	}
-	return ra == rb
+	return pathcmp.Same(ra, rb)
 }
 
 // AddWorktree checks out branch into path. With newBranch the branch is created from

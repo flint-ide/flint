@@ -6,13 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"flint/internal/depdirs"
 	"flint/internal/desktop"
 	"flint/internal/fuzzy"
 	"flint/internal/git"
+	"flint/internal/pathcmp"
 	"flint/internal/settings"
 	"flint/internal/watcher"
 	"flint/internal/workspace"
@@ -290,5 +290,5 @@ func (w *WorkspaceAPI) watchFolder(root string) (*watcher.Watcher, error) {
 
 func within(path, dir string) bool {
 	rel, err := filepath.Rel(dir, path)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
+	return err == nil && !pathcmp.Escapes(rel)
 }

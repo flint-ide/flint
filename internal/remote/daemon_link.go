@@ -63,14 +63,13 @@ type DaemonLink struct {
 	closed      bool
 
 	// slots bounds the calls in flight to what the daemon serves per session
-	// (remoteproto.MaxInFlight); interactive bounds the ones that can wait on
-	// a native dialog, so that they leave room for reads.
-	searches    searches
-	slots       chan struct{}
-	interactive chan struct{}
-	// code bounds the stage (c) requests, so a save or a read always has a
-	// place (remoteproto.MaxInFlight-2 of them at most).
-	code chan struct{}
+	// (remoteproto.MaxInFlight); long bounds the calls that can stay long
+	// (interactive ones waiting on a native dialog, and stage (c) language and
+	// debug requests) to one shared budget of MaxInFlight-2, so that two slots
+	// always stay for a save or a read.
+	searches searches
+	slots    chan struct{}
+	long     chan struct{}
 
 	debugMu sync.Mutex
 	debugs  map[string]*debugReg
@@ -242,8 +241,8 @@ func NewDaemonLink(cfg DaemonConfig) (*DaemonLink, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	l := &DaemonLink{cfg: cfg, ctx: ctx, cancel: cancel, state: StateIdle, tail: &tail{}, kick: make(chan struct{}, 1),
-		slots: make(chan struct{}, remoteproto.MaxInFlight), interactive: make(chan struct{}, remoteproto.MaxInFlight-2),
-		code: make(chan struct{}, remoteproto.MaxInFlight-2), debugs: map[string]*debugReg{},
+		slots: make(chan struct{}, remoteproto.MaxInFlight), long: make(chan struct{}, remoteproto.MaxInFlight-2),
+		debugs: map[string]*debugReg{},
 		asking: make(chan struct{}, 1), changeKick: make(chan struct{}, 1)}
 	l.wg.Add(1)
 	go l.changedLoop()
@@ -371,10 +370,10 @@ func (l *DaemonLink) Call(ctx context.Context, folder string, args []string, fil
 
 // acquire waits for a free slot: the daemon refuses a request past
 // remoteproto.MaxInFlight at once, so a call waits here instead, bounded by
-// ctx and by the life of the link it was made for. Interactive calls (the
-// ones that wait on a native dialog) take one of MaxInFlight-2 places first,
-// so two slots stay for reads.
-func (l *DaemonLink) acquire(ctx context.Context, dc *daemonConn, interactive bool) (func(), error) {
+// ctx and by the life of the link it was made for. Long calls (interactive
+// ones that wait on a native dialog, and stage (c) requests) take one of
+// MaxInFlight-2 shared places first, so two slots stay for reads and saves.
+func (l *DaemonLink) acquire(ctx context.Context, dc *daemonConn, long bool) (func(), error) {
 	wait := func(ch chan struct{}) error {
 		select {
 		case ch <- struct{}{}:
@@ -385,21 +384,21 @@ func (l *DaemonLink) acquire(ctx context.Context, dc *daemonConn, interactive bo
 			return fmt.Errorf("%w: the connection dropped", ErrNotConnected)
 		}
 	}
-	if interactive {
-		if err := wait(l.interactive); err != nil {
+	if long {
+		if err := wait(l.long); err != nil {
 			return nil, err
 		}
 	}
 	if err := wait(l.slots); err != nil {
-		if interactive {
-			<-l.interactive
+		if long {
+			<-l.long
 		}
 		return nil, err
 	}
 	return func() {
 		<-l.slots
-		if interactive {
-			<-l.interactive
+		if long {
+			<-l.long
 		}
 	}, nil
 }

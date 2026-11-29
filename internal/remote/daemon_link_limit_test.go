@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -125,5 +126,65 @@ func TestDaemonLinkWaitingCallEnds(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("a waiting call did not fail when the link dropped")
+	}
+}
+
+// TestDaemonLinkLongCallsShareOneBudget takes both long places with every mix
+// of interactive and stage (c) calls: a read and a write still go through.
+func TestDaemonLinkLongCallsShareOneBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		appr, refs int
+	}{{"interactive and code", 1, 1}, {"two code", 0, 2}, {"two interactive", 2, 0}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("FAKE_DAEMON_CODE", "1")
+			f := newLinkFixture(t)
+			block := make(chan struct{})
+			f.link.cfg.Confirm = func(ctx context.Context, _ remoteproto.ConfirmParams) bool {
+				select {
+				case <-block:
+				case <-ctx.Done():
+				}
+				return true
+			}
+			if err := f.link.Connect(); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			var chans []<-chan error
+			// One more of each kind than fits, so the extras wait for a place.
+			for i := 0; i < tc.appr+1; i++ {
+				chans = append(chans, f.callAsync(ctx, "run", "approve", "abcdefgh"))
+			}
+			for i := 0; i < tc.refs+1; i++ {
+				ch := make(chan error, 1)
+				chans = append(chans, ch)
+				go func() {
+					ch <- f.link.CodeRequest(ctx, remoteproto.MethodLSPReferences, remoteproto.DocPos{Folder: "/srv/a", Path: "a.go"}, &remoteproto.LocationsResult{})
+				}()
+			}
+			time.Sleep(200 * time.Millisecond)
+			if n := len(f.link.long); n != remoteproto.MaxInFlight-2 {
+				t.Errorf("long places taken = %d, want %d", n, remoteproto.MaxInFlight-2)
+			}
+			rctx, rcancel := context.WithTimeout(ctx, 3*time.Second)
+			defer rcancel()
+			var list remoteproto.ListResult
+			if err := f.link.Request(rctx, remoteproto.MethodList, remoteproto.Target{Folder: "/srv/a"}, &list); err != nil {
+				t.Errorf("fs.list with both long places taken = %v", err)
+			}
+			var ver remoteproto.Version
+			if err := f.link.Request(rctx, remoteproto.MethodWrite, remoteproto.WriteParams{Folder: "/srv/a", Path: "x", Expect: "sha256:" + strings.Repeat("0", 64)}, &ver); err != nil {
+				t.Errorf("fs.write with both long places taken = %v", err)
+			}
+			close(block)
+			f.release()
+			for i, ch := range chans {
+				if err := <-ch; err != nil {
+					t.Errorf("call %d = %v", i, err)
+				}
+			}
+		})
 	}
 }

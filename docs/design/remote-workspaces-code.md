@@ -160,7 +160,7 @@ These are constants in `remoteproto`, beside those of (a) and (b). All of them p
 | `CodeWait` | 15 s; 60 s for references | each request. This matches `lspTimeout` and `lspWorkspaceTimeout` locally. |
 | `DebugStartWait` | 10 minutes | `dap.start`, which covers the configuration's `before` step and Delve's build (`beforeTimeout`) |
 
-Stage (a)'s limits still apply: 1 MiB per message, 4 requests in flight per session and 4 sessions per daemon. Every stage (c) request takes one of the 4 places, and `$/cancelRequest` cancels it. On the desktop, stage (c) requests may hold at most 2 of the 4 places (`DaemonLink`'s `code` semaphore, beside `interactive`), so a save, a read or an approval always has room. Stage (c) methods are never interactive. The daemon sends no `ui.confirm` from them, and the desktop answers no to one that arrives while only stage (c) calls are in flight. That is stage (a)'s question binding, unchanged.
+Stage (a)'s limits still apply: 1 MiB per message, 4 requests in flight per session and 4 sessions per daemon. Every stage (c) request takes one of the 4 places, and `$/cancelRequest` cancels it. On the desktop, the long calls share one budget of 2 of the 4 places (`DaemonLink`'s `long` semaphore): interactive calls (approve, allow) and stage (c) requests together never hold more than 2, so a save or a read always has room. The cost: two long stage (c) calls (a `dap.start` can take 10 minutes) make an approval wait for a place. Stage (c) methods are never interactive. The daemon sends no `ui.confirm` from them, and the desktop answers no to one that arrives while only stage (c) calls are in flight. That is stage (a)'s question binding, unchanged.
 
 ### Path translation
 

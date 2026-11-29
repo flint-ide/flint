@@ -79,8 +79,9 @@ func hasAll(have, need []string) bool {
 }
 
 // CodeRequest runs one stage (c) method and decodes its reply into result.
-// It is never interactive: it holds one of the two places stage (c) may use
-// (so a save, a read or an approval always has room), waits at most the
+// It is never interactive, but it is long: it holds one of the MaxInFlight-2
+// places it shares with the interactive calls (so a save or a read always has
+// room), waits at most the
 // method's limit (remoteproto.MethodWait) and cannot be the subject of a
 // ui.confirm. Cancelling ctx cancels the request on the machine. A refusal of
 // the daemon is a *remoteproto.Refusal; a link that is down is
@@ -93,7 +94,7 @@ func (l *DaemonLink) CodeRequest(ctx context.Context, method string, params, res
 	if err != nil {
 		return err
 	}
-	release, err := l.acquireCode(ctx, dc)
+	release, err := l.acquire(ctx, dc, true)
 	if err != nil {
 		return err
 	}
@@ -101,26 +102,6 @@ func (l *DaemonLink) CodeRequest(ctx context.Context, method string, params, res
 	ctx, cancel := context.WithTimeout(ctx, remoteproto.MethodWait(method)+5*time.Second)
 	defer cancel()
 	return mapCallError(dc, dc.rpc.Call(ctx, method, params, result))
-}
-
-// acquireCode takes a stage (c) place, then a slot.
-func (l *DaemonLink) acquireCode(ctx context.Context, dc *daemonConn) (func(), error) {
-	select {
-	case l.code <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-dc.rpc.Done():
-		return nil, fmt.Errorf("%w: the connection dropped", ErrNotConnected)
-	}
-	release, err := l.acquire(ctx, dc, false)
-	if err != nil {
-		<-l.code
-		return nil, err
-	}
-	return func() {
-		release()
-		<-l.code
-	}, nil
 }
 
 // onLanguage routes lsp.diagnostics and lsp.status, on the reading

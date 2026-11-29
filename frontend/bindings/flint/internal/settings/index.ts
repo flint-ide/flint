@@ -6,7 +6,8 @@ export {
     CustomAgent,
     LanguageServerSettings,
     Machine,
-    MachineIssue
+    MachineIssue,
+    Problem
 } from "./models.js";
 
 export type {

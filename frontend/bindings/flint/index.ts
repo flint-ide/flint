@@ -102,6 +102,8 @@ export {
     RunConfigs,
     SendOptions,
     SessionSaveResult,
+    SettingsRestart,
+    SettingsView,
     SignInCode,
     TaskComparison,
     TaskFileDiff,

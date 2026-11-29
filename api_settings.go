@@ -1,8 +1,11 @@
 package main
 
 import (
-	"github.com/wailsapp/wails/v3/pkg/application"
+	"errors"
+	"fmt"
 	"reflect"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"flint/internal/settings"
 )
@@ -25,31 +28,92 @@ func (s *SettingsAPI) Get() settings.Settings { return s.app.currentSettings() }
 // Defaults returns the built-in settings, for "reset to default".
 func (s *SettingsAPI) Defaults() settings.Settings { return settings.Default() }
 
-// Save validates and stores the settings, returning what was written. The native
-// window follows a theme change right away and changed language servers restart;
-// agent settings are read when a session starts, and custom agents are
-// registered again (running chats keep theirs).
-func (s *SettingsAPI) Save(next settings.Settings) (settings.Settings, error) {
-	return s.app.updateSettings(func(settings.Settings) settings.Settings { return next })
+// Save validates and stores the settings and returns the view of what was
+// written. base is the revision the Settings tab last loaded: when the file
+// changed since (an edit outside Flint) or cannot be applied, nothing is
+// written and the error says so (ErrSettingsChanged, errSettingsInvalid). The
+// native window follows a theme change right away and changed language
+// servers restart; agent settings are read when a session starts, and custom
+// agents are registered again (running chats keep theirs).
+func (s *SettingsAPI) Save(next settings.Settings, base string) (SettingsView, error) {
+	if _, err := s.app.saveSettings(base, true, "ui", func(settings.Settings) settings.Settings { return next }); err != nil {
+		return SettingsView{}, err
+	}
+	return s.app.settingsView("ui"), nil
 }
+
+// Load returns the settings in use with the file's revision, its problem if
+// it cannot be applied, and the values that need a restart.
+func (s *SettingsAPI) Load() SettingsView { return s.app.settingsView("") }
+
+// FilePath is settings.json's path, for "Open settings.json".
+func (s *SettingsAPI) FilePath() string { return settings.Path(s.app.configDir) }
 
 // updateSettings saves change(current settings) through the same validation and
 // side effects as Settings ▸ Save; the read and the write are one step, so a
-// concurrent save is never lost.
+// concurrent save is never lost. It is refused when settings.json changed
+// outside Flint and was not applied yet, or cannot be applied.
 func (a *App) updateSettings(change func(settings.Settings) settings.Settings) (settings.Settings, error) {
+	return a.saveSettings("", false, "import", change)
+}
+
+// saveSettings writes change(current settings) unless the file on disk is not
+// the one whose values are in use (or, with checkBase, not base): an edit
+// made outside Flint is applied instead and the save refused, so it is never
+// overwritten. A file that cannot be applied is never overwritten either.
+func (a *App) saveSettings(base string, checkBase bool, origin string, change func(settings.Settings) settings.Settings) (settings.Settings, error) {
 	a.settingsMu.Lock()
-	prev := a.settings
-	saved, err := settings.Save(settings.Path(a.configDir), change(prev.Clone()))
-	if err == nil {
-		a.settings = saved
-		// Under settingsMu, so two saves register in the order they were written.
-		syncCustomAgents(a.agentMgr, prev.CustomAgents, saved.CustomAgents, a.untrusted, a.offerMCP)
+	path := settings.Path(a.configDir)
+	_, rev, readErr := settings.ReadFile(path)
+	var p *settings.Problem
+	switch {
+	case readErr != nil && !errors.As(readErr, &p):
+		a.settingsMu.Unlock()
+		return settings.Settings{}, fmt.Errorf("read %s: %w", settings.FileName, readErr)
+	case readErr != nil || rev != a.settingsRev && rev != a.problemRev:
+		// Changed on disk and not seen yet: apply (or report) it now.
+		after := a.reloadLocked(false)
+		a.settingsMu.Unlock()
+		after()
+		return settings.Settings{}, ErrSettingsChanged
+	case checkBase && base != a.settingsRev:
+		a.settingsMu.Unlock()
+		return settings.Settings{}, ErrSettingsChanged
+	case a.settingsProblem != nil:
+		problem := a.settingsProblem
+		a.settingsMu.Unlock()
+		return settings.Settings{}, fmt.Errorf("%w: %s", errSettingsInvalid, problem.Error())
 	}
-	a.settingsMu.Unlock()
+	prev := a.settings
+	saved, rev, err := settings.SaveRev(path, change(prev.Clone()))
 	if err != nil {
+		a.settingsMu.Unlock()
 		return settings.Settings{}, err
 	}
-	a.usage.SetRetention(saved.Usage.RetentionDays)
+	a.installLocked(prev, saved, rev)
+	a.settingsMu.Unlock()
+	a.settingsApplied(prev, saved, origin)
+	return saved, nil
+}
+
+// installLocked makes next (valid) the settings in use, read from the file of
+// revision rev. Called with settingsMu held, so two applies register custom
+// agents in the order they were written.
+func (a *App) installLocked(prev, next settings.Settings, rev string) {
+	a.settings = next
+	a.settingsRev = rev
+	a.settingsProblem, a.problemRev = nil, ""
+	syncCustomAgents(a.agentMgr, prev.CustomAgents, next.CustomAgents, a.untrusted, a.offerMCP)
+}
+
+// settingsApplied runs every side effect of new settings, whatever their
+// origin ("ui", "import", "file"): agents, usage, queued tasks, MCP, the
+// background host, remote machines, feature sections, the GitHub host,
+// language servers, the native appearance. It then tells the window.
+func (a *App) settingsApplied(prev, saved settings.Settings, origin string) {
+	if a.usage != nil {
+		a.usage.SetRetention(saved.Usage.RetentionDays)
+	}
 	if !reflect.DeepEqual(prev.Agents, saved.Agents) || !reflect.DeepEqual(prev.CustomAgents, saved.CustomAgents) {
 		a.agentUp("") // an agent that did not start may start now
 	}
@@ -64,8 +128,10 @@ func (a *App) updateSettings(change func(settings.Settings) settings.Settings) (
 		a.github.Reset() // another host: other repositories, another account
 		a.emit(eventAccountsChanged)
 	}
-	for _, language := range settings.ChangedLanguageServers(prev, saved) {
-		a.lsp.Reconfigure(language)
+	if a.lsp != nil {
+		for _, language := range settings.ChangedLanguageServers(prev, saved) {
+			a.lsp.Reconfigure(language)
+		}
 	}
 	if appearance := settings.Appearance(saved); appearance != settings.Appearance(prev) && a.ctx != nil {
 		dark := setNativeAppearance(appearance)
@@ -75,7 +141,7 @@ func (a *App) updateSettings(change func(settings.Settings) settings.Settings) (
 		}
 		a.setWindowBackground(bg)
 	}
-	return saved, nil
+	a.emit(eventSettingsChanged, a.settingsView(origin))
 }
 
 // CheckAgent reports why an agent's settings would not be saved ("" when they

@@ -63,10 +63,27 @@ export function Defaults(): $CancellablePromise<settings$0.Settings> {
 }
 
 /**
+ * FilePath is settings.json's path, for "Open settings.json".
+ */
+export function FilePath(): $CancellablePromise<string> {
+    return $Call.ByID(3405037048);
+}
+
+/**
  * Get returns the current settings (defaults for anything not configured).
  */
 export function Get(): $CancellablePromise<settings$0.Settings> {
     return $Call.ByID(283589915);
+}
+
+/**
+ * Load returns the settings in use with the file's revision, its problem if
+ * it cannot be applied, and the values that need a restart.
+ */
+export function Load(): $CancellablePromise<$models.SettingsView> {
+    return $Call.ByID(912481589).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 /**
@@ -80,20 +97,26 @@ export function Get(): $CancellablePromise<settings$0.Settings> {
  */
 export function ProbeCustomAgent(id: string): $CancellablePromise<acpdriver$0.AgentInfo> {
     return $Call.ByID(3601295811, id).then(($result: any) => {
-        return $$createType1($result);
+        return $$createType2($result);
     });
 }
 
 /**
- * Save validates and stores the settings, returning what was written. The native
- * window follows a theme change right away and changed language servers restart;
- * agent settings are read when a session starts, and custom agents are
- * registered again (running chats keep theirs).
+ * Save validates and stores the settings and returns the view of what was
+ * written. base is the revision the Settings tab last loaded: when the file
+ * changed since (an edit outside Flint) or cannot be applied, nothing is
+ * written and the error says so (ErrSettingsChanged, errSettingsInvalid). The
+ * native window follows a theme change right away and changed language
+ * servers restart; agent settings are read when a session starts, and custom
+ * agents are registered again (running chats keep theirs).
  */
-export function Save(next: settings$0.Settings): $CancellablePromise<settings$0.Settings> {
-    return $Call.ByID(2801417772, next);
+export function Save(next: settings$0.Settings, base: string): $CancellablePromise<$models.SettingsView> {
+    return $Call.ByID(2801417772, next, base).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 // Private type creation functions
 const $$createType0 = $models.AgentSandboxSupport.createFrom;
-const $$createType1 = acpdriver$0.AgentInfo.createFrom;
+const $$createType1 = $models.SettingsView.createFrom;
+const $$createType2 = acpdriver$0.AgentInfo.createFrom;

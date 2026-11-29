@@ -1,5 +1,3 @@
-//go:build unix
-
 package host
 
 import (
@@ -38,6 +36,11 @@ func TestProgramNotStartedWhereRefused(t *testing.T) {
 func TestProgramRunsUnconfinedWhenAllowed(t *testing.T) {
 	require := func(o *Options) { o.RequireSandbox = func() bool { return true } }
 	none := func() sandbox.Support { return sandbox.Support{Reason: "Flint has no sandbox for Windows"} }
+
+	// The system's own check (Windows: the switch) is not what this tests.
+	oldCheck := checkUnconfined
+	checkUnconfined = func() error { return nil }
+	t.Cleanup(func() { checkUnconfined = oldCheck })
 
 	// Not allowed: refused as it is with requireSandbox.
 	f := setupSandboxed(t, `{}`, func(o *Options) { require(o); o.Sandbox = none })

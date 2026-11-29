@@ -69,6 +69,17 @@ type fakeCLI struct {
 	recordedResp map[string]json.RawMessage // can_use_tool id -> permission answer
 }
 
+// withCwd puts the session's directory into a transcript, as JSON string
+// content, and joins "/FIXTURE_CWD/x" with the system's separator.
+func (f *fakeCLI) withCwd(text string) string {
+	esc := func(s string) string {
+		q, _ := json.Marshal(s)
+		return string(q[1 : len(q)-1])
+	}
+	text = strings.ReplaceAll(text, fixtureCwd+"/", esc(f.cwd)+esc(string(filepath.Separator)))
+	return strings.ReplaceAll(text, fixtureCwd, esc(f.cwd))
+}
+
 func fakeFail(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, "fake claude: "+format+"\n", args...)
 	os.Exit(7)
@@ -161,7 +172,7 @@ func (f *fakeCLI) replayRaw(path string) {
 	if err != nil {
 		fakeFail("read %s: %v", path, err)
 	}
-	text := strings.ReplaceAll(string(data), fixtureCwd, f.cwd)
+	text := f.withCwd(string(data))
 	for _, seg := range segments(strings.Split(strings.TrimSpace(text), "\n")) {
 		f.waitUser()
 		for _, line := range seg {
@@ -372,7 +383,7 @@ func (f *fakeCLI) replay(name string) {
 		fakeFail("read fixture: %v", err)
 	}
 	f.loadRecordedHost(name)
-	text := strings.ReplaceAll(string(data), fixtureCwd, f.cwd)
+	text := f.withCwd(string(data))
 	text = recordedSessionID.ReplaceAllString(text, `"session_id":"`+f.sid+`"`)
 	for _, seg := range segments(strings.Split(strings.TrimSpace(text), "\n")) {
 		f.waitUser()

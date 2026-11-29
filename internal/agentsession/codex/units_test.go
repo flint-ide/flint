@@ -220,7 +220,7 @@ func TestToolCallVariants(t *testing.T) {
 	if mcp.Output != "denied" || mcp.Input != "not json" || mcp.Status != agentsession.StatusFailed {
 		t.Fatalf("mcp = %+v", mcp)
 	}
-	if got := toolCallFor("/w", cases[5].it).Paths; len(got) != 1 || got[0] != "/w/f" {
+	if got := toolCallFor("/w", cases[5].it).Paths; len(got) != 1 || got[0] != filepath.Join("/w", "f") {
 		t.Fatalf("paths = %v", got)
 	}
 }
@@ -308,8 +308,18 @@ func TestStartErrors(t *testing.T) {
 	if _, err := resolveCommand("", nil); err == nil {
 		t.Fatal("empty command resolved")
 	}
-	if got, err := resolveCommand("sh", []string{"PATH=relative:/bin"}); err != nil || got != "/bin/sh" {
-		t.Fatalf("resolve sh = %q %v", got, err)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A relative PATH entry is ignored; the absolute one finds the binary.
+	path := "PATH=relative" + string(os.PathListSeparator) + filepath.Dir(exe)
+	got, err := resolveCommand(filepath.Base(exe), []string{path})
+	if err != nil {
+		t.Fatalf("resolve %s: %v", filepath.Base(exe), err)
+	}
+	if fi, ferr := os.Stat(got); ferr != nil || !os.SameFile(mustStat(t, exe), fi) {
+		t.Fatalf("resolved %q, want %q", got, exe)
 	}
 	if got := lookupEnv([]string{"A=1", "A=2"}, "A"); got != "2" {
 		t.Fatal(got)
@@ -324,4 +334,13 @@ func TestStartHandshakeCrash(t *testing.T) {
 	if !errors.As(err, &exitErr) || !strings.Contains(exitErr.Stderr, "not logged in") {
 		t.Fatalf("Start: %v", err)
 	}
+}
+
+func mustStat(t *testing.T, p string) os.FileInfo {
+	t.Helper()
+	fi, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fi
 }

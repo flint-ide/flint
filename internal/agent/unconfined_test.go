@@ -17,7 +17,7 @@ func TestRefusedWhereAgentsMayNotRun(t *testing.T) {
 
 	dir := t.TempDir()
 	ran := filepath.Join(dir, "ran")
-	fake := filepath.Join(dir, "claude")
+	fake := filepath.Join(dir, "claude"+exeSuffix)
 	if err := os.WriteFile(fake, []byte("#!/bin/sh\ntouch "+ran+"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}

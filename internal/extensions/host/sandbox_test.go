@@ -24,69 +24,6 @@ import (
 // section, started by the launcher (this test binary, see TestMain). Tests
 // that need a real sandbox skip where the system has none.
 
-func needSandbox(t *testing.T) sandbox.Support {
-	t.Helper()
-	s := sandbox.Probe()
-	if !s.Available {
-		t.Skipf("no sandbox on this system: %s", s.Reason)
-	}
-	return s
-}
-
-// sandboxedSource is the test extension's folder with "sandbox": section in
-// its manifest's run.
-func sandboxedSource(t *testing.T, section string) string {
-	t.Helper()
-	src := testextSource(t)
-	dir := t.TempDir()
-	data, err := os.ReadFile(filepath.Join(src, manifest.FileName))
-	if err != nil {
-		t.Fatal(err)
-	}
-	const run = `"run": { "command": "testext" }`
-	if !strings.Contains(string(data), run) {
-		t.Fatal("the test extension's manifest changed")
-	}
-	data = []byte(strings.Replace(string(data), run, `"run": { "command": "testext", "sandbox": `+section+` }`, 1))
-	if err := os.WriteFile(filepath.Join(dir, manifest.FileName), data, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Link(filepath.Join(src, "testext"), filepath.Join(dir, "testext")); err != nil {
-		bin, err := os.ReadFile(filepath.Join(src, "testext"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "testext"), bin, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return dir
-}
-
-// setupSandboxed is setup with the sandboxed manifest.
-func setupSandboxed(t *testing.T, section string, change func(o *Options)) fixture {
-	t.Helper()
-	src := sandboxedSource(t, section)
-	root, other := realDir(t), realDir(t)
-	app := &fakeApp{
-		roots: []string{root, other}, trusted: map[string]bool{root: true}, confirm: true,
-		disabled: map[string]bool{}, settings: map[string]json.RawMessage{},
-	}
-	o := Options{
-		Dir: filepath.Join(realDir(t), "extensions"), App: app, Secrets: &memSecrets{m: map[string]string{}}, Environ: MinimalEnv,
-		CallTimeout: 3 * time.Second, StopTimeout: time.Second,
-	}
-	if change != nil {
-		change(&o)
-	}
-	h := New(o)
-	t.Cleanup(h.Close)
-	if _, err := h.Install(src); err != nil {
-		t.Fatal(err)
-	}
-	return fixture{h: h, app: app, root: root, other: other}
-}
-
 // results are the "[result] …" lines of the log, in order.
 func (f fixture) results(t *testing.T) []string {
 	t.Helper()

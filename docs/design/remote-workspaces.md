@@ -5,7 +5,7 @@ Status: stage (a) implemented. This document is the contract; where the code and
 Remote development comes in three stages, and each one can ship on its own:
 
 - **(a) this document.** From the desktop app, a folder on another machine is opened as a *remote workspace*. Its workflow runs, agent tasks and agent chats run there, in the remote machine's headless Flint daemon, and the desktop app shows and steers them.
-- **(b)** A remote file tree, editor, search and git for the same remote workspace: designed in [remote-workspaces-files.md](remote-workspaces-files.md).
+- **(b)** A remote file tree, editor, search and git for the same remote workspace: built, in [remote-workspaces-files.md](remote-workspaces-files.md).
 - **(c)** Remote language servers and debugging.
 
 Stage (a) builds the channel, the addressing and the trust rules that (b) and (c) add methods to. [What (b) and (c) add](#what-b-and-c-add) says how they fit without rework.
@@ -355,7 +355,7 @@ Each step keeps `make test`, `make test-headless` and `make lint` green.
 
 ## Not yet
 
-- **Stage (b):** the remote file tree, editor, search and git. **Stage (c):** remote language servers and debugging. Until then, paths in a remote transcript or run cannot be opened, and a task's diff is not shown (`task diff`'s numbers may be added later).
+- **Stage (c):** remote language servers and debugging (stage (b), the remote file tree, editor, search and git, is built). Paths in a remote transcript or run cannot be opened yet, and a task's diff is not shown (`task diff`'s numbers may be added later).
 - **Opening a folder the daemon has not opened**, adding or removing folders, and starting or restarting the daemon from the desktop. The daemon's folders are fixed at its start (headless.md's "Not yet").
 - **Trusting a remote folder, changing the remote's approval policy, and "always allow" from the desktop.** These are the remote's decisions, made on the remote.
 - **Continue anyway, pause and resume, schedules, pull requests and merge, the project board, and usage and costs** for a remote workspace. The commands exist for some of these, but each needs its UI and tests, and continue-past-failure is a human decision that deserves its own review.

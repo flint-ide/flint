@@ -1,6 +1,6 @@
 # Remote workspaces, stage (b): the remote folder's files, search and git in the desktop
 
-Status: designed, not built. This document is the contract for stage (b). Where the code and this text disagree, fix one of them in the same pull request, and mark differences found while building as **as built**.
+Status: built. This document is the contract for stage (b); [As built](#as-built) lists where the code differs. Where the code and this text disagree, fix one of them in the same pull request, and mark differences found while building as **as built**.
 
 Stage (a) ([remote-workspaces.md](remote-workspaces.md)) built the channel: the stdio bridge that ssh starts, the token, remote protocol 1 (`internal/remoteproto`), the daemon's session (`internal/remotesession`), the desktop's `remote.DaemonLink` and `RemoteWorkspaceAPI`, and the remote workspace tab. Stage (b) adds the folder's files to that channel. It adds methods to the protocol and changes nothing of stage (a). Its threat model still holds: **a hostile remote must not be able to attack the desktop**, and nothing of the desktop decides for the remote.
 
@@ -294,6 +294,22 @@ Each step keeps `make test`, `make test-headless` and `make lint` green.
 4. `DaemonLink.Request` and `Search`; the bindings in `api_remote_workspace_files.go`; the `localPath` refusals in the local bindings; the end-to-end tests.
 5. Frontend: `lib/remoteUri.ts`, `lib/editorKinds.ts`, `lib/remoteFiles.ts`, `lib/commitSelection.ts`; the factored components with the local panels unchanged in behaviour; the `remote-file` tab and `RemoteFileView`; the Remote panel; session restore.
 6. Bindings regenerated; docs.
+
+## As built
+
+Differences found while building. Everything else is as written above.
+
+- **Addresses.** A remote URI carries the folder's own path (percent-encoded, one segment) instead of its index in the hello list: `flint-remote://<machine>/<encoded folder>/<path>`. An index would point at another folder after the daemon restarted with other folders; the session snapshot saves `{machine, folder, path}` and nothing else, and validates all three on restore.
+- **Protocol details.** `fs.read` and `git.show` replies carry `exists`; a binary or non-UTF-8 file comes without `data`. `fs.list` carries `dropped` (entries whose names the desktop would refuse, counted). A match's text is *calmed* on the daemon (`remoteproto.CalmText`: control and bidi characters become spaces of the same UTF-16 width), so ranges stay valid and a batch never needs escaping beyond twice its size; the desktop drops a match whose text still has any, and cuts nothing. A match with more than 256 ranges keeps the first 256. `git.status` omits files whose paths fail `CheckPath`. Limit constant names are `MaxBatchMatches` and `MaxBatchBytes`.
+- **Path resolution.** `os.Root` alone follows a link anywhere inside the folder, including into `.git`, so `remotefs` resolves each path by hand first (links followed to at most 8, relative targets only, each name checked) and then calls the file system through the root with the link-free path. `search.Options` gained `NoLinks` (both engines never follow a link, the Go walker reads regular files only), and ripgrep gets a glob that starts with `-` as `--glob=<glob>`.
+- **Errors in the bindings** carry prefixes that the frontend reads (`lib/remoteFiles.ts`): `remote-changed: <version>`, `remote-not-connected: `, `remote-too-large: `, `remote-refused: ` and `remote-too-old: `. `ListDir` returns a listing (`entries`, `truncated`, `dropped`), and `RemoteWorkspaceInfo` has `files`, whether the daemon serves the file methods.
+- **Searches** run one at a time per machine: `StartSearch` cancels the machine's running search and the new one starts when the old one has ended, so the link's one-search rule never cancels the wrong one.
+- **Frontend.**
+  - The Remote panel is contributed only while a remote workspace tab or a remote file is open (the activity bar does not follow `when` on its own), and it has its own list, result and change parts. The shared components of the design (`ChangeList`, `CommitBox`, `ResultList`, `TreeRows`, `lib/commitSelection.ts`) were not factored out of the local panels, to leave them unchanged; the pure logic (tree, search merge, groups, inclusion, commit state, conflict decision, save outcomes) is in `lib/remoteFiles.ts`.
+  - **Open Remote File…** is a path box above the tree, without completion.
+  - Diffs use `RemoteDiffView`, a contributed tab kind whose texts stay in memory and are not saved with the session, instead of a loader in `DiffView`; it shows the same two read-only editors.
+  - `editorContext` and the `file`-only places in `store/quit.ts` and the autosave follow `lib/editorKinds.ts` or list `remote-file` where a remote file needs the same behaviour (asking before quit, autosave on blur).
+- **Tests.** `remote_files_e2e_test.go` runs the end-to-end cases as an unprivileged user: as root, the test starts a copy of the test binary as uid 65534 (skipped with the reason where that is not possible). The older-daemon case switches the daemon's file service off with `remoteServesFiles`.
 
 ## Not yet
 

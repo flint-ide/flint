@@ -1,6 +1,6 @@
 # Windows: a staged port
 
-Status: stage (a), Flint builds for Windows and CI tests it, is implemented (the sections up to [Not yet](#not-yet)). Stage (b), terminals on ConPTY, shells and named pipes, is implemented ([Stage (b)](#stage-b-terminals-shells-and-the-command-line); [what was decided while building it](#implementation-notes-stage-b) and [what is left](#not-yet-stage-b)); it was written without a Windows machine and is verified by the Windows CI job, so its manual smoke test below is still to be run by a person. Stages (c) and (d) are designed here only in outline. This document is the contract for the implementation; where the code and this text disagree, fix one of them in the same pull request. Later stages get their own section here when they are designed.
+Status: stage (a), Flint builds for Windows and CI tests it, is implemented (the sections up to [Not yet](#not-yet)). Stage (b), terminals on ConPTY, shells and named pipes, is implemented ([Stage (b)](#stage-b-terminals-shells-and-the-command-line); [what was decided while building it](#implementation-notes-stage-b) and [what is left](#not-yet-stage-b)); it was written without a Windows machine and is verified by the Windows CI job, so its manual smoke test below is still to be run by a person. Stage (c), agents and workflows without a sandbox after the user's explicit choice, is designed in [Stage (c)](#stage-c-agents-workflows-and-extension-programs-without-a-sandbox) and not implemented yet. Stage (d) is designed here only in outline (with the seams stage (c) leaves for it). This document is the contract for the implementation; where the code and this text disagree, fix one of them in the same pull request. Later stages get their own section here when they are designed.
 
 ## Problem
 
@@ -14,7 +14,7 @@ A port in one step would be large and half-done. Flint gets Windows in four stag
 |---|---|---|
 | **(a) Builds and is tested** (this design) | `GOOS=windows` builds and `go vet` for amd64 and arm64; Unix calls behind build tags with Windows implementations where they are simple and correct; a Windows CI job that tests the portable packages and builds the app unsigned; documentation of the preview | Terminals, the background session host, the command-line socket, agents, workflows, extension programs, the OS sandbox |
 | **(b) Terminals and the command line** (implemented) | Terminals on ConPTY, a Windows shell default (PowerShell, `cmd.exe`, Git Bash), the login-shell `PATH` import replaced by the registry's environment, named pipes instead of Unix sockets for the background host and the `flint` command line (with the caller identified by the pipe's client process and token) | Agents, workflows, extension programs, the OS sandbox |
-| **(c) Agents and workflows unconfined, with a warning** | Agent chats, agent tasks, workflows and extension programs run without a sandbox after the user acknowledged a clear warning; every setting that asks for a sandbox still fails closed | The OS sandbox |
+| **(c) Agents and workflows unconfined, with a warning** ([designed](#stage-c-agents-workflows-and-extension-programs-without-a-sandbox)) | Agent chats, agent tasks, workflows and extension programs run without a sandbox once the user turned on a per-kind switch (`windows.allowUnconfined`) and confirmed it in a native dialog; off by default, everything stays refused with a message that says how to turn it on | The OS sandbox; Flint typing an agent into a terminal tab |
 | **(d) A Windows sandbox** | An implementation of `internal/extensions/sandbox` for Windows (AppContainer or a restricted token with a job object; to be designed) | |
 
 Stage (a) is what the first half of this document designs in full. It deliberately adds no Windows feature a user would notice beyond "it builds and opens": its value is that the code stops drifting away from Windows, and that stages (b) to (d) each fill a seam this stage leaves, instead of reworking feature code.
@@ -541,3 +541,296 @@ Where the code differs from the design above, or decided what it left open (the 
 - **Readiness and `CREATE_NO_WINDOW`.** `--ready-fd` accepts handle values up to 2^24. `DETACHED_PROCESS` and `CREATE_NO_WINDOW` together mean the first (the second is ignored), which is harmless: the host is a GUI program.
 - **Settings.** `settings.Terminal` is `TerminalSettings` with `Font` inlined, `ShellArgs` is `[]string{}` by default (so the JSON stays `[]`), the frontend has the same shape (`lib/terminalShell.ts` for the checks) and the settings page has the two fields.
 - **Tests that could not be run here.** `internal/conpty`, `internal/winpipe` and the Windows files of `terminal`, `hostmode` and `proctree` were cross-compiled and vetted for amd64 and arm64 and their logic tested through the pure functions on Linux; the tests that run on `windows-latest` are the ones listed under Tests. `internal/agenthost/client` and `internal/cli` stay `skip` (their tests run `sh` scripts in terminals and assert Unix paths), `internal/runner` and `cmd/flint-host` stay `skip` as planned; every other package of the design's list is `test`.
+
+## Stage (c): agents, workflows and extension programs without a sandbox
+
+Status: designed, not implemented. Stages (a) and (b) refuse every agent, workflow and extension program on Windows at one function, `sandbox.CheckUnconfined`, because Flint has no Windows sandbox. This stage lets them run **unconfined**, but only where the user said so for that kind of process, explicitly, in Settings, confirmed in a native dialog, with a plain account of what is not protected. Nothing changes on macOS and Linux. A real Windows sandbox stays stage (d); this stage leaves it a seam and no caller to touch.
+
+It also fixes what an agent on Windows needs that stages (a) and (b) did not: finding Claude Code and Codex through `PATHEXT` and npm's `.cmd` shims without letting `cmd.exe` reinterpret their arguments, environment names compared case-insensitively, Windows path comparisons for trust and containment (including a real bug: several "is this path inside that folder" checks treat `..\x` as inside on Windows), Windows-safe worktree folders, and a shorter terminal close.
+
+### What the user sees
+
+- **Settings ▸ Windows** (a page shown only on Windows) has one group, "Run without a sandbox", with three switches, all **off** by default:
+  - **Agents** (`windows.allowUnconfined.agents`): agent chats, agent tasks, Delegate, reviewers and defined agents, custom ACP agents, headless agents (commit messages, inline edits, PR review) and the agent and review steps of workflows.
+  - **Workflow script steps** (`windows.allowUnconfined.scriptSteps`): script steps that macOS and Linux run in the sandbox (`workflows.sandbox` on, the default).
+  - **Extension programs** (`windows.allowUnconfined.extensions`): the processes of extensions that have a program (themes, grammars, snippets and other declarative extensions load either way).
+  Under each switch, in plain words, what is not protected. For agents: "Flint has no sandbox on Windows. An agent you start runs with all your rights: it can read and change any file you can (your other projects, your SSH keys and browser profiles), run any program, and reach any address on the network. Settings that ask for a sandbox (Agent tasks ▸ Sandbox, Confine chats in workspace folders, Only listed hosts) are not enforced on this computer." Script steps and extension programs get the same sentence for what they are ("a script step runs a run configuration on code an agent wrote, with all your rights"; "an extension's program runs with all your rights, whatever sandbox its manifest asks for"). Below the switches, each confinement setting the user has on that a switch overrides is listed by name ("`agentTasks.sandbox` is “on”: not enforced on Windows").
+- **Turning a switch on** opens a native dialog (which the web view cannot answer) with the same text and the buttons **Run without a sandbox** / Cancel. Only the answer turns it on. It is asked each time the switch goes from off to on, never on every start. A switch turned on by editing `settings.json` (by hand, or by anything else that can write the file) does nothing until it is confirmed: Settings shows it as "On in settings.json, not confirmed" with a **Confirm…** button that opens the same dialog. Turning it off, in Settings or in the file, takes effect at once and forgets the confirmation.
+- **Until a switch is on (and confirmed)**, the feature says why and how, where the start failed (the chat's start error, the workflow run's start error, the extension's card, the commit-message button's error, `flint workflow run`'s output):
+  - "Agents do not run on Windows unless you allow it: Flint has no sandbox for Windows, so an agent would run with all your rights. To run agents anyway, turn on Settings ▸ Windows ▸ Run without a sandbox ▸ Agents."
+  - "This workflow has script steps, which Flint runs in a sandbox, and Flint has no sandbox for Windows. To run them anyway, turn on Settings ▸ Windows ▸ Run without a sandbox ▸ Workflow script steps (or switch the sandbox off in Settings ▸ Workflows)."
+  - "Extension programs do not run on Windows unless you allow it: … turn on Settings ▸ Windows ▸ Run without a sandbox ▸ Extension programs."
+- **Once a switch is on**, the warning stays where the process is: a chat's header shows **Not sandboxed (Windows)** where a confined chat shows its sandbox, with the overridden settings in its details; a workflow step's log starts with "Not sandboxed: Flint has no sandbox for Windows, and you allowed script steps to run without one (Settings ▸ Windows)"; an extension's card says "Not sandboxed: Flint has no sandbox for Windows; you allowed extension programs to run without one". Settings ▸ Agents ▸ Agent tasks and Settings ▸ Workflows say "No sandbox on Windows" next to their sandbox settings, as they already say "not available" on a Linux without Landlock.
+- **Script steps without the sandbox still need the per-checkout OK.** Workflows already ask once per checkout, in a native dialog, before script steps run without a sandbox (`workflows.sandbox` off, [unsandboxed.go](../../internal/features/workflows/unsandboxed.go)). On Windows with the switch on, script steps are exactly that case, so the same question is asked, showing the commands, and schedules and agents' `start_workflow` are refused until the user answered it once.
+- **Agent engines.** Claude Code (the native `claude.exe` in `%USERPROFILE%\.local\bin`, or npm's `claude.cmd`), Codex (npm's `codex.cmd`) and custom ACP agents are found on `PATH` with `PATHEXT`, or at their configured path, and start with their arguments intact. A `.cmd` or `.bat` that is not npm's shim runs through `cmd.exe` only when every argument can be carried safely; otherwise the start fails with "… cannot be passed to <path> through cmd.exe: set the agent's path to its .exe (Settings ▸ Agents)". Agents use their own configuration and login as when the user runs them in a terminal (`%USERPROFILE%\.claude`, `CLAUDE_CONFIG_DIR`, `%USERPROFILE%\.codex`, `CODEX_HOME`).
+- **Agent tasks** work: each task's worktree is created as on the other systems (`<repo>.worktrees\<branch>` or under `agentTasks.worktreeDir`), and its agent runs unconfined there.
+- **Still refused on Windows:** Flint typing an agent into a terminal tab: **New Claude Terminal**, **reopening the agent a terminal ran**, and **resolving a merge conflict in a terminal** ("Flint does not type agent commands into Windows terminals yet: start the agent in a chat, or type the command yourself"). Agent chats cover the same work; typing into PowerShell or `cmd.exe` safely is its own piece of work ([Not yet](#not-yet-stage-c)).
+- **Closing a terminal tab** on Windows waits at most **1 second** for the tab's programs before ending them, instead of 5 ([below](#terminal-close-on-windows)).
+
+### How it is built
+
+#### The switches: a setting, a confirmation and one decision
+
+**The setting.** A new top-level object in `settings.json`, read and validated on every system (one file can be shared between machines) and honoured only on Windows:
+
+```json
+"windows": { "allowUnconfined": { "agents": false, "scriptSteps": false, "extensions": false } }
+```
+
+`settings.Windows{AllowUnconfined struct{Agents, ScriptSteps, Extensions bool}}` in `internal/settings/windows.go`. Missing keys are false. An unknown key inside `allowUnconfined` (a newer Flint's kind) is a settings problem and reads as false; a non-boolean value is a problem and reads as false. The default object is all false, so an empty configuration refuses.
+
+**The confirmation** is not in `settings.json`, which the web view saves (it renders untrusted content: the reason `confirmAgentCommand` exists) and which other programs can edit. It is a small file only Go writes, `<config dir>/unconfined.json` (`0600`, written atomically like other config files):
+
+```json
+{ "confirmed": ["agents"] }
+```
+
+A new package, `internal/unconfined`, owns both halves and the decision; it imports `settings` and `sandbox` (for the kinds), nothing of the app:
+
+```go
+// Allowed reports which kinds may run unconfined: the setting is on and
+// its confirmation is recorded. A missing or unreadable file confirms nothing.
+func Load(configDir string, s settings.Settings) Allowed
+func (a Allowed) Has(k sandbox.Kind) bool
+
+// Confirm records k after the user said yes in the native dialog;
+// Revoke forgets it. Only the app calls them.
+func Confirm(configDir string, k sandbox.Kind) error
+func Revoke(configDir string, k sandbox.Kind) error
+```
+
+What a switch overrides is listed by `overridden(kind, s settings.Settings) []string` in package main, which can read the feature modules' sections (`workflows`, `extensions`) without `internal/unconfined` importing them: the confinement settings of that kind that are on and not enforced while it runs unconfined, as the user reads them ("`agentTasks.sandbox` is “on”"). Settings, the dialog and the chat show it.
+
+- **The app** loads `Allowed` at startup and on every settings apply (save or reload) and hands it to the sandbox package (below). On an apply where a kind's setting is false, it calls `Revoke` for it, so turning a switch off in the file also forgets the confirmation.
+- **One binding sets a switch:** `SettingsAPI.AllowUnconfined(kind string, on bool) error`. With `on`, it asks the native question (`a.askUser`, one dialog at a time), and only on yes saves the setting through `updateSettings` and calls `Confirm`; with `!on` it saves false and calls `Revoke`. It refuses an unknown kind, and in the server build, whose `askNative` answers yes by itself, it refuses to turn a switch on ("only in the desktop app"). `SettingsAPI.UnconfinedView()` returns, per kind, the setting, whether it is confirmed, whether it applies here (Windows), and `overridden`, for the page.
+- **The background host** runs agent sessions in its own process (`hostmode`, `as.NewManager`). It computes `unconfined.Load(configDir, settings.json)` itself at start and in `OnSettingsChanged`, as it does for the terminal shell (`hostShell`); it never writes the file and never asks.
+- **No other way in.** No CLI command, MCP tool, agent definition, workflow file, project file (`.flint/…`) or extension contribution reads or writes these keys. Turning a switch on is a human decision, like trusting a folder ([PRINCIPLES.md](../PRINCIPLES.md), "A human decision is never taken by an agent"); the command line deliberately has no equivalent.
+
+#### `sandbox.Kind`, `sandbox.Unconfined` and the policy
+
+The stage-(a) seam becomes per kind. In `internal/extensions/sandbox` (which still imports no Flint package):
+
+```go
+type Kind string
+
+const (
+	KindAgents      Kind = "agents"
+	KindScriptSteps Kind = "scriptSteps"
+	KindExtensions  Kind = "extensions"
+)
+
+// SetUnconfinedPolicy installs what the user allowed (unconfined.Allowed.Has).
+// Until it is called, nothing is allowed.
+func SetUnconfinedPolicy(allowed func(Kind) bool)
+
+// Unconfined says how a process of kind k runs on this system where macOS
+// and Linux would confine it (or refuse it):
+//   - macOS, Linux: (false, nil): as before; the settings decide confinement.
+//   - Windows: (true, nil) when the user allowed k; else (false, *NotAllowedError).
+func Unconfined(k Kind) (bool, error)
+
+// CheckUnconfined(k) is Unconfined's error: nil on macOS and Linux.
+func CheckUnconfined(k Kind) error
+
+// NotAllowedError is the refusal; its message names Windows and the switch.
+type NotAllowedError struct{ Kind Kind }
+```
+
+`unconfined_other.go` (`!windows`) returns `(false, nil)` and never consults the policy, so no setting can change macOS or Linux. `unconfined_windows.go` reads the policy under a lock (a nil policy refuses). `ErrNoWindowsSandbox` is replaced by `NotAllowedError` (`errors.Is` against a sentinel per kind stays possible for callers' tests). In stage (d), `unconfined_windows.go` returns `(false, nil)` when `Probe()` reports a working Windows sandbox, so confinement takes over again without touching a caller.
+
+#### Precedence
+
+One rule, the same for the three kinds: **on Windows, a kind's switch is the only thing that lets that kind run where another system would confine it, and while it is on, the confinement settings of that kind are not enforced on this computer** (they are listed by `overridden` in the dialog, Settings and the warning). Off, the default, every such start is refused with the how-to: fail closed.
+
+Why the switch wins over an explicit "on", rather than "on" refusing as it does on a Linux without Landlock: on Windows nothing can be confined, so a refusal-until-off rule would make a user switch the shared settings off to work at all, and `settings.json` is often the same file on their macOS or Linux machines, where "off" would then weaken a real sandbox. The Windows switch is machine-specific (it needs a confirmation recorded on this machine) and is the user's answer to "and where there is none"; the system-agnostic settings keep their meaning where a sandbox exists.
+
+| Process on Windows | Switch | Settings | Result |
+|---|---|---|---|
+| Any agent (chat, task, Delegate, reviewer, defined or ACP agent, headless, workflow agent or review step) | off | any | Refused before a process exists, with the how-to |
+| Agent | on | `agentTasks.sandbox` off, auto or unset; `sandboxWorkspaceChats` off | Runs unconfined; chat marked **Not sandboxed (Windows)** |
+| Agent | on | `agentTasks.sandbox` "on" (or unknown), `sandboxWorkspaceChats` "on", `sandboxNetwork` "allowlist" | Runs unconfined; marked, and the overridden settings are named in the chat's details |
+| Workflow script step | (not needed) | `workflows.sandbox` "off" | As on every system: unconfined after the per-checkout OK |
+| Workflow script step | off | `workflows.sandbox` "on", unset or unknown | The run is refused at start, as a whole, with the how-to (only workflows that have a script step) |
+| Workflow script step | on | `workflows.sandbox` "on", unset or unknown | Runs unconfined after the per-checkout OK; the step's log says so; sandbox network, sockets, terminals and writable folders are not enforced |
+| Extension program | off | any | Not started; the card says why and how; declarative contributions load |
+| Extension program | on | any manifest `run.sandbox`; `extensions.requireSandbox` on or off | Started unconfined; the card says so and names `requireSandbox` when it is on |
+
+A workflow with agent steps needs the agents switch, and one with script steps (and the sandbox on) the script-steps switch too; `checkRun` checks both before a run exists, so a run never fails halfway for this reason. An agent step's chat is an agent like any other.
+
+#### Callers
+
+`CheckUnconfined()` gains its kind at each existing call site; no new call site except the script-step path:
+
+- **Agents** (`KindAgents`): `agentsession.Manager.open`, `acp.Client` start, `agent.Headless`, and the workflow engine's `checkRun` when the workflow has an agent or review step (every workflow has at least its first agent, `firstAgent`).
+- **Agent confinement on Windows.** `sandboxMode(value, installDefault, goos, s)` (the one reader of `agentTasks.sandbox`) gets a first case: on `windows` it returns `(false, "Flint has no sandbox for Windows")` for every value, so `tasksConfined` is false there, no worktree is marked sandboxed, `sandboxedWorktree` and `runTrusted` behave as with the sandbox off, and Settings ▸ Agent tasks shows the reason. The readers of `sandboxWorkspaceChats` (`agentSandbox`, `inConfinedWorkspace`, `plantedRepository`) go through one method, `a.workspaceChatsConfined()`, which is false on Windows for the same reason. `agentSandbox` then returns no sandbox, and `confined` records `SessionInfo.Unconfined` (a new string field: "Windows: no sandbox", with `overridden` in `UnconfinedNotes []string`) for every chat that `sandbox.Unconfined(KindAgents)` reported as unconfined. On macOS and Linux that field is never set.
+- **Script steps** (`KindScriptSteps`): `feature.SandboxSupport` (what `Host.ScriptSandbox()` returns) gains `Unconfined bool` and `UnconfinedRefusal string`, filled from `sandbox.Unconfined(KindScriptSteps)`. In `internal/features/workflows`, `sandboxState()` returns a new state, `SandboxUnconfined`, when the setting is on, the sandbox is unavailable and `Unconfined` is true. `scriptOptions` gives no sandbox for it, `unsandboxedScripts` counts it like `SandboxOff` (so the per-checkout OK applies), `checkRun` refuses a workflow with a script step when the state is `SandboxUnavailable` and `UnconfinedRefusal` is set, and the step log gets its first line. The feature does not branch on the system: on macOS and Linux `Unconfined` is always false and `UnconfinedRefusal` empty, so `SandboxUnavailable` keeps failing the step closed as today. In the app, `featureHost.RunConfiguration` calls `sandbox.Unconfined(KindScriptSteps)` again before `stepSandbox` (a setting may have changed since the run started): a refusal fails the step, `true` runs it without a sandbox.
+- **Extensions** (`KindExtensions`): the extension host's `ext.start`. With the switch on, `describeSandbox` reports `SandboxUnavailable` with the Windows summary above, and the `requireSandbox` refusal is skipped only when `sandbox.Unconfined(KindExtensions)` returned true (never on macOS or Linux).
+- **Typed agents** (New Claude Terminal, `TerminalAPI.Resume`, `agent.InteractiveCommand`): they keep `CheckUnconfined(KindAgents)` and also call `shellenv.CheckTypedAgent()`, a new function that is nil on macOS and Linux and on Windows returns the refusal above (`typed_windows.go` / `typed_other.go`). So these stay refused on Windows even with the agents switch on, and are lifted in a later version by replacing that one file.
+
+#### Agent engines on Windows: `internal/execpath`
+
+Three packages find and start agent CLIs today, each with its own `PATH` walk and `isExecutable` (`claude.resolveBinary`, `codex`'s and `acp`'s `resolve` and `lookPath`), and `agent.Available` and `agent.Headless` call `exec.LookPath` and `exec.Command` directly. On Windows that fails twice: Go reports no execute bits on Windows, so `isExecutable` is always false and no agent is found; and when a `.cmd` is found, `CreateProcess` runs it through `cmd.exe` with a command line quoted by the C runtime's rules, which `cmd.exe` does not follow, so a prompt or JSON argument with `"`, `&` or `%` would be reinterpreted ("BatBadBut"). Flint puts prompts (`claude -p <prompt>`), system-prompt text and inline JSON (`--mcp-config`) on the command line, so this is not theoretical.
+
+A new portable package replaces the copies:
+
+```go
+package execpath
+
+// Find returns the absolute path of program name: a name with a separator is
+// checked as it is; a bare name is searched in PATH's absolute directories,
+// then in fallback (absolute directories the caller adds). On Windows a name
+// without an extension tries PATHEXT's extensions in order (".COM;.EXE;.BAT;.CMD"
+// when PATHEXT is empty), and a file is a program by its extension: .exe, .com,
+// .cmd or .bat (never .ps1, .js or others). Elsewhere: a regular file with an
+// execute bit, as today.
+func Find(name string, fallback []string) (string, error)
+
+// Launch is how to start a program so that it receives args unchanged.
+type Launch struct {
+	Path    string   // what CreateProcess / execve runs
+	Args    []string // argv after Path
+	CmdLine string   // Windows only: the exact command line (cmd.exe)
+}
+
+// Resolve says how to run path with args:
+//   - a native program (any file on Unix; .exe or .com on Windows): as it is;
+//   - on Windows, an npm shim (.cmd written by npm's cmd-shim): node and the
+//     shim's script, without cmd.exe;
+//   - any other .cmd or .bat: <system dir>\cmd.exe with the exact command line
+//     cmd.exe /d /s /c ""<path>" <args>", each argument quoted by
+//     shellenv.Quote(KindCmd, …) — an argument cmd.exe cannot carry (", %, !,
+//     CR, LF, NUL) is an error that names the program.
+// A command line longer than Windows allows (32,767 UTF-16 units; 8,191 through
+// cmd.exe) is an error, never cut.
+func Resolve(path string, args []string) (Launch, error)
+
+// Command is exec.CommandContext for l, with SysProcAttr.CmdLine set on Windows.
+func (l Launch) Command(ctx context.Context) *exec.Cmd
+
+// SameEnvKey compares environment names: case-insensitively on Windows.
+func SameEnvKey(a, b string) bool
+```
+
+- **npm shims.** npm (and `npm install -g @anthropic-ai/claude-code`, `@openai/codex`) writes `claude.cmd` with a fixed template whose last line runs `"%_prog%"  "%dp0%\node_modules\<package>\<script>" %*` (older versions: `"%~dp0\node.exe"  "%~dp0\node_modules\…" %*`). `Resolve` reads the file (at most 8 KiB, `osfile.OpenRegular`), matches that line with a strict pattern for both forms, and accepts the script only when its path is relative, clean, without `..`, `%` or `:`, starts with `node_modules\`, and names a regular file under the shim's folder (`osfile.OpenRegular`; a link or junction, as `npm link` makes, is not accepted). The interpreter is `<shim folder>\node.exe` when that is a regular file (what the template checks first), else `Find("node")`, which must be a `.exe`. The result runs `node.exe <script> <args>` with Go's quoting, which Node parses exactly. Any other `.cmd` (pnpm's, Yarn's, Bun's, a user's own) takes the `cmd.exe` path with its refusals. The parse is a pure function over the file's text with a table test.
+- **Native programs** on Windows (`claude.exe` is a compiled binary, `codex.exe` a Rust one, `node.exe`) parse their command line with the Microsoft C runtime's rules, which Go's `syscall.EscapeArg` follows, so their arguments arrive intact without any new quoting.
+- **Fallback directories**, decided by a pure function with the system as parameter: on macOS and Linux today's (`~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`, `/usr/local/bin` for Claude Code); on Windows `%USERPROFILE%\.local\bin` (Claude Code's native installer) and `%APPDATA%\npm` (npm's default global prefix) for Claude Code and Codex. ACP agents: `PATH` only, as today.
+- **Callers.** `claude.resolveBinary` and `claude.spawn`, `codex`'s `resolve` and `process.go`, `acp`'s `resolve` and `client.go`, `agent.Available`, `agent.Headless` call `Find` and `Resolve`. The configured path (`agents.claude.path`, a custom agent's `command`) goes through the same `Resolve`. On macOS and Linux `Resolve` returns `Launch{Path: path, Args: args}`, so their behaviour is unchanged.
+- **Environments.** The drivers' `buildEnv` drop inherited variables (an enclosing Claude Code session's, an inherited MCP token) by name; on Windows names are case-insensitive, so they compare with `SameEnvKey`, and an inherited `flint_mcp_token` cannot survive next to Flint's. The extension host's `envKeep` (what an extension process inherits) gets a Windows list in a pure function, `envKeep(goos)`: `Path`, `PATHEXT`, `SystemRoot`, `windir`, `SystemDrive`, `ComSpec`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `ProgramData`, `ProgramFiles`, `ProgramFiles(x86)`, `TEMP`, `TMP`, `USERNAME`, `PROCESSOR_ARCHITECTURE`, `NUMBER_OF_PROCESSORS`, `OS`, the proxy variables and `TZ`, `LANG`; without `SystemRoot` many Windows programs (Go's and Node's networking among them) fail.
+- **Process trees.** The private `process_unix.go` / `process_other.go` pairs of `internal/acp`, `internal/agentsession/claude` and `internal/agentsession/codex` (and `internal/remote`'s, for consistency) move onto `internal/proctree` (`Isolate`, `Terminate`, `Kill`), as stage (a) planned: on Windows that runs `taskkill.exe` by absolute path instead of whatever `taskkill` `PATH` finds, and starts agent CLIs with `CREATE_NO_WINDOW`, so no console window flashes. On macOS and Linux `proctree`'s Unix file is the same process-group code, and those packages' tests cover the move.
+- **Configuration and login.** Unconfined agents read and refresh their own configuration and login files as when the user runs them in a terminal; Flint makes no private copy (that is the sandbox's machinery, `as.EngineHome`, used only for confined chats, so not on Windows until stage d). What Flint computes from these paths is made correct for Windows: `claude.SandboxHome` and `codex`'s equivalent build `%USERPROFILE%\.claude`, `.claude.json` and `%USERPROFILE%\.codex` with `filepath`, and accept `CLAUDE_CONFIG_DIR` / `CODEX_HOME` only when absolute with a drive or UNC prefix (a rooted `\Users\me\.claude` is not, and the default is used, as for a relative value today); `engineRoots` compares with `pathcmp`. Table tests with Windows rows; the private-folder and login-link code itself waits for stage (d).
+
+#### Paths: `internal/pathcmp`, and the `..\` bug
+
+Stage (a) noted that trust and containment compare paths case-sensitively. On Windows `C:\Src\App` and `c:\src\app` are one folder, `\` and `/` are both separators, and `filepath.Rel` returns `..\x`, not `../x`. A small pure package decides these comparisons:
+
+```go
+package pathcmp
+
+// Same reports whether a and b are the same absolute path, lexically after
+// cleaning. Within reports whether p is root or inside it. Escapes reports
+// whether rel (from filepath.Rel) leaves its base: "..", "..<sep>…", or absolute.
+func Same(a, b string) bool
+func Within(root, p string) bool
+func Escapes(rel string) bool
+```
+
+- **On Windows:** `/` reads as `\`; `\\?\C:\…` reads as `C:\…` and `\\?\UNC\server\share\…` as `\\server\share\…`; any other device path (`\\.\…`, `\\?\Volume…`) and any relative or drive-relative path (`C:foo`, `\foo`) is within nothing and the same as nothing but itself; the volume (`C:` or `\\server\share`) and every component compare with `strings.EqualFold`; `.` and `..` are cleaned lexically and never climb above the volume. **On macOS and Linux:** bytes compare, after `filepath.Clean`, exactly as today (case-insensitive macOS volumes are not this stage's business, and changing them would change behaviour there).
+- **The functions are for allow checks** ("is this inside a trusted folder", "is this a task's worktree"): a path spelled in a way the lexical rules do not fold (an 8.3 short name `PROGRA~1`, trailing dots or spaces that Windows strips) compares as different, which refuses. The callers that matter already pass paths through `cleanFolder` (`filepath.EvalSymlinks`, which on Windows also returns the on-disk case and long names). A deny-list (stage d's sandbox policy) must not rely on lexical comparison alone; it normalises through the system first ([Stage d seams](#seams-for-stage-d)).
+- **Testable anywhere:** the exported functions call `same(goos, a, b)`, `within(goos, root, p)` and `escapes(goos, rel)`, with table tests that run the `windows`, `linux` and `darwin` rows on every system.
+- **Callers moved in this stage**, the comparisons agents and workflows rely on:
+  - trust: `App.isTrusted` (`trust.go`);
+  - agent tasks: `inFolder` (`agents_sandbox.go`: `taskContaining`, `sandboxedWorktree`, `markedSandboxed`, `gitGuard`), `agenttask.Store.ByWorktree`, `insideRoot` (`api_orchestrate.go`), the workflows feature's `within` and `under` (`list.go`, `agenttools.go`);
+  - git: `git.sameDir` and `relInside` (`git.go`); `parseWorktrees` converts `git worktree list`'s paths with `filepath.FromSlash` (Git for Windows prints `C:/src/app.worktrees/x`), so a stored worktree and git's list compare equal;
+  - extensions: the host's `within` (`install.go`, `workspace.go`) and the manifest's `within`.
+- **The `..\` bug.** Several checks written as `rel != ".." && !strings.HasPrefix(rel, "../")` accept `..\outside` on Windows as inside: `workspace.Within` (file-tree rename and delete, `requireInside`), `api_workspace.within`, `api_prompts.go`, `api_extension_tools.go`, `git.relInside`, `testrun`'s `within` and `runconfig`'s `escapes` (a run configuration's `cwd`). These are stage-(a) code that the preview already runs, so this stage fixes all of them with `pathcmp.Escapes` or `Within`, each with a Windows row in its own test, and the implementation greps for the pattern (`"../"` next to `filepath.Rel` or `filepath.Clean`) so none is left. Checks on slash paths (`path.Clean`: the manifest's webview and command paths, `git` conflict paths) are correct and stay.
+
+#### Worktree folders on Windows
+
+`agenttask.WorktreePath` already turns a branch's `/` into `-`. On Windows a folder may not be a reserved device name (`CON`, `PRN`, `AUX`, `NUL`, `COM0`–`COM9`, `LPT0`–`LPT9`, with or without an extension, any case) and may not end in `.` or space; `git worktree add` would fail or, for device names, open the device. A pure function, `safeFolder(goos, name)`, appends `-task` to such a name on Windows (and does nothing elsewhere); `WorktreePath` uses it, so an empty `branchPrefix` with a task called "Nul" gets `nul-task`. `agentTasks.worktreeDir` accepts `~/` as today and on Windows also `~\` and drive or UNC paths (`checkWorktreeDir` uses `filepath.IsAbs`, which is correct there; the `~\` form is added). Paths longer than Windows' classic 260-character limit are left to Git for Windows (`core.longpaths`) and documented, not handled.
+
+#### Terminal close on Windows
+
+Closing a tab calls `ClosePseudoConsole`; Windows then gives console programs that handle `CTRL_CLOSE_EVENT` about 5 seconds before it ends them itself, and Flint waits `terminal.DefaultKillGrace` (5 s) before it ends the job. Waiting as long as Windows protects nothing extra and makes a tab with a busy program take 5 s to close (and the window's quit, which closes every tab, too). Shells leave at once on the event (`pwsh`, `cmd.exe`; Git Bash writes its history), so on Windows the grace is **1 second**:
+
+- `DefaultKillGrace` becomes `defaultKillGrace(goos)`, a pure function: 5 s on macOS and Linux (unchanged), 1 s on Windows. `NewManager` uses it; `SetKillGrace` stays for tests. It stays a constant, not a setting, as it is on Unix (see [Not yet](#not-yet-stage-c)).
+- The stage-(b) Windows test that a tab whose program ignores the close is ended "after the grace and not before" runs with the default grace again (stage (b)'s fix `8267fdd` shortened it in `TestCloseAll` because 5 s was too slow).
+
+#### Settings and stored files
+
+- **New setting:** `windows.allowUnconfined.agents`, `.scriptSteps`, `.extensions` (booleans, default false, honoured only on Windows), documented in `site/reference/settings.md` and the `_settings` reference data.
+- **New file:** `<config dir>/unconfined.json` (on Windows `%AppData%\flint\unconfined.json`), the confirmed kinds; written only by the app after the native dialog, removed entries on revocation; never written on macOS or Linux (the binding works there, for tests and shared files, but the page is not shown). Listed in `docs/ARCHITECTURE.md` ("Where Flint stores data") and `site/reference/files-and-data.md`.
+- **Changed:** `SessionInfo.Unconfined` and `UnconfinedNotes` (bindings regenerated); `feature.SandboxSupport.Unconfined` and `UnconfinedRefusal`; workflows' listing state `"unconfined"`.
+
+#### UI
+
+- **Settings ▸ Windows**, a page listed only when `UnconfinedView` says it applies (decided in Go from `runtime.GOOS`, not the user agent). Pure logic in `frontend/src/lib/windowsUnconfined.ts` (each switch's state: off, on, on but not confirmed; the texts; the overridden list), tested with `node:test`; the component calls `AllowUnconfined` and reloads the view. The switch is not a plain checkbox bound to the settings draft: it calls the binding, and the settings draft never carries the key, so Save cannot turn it on.
+- **Chat header:** the place that shows a confined chat's sandbox shows **Not sandboxed (Windows)** with `UnconfinedNotes` in its popover.
+- **Workflow step card** and **extension card:** the lines described above, through their existing sandbox texts.
+- **Refusals** appear where they appear today (start errors), with the how-to text; a link to Settings ▸ Windows where the UI already renders settings links in errors.
+
+#### CI and the package list
+
+Moved to `test` in `.github/windows-packages.txt`, each with its tests running on `windows-latest`:
+
+- **The substance of this stage** (if one of these cannot pass, stage (c) is not done): `internal/execpath`, `internal/pathcmp`, `internal/unconfined` (new), `internal/agenttask`, `internal/agentsession`, `internal/agentsession/claude` (its fake `claude` is the re-executed test binary, a `.exe`), `internal/agentsession/codex`, `internal/extensions/host`.
+- **Tried, and left on `skip` with a precise reason if they cannot pass:** `internal/agent` and `internal/acp` (fakes written as `sh` scripts; the implementation turns them into helper modes of the test binary where that is small), `internal/agentsession/acpdriver`, `internal/features/workflows` (`newCLIFixture` is `darwin || linux`).
+- **Stay skipped:** `internal/extensions/sandbox` and `internal/agentsession/confinetest` (stage d: confinement), `internal/agenthooks` (`- hooks write to /dev/tty; a Windows hook is not in this stage`), the root package.
+- As in stage (b), a test that is about Unix moves unchanged into a `_unix_test.go` file, and a whole package is tested or skipped, never a single test. The cross-compile check on Linux is unchanged (`go vet` for both Windows architectures covers the new `_windows.go` files and tests).
+
+### Security
+
+- **Fail closed by default, explicit and machine-local to open.** All three switches are off in an empty configuration and with a missing or unreadable confirmation file. A switch counts only when the setting is on **and** this machine's `unconfined.json` records the user's yes to a native dialog that the web view cannot answer and that says what is not protected; the server build cannot confirm. A copied or synced `settings.json`, an edit by another program, or injected web-view code saving settings cannot turn a switch on; turning it off from anywhere works at once. Agent definitions, workflow files, project files, extensions, MCP tools and the `flint` command line have no way to set it.
+- **What an allowed kind can do** is said plainly before it is allowed and stays visible after: an unconfined agent, script step or extension program has the user's full rights (files, programs, network, credentials). Once agents are allowed, an agent can also edit `settings.json` and `unconfined.json`, as it can edit anything of the user's; the switch is the user's acceptance of exactly that, and its text says so ("it can read and change any file you can").
+- **No silent downgrade.** A setting that asks for confinement is never quietly ignored: with the switch off the start is refused; with it on, the chat, step or card says "Not sandboxed (Windows)" and names the settings that are not enforced. macOS and Linux cannot reach any of this: `unconfined_other.go` returns `(false, nil)` without reading the policy, and `sandboxMode`'s Windows case is keyed on the system.
+- **Script steps keep the per-checkout native question** they have without a sandbox on every system, so a schedule or an agent's `start_workflow` cannot run unconfined scripts in a checkout the user never approved.
+- **No argument reinterpretation by `cmd.exe`.** npm shims are unwrapped to `node.exe` and a script inside the shim's own `node_modules` (relative, clean, a regular file, no links), so prompts and JSON never pass through `cmd.exe`; any other batch file gets stage (b)'s `cmd` quoting with its refusals (`"`, `%`, `!`, line breaks, NUL), and too-long command lines fail instead of being cut. `.ps1` and other script types are never run as agents. `cmd.exe` and `taskkill.exe` run from the system directory, never from `PATH`.
+- **Path checks are correct on Windows.** Trust, task worktrees and workspace file operations compare case-insensitively with both separators, and the `..\` escape is caught everywhere it was missed; a spelling the lexical rules cannot fold refuses rather than admits.
+- **Restricted Mode, the auto-approve rules, `protectedDirs` (already case-insensitive), the human-decision dialogs and the read-only policies of reviewers and headless agents** are unchanged and apply on Windows as on the other systems; they never depended on the sandbox.
+- **Typed agents stay refused**, so Flint never composes a PowerShell or `cmd.exe` line with an agent's arguments in this stage.
+
+### Tests
+
+- **Precedence (`internal/unconfined`, all systems):** a table over kind × setting × confirmation × system (`windows`, `linux`, `darwin`), through a pure `decide(goos, setting, confirmed bool) (unconfined bool, err error)`: Windows with the setting off, or on without confirmation, is a `NotAllowedError` whose text names Windows and the switch's place in Settings; on and confirmed is `(true, nil)`; macOS and Linux are `(false, nil)` for every input. `overridden` table (package main): `agentTasks.sandbox` on/auto/off, `sandboxWorkspaceChats`, `sandboxNetwork` allowlist, `workflows.sandbox` and its network options, `extensions.requireSandbox`. `Load` with a missing, garbled, extra-kind and valid `unconfined.json`. On Windows: `sandbox.Unconfined` follows `SetUnconfinedPolicy`, and refuses before it is called.
+- **Settings:** `windows.allowUnconfined` validation (booleans, missing keys false, unknown kind a problem and false), default all false, round trip.
+- **The one-time confirmation (package main, Linux, with `a.ask` as a fake):** `AllowUnconfined("agents", true)` asks once; "no" changes neither file; "yes" writes the setting and the record; a second call while on does not ask; `false` writes false and removes the record without asking; on again asks again; a `settings.json` with the key true and no record is not allowed (and the view says "not confirmed"); a settings reload with the key false revokes; an unknown kind is refused; `Save` with the key true in its draft does not confirm anything.
+- **Wiring (package main and feature packages, Linux, with the policy faked through the existing `checkUnconfined` variables and `featuretest`):** agents refused → `Manager.Start` returns the `NotAllowedError` and no driver started; allowed → the chat starts and `SessionInfo.Unconfined` is set, with notes for `agentTasks.sandbox: "on"`. Workflows: a workflow with a script step and the script refusal set is refused by `checkRun` and creates no run; with `Unconfined` the state is `SandboxUnconfined`, `scriptOptions` has no sandbox, the per-checkout question is asked, the log's first line is there; a workflow without script steps is not affected by the script switch. Extensions: refused → no process and the how-to in the card; allowed with `requireSandbox` → started, card says so; a declarative extension loads either way. Typed agents: with the agents switch allowed and `CheckTypedAgent` failing, `ClaudeCommand` returns the refusal and writes no hooks file, `Resume` returns the zero value, `InteractiveCommand` fails.
+- **`sandboxMode`:** the existing table, unchanged for `darwin` and `linux`, plus `windows` rows: every value gives `(false, "Flint has no sandbox for Windows")`.
+- **`internal/execpath` (tables on all systems with the system as parameter, files in a temporary folder):** `Find` with `PATHEXT` order, an empty `PATHEXT`, a `.ps1` ignored, a name with an extension, a relative `PATH` entry ignored, the fallback directories per system; Unix `isExecutable` unchanged. npm shim parsing: the current and the older template give `node` and the script; a script path with `..`, `%`, `:`, an absolute path, outside `node_modules`, a missing file, a directory or a link is not unwrapped and takes the `cmd.exe` path; a non-npm `.cmd` gets `cmd.exe /d /s /c ""C:\x\a.cmd" plain "with space""`; arguments with `"`, `%`, `!`, CR, LF or NUL are refused with the program's name; the 32,767 and 8,191 limits. **On Windows** (real processes): a synthesized npm-shaped shim in a temporary folder pointing at a small JS file runs under the runner's `node.exe` and prints its arguments, including `"`, `&`, `%PATH%` and a JSON object, unchanged; a plain `.cmd` echoes plain arguments through `cmd.exe`; `SameEnvKey`.
+- **Claude, Codex, ACP drivers:** `resolveBinary` and `resolve` tables through `execpath` (Windows rows: `claude.cmd` in `%APPDATA%\npm`, `claude.exe` in `%USERPROFILE%\.local\bin`); `buildEnv` drops a lower-case `flint_mcp_token` on Windows; on Windows CI the drivers' existing fake-agent tests run with the test binary as the agent.
+- **`internal/pathcmp` (all systems):** `windows` rows: case (`C:\Src` within `c:\src`), mixed separators, `\\?\C:\` and `\\?\UNC\` forms, UNC shares (`\\srv\share\a` within `\\SRV\Share`), different drives, `C:\a` not within `C:\ab`, `C:\` as root, `..` that would climb above the volume, drive-relative and rooted paths within nothing, device paths; `linux` and `darwin` rows show case and `\` are significant there. `Escapes` with `..\x`, `../x`, `..`, `x\..\..`, absolute. Each fixed caller (`workspace.Within`, `api_workspace.within`, `git.relInside`, `testrun`, `runconfig`'s `cwd`, `api_prompts`, `api_extension_tools`) gets a Windows-shaped row in its own test through the `goos` parameter or on the Windows job.
+- **Worktrees:** `safeFolder` table (`con`, `NUL.txt`, `com1`, `lpt9`, `name.`, `name `, `console` unchanged; no change on `linux`); `WorktreePath` with Windows paths; `parseWorktrees` with `C:/src/app.worktrees/x` gives `C:\src\app.worktrees\x` on Windows; `taskContaining` finds a task whose stored worktree differs from the chat folder in case and separators; on Windows CI, `agenttask` and a real `git worktree add` into a temporary repository (Git for Windows is on the runner).
+- **Terminal close:** `defaultKillGrace` table; on Windows the existing close tests with the default grace finish within about a second.
+- **macOS and Linux unchanged:** the full suites with `-race` on the macOS and Linux jobs, plus explicit assertions above (`Unconfined` is `(false, nil)` whatever the policy; `sandboxMode` rows; `Resolve` returns path and args unchanged; `pathcmp` byte comparison; `safeFolder` and `defaultKillGrace` unchanged).
+- **Not tested in CI:** the app's window on Windows. The pull request lists a manual smoke test on Windows 11 with its result: Settings ▸ Windows shown, an agent chat refused with the how-to, the agents switch turned on (dialog, Cancel then Run without a sandbox), a Claude Code chat (npm and native) and a Codex chat that edit a file, an agent task with its worktree, a workflow with an agent step and a script step (refused, then allowed, with the per-checkout question), a program extension refused then started, New Claude Terminal still refused, a terminal tab with `ping -t` closing within about a second.
+
+### Documentation
+
+- **`docs/design/windows.md`:** this section; the implementation sets its Status, updates the stage table, closes the stage-(a) "Not yet" items it covers (agents unconfined; case-insensitive comparisons for the callers above) and records what it decided in "Implementation notes (stage c)".
+- **`site/installation.md`, "Windows (preview)":** agents, workflows and extension programs run without a sandbox once you turn them on in Settings ▸ Windows (what that means, the dialog, the per-checkout question for script steps); Claude Code and Codex installation on Windows (native installer or npm, Git for Windows, which Claude Code needs); what is still missing (a sandbox, Flint typing agents into terminal tabs, the working/waiting badge in tabs, run configurations in a terminal, Move to Trash, Reveal, file watching); a tab closes within about a second.
+- **`docs/FEATURES.md`:** the Windows entry (agents, workflows and extension programs behind the switches; the precedence in one paragraph; typed agents still refused), the terminal entry (1 s on Windows), the agent engines (`PATHEXT`, npm shims), the settings list.
+- **`site/why-flint.md`** ("You work on Windows.") and **`site/reference/faq.md`:** Windows is a preview you build from source: the editor, Git, run and debug, terminals, agents and workflows work; there is no sandbox on Windows yet, so agents and workflows run only after you allow it, with all your rights.
+- **`site/reference/settings.md`** (and `_settings` data): `windows.allowUnconfined.*`. **`site/reference/files-and-data.md`**, **`site/reference/privacy-and-security.md`:** `unconfined.json`, and what running unconfined means.
+- **`docs/ARCHITECTURE.md`:** Platforms (the Windows column: agents unconfined behind the switches; `internal/execpath` and `internal/pathcmp` named next to `proctree` and `osfile`; the rule that path comparisons go through `pathcmp`), the security model's sandbox paragraph, "Where Flint stores data", and the stage summary.
+- **`docs/design/agent-sandbox.md`**, **`script-sandbox.md`**, **`extensions.md`** (Sandbox): one sentence each pointing to the Windows precedence here.
+
+### Not yet (stage c)
+
+Deliberately left out, so that this stage is finished, tested and documented:
+
+- **A Windows sandbox** (AppContainer or a restricted token with a job object, private engine folders, the network allowlist on Windows): stage (d), through the seams below.
+- **Flint typing agents into terminal tabs** on Windows (New Claude Terminal, reopening a terminal's agent, merge conflicts in a terminal): needs quoting for the terminal's shell kind (PowerShell's call operator and quotes, `cmd`) and a hook that reports the agent's state without `/dev/tty`; one file, `shellenv`'s `typed_windows.go`, lifts it.
+- **The working/waiting badge** for agent CLIs in Windows terminal tabs (a Claude Code hook writing to `CONOUT$` or a pipe).
+- **Per-folder or per-agent switches** (allow agents unconfined only in some folders, or only Claude Code): one switch per kind keeps the decision understandable; finer grain can come with stage (d) policies.
+- **A setting for the terminal close grace**: it stays a per-system constant as on Unix.
+- **pnpm, Yarn and Bun shims, PowerShell (`.ps1`) shims** unwrapped like npm's: they take the `cmd.exe` path with its refusals; setting the agent's path to the real program works today.
+- **`pathcmp` for every remaining comparison** (preview, prompts loading, HTTP files, search and replace, MCP text tools, projects, profiling, VS Code import, remote workspaces, PR agents): the ones not moved compare case-sensitively, which refuses rather than admits; they move as they are touched. macOS's case-insensitive volumes are not handled either.
+- **Long paths** beyond 260 characters for worktrees (left to Git for Windows' `core.longpaths`), and 8.3 short names in paths that are not passed through `EvalSymlinks`.
+- **Run configurations in a terminal, Move to Trash, Reveal, file watching, release builds and an installer**: as in stages (a) and (b).
+
+### Seams for stage (d)
+
+- **`sandbox.Unconfined` (`unconfined_windows.go`)** returns `(false, nil)` once a `sandbox_windows.go` `Probe` reports a working sandbox, so agents, script steps and extensions are confined again by the existing settings and code paths (`agentSandbox`, `stepSandbox`, the extension host), and the switches only matter where the sandbox is missing. No caller changes.
+- **`sandboxMode`'s Windows case** becomes a row of `sandboxAuto` (what "auto" means on Windows) instead of "always off".
+- **`as.EngineHome`** (private engine folders, linked login files) gets its Windows implementation with the sandbox: junctions or copies instead of symbolic links, which need a privilege on Windows.
+- **Deny-lists** in the sandbox policy (`policy.go`'s `within`, `containsPath`) must compare paths after asking the system for their final form (`GetFinalPathNameByHandle`), not only lexically with `pathcmp`, so that a short name or a stripped trailing dot cannot walk past one; and the policy's `strings.Split(PATH, ":")` becomes `filepath.SplitList`.
+- **A job object per confined tree** in `proctree`, created suspended as `internal/conpty` does for terminals.

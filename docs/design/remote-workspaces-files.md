@@ -110,10 +110,10 @@ On the daemon, `internal/remotefs` (below) then:
 **Writes** (`fs.write`):
 1. The target must exist and be a regular file, at most `MaxEdit`, and writable by the user (`mode & 0200`). Creating files is not in this stage.
 2. A path that is a symbolic link is resolved inside the root (`Root.Readlink`, at most 8 links, each step checked with `CheckPath` and kept inside), and the link's target is written, as the local editor does. A link out of the folder is refused.
-3. The daemon reads the current file and compares `sha256` with `expect`. A mismatch is `CodeConflict`.
-4. It writes the new bytes to a temporary file in the same directory through the root (`.flint-save-<random>`, `O_CREATE|O_EXCL`, mode of the old file), syncs it, and renames it over the target with `Root.Rename`. A failure removes the temporary file.
+3. The daemon opens the file's directory as a root of its own, one name at a time from the folder: each name must be a directory, not a link and not `.git`, and the directory opened (`Fstat`) must be the one `Lstat` saw. Everything after goes through that handle by the file's base name, so a directory swapped for a link (to `.git/hooks`, say) after the path was resolved cannot redirect the save. It opens the file there again (a regular file, not a link) and reads it, and compares `sha256` with `expect`. A mismatch is `CodeConflict`.
+4. It writes the new bytes to a temporary file in that directory through its handle (`.flint-save-<random>`, `O_CREATE|O_EXCL`, mode of the old file), syncs it, and renames it over the target with `Root.Rename`. A failure removes the temporary file.
 5. **Unlike the local editor, a hard-linked file is not written in place.** The rename replaces the link, so a hard link inside the folder to a file outside (one an agent could have made) never carries a write out.
-6. Between the hash check and the rename, another writer on the machine can still change the file. That window is a few system calls; the rename never mixes the two contents.
+6. Between the hash check and the rename, another writer on the machine can still change the file, and a directory moved meanwhile carries the save with it. That window is a few system calls; the rename never mixes the two contents.
 
 ## The daemon side
 

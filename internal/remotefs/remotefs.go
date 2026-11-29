@@ -24,6 +24,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -425,6 +426,11 @@ func cutRune(b []byte) []byte {
 // file beside it and is renamed over it, so a reader never sees a mix and a
 // hard link is replaced, never written through. A symbolic link inside the
 // folder writes its target.
+//
+// The file's directory is opened once, one name at a time without links
+// (openDir), and the check, the temporary file and the rename all go through
+// that handle by the file's base name: a directory swapped for a link (to
+// .git/hooks, say) after the path was resolved cannot redirect the save.
 func (f *FS) Write(ctx context.Context, folder string, p remoteproto.WriteParams) (remoteproto.Version, error) {
 	data, err := base64.StdEncoding.DecodeString(p.Data)
 	if err != nil || len(data) > remoteproto.MaxEdit {
@@ -435,15 +441,38 @@ func (f *FS) Write(ctx context.Context, folder string, p remoteproto.WriteParams
 		return remoteproto.Version{}, err
 	}
 	defer root.Close()
-	file, real, fi, err := openRegular(root, p.Path)
+	if p.Path == "" {
+		return remoteproto.Version{}, refuse("write: not a file")
+	}
+	real, _, err := resolve(root, p.Path)
 	if err != nil {
 		return remoteproto.Version{}, fail("write", err)
+	}
+	if real == "." {
+		return remoteproto.Version{}, refuse("write: not a file")
+	}
+	testHook("resolved")
+	dir, base := pathpkg.Split(real)
+	parent, err := openDir(root, strings.TrimSuffix(dir, "/"))
+	if err != nil {
+		return remoteproto.Version{}, fail("write", err)
+	}
+	defer parent.Close()
+	// The file again, by its base name in the directory now held open: it
+	// must still be the regular file the path named, not a link.
+	file, now, fi, err := openRegular(parent, base)
+	if err != nil {
+		return remoteproto.Version{}, fail("write", err)
+	}
+	if now != base {
+		file.Close()
+		return remoteproto.Version{}, refuse("write: the file changed while it was opened")
 	}
 	if fi.Size() > remoteproto.MaxEdit {
 		file.Close()
 		return remoteproto.Version{}, &Error{Code: remoteproto.CodeTooLarge, Message: "write: the file on the machine is now over the size a remote workspace can edit"}
 	}
-	if fi.Mode().Perm()&0o200 == 0 || !writable(root, real, fi) {
+	if fi.Mode().Perm()&0o200 == 0 || !writable(parent, base, fi) {
 		file.Close()
 		return remoteproto.Version{}, refuse("write: the file is read-only on the machine")
 	}
@@ -461,12 +490,12 @@ func (f *FS) Write(ctx context.Context, folder string, p remoteproto.WriteParams
 	if err := ctx.Err(); err != nil {
 		return remoteproto.Version{}, err
 	}
-	dir := filepath.ToSlash(filepath.Dir(real))
-	tmp, err := tempName(dir)
+	testHook("checked")
+	tmp, err := tempName(".")
 	if err != nil {
 		return remoteproto.Version{}, fail("write", err)
 	}
-	out, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fi.Mode().Perm())
+	out, err := parent.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fi.Mode().Perm())
 	if err != nil {
 		return remoteproto.Version{}, fail("write", err)
 	}
@@ -482,15 +511,74 @@ func (f *FS) Write(ctx context.Context, folder string, p remoteproto.WriteParams
 	if cerr := out.Close(); werr == nil {
 		werr = cerr
 	}
+	testHook("written")
 	if werr == nil {
-		werr = root.Rename(tmp, real)
+		werr = parent.Rename(tmp, base)
 	}
 	if werr != nil {
-		_ = root.Remove(tmp)
+		_ = parent.Remove(tmp)
 		return remoteproto.Version{}, fail("write", werr)
 	}
 	return remoteproto.Version{Version: version(data), Size: int64(len(data))}, nil
 }
+
+// testHookFn, when set by a test, runs at the named points of Write.
+var testHookFn func(stage string)
+
+func testHook(stage string) {
+	if testHookFn != nil {
+		testHookFn(stage)
+	}
+}
+
+// openDir opens the directory at dir ("" for the folder) inside root as a
+// root of its own, one name at a time: each name must be a directory, not a
+// link and not .git, and the directory opened must be the one Lstat saw, so
+// a name swapped for a link meanwhile is refused instead of followed.
+func openDir(root *os.Root, dir string) (*os.Root, error) {
+	cur, err := root.OpenRoot(".")
+	if err != nil {
+		return nil, err
+	}
+	if dir == "" || dir == "." {
+		return cur, nil
+	}
+	for name := range strings.SplitSeq(dir, "/") {
+		next, err := openChildDir(cur, name)
+		cur.Close()
+		if err != nil {
+			return nil, err
+		}
+		cur = next
+	}
+	return cur, nil
+}
+
+func openChildDir(cur *os.Root, name string) (*os.Root, error) {
+	if remoteproto.CheckName(name) != nil {
+		return nil, errOutside
+	}
+	want, err := cur.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !want.IsDir() {
+		return nil, errFolderChanged
+	}
+	next, err := cur.OpenRoot(name)
+	if err != nil {
+		return nil, err
+	}
+	got, err := next.Stat(".")
+	if err != nil || !os.SameFile(want, got) {
+		next.Close()
+		return nil, errFolderChanged
+	}
+	return next, nil
+}
+
+// errFolderChanged refuses a save whose directory was swapped meanwhile.
+var errFolderChanged = refuse("write: the file's folder changed while it was saved")
 
 // writable reports whether the daemon's user may write the file itself, as a
 // local save (which writes in place) would need. The save renames a new file

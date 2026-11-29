@@ -235,6 +235,17 @@ export function toggleGroup(included: readonly string[], g: ChangeGroup): string
 /** Keeps the included paths that are still changed. */
 export const stillChanged = (included: readonly string[], files: readonly GitFile[]): string[] => included.filter((p) => files.some((f) => f.path === p))
 
+/** The paths a commit sends: a renamed or copied file also names its old path, as the local Commit panel does. */
+export function commitPaths(included: readonly string[], files: readonly GitFile[]): string[] {
+  const out = new Set<string>()
+  for (const p of included) {
+    out.add(p)
+    const f = files.find((x) => x.path === p)
+    if (f?.origPath) out.add(f.origPath)
+  }
+  return [...out]
+}
+
 export interface CommitState { enabled: boolean; reason: string }
 
 /** Whether Commit can be pressed, and why not. */

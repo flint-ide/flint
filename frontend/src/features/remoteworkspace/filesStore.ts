@@ -4,7 +4,7 @@ import { EventsOn } from '../../wails/runtime'
 import { showToast } from '../../store/dialog'
 import { useEditor, type Tab } from '../../store/editor'
 import {
-  emptyTree, finishSearch, mergeBatch, newSearch, setListing, stillChanged, MAX_LOADED_DIRS,
+  commitPaths, emptyTree, finishSearch, mergeBatch, newSearch, setListing, stillChanged, MAX_LOADED_DIRS,
   type GitFile, type Match, type RemoteEntry, type SearchState, type TreeState,
 } from '../../lib/remoteFiles'
 import { coerceTabData, REMOTE_WORKSPACE_VIEW } from '../../lib/remoteWorkspace'
@@ -189,7 +189,7 @@ export async function commit(t: Target): Promise<void> {
   const c = changesOf(key)
   patch('changes', key, () => ({ ...c, committing: true }))
   try {
-    const hash = await RemoteWorkspaceAPI.GitCommit(t.machine, t.folder, c.message, c.included)
+    const hash = await RemoteWorkspaceAPI.GitCommit(t.machine, t.folder, c.message, commitPaths(c.included, c.files))
     patch('changes', key, () => ({ ...changesOf(key), message: '', included: [], committing: false }))
     showToast(`Committed ${hash}`)
   } catch (err) {

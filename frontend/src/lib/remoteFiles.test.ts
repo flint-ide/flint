@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { it } from 'node:test'
 import {
   MAX_EDIT, MAX_SEARCH_RESULTS, binaryNotice, commitState, conflictDecision, emptyTree, finishSearch, groupByFile, groupChanges, isNotConnected,
-  mergeBatch, newSearch, readOnlyNotice, saveFailure, saveOutcome, searchNote, setListing, stillChanged, toggleGroup, toggleIncluded, visibleRows,
+  commitPaths, mergeBatch, newSearch, readOnlyNotice, saveFailure, saveOutcome, searchNote, setListing, stillChanged, toggleGroup, toggleIncluded, visibleRows,
   type GitFile, type Match,
 } from './remoteFiles'
 
@@ -121,4 +121,11 @@ it('commit is off in Restricted Mode, with the reason', () => {
   assert.equal(commitState(true, 'Box', '  ', 1).enabled, false)
   assert.equal(commitState(true, 'Box', 'msg', 1).enabled, true)
   assert.ok(MAX_EDIT === 524288)
+})
+
+it('commitPaths adds the old path of a renamed file', () => {
+  const files = [{ ...f('new', 'renamed'), origPath: 'old' }, f('b', 'modified')]
+  assert.deepEqual(commitPaths(['new', 'b'], files), ['new', 'old', 'b'])
+  assert.deepEqual(commitPaths(['b'], files), ['b'])
+  assert.deepEqual(commitPaths(['gone'], files), ['gone'])
 })

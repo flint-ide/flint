@@ -157,10 +157,10 @@ func (l *DaemonLink) Search(ctx context.Context, params remoteproto.SearchParams
 	var sum remoteproto.SearchSummary
 	err = mapCallError(dc, dc.rpc.Call(ctx, remoteproto.MethodSearch, params, &sum))
 	l.searches.mu.Lock()
-	overflow := s.overflow
+	overflow, matches := s.overflow, s.matches
 	l.searches.mu.Unlock()
 	if overflow {
-		return remoteproto.SearchSummary{Matches: s.matches, Truncated: true}, nil
+		return remoteproto.SearchSummary{Matches: matches, Truncated: true}, nil
 	}
 	if err != nil {
 		return remoteproto.SearchSummary{}, err

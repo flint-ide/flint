@@ -55,7 +55,7 @@ Files, terminals, agent chats, SQL consoles and diffs share one tab area, with f
 - Closing a tab ends its shell on the machine. Closing the window or quitting leaves the shells running there. On the next start a saved remote tab re-attaches if the machine still has the session (the machine replays what it kept); if not, or if the machine was removed from settings, the tab opens ended and says "session ended on <machine>". A restored remote tab never starts a new shell.
 - Allowed in Restricted Mode: it runs nothing from the folder, like the local New Terminal command. The automatic first terminal still waits for trust.
 - Remote terminals are not visible to agents' MCP tools (list or read terminals), so an agent cannot read or type into a shell on a machine.
-- Out of scope: remote language servers, port forwarding, uploads, Windows machines, automatic install or update, password or 2FA prompts, and **agent chats started from a terminal host** (the host has no approvals, MCP tools or per-agent settings yet): there is no "agent on machine" option for a terminal. Agent chats that run on a machine are in [Remote workspaces](#remote-workspaces).
+- Out of scope: remote language servers and remote debugging (not in the app yet), port forwarding, uploads, Windows machines, automatic install or update, password or 2FA prompts, and **agent chats started from a terminal host** (the host has no approvals, MCP tools or per-agent settings yet): there is no "agent on machine" option for a terminal. Agent chats that run on a machine are in [Remote workspaces](#remote-workspaces).
 
 ### Remote workspaces
 

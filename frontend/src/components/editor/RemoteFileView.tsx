@@ -128,16 +128,17 @@ export function RemoteFileView({ tab, active }: { tab: RemoteFileTab; active: bo
         try {
           const fresh = await RemoteWorkspaceAPI.ReadFile(tab.machine, tab.folder, tab.path)
           if (fresh.binary || fresh.readOnly || v.state.sliceDoc() !== saved.current) return
-          applyText(v, fresh.content)
           saved.current = fresh.content
           base.current = fresh.version
+          applyText(v, fresh.content)
+          setDirty(tab.id, false)
         } catch {
           // The next check tries again.
         }
         break
       }
     }
-  }, [file, tab.machine, tab.folder, tab.path])
+  }, [file, tab.machine, tab.folder, tab.path, tab.id, setDirty])
   const checkRef = useRef(check)
   checkRef.current = check
   useEffect(() => {

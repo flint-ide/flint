@@ -48,6 +48,11 @@ func (t *TaskAPI) cliCommands() []cli.Command {
 			Run:    t.cliNew,
 		},
 		{
+			Path: "task stop", Summary: "Stop the task's running chats and keep its worktree", Kind: cli.Acts, Args: idArg,
+			Help: "Like the Stop button of the Agent Tasks panel. The task, its branch and its worktree stay.",
+			Run:  t.cliStop,
+		},
+		{
 			Path: "task start", Summary: "Start a queued task now", Kind: cli.Acts, Args: idArg,
 			Agents: cli.AgentAsks, AgentCheck: t.agentTaskCheck,
 			Run: t.cliStart,

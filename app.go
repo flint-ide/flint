@@ -198,6 +198,9 @@ type App struct {
 	// cliServer serves the flint command line (cli_server.go); nil until
 	// launched, and in the server build.
 	cliServer atomic.Pointer[clisock.Server]
+	// transcript keeps the chats' latest events for flint chat show; set
+	// only by a headless daemon started with --allow-desktop.
+	transcript atomic.Pointer[transcripts]
 }
 
 // notifier sends a desktop notification; clicking it shows tab ("" for none).

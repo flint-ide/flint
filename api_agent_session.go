@@ -49,10 +49,11 @@ func (a *App) agentEvent(e as.Event) {
 		return // only counted: nothing else needs it, and a transcript stays as it is
 	}
 	a.emit(eventAgentEvent, e)
-	a.observeTaskStart(e) // before the tracker moves the queue (tasks_queue.go)
-	a.tasks.Observe(e)    // agent tasks follow their chats (tasks_state.go)
-	a.observeChat(e)      // states and output for orchestration, notices (chat_notify.go)
-	a.headlessEvent(e)    // the console answers what the chat would (daemon_headless.go)
+	a.observeTaskStart(e)          // before the tracker moves the queue (tasks_queue.go)
+	a.tasks.Observe(e)             // agent tasks follow their chats (tasks_state.go)
+	a.observeChat(e)               // states and output for orchestration, notices (chat_notify.go)
+	a.transcript.Load().observe(e) // flint chat show (chat_transcript.go)
+	a.headlessEvent(e)             // the console answers what the chat would (daemon_headless.go)
 }
 
 // Agents lists the agents available for chat sessions: the native CLIs found,

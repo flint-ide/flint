@@ -47,7 +47,7 @@ func (a *App) closeCLI() {
 func (a *App) cliCommands() []cli.Command {
 	tasks := &TaskAPI{app: a, git: &GitAPI{app: a}, pr: a.github}
 	chats := &AgentChatAPI{app: a}
-	return append(append(a.features.CLI(), tasks.cliCommands()...), chats.cliCommands()...)
+	return append(append(a.features.CLI(), tasks.cliCommands()...), append(chats.cliCommands(), chats.viewCommands()...)...)
 }
 
 // classifyCaller decides whether the process pid, which connected to the

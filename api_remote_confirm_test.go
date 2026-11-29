@@ -105,7 +105,9 @@ func TestAskRemoteCancelled(t *testing.T) {
 	d2 := &fakeDialogs{close: make(chan struct{})}
 	a.ask = d2.ask
 	ctx, cancel = context.WithCancel(context.Background())
-	go func() { remote <- a.askRemote(ctx, confirmBox, remoteproto.ConfirmParams{Title: "on screen", OK: "OK"}) }()
+	go func() {
+		remote <- a.askRemote(ctx, confirmBox, remoteproto.ConfirmParams{Title: "on screen", OK: "OK"})
+	}()
 	waitFor(t, "the remote dialog", func() bool { s, _ := d2.state(); return len(s) == 1 })
 	cancel()
 	go func() { local <- a.askUser("next", "…", "OK") }()

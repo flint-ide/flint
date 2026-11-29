@@ -68,6 +68,9 @@ func (a *API) checkRun(req runRequest) (checkedRun, error) {
 	if err != nil {
 		return checkedRun{}, err
 	}
+	if err := a.checkModels(steps, agent); err != nil {
+		return checkedRun{}, err
+	}
 	rctx, rcancel := a.ctx(requestTimeout)
 	repo, err := a.host.Repository(rctx, dir)
 	rcancel()

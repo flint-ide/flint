@@ -1,0 +1,124 @@
+package workflows
+
+import (
+	"slices"
+
+	"flint/internal/usage"
+)
+
+// What a run cost (docs/design/workflows.md, "Models and cost"): the usage
+// rows of the run's task, split by the chats each step opened.
+
+// StepCost is what one step's chats used, every attempt included.
+type StepCost struct {
+	Step   string       `json:"step"`
+	Totals usage.Totals `json:"totals"`
+	// Chats is how many chats the step opened.
+	Chats int `json:"chats"`
+	// Models are the models its chats spent on, biggest spender first.
+	Models []string `json:"models"`
+	// Estimated: some of its money is an estimate from the settings' prices.
+	Estimated bool `json:"estimated"`
+}
+
+// RunCost is what a run cost.
+type RunCost struct {
+	// Steps has the steps that opened chats, in the run's order.
+	Steps []StepCost `json:"steps"`
+	// Other is what the task's other chats used: chats a user or an agent
+	// opened in the task's worktree, and a step's sub-agents.
+	Other usage.Totals `json:"other"`
+	// Total is everything recorded for the run's task.
+	Total usage.Totals `json:"total"`
+	// Estimated: some money is an estimate from the settings' prices (the
+	// agent reported no cost); Unpriced: some tokens have neither.
+	Estimated bool `json:"estimated"`
+	Unpriced  bool `json:"unpriced"`
+	// Partial: the run forgot its oldest chats (Run.ChatsCut), so a step's
+	// share is incomplete.
+	Partial bool `json:"partial"`
+}
+
+// runCost splits the task's usage u by the chats of r. A run stored before
+// Run.Chats existed falls back to each record's latest chat.
+func runCost(r Run, u usage.TaskUsage) RunCost {
+	chats := r.Chats
+	if len(chats) == 0 {
+		for i, rec := range r.Records {
+			if rec.Chat != "" {
+				chats = append(chats, StepChat{Step: r.Steps[i].ID, Chat: rec.Chat, Model: rec.Model})
+			}
+		}
+	}
+	out := RunCost{Steps: []StepCost{}, Total: u.Total, Estimated: u.Estimated, Unpriced: u.Unpriced, Partial: r.ChatsCut}
+	byStep := map[string]*StepCost{}
+	seen := map[string]bool{}
+	var inSteps usage.Totals
+	for _, c := range chats {
+		if seen[c.Chat] {
+			continue
+		}
+		seen[c.Chat] = true
+		t, ok := u.Chats[c.Chat]
+		sc := byStep[c.Step]
+		if sc == nil {
+			sc = &StepCost{Step: c.Step, Models: []string{}}
+			byStep[c.Step] = sc
+		}
+		sc.Chats++
+		if !ok {
+			continue
+		}
+		sc.Totals = addTotals(sc.Totals, t)
+		sc.Estimated = sc.Estimated || t.EstimatedUSD > 0
+		inSteps = addTotals(inSteps, t)
+		for _, m := range u.ChatModels[c.Chat] {
+			if !slices.Contains(sc.Models, m) {
+				sc.Models = append(sc.Models, m)
+			}
+		}
+	}
+	for _, s := range r.Steps {
+		if sc := byStep[s.ID]; sc != nil {
+			out.Steps = append(out.Steps, *sc)
+		}
+	}
+	out.Other = subTotals(u.Total, inSteps)
+	if out.Other.CostUSD < 1e-9 {
+		out.Other.CostUSD = 0 // a difference of floats
+	}
+	if out.Other.EstimatedUSD < 1e-9 {
+		out.Other.EstimatedUSD = 0
+	}
+	return out
+}
+
+// addTotals and subTotals add and subtract usage totals field by field.
+func addTotals(a, b usage.Totals) usage.Totals { return combine(a, b, 1) }
+func subTotals(a, b usage.Totals) usage.Totals { return combine(a, b, -1) }
+
+func combine(a, b usage.Totals, sign int64) usage.Totals {
+	f := float64(sign)
+	return usage.Totals{
+		InputTokens:             a.InputTokens + sign*b.InputTokens,
+		OutputTokens:            a.OutputTokens + sign*b.OutputTokens,
+		CacheReadTokens:         a.CacheReadTokens + sign*b.CacheReadTokens,
+		CacheWriteTokens:        a.CacheWriteTokens + sign*b.CacheWriteTokens,
+		CostUSD:                 a.CostUSD + f*b.CostUSD,
+		UnpricedInputTokens:     a.UnpricedInputTokens + sign*b.UnpricedInputTokens,
+		UnpricedOutputTokens:    a.UnpricedOutputTokens + sign*b.UnpricedOutputTokens,
+		UnpricedCacheReadTokens: a.UnpricedCacheReadTokens + sign*b.UnpricedCacheReadTokens,
+		Turns:                   a.Turns + int(sign)*b.Turns,
+		EstimatedUSD:            a.EstimatedUSD + f*b.EstimatedUSD,
+	}
+}
+
+// RunCost is what the run cost, from the usage rows of its task; the task
+// may be gone, the rows stay. Nothing of it goes to an agent.
+func (a *API) RunCost(id string) (RunCost, error) {
+	r, err := a.run(id)
+	if err != nil {
+		return RunCost{}, err
+	}
+	return runCost(r, a.host.TaskUsage(r.Task)), nil
+}

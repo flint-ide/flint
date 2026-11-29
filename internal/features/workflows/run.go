@@ -86,7 +86,22 @@ type Record struct {
 	Limit  string `json:"limit,omitempty"`
 	// Artifacts are the files the step's latest attempt left (artifacts.go).
 	Artifacts []Artifact `json:"artifacts,omitempty"`
+	// Model is the model the step's latest attempt was asked to run on ("" =
+	// its agent's own) and ModelFrom the layer that chose it (agent.From*).
+	Model     string `json:"model,omitempty"`
+	ModelFrom string `json:"modelFrom,omitempty"`
 }
+
+// StepChat is a chat a step opened, for the run's cost: every attempt of a
+// step adds one.
+type StepChat struct {
+	Step  string `json:"step"`
+	Chat  string `json:"chat"`
+	Model string `json:"model,omitempty"`
+}
+
+// MaxChats bounds Run.Chats; the oldest are dropped past it (ChatsCut).
+const MaxChats = 200
 
 // Hold says why a run is paused by a limit rather than by the user: Flint's
 // usage budget ("budget") or the agent's own usage limit ("limit").
@@ -144,6 +159,11 @@ type Run struct {
 	// Created and Updated are unix seconds.
 	Created int64 `json:"created"`
 	Updated int64 `json:"updated"`
+	// Chats lists every chat the steps opened, attempts included (a
+	// send-back resets records, not this list); ChatsCut: the oldest were
+	// dropped past MaxChats, so a step's cost is partial.
+	Chats    []StepChat `json:"chats,omitempty"`
+	ChatsCut bool       `json:"chatsCut,omitempty"`
 	// Origin is an opaque note of who started the run ("" the user,
 	// "schedule:<name>", "item:<...>", "agent").
 	Origin string `json:"origin,omitempty"`
@@ -308,6 +328,35 @@ func (r Run) WithChat(chat string) Run {
 	}
 	r = r.clone()
 	r.Records[r.Current].Chat = chat
+	return r.addChat(r.Current, chat)
+}
+
+// WithModel records the model the current step's attempt was asked to run on.
+func (r Run) WithModel(model, from string) Run {
+	if !r.valid() {
+		return r
+	}
+	return r.withModel(r.Current, model, from)
+}
+
+// withModel records the model step m's attempt was asked to run on.
+func (r Run) withModel(m int, model, from string) Run {
+	r = r.clone()
+	r.Records[m].Model, r.Records[m].ModelFrom = model, from
+	return r
+}
+
+// addChat remembers that step m opened chat (once), with the model it asked
+// for; the list is bounded.
+func (r Run) addChat(m int, chat string) Run {
+	if chat == "" || slices.ContainsFunc(r.Chats, func(c StepChat) bool { return c.Chat == chat }) {
+		return r
+	}
+	chats := append(slices.Clone(r.Chats), StepChat{Step: r.Steps[m].ID, Chat: chat, Model: r.Records[m].Model})
+	if len(chats) > MaxChats {
+		chats, r.ChatsCut = chats[len(chats)-MaxChats:], true
+	}
+	r.Chats = chats
 	return r
 }
 

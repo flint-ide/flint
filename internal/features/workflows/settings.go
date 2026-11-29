@@ -50,6 +50,9 @@ type Settings struct {
 	Schedules []Schedule `json:"schedules"`
 	// ArtifactMaxKiB bounds each file a step must leave (artifacts.go).
 	ArtifactMaxKiB int `json:"artifactMaxKiB"`
+	// UseStepModels (default on) lets a step's model: choose the model of
+	// its chat; off, every step runs on the run's agent and its model.
+	UseStepModels bool `json:"useStepModels"`
 }
 
 // The values of Settings.Sandbox.
@@ -122,6 +125,7 @@ func defaultSettings() Settings {
 	return Settings{
 		MaxAttempts: defaultMaxAttempts, Sandbox: SandboxOn, SandboxNetwork: NetworkLoopback,
 		SandboxWritable: []string{}, Schedules: []Schedule{}, ArtifactMaxKiB: defaultArtifactKiB,
+		UseStepModels: true,
 	}
 }
 

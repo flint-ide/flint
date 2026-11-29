@@ -219,7 +219,9 @@ func (e *engine) takeChat(ctx context.Context, r Run, s stepStart) {
 	// A reviewer reads the implementer's worktree: it starts without that
 	// worktree's project settings and instruction files, and asks for every
 	// edit and command (feature.StepChatOptions).
-	chat, err := e.host.StartStepChat(ctx, r.Task, r.memberAgent(m), stepPrompt(r, m, true), feature.StepChatOptions{Reviewer: kind == KindReview})
+	choice := e.chooseModel(r, m)
+	chat, err := e.host.StartStepChat(ctx, r.Task, r.memberAgent(m), stepPrompt(r, m, true),
+		feature.StepChatOptions{Reviewer: kind == KindReview, Model: choice.Model, Engine: choice.Engine})
 	e.addChat(id, chat)
 	if err != nil {
 		if ctx.Err() != nil { // Flint quits, or the run was stopped
@@ -228,6 +230,7 @@ func (e *engine) takeChat(ctx context.Context, r Run, s stepStart) {
 		}
 		o := failure(err.Error(), err.Error(), "")
 		_ = e.completeStep(id, s, func(r Run, m int, p policy, now int64) Run {
+			r = r.withModel(m, choice.Model, choice.From)
 			if chat != "" {
 				r = r.withChat(m, chat)
 			}
@@ -235,7 +238,9 @@ func (e *engine) takeChat(ctx context.Context, r Run, s stepStart) {
 		})
 		return
 	}
-	if e.completeStep(id, s, func(r Run, m int, _ policy, _ int64) Run { return r.withChat(m, chat) }) != nil {
+	if e.completeStep(id, s, func(r Run, m int, _ policy, _ int64) Run {
+		return r.withModel(m, choice.Model, choice.From).withChat(m, chat)
+	}) != nil {
 		e.dropChat(id, s, chat)
 		return
 	}

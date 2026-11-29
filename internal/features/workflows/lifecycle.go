@@ -111,12 +111,13 @@ func (e *engine) taskChatStarted(st feature.TaskStart, chat string) {
 		return
 	}
 	e.addChat(r.ID, chat)
+	choice := e.chooseModel(r, 0)
 	exec := r.Exec
 	_, _ = e.change(r.ID, func(cur Run) (Run, error) {
 		if !byTask(cur) || cur.Exec != exec || cur.Records[0].Chat != "" {
 			return cur, errStale
 		}
-		return cur.WithChat(chat), nil
+		return cur.WithModel(choice.Model, choice.From).WithChat(chat), nil
 	})
 	e.kickTasks()
 }

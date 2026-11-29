@@ -24,6 +24,11 @@ type translator struct {
 	// without a per-turn figure that turn's cost is unknown, not the total.
 	costSeen bool
 	resumed  bool
+	// calls is, per API message id, the most each usage field was seen at
+	// in this turn (see observeCall); reset by every result.
+	calls map[string]*callUsage
+	// callOrder lists the ids in calls oldest first, to cap its size.
+	callOrder []string
 }
 
 type toolState struct {
@@ -34,7 +39,7 @@ type toolState struct {
 }
 
 func newTranslator(resumed bool) translator {
-	return translator{streamed: map[string]bool{}, tools: map[string]*toolState{}, resumed: resumed}
+	return translator{streamed: map[string]bool{}, tools: map[string]*toolState{}, calls: map[string]*callUsage{}, resumed: resumed}
 }
 
 // handleLine dispatches one stdout line.
@@ -68,11 +73,20 @@ func (s *session) handleLine(line []byte) {
 }
 
 func (s *session) onStreamEvent(m *inbound) {
-	if m.fromSubagent() {
-		return
-	}
 	var ev streamEvent
 	if json.Unmarshal(m.Event, &ev) != nil {
+		return
+	}
+	// Calls of sub-agents are billed too: count before dropping their lines.
+	switch ev.Type {
+	case "message_start":
+		if ev.Message != nil {
+			s.observeCall(ev.Message.ID, ev.Message.Model, ev.Message.Usage)
+		}
+	case "message_delta":
+		s.observeCall(firstNonEmpty(m.APIMessageID, s.tr.curMsg), "", ev.Usage)
+	}
+	if m.fromSubagent() {
 		return
 	}
 	switch ev.Type {
@@ -101,11 +115,12 @@ func (s *session) onStreamEvent(m *inbound) {
 }
 
 func (s *session) onAssistant(m *inbound) {
-	if m.fromSubagent() {
-		return
-	}
 	var msg apiMessage
 	if json.Unmarshal(m.Message, &msg) != nil {
+		return
+	}
+	s.observeCall(msg.ID, msg.Model, msg.Usage)
+	if m.fromSubagent() {
 		return
 	}
 	streamed := s.tr.streamed[msg.ID]
@@ -219,6 +234,7 @@ func (s *session) onResult(line []byte) {
 		usage.Model = s.currentModel()
 	}
 	s.tr.streamed = map[string]bool{}
+	s.tr.resetCalls()
 
 	s.mu.Lock()
 	t := s.turn

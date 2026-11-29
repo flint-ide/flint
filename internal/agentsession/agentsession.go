@@ -22,6 +22,7 @@ const (
 	KindTurnEnd           = "turn_end"           // the prompt turn finished
 	KindError             = "error"              // non-fatal problem worth showing
 	KindUsage             = "usage"              // token / cost accounting, if the agent reports it
+	KindUsageCall         = "usage_call"         // tokens of one model call as it streams, an increment (Usage.CostUSD is 0); counted, never shown
 )
 
 // Tool kinds (ACP vocabulary) drive the icon and how the UI renders details.

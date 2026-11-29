@@ -142,7 +142,7 @@ func (s *Server) emitAgent(e as.Event) {
 // listeners. c.mu is held, which keeps events in order per chat.
 func (s *Server) deliverLocked(c *chat, e as.Event) {
 	msg := EventMsg{Event: e}
-	if e.Kind == as.KindUsage {
+	if e.Kind == as.KindUsage || e.Kind == as.KindUsageCall {
 		msg.UsageSeq = s.usage.reserve()
 	}
 	data, err := json.Marshal(msg)

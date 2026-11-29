@@ -261,13 +261,24 @@ func (s *session) onTokenUsage(total, last tokenBreakdown, ctxWin int) {
 	s.mu.Lock()
 	s.usage, s.usageKnown = total, true
 	s.ctxLast, s.ctxWin = last.InputTokens, ctxWin
+	var call *agentsession.Usage
 	if t := s.turn; t != nil {
 		if !t.baseKnown {
 			t.usageBase, t.baseKnown = total.minus(last), true
+			t.lastTotal = t.usageBase
 		}
 		t.usageSeen = true
+		// The increments of a turn add up to its turnUsage.
+		d := total.minus(t.lastTotal)
+		t.lastTotal = total
+		if d != (tokenBreakdown{}) {
+			call = &agentsession.Usage{InputTokens: d.InputTokens, OutputTokens: d.OutputTokens, CacheReadTokens: d.CachedInputTokens, CacheWriteTokens: d.CacheWriteInputTokens}
+		}
 	}
 	s.mu.Unlock()
+	if call != nil {
+		s.emit(agentsession.Event{Kind: agentsession.KindUsageCall, Usage: call})
+	}
 }
 
 func (s *session) onError(msg string, willRetry bool) {

@@ -117,15 +117,97 @@ func (l *DaemonLink) onLanguage(method string, params json.RawMessage) {
 			slog.Debug("remote notification dropped", "method", method)
 			return
 		}
-		l.cfg.OnLanguage(LanguageEvent{Diagnostics: &n})
+		l.queueLanguage(LanguageEvent{Diagnostics: &n})
 	case remoteproto.NotifyLSPStatus:
 		var n remoteproto.StatusNotice
 		if json.Unmarshal(params, &n) != nil || n.Check() != nil || !l.knownFolder(n.Folder) {
 			slog.Debug("remote notification dropped", "method", method)
 			return
 		}
-		l.cfg.OnLanguage(LanguageEvent{Status: &n})
+		l.queueLanguage(LanguageEvent{Status: &n})
 	}
+}
+
+// Bounds of the language notice coalescer: one entry per document and per
+// language, so a hostile daemon cannot grow it without limit.
+const (
+	languageEvery   = 200 * time.Millisecond // the daemon's own throttle, kept here too
+	maxPendingDiags = 1000
+	maxPendingLangs = 64
+)
+
+// langQueue holds what arrived since the last emit: the latest diagnostics
+// per document and the latest status per language.
+type langQueue struct {
+	last   time.Time
+	timer  *time.Timer
+	diags  map[string]*remoteproto.DiagnosticsNotice
+	status map[string]*remoteproto.StatusNotice
+}
+
+// queueLanguage emits ev at once when nothing was emitted for languageEvery,
+// else keeps it (replacing an older notice for the same document or
+// language) and emits what is kept on the trailing edge, so a daemon that
+// skips its own throttle cannot make the desktop do more than one batch per
+// languageEvery.
+func (l *DaemonLink) queueLanguage(ev LanguageEvent) {
+	now := l.cfg.Clock.Now()
+	l.langMu.Lock()
+	q := &l.lang
+	if q.timer == nil && (q.last.IsZero() || now.Sub(q.last) >= languageEvery) {
+		q.last = now
+		l.langMu.Unlock()
+		l.cfg.OnLanguage(ev)
+		return
+	}
+	switch {
+	case ev.Diagnostics != nil:
+		k := ev.Diagnostics.Folder + "\x00" + ev.Diagnostics.Path
+		if _, ok := q.diags[k]; ok || len(q.diags) < maxPendingDiags {
+			if q.diags == nil {
+				q.diags = map[string]*remoteproto.DiagnosticsNotice{}
+			}
+			q.diags[k] = ev.Diagnostics
+		}
+	case ev.Status != nil:
+		k := ev.Status.Folder + "\x00" + ev.Status.Language
+		if _, ok := q.status[k]; ok || len(q.status) < maxPendingLangs {
+			if q.status == nil {
+				q.status = map[string]*remoteproto.StatusNotice{}
+			}
+			q.status[k] = ev.Status
+		}
+	}
+	if q.timer == nil {
+		q.timer = time.AfterFunc(max(languageEvery-now.Sub(q.last), time.Millisecond), l.flushLanguage)
+	}
+	l.langMu.Unlock()
+}
+
+// flushLanguage emits the kept notices.
+func (l *DaemonLink) flushLanguage() {
+	l.langMu.Lock()
+	q := &l.lang
+	diags, status := q.diags, q.status
+	q.diags, q.status, q.timer = nil, nil, nil
+	q.last = l.cfg.Clock.Now()
+	l.langMu.Unlock()
+	for _, n := range diags {
+		l.cfg.OnLanguage(LanguageEvent{Diagnostics: n})
+	}
+	for _, n := range status {
+		l.cfg.OnLanguage(LanguageEvent{Status: n})
+	}
+}
+
+// dropLanguage forgets what is kept (the link dropped).
+func (l *DaemonLink) dropLanguage() {
+	l.langMu.Lock()
+	defer l.langMu.Unlock()
+	if l.lang.timer != nil {
+		l.lang.timer.Stop()
+	}
+	l.lang = langQueue{}
 }
 
 func (l *DaemonLink) knownFolder(folder string) bool {
@@ -248,6 +330,7 @@ func (l *DaemonLink) linkLost(reason string) {
 			r.fn(remoteproto.NewDebugEvent(id, 1<<62, remoteproto.EventEnded, remoteproto.EndedBody{Reason: reason}))
 		}
 	}
+	l.dropLanguage()
 	if l.cfg.OnLanguage != nil {
 		l.cfg.OnLanguage(LanguageEvent{Disconnected: true})
 	}

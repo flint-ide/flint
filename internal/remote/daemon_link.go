@@ -73,6 +73,9 @@ type DaemonLink struct {
 
 	debugMu sync.Mutex
 	debugs  map[string]*debugReg
+
+	langMu sync.Mutex
+	lang   langQueue
 }
 
 // DaemonConfig makes a DaemonLink.

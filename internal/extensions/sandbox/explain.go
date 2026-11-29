@@ -50,13 +50,15 @@ var (
 	unreachable = regexp.MustCompile(`(?i)network is unreachable|no such host|temporary failure in name resolution|getaddrinfo (ENOTFOUND|EAI_AGAIN)|name or service not known|could not resolve host`)
 	refusedConn = regexp.MustCompile(`(?i)connection refused`)
 	loopbackIP  = regexp.MustCompile(`(?i)\b(127\.\d+\.\d+\.\d+|localhost)\b|\[::1\]`)
-	// The forms of a refused path: Go's *PathError, Python's, Node's and
-	// coreutils'.
+	// The forms of a refused path: Go's *PathError, Python's, Node's,
+	// coreutils' and the BSD tools'.
 	pathForms = []*regexp.Regexp{
 		regexp.MustCompile(`\b(?:open|openat|mkdir|mkdirat|create|creat|remove|unlinkat|rename|symlink|link|chmod|lstat|stat|mkdirall|truncate) (/[^\s:'"]*): (?:permission denied|operation not permitted)`),
 		regexp.MustCompile(`(?i)Permission denied: '(/[^']*)'`),
 		regexp.MustCompile(`(?:EACCES|EPERM): (?:permission denied|operation not permitted), \w+ '(/[^']*)'`),
 		regexp.MustCompile(`(?i)cannot [^\n]*?['‘"](/[^'’"]*)['’"]: (?:permission denied|operation not permitted)`),
+		// BSD tools (macOS touch, mkdir, cp…): "touch: /path: Operation not permitted".
+		regexp.MustCompile(`(?mi)^[A-Za-z][\w.+-]*: (/[^\n]*?): (?:permission denied|operation not permitted)\s*$`),
 	}
 )
 

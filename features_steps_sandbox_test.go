@@ -325,7 +325,11 @@ func TestSandboxedScriptOwnLoopback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Code != 0 || !strings.Contains(res.Output, "loopback echo: hello") || !strings.Contains(res.Output, "its own loopback only") {
+	banner := "its own loopback only"
+	if runtime.GOOS == "darwin" {
+		banner = "this computer's localhost only" // sandbox-exec limits to localhost, it has no network namespace
+	}
+	if res.Code != 0 || !strings.Contains(res.Output, "loopback echo: hello") || !strings.Contains(res.Output, banner) {
 		t.Errorf("result %+v", res)
 	}
 }

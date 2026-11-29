@@ -194,7 +194,8 @@ func TestAgentTaskChatStartsConfined(t *testing.T) {
 	common := realPath(filepath.Join(f.repo, ".git"))
 	for _, part := range []string{`"/bin/agent","--flag"`, f.task.Worktree, filepath.Join(common, "objects"), filepath.Join(common, "worktrees"),
 		filepath.Join(common, "refs", "heads", "agent") + `"`, filepath.Join(common, "logs", "refs", "heads", "agent") + `"`, filepath.Join(f.home, ".agent", "auth.json")} {
-		if !strings.Contains(spec, part) {
+		// On macOS the profile sits in a JSON string, where a closing quote is \".
+		if !strings.Contains(spec, part) && !strings.Contains(spec, strings.TrimSuffix(part, `"`)+`\"`) {
 			t.Errorf("the launch lacks %s:\n%s", part, spec)
 		}
 	}

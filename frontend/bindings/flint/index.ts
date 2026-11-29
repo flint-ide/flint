@@ -72,6 +72,7 @@ export {
     CIJob,
     CILog,
     CIReport,
+    CacheView,
     ChatContext,
     ChatContextSnippet,
     Collected,

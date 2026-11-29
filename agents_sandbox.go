@@ -640,6 +640,9 @@ type AgentSandboxSupport struct {
 	// system when the setting is "auto" or the default is "auto".
 	TasksOn       bool   `json:"tasksOn"`
 	DefaultOn     bool   `json:"defaultOn"`
+	// AutoOn is what "auto" gives here; AutoReason says why it is off.
+	AutoOn     bool   `json:"autoOn"`
+	AutoReason string `json:"autoReason"`
 	DefaultReason string `json:"defaultReason"`
 	// Workspace: chats in workspace folders can be confined here (the
 	// sandbox with a read-only .git); WorkspaceReason says why not.
@@ -661,6 +664,7 @@ func (s *SettingsAPI) AgentSandboxSupport() AgentSandboxSupport {
 	def := s.app.state.AgentSandboxDefault
 	s.app.stateMu.Unlock()
 	out.DefaultOn, _ = sandboxMode(settings.SandboxDefault, def, sandboxGOOS, p)
+	out.AutoOn, out.AutoReason = sandboxAuto(sandboxGOOS, p)
 	if def == settings.SandboxAuto && !out.DefaultOn {
 		// A new installation whose system cannot do it: why it stays off.
 		_, out.DefaultReason = sandboxAuto(sandboxGOOS, p)

@@ -4,12 +4,17 @@
 export {
     Attachment,
     Diff,
+    Event,
+    ModelUsage,
+    Origin,
     PermissionOption,
     PermissionRequest,
+    PlanEntry,
     Policy,
     Profile,
     Question,
     SandboxView,
     SessionInfo,
-    ToolCall
+    ToolCall,
+    Usage
 } from "./models.js";

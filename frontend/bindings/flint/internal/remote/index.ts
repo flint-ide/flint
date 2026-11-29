@@ -7,5 +7,6 @@ export {
     InstallInstructions,
     InstallStep,
     MachineStatus,
-    State
+    State,
+    WorkspaceStatus
 } from "./models.js";

@@ -4,6 +4,8 @@
 export {
     AgentSettings,
     CustomAgent,
+    CustomLanguageCheck,
+    CustomLanguageServer,
     LanguageServerSettings,
     Machine,
     MachineIssue,

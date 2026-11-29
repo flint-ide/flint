@@ -225,3 +225,33 @@ func TestCustomNotes(t *testing.T) {
 		}
 	}
 }
+
+func TestFileTypesListTiersInOrder(t *testing.T) {
+	setCustom(t, CustomLanguage{Language: "mine", Label: "Mine", Extensions: []string{".ts", ".mine"}, Filenames: []string{"Gemfile", "MINE"}, Command: []string{"m"}})
+	setLanguages(t,
+		ExtensionLanguage{Language: "elixir", Label: "Elixir", Extensions: []string{".ex", ".mine"}, Candidates: [][]string{{"e"}}},
+		ExtensionLanguage{Language: "nolsp", Extensions: []string{".nl"}},
+	)
+	got := FileTypes()
+	var order []string
+	for _, f := range got {
+		order = append(order, f.Language)
+	}
+	n := len(specs)
+	if !slices.Equal(order[n:], []string{"mine", "elixir", "nolsp"}) || order[0] != "go" {
+		t.Fatalf("order = %v", order)
+	}
+	mine, elixir, nolsp := got[n], got[n+1], got[n+2]
+	if !slices.Equal(mine.Extensions, []string{".mine"}) || !slices.Equal(mine.Filenames, []string{"MINE"}) || mine.Builtin || !mine.Server {
+		t.Errorf("mine = %+v (built-in file types are not listed; custom wins .mine)", mine)
+	}
+	if !slices.Equal(elixir.Extensions, []string{".ex"}) {
+		t.Errorf("elixir = %+v", elixir)
+	}
+	if nolsp.Server || nolsp.Label != "Nolsp" {
+		t.Errorf("nolsp = %+v", nolsp)
+	}
+	if !got[0].Builtin || !got[0].Server {
+		t.Errorf("go = %+v", got[0])
+	}
+}

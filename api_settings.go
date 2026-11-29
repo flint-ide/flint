@@ -7,6 +7,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"flint/internal/lsp"
 	"flint/internal/settings"
 )
 
@@ -143,6 +144,9 @@ func (a *App) settingsApplied(prev, saved settings.Settings, view SettingsView) 
 		a.github.Reset() // another host: other repositories, another account
 		a.emit(eventAccountsChanged)
 	}
+	if !reflect.DeepEqual(prev.CustomLanguageServers, saved.CustomLanguageServers) {
+		lsp.SetCustomLanguages(saved.CustomLanguages()) // restarts what changed
+	}
 	if a.lsp != nil {
 		for _, language := range settings.ChangedLanguageServers(prev, saved) {
 			a.lsp.Reconfigure(language)
@@ -169,6 +173,13 @@ func (s *SettingsAPI) CheckAgent(name string, a settings.AgentSettings) string {
 // ("" when it would).
 func (s *SettingsAPI) CheckCustomAgents(list []settings.CustomAgent) string {
 	return errorText(settings.CheckCustomAgents(list))
+}
+
+// CheckCustomLanguageServers checks each custom language server, in list
+// order, as Save would: an error refuses the save, a note says the entry is
+// partly or wholly not used. Nothing runs.
+func (s *SettingsAPI) CheckCustomLanguageServers(list []settings.CustomLanguageServer) []settings.CustomLanguageCheck {
+	return settings.CheckCustomLanguageServers(list)
 }
 
 // CheckLanguageServer reports why a language server's settings would not be

@@ -48,6 +48,17 @@ export function CheckCustomAgents(list: settings$0.CustomAgent[]): $CancellableP
 }
 
 /**
+ * CheckCustomLanguageServers checks each custom language server, in list
+ * order, as Save would: an error refuses the save, a note says the entry is
+ * partly or wholly not used. Nothing runs.
+ */
+export function CheckCustomLanguageServers(list: settings$0.CustomLanguageServer[]): $CancellablePromise<settings$0.CustomLanguageCheck[]> {
+    return $Call.ByID(2606570930, list).then(($result: any) => {
+        return $$createType2($result);
+    });
+}
+
+/**
  * CheckLanguageServer reports why a language server's settings would not be
  * saved ("" when they would).
  */
@@ -82,7 +93,7 @@ export function Get(): $CancellablePromise<settings$0.Settings> {
  */
 export function Load(): $CancellablePromise<$models.SettingsView> {
     return $Call.ByID(912481589).then(($result: any) => {
-        return $$createType1($result);
+        return $$createType3($result);
     });
 }
 
@@ -97,7 +108,7 @@ export function Load(): $CancellablePromise<$models.SettingsView> {
  */
 export function ProbeCustomAgent(id: string): $CancellablePromise<acpdriver$0.AgentInfo> {
     return $Call.ByID(3601295811, id).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType4($result);
     });
 }
 
@@ -117,11 +128,13 @@ export function ProbeCustomAgent(id: string): $CancellablePromise<acpdriver$0.Ag
  */
 export function Save(next: settings$0.Settings, base: string): $CancellablePromise<$models.SettingsView> {
     return $Call.ByID(2801417772, next, base).then(($result: any) => {
-        return $$createType1($result);
+        return $$createType3($result);
     });
 }
 
 // Private type creation functions
 const $$createType0 = $models.AgentSandboxSupport.createFrom;
-const $$createType1 = $models.SettingsView.createFrom;
-const $$createType2 = acpdriver$0.AgentInfo.createFrom;
+const $$createType1 = settings$0.CustomLanguageCheck.createFrom;
+const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = $models.SettingsView.createFrom;
+const $$createType4 = acpdriver$0.AgentInfo.createFrom;

@@ -45,6 +45,11 @@ func (l *LSPAPI) wire() {
 // for Settings.
 func (l *LSPAPI) Languages() []lsp.LanguageInfo { return lsp.Languages() }
 
+// FileTypes lists the file types in effect (Flint's own languages, custom
+// servers, extension languages), so the editor attaches the language client
+// to every file that has a server.
+func (l *LSPAPI) FileTypes() []lsp.FileType { return lsp.FileTypes() }
+
 // Supported reports whether a language server exists for the file type.
 func (l *LSPAPI) Supported(path string) bool { return lsp.Supported(path) }
 

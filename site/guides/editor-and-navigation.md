@@ -110,7 +110,7 @@ The status bar shows each server's state. If a server isn't installed, it shows 
 
 On any error or warning, **Fix with agent** sends the problem (file, position, severity, source, message and the surrounding lines) to the agent chat. **Fix all N in file** (`⌥⇧⌘L`) sends every problem in the file at once.
 
-> **Note:** In [Restricted Mode](restricted-mode.md), the servers that run code from the folder (or download what it names) don't start: Rust, Python, Java, C#, Kotlin, Swift, Ruby, PHP, Zig, Lua, YAML and TOML, and every custom server. They start as soon as you trust the folder. Go, TypeScript / JavaScript, C / C++ and Bash start anyway.
+> **Note:** In [Restricted Mode](restricted-mode.md), the servers that run code from the folder (or download what it names) don't start: Rust, Python, C / C++, Java, C#, Kotlin, Swift, Ruby, PHP, Zig, Lua, YAML and TOML, and every custom server. They start as soon as you trust the folder. Go, TypeScript / JavaScript and Bash start anyway.
 
 PHP and Zig files have a language server but no syntax highlighting yet (only the comment shortcut works).
 

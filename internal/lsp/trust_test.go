@@ -122,7 +122,8 @@ func TestCustomServerTrustRule(t *testing.T) {
 		{"ruby untrusted", "ruby", false, ErrRestricted, "Bundler"},
 		{"yaml untrusted", "yaml", false, ErrRestricted, "schemas"},
 		{"ruby trusted", "ruby", true, nil, ""},
-		{"cpp untrusted", "cpp", false, nil, ""},
+		{"cpp untrusted", "cpp", false, ErrRestricted, "compile_commands.json"},
+		{"cpp trusted", "cpp", true, nil, ""},
 		{"bash untrusted", "bash", false, nil, ""},
 		{"go untrusted", "go", false, nil, ""},
 	}

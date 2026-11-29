@@ -72,13 +72,16 @@ var specs = []serverSpec{
 		Install: "rustup component add rust-analyzer",
 		Trust:   "rust-analyzer runs the folder's build scripts and proc macros",
 	},
-	// clangd reads compile_commands.json and .clangd but runs no compiler
-	// (Flint never passes --query-driver), so it needs no trust.
+	// clangd runs no compiler (Flint never passes --query-driver), but it
+	// takes compile flags from the folder's compile_commands.json and
+	// .clangd, and a flag such as -fplugin or -Xclang -load could load
+	// code: it needs trust.
 	{
 		Language: "cpp", Label: "C and C++", ToolByID: true,
 		Extensions: merge(ext("c", ".c", ".h"), ext("cpp", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx")),
 		Candidates: [][]string{{"clangd"}},
 		Install:    "brew install llvm   (or apt install clangd)",
+		Trust:      "clangd takes compile flags from the folder's compile_commands.json and .clangd",
 	},
 	{
 		Language: "java", Label: "Java", Extensions: ext("java", ".java"), Candidates: [][]string{{"jdtls"}},

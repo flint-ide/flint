@@ -97,6 +97,14 @@ func (a *API) checkRun(req runRequest) (checkedRun, error) {
 	if err != nil {
 		return checkedRun{}, err
 	}
+	// Script steps that would be sandboxed where there is no sandbox to ask
+	// for, and the user has not allowed them without one: refused as a
+	// whole, before a run exists, with the way to allow them (Windows).
+	if slices.ContainsFunc(steps, func(s Step) bool { return s.Kind == KindScript }) {
+		if state, why := a.sandboxStateWhy(); state == SandboxUnavailable && why != "" {
+			return checkedRun{}, errors.New(why)
+		}
+	}
 	extra, err := a.checkOtherRepos(req)
 	if err != nil {
 		return checkedRun{}, err

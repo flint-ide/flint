@@ -30,13 +30,13 @@ import (
 	"time"
 
 	"flint/internal/agenthost"
+	as "flint/internal/agentsession"
 	"flint/internal/config"
 	"flint/internal/sessions"
 	"flint/internal/settings"
 	"flint/internal/shellenv"
 	"flint/internal/terminal"
 	"flint/internal/unconfined"
-	as "flint/internal/agentsession"
 )
 
 // ExitAlreadyRunning is the exit status of a host that lost the lock: another

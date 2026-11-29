@@ -382,6 +382,8 @@ To watch every step of a review yourself instead, switch on **Settings ▸ Workf
 
 **Review steps do not run on Codex.** Codex runs the commands it considers read-only (`cat`, `rg`, `git status`, `git diff`, `git log`…) without asking anyone, so Flint never sees them, and Codex has no switch to take its shell away. A Codex reviewer's own `git diff` could run a program that the worktree's git configuration names (the agent under review can write that configuration), and its commands can read files outside the worktree and print them into the review; Codex's read-only sandbox only keeps them from writing and from the network. So a `review` step whose agent is Codex does not start, whether you named `codex`, a defined agent that runs on Codex, or Codex is the fallback agent after a usage limit. The run stops at that step with the reason: "a review step does not run on codex: … Choose Claude Code or an ACP agent for review steps, or set workflows.codexReview to "allow" …". Pick Claude Code or an ACP agent for the step (its `agent:` key, or the run's agent), then click **Retry**.
 
+The check knows Codex by its own driver. A custom ACP agent that runs Codex, or any engine that runs commands without asking, underneath carries the same risk and is not detected: do not use such an agent for review steps.
+
 If you accept that risk, for changes you trust, switch on **Settings ▸ Workflows ▸ Let review steps run on Codex** (`workflows.codexReview: "allow"`, off by default). Codex reviewers then start as before.
 
 ## The step ends with the turn

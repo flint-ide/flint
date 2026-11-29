@@ -32,7 +32,7 @@ func TestParseValid(t *testing.T) {
 		t.Errorf("debug shape lost: %+v", configs[0].Debug)
 	}
 	if !CapabilitiesOf(configs[0]).Debug || CapabilitiesOf(configs[1]).Debug {
-		t.Error("only go configurations are debuggable")
+		t.Error("the go configuration is debuggable, the go vet command is not")
 	}
 }
 
@@ -52,6 +52,12 @@ func TestParseRejects(t *testing.T) {
 		"duplicate id":    `{"configurations":[{"id":"x","name":"a","type":"make"},{"id":"x","name":"b","type":"make"}]}`,
 		"future version":  `{"version":9,"configurations":[]}`,
 		"bad debugger":    `{"configurations":[{"name":"a","type":"go","package":".","debug":{"adapter":"gdb"}}]}`,
+		"py neither":      `{"configurations":[{"name":"a","type":"python"}]}`,
+		"py both":         `{"configurations":[{"name":"a","type":"python","program":"a.py","module":"m"}]}`,
+		"py bad module":   `{"configurations":[{"name":"a","type":"python","module":"-c"}]}`,
+		"py escaping":     `{"configurations":[{"name":"a","type":"python","program":"../a.py"}]}`,
+		"py absolute":     `{"configurations":[{"name":"a","type":"python","program":"/tmp/a.py"}]}`,
+		"wrong debugger":  `{"configurations":[{"name":"a","type":"python","program":"a.py","debug":{"adapter":"dlv"}}]}`,
 		"not json":        `{`,
 	}
 	for name, doc := range cases {

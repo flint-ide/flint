@@ -44,6 +44,8 @@ const (
 	TypeNpm Type = "npm"
 	// TypeMake runs a Makefile target.
 	TypeMake Type = "make"
+	// TypePython runs a Python script or module with the project's interpreter.
+	TypePython Type = "python"
 )
 
 // Config is one run configuration. Fields not used by its Type stay empty.
@@ -72,7 +74,13 @@ type Config struct {
 	// Target (TypeMake): the Makefile target ("" = the default one).
 	Target string `json:"target,omitempty"`
 
-	// Debug tunes debugging (Go via `dlv dap`, see DebugAPI); optional.
+	// Program (TypePython): a .py file relative to Cwd.
+	Program string `json:"program,omitempty"`
+	// Module (TypePython): a module run with -m ("pytest", "app.main").
+	// Exactly one of Program and Module is set.
+	Module string `json:"module,omitempty"`
+
+	// Debug tunes debugging (see DebugTargetOf and DebugAPI); optional.
 	Debug *Debug `json:"debug,omitempty"`
 
 	// ProfileURL is the program's net/http/pprof endpoint Flint's Profile
@@ -84,10 +92,13 @@ type Config struct {
 
 // Debug describes how a debugger would launch the configuration.
 type Debug struct {
-	// Adapter names the DAP adapter, e.g. "dlv" (`dlv dap`).
+	// Adapter names the DAP adapter: "dlv", "debugpy" or "js-debug". It is
+	// a name, never a program: the program comes from the user's settings.
+	// When set it must be the one the configuration debugs with.
 	Adapter     string `json:"adapter,omitempty"`
 	StopOnEntry bool   `json:"stopOnEntry,omitempty"`
-	// Args are extra adapter arguments.
+	// Args are extra adapter arguments (Delve only; debugpy and js-debug
+	// ignore them, so a committed file can't add arguments to them).
 	Args []string `json:"args,omitempty"`
 }
 
@@ -100,15 +111,19 @@ type File struct {
 // Capabilities tell the UI what a configuration supports.
 type Capabilities struct {
 	Run bool `json:"run"`
-	// Debug: a DAP adapter exists for the type (Delve for Go).
+	// Debug: the configuration can be debugged (see DebugTargetOf).
 	Debug bool `json:"debug"`
+	// Debugger is the adapter that debugs it ("dlv", "debugpy",
+	// "js-debug"), "" when none does.
+	Debugger string `json:"debugger"`
 	// Profile: the program serves a pprof endpoint (ProfileURL).
 	Profile bool `json:"profile"`
 }
 
 // CapabilitiesOf reports what can be done with c.
 func CapabilitiesOf(c Config) Capabilities {
-	return Capabilities{Run: true, Debug: c.Type == TypeGo, Profile: c.ProfileURL != ""}
+	t, ok := DebugTargetOf(normalize(c))
+	return Capabilities{Run: true, Debug: ok, Debugger: t.Adapter, Profile: c.ProfileURL != ""}
 }
 
 // Path returns the run configuration file of a project.
@@ -199,6 +214,8 @@ func normalize(c Config) Config {
 	n.Package = strings.TrimSpace(c.Package)
 	n.Script = strings.TrimSpace(c.Script)
 	n.Target = strings.TrimSpace(c.Target)
+	n.Program = strings.TrimSpace(c.Program)
+	n.Module = strings.TrimSpace(c.Module)
 	n.ProfileURL = strings.TrimSpace(c.ProfileURL)
 	if len(c.Env) == 0 {
 		n.Env = nil
@@ -234,6 +251,8 @@ func uniqueID(base string, used map[string]bool) string {
 var (
 	envKey   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	makeName = regexp.MustCompile(`^[A-Za-z0-9_./-]+$`)
+	// moduleName is a Python module path; it can't look like an option.
+	moduleName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]*$`)
 )
 
 // ValidateAll checks every configuration and that ids are unique.
@@ -269,8 +288,8 @@ func Validate(c Config) error {
 			return fmt.Errorf("invalid environment variable name %q", k)
 		}
 	}
-	if c.Debug != nil && c.Debug.Adapter != "" && c.Debug.Adapter != "dlv" {
-		return fmt.Errorf("unknown debug adapter %q (supported: dlv)", c.Debug.Adapter)
+	if err := validateAdapter(c); err != nil {
+		return err
 	}
 	if c.ProfileURL != "" {
 		if err := ValidateProfileURL(c.ProfileURL); err != nil {
@@ -297,10 +316,21 @@ func Validate(c Config) error {
 		if c.Target != "" && !makeName.MatchString(c.Target) {
 			return fmt.Errorf("invalid make target %q", c.Target)
 		}
+	case TypePython:
+		switch {
+		case c.Program == "" && c.Module == "":
+			return errors.New("a script (program) or a module is required")
+		case c.Program != "" && c.Module != "":
+			return errors.New("set either a script (program) or a module, not both")
+		case c.Module != "" && !moduleName.MatchString(c.Module):
+			return fmt.Errorf("invalid module %q (e.g. pytest or app.main)", c.Module)
+		case c.Program != "" && (filepath.IsAbs(c.Program) || escapes(c.Program)):
+			return fmt.Errorf("program %q must be relative to the working directory", c.Program)
+		}
 	case "":
 		return errors.New("type is required")
 	default:
-		return fmt.Errorf("unknown type %q (command, go, npm, make)", c.Type)
+		return fmt.Errorf("unknown type %q (command, go, npm, make, python)", c.Type)
 	}
 	return nil
 }

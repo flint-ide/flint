@@ -1,7 +1,8 @@
 import * as SessionAPI from '../../bindings/flint/sessionapi'
 import { Scratch, errorMessage } from '../api/backend'
 import { showToast } from './dialog'
-import { MAX_TAB_DATA, SNAPSHOT_VERSION, chatsNeedSave, inside, parseSnapshot, trimChat, type SavedTab, type Snapshot } from '../lib/sessionSnapshot'
+import { MAX_TAB_DATA, SESSION_BUDGET, SESSION_LIMIT, SNAPSHOT_VERSION, chatsNeedSave, fitSnapshot, inside, parseSnapshot, trimChat, type SavedTab, type Snapshot } from '../lib/sessionSnapshot'
+import * as Diagnostics from '../../bindings/flint/diagnosticsapi'
 import { tabKind } from '../lib/contributions'
 import { tabKeyOf, webviewTabId } from '../features/extensions/webviewEvents'
 import { diffTabId, fileTabId, historyTabId, revisionDiffTabId, scratchTabId, useEditor, viewFor, type Tab } from './editor'
@@ -43,7 +44,14 @@ export function setSessionRoots(roots: string[]): void {
   if (changed) scheduleSave()
 }
 
-async function capture(root: string): Promise<Snapshot> {
+/** The session of root as it is saved: fitted under SESSION_BUDGET (size: its JSON in bytes). */
+async function capture(root: string): Promise<{ snap: Snapshot; size: number }> {
+  const sessions = useAgentChat.getState().sessions
+  const dormant = new Set(Object.values(sessions).flatMap((s) => (s.dormant ? [s.id] : [])))
+  return fitSnapshot(await captureAll(root), SESSION_BUDGET, dormant)
+}
+
+async function captureAll(root: string): Promise<Snapshot> {
   const roots = workspaceRoots[0] === root ? workspaceRoots : [root]
   const { tabs, activeId } = useEditor.getState()
   const saved: (SavedTab | null)[] = await Promise.all(tabs.map((t) => captureTab(t, roots)))
@@ -101,7 +109,7 @@ async function captureTab(t: Tab, roots: string[]): Promise<SavedTab | null> {
       return {
         kind: 'chat',
         title: t.title,
-        chat: { id: s.id, agent: s.agent, engine: s.engine, cwd: s.cwd, model: s.model, draft: s.draft, chat: trimChat(s.chat) },
+        chat: { id: s.id, agent: s.agent, engine: s.engine, cwd: s.cwd, model: s.model, draft: s.draft, chat: trimChat(s.chat), ...(s.shortened ? { shortened: true } : {}) },
         ...(useEditor.getState().hidden.includes(t.id) ? { settled: true } : {}),
       }
     }
@@ -254,15 +262,28 @@ export async function saveSession(root = currentRoot): Promise<void> {
   firstPending = 0
   if (!root || restoring) return
   try {
-    const json = JSON.stringify(await capture(root))
+    const { snap, size } = await capture(root)
+    if (size > SESSION_BUDGET) return notSaved(size)
+    const json = JSON.stringify(snap)
     if (lastSaved.get(root) === json) return
-    await SessionAPI.Save(root, json)
+    const res = await SessionAPI.Save(root, json)
+    if (!res.saved) return notSaved(res.size)
     lastSaved.set(root, json)
     saveFailed = false
   } catch (err) {
     if (!saveFailed) showToast(`Could not save open tabs: ${errorMessage(err)}`, 'error')
     saveFailed = true
   }
+}
+
+/** A session that does not fit even shortened: the last saved one stays on disk; said once until a save succeeds. */
+function notSaved(size: number): void {
+  if (saveFailed) return
+  saveFailed = true
+  const mb = (n: number) => `${(n / (1 << 20)).toFixed(1).replace(/\.0$/, '')} MB`
+  const text = `Open tabs are no longer being saved: the session is ${mb(size)} even after shortening chats (limit ${mb(SESSION_LIMIT)}). The last saved session is kept.`
+  showToast(text, 'error')
+  Diagnostics.LogFrontend('session', text, '').catch(() => {})
 }
 
 /**

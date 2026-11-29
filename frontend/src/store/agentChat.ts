@@ -38,6 +38,8 @@ export interface ChatSession {
   attachments: Attachment[]
   /** Restored after a restart: the agent is reconnected on the next message. */
   dormant?: boolean
+  /** Its saved transcript was shortened to fit the session file; the chat says so (lib/sessionSnapshot.ts, fitSnapshot). */
+  shortened?: boolean
   /** The chat whose agent started this one (start_agent); its turn ends are told to that parent, not to the user. */
   parent?: string
   /** What a defined agent's chat may do (SessionInfo.profile); absent for none, or not known yet for a restored chat. */

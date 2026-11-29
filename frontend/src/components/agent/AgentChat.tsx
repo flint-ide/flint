@@ -148,6 +148,9 @@ export const AgentChat = memo(function AgentChat({ session, active }: { session:
             Ask {session.agent} anything about {folder}. Edits are applied directly; review them in the Commit panel ({formatKeys('Mod+K')}).
           </ChatNotice>
         )}
+        {session.shortened && chat.items.length > 0 && (
+          <ChatNotice variant="divider">Earlier messages were not kept, to keep the saved session under 4 MB.</ChatNotice>
+        )}
         {chat.items.map((it, i) => {
           switch (it.type) {
             case 'user':

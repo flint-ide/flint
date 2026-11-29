@@ -129,27 +129,24 @@ var untrustedConfig = []string{
 
 // submoduleCommands are the commands that would look into a submodule's work
 // tree (and so run git there, under the submodule's own config: its filters
-// clean files while its index is refreshed) or show its log. Every one gets
-// --ignore-submodules: "all" in Restricted Mode, else "dirty", which still
-// shows a submodule whose commit changed (read from its refs, running
-// nothing). The flag, unlike the config, also wins over a submodule's
-// "ignore" in .gitmodules, which the repository chooses.
+// clean files while its index is refreshed) or show its log. In Restricted
+// Mode every one gets --ignore-submodules=all; the flag, unlike the config,
+// also wins over a submodule's "ignore" in .gitmodules, which the repository
+// chooses. A trusted folder may run its own filters, so it is left as git
+// shows it (submodules with local edits included).
 var submoduleCommands = map[string]bool{
 	"status": true, "diff": true, "diff-files": true, "diff-index": true,
 	"log": true, "show": true,
 }
 
-// withSubmodulesIgnored puts --ignore-submodules=<mode> right after the
-// command name of args when it is one of submoduleCommands.
+// withSubmodulesIgnored puts --ignore-submodules=all right after the
+// command name of args, in an untrusted folder, when it is one of
+// submoduleCommands.
 func withSubmodulesIgnored(args []string, untrusted bool) []string {
-	if len(args) == 0 || !submoduleCommands[args[0]] {
+	if !untrusted || len(args) == 0 || !submoduleCommands[args[0]] {
 		return args
 	}
-	mode := "dirty"
-	if untrusted {
-		mode = "all"
-	}
-	return append([]string{args[0], "--ignore-submodules=" + mode}, args[1:]...)
+	return append([]string{args[0], "--ignore-submodules=all"}, args[1:]...)
 }
 
 // driverKeys are config entries naming programs git runs on its own for

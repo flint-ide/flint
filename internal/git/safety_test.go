@@ -150,10 +150,11 @@ func submoduleWithFilter(t *testing.T) (r *Repo, marker string, touch func()) {
 // A submodule's own config must not run its filter or textconv when Flint
 // reads the repository: git status would recurse into the submodule and
 // refresh its index, cleaning the changed file with the submodule's filter.
-// Trusted folders, folders in Restricted Mode and Restricted repositories
-// (the remote daemon's reads) alike.
+// Folders in Restricted Mode and Restricted repositories (the remote
+// daemon's reads); a trusted folder may run its own filters, as its top
+// repository's already do.
 func TestSubmoduleConfigCannotRunFilters(t *testing.T) {
-	for _, mode := range []string{"trusted", "untrusted", "restricted"} {
+	for _, mode := range []string{"untrusted", "restricted"} {
 		t.Run(mode, func(t *testing.T) {
 			r, marker, touch := submoduleWithFilter(t)
 			switch mode {

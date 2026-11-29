@@ -224,3 +224,16 @@ func DefaultCodexFallback() []string {
 	home, _ := os.UserHomeDir()
 	return CodexFallback(runtime.GOOS, home, os.Getenv("APPDATA"))
 }
+
+// EnvValue returns the last value of key in env (KEY=value entries); names
+// compare case-insensitively on Windows ("Path" is "PATH").
+func EnvValue(env []string, key string) string { return envValue(runtime.GOOS, env, key) }
+
+func envValue(goos string, env []string, key string) string {
+	for i := len(env) - 1; i >= 0; i-- {
+		if k, v, ok := strings.Cut(env[i], "="); ok && sameEnvKey(goos, k, key) {
+			return v
+		}
+	}
+	return ""
+}

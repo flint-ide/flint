@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"flint/internal/execpath"
 	"flint/internal/extensions/sandbox"
 )
 
@@ -169,7 +170,11 @@ func (e *HandshakeError) Error() string { return e.Err.Error() }
 func (e *HandshakeError) Unwrap() error { return e.Err }
 
 func spawn(path string, opts Options, env []string, h Handler) (*Client, error) {
-	cmd := exec.Command(path, opts.Args...)
+	launch, err := execpath.Resolve(path, opts.Args)
+	if err != nil {
+		return nil, fmt.Errorf("acp: %w", err)
+	}
+	cmd := launch.Command(context.Background())
 	cmd.Dir = opts.Dir
 	cmd.Env = env
 	cmd.WaitDelay = pipeWaitDelay

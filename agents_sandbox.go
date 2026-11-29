@@ -449,7 +449,7 @@ func (a *App) engineRoots(home string) []string {
 	}
 	var out []string
 	for _, name := range a.agentMgr.Agents() {
-		if h, ok := a.engineHome(name, home); ok && !slices.Contains(out, h.Root) {
+		if h, ok := a.engineHome(name, home); ok && !slices.ContainsFunc(out, func(r string) bool { return pathcmp.Same(r, h.Root) }) {
 			out = append(out, h.Root)
 		}
 	}

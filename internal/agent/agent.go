@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"flint/internal/execpath"
 	"flint/internal/extensions/sandbox"
 	"flint/internal/proctree"
 	"flint/internal/redact"
@@ -34,11 +35,21 @@ func Available(configs map[Kind]Config) []Kind {
 	shellenv.Wait()
 	out := []Kind{}
 	for _, k := range known {
-		if _, err := exec.LookPath(configs[k].Binary(k)); err == nil {
+		if _, err := findBinary(configs[k].Binary(k), k); err == nil {
 			out = append(out, k)
 		}
 	}
 	return out
+}
+
+// findBinary finds the CLI of k by name or configured path: through PATH, then
+// the places its installers use (on Windows through PATHEXT).
+func findBinary(name string, k Kind) (string, error) {
+	fallback := execpath.DefaultCodexFallback()
+	if k == Claude {
+		fallback = execpath.DefaultClaudeFallback()
+	}
+	return execpath.Find(name, fallback)
 }
 
 // Valid reports whether k is a supported agent.
@@ -71,7 +82,15 @@ func Headless(ctx context.Context, k Kind, cfg Config, dir, prompt, input, instr
 	if err != nil {
 		return "", err
 	}
-	cmd := exec.CommandContext(ctx, cfg.Binary(k), args...)
+	path, err := findBinary(cfg.Binary(k), k)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", k, err)
+	}
+	launch, err := execpath.Resolve(path, args)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", k, err)
+	}
+	cmd := launch.Command(ctx)
 	cmd.Stdin = strings.NewReader(stdin)
 	cmd.Dir = dir
 	// The run gets its own process group: cancelling kills the CLI and what

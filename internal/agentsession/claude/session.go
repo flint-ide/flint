@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"flint/internal/agentsession"
+	"flint/internal/execpath"
 )
 
 const (
@@ -115,7 +116,11 @@ type session struct {
 
 func spawn(argv []string, resume bool, cwd string, env []string, id string, flintMCP bool, sink agentsession.Sink) (*session, error) {
 	path := argv[0]
-	cmd := exec.Command(path, argv[1:]...)
+	launch, err := execpath.Resolve(path, argv[1:])
+	if err != nil {
+		return nil, fmt.Errorf("claude: %w", err)
+	}
+	cmd := launch.Command(context.Background())
 	cmd.Dir = cwd
 	cmd.Env = env
 	cmd.WaitDelay = pipeWaitDelay

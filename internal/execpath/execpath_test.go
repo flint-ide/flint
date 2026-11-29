@@ -121,3 +121,19 @@ func TestResolveUnixUnchanged(t *testing.T) {
 		}
 	}
 }
+
+func TestEnvValue(t *testing.T) {
+	env := []string{"Path=C:\\a", "OTHER=1", "PATH=C:\\b"}
+	for _, tc := range []struct{ goos, key, want string }{
+		{"windows", "PATH", `C:\b`},
+		{"windows", "path", `C:\b`},
+		{"windows", "missing", ""},
+		{"linux", "PATH", `C:\b`},
+		{"linux", "Path", `C:\a`},
+		{"linux", "path", ""},
+	} {
+		if got := envValue(tc.goos, env, tc.key); got != tc.want {
+			t.Errorf("envValue(%s, %s) = %q, want %q", tc.goos, tc.key, got, tc.want)
+		}
+	}
+}

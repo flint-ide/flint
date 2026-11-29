@@ -4,11 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
+
+	"flint/internal/execpath"
 )
 
 // stderrInError is how much stderr tail is quoted in AgentExitedError.
@@ -48,49 +47,21 @@ func buildEnv(extra []string) []string {
 	return slices.Concat(os.Environ(), extra)
 }
 
-// lookupEnv returns the last value of key in env.
-func lookupEnv(env []string, key string) string {
-	prefix := key + "="
-	for i := len(env) - 1; i >= 0; i-- {
-		if v, ok := strings.CutPrefix(env[i], prefix); ok {
-			return v
-		}
-	}
-	return ""
-}
-
 // resolveCommand finds name using the PATH of the agent's environment
 // rather than Flint's own (a GUI app launched from Finder has a minimal
-// PATH, while node-based adapters often live under nvm/volta). Relative PATH
-// entries are ignored, mirroring os/exec's ErrDot protection.
+// PATH, while node-based adapters often live under nvm/volta); on Windows
+// through PATHEXT. Relative PATH entries are ignored, mirroring os/exec's
+// ErrDot protection.
 func resolveCommand(name string, env []string) (string, error) {
 	if name == "" {
 		return "", errors.New("acp: empty command")
 	}
-	if strings.ContainsAny(name, `/\`) || runtime.GOOS == "windows" {
-		return lookPath(name)
-	}
-	for _, dir := range filepath.SplitList(lookupEnv(env, "PATH")) {
-		if !filepath.IsAbs(dir) {
-			continue
-		}
-		candidate := filepath.Join(dir, name)
-		if isExecutable(candidate) {
-			return candidate, nil
-		}
-	}
-	return lookPath(name)
-}
-
-func lookPath(name string) (string, error) {
-	path, err := exec.LookPath(name)
+	path, err := execpath.FindPath(name, execpath.EnvValue(env, "PATH"), nil)
 	if err != nil {
 		return "", fmt.Errorf("acp: find agent command %q: %w", name, err)
 	}
 	return path, nil
 }
 
-func isExecutable(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0
-}
+// lookupEnv returns the last value of key in env.
+func lookupEnv(env []string, key string) string { return execpath.EnvValue(env, key) }

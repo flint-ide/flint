@@ -1,6 +1,9 @@
 package egress
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParseRule(t *testing.T) {
 	tests := []struct {
@@ -98,5 +101,52 @@ func TestAllows(t *testing.T) {
 	idn, _ := ParseRules([]string{"xn--bcher-kva.example"})
 	if h, p, err := NormalizeTarget("xn--bcher-kva.example:443"); err != nil || !idn.Allows(h, p) {
 		t.Errorf("punycode rule should match: %v", err)
+	}
+}
+
+// No IP literal reaches rule matching, in any form a resolver might read as
+// one: NormalizeTarget refuses it, so even a rule naming it never allows
+// it, and ParseRule refuses it as an entry.
+func TestIPLiteralsNeverMatch(t *testing.T) {
+	tests := []string{
+		"127.0.0.1", "1.2.3.4", "1.2.3.4.", "127.1", "0",
+		"2130706433",   // decimal
+		"017700000001", // octal
+		"0177.0.0.1",   // octal octet
+		"0x7f000001",   // hex
+		"0X7F000001",   // hex, upper case
+		"0x7f.0.0.1",   // hex octet
+		"0x7f000001.",  // with the root's dot
+		"127.0.0.0x1",  // hex last octet
+		"a.0x1",        // a name whose last label is hex
+		"[::1]",        // bracketed IPv6
+		"[::]",
+		"[::ffff:127.0.0.1]",
+		"[::ffff:7f00:1]",
+		"[fe80::1%25eth0]",
+		"[fd00:ec2::254]",
+		"[2001:db8::1]",
+		"::1",
+	}
+	for _, h := range tests {
+		t.Run(h, func(t *testing.T) {
+			authority := h + ":443"
+			if strings.Count(h, ":") > 1 && !strings.HasPrefix(h, "[") {
+				authority = h // a bare IPv6 address: no port can be split off
+			}
+			host, port, err := NormalizeTarget(authority)
+			if err == nil {
+				t.Fatalf("NormalizeTarget(%q) = %q, %d", authority, host, port)
+			}
+			if r, err := ParseRule(h); err == nil {
+				t.Errorf("ParseRule(%q) = %+v", h, r)
+			}
+		})
+	}
+	// Names that are only partly numeric stay names.
+	for _, h := range []string{"0x.example.com", "1.example.com", "a.0xg", "a.b2"} {
+		if _, _, err := NormalizeTarget(h + ":443"); err != nil {
+			t.Errorf("NormalizeTarget(%q): %v", h, err)
+		}
 	}
 }

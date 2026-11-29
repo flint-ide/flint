@@ -153,7 +153,7 @@ describe('normalizeAllowedHost (Go: egress.ParseRule)', () => {
     ['xn--bcher-kva.example', 'xn--bcher-kva.example'],
   ]
   for (const [input, want] of good) it(`keeps ${JSON.stringify(input)} as ${want}`, () => assert.equal(normalizeAllowedHost(input), want))
-  const bad = ['', '*', '*.com', '1.2.3.4', '[::1]', '::1', '2130706433', 'localhost', '*.localhost', 'a.localhost', 'bücher.example', '-a.example.com', 'a_b.example.com', 'a..example.com', 'x.test:0', 'x.test:65536', 'x.test:x', 'x.test:0443', 'a.b.1']
+  const bad = ['', '*', '*.com', '1.2.3.4', '[::1]', '::1', '2130706433', 'localhost', '*.localhost', 'a.localhost', 'bücher.example', '-a.example.com', 'a_b.example.com', 'a..example.com', 'x.test:0', 'x.test:65536', 'x.test:x', 'x.test:0443', 'a.b.1', '0x7f000001', '0x7f.0.0.1', 'a.0x1', '017700000001']
   for (const input of bad) it(`refuses ${JSON.stringify(input)}`, () => assert.equal(normalizeAllowedHost(input), null))
   it('coerces a list, dropping invalid and repeated entries and cutting at 50', () => {
     assert.deepEqual(coerceAllowedHosts(['A.test', 'a.test', '1.2.3.4', 5, 'b.test:8443']), ['a.test', 'b.test:8443'])

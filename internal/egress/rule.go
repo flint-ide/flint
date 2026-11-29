@@ -158,8 +158,12 @@ func checkHost(h string) error {
 			}
 		}
 	}
+	// inet_aton, which a system resolver may use, reads 127.1, 2130706433,
+	// 017700000001 and 0x7f000001 as addresses: a last label of digits, or
+	// of 0x and hex digits, makes the whole name one.
 	last := labels[len(labels)-1]
-	if last[0] >= '0' && last[0] <= '9' && strings.Trim(last, "0123456789") == "" {
+	hex, isHex := strings.CutPrefix(last, "0x")
+	if strings.Trim(last, "0123456789") == "" || isHex && strings.Trim(hex, "0123456789abcdef") == "" {
 		return errors.New("is an IP address in disguise: only host names are allowed")
 	}
 	return nil

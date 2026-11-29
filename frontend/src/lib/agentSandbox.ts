@@ -147,7 +147,7 @@ export function normalizeAllowedHost(entry: string): string | null {
   if (host === '' || host.length > 253) return null
   const labels = host.split('.')
   if (!labels.every((l) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(l))) return null
-  if (/^[0-9]+$/.test(labels[labels.length - 1])) return null // an IP address, or one in disguise
+  if (/^([0-9]+|0x[0-9a-f]*)$/.test(labels[labels.length - 1])) return null // an IP address, or one in disguise (2130706433, 0x7f000001)
   if (host === 'localhost' || host.endsWith('.localhost') || (wild && labels.length < 2)) return null
   return (wild ? '*.' : '') + host + (port === 443 ? '' : ':' + port)
 }

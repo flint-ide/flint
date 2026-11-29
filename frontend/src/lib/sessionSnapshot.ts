@@ -18,6 +18,8 @@ export interface SavedChat {
   model?: string
   chat: ChatState
   draft: string
+  /** Older transcript items were left out to keep the saved session under SESSION_LIMIT (the chat says so). */
+  shortened?: boolean
 }
 
 export type SavedTab =
@@ -67,6 +69,8 @@ export interface Snapshot {
   runConfig?: string
   /** Debugger breakpoints of every workspace folder: 1-based lines by absolute file path. */
   breakpoints?: BreakpointMap
+  /** What fitSnapshot removed to stay under the limit; absent when nothing was (read by Go for its log). */
+  fitted?: Fitted
 }
 
 /** Whether path is root or lies under it. */
@@ -184,5 +188,176 @@ function trimCall(call: ToolCall): ToolCall {
     input: cut(call.input),
     output: cut(call.output),
     diffs: call.diffs?.filter((d) => d.oldText.length + d.newText.length <= DIFF_LIMIT),
+  }
+}
+
+// ── Fitting a session under the size limit (docs/design/session-size.md) ──
+
+/** The largest session Go stores (restore.MaxSize; a Go test checks they are equal). */
+export const SESSION_LIMIT = 4 << 20
+/** What the frontend fits to: the margin covers redaction, which can make a string a little longer. */
+export const SESSION_BUDGET = SESSION_LIMIT - (256 << 10)
+
+const TERMINAL_LINES = 100
+const LEVELS = [
+  { items: 50, text: 2_000 },
+  { items: 10, text: 500 },
+  { items: 0, text: 0 },
+] as const
+
+/** What fitting removed; absent when nothing was. */
+export interface Fitted {
+  chats: number
+  terminals: number
+}
+
+/** The length of s encoded as UTF-8, without encoding it. */
+export function utf8Length(s: string): number {
+  let n = s.length
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    if (c < 0x80) continue
+    if (c < 0x800) n += 1
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length && (s.charCodeAt(i + 1) & 0xfc00) === 0xdc00) {
+      n += 2 // a surrogate pair: 2 units, 4 bytes
+      i++
+    } else n += 2
+  }
+  return n
+}
+
+const jsonSize = (v: unknown) => utf8Length(JSON.stringify(v))
+
+/**
+ * Returns snap shortened to at most budget bytes of JSON, or its shortest form when that is still over.
+ * Only replay is shortened, in a fixed order that loses the least first: terminal scrollback to its last
+ * lines, chats' older items and long text (two levels), terminal scrollback dropped, chats' items dropped.
+ * Chats go from settled, to dormant (ids in `dormant`), to the others, the active tab's last. Tabs, drafts
+ * and everything else are never changed. snap is not mutated; under the budget it is returned as it is.
+ */
+export function fitSnapshot(snap: Snapshot, budget: number, dormant: ReadonlySet<string> = new Set()): { snap: Snapshot; size: number; fitted?: Fitted } {
+  const whole = jsonSize(snap)
+  if (whole <= budget) return { snap, size: whole }
+
+  const tabs = [...snap.tabs]
+  const sizes = tabs.map(jsonSize)
+  // Everything but the tabs (and the commas between them), measured once.
+  const rest = jsonSize({ ...snap, tabs: [], fitted: undefined }) + Math.max(0, tabs.length - 1)
+  const terms = new Set<number>()
+  const chats = new Set<number>()
+  const fittedSize = () => (terms.size || chats.size ? utf8Length(`,"fitted":${JSON.stringify({ chats: chats.size, terminals: terms.size })}`) : 0)
+  let total = rest + sizes.reduce((a, b) => a + b, 0)
+  const fits = () => total + fittedSize() <= budget
+  const replace = (i: number, tab: SavedTab, changed: Set<number>) => {
+    const size = jsonSize(tab)
+    total += size - sizes[i]
+    sizes[i] = size
+    tabs[i] = tab
+    changed.add(i)
+  }
+
+  const terminalIdx = tabs.flatMap((t, i) => (t.kind === 'terminal' ? [i] : []))
+  const chatIdx = chatOrder(snap, dormant)
+  const cutTerminals = (cut: (output: string) => string): boolean => {
+    for (const i of terminalIdx) {
+      const t = tabs[i] as Extract<SavedTab, { kind: 'terminal' }>
+      const output = cut(t.output)
+      if (output !== t.output) replace(i, { ...t, output }, terms)
+      if (fits()) return true
+    }
+    return false
+  }
+  const cutChats = (level: number): boolean => {
+    for (const i of chatIdx) {
+      const t = tabs[i] as Extract<SavedTab, { kind: 'chat' }>
+      const chat = chatAtLevel(t.chat.chat, level)
+      if (chat !== t.chat.chat) replace(i, { ...t, chat: { ...t.chat, chat, shortened: true } }, chats)
+      if (fits()) return true
+    }
+    return false
+  }
+  // Steps run in order until the session fits (each also checks before its first change).
+  void (cutTerminals(lastLines) || cutChats(0) || cutChats(1) || cutTerminals(() => '') || cutChats(2))
+  if (!terms.size && !chats.size) return { snap, size: whole }
+  const fitted: Fitted = { chats: chats.size, terminals: terms.size }
+  return { snap: { ...snap, tabs, fitted }, size: total + fittedSize(), fitted }
+}
+
+/** Indexes of the chat tabs, from the one whose replay matters least to the active one. */
+function chatOrder(snap: Snapshot, dormant: ReadonlySet<string>): number[] {
+  const rank = (t: SavedTab, i: number) => {
+    if (t.kind !== 'chat') return -1
+    if (i === snap.active) return 3
+    if (t.settled) return 0
+    return dormant.has(t.chat.id) ? 1 : 2
+  }
+  return snap.tabs
+    .map((t, i) => ({ i, r: rank(t, i) }))
+    .filter((x) => x.r >= 0)
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.i)
+}
+
+function lastLines(output: string): string {
+  let at = output.length
+  for (let n = 0; n < TERMINAL_LINES; n++) {
+    at = output.lastIndexOf('\n', at - 1)
+    if (at < 0) return output
+  }
+  return output.slice(at + 1)
+}
+
+// Like trimChat: chat states are immutable, so a shortened copy stays valid as long as its chat lives.
+const levels = new WeakMap<ChatState, ChatState[]>()
+
+/** chat with its transcript shortened to level (0–2 in LEVELS); the same object when nothing changed. */
+export function chatAtLevel(chat: ChatState, level: number): ChatState {
+  let cached = levels.get(chat)
+  if (!cached) levels.set(chat, (cached = []))
+  if (cached[level]) return cached[level]
+  const { items: keep, text } = LEVELS[level]
+  const cut = (s: string) => (s.length > text ? `${s.slice(0, text)}\n…` : s)
+  const cutOpt = (s?: string) => (s === undefined ? s : cut(s))
+  const call = (c: ToolCall): ToolCall => ({ ...c, input: cutOpt(c.input), output: cutOpt(c.output), diffs: undefined })
+  const shorten = (it: ChatItem): ChatItem => {
+    switch (it.type) {
+      case 'user':
+        return { ...it, text: cut(it.text), attachments: it.attachments.map((a) => (a.text === undefined ? a : { ...a, text: cut(a.text) })) }
+      case 'assistant':
+      case 'thought':
+      case 'error':
+        return { ...it, text: cut(it.text) }
+      case 'tool':
+        return { ...it, call: call(it.call) }
+      case 'permission':
+        return { ...it, request: { ...it.request, toolCall: call(it.request.toolCall) } }
+      case 'end':
+        return it
+    }
+  }
+  const items = keep ? chat.items.slice(-keep).map((it) => (unchanged(it, text) ? it : shorten(it))) : []
+  const same = items.length === chat.items.length && items.every((it, i) => it === chat.items[i])
+  const out = same ? chat : { ...chat, items }
+  cached[level] = out
+  return out
+}
+
+/** Whether shortening it to text characters (and dropping diffs) would leave it as it is. */
+function unchanged(it: ChatItem, text: number): boolean {
+  const short = (s?: string) => s === undefined || s.length <= text
+  const call = (c: ToolCall) => short(c.input) && short(c.output) && !c.diffs?.length
+  switch (it.type) {
+    case 'user':
+      return short(it.text) && it.attachments.every((a) => short(a.text))
+    case 'assistant':
+    case 'thought':
+    case 'error':
+      return short(it.text)
+    case 'tool':
+      return call(it.call)
+    case 'permission':
+      return call(it.request.toolCall)
+    case 'end':
+      return true
   }
 }

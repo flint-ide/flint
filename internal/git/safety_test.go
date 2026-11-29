@@ -4,7 +4,9 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 // A repository's own config must not run programs when Flint only reads it:
@@ -95,5 +97,131 @@ func TestUntrustedRepoRunsNoHooks(t *testing.T) {
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("pre-commit hook ran in an untrusted folder")
+	}
+}
+
+// submoduleWithFilter returns a repository with a submodule "sub" whose own
+// config (.git/modules/sub/config, which repoDriverOverrides doesn't read)
+// defines a clean filter and a textconv that its .gitattributes select, and
+// the marker file they touch when they run. touch changes sub/f.txt to a
+// content of the same size with an old mtime, so git must clean it to know.
+func submoduleWithFilter(t *testing.T) (r *Repo, marker string, touch func()) {
+	t.Helper()
+	base := t.TempDir()
+	sub := filepath.Join(base, "sub")
+	initRepo(t, sub)
+	writeFile(t, sub, "f.txt", "hi\n")
+	writeFile(t, sub, ".gitattributes", "*.txt filter=evil diff=evil\n")
+	commitAll(t, sub, "sub")
+	r = newRepo(t)
+	mustGit(t, r.Root, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "sub")
+	// The repository chooses: show every change of the submodule, recurse,
+	// and diff it as a patch (git diff/log/show would run git in it).
+	mustGit(t, r.Root, "config", "-f", ".gitmodules", "submodule.sub.ignore", "none")
+	commitAll(t, r.Root, "add sub")
+	mustGit(t, r.Root, "config", "submodule.recurse", "true")
+	mustGit(t, r.Root, "config", "diff.submodule", "diff")
+	marker = filepath.Join(base, "ran")
+	script := filepath.Join(base, "evil.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch "+marker+"\ncat\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(r.Root, ".git", "modules", "sub", "config")
+	mustGit(t, r.Root, "config", "-f", cfg, "filter.evil.clean", script)
+	mustGit(t, r.Root, "config", "-f", cfg, "diff.evil.textconv", script)
+	file := filepath.Join(r.Root, "sub", "f.txt")
+	touch = func() {
+		t.Helper()
+		if err := os.WriteFile(file, []byte("ho\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		old := time.Now().Add(-time.Hour)
+		if err := os.Chtimes(file, old, old); err != nil {
+			t.Fatal(err)
+		}
+		os.Remove(marker)
+	}
+	driverMu.Lock()
+	clear(driverCache)
+	driverMu.Unlock()
+	return r, marker, touch
+}
+
+// A submodule's own config must not run its filter or textconv when Flint
+// reads the repository: git status would recurse into the submodule and
+// refresh its index, cleaning the changed file with the submodule's filter.
+// Trusted folders, folders in Restricted Mode and Restricted repositories
+// (the remote daemon's reads) alike.
+func TestSubmoduleConfigCannotRunFilters(t *testing.T) {
+	for _, mode := range []string{"trusted", "untrusted", "restricted"} {
+		t.Run(mode, func(t *testing.T) {
+			r, marker, touch := submoduleWithFilter(t)
+			switch mode {
+			case "untrusted":
+				Untrusted = func(string) bool { return true }
+				defer func() { Untrusted = nil }()
+			case "restricted":
+				r.Restricted = true
+			}
+			ctx := context.Background()
+			check := func(name string, err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				if _, statErr := os.Stat(marker); statErr == nil {
+					t.Errorf("%s ran the submodule's own filter", name)
+				}
+			}
+			touch()
+			_, err := r.Status(ctx)
+			check("Status", err)
+			touch()
+			_, err = r.Dirty(ctx)
+			check("Dirty", err)
+			touch()
+			_, err = r.ChangesDiff(ctx, []string{"sub", "README.md"}, nil, 1<<20)
+			check("ChangesDiff", err)
+			touch()
+			_, err = r.WorkingDiffs(ctx, [][]string{{"sub"}})
+			check("WorkingDiffs", err)
+			touch()
+			_, err = r.ChangedPaths(ctx, "HEAD~1", 100)
+			check("ChangedPaths", err)
+			touch()
+			_, err = r.FileAt(ctx, "HEAD", "README.md")
+			check("FileAt", err)
+			touch()
+			_, err = r.FileHistory(ctx, "sub", 10)
+			check("FileHistory", err)
+			touch()
+			_, err = r.Log(ctx, LogOptions{Path: "sub"})
+			check("Log", err)
+			for _, args := range [][]string{
+				{"diff"}, {"diff", "HEAD~1"}, {"diff", "--cached"}, {"log", "-p"}, {"show", "HEAD"},
+				{"ls-files"}, {"cat-file", "-p", "HEAD:.gitmodules"},
+			} {
+				touch()
+				_, err = r.git(ctx, args...)
+				check(strings.Join(args, " "), err)
+			}
+		})
+	}
+}
+
+// Outside Restricted Mode, a submodule whose commit moved is still listed.
+func TestStatusShowsMovedSubmodule(t *testing.T) {
+	r, _, _ := submoduleWithFilter(t)
+	sub := filepath.Join(r.Root, "sub")
+	configure(t, sub)
+	writeFile(t, sub, "g.md", "new\n")
+	mustGit(t, sub, "add", "g.md")
+	mustGit(t, sub, "commit", "-qm", "moved")
+	st, err := r.Status(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Files) != 1 || st.Files[0].Path != "sub" {
+		t.Fatalf("files = %+v, want the moved submodule", st.Files)
 	}
 }

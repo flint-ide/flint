@@ -42,7 +42,9 @@ type Status struct {
 	Operation string `json:"operation"`
 }
 
-// Status runs `git status --porcelain=v2`.
+// Status runs `git status --porcelain=v2`. run adds --ignore-submodules
+// (submoduleCommands): status never recurses into a submodule, so the
+// submodule's own config runs nothing.
 func (r *Repo) Status(ctx context.Context) (Status, error) {
 	out, err := r.git(ctx, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all")
 	if err != nil {

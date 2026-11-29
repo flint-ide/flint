@@ -30,6 +30,10 @@ type Repo struct {
 	GitDir string
 	// CommonDir holds refs and objects shared by all worktrees.
 	CommonDir string
+	// Restricted runs every git command as in a folder in Restricted Mode
+	// (Untrusted), whatever Untrusted says: the remote daemon's reads, which
+	// run nothing of the repository's even in a trusted folder.
+	Restricted bool
 }
 
 var (
@@ -77,18 +81,68 @@ func Open(ctx context.Context, dir string) (*Repo, error) {
 
 // git runs a git command in the work tree.
 func (r *Repo) git(ctx context.Context, args ...string) ([]byte, error) {
-	return run(ctx, r.Root, nil, args...)
+	return runIn(ctx, r.Root, nil, r.untrusted(), args...)
 }
 
 // gitInput runs a git command feeding stdin.
 func (r *Repo) gitInput(ctx context.Context, stdin []byte, args ...string) ([]byte, error) {
-	return run(ctx, r.Root, stdin, args...)
+	return runIn(ctx, r.Root, stdin, r.untrusted(), args...)
+}
+
+// untrusted reports whether r's git runs as in Restricted Mode.
+func (r *Repo) untrusted() bool {
+	return r.Restricted || untrustedDir(r.Root)
+}
+
+func untrustedDir(dir string) bool {
+	return Untrusted != nil && Untrusted(dir)
 }
 
 // safeConfig is set on every git Flint runs: a repository's own .git/config
 // (e.g. from a downloaded archive) must not get commands run just by opening the
-// folder. core.fsmonitor names a program git starts on status/diff.
-var safeConfig = []string{"-c", "core.fsmonitor=false"}
+// folder. core.fsmonitor names a program git starts on status/diff. A
+// submodule's change is shown by its commits only (diff.submodule=short):
+// "log" or "diff" would run git in the submodule, under its own config.
+var safeConfig = []string{
+	"-c", "core.fsmonitor=false",
+	"-c", "diff.submodule=short",
+	"-c", "status.submoduleSummary=false",
+}
+
+// untrustedConfig is added in a folder in Restricted Mode: hooks don't run,
+// and no command recurses into a submodule, whose own config (in
+// .git/modules/<name>/config, out of repoDriverOverrides' reach) can define
+// filters its .gitattributes select.
+var untrustedConfig = []string{
+	"-c", "core.hooksPath=/dev/null",
+	"-c", "submodule.recurse=false",
+	"-c", "diff.ignoreSubmodules=all",
+}
+
+// submoduleCommands are the commands that would look into a submodule's work
+// tree (and so run git there, under the submodule's own config: its filters
+// clean files while its index is refreshed) or show its log. Every one gets
+// --ignore-submodules: "all" in Restricted Mode, else "dirty", which still
+// shows a submodule whose commit changed (read from its refs, running
+// nothing). The flag, unlike the config, also wins over a submodule's
+// "ignore" in .gitmodules, which the repository chooses.
+var submoduleCommands = map[string]bool{
+	"status": true, "diff": true, "diff-files": true, "diff-index": true,
+	"log": true, "show": true,
+}
+
+// withSubmodulesIgnored puts --ignore-submodules=<mode> right after the
+// command name of args when it is one of submoduleCommands.
+func withSubmodulesIgnored(args []string, untrusted bool) []string {
+	if len(args) == 0 || !submoduleCommands[args[0]] {
+		return args
+	}
+	mode := "dirty"
+	if untrusted {
+		mode = "all"
+	}
+	return append([]string{args[0], "--ignore-submodules=" + mode}, args[1:]...)
+}
 
 // driverKeys are config entries naming programs git runs on its own for
 // paths whose attributes select them: clean/smudge filters and textconv.
@@ -153,16 +207,21 @@ var Untrusted func(dir string) bool
 var Guard func(dir string, args []string) error
 
 func run(ctx context.Context, dir string, stdin []byte, args ...string) ([]byte, error) {
+	return runIn(ctx, dir, stdin, untrustedDir(dir), args...)
+}
+
+// runIn runs git in dir; untrusted runs it as in Restricted Mode.
+func runIn(ctx context.Context, dir string, stdin []byte, untrusted bool, args ...string) ([]byte, error) {
 	if Guard != nil {
 		if err := Guard(dir, args); err != nil {
 			return nil, &Error{Args: args, Msg: err.Error(), Err: err}
 		}
 	}
 	full := append(slices.Clone(safeConfig), repoDriverOverrides(ctx, dir)...)
-	if Untrusted != nil && Untrusted(dir) {
-		full = append(full, "-c", "core.hooksPath=/dev/null")
+	if untrusted {
+		full = append(full, untrustedConfig...)
 	}
-	cmd := exec.CommandContext(ctx, gitBinary(), append(full, args...)...)
+	cmd := exec.CommandContext(ctx, gitBinary(), append(full, withSubmodulesIgnored(args, untrusted)...)...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(),
 		"GIT_OPTIONAL_LOCKS=0",  // never fight an agent's git for index.lock on read-only commands

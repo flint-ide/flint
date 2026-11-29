@@ -33,13 +33,16 @@ func (f *FS) repo(ctx context.Context, folder string) (*git.Repo, error) {
 	return r, nil
 }
 
-// GitStatus is `git status` of the folder. It runs nothing of the
-// repository's (git's safety settings), in Restricted Mode too.
+// GitStatus is `git status` of the folder. It runs as in Restricted Mode,
+// whatever the folder's trust: no hooks, none of the repository's filters,
+// textconv or fsmonitor, and it never recurses into a submodule, whose own
+// config could define a filter.
 func (f *FS) GitStatus(ctx context.Context, folder string) (remoteproto.GitStatus, error) {
 	r, err := f.repo(ctx, folder)
 	if err != nil {
 		return remoteproto.GitStatus{}, err
 	}
+	r.Restricted = true
 	st, err := r.Status(ctx)
 	if err != nil {
 		return remoteproto.GitStatus{}, refuse("git status failed")
@@ -62,11 +65,13 @@ func (f *FS) GitStatus(ctx context.Context, folder string) (remoteproto.GitStatu
 }
 
 // GitShow is a file's content at HEAD or in the index, bounded like Read.
+// It runs as in Restricted Mode, like GitStatus.
 func (f *FS) GitShow(ctx context.Context, folder, rev, path string) (remoteproto.ReadResult, error) {
 	r, err := f.repo(ctx, folder)
 	if err != nil {
 		return remoteproto.ReadResult{}, err
 	}
+	r.Restricted = true
 	rv, err := r.FileAt(ctx, rev, path)
 	if err != nil {
 		return remoteproto.ReadResult{}, refuse("git show failed")

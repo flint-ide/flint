@@ -177,8 +177,16 @@ func (s *Session) launch(ctx context.Context, adapterID string, args any, breakp
 	if err := s.conn.Request(ctx, "initialize", init, nil); err != nil {
 		return err
 	}
+	// launch is written here, before the configuration below: adapters may
+	// send initialized as soon as they answer initialize, and one that sees
+	// configurationDone first (debugpy) never answers launch. Only its answer
+	// is awaited concurrently: some adapters hold it until configurationDone.
+	call, err := s.conn.start("launch", args)
+	if err != nil {
+		return err
+	}
 	launched := make(chan error, 1)
-	go func() { launched <- s.conn.Request(ctx, "launch", args, nil) }()
+	go func() { launched <- call.wait(ctx, nil) }()
 	answered := false
 	for initialized := false; !initialized; {
 		select {

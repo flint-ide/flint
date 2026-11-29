@@ -22,9 +22,19 @@ func TestParseMarker(t *testing.T) {
 }
 
 func TestMergePaths(t *testing.T) {
-	got := mergePaths("/opt/homebrew/bin:/usr/bin", "/usr/bin:/bin:")
-	if want := "/opt/homebrew/bin:/usr/bin:/bin"; got != want {
-		t.Errorf("mergePaths = %q, want %q", got, want)
+	tests := []struct {
+		name, first, current, sep string
+		key                      func(string) string
+		want                     string
+	}{
+		{"unix", "/opt/homebrew/bin:/usr/bin", "/usr/bin:/bin:", ":", nil, "/opt/homebrew/bin:/usr/bin:/bin"},
+		{"windows case and trailing slash", `C:\Tools;C:\Windows`, `c:\tools\;C:\Go\bin;;c:\WINDOWS`, ";", windowsKey, `C:\Tools;C:\Windows;C:\Go\bin`},
+		{"windows colons stay inside entries", `C:\a;D:\b`, "", ";", windowsKey, `C:\a;D:\b`},
+	}
+	for _, tt := range tests {
+		if got := mergePaths(tt.first, tt.current, tt.sep, tt.key); got != tt.want {
+			t.Errorf("%s: mergePaths = %q, want %q", tt.name, got, tt.want)
+		}
 	}
 }
 
@@ -56,14 +66,11 @@ func TestFallbackDirs(t *testing.T) {
 	}
 }
 
-func TestImportLoginPath(t *testing.T) {
-	tests := []struct {
-		goos string
-		want bool
-	}{{"darwin", true}, {"linux", true}, {"windows", false}}
+func TestImportPath(t *testing.T) {
+	tests := []struct{ goos, want string }{{"darwin", "login"}, {"linux", "login"}, {"windows", "registry"}}
 	for _, tt := range tests {
-		if got := importLoginPath(tt.goos); got != tt.want {
-			t.Errorf("importLoginPath(%q) = %v, want %v", tt.goos, got, tt.want)
+		if got := importPath(tt.goos); got != tt.want {
+			t.Errorf("importPath(%q) = %q, want %q", tt.goos, got, tt.want)
 		}
 	}
 }

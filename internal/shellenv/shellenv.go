@@ -31,32 +31,44 @@ var (
 	done = make(chan struct{})
 )
 
-// Load starts resolving the login-shell PATH in the background. Safe to call repeatedly.
+// Load starts resolving the PATH in the background: from the login shell on
+// macOS and Linux, from the registry on Windows. Safe to call repeatedly.
 func Load() {
 	once.Do(func() {
-		if !importLoginPath(runtime.GOOS) {
-			close(done)
-			return
+		switch importPath(runtime.GOOS) {
+		case "registry":
+			go func() {
+				defer close(done)
+				if reg := registryPath(); reg != "" {
+					_ = os.Setenv("PATH", mergePaths(reg, os.Getenv("PATH"), ";", windowsKey))
+				}
+			}()
+		default:
+			go func() {
+				defer close(done)
+				current := os.Getenv("PATH")
+				if path := loginPath(); path != "" {
+					current = mergePaths(path, current, ":", nil)
+				}
+				// Always add the usual install locations: when the login shell
+				// timed out or failed, Homebrew & co. are still found.
+				home, _ := os.UserHomeDir()
+				fallback := strings.Join(fallbackDirs(home, dirExists), ":")
+				_ = os.Setenv("PATH", mergePaths(current, fallback, ":", nil))
+			}()
 		}
-		go func() {
-			defer close(done)
-			current := os.Getenv("PATH")
-			if path := loginPath(); path != "" {
-				current = mergePaths(path, current)
-			}
-			// Always add the usual install locations: when the login shell
-			// timed out or failed, Homebrew & co. are still found.
-			home, _ := os.UserHomeDir()
-			fallback := strings.Join(fallbackDirs(home, dirExists), ":")
-			_ = os.Setenv("PATH", mergePaths(current, fallback))
-		}()
 	})
 }
 
-// importLoginPath: whether goos has a login shell whose PATH is worth
-// importing. A GUI process on Windows inherits the user's whole environment
-// from the registry, and its PATH has colons in it ("C:\...").
-func importLoginPath(goos string) bool { return goos != "windows" }
+// importPath: where goos's PATH comes from. macOS and Linux GUI apps miss what
+// the login shell adds; Windows has no login shell, and keeps the user's whole
+// environment in the registry (its PATH has colons in it, "C:\...").
+func importPath(goos string) string {
+	if goos == "windows" {
+		return "registry"
+	}
+	return "login"
+}
 
 // fallbackDirs lists the common tool directories that exist on this machine,
 // in the order a typical login shell would put them.
@@ -88,22 +100,39 @@ func Wait() {
 }
 
 // UserShell is the user's shell ($SHELL), else the system's default: zsh on
-// macOS, bash (or sh) on Linux.
+// macOS, bash (or sh) on Linux. On Windows $SHELL is ignored (Git Bash sets
+// it in its own environment) and the default is PowerShell or cmd.exe.
 func UserShell() string {
-	if shell := os.Getenv("SHELL"); shell != "" {
+	sys := realSystem()
+	if shell := sys.getenv("SHELL"); shell != "" && sys.goos != "windows" {
 		return shell
 	}
-	return defaultShell(runtime.GOOS, func(path string) bool {
-		_, err := os.Stat(path)
-		return err == nil
-	})
+	return defaultShell(sys)
 }
 
-func defaultShell(goos string, exists func(string) bool) string {
-	if goos == "darwin" {
+// defaultShell is the system's default shell. On Windows: pwsh.exe on PATH,
+// else in Program Files, else Windows PowerShell, else cmd.exe, the last two
+// by absolute system paths. Elsewhere $SHELL, else zsh (macOS) or bash or sh.
+func defaultShell(sys system) string {
+	switch sys.goos {
+	case "windows":
+		if p, err := sys.look("pwsh.exe"); err == nil && p != "" {
+			return p
+		}
+		if sys.programFiles != "" {
+			p := sys.programFiles + `\PowerShell\7\pwsh.exe`
+			if sys.exists(p) {
+				return p
+			}
+		}
+		if ps := sys.systemDir + `\WindowsPowerShell\v1.0\powershell.exe`; sys.exists(ps) {
+			return ps
+		}
+		return sys.systemDir + `\cmd.exe`
+	case "darwin":
 		return "/bin/zsh"
 	}
-	if exists("/bin/bash") {
+	if sys.exists("/bin/bash") {
 		return "/bin/bash"
 	}
 	return "/bin/sh"
@@ -141,15 +170,28 @@ func ParseMarker(out string) string {
 	return strings.TrimSpace(line)
 }
 
-// mergePaths puts the login PATH first and keeps any extra entries of the current one.
-func mergePaths(login, current string) string {
+// mergePaths puts the first PATH first and keeps any extra entries of the
+// second. Entries are told apart by key (nil: as they are).
+func mergePaths(first, current, sep string, key func(string) string) string {
+	if key == nil {
+		key = func(s string) string { return s }
+	}
 	seen := map[string]bool{}
 	var out []string
-	for _, p := range append(strings.Split(login, ":"), strings.Split(current, ":")...) {
-		if p != "" && !seen[p] {
-			seen[p] = true
+	for _, p := range append(strings.Split(first, sep), strings.Split(current, sep)...) {
+		if p == "" {
+			continue
+		}
+		if k := key(p); !seen[k] {
+			seen[k] = true
 			out = append(out, p)
 		}
 	}
-	return strings.Join(out, ":")
+	return strings.Join(out, sep)
+}
+
+// windowsKey compares PATH entries as Windows does: case-insensitively and
+// without a trailing backslash.
+func windowsKey(p string) string {
+	return strings.ToLower(strings.TrimRight(p, `\/`))
 }

@@ -226,6 +226,7 @@ func (s Settings) Clone() Settings {
 		out.Keymap[id] = keys
 	}
 	out.WatchExclude = cloneArgs(s.WatchExclude)
+	out.Terminal.ShellArgs = cloneArgs(s.Terminal.ShellArgs)
 	out.Agents = cloneAgents(s.Agents)
 	out.CustomAgents = cloneCustomAgents(s.CustomAgents)
 	out.LanguageServers = cloneLanguageServers(s.LanguageServers)

@@ -178,6 +178,17 @@ export function Start(req: $models.StartRequest): $CancellablePromise<$models.Ru
 }
 
 /**
+ * StepOutput returns the whole output Flint keeps of attempt n (0: the
+ * latest kept) of the script step of run id ("" for the step that failed
+ * last). Only a file the step's record lists as kept is read.
+ */
+export function StepOutput(id: string, step: string, n: number): $CancellablePromise<$models.OutputContent> {
+    return $Call.ByID(1975332410, id, step, n).then(($result: any) => {
+        return $$createType7($result);
+    });
+}
+
+/**
  * Stop ends the run and the chat or script of its running step. The agent
  * task stays.
  */
@@ -193,3 +204,4 @@ const $$createType3 = $models.RunView.createFrom;
 const $$createType4 = $Create.Array($$createType3);
 const $$createType5 = $models.ScheduleView.createFrom;
 const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = $models.OutputContent.createFrom;

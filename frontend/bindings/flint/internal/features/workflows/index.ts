@@ -13,6 +13,8 @@ export {
     Hold,
     Listing,
     LogEntry,
+    OutputContent,
+    OutputFile,
     QuestionView,
     RunView,
     ScheduleView,

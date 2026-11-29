@@ -135,6 +135,14 @@ func (a *API) cliCommands() []cli.Command {
 				return res, nil
 			},
 		},
+		{
+			Path: "run log", Summary: "Print the whole output Flint keeps of a script step", Kind: cli.Reads,
+			Args:  []cli.Arg{{Name: "run", Max: 64}, {Name: "step", Optional: true, Max: maxArg}},
+			Flags: []cli.Flag{{Name: "attempt", Value: "<n>", Usage: "the attempt (default: the latest kept)", Max: 8}},
+			Help: "Without a step: the script step that failed last, else the last script step whose output is kept.\n" +
+				"Flint keeps up to 1 MiB of each of a step's last 5 attempts, redacted.",
+			Run: a.cliLog,
+		},
 		a.humanCommand("run approve", "Approve: pass the approval step the run waits at", "Only you can approve: agents cannot run this command.", approveDecision, a.Approve),
 		steer(cli.Command{
 			Path: "run send-back", Summary: "Take the steps from one step on again, with a note", Kind: cli.Acts, Args: runArg,
@@ -174,6 +182,32 @@ func (a *API) cliCommands() []cli.Command {
 			Run: a.cliWait,
 		},
 	}
+}
+
+// cliLog is `flint run log`.
+func (a *API) cliLog(_ context.Context, c *cli.Call) (cli.Result, error) {
+	n, err := c.Int("attempt", 0, 1, maxAttemptsCLI)
+	if err != nil {
+		return cli.Result{}, err
+	}
+	content, err := a.StepOutput(c.Arg(0), c.Arg(1), n)
+	if err != nil {
+		return cli.Result{}, err
+	}
+	res := cli.Result{Text: content.Text, JSON: logResult{Run: c.Arg(0), OutputContent: content}}
+	if content.Cut {
+		res.Note = "The output was longer than Flint keeps: its middle was left out."
+	}
+	return res, nil
+}
+
+// maxAttemptsCLI bounds run log's --attempt.
+const maxAttemptsCLI = 1 << 20
+
+// logResult is run log's JSON.
+type logResult struct {
+	Run string `json:"run"`
+	OutputContent
 }
 
 func (a *API) cliList(_ context.Context, c *cli.Call) (cli.Result, error) {
@@ -364,6 +398,7 @@ func runCLIText(v RunView) string {
 		fmt.Fprintf(&b, "You can: %s\n", strings.Join(actionWords(v.Actions), ", "))
 	}
 	b.WriteString("\n" + stepTable(v.Steps, true))
+	b.WriteString(outputsText(v))
 	if len(v.Log) > 0 {
 		b.WriteString("\nLog:\n")
 		log := v.Log[max(len(v.Log)-maxLogLines, 0):]
@@ -386,6 +421,34 @@ func ShortID(id string) string {
 		return id[:8]
 	}
 	return id
+}
+
+// outputsText lists, for each script step, the failures Flint found in its
+// output and the attempts whose whole output is kept.
+func outputsText(v RunView) string {
+	var b strings.Builder
+	for _, s := range v.Steps {
+		var kept []string
+		for _, o := range s.Outputs {
+			if o.Kept {
+				kept = append(kept, fmt.Sprint(o.Attempt))
+			}
+		}
+		if s.Failures == "" && len(kept) == 0 {
+			continue
+		}
+		fmt.Fprintf(&b, "\n%s:\n", s.Title)
+		if s.Failures != "" {
+			b.WriteString("  Failures Flint found in its output:\n")
+			for _, line := range strings.Split(s.Failures, "\n") {
+				b.WriteString("    " + line + "\n")
+			}
+		}
+		if len(kept) > 0 {
+			fmt.Fprintf(&b, "  Output kept for attempts %s (flint run log %s %s)\n", strings.Join(kept, ", "), v.ID, s.ID)
+		}
+	}
+	return b.String()
 }
 
 // actionWords names the actions as commands.

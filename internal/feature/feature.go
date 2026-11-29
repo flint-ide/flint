@@ -542,6 +542,11 @@ type RunResult struct {
 	// Output is the end of what the run printed: plain text, redacted, at
 	// most 8 KiB.
 	Output string
+	// Log is what the run printed, plain text, redacted, at most 1 MiB: all
+	// of it, or its beginning and its end with a line saying how much was
+	// left out between (LogCut). "" when the run printed nothing.
+	Log    string
+	LogCut bool
 	// Changed lists what the run changed in the worktree that later steps
 	// run or read (paths relative to the worktree: ".claude/settings.json",
 	// "CLAUDE.md"), or why that could not be checked after it; empty when

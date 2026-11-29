@@ -11,7 +11,7 @@ import {
   actionHint, AGENT_ANSWER_NOTE, capitalize, canRecheck, chatButton, DONE_NOTE, holdDetail, initialStep, logLines, orderedActions, originText,
   primaryAction, runIdOf, runStateLabel, runStatus, runTabTitle, runTone, type ActionInfo, type RunInfo,
 } from './workflows'
-import { answerQuestion, loadRuns, openInWorktree, openRunChat, openStepRun, openTask, perform, readArtifact, showTaskChanges, useWorkflows } from './store'
+import { answerQuestion, loadRuns, openInWorktree, openRunChat, openStepRun, openTask, perform, readArtifact, readStepOutput, showTaskChanges, useWorkflows } from './store'
 import { Alert, AlertDescription, Button, Count, Progress, ProgressLabel, ProgressValue } from '@flint-ide/ui'
 import { Check, Hand, LoaderCircle, Pause, Square, Workflow, X, type LucideIcon } from '@flint-ide/ui/icons'
 
@@ -52,6 +52,7 @@ function Run({ run }: { run: RunInfo }) {
             look={stepLook(run, selected, step)}
             files={{ read: (path) => readArtifact(run.id, step.id, path), open: (path) => void openInWorktree(run, path) }}
             onAnswer={answerQuestion}
+            output={{ read: (attempt) => readStepOutput(run.id, step.id, attempt) }}
             actions={
               <>
                 {step.kind !== 'script' && step.kind !== 'gate' && <ChatSandboxChip chatId={step.chat} />}

@@ -48,6 +48,9 @@ export interface StepInfo {
   kept?: ArtifactInfo[]
   /** A running step whose chat waits for the user's answer to a permission question (null or absent for none). */
   question?: QuestionInfo | null
+  /** A script step in a run: what Flint recognised as failing in its output ('' none); the attempts whose whole output is kept. */
+  failures?: string
+  outputs?: OutputInfo[]
 }
 
 /** The permission question a running step's chat waits on (Go: QuestionView); answered through the chat (AgentChatAPI.Respond). */
@@ -59,6 +62,25 @@ export interface QuestionInfo {
   input: string
   since: number
   options: { id: string; name: string; kind: string }[]
+}
+
+/** The kept output of one attempt of a script step. */
+export interface OutputInfo {
+  attempt: number
+  size: number
+  /** Its middle was left out (longer than Flint keeps). */
+  cut: boolean
+  /** False when it did not fit the run's 32 MiB. */
+  kept: boolean
+}
+
+/** A kept output as the run tab reads it (API.StepOutput). */
+export interface OutputContent {
+  step: string
+  attempt: number
+  size: number
+  cut: boolean
+  text: string
 }
 
 export interface ArtifactInfo {
@@ -410,6 +432,17 @@ export function sizeText(bytes: number): string {
 /** The files of a step for its detail: each declared path with what the latest attempt left of it. */
 export function artifactRows(step: Pick<StepInfo, 'artifacts' | 'kept'>): { path: string; left: ArtifactInfo | null }[] {
   return (step.artifacts ?? []).map((path) => ({ path, left: step.kept?.find((k) => k.path === path) ?? null }))
+}
+
+/** The attempts of a step whose whole output can be shown, latest first. */
+export function outputRows(step: Pick<StepInfo, 'outputs'>): OutputInfo[] {
+  return (step.outputs ?? []).filter((o) => o.kept).reverse()
+}
+
+/** The note above a kept output: which attempt, and that its middle was left out when it was. */
+export function outputNote(c: Pick<OutputContent, 'attempt' | 'size' | 'cut'>): string {
+  const what = `The whole output of attempt ${c.attempt} (${sizeText(c.size)}).`
+  return c.cut ? `${what} It was longer than Flint keeps: its middle was left out.` : what
 }
 
 /** The titles of the failed steps of the group the run is at (Continue anyway passes them all). */

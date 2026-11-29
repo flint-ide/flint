@@ -86,6 +86,13 @@ type Record struct {
 	Limit  string `json:"limit,omitempty"`
 	// Artifacts are the files the step's latest attempt left (artifacts.go).
 	Artifacts []Artifact `json:"artifacts,omitempty"`
+	// Failures is what Flint recognised as failing in the output of the
+	// step's latest attempt (failureText, MaxFailures bytes); "" when it
+	// passed or nothing was recognised.
+	Failures string `json:"failures,omitempty"`
+	// Outputs are the attempts of a script step whose whole output is kept
+	// (output.go), oldest first, at most maxStepOutputs.
+	Outputs []OutputFile `json:"outputs,omitempty"`
 }
 
 // Hold says why a run is paused by a limit rather than by the user: Flint's
@@ -205,7 +212,7 @@ func (r Run) Next() (Step, bool) {
 
 // clone copies what a transition changes.
 func (r Run) clone() Run {
-	r.Records = slices.Clone(r.Records) // a record's Artifacts are never changed in place
+	r.Records = slices.Clone(r.Records) // a record's Artifacts and Outputs are never changed in place
 	r.Log = slices.Clone(r.Log)
 	return r
 }
@@ -296,7 +303,7 @@ func (r Run) Started(now int64) Run {
 		return r.startGroup(now)
 	}
 	old := r.Records[r.Current]
-	r.Records[r.Current] = Record{State: StepRunning, Attempts: old.Attempts + 1, Agent: old.Agent, Holds: old.Holds}
+	r.Records[r.Current] = Record{State: StepRunning, Attempts: old.Attempts + 1, Agent: old.Agent, Holds: old.Holds, Outputs: old.Outputs}
 	r.Exec++
 	return r.logged(now, r.Current, fmt.Sprintf("Started %s (attempt %d)", r.title(r.Current), r.Records[r.Current].Attempts))
 }
@@ -362,10 +369,7 @@ func (r Run) Failed(reason, output string, rework bool, maxAttempts int, now int
 	r = r.logged(now, r.Current, fmt.Sprintf("Failed: %s: %s", step.Title, reason))
 	if rework && step.OnFail != "" && attempts < maxAttempts {
 		if j := slices.IndexFunc(r.Steps[:r.Current], func(s Step) bool { return s.ID == step.OnFail }); j >= 0 {
-			fb := fmt.Sprintf("The step %q failed: %s", step.Title, reason)
-			if out := strings.TrimSpace(r.Records[r.Current].Output); out != "" {
-				fb += "\nWhat it said:\n" + out
-			}
+			fb := r.failureFeedback(r.Current, reason, maxStoredLogText)
 			r = r.resetFrom(j)
 			// The feedback goes into a prompt: what a script printed or a
 			// reviewer wrote must not hide or break lines there.

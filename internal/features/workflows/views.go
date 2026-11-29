@@ -92,6 +92,11 @@ type StepView struct {
 	// Question is the oldest open permission question of a running step's
 	// chat (nil for none): the step waits for the user's answer.
 	Question *QuestionView `json:"question"`
+	// Failures is what Flint recognised as failing in a script step's
+	// output ("" when none); Outputs the attempts whose whole output is
+	// kept (API.StepOutput reads it), oldest first.
+	Failures string       `json:"failures"`
+	Outputs  []OutputFile `json:"outputs"`
 	// Command is what a script step runs, as the folder's checkout
 	// resolves its run configuration ("npm run test"); CommandProblem why
 	// it cannot be resolved. Set by List only (scripts.go).
@@ -190,7 +195,7 @@ func Actions(r Run) []string {
 func stepView(s Step, steps []Step) StepView {
 	v := StepView{
 		ID: s.ID, Title: s.Title, Kind: string(s.Kind), Agent: s.Agent, Run: s.Run, OnFail: s.OnFail, Text: s.Text,
-		Parallel: s.Parallel, Artifacts: slices.Clone(s.Artifacts), Kept: []ArtifactView{},
+		Parallel: s.Parallel, Artifacts: slices.Clone(s.Artifacts), Kept: []ArtifactView{}, Outputs: []OutputFile{},
 	}
 	if v.Artifacts == nil {
 		v.Artifacts = []string{}
@@ -254,7 +259,8 @@ func runView(r Run, taskState string) RunView {
 		if i < len(r.Records) {
 			rec := r.Records[i]
 			sv.State, sv.Attempts, sv.Chat, sv.RunTab, sv.Output, sv.Skipped = rec.State, rec.Attempts, rec.Chat, rec.RunTab, rec.Output, rec.Skipped
-			sv.TakenBy, sv.NotRun = rec.Agent, rec.NotRun
+			sv.TakenBy, sv.NotRun, sv.Failures = rec.Agent, rec.NotRun, rec.Failures
+			sv.Outputs = append(sv.Outputs, rec.Outputs...)
 			for _, a := range rec.Artifacts {
 				av := ArtifactView{Path: a.Path, Size: a.Size, Kept: a.Kept}
 				if !a.Kept {

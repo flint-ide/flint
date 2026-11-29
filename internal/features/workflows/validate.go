@@ -223,6 +223,18 @@ func validRecord(rec Record) error {
 		return errors.New("invalid limit")
 	case len(rec.Artifacts) > MaxArtifacts:
 		return errors.New("too many artifacts")
+	case len(rec.Failures) > MaxFailures || hasHidden(rec.Failures):
+		return errors.New("invalid failures")
+	case len(rec.Outputs) > maxStepOutputs:
+		return errors.New("too many outputs")
+	}
+	last := 0
+	for _, o := range rec.Outputs {
+		// Oldest first: increasing attempts, none past the record's.
+		if o.Attempt <= last || o.Attempt > rec.Attempts || o.Size < 0 || o.Size > maxOutputFile {
+			return errors.New("invalid output")
+		}
+		last = o.Attempt
 	}
 	return nil
 }

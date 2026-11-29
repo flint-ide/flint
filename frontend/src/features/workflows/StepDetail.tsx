@@ -1,9 +1,24 @@
 import { useState, type ReactNode } from 'react'
 import { Button } from '@flint-ide/ui'
-import { FileText, Files, Hand, SquareTerminal } from '@flint-ide/ui/icons'
+import { CircleX, FileText, Files, Hand, SquareTerminal } from '@flint-ide/ui/icons'
 import { KindLabel, KindTile, LookBadge, ReworkNote } from './StepParts'
 import type { StepLook } from './stepLook'
-import { artifactRows, attemptsText, conditionLabel, noTextNote, onFailHint, outputLabel, questionButtons, sizeText, stepWho, type QuestionInfo, type StepInfo } from './workflows'
+import {
+  artifactRows,
+  attemptsText,
+  conditionLabel,
+  noTextNote,
+  onFailHint,
+  outputLabel,
+  outputNote,
+  outputRows,
+  questionButtons,
+  sizeText,
+  stepWho,
+  type OutputContent,
+  type QuestionInfo,
+  type StepInfo,
+} from './workflows'
 
 /** What the run tab can do with a file a step left; omitted in the diagram of a definition. */
 export interface FileActions {
@@ -11,6 +26,12 @@ export interface FileActions {
   read: (path: string) => Promise<{ text: string; note: string }>
   /** Opens the file as it is now in the run's worktree. */
   open: (path: string) => void
+}
+
+/** What the run tab can do with a script step's kept output; omitted in the diagram of a definition. */
+export interface OutputActions {
+  /** The whole output of an attempt (0: the latest kept), or a note why it cannot be shown. */
+  read: (attempt: number) => Promise<{ content: OutputContent | null; note: string }>
 }
 
 interface Props {
@@ -25,13 +46,14 @@ interface Props {
   files?: FileActions
   /** Answers the question the step's chat waits on (the run tab); omitted, the question shows without buttons. */
   onAnswer?: (q: QuestionInfo, option: { id: string; name: string }) => void | Promise<void>
+  output?: OutputActions
 }
 
 /**
  * The step picked in the line, as a panel: its tile, title, kind and who takes it, its state; then what it is
  * told (prose) next to what it said or printed last (monospace). The diagram view and the run tab share it.
  */
-export function StepDetail({ step, index, steps, defaultAgent, look, actions, files, onAnswer }: Props) {
+export function StepDetail({ step, index, steps, defaultAgent, look, actions, files, output, onAnswer }: Props) {
   const fail = onFailHint(step, steps)
   const cond = conditionLabel(step)
   const attempts = attemptsText(step)
@@ -68,15 +90,16 @@ export function StepDetail({ step, index, steps, defaultAgent, look, actions, fi
           </div>
           {step.text ? <p className="wf-prose">{step.text}</p> : <p className="wf-prose muted">{noTextNote(step.kind)}</p>}
         </div>
-        {said && (
+        {step.failures && (
           <div className="wf-pane">
             <div className="wf-pane-head">
-              <SquareTerminal aria-hidden />
-              {said}
+              <CircleX aria-hidden />
+              Failures
             </div>
-            <pre className="wf-output fui-mono">{step.output}</pre>
+            <pre className="wf-output fui-mono" aria-label="Failures Flint found in the output">{step.failures}</pre>
           </div>
         )}
+        {said && <OutputPane key={`${step.id}:${step.attempts}`} step={step} label={said} output={output} />}
         {(step.artifacts?.length ?? 0) > 0 && <FilesPane key={step.id} step={step} files={files} />}
       </div>
     </section>
@@ -114,6 +137,54 @@ function QuestionPane({ question, onAnswer }: { question: QuestionInfo; onAnswer
             </Button>
           ))}
         </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * What a step said or printed last; for a script step whose whole output is kept, Full output shows it (plain text,
+ * never rendered) with a choice of attempt, and Back to the end returns.
+ */
+function OutputPane({ step, label, output }: { step: StepInfo; label: string; output?: OutputActions }) {
+  const rows = output ? outputRows(step) : []
+  const [full, setFull] = useState<{ content: OutputContent | null; note: string } | null>(null)
+  const show = async (attempt: number) => {
+    if (output) setFull(await output.read(attempt))
+  }
+  return (
+    <div className="wf-pane">
+      <div className="wf-pane-head">
+        <SquareTerminal aria-hidden />
+        {full ? 'Full output' : label}
+        {rows.length > 0 && (
+          <span className="wf-pane-tools">
+            {full && rows.length > 1 && (
+              <select
+                aria-label="Attempt"
+                value={full.content?.attempt ?? rows[0].attempt}
+                onChange={(e) => void show(Number(e.target.value))}
+              >
+                {rows.map((o) => (
+                  <option key={o.attempt} value={o.attempt}>
+                    Attempt {o.attempt}
+                  </option>
+                ))}
+              </select>
+            )}
+            <Button variant="plain" size="sm" aria-pressed={!!full} onClick={() => (full ? setFull(null) : void show(0))}>
+              {full ? 'Back to the end' : 'Full output'}
+            </Button>
+          </span>
+        )}
+      </div>
+      {full ? (
+        <>
+          <p className="wf-prose muted">{full.content ? outputNote(full.content) : full.note}</p>
+          {full.content && <pre className="wf-output wf-output-full fui-mono" aria-label={`The whole output of attempt ${full.content.attempt}`}>{full.content.text}</pre>}
+        </>
+      ) : (
+        <pre className="wf-output fui-mono">{step.output}</pre>
       )}
     </div>
   )

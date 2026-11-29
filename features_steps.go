@@ -221,6 +221,7 @@ func (h featureHost) RunConfiguration(ctx context.Context, taskID, name string, 
 		return feature.RunResult{}, fmt.Errorf("Flint cannot check what the worktree holds for later steps, so the script did not run: %w", err)
 	}
 	id := stepRunPrefix + randomID()
+	log := a.runEvents.capture(id) // before the run starts: none of its output is missed
 	// The tools come from the checkout, as RunLaunch's (what the user saw
 	// and approved, and a schedule's fingerprint): a .venv is gitignored,
 	// so the worktree has none.
@@ -233,6 +234,7 @@ func (h featureHost) RunConfiguration(ctx context.Context, taskID, name string, 
 		ID: id, Code: res.Code, Stopped: res.Stopped, Error: res.Error,
 		Output: a.stepRunOutput(id, task.Worktree), Changed: changed,
 	}
+	out.Log, out.LogCut = log.Text()
 	if sb != nil {
 		out.SandboxNetwork = sb.grantedNetwork()
 	}

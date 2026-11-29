@@ -283,6 +283,90 @@ export class LogEntry {
 }
 
 /**
+ * OutputContent is the kept output of one attempt of a script step.
+ */
+export class OutputContent {
+    "step": string;
+    "attempt": number;
+    "size": number;
+    "cut": boolean;
+    "text": string;
+
+    /** Creates a new OutputContent instance. */
+    constructor($$source: Partial<OutputContent> = {}) {
+        if (!("step" in $$source)) {
+            this["step"] = "";
+        }
+        if (!("attempt" in $$source)) {
+            this["attempt"] = 0;
+        }
+        if (!("size" in $$source)) {
+            this["size"] = 0;
+        }
+        if (!("cut" in $$source)) {
+            this["cut"] = false;
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new OutputContent instance from a string or object.
+     */
+    static createFrom($$source: any = {}): OutputContent {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new OutputContent($$parsedSource as Partial<OutputContent>);
+    }
+}
+
+/**
+ * OutputFile is the kept output of one attempt of a script step.
+ */
+export class OutputFile {
+    "attempt": number;
+    "size": number;
+
+    /**
+     * Cut: the middle of the output was left out (RunResult.LogCut).
+     */
+    "cut": boolean;
+
+    /**
+     * Kept: the file is kept; false when it did not fit the run's bound.
+     */
+    "kept": boolean;
+
+    /** Creates a new OutputFile instance. */
+    constructor($$source: Partial<OutputFile> = {}) {
+        if (!("attempt" in $$source)) {
+            this["attempt"] = 0;
+        }
+        if (!("size" in $$source)) {
+            this["size"] = 0;
+        }
+        if (!("cut" in $$source)) {
+            this["cut"] = false;
+        }
+        if (!("kept" in $$source)) {
+            this["kept"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new OutputFile instance from a string or object.
+     */
+    static createFrom($$source: any = {}): OutputFile {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new OutputFile($$parsedSource as Partial<OutputFile>);
+    }
+}
+
+/**
  * QuestionView is the permission question a running step's chat waits on
  * (feature.Host.ChatQuestions): the run tab shows it with its options as
  * buttons, which answer it through the chat (AgentChatAPI.Respond).
@@ -715,6 +799,14 @@ export class StepView {
     "question": QuestionView | null;
 
     /**
+     * Failures is what Flint recognised as failing in a script step's
+     * output ("" when none); Outputs the attempts whose whole output is
+     * kept (API.StepOutput reads it), oldest first.
+     */
+    "failures": string;
+    "outputs": OutputFile[];
+
+    /**
      * Command is what a script step runs, as the folder's checkout
      * resolves its run configuration ("npm run test"); CommandProblem why
      * it cannot be resolved. Set by List only (scripts.go).
@@ -784,6 +876,12 @@ export class StepView {
         if (!("question" in $$source)) {
             this["question"] = null;
         }
+        if (!("failures" in $$source)) {
+            this["failures"] = "";
+        }
+        if (!("outputs" in $$source)) {
+            this["outputs"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -795,6 +893,7 @@ export class StepView {
         const $$createField15_0 = $$createType2;
         const $$createField18_0 = $$createType12;
         const $$createField19_0 = $$createType14;
+        const $$createField21_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("artifacts" in $$parsedSource) {
             $$parsedSource["artifacts"] = $$createField15_0($$parsedSource["artifacts"]);
@@ -804,6 +903,9 @@ export class StepView {
         }
         if ("question" in $$parsedSource) {
             $$parsedSource["question"] = $$createField19_0($$parsedSource["question"]);
+        }
+        if ("outputs" in $$parsedSource) {
+            $$parsedSource["outputs"] = $$createField21_0($$parsedSource["outputs"]);
         }
         return new StepView($$parsedSource as Partial<StepView>);
     }
@@ -887,3 +989,5 @@ const $$createType11 = ArtifactView.createFrom;
 const $$createType12 = $Create.Array($$createType11);
 const $$createType13 = QuestionView.createFrom;
 const $$createType14 = $Create.Nullable($$createType13);
+const $$createType15 = OutputFile.createFrom;
+const $$createType16 = $Create.Array($$createType15);

@@ -18,7 +18,7 @@ import { trustFolder } from '../../store/trust'
 import { loadTasks, openTask as openAgentTask, showFolder, toggleChanges, useTasks } from '../../store/agentTasks'
 import { useAgentDefs, loadAgentDefs } from '../../store/agentDefs'
 import type { ScheduleView } from '../../../bindings/flint/internal/features/workflows/models'
-import { chatButton, sizeText, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, needsYou, workflowForPath, workflowViewKey, workflowViewTitle, type QuestionInfo, type RunInfo, type StepInfo, type WorkflowInfo } from './workflows'
+import { chatButton, sizeText, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, needsYou, workflowForPath, workflowViewKey, workflowViewTitle, type OutputContent, type QuestionInfo, type RunInfo, type StepInfo, type WorkflowInfo } from './workflows'
 
 export interface Listing {
   workflows: WorkflowInfo[]
@@ -441,6 +441,15 @@ export async function readArtifact(runId: string, step: string, path: string): P
     return { text: c.text, note: c.cut ? 'Only the first 1 MiB is shown.' : '' }
   } catch (e) {
     return { text: '', note: errorMessage(e) }
+  }
+}
+
+/** The whole output Flint keeps of a script step's attempt, or a note why it cannot be shown. */
+export async function readStepOutput(runId: string, step: string, attempt: number): Promise<{ content: OutputContent | null; note: string }> {
+  try {
+    return { content: await API.StepOutput(runId, step, attempt), note: '' }
+  } catch (e) {
+    return { content: null, note: errorMessage(e) }
   }
 }
 

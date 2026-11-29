@@ -112,6 +112,7 @@ flint workflow run feature --task-file issue.md --agent codex
 | `flint run list` | reads | Every run, newest first: id, state (and "needs you"), workflow, current step, title. |
 | `flint run show <run>` | reads | A run: its state, error or limit, task, folder, what you can do now, the steps and the end of its log. |
 | `flint run artifact <run> --step <step> --path <path>` | reads | Prints the copy Flint keeps of a file the step left (its `artifacts`); a file that is not text is refused. |
+| `flint run log <run> [step] [--attempt <n>]` | reads | Prints the whole output Flint keeps of a script step (up to 1 MiB of each of its last 5 attempts, redacted; its beginning and end when longer). Without a step: the script step that failed last. Without `--attempt`: the latest kept. `--json` gives `run`, `step`, `attempt`, `size`, `cut` and `text`. |
 | `flint run wait <run> [--timeout <s>]` | reads | Waits without polling until the run needs you, is paused or is over. Exit status 0 done, 3 needs you (waiting for your approval, a failed step, paused by you or by a limit that does not resume by itself), 1 stopped or removed, 4 timed out. A run paused by a limit that resumes by itself keeps waiting. Ctrl-C stops waiting, not the run. |
 | `flint run approve <run>` | asks in Flint | Approves the step the run waits at for your approval, after you say yes in Flint's dialog (see above). |
 | `flint run send-back <run> --step <step> [--note <text>]` | file | Takes the steps from that step on again; the note goes to its agent (4,000 characters at most). |

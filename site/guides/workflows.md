@@ -149,6 +149,21 @@ The first time you start a workflow with a script step in a repository, and you 
 
 `on-fail` decides what a failure does. With it, the work goes back to that agent step with the reason and the steps from there run again, until the step passes or has been taken `maxAttempts` times. Without it, a failed step makes the run Failed at once and waits for you.
 
+### When a script fails
+
+Flint keeps the whole output of every attempt of a script step with the run: up to 1 MiB each, with secrets redacted. A longer output keeps its beginning and its end, with a line saying how much was left out between. The last 5 attempts of each step are kept, and they count toward the run's 32 MiB like the files steps leave. They are removed with the run.
+
+When a script exits with an error, Flint looks for failing tests in what it printed, and the step's detail shows them in a **Failures** pane. Flint recognises:
+
+- `go test`: the `--- FAIL:` lines with the lines under them, packages that failed, build and vet errors, panics, and `-race` reports (which code raced);
+- `node --test`, tape, node-tap and other TAP output: `not ok` with the message or error, the expected and actual values and where it failed;
+- pytest: the `FAILED` and `ERROR` lines of its short test summary;
+- jest and vitest failures.
+
+**Full output**, above the end of the output, shows everything Flint kept. When there are several attempts, a menu picks one. **Back to the end** returns.
+
+When `on-fail` sends the work back, the agent is told the failures first, then the end of the output, then the command that prints all of it, `flint run log <run> <step> --attempt <n>`. When Flint recognises no failures, the agent gets the end of the output, as before.
+
 ## Run checks at the same time
 
 Steps that only check the work can run side by side: give them the same `parallel` name and put them next to each other.
@@ -340,6 +355,10 @@ flint workflow run feature --task-file issue.md --agent codex
 # Look at runs
 flint run list
 flint run show 3f2a9c0d1e4b5a6f
+
+# The whole output of the script step that failed last (or name a step and an attempt)
+flint run log 3f2a9c0d1e4b5a6f
+flint run log 3f2a9c0d1e4b5a6f test --attempt 2
 
 # Wait until a run needs you (exit status 3), then approve it yourself
 flint run wait 3f2a9c0d1e4b5a6f; [ $? -eq 3 ] && flint run show 3f2a9c0d1e4b5a6f

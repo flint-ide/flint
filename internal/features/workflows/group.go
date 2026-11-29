@@ -57,7 +57,7 @@ func (r Run) startGroup(now int64) Run {
 			continue
 		}
 		r.Exec++
-		r.Records[i] = Record{State: StepRunning, Attempts: old.Attempts + 1, Agent: old.Agent, Holds: old.Holds, Exec: r.Exec}
+		r.Records[i] = Record{State: StepRunning, Attempts: old.Attempts + 1, Agent: old.Agent, Holds: old.Holds, Exec: r.Exec, Outputs: old.Outputs}
 		r = r.logged(now, i, fmt.Sprintf("Started %s (attempt %d)", r.title(i), r.Records[i].Attempts))
 	}
 	return r
@@ -260,15 +260,7 @@ func (r Run) groupFeedback(failed []int) string {
 	share := maxStoredLogText/len(failed) - 2
 	parts := make([]string, len(failed))
 	for k, i := range failed {
-		head := fmt.Sprintf("The step %q failed: %s", r.title(i), r.Records[i].Reason)
-		if len(head) > share {
-			head = cutText(head, share)
-		}
-		part := head
-		if out := strings.TrimSpace(r.Records[i].Output); out != "" && share-len(head) > 32 {
-			part += "\nWhat it said:\n" + tailBytes(out, share-len(head)-16)
-		}
-		parts[k] = part
+		parts[k] = r.failureFeedback(i, r.Records[i].Reason, share)
 	}
 	return strings.Join(parts, "\n\n")
 }

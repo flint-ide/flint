@@ -105,6 +105,10 @@ type Options struct {
 	// narrows approvals keeps the "default" permission mode, so edits reach
 	// Flint as questions.
 	Profile agentsession.Profile
+
+	// reviewer: the session is a reviewer chat (agentsession.Reviewer);
+	// set per session by start, never by a caller.
+	reviewer bool
 }
 
 // disallowedTools are Claude Code's tools of each tool set a profile can
@@ -217,6 +221,12 @@ func (d *Driver) start(ctx context.Context, cwd, id string, resume bool, sink ag
 	// A reviewer chat (agentsession.WithReviewer) loads no more of its
 	// folder than an untrusted one: the code under review wrote it.
 	isolated := opts.Untrusted != nil && opts.Untrusted(cwd) || agentsession.Reviewer(ctx)
+	if agentsession.Reviewer(ctx) {
+		// Read and commands only, the default permission mode, and the
+		// deny rules: what Flint decides and what the engine does agree.
+		opts.Profile = agentsession.ReviewerProfile(opts.Profile)
+		opts.reviewer = true
+	}
 	args, err := buildArgs(id, resume, opts, isolated, mcp, folders)
 	if err != nil {
 		mcp.Revoke()
@@ -334,6 +344,16 @@ func (d *Driver) Respond(sessionID, requestID, optionID string) error {
 	return s.respond(requestID, optionID)
 }
 
+// Refuse rejects a pending permission request and tells the model why
+// (agentsession.Refuser): a reviewer reads what it may do instead.
+func (d *Driver) Refuse(sessionID, requestID, reason string) error {
+	s, err := d.session(sessionID)
+	if err != nil {
+		return err
+	}
+	return s.answer(requestID, agentsession.RejectOnce, reason)
+}
+
 // Stop ends a session and its process tree. A running turn ends with
 // StopCancelled. It must not be called from the sink.
 func (d *Driver) Stop(sessionID string) error {
@@ -427,6 +447,17 @@ func buildArgs(sessionID string, resume bool, opts Options, untrusted bool, mcp 
 		mode = defaultPermissionMode
 	}
 	args := append([]string{"-p"}, profileArgs(opts.Profile)...)
+	if opts.reviewer {
+		// Its own reads inside its folder never ask Flint: keep them out
+		// of secret files and .git. One --disallowedTools list (the
+		// reviewer's profile always leaves edit and web tools out); the
+		// option is variadic and Flint's next flag ends it.
+		if len(args) == 1 {
+			args = append(args, "--disallowedTools")
+		}
+		args = append(args, agent.HeadlessDenyRules()...)
+		args = append(args, agentsession.ReviewerDenyRules...)
+	}
 	args = append(args,
 		"--input-format", "stream-json",
 		"--output-format", "stream-json",

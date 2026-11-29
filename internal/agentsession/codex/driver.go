@@ -174,6 +174,8 @@ func (d *Driver) start(ctx context.Context, cwd, resumeID string, sink agentsess
 	args, err := buildArgs(opts, opts.Untrusted != nil && opts.Untrusted(cwd), mcp)
 	if err == nil && agentsession.Reviewer(ctx) {
 		args, err = reviewerArgs(opts, mcp)
+		// Read-only sandbox, approval "untrusted" (narrowed).
+		opts.Profile = agentsession.ReviewerProfile(opts.Profile)
 	}
 	if err != nil {
 		mcp.Revoke()

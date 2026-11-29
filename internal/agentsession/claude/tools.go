@@ -128,6 +128,7 @@ func describeTool(id, name string, rawInput json.RawMessage, cwd string) agentse
 		tc.Kind = agentsession.ToolExecute
 		tc.Title = "Run: " + clip(firstLine(in.Command), maxTitleRunes)
 		tc.Input = in.Command
+		tc.Shell = in.Command
 	case "BashOutput", "KillShell", "KillBash", "Monitor":
 		tc.Kind = agentsession.ToolExecute
 	case "WebFetch":

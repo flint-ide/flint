@@ -54,3 +54,40 @@ func TestBuildArgsProfile(t *testing.T) {
 		})
 	}
 }
+
+// A reviewer chat's Claude Code runs in the default permission mode whatever
+// the user chose, without edit and web tools, and kept out of secret files
+// and .git by deny rules in the same --disallowedTools list.
+func TestBuildArgsReviewer(t *testing.T) {
+	opts := Options{Profile: agentsession.ReviewerProfile(agentsession.Profile{}), PermissionMode: "bypassPermissions", reviewer: true}
+	args, err := buildArgs("sid", false, opts, true, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(args, " ")
+	if !strings.Contains(joined, "--permission-mode default") || strings.Contains(joined, "bypassPermissions") {
+		t.Errorf("args %q do not keep the default mode", joined)
+	}
+	if strings.Count(joined, "--disallowedTools") != 1 {
+		t.Errorf("args %q: want one --disallowedTools list", joined)
+	}
+	i := slices.Index(args, "--disallowedTools")
+	var list []string
+	for _, a := range args[i+1:] {
+		if strings.HasPrefix(a, "--") {
+			break
+		}
+		list = append(list, a)
+	}
+	for _, want := range []string{"Edit", "Write", "WebFetch", "Read(**/.git/**)", "Read(**/.git)", "Read(**/.env)", "Read(~/.ssh/**)"} {
+		if !slices.Contains(list, want) {
+			t.Errorf("--disallowedTools %q lacks %s", list, want)
+		}
+	}
+	if slices.Contains(list, "Bash") {
+		t.Error("a reviewer lost its commands (git diff)")
+	}
+	if !strings.Contains(joined, "--setting-sources user") {
+		t.Error("a reviewer loads the folder's settings")
+	}
+}

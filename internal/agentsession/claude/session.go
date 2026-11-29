@@ -401,6 +401,11 @@ func (s *session) settleAll(perms map[string]*pendingPerm) {
 
 // respond answers a pending can_use_tool request.
 func (s *session) respond(requestID, optionID string) error {
+	return s.answer(requestID, optionID, rejectMessage)
+}
+
+// answer is respond with the message a refusal tells the model.
+func (s *session) answer(requestID, optionID, reject string) error {
 	var allow, always bool
 	switch optionID {
 	case agentsession.AllowOnce:
@@ -419,7 +424,7 @@ func (s *session) respond(requestID, optionID string) error {
 		return fmt.Errorf("%w: %s", ErrUnknownRequest, requestID)
 	}
 
-	var answer any = permissionDeny{Behavior: behaviorDeny, Message: rejectMessage}
+	var answer any = permissionDeny{Behavior: behaviorDeny, Message: reject}
 	if allow {
 		input := p.input
 		if len(input) == 0 {

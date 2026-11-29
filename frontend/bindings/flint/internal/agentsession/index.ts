@@ -3,8 +3,13 @@
 
 export {
     Attachment,
+    Diff,
+    PermissionOption,
+    PermissionRequest,
     Policy,
     Profile,
+    Question,
     SandboxView,
-    SessionInfo
+    SessionInfo,
+    ToolCall
 } from "./models.js";

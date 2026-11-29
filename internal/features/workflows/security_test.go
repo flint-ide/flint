@@ -45,7 +45,22 @@ func TestReviewStepChatIsAReviewer(t *testing.T) {
 	f.finishChat(v.ID, 1, "RESULT: DONE")
 	f.chatOf(v.ID, 2)
 	calls := f.h.StepChats()
-	if len(calls) != 2 || calls[0].Reviewer || !calls[1].Reviewer {
+	if len(calls) != 2 || calls[0].Reviewer || !calls[1].Reviewer || calls[1].ReviewerAsks {
+		t.Fatalf("step chats %+v", calls)
+	}
+}
+
+// With workflows.reviewerAsks the review step's chat asks the user for
+// every tool call (StepChatOptions.ReviewerAsks); an agent step never does.
+func TestReviewerAsksFollowsTheSetting(t *testing.T) {
+	f := newFixture(t)
+	f.settings(Settings{MaxAttempts: 3, ReviewerAsks: true})
+	v := f.start("feature")
+	f.finishFirst(v.ID, "RESULT: DONE")
+	f.finishChat(v.ID, 1, "RESULT: DONE")
+	f.chatOf(v.ID, 2)
+	calls := f.h.StepChats()
+	if len(calls) != 2 || calls[0].ReviewerAsks || !calls[1].Reviewer || !calls[1].ReviewerAsks {
 		t.Fatalf("step chats %+v", calls)
 	}
 }

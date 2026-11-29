@@ -324,7 +324,7 @@ func (a *API) viewOf(id string) (RunView, error) {
 	ctx, cancel := a.ctx(requestTimeout)
 	defer cancel()
 	t := a.host.AgentTasks(ctx, []string{r.Task})
-	return runView(r, t[r.Task].State), nil
+	return withQuestions(runView(r, t[r.Task].State), a.host.ChatQuestions), nil
 }
 
 // runResult shows run id after a command.
@@ -352,6 +352,12 @@ func runCLIText(v RunView) string {
 	if v.Hold != nil {
 		fmt.Fprintf(&b, "Limit:   %s\n", v.Hold.Reason)
 	}
+	for _, st := range v.Steps {
+		if q := st.Question; q != nil {
+			chat, req := ShortID(q.Chat), ShortID(q.Request)
+			fmt.Fprintf(&b, "Waiting for an answer in chat %s: %s (flint chat allow|deny %s %s)\n", chat, oneLine(q.Title), chat, req)
+		}
+	}
 	fmt.Fprintf(&b, "Task:    %s (%s)\n", v.Task, v.TaskState)
 	fmt.Fprintf(&b, "Folder:  %s\n", v.Dir)
 	if len(v.Actions) > 0 {
@@ -371,6 +377,15 @@ func runCLIText(v RunView) string {
 		}
 	}
 	return b.String()
+}
+
+// ShortID is the first 8 characters of a chat's or a request's id, which
+// flint chat takes as a prefix.
+func ShortID(id string) string {
+	if len(id) > 8 {
+		return id[:8]
+	}
+	return id
 }
 
 // actionWords names the actions as commands.

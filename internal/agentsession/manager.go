@@ -660,6 +660,17 @@ func (m *Manager) Prompt(sessionID, text string, attachments []Attachment) error
 	return nil
 }
 
+// Live lists the open chats, by id, with whether a turn runs in each.
+func (m *Manager) Live() map[string]bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make(map[string]bool, len(m.sessions))
+	for id, s := range m.sessions {
+		out[id] = s.cancel != nil
+	}
+	return out
+}
+
 // Busy reports whether a turn is running.
 func (m *Manager) Busy(sessionID string) bool {
 	m.mu.Lock()

@@ -40,6 +40,9 @@ type Settings struct {
 	Schedules []Schedule `json:"schedules"`
 	// ArtifactMaxKiB bounds each file a step must leave (artifacts.go).
 	ArtifactMaxKiB int `json:"artifactMaxKiB"`
+	// ReviewerAsks: the user answers every tool call of a review step's
+	// chat, instead of Flint's read-only reviewer policy (the default).
+	ReviewerAsks bool `json:"reviewerAsks"`
 }
 
 // The values of Settings.Sandbox.

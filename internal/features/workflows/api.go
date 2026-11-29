@@ -129,7 +129,7 @@ func (a *API) Runs() []RunView {
 	}
 	out := make([]RunView, 0, len(runs))
 	for _, r := range slices.Backward(runs) {
-		out = append(out, runView(r, tasks[r.Task].State))
+		out = append(out, withQuestions(runView(r, tasks[r.Task].State), a.host.ChatQuestions))
 	}
 	slices.SortStableFunc(out, func(x, y RunView) int { return cmp.Compare(y.Created, x.Created) })
 	return out

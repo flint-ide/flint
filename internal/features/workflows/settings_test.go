@@ -47,6 +47,8 @@ func TestSettings(t *testing.T) {
 		{base(func(s *Settings) { s.ArtifactMaxKiB = 16384 }), base(func(s *Settings) { s.ArtifactMaxKiB = 16384 }), false},
 		{base(func(s *Settings) { s.ArtifactMaxKiB = 0 }), base(nil), true},
 		{base(func(s *Settings) { s.ArtifactMaxKiB = 16385 }), base(nil), true},
+		// reviewerAsks: off by default, kept when on.
+		{base(func(s *Settings) { s.ReviewerAsks = true }), base(func(s *Settings) { s.ReviewerAsks = true }), false},
 		// Nil lists (an old file, JSON null) become empty ones.
 		{base(func(s *Settings) { s.SandboxWritable, s.Schedules = nil, nil }), base(nil), false},
 	}

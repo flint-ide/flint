@@ -42,10 +42,12 @@ func (a *App) closeCLI() {
 	}
 }
 
-// cliCommands are the features' commands and the agent tasks'.
+// cliCommands are the features' commands, the agent tasks' and the agent
+// chats'.
 func (a *App) cliCommands() []cli.Command {
 	tasks := &TaskAPI{app: a, git: &GitAPI{app: a}, pr: a.github}
-	return append(a.features.CLI(), tasks.cliCommands()...)
+	chats := &AgentChatAPI{app: a}
+	return append(append(a.features.CLI(), tasks.cliCommands()...), chats.cliCommands()...)
 }
 
 // classifyCaller decides whether the process pid, which connected to the

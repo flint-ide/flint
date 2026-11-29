@@ -51,12 +51,14 @@ func TestCLICommandKinds(t *testing.T) {
 		"project cancel-clone", "project rename-config",
 		"project import-issues", "project refresh-issues", "project use-issue-title", "project report",
 		"task new", "task start", "task update", "task merge", "task pr", "task remove",
+		"chat allow", "chat deny",
 	}
 	reads := []string{
 		"workflow list", "workflow show", "workflow coordinate",
 		"run list", "run show", "run wait", "run artifact",
 		"project list", "project show", "project items", "project plan", "project issues",
 		"task list", "task show", "task diff", "task compare",
+		"chat questions",
 	}
 	// The commands that act which an agent outside Flint may run after the
 	// user's yes in Flint; every other one is refused to every agent. Not

@@ -217,7 +217,9 @@ func TestReviewerChatPolicy(t *testing.T) {
 				}
 			}
 			if tc.refusal != "" {
-				waitFor(t, func() bool { return slices.ContainsFunc(rec.texts(KindError), func(s string) bool { return strings.Contains(s, tc.refusal) }) })
+				waitFor(t, func() bool {
+					return slices.ContainsFunc(rec.texts(KindError), func(s string) bool { return strings.Contains(s, tc.refusal) })
+				})
 			}
 			close(fake.release)
 			waitFor(t, func() bool { return !m.Busy(info.ID) })

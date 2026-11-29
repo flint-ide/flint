@@ -509,3 +509,43 @@ func TestHeadlessConsoleOnlyInTheForeground(t *testing.T) {
 		}
 	}
 }
+
+// The console's question for a request answered elsewhere (a page's chat,
+// flint chat) ends and answers nothing more.
+func TestHeadlessPermissionAnsweredElsewhere(t *testing.T) {
+	con := newTestConsole(t)
+	withHeadless(t, con.c, false)
+	a, d, chat := askingApp(t)
+	req, ok := a.agentMgr.Question(chat, "toolu_0123456789abcdef")
+	if !ok {
+		t.Fatal("no question")
+	}
+	done := make(chan struct{})
+	go func() {
+		a.answerPermission(chat, req.Request)
+		close(done)
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(con.out.String(), "Run: npm install left-pad") {
+		if time.Now().After(deadline) {
+			t.Fatalf("no question on the console: %q", con.out.String())
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if err := a.agentMgr.Answer(chat, "toolu_0123456789abcdef", false); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the console's question did not end")
+	}
+	if got := <-d.answered; got != "toolu_0123456789abcdef/reject" {
+		t.Errorf("answered %s", got)
+	}
+	select {
+	case got := <-d.answered:
+		t.Fatalf("the console answered too: %s", got)
+	case <-time.After(50 * time.Millisecond):
+	}
+}

@@ -297,7 +297,9 @@ The reviewer still starts without the project's own agent settings, hooks and in
 
 To watch every step of a review yourself instead, switch on **Settings ▸ Workflows ▸ Ask me for every tool call of a review step** (`workflows.reviewerAsks`). The run then waits for your answer to each call. Commands stay refused.
 
-One thing Flint does not control: Codex runs the commands it knows to be read-only (`cat`, `rg`, `git diff`…) in its read-only sandbox without asking anyone, and Codex has no switch to take its shell away. So a Codex reviewer can read a secret file inside the worktree, and its own `git diff` can run a program the worktree's git configuration names, inside that sandbox, without network. It cannot change anything. For a change you do not trust, review with Claude Code.
+**Review steps do not run on Codex.** Codex runs the commands it considers read-only (`cat`, `rg`, `git status`, `git diff`, `git log`…) without asking anyone, so Flint never sees them, and Codex has no switch to take its shell away. A Codex reviewer's own `git diff` could run a program that the worktree's git configuration names (the agent under review can write that configuration), and its commands can read files outside the worktree and print them into the review; Codex's read-only sandbox only keeps them from writing and from the network. So a `review` step whose agent is Codex does not start, whether you named `codex`, a defined agent that runs on Codex, or Codex is the fallback agent after a usage limit. The run stops at that step with the reason: "a review step does not run on codex: … Choose Claude Code or an ACP agent for review steps, or set workflows.codexReview to "allow" …". Pick Claude Code or an ACP agent for the step (its `agent:` key, or the run's agent), then click **Retry**.
+
+If you accept that risk, for changes you trust, switch on **Settings ▸ Workflows ▸ Let review steps run on Codex** (`workflows.codexReview: "allow"`, off by default). Codex reviewers then start as before.
 
 ## The step ends with the turn
 

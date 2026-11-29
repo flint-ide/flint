@@ -12,7 +12,7 @@ Flint's core has language servers for **Go, TypeScript/JavaScript, Python and Ru
 
 ### Why not more built-ins
 
-An earlier version of this design added twelve built-in specs (C/C++, Java, C#, Kotlin, Swift, Ruby, PHP, Zig, Lua, Bash, YAML, TOML). That was wrong. A built-in always wins over an extension for its file types and ids, so each spec silently disabled the extension of the same language (its server, grammar, test runner and debugger, wherever they refer to the file's language). It also moved the core towards a maintained list of toolchains, each with its own trust reasoning, which is what the extension repository is for. Those specs, their highlighting and their labels are gone.
+Built-in specs for more languages are deliberately not added: a built-in always wins over an extension for its file types and ids, so each one would silently disable the extension of the same language (its server, grammar, test runner and debugger), and it would move the core towards a maintained list of toolchains, each with its own trust reasoning, which is what the extension repository is for.
 
 ## Problem
 

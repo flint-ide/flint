@@ -438,3 +438,44 @@ func TestTaskTotals(t *testing.T) {
 		t.Errorf("no store = %+v", got)
 	}
 }
+
+func TestTaskUsage(t *testing.T) {
+	s, _, _ := newStore(t, "2026-03-10 09:00")
+	add := func(chat, task, model string, tot Totals) {
+		t.Helper()
+		if err := s.Add(entry(chat, "/p", "claude", model, task, tot)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("c1", "t1", "opus", turn(100, 10, 0.5))
+	add("c1", "t1", "haiku", turn(10, 1, 0.01))
+	add("c2", "t1", "sonnet", turn(7, 3, 0.1))
+	add("c3", "t2", "opus", turn(1000, 1000, 9)) // another task
+	add("c4", "", "opus", turn(1000, 1000, 9))   // no task
+
+	got := s.TaskUsage("t1", nil)
+	if got.Total.Tokens() != 131 || got.Total.Turns != 3 || !near(got.Total.Spent(), 0.61) {
+		t.Errorf("total = %+v", got.Total)
+	}
+	if len(got.Chats) != 2 || got.Chats["c1"].Tokens() != 121 || got.Chats["c2"].Tokens() != 10 {
+		t.Errorf("chats = %+v", got.Chats)
+	}
+	if m := got.ChatModels["c1"]; len(m) != 2 || m[0] != "opus" || m[1] != "haiku" {
+		t.Errorf("models of c1 (biggest first) = %v", m)
+	}
+	if got.Estimated || got.Unpriced {
+		t.Errorf("marks = %v %v, all costs were reported", got.Estimated, got.Unpriced)
+	}
+	// A turn with tokens and no reported cost, and no price for its model.
+	add("c5", "t3", "mystery", Totals{InputTokens: 5, OutputTokens: 5, UnpricedInputTokens: 5, UnpricedOutputTokens: 5, Turns: 1})
+	if got := s.TaskUsage("t3", nil); !got.Unpriced || got.Estimated {
+		t.Errorf("t3 marks = estimated %v unpriced %v", got.Estimated, got.Unpriced)
+	}
+	if got := s.TaskUsage("nope", nil); len(got.Chats) != 0 || got.Total.Tokens() != 0 {
+		t.Errorf("unknown task = %+v", got)
+	}
+	var none *Store
+	if got := none.TaskUsage("t1", nil); got.Chats == nil {
+		t.Errorf("no store must answer an empty value: %+v", got)
+	}
+}

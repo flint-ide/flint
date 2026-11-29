@@ -9,8 +9,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	as "flint/internal/agentsession"
 	"flint/internal/agent"
+	as "flint/internal/agentsession"
 	"flint/internal/agenttask"
 	"flint/internal/extensions/sandbox"
 	"flint/internal/feature"

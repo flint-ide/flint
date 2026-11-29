@@ -13,9 +13,12 @@ export {
     Hold,
     Listing,
     LogEntry,
+    RunCost,
     RunView,
     ScheduleView,
     StartRequest,
+    StepCost,
+    StepModelView,
     StepView,
     WorkflowView
 } from "./models.js";

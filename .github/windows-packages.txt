@@ -89,6 +89,8 @@ test flint/internal/redact
 test flint/internal/release
 skip flint/internal/remote - tests drive fake ssh scripts written for sh
 skip flint/internal/remotefs - the remote daemon side: served from Unix machines (remote workspaces)
+skip flint/internal/remotecode - the remote daemon side: language servers and adapters run on Unix machines (remote workspaces)
+skip flint/internal/remotecode/codetest - the fake language server and adapter of remotecode, Unix only
 test flint/internal/remoteproto
 skip flint/internal/remotesession b the remote daemon session: Unix sockets and ssh bridges
 skip flint/internal/restore - tests assert Unix file modes (0600)

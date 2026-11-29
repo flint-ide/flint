@@ -16,7 +16,6 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
-	"syscall"
 	"time"
 
 	"flint/internal/redact"
@@ -236,9 +235,9 @@ func transportError(ctx context.Context, cfg Config, err error) error {
 	switch {
 	case errors.Is(ctx.Err(), context.Canceled):
 		return ctx.Err()
-	case errors.Is(err, syscall.ECONNREFUSED) && cfg.Provider == Ollama:
+	case connRefused(err) && cfg.Provider == Ollama:
 		return fmt.Errorf("Ollama is not running at %s (start it with: ollama serve)", cfg.Endpoint)
-	case errors.Is(err, syscall.ECONNREFUSED):
+	case connRefused(err):
 		return fmt.Errorf("nothing answers at %s", cfg.Endpoint)
 	case errors.Is(ctx.Err(), context.DeadlineExceeded) || isTimeout(err):
 		return fmt.Errorf("%s did not answer in time", cfg.Endpoint)

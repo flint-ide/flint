@@ -28,7 +28,7 @@ func TestString(t *testing.T) {
 	if got := String("token=ghp_abcdefghijklmnopqrstuvwxyz0123456789"); got != "token=[github token]" {
 		t.Errorf("double redaction: %q", got)
 	}
-	for _, kept := range []string{"~/projects/acme", "db.internal:5432/app", "[aws key id]", "[private key]"} {
+	for _, kept := range []string{filepath.Join("~", "projects", "acme"), "db.internal:5432/app", "[aws key id]", "[private key]"} {
 		if !strings.Contains(out, kept) {
 			t.Errorf("%q missing:\n%s", kept, out)
 		}

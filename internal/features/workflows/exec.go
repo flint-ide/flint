@@ -330,7 +330,9 @@ func (e *engine) followChat(ctx context.Context, r Run, s stepStart, chat string
 		}
 		if err != nil {
 			if ctx.Err() == nil {
-				_ = e.completeStep(id, s, failed(reasonClosed, "", false).applyTo)
+				o := failed(reasonClosed, "", false)
+				o.note = networkNote(refused)
+				_ = e.completeStep(id, s, o.applyTo)
 			}
 			return // Flint quits: the step is continued or interrupted at the next start
 		}

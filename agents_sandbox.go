@@ -185,7 +185,7 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 		envKey, envValue, userRoot = h.Env, private, h.Root
 	}
 	var proxy *chatEgress
-	var netEnv, hosts, forwarded []string
+	var netEnv, hosts, forwarded, netNotes []string
 	var forward []int
 	if cfg.Allowlist() {
 		ok, why := probeLoopback()
@@ -215,6 +215,7 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 				forwarded = append(forwarded, "Flint's MCP server")
 			} else if err != nil {
 				a.logf("agent sandbox: Flint's MCP server is not reachable from the confined agent: %v", err)
+				netNotes = append(netNotes, "Flint's MCP server is not reachable")
 			} else {
 				a.logf("agent sandbox: Flint's MCP server shares the proxy's port, so it is not forwarded")
 			}
@@ -262,6 +263,7 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 	if proxy != nil {
 		sb.view.Network, sb.view.Hosts, sb.view.Forwarded = settings.NetworkAllowlist, hosts, forwarded
 		sb.view.LocalhostBlocked = runtime.GOOS == "darwin"
+		sb.view.Notes = append(sb.view.Notes, netNotes...)
 	}
 	return sb, nil
 }
@@ -368,7 +370,7 @@ func expandAll(dirs []string, home string) []string {
 // configuration folder the chat has a private copy of, refs the branch
 // folders it may write.
 func sandboxView(s sandbox.Support, p sandbox.Policy, what sandbox.AgentWhat, home, userRoot string, refs []string) *as.SandboxView {
-	v := &as.SandboxView{Mechanism: s.Mechanism, LocalSockets: p.LocalSockets || runtime.GOOS == "darwin", Notes: slices.Clone(p.Notes)}
+	v := &as.SandboxView{Mechanism: s.Mechanism, LocalSockets: p.LocalSockets || runtime.GOOS == "darwin" && p.Network, Notes: slices.Clone(p.Notes)}
 	if runtime.GOOS == "linux" {
 		v.Gaps = slices.Clone(s.Gaps)
 	}

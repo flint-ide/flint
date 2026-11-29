@@ -79,7 +79,7 @@ export function AgentTasksSection() {
           <HostLines disabled={off} saved={tasks.sandboxAllowedHosts} onCommit={(sandboxAllowedHosts) => set({ sandboxAllowedHosts })} />
         </Row>
       )}
-      {support?.localSocketsAlwaysOpen ? (
+      {support?.localSocketsAlwaysOpen && tasks.sandboxNetwork !== 'allowlist' ? (
         <p className="muted settings-note">{AGENT_SANDBOX_TEXT.socketsMac}</p>
       ) : (
         <Row label={AGENT_SANDBOX_TEXT.socketsLabel} hint={AGENT_SANDBOX_TEXT.socketsHint}>

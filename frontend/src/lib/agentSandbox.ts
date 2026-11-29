@@ -78,7 +78,7 @@ export const AGENT_SANDBOX_TEXT = Object.freeze({
   writableHint: (max: number) =>
     `One folder per line (an absolute folder, or one under ~/), at most ${max}: a build cache (~/.cache/go-build, ~/.npm) or a custom agent’s data folder. Only what the agent needs: programs later run from here run unconfined. Agents’ and tools’ configuration (~/.claude, ~/.codex, ~/.config, ~/.local/bin) is never granted.`,
   socketsLabel: 'Allow local sockets',
-  socketsHint: 'Lets a confined agent open Unix sockets: the Docker socket, ssh-agent, gpg-agent. Off keeps them closed.',
+  socketsHint: 'Lets a confined agent open Unix sockets: the Docker socket, ssh-agent, gpg-agent. Off keeps them closed (on macOS this applies with Only listed hosts).',
   socketsMac: 'On macOS the sandbox cannot close local sockets while the network is open: the Docker socket and ssh-agent stay reachable.',
   networkLabel: 'Network for confined agents',
   networkHint:

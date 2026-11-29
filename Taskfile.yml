@@ -104,6 +104,9 @@ tasks:
   package:windows:
     summary: Builds build/bin/flint.exe with its icon and manifest (run on Windows; unsigned preview)
     deps: [frontend]
+    vars:
+      # file properties want a numeric version; a dev build has none
+      WIN_VERSION: '{{if eq .VERSION "dev"}}0.0.0{{else}}{{trimPrefix "v" .VERSION}}{{end}}'
     env:
       CGO_ENABLED: 0 # Wails v3 needs no cgo on Windows (WebView2)
       GOOS: windows
@@ -113,7 +116,9 @@ tasks:
         msg: package:windows runs on Windows (docs/design/windows.md); other systems can only check that Flint compiles for Windows with `make vet-windows`
     cmds:
       - mkdir -p {{.BIN_DIR}}
-      - wails3 generate syso -arch {{ARCH}} -icon build/windows/icon.ico -manifest build/windows/wails.exe.manifest -info build/windows/info.json -out flint_windows_{{ARCH}}.syso
+      - |
+        printf '{"fixed":{"file_version":"{{.WIN_VERSION}}"},"info":{"0000":{"ProductVersion":"{{.WIN_VERSION}}","CompanyName":"Aleksander Dudek","FileDescription":"Flint","LegalCopyright":"© 2026 Aleksander Dudek","ProductName":"Flint","Comments":"A fast scratchpad IDE for code, SQL and data."}}}' > {{.BIN_DIR}}/windows-info.json
+      - wails3 generate syso -arch {{ARCH}} -icon build/windows/icon.ico -manifest build/windows/wails.exe.manifest -info build/bin/windows-info.json -out flint_windows_{{ARCH}}.syso
       - go build -tags production -trimpath -ldflags="{{.LDFLAGS}} -H windowsgui" -o {{.BIN_DIR}}/{{.APP_NAME}}.exe
       - rm -f flint_windows_{{ARCH}}.syso
 

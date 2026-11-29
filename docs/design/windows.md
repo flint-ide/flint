@@ -140,12 +140,12 @@ A new task in `Taskfile.yml`, next to `package:linux`:
       GOOS: windows
       GOARCH: '{{ARCH}}'
     cmds:
-      - wails3 generate syso -arch {{ARCH}} -icon build/windows/icon.ico -manifest build/windows/wails.exe.manifest -info build/windows/info.json -out flint_windows_{{ARCH}}.syso
+      - wails3 generate syso -arch {{ARCH}} -icon build/windows/icon.ico -manifest build/windows/wails.exe.manifest -info build/bin/windows-info.json -out flint_windows_{{ARCH}}.syso
       - go build -tags production -trimpath -ldflags="{{.LDFLAGS}} -H windowsgui" -o {{.BIN_DIR}}/{{.APP_NAME}}.exe
       - rm -f flint_windows_{{ARCH}}.syso
 ```
 
-- `build/windows/` (icon, manifest, `info.json`, the NSIS files) was generated with the project and is used for the first time; `wails3 generate syso` does not fill the `{{.Info…}}` templates of `info.json` (they would end up literally in the file's properties), so `build/windows/info.json` holds the values of `build/config.yml` as plain text. The `.syso` file is generated in the root package (Go links a `*_windows_<arch>.syso` there) and removed after the build; `/*.syso` goes into `.gitignore` in case a build is interrupted.
+- `build/windows/` (icon, manifest, the NSIS files) was generated with the project and is used for the first time; `wails3 generate syso` does not fill the `{{.Info…}}` templates of `info.json` (they would end up literally in the file's properties), so the task writes `build/bin/windows-info.json` itself with the values of `build/config.yml` as plain text and the real `VERSION` (`0.0.0` for a dev build). The `.syso` file is generated in the root package (Go links a `*_windows_<arch>.syso` there) and removed after the build; `/*.syso` goes into `.gitignore` in case a build is interrupted.
 - The header comment of `Taskfile.yml` lists the task. The Windows CI job installs `wails3` at the version of the module in `go.mod` (`go install github.com/wailsapp/wails/v3/cmd/wails3`, v3.1.0, whose `generate syso` has these flags) instead of `WAILS_VERSION`, so the CLI and the library match; the task refuses to run on a system other than Windows.
 - No installer (`build/windows/installer` stays unused), no zip (the CI artifact is zipped by GitHub), no signing.
 
@@ -186,7 +186,7 @@ The `test` list in the file is what the implementation could establish without a
       - name: go test (portable packages, .github/windows-packages.txt)
         run: go test $(scripts/windows-packages.sh test)
       - name: Install wails3
-        run: go install "github.com/wailsapp/wails/v3/cmd/wails3@${WAILS_VERSION}"
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3
       - name: Package (unsigned flint.exe)
         run: wails3 task package:windows
       - uses: actions/upload-artifact@<pinned SHA>
@@ -228,7 +228,7 @@ No new UI. Errors appear where the action failed (the terminal tab, the chat's s
 - **Nothing runs unconfined on Windows that would be confined elsewhere, and nothing runs unconfined that Flint confines nowhere either:** agents, workflows and extension programs do not start at all in stage (a) (`CheckUnconfined`), and the existing fail-closed paths (`sandbox_other.go`) still stop a confined chat, a sandboxed script step and an extension under `RequireSandbox` before any process starts. Stage (c) lifts the first refusal only behind the user's explicit agreement; the second only stage (d) lifts.
 - **No socket without an identified peer.** The background host and the command-line socket keep refusing to start where peer credentials are unavailable; no Windows code path listens on a Unix socket or a pipe in stage (a).
 - **`OpenRegular` on Windows is as strict as `O_NOFOLLOW` on Unix**: the final component is opened as itself (`FILE_FLAG_OPEN_REPARSE_POINT`), and a link, junction or directory is refused from the handle's own attributes, so there is no window between a check and the open. Intermediate components are resolved as before (`resolveInside` in `acpdriver`, the repository path in `git`).
-- **`taskkill` is run by absolute path** from the system directory, with an integer pid and fixed flags: no `PATH` lookup, no user string on its command line.
+- **`taskkill` is run by absolute path** (with `Isolate`, so no console window opens) from the system directory, with an integer pid and fixed flags: no `PATH` lookup, no user string on its command line.
 - **Restricted Mode** is unchanged: language servers and run configurations, the things the preview does run, check workspace trust the same way on every system.
 - **Unsigned artifact:** the CI artifact is for testers who build trust in it the same way as a source build; the docs say it is unsigned and preview-only. No release channel publishes it.
 

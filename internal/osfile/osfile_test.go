@@ -39,9 +39,8 @@ func TestOpenRegular(t *testing.T) {
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("OpenRegular() error = %v, wantErr %v", err, tt.wantErr)
 			}
-			if tt.notReg && !errors.Is(err, ErrNotRegular) && !errors.Is(err, os.ErrNotExist) {
-				// a directory may also fail to open as a file; either way it is refused
-				t.Logf("refused with %v", err)
+			if tt.notReg && !errors.Is(err, ErrNotRegular) {
+				t.Errorf("OpenRegular() error = %v, want ErrNotRegular", err)
 			}
 			if err != nil {
 				return

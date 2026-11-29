@@ -30,6 +30,11 @@ const taskkillExit = 128
 
 // Kill force-kills p and the processes it started. A process that is already
 // gone is not an error, nor is one that never started.
+//
+// Known limit: taskkill works from the bare process id, and Windows reuses
+// ids quickly, so a call after the process was already waited for could in
+// principle hit an unrelated process. Callers kill while they still own a
+// live child; a handle-based job object (stage d) closes this.
 func Kill(p *os.Process) error {
 	if p == nil {
 		return nil
@@ -39,7 +44,9 @@ func Kill(p *os.Process) error {
 		return err
 	}
 	// The absolute path, never PATH; the pid is an integer.
-	out, err := exec.Command(filepath.Join(dir, "taskkill.exe"), "/T", "/F", "/PID", strconv.Itoa(p.Pid)).CombinedOutput()
+	cmd := exec.Command(filepath.Join(dir, "taskkill.exe"), "/T", "/F", "/PID", strconv.Itoa(p.Pid))
+	Isolate(cmd) // no console window flashing up from the GUI build
+	out, err := cmd.CombinedOutput()
 	if err == nil {
 		return nil
 	}

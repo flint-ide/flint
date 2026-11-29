@@ -3,6 +3,7 @@
 package osfile
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"syscall"
@@ -16,6 +17,9 @@ func OpenRegular(path string) (*os.File, error) {
 	// link as the last component is refused. The Stat then refuses whatever
 	// else is not regular.
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	if errors.Is(err, syscall.ELOOP) { // O_NOFOLLOW met a symbolic link
+		return nil, fmt.Errorf("%w: %s", ErrNotRegular, path)
+	}
 	if err != nil {
 		return nil, err
 	}

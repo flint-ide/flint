@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -127,7 +128,10 @@ func TestReadRefusesFIFOsAndHugeFiles(t *testing.T) {
 	cwd := t.TempDir()
 	fifo := filepath.Join(cwd, "pipe")
 	if err := mkfifo(fifo); err != nil {
-		t.Skip("no FIFOs here:", err)
+		if runtime.GOOS == "windows" {
+			t.Skip("no FIFOs here:", err)
+		}
+		t.Fatal(err)
 	}
 	big := filepath.Join(cwd, "big.log")
 	f, err := os.Create(big)

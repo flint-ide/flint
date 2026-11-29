@@ -1,0 +1,2 @@
+*.sh text eol=lf
+.github/windows-packages.txt text eol=lf

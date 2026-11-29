@@ -16,7 +16,7 @@ export interface FileType {
   /** One of Flint's own languages, which win over the others. */
   readonly builtin?: boolean
   /** Extension or file name to the id extension tools know it by, where that isn't `language`. */
-  readonly toolLanguages?: Readonly<Record<string, string>> | null
+  readonly toolLanguages?: { readonly [key: string]: string | undefined } | null
 }
 
 export interface FileKind {

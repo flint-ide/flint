@@ -57,7 +57,7 @@ describe('fileTypeFor', () => {
 
   it('reports a language without a server', () => {
     setFileTypes(table)
-    assert.deepEqual(fileTypeFor('/p/a.nl'), { language: 'nolsp', label: 'No server', server: false })
+    assert.deepEqual(fileTypeFor('/p/a.nl'), { language: 'nolsp', label: 'No server', server: false, toolLanguage: 'nolsp' })
   })
 })
 

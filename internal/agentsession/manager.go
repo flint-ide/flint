@@ -419,6 +419,7 @@ func (m *Manager) route(s *managed, e Event) {
 	}
 	if e.Kind == KindPermissionSettled {
 		m.settleAction(e.SessionID, e.RequestID, "")
+		m.forgetWithheld(s, e.RequestID)
 	}
 	if e.Kind == KindTurnEnd {
 		// One turn_end per turn_start: a driver's second one, or one that
@@ -456,6 +457,7 @@ func (m *Manager) route(s *managed, e Event) {
 	if e.Kind == KindPermission && e.Permission != nil {
 		if opt, ok := m.grantedOption(e.SessionID, *e.Permission); ok {
 			// Covered by the chat's orchestration grant (actions.go).
+			m.forgetWithheld(s, e.Permission.ID) // never shown: no Respond comes
 			go func() {
 				if err := s.driver.Respond(e.SessionID, e.Permission.ID, opt); err != nil {
 					m.emit(Event{SessionID: e.SessionID, Kind: KindError, Text: "auto-approve failed: " + err.Error()})
@@ -472,6 +474,7 @@ func (m *Manager) route(s *managed, e Event) {
 		auto := s.profile == nil && policy.autoApproves(e.Permission.ToolCall, s.cwd, s.folders...) || decision == DecideAuto
 		if opt, ok := allowOption(*e.Permission); auto && ok {
 			// Answer off the driver's goroutine: drivers may hold locks while emitting.
+			m.forgetWithheld(s, e.Permission.ID) // never shown: no Respond comes
 			go func() {
 				if err := s.driver.Respond(e.SessionID, e.Permission.ID, opt); err != nil {
 					m.emit(Event{SessionID: e.SessionID, Kind: KindError, Text: "auto-approve failed: " + err.Error()})
@@ -523,6 +526,15 @@ func (m *Manager) withhold(s *managed, req PermissionRequest) *PermissionRequest
 		m.mu.Unlock()
 	}
 	return &req
+}
+
+// forgetWithheld drops what withhold remembered for a request that is
+// settled or will never be shown. A late Respond with a withheld option for
+// it then reaches the driver, which refuses an id no longer pending.
+func (m *Manager) forgetWithheld(s *managed, requestID string) {
+	m.mu.Lock()
+	delete(s.withheld, requestID)
+	m.mu.Unlock()
 }
 
 // refuse answers a request the session's profile refuses with its reject

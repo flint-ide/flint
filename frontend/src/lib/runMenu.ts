@@ -31,7 +31,7 @@ export function runWidgetMenu(s: RunMenuState, a: RunMenuActions, keys: RunMenuK
   if (!s.name) return [{ label: 'Add Configuration…', onSelect: a.add }]
   return [
     { label: `${s.running ? 'Rerun' : 'Run'} '${s.name}'`, kbd: keys.run, onSelect: a.run },
-    { label: `Debug '${s.name}'`, kbd: keys.debug, disabled: !s.debuggable, hint: s.debuggable ? undefined : 'Go configurations only', onSelect: a.debug },
+    { label: `Debug '${s.name}'`, kbd: keys.debug, disabled: !s.debuggable, hint: s.debuggable ? undefined : 'Go, Python, npm and node only', onSelect: a.debug },
     { label: 'Stop', kbd: keys.stop, disabled: !s.stoppable, onSelect: a.stop },
     { type: 'separator' },
     { label: `Edit '${s.name}'…`, onSelect: a.edit },

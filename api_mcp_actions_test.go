@@ -168,6 +168,7 @@ func TestActingToolsAreListedOnlyWhenSwitchedOn(t *testing.T) {
 // run_configuration starts nothing without the user's yes; with it the
 // configuration runs through Flint's runner and get_run_output reads it.
 func TestRunConfigurationNeedsApproval(t *testing.T) {
+	requirePTY(t)
 	a := newActingApp(t, settings.MCPActions{Run: true})
 	a.write(t, ".flint/run.json", `{"version":1,"configurations":[{"id":"hello","name":"Say hello","type":"command","command":"echo","args":["hello-from-flint"]}]}`)
 

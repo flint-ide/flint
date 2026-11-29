@@ -68,6 +68,7 @@ import {
 } from '../store/run'
 
 import { extensionDebuggerFor } from '../lib/extensionTools'
+import { canDebugFile, canDebugTests, canSetBreakpoints } from '../lib/debugFiles'
 
 // ⌃R in a shell is reverse history search; leave it there.
 const IN_TERMINAL = '.terminal-view'
@@ -281,20 +282,21 @@ function profileCommands(): Command[] {
 }
 
 function debugCommands(): Command[] {
-  const goFile = () => !!filePath()?.endsWith('.go')
+  const extensionDebugs = () => !!extensionDebuggerFor(filePath() ?? '')
+  const breakpointFile = () => !!filePath() && canSetBreakpoints(filePath()!, extensionDebugs())
   return [
     {
       id: 'debug.selected', title: 'Debug', category: 'Debug', keys: DEBUG_KEYS, keysIgnoredIn: IN_TERMINAL,
-      keywords: 'dlv delve breakpoint launch', when: () => canDebug(), run: () => debugSelected(),
+      keywords: 'dlv delve debugpy python js-debug node breakpoint launch', when: () => canDebug(), run: () => debugSelected(),
     },
     {
-      id: 'debug.testsInFile', title: 'Debug Tests in File', category: 'Debug', keywords: 'dlv delve',
-      when: () => testFile() && goFile(), run: () => debugTestsInFile(filePath()!),
+      id: 'debug.testsInFile', title: 'Debug Tests in File', category: 'Debug', keywords: 'dlv delve js-debug node jest vitest',
+      when: () => testFile() && canDebugTests(filePath()!), run: () => debugTestsInFile(filePath()!),
     },
     {
-      // A debugger an extension adds for the file's language.
-      id: 'debug.file', title: 'Debug File', category: 'Debug', keywords: 'extension debugger breakpoint',
-      when: () => !!extensionDebuggerFor(filePath() ?? ''), run: () => debugFile(filePath()!),
+      // Python (debugpy), JavaScript and TypeScript (js-debug), or an extension's debugger.
+      id: 'debug.file', title: 'Debug File', category: 'Debug', keywords: 'python debugpy node js-debug pytest extension debugger breakpoint',
+      when: () => !!filePath() && canDebugFile(filePath()!, extensionDebugs()), run: () => debugFile(filePath()!),
     },
     { id: 'debug.resume', title: 'Resume Program', category: 'Debug', keys: 'F9', keywords: 'continue', when: isPaused, run: () => debugStep('continue') },
     { id: 'debug.stepOver', title: 'Step Over', category: 'Debug', keys: 'F8', keywords: 'next', when: isPaused, run: () => debugStep('next') },
@@ -311,7 +313,7 @@ function debugCommands(): Command[] {
     { id: 'debug.stop', title: 'Stop Debugging', category: 'Debug', keys: 'Mod+F2', keywords: 'kill terminate', when: isDebugging, run: () => stopDebug() },
     {
       id: 'debug.toggleBreakpoint', title: 'Toggle Line Breakpoint', category: 'Debug', keys: 'Mod+F8',
-      when: goFile, run: () => toggleBreakpointAtCursor(),
+      when: breakpointFile, run: () => toggleBreakpointAtCursor(),
     },
     {
       id: 'debug.clearBreakpoints', title: 'Remove All Breakpoints', category: 'Debug',

@@ -678,6 +678,42 @@ export class ComparedTask {
 }
 
 /**
+ * DebugTools is what Settings ▸ Debugger shows: the programs Flint would use
+ * now for a folder, or why there are none.
+ */
+export class DebugTools {
+    "python": string;
+    "pythonError"?: string;
+    "jsDebug": string;
+    "jsDebugError"?: string;
+    "node": string;
+    "nodeError"?: string;
+
+    /** Creates a new DebugTools instance. */
+    constructor($$source: Partial<DebugTools> = {}) {
+        if (!("python" in $$source)) {
+            this["python"] = "";
+        }
+        if (!("jsDebug" in $$source)) {
+            this["jsDebug"] = "";
+        }
+        if (!("node" in $$source)) {
+            this["node"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DebugTools instance from a string or object.
+     */
+    static createFrom($$source: any = {}): DebugTools {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DebugTools($$parsedSource as Partial<DebugTools>);
+    }
+}
+
+/**
  * DefinedAgent is an agent definition as Settings and the agent pickers
  * show it. The instructions are not sent: a definition is edited as a file.
  */

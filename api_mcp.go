@@ -26,6 +26,7 @@ import (
 func newMCP(a *App) (*mcpserver.Server, *mcptools.Sources) {
 	sources := mcptools.NewSources()
 	sources.Actor = mcpActor{a}
+	sources.RunTools = a.runTools
 	sources.Orchestrator = &orchestrator{app: a}
 	server := mcpserver.New(mcpserver.Options{
 		Tools: func() []mcpserver.Tool {

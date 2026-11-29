@@ -42,14 +42,14 @@ Each test then shows ✓, ✗ or ↷ next to it.
 
 You can also rerun a single test from its row in the tree.
 
-## Debug a test (Go)
+## Debug a test (Go, JavaScript)
 
-1. Set a breakpoint: click the gutter of a `.go` file, or press `⌘F8`.
+1. Set a breakpoint: click the gutter of a `.go`, `.js` or `.ts` file, or press `⌘F8`.
 2. `⇧`-click the ▶ next to the test.
 3. When the debugger stops, use `F8` (step over), `F7` (step into), `⇧F8` (step out) and `F9` (resume).
 4. Press `⌘F2` to stop.
 
-To debug every test in the file, run "Debug Tests in File" from the palette. Debugging needs `dlv` and macOS developer mode; see [Debugger](../guides/run-debug-test.md#debugger-go).
+To debug every test in the file, run "Debug Tests in File" from the palette. Go debugging needs `dlv` and macOS developer mode, JavaScript needs js-debug, and Python tests debug through "Debug File" on the test file (pytest); see [Debugger](../guides/run-debug-test.md#debugger).
 
 ## Profile tests (Go)
 

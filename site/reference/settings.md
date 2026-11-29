@@ -130,6 +130,7 @@ The file is readable only by your user. It never contains secrets: database pass
 | `prReview` | object | see below | Handing a pull request's review comments to the agent: threads per draft, code lines around a comment. See [prReview](#prreview). |
 | `github` | object | see below | The GitHub host, the OAuth App Sign in with GitHub uses, scopes and the retry wait. See [github](#github). |
 | `sessions` | object | see below | Background terminals: shells that keep running when Flint closes (off by default). See [sessions](#sessions). |
+| `debug` | object | see below | The programs that debug Python and Node: interpreter, js-debug, node. See [debug](#debug). |
 | `machines` | array | `[]` | Remote machines for terminals over SSH. See [machines](#machines). |
 <!-- include-rows _settings/*.md -->
 
@@ -403,6 +404,20 @@ Background terminals: terminals run in a separate Flint process, so closing the 
 | `replayKiB` | integer (KiB) | 64–8192 | `1024` | How much recent output the host keeps per terminal for the window that reattaches. Applies to terminals started afterwards. |
 
 Out-of-range numbers are clamped; `0` or a missing number is the default. **Quit and Stop Background Sessions** (next to Quit in the menu) ends the background shells and the host. See [Background terminals](https://github.com/flint-ide/flint/blob/main/docs/FEATURES.md#background-terminals).
+
+### debug
+
+The programs Flint debugs Python and JavaScript/TypeScript with. Edited in **Settings ▸ Debugger**, which shows what Flint would use now. These are your settings only: a repository's files can't choose them. Each value is a name looked up on your `PATH`, an absolute path, or a path starting with `~/`; a path relative to the folder, or one starting with `-`, is refused.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `python` | string | `""` | The interpreter for `python` run configurations and for debugpy (which must be installed for it). Empty: the folder's `.venv/bin/python`, then `venv/bin/python`, then `python3` and `python` on your `PATH`. |
+| `jsDebug` | string | `""` | js-debug's DAP server: the path of `js-debug/src/dapDebugServer.js` from a [js-debug-dap release](https://github.com/microsoft/vscode-js-debug/releases), or of a program that starts it (Mason's `js-debug-adapter`). Empty: `js-debug-adapter` on your `PATH`, then Mason's default folder. |
+| `node` | string | `""` | The `node` that runs `dapDebugServer.js` and your program. Empty: `node` on your `PATH`. |
+
+```json
+"debug": { "python": "~/.pyenv/versions/3.12.4/bin/python", "jsDebug": "~/tools/js-debug/src/dapDebugServer.js" }
+```
 
 ### machines
 

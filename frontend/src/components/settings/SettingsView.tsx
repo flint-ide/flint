@@ -7,6 +7,7 @@ import { activeThemeId, customThemeFrom, groupThemes } from '../../lib/contribut
 import { KeymapSection } from './KeymapSection'
 import { AgentsSection } from './AgentsSection'
 import { LanguageServersSection } from './LanguageServersSection'
+import { DebuggerSection } from './DebuggerSection'
 import { WatchSection } from './WatchSection'
 import { McpServerSection } from './McpServerSection'
 import { EditorAiSection } from './EditorAiSection'
@@ -21,7 +22,7 @@ import { openVSCodeImport } from '../../store/vscodeImport'
 import { isMac } from '../../lib/platform'
 import { Button, Segment, Switch } from '@flint-ide/ui'
 
-type Section = 'appearance' | 'editor' | 'terminal' | 'machines' | 'accounts' | 'agents' | 'agentContext' | 'usage' | 'editorAi' | 'lsp' | 'watch' | 'ci' | 'keymap' | 'import'
+type Section = 'appearance' | 'editor' | 'terminal' | 'machines' | 'accounts' | 'agents' | 'agentContext' | 'usage' | 'editorAi' | 'lsp' | 'debugger' | 'watch' | 'ci' | 'keymap' | 'import'
 
 // Flint's own pages. Feature modules add theirs between them by order (lib/features.ts:
 // TODO List 130, Updates 150), so keep the gaps.
@@ -36,6 +37,7 @@ const SECTIONS: { id: Section; label: string; order: number }[] = [
   { id: 'usage', label: 'Usage', order: 70 },
   { id: 'editorAi', label: 'AI in the Editor', order: 80 },
   { id: 'lsp', label: 'Language Servers', order: 90 },
+  { id: 'debugger', label: 'Debugger', order: 95 },
   // Only Linux has something to set here (WatchSection).
   ...(isMac() ? [] : [{ id: 'watch' as const, label: 'File Watching', order: 100 }]),
   { id: 'ci', label: 'CI', order: 120 },
@@ -76,6 +78,7 @@ export function SettingsView({ active, page: asked }: { active: boolean; page?: 
         {section === 'usage' && <UsageSection />}
         {section === 'editorAi' && <EditorAiSection />}
         {section === 'lsp' && <LanguageServersSection />}
+        {section === 'debugger' && <DebuggerSection />}
         {section === 'watch' && <WatchSection />}
         {section === 'ci' && <CISection />}
         {section === 'keymap' && <KeymapSection active={active} />}

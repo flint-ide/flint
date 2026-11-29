@@ -33,7 +33,7 @@ import { parseRunAdoption } from '../lib/runAdopt'
 // tab's folder (like the Commit panel); each folder keeps its own selection.
 
 export type RunConfig = runconfig.Config
-export type RunType = 'command' | 'go' | 'npm' | 'make'
+export type RunType = 'command' | 'go' | 'npm' | 'make' | 'python'
 
 /** How a run ended (runner.Result). */
 export interface RunExit {

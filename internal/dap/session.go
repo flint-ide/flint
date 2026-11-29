@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -23,9 +25,13 @@ const (
 )
 
 // Session is one debug session: a running adapter and the program it debugs.
-// Events reach the callback given to StartDelve or StartAdapter one at a
-// time, in order, from the read loop — the callback must not block or make
-// requests itself.
+// Events reach the callback given to StartDelve, StartAdapter or StartServer
+// one at a time, in order — the callback must not block or make requests
+// itself.
+//
+// A session speaks to its adapter over one root connection. An adapter that
+// hands each debugged process to a child session (js-debug's startDebugging)
+// adds child connections; requests about the program then go to target().
 type Session struct {
 	cmd  *exec.Cmd
 	conn *conn
@@ -45,12 +51,43 @@ type Session struct {
 
 	stopOnce sync.Once
 	stopped  chan struct{} // closed when Stop finished
+
+	eventMu sync.Mutex
+	onEvent func(Event)
+
+	// adapterID is sent in initialize, on the root and on children.
+	adapterID string
+	// files are the file extensions whose breakpoints the adapter takes
+	// (empty: all); filters are its exception breakpoint filters.
+	files   []string
+	filters []string
+	// lenient: breakpoint and exception filter requests may fail on the root
+	// (js-debug's root session only hands processes out).
+	lenient bool
+	// rootInit is added to the root's initialize arguments.
+	rootInit map[string]any
+
+	childMu sync.Mutex
+	// dial opens a child connection (nil: children are refused).
+	dial     func() (net.Conn, error)
+	children []*child
+	focus    *child
+	live     int // children started and not yet ended, bounded by maxChildren
+	bps      map[string][]SourceBreakpoint
+}
+
+// child is a child session's connection (one debugged Node process).
+type child struct {
+	conn        *conn
+	nc          net.Conn
+	initialized chan struct{}
+	initOnce    sync.Once
 }
 
 func newSession() *Session {
 	return &Session{
 		initialized: make(chan struct{}), exited: make(chan struct{}), stopped: make(chan struct{}),
-		closeIO: func() {},
+		closeIO: func() {}, onEvent: func(Event) {}, bps: map[string][]SourceBreakpoint{},
 	}
 }
 
@@ -71,8 +108,10 @@ func (s *Session) startProcess(cmd *exec.Cmd) error {
 	return nil
 }
 
-// connect speaks DAP over r and w, passing events on to onEvent.
-func (s *Session) connect(r io.Reader, w io.Writer, onEvent func(Event)) {
+// connect speaks DAP over r and w, passing events on to onEvent; reverse
+// requests go to onRequest (nil: refused).
+func (s *Session) connect(r io.Reader, w io.Writer, onEvent func(Event), onRequest func(string, json.RawMessage) error) {
+	s.onEvent = onEvent
 	s.conn = newConn(r, w, func(name string, body json.RawMessage) {
 		switch name {
 		case "initialized":
@@ -89,8 +128,15 @@ func (s *Session) connect(r io.Reader, w io.Writer, onEvent func(Event)) {
 				_, _ = (*tailWriter)(s).Write([]byte(o.Output))
 			}
 		}
-		onEvent(Event{Name: name, Body: body})
-	})
+		s.emit(Event{Name: name, Body: body})
+	}, onRequest)
+}
+
+// emit passes an event on, one at a time (children have read loops of their own).
+func (s *Session) emit(e Event) {
+	s.eventMu.Lock()
+	defer s.eventMu.Unlock()
+	s.onEvent(e)
 }
 
 // StartDelve debugs cfg with `dlv dap` from dlvPath (env is the environment for
@@ -130,8 +176,9 @@ func StartDelve(ctx context.Context, dlvPath string, env []string, cfg LaunchCon
 			cfg.Output = filepath.Join(dir, fmt.Sprintf("__debug_bin%d", time.Now().UnixNano()))
 		}
 	}
-	s.connect(nc, nc, onEvent)
-	if err := s.launch(ctx, "go", cfg, breakpoints); err != nil {
+	s.adapterID = "go"
+	s.connect(nc, nc, onEvent, nil)
+	if err := s.launch(ctx, cfg, breakpoints); err != nil {
 		s.kill()
 		return nil, fmt.Errorf("%w%s", err, s.stderrTail())
 	}
@@ -158,30 +205,47 @@ func accept(ctx context.Context, ln net.Listener, exited <-chan struct{}) (net.C
 	}
 }
 
-// launch runs the DAP handshake: initialize → launch → (initialized event) →
-// breakpoints → configurationDone. Some adapters (Delve) answer launch before
-// the initialized event, others only after configurationDone, so the answer
-// is awaited alongside.
-func (s *Session) launch(ctx context.Context, adapterID string, args any, breakpoints map[string][]SourceBreakpoint) error {
+// launch runs the DAP handshake on the root connection.
+func (s *Session) launch(ctx context.Context, args any, breakpoints map[string][]SourceBreakpoint) error {
 	defer s.launched.Store(true)
+	breakpoints = ForFiles(breakpoints, s.files)
+	s.childMu.Lock()
+	for path, bps := range breakpoints {
+		s.bps[path] = bps
+	}
+	s.childMu.Unlock()
+	return s.handshake(ctx, s.conn, s.initialized, "launch", args, breakpoints, s.rootInit, s.lenient)
+}
+
+// handshake runs the DAP handshake on c: initialize → request (launch or
+// attach) → (initialized event) → breakpoints → exception filters →
+// configurationDone. Some adapters (Delve) answer the request before the
+// initialized event, others only after configurationDone, so the answer is
+// awaited alongside. With lenient, failed breakpoint and filter requests are
+// ignored.
+func (s *Session) handshake(ctx context.Context, c *conn, initializedCh <-chan struct{}, request string, args any, breakpoints map[string][]SourceBreakpoint, extraInit map[string]any, lenient bool) error {
 	init := map[string]any{
 		"clientID":                     "flint",
 		"clientName":                   "Flint",
-		"adapterID":                    adapterID,
+		"adapterID":                    s.adapterID,
 		"linesStartAt1":                true,
 		"columnsStartAt1":              true,
 		"pathFormat":                   "path",
 		"supportsVariableType":         true,
 		"supportsRunInTerminalRequest": false,
 	}
-	if err := s.conn.Request(ctx, "initialize", init, nil); err != nil {
+	for k, v := range extraInit {
+		init[k] = v
+	}
+	if err := c.Request(ctx, "initialize", init, nil); err != nil {
 		return err
 	}
-	// launch is written here, before the configuration below: adapters may
+	// launch (or attach, for a child session) is written here, before the
+	// configuration below, on every connection: adapters may
 	// send initialized as soon as they answer initialize, and one that sees
 	// configurationDone first (debugpy) never answers launch. Only its answer
 	// is awaited concurrently: some adapters hold it until configurationDone.
-	call, err := s.conn.start("launch", args)
+	call, err := c.start(request, args)
 	if err != nil {
 		return err
 	}
@@ -190,7 +254,7 @@ func (s *Session) launch(ctx context.Context, adapterID string, args any, breakp
 	answered := false
 	for initialized := false; !initialized; {
 		select {
-		case <-s.initialized:
+		case <-initializedCh:
 			initialized = true
 		case err := <-launched:
 			if err != nil {
@@ -200,16 +264,22 @@ func (s *Session) launch(ctx context.Context, adapterID string, args any, breakp
 			launched = nil // a nil channel never fires again
 		case <-ctx.Done():
 			return fmt.Errorf("waiting for initialized: %w", ctx.Err())
-		case <-s.conn.Done():
+		case <-c.Done():
 			return ErrClosed
 		}
 	}
 	for path, bps := range breakpoints {
-		if _, err := s.SetBreakpoints(ctx, path, bps); err != nil {
+		if _, err := setBreakpoints(ctx, c, path, bps); err != nil && !lenient {
 			return err
 		}
 	}
-	if err := s.conn.Request(ctx, "configurationDone", nil, nil); err != nil {
+	if len(s.filters) > 0 {
+		err := c.Request(ctx, "setExceptionBreakpoints", map[string]any{"filters": s.filters}, nil)
+		if err != nil && !lenient {
+			return err
+		}
+	}
+	if err := c.Request(ctx, "configurationDone", nil, nil); err != nil {
 		return err
 	}
 	if answered {
@@ -218,15 +288,85 @@ func (s *Session) launch(ctx context.Context, adapterID string, args any, breakp
 	return <-launched
 }
 
-// SetBreakpoints replaces all breakpoints in path; the result matches bps by index.
+// ForFiles keeps the breakpoints of files with one of the extensions exts
+// (".py"); with no extensions, all of them.
+func ForFiles(bps map[string][]SourceBreakpoint, exts []string) map[string][]SourceBreakpoint {
+	if len(exts) == 0 {
+		return bps
+	}
+	out := map[string][]SourceBreakpoint{}
+	for path, list := range bps {
+		if slices.Contains(exts, strings.ToLower(filepath.Ext(path))) {
+			out[path] = list
+		}
+	}
+	return out
+}
+
+// takes reports whether the adapter takes breakpoints in path.
+func (s *Session) takes(path string) bool {
+	return len(s.files) == 0 || slices.Contains(s.files, strings.ToLower(filepath.Ext(path)))
+}
+
+// target is the connection requests about the program go to: the child that
+// stopped last, else the newest child, else the root.
+func (s *Session) target() *conn {
+	s.childMu.Lock()
+	defer s.childMu.Unlock()
+	if s.focus != nil {
+		return s.focus.conn
+	}
+	if n := len(s.children); n > 0 {
+		return s.children[n-1].conn
+	}
+	return s.conn
+}
+
+// connections are the root and the children, root first.
+func (s *Session) connections() []*conn {
+	s.childMu.Lock()
+	defer s.childMu.Unlock()
+	out := []*conn{s.conn}
+	for _, ch := range s.children {
+		out = append(out, ch.conn)
+	}
+	return out
+}
+
+// SetBreakpoints replaces all breakpoints in path; the result matches bps by
+// index. With child sessions every connection gets them and the answer is
+// target()'s. A file the adapter doesn't debug gets no answer.
 func (s *Session) SetBreakpoints(ctx context.Context, path string, bps []SourceBreakpoint) ([]Breakpoint, error) {
+	if !s.takes(path) {
+		return []Breakpoint{}, nil
+	}
+	s.childMu.Lock()
+	s.bps[path] = bps
+	s.childMu.Unlock()
+	conns := s.connections()
+	if len(conns) == 1 {
+		return setBreakpoints(ctx, s.conn, path, bps)
+	}
+	target := s.target()
+	var out []Breakpoint
+	var outErr error
+	for _, c := range conns {
+		got, err := setBreakpoints(ctx, c, path, bps)
+		if c == target {
+			out, outErr = got, err
+		}
+	}
+	return out, outErr
+}
+
+func setBreakpoints(ctx context.Context, c *conn, path string, bps []SourceBreakpoint) ([]Breakpoint, error) {
 	if bps == nil {
 		bps = []SourceBreakpoint{}
 	}
 	var out struct {
 		Breakpoints []Breakpoint `json:"breakpoints"`
 	}
-	err := s.conn.Request(ctx, "setBreakpoints", map[string]any{
+	err := c.Request(ctx, "setBreakpoints", map[string]any{
 		"source":      Source{Path: path},
 		"breakpoints": bps,
 	}, &out)
@@ -234,30 +374,30 @@ func (s *Session) SetBreakpoints(ctx context.Context, path string, bps []SourceB
 }
 
 func (s *Session) Continue(ctx context.Context, threadID int) error {
-	return s.conn.Request(ctx, "continue", map[string]any{"threadId": threadID}, nil)
+	return s.target().Request(ctx, "continue", map[string]any{"threadId": threadID}, nil)
 }
 
 func (s *Session) Next(ctx context.Context, threadID int) error {
-	return s.conn.Request(ctx, "next", map[string]any{"threadId": threadID}, nil)
+	return s.target().Request(ctx, "next", map[string]any{"threadId": threadID}, nil)
 }
 
 func (s *Session) StepIn(ctx context.Context, threadID int) error {
-	return s.conn.Request(ctx, "stepIn", map[string]any{"threadId": threadID}, nil)
+	return s.target().Request(ctx, "stepIn", map[string]any{"threadId": threadID}, nil)
 }
 
 func (s *Session) StepOut(ctx context.Context, threadID int) error {
-	return s.conn.Request(ctx, "stepOut", map[string]any{"threadId": threadID}, nil)
+	return s.target().Request(ctx, "stepOut", map[string]any{"threadId": threadID}, nil)
 }
 
 func (s *Session) Pause(ctx context.Context, threadID int) error {
-	return s.conn.Request(ctx, "pause", map[string]any{"threadId": threadID}, nil)
+	return s.target().Request(ctx, "pause", map[string]any{"threadId": threadID}, nil)
 }
 
 func (s *Session) Threads(ctx context.Context) ([]Thread, error) {
 	var out struct {
 		Threads []Thread `json:"threads"`
 	}
-	err := s.conn.Request(ctx, "threads", nil, &out)
+	err := s.target().Request(ctx, "threads", nil, &out)
 	return out.Threads, err
 }
 
@@ -266,7 +406,7 @@ func (s *Session) StackTrace(ctx context.Context, threadID, levels int) ([]Stack
 	var out struct {
 		StackFrames []StackFrame `json:"stackFrames"`
 	}
-	err := s.conn.Request(ctx, "stackTrace", map[string]any{"threadId": threadID, "startFrame": 0, "levels": levels}, &out)
+	err := s.target().Request(ctx, "stackTrace", map[string]any{"threadId": threadID, "startFrame": 0, "levels": levels}, &out)
 	return out.StackFrames, err
 }
 
@@ -274,7 +414,7 @@ func (s *Session) Scopes(ctx context.Context, frameID int) ([]Scope, error) {
 	var out struct {
 		Scopes []Scope `json:"scopes"`
 	}
-	err := s.conn.Request(ctx, "scopes", map[string]any{"frameId": frameID}, &out)
+	err := s.target().Request(ctx, "scopes", map[string]any{"frameId": frameID}, &out)
 	return out.Scopes, err
 }
 
@@ -282,7 +422,7 @@ func (s *Session) Variables(ctx context.Context, ref int) ([]Variable, error) {
 	var out struct {
 		Variables []Variable `json:"variables"`
 	}
-	err := s.conn.Request(ctx, "variables", map[string]any{"variablesReference": ref}, &out)
+	err := s.target().Request(ctx, "variables", map[string]any{"variablesReference": ref}, &out)
 	return out.Variables, err
 }
 
@@ -290,18 +430,20 @@ func (s *Session) Variables(ctx context.Context, ref int) ([]Variable, error) {
 // does not support it answers with an error.
 func (s *Session) ExceptionInfo(ctx context.Context, threadID int) (ExceptionInfo, error) {
 	var out ExceptionInfo
-	err := s.conn.Request(ctx, "exceptionInfo", map[string]any{"threadId": threadID}, &out)
+	err := s.target().Request(ctx, "exceptionInfo", map[string]any{"threadId": threadID}, &out)
 	return out, err
 }
 
-// Evaluate evaluates expr in frameID ("repl" context: also accepts dlv commands).
+// Evaluate evaluates expr in frameID ("repl" context: also accepts dlv
+// commands); a negative frameID evaluates without a frame (js-debug numbers
+// frames from 0, so 0 is a frame).
 func (s *Session) Evaluate(ctx context.Context, expr string, frameID int) (EvaluateResult, error) {
 	var out EvaluateResult
 	args := map[string]any{"expression": expr, "context": "repl"}
-	if frameID > 0 {
+	if frameID >= 0 {
 		args["frameId"] = frameID
 	}
-	err := s.conn.Request(ctx, "evaluate", args, &out)
+	err := s.target().Request(ctx, "evaluate", args, &out)
 	return out, err
 }
 
@@ -316,6 +458,14 @@ func (s *Session) stop() {
 	defer close(s.stopped)
 	ctx, cancel := context.WithTimeout(context.Background(), stopTimeout)
 	defer cancel()
+	s.childMu.Lock()
+	children := slices.Clone(s.children)
+	s.dial = nil // no new children while stopping
+	s.childMu.Unlock()
+	for _, ch := range children {
+		_ = ch.conn.Request(ctx, "disconnect", map[string]any{"terminateDebuggee": true}, nil)
+		_ = ch.nc.Close()
+	}
 	_ = s.conn.Request(ctx, "disconnect", map[string]any{"terminateDebuggee": true}, nil)
 	select {
 	case <-s.exited:

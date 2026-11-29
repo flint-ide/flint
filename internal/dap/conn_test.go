@@ -20,7 +20,7 @@ func fakeAdapter(t *testing.T, handle func(m message) (body any, err string)) (*
 	t.Helper()
 	client, server := net.Pipe()
 	events := make(chan string, 8)
-	c := newConn(client, client, func(name string, _ json.RawMessage) { events <- name })
+	c := newConn(client, client, func(name string, _ json.RawMessage) { events <- name }, nil)
 	t.Cleanup(func() { _ = client.Close(); _ = server.Close() })
 	go func() {
 		r := bufio.NewReader(server)
@@ -83,7 +83,7 @@ func TestFailedResponseIsAnError(t *testing.T) {
 
 func TestRequestFailsWhenAdapterGoesAway(t *testing.T) {
 	client, server := net.Pipe()
-	c := newConn(client, client, func(string, json.RawMessage) {})
+	c := newConn(client, client, func(string, json.RawMessage) {}, nil)
 	go func() {
 		_, _ = readMessage(bufio.NewReader(server))
 		_ = server.Close()
@@ -139,6 +139,72 @@ func TestExceptionInfo(t *testing.T) {
 	}
 }
 
+func TestReverseRequests(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		command   string
+		handler   func(string, json.RawMessage) error
+		wantOK    bool
+		wantError string
+	}{
+		{"no handler: refused", "startDebugging", nil, false, "not supported"},
+		{"handled", "startDebugging", func(cmd string, args json.RawMessage) error {
+			if cmd != "startDebugging" || string(args) != `{"request":"launch"}` {
+				return errors.New("wrong request")
+			}
+			return nil
+		}, true, ""},
+		{"handler fails", "startDebugging", func(string, json.RawMessage) error { return errors.New("too many") }, false, "too many"},
+		{"runInTerminal always refused", "runInTerminal", func(string, json.RawMessage) error { return nil }, false, "not supported"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client, server := net.Pipe()
+			t.Cleanup(func() { _ = client.Close(); _ = server.Close() })
+			_ = newConn(client, client, func(string, json.RawMessage) {}, tc.handler)
+			go func() {
+				_ = write(server, message{Seq: 1, Type: "request", Command: tc.command, Arguments: json.RawMessage(`{"request":"launch"}`)})
+			}()
+			body, err := readMessage(bufio.NewReader(server))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var m message
+			_ = json.Unmarshal(body, &m)
+			if m.Type != "response" || m.RequestSeq != 1 || m.Command != tc.command {
+				t.Fatalf("response = %+v", m)
+			}
+			if ok := m.Success != nil && *m.Success; ok != tc.wantOK || m.Message != tc.wantError {
+				t.Errorf("success = %v, message = %q; want %v, %q", ok, m.Message, tc.wantOK, tc.wantError)
+			}
+		})
+	}
+}
+
+func TestEvaluateFrameZeroIsAFrame(t *testing.T) {
+	for _, tc := range []struct {
+		frameID int
+		want    string
+	}{
+		{0, `{"context":"repl","expression":"x","frameId":0}`}, // js-debug's top frame
+		{1000, `{"context":"repl","expression":"x","frameId":1000}`},
+		{-1, `{"context":"repl","expression":"x"}`},
+	} {
+		var got string
+		c, _ := fakeAdapter(t, func(m message) (any, string) {
+			got = string(m.Arguments)
+			return EvaluateResult{Result: "1"}, ""
+		})
+		s := newSession()
+		s.conn = c
+		if _, err := s.Evaluate(context.Background(), "x", tc.frameID); err != nil {
+			t.Fatal(err)
+		}
+		if got != tc.want {
+			t.Errorf("frame %d: arguments = %s, want %s", tc.frameID, got, tc.want)
+		}
+	}
+}
+
 // lockedBuffer is a writer whose content can be read while the conn writes.
 type lockedBuffer struct {
 	mu sync.Mutex
@@ -164,7 +230,7 @@ func TestStartWritesAndWaitForgets(t *testing.T) {
 	r, w := io.Pipe() // the adapter never answers
 	t.Cleanup(func() { _ = w.Close() })
 	out := &lockedBuffer{}
-	c := newConn(r, out, func(string, json.RawMessage) {})
+	c := newConn(r, out, func(string, json.RawMessage) {}, nil)
 
 	cl, err := c.start("launch", map[string]any{"program": "/p/app"})
 	if err != nil {
@@ -190,5 +256,31 @@ func TestStartWritesAndWaitForgets(t *testing.T) {
 	c.mu.Unlock()
 	if pending {
 		t.Error("wait left the request pending")
+	}
+}
+
+// A response read just before the adapter hung up is the answer, not
+// ErrClosed (a child answering continue and ending at once).
+func TestResponseBeforeCloseWins(t *testing.T) {
+	for i := 0; i < 50; i++ {
+		client, server := net.Pipe()
+		c := newConn(client, client, func(string, json.RawMessage) {}, nil)
+		go func() {
+			r := bufio.NewReader(server)
+			body, err := readMessage(r)
+			if err != nil {
+				return
+			}
+			var m message
+			_ = json.Unmarshal(body, &m)
+			ok := true
+			_ = write(server, message{Seq: 1, Type: "response", RequestSeq: m.Seq, Command: m.Command, Success: &ok})
+			_ = server.Close()
+		}()
+		if err := c.Request(context.Background(), "continue", nil, nil); err != nil {
+			t.Fatalf("run %d: %v", i, err)
+		}
+		<-c.Done()
+		_ = client.Close()
 	}
 }

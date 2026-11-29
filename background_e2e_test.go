@@ -15,6 +15,7 @@ import (
 // "window" survives its detach and is attached, with its output, by the next;
 // Quit and Stop ends the host.
 func TestBackgroundTerminalsEndToEnd(t *testing.T) {
+	requirePTY(t)
 	cfg, err := os.MkdirTemp("/tmp", "fb") // short: a socket path is limited to about 100 bytes
 	if err != nil {
 		t.Fatal(err)

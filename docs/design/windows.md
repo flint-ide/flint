@@ -264,5 +264,7 @@ Deliberately left out of stage (a), most of it planned for a later stage:
 - **Console windows of children not started through `proctree`**: `git` and other CLIs started with plain `exec.Command` may flash a console window in the GUI build. Fixing it means one exec helper with `CREATE_NO_WINDOW` for every child; it comes with stage (b), which touches process start-up anyway.
 - **Release builds**: no Windows artifact in the release workflow, no installer (NSIS files exist in `build/windows/installer`), no code signing, no `winget` or Scoop, no auto-update, no arm64 binary built on a runner.
 - **A `-race` Windows test run, and the root package's and skipped packages' tests on Windows.**
+- **Case-insensitive path comparison**: trust and the sandbox `within` helpers compare paths case-sensitively. On Windows they must become case-insensitive before stages (c) and (d) rely on deny-lists, or a differently cased path walks past one.
+- **Reparse points**: `osfile.OpenRegular` refuses every reparse point, OneDrive placeholders included, for now.
 - **The headless build and `flint-host` (remote machines) for Windows.**
 - **Windows remote machines** (already out of scope in [FEATURES.md](../FEATURES.md)).

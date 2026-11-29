@@ -51,7 +51,7 @@ func TestOnlyReviewedLanguagesRunWithoutTrust(t *testing.T) {
 		}
 	}
 	slices.Sort(free)
-	if want := []string{"bash", "cpp", "go", "typescript"}; !slices.Equal(free, want) {
+	if want := []string{"bash", "go", "typescript"}; !slices.Equal(free, want) {
 		t.Errorf("languages without a Trust reason = %v, want %v", free, want)
 	}
 }

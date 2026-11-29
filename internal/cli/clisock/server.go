@@ -90,6 +90,8 @@ type Options struct {
 	// RemoteOff is the refusal's sentence when Remote is nil ("" is
 	// RefusedDesktop).
 	RemoteOff string
+	// PinPeer pins the bridge's process (nil: PinPeer, the system's).
+	PinPeer func(c *net.UnixConn, pid int) (Pinned, error)
 }
 
 // Server serves the command line until Close.

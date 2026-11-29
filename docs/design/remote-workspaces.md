@@ -121,7 +121,9 @@ A remote session is a caller of the command line, so the command line's rules ap
   Otherwise the session gets `remote.refused` with the classifier's reason:
   - an agent (on the remote) that runs `flint --remote-stdio` itself, under the daemon or under an agent CLI;
   - a bridge whose ancestry cannot be read (`hidepid`);
-  - a bridge not started by sshd (a local shell, cron).
+  - a bridge not started by sshd (a local shell, cron);
+  - a bridge whose process cannot be pinned (below).
+- **The pid is pinned (as built).** The kernel reports the bridge's pid at connect time, and the walk reads the process table by pid, so a bridge that ended could have its pid taken by another process. At `remote.open` the daemon pins the process (`clisock.PinPeer`): on Linux a pidfd, from the socket itself (`SO_PEERPIDFD`, Linux 6.5) or else from `pidfd_open` right after accept; on macOS the process's start time. A walk counts only when the pinned process is still alive after it. Once the bridge has ended, every later command's caller is unknown and refused. Where the process cannot be pinned (an older kernel without pidfds, another system) the session is refused. With `pidfd_open` a short window remains between accept and the pin.
 - **The caller.** An accepted session is `cli.Caller{Remote: true, PID, Program: "flint", What: "Flint's desktop app on another computer, over ssh"}`. `Caller.Remote` is a new field. `DispatchWith` treats a remote caller like a human in a terminal for commands that act. It never takes the agent path (`AgentAsks`). It sends a human decision to `env.Confirm`, and for a remote session that is `ui.confirm` on this session. The caller is classified again before each command that acts, as on the socket. The bridge is one long-lived process, so this costs one walk.
 - **Attribution.**
   - Commands that record who acted (`req.by` in `workflow run` and its peers) record "from Flint's desktop app over ssh".

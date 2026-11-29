@@ -88,28 +88,71 @@ func (s *Server) openRemote(c *net.UnixConn, pid int, perr error, rpc *jsonrpc.C
 		s.logRemote("refused", "reason", RefusedBusy)
 		return refuse(RefusedBusy)
 	}
-	who := func() cli.Caller {
-		if perr != nil {
-			return cli.Caller{Unknown: true, What: perr.Error()}
+	if perr != nil {
+		s.remotes.Add(-1)
+		return refuse("Flint could not tell which process connected: " + perr.Error())
+	}
+	// The pid is pinned to the process that connected, so that a walk of it
+	// (now and before each command that acts) is never one of a later
+	// process that got the same pid; a walk counts only when the pinned
+	// process outlived it. Where the process cannot be pinned the session
+	// is refused.
+	pinPeer := s.o.PinPeer
+	if pinPeer == nil {
+		pinPeer = PinPeer
+	}
+	pin, err := pinPeer(c, pid)
+	if err != nil {
+		s.remotes.Add(-1)
+		s.logRemote("refused", "reason", err.Error(), "pid", pid)
+		return refuse(err.Error())
+	}
+	walk := func() (cli.Caller, error) {
+		if err := pin.Alive(); err != nil {
+			return cli.Caller{}, err
 		}
 		caller, err := s.o.RemoteWho(pid)
+		if err != nil {
+			return cli.Caller{}, err
+		}
+		if err := pin.Alive(); err != nil {
+			return cli.Caller{}, err
+		}
+		return caller, nil
+	}
+	if _, err := walk(); err != nil {
+		s.remotes.Add(-1)
+		pin.Close()
+		s.logRemote("refused", "reason", err.Error(), "pid", pid)
+		return refuse(err.Error())
+	}
+	who := func() cli.Caller {
+		caller, err := walk()
 		if err != nil {
 			return cli.Caller{Unknown: true, What: err.Error()}
 		}
 		return caller
 	}
-	if perr != nil {
-		s.remotes.Add(-1)
-		return refuse("Flint could not tell which process connected: " + perr.Error())
-	}
-	if _, err := s.o.RemoteWho(pid); err != nil {
-		s.remotes.Add(-1)
-		s.logRemote("refused", "reason", err.Error(), "pid", pid)
-		return refuse(err.Error())
-	}
 	_ = c.SetReadDeadline(time.Time{})
 	s.logRemote("opened", "pid", pid)
-	return s.o.Remote(RemoteOpen{RPC: rpc, Who: who, PID: pid, Hangup: func() { _ = c.Close() }})
+	rs := s.o.Remote(RemoteOpen{RPC: rpc, Who: who, PID: pid, Hangup: func() { _ = c.Close() }})
+	if rs == nil {
+		s.remotes.Add(-1)
+		pin.Close()
+		return nil
+	}
+	return pinnedSession{RemoteSession: rs, pin: pin}
+}
+
+// pinnedSession lets go of the pinned bridge when the session ends.
+type pinnedSession struct {
+	RemoteSession
+	pin Pinned
+}
+
+func (p pinnedSession) Close() {
+	p.RemoteSession.Close()
+	p.pin.Close()
 }
 
 // ViaSSH decides whether the process pid, which sent remote.open, was started

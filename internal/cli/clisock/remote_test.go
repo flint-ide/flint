@@ -161,6 +161,14 @@ func TestRemoteRefusals(t *testing.T) {
 		{"not from sshd", func(o *Options) {
 			o.RemoteWho = func(int) (cli.Caller, error) { return cli.Caller{}, errors.New("the bridge runs under an agent") }
 		}, "the bridge runs under an agent"},
+		{"a bridge that cannot be pinned", func(o *Options) {
+			o.PinPeer = func(*net.UnixConn, int) (Pinned, error) { return nil, errors.New("Flint cannot pin the bridge's process") }
+		}, "cannot pin"},
+		{"a bridge that ends during the walk", func(o *Options) {
+			pin := &fakePin{}
+			o.PinPeer = func(*net.UnixConn, int) (Pinned, error) { return pin, nil }
+			o.RemoteWho = func(int) (cli.Caller, error) { pin.end(); return cli.Caller{Remote: true}, nil }
+		}, "has ended"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, p, _ := startRemoteServer(t, tc.opt)

@@ -251,11 +251,33 @@ export function applyRemoteEvents(chat: ChatState, events: readonly AgentEvent[]
 export function mergeTranscript(prev: Transcript, reply: ChatEventsReply): Transcript {
   const events = [...reply.events].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0))
   if (reply.reset) {
-    return { chat: applyRemoteEvents(emptyChat, events), last: Math.max(reply.last, events.at(-1)?.seq ?? 0), earlier: reply.earlier }
+    return { chat: applyRemoteEvents(emptyChat, events), last: events.at(-1)?.seq ?? 0, earlier: reply.earlier }
   }
   const fresh = events.filter((e) => (e.seq ?? 0) > prev.last)
   if (fresh.length === 0) return prev
   return { chat: applyRemoteEvents(prev.chat, fresh), last: Math.max(prev.last, fresh.at(-1)?.seq ?? 0), earlier: prev.earlier || reply.earlier }
+}
+
+/**
+ * Reads a chat's transcript until the machine has nothing more: a read is cut
+ * at a size bound (`more`), and the next one continues from the last event
+ * received. `read` asks for the events after a number. Bounded, so a machine
+ * that keeps answering `more` cannot hold the tab.
+ */
+export async function readTranscript(
+  prev: Transcript,
+  read: (after: number) => Promise<ChatEventsReply>,
+  maxReads = 64,
+): Promise<Transcript> {
+  let t = prev
+  for (let i = 0; i < maxReads; i++) {
+    const reply = await read(t.last)
+    const next = mergeTranscript(t, reply)
+    const progressed = next !== t
+    t = next
+    if (!reply.more || !progressed) break
+  }
+  return t
 }
 
 export const EARLIER_NOTE = (machineName: string): string => `earlier messages are not available on ${machineName}`

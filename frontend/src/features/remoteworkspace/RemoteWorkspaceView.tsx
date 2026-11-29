@@ -4,7 +4,7 @@ import {
 } from '@flint-ide/ui'
 import type { ContributedTab } from '../../lib/features'
 import {
-  EARLIER_NOTE, QUESTION_BUTTONS, actionsEnabled, chatAcceptsMessages, coerceTabData, emptyTranscript, errorTitle, folderRows, mergeTranscript,
+  EARLIER_NOTE, QUESTION_BUTTONS, actionsEnabled, chatAcceptsMessages, coerceTabData, emptyTranscript, errorTitle, folderRows, readTranscript,
   readAll, readsFor, runActions, runStateLabel, showsInstallSteps, taskStoppable, workspaceBanner,
   type ChatEventsReply, type Reads, type Transcript, type WorkspaceStatus,
 } from '../../lib/remoteWorkspace'
@@ -161,6 +161,7 @@ function Workspace({ machine, folder }: { machine: string; folder: string }) {
   const chatRef = useRef('')
   chatRef.current = openChat
   shown.current = transcript.last
+  const transcriptRef = useRef<Transcript>(emptyTranscript)
 
   const guard = useCallback(async (fn: () => Promise<unknown>) => {
     try {
@@ -181,9 +182,13 @@ function Workspace({ machine, folder }: { machine: string; folder: string }) {
       const chat = chatRef.current
       if (r.transcript && chat) {
         jobs.push(
-          RemoteWorkspaceAPI.ChatEvents(machine, folder, chat, shown.current).then((v) =>
-            setTranscript((t) => mergeTranscript(t, v as unknown as ChatEventsReply)),
-          ),
+          readTranscript(transcriptRef.current, (after) =>
+            RemoteWorkspaceAPI.ChatEvents(machine, folder, chat, after).then((v) => v as unknown as ChatEventsReply),
+          ).then((t) => {
+            if (chatRef.current !== chat) return // another chat was opened meanwhile
+            transcriptRef.current = t
+            setTranscript(t)
+          }),
         )
       }
       await guard(() => Promise.all(jobs))
@@ -212,6 +217,7 @@ function Workspace({ machine, folder }: { machine: string; folder: string }) {
   }
   const pickChat = (id: string) => {
     setTranscript(emptyTranscript)
+    transcriptRef.current = emptyTranscript
     setOpenChat(id)
     chatRef.current = id
     shown.current = 0

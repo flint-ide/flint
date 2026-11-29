@@ -79,6 +79,15 @@ func TestTranscriptsBoundsAndDropOrder(t *testing.T) {
 	if _, reset, _, _ = tr.after("chat-0", last+5); !reset {
 		t.Error("a number ahead of the transcript (a daemon that restarted) must reset")
 	}
+	// The "earlier messages" note is true only when the oldest kept event is not the chat's first.
+	if tr.oldest("chat-0") <= 1 {
+		t.Errorf("oldest = %d after the ring dropped events", tr.oldest("chat-0"))
+	}
+	fresh := newTranscripts(nil)
+	fresh.observe(as.Event{SessionID: "new", Seq: 1, Kind: as.KindMessageChunk, Text: "x"})
+	if fresh.oldest("new") != 1 {
+		t.Errorf("a chat that started with the transcript has oldest = %d, want 1", fresh.oldest("new"))
+	}
 	if _, _, _, ok := tr.after("nope", 0); ok {
 		t.Error("a chat without transcript reported one")
 	}

@@ -97,6 +97,19 @@ func (t *transcripts) last(id string) uint64 {
 	return 0
 }
 
+// oldest is the number of the oldest event kept of a chat, 0 without one.
+func (t *transcripts) oldest(id string) uint64 {
+	if t == nil {
+		return 0
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if r := t.chats[id]; r != nil {
+		return r.Oldest()
+	}
+	return 0
+}
+
 // seqs are the newest event numbers of every chat.
 func (t *transcripts) seqs() map[string]uint64 {
 	out := map[string]uint64{}

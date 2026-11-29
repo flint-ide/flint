@@ -35,6 +35,14 @@ func (r *Ring) Last() uint64 {
 	return r.items[len(r.items)-1].Seq
 }
 
+// Oldest is the oldest seq kept, 0 for an empty ring.
+func (r *Ring) Oldest() uint64 {
+	if len(r.items) == 0 {
+		return 0
+	}
+	return r.items[0].Seq
+}
+
 // Add appends an Item and evicts the oldest ones over the bounds. Seqs must
 // grow; an Item that does not is ignored (it would break lookups).
 func (r *Ring) Add(seq uint64, data []byte) {

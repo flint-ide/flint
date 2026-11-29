@@ -214,7 +214,10 @@ func (c *AgentChatAPI) cliChatShow(_ context.Context, call *cli.Call) (cli.Resul
 		}
 		return cli.Result{}, errors.New("no events of this chat since this Flint started")
 	}
-	view := chatShowView{Chat: id, Events: events, Last: tr.last(id), Reset: reset, More: more, Earlier: true}
+	view := chatShowView{Chat: id, Events: events, Last: tr.last(id), Reset: reset, More: more,
+		// The note is true when the transcript does not reach back to the chat's
+		// first event: events were dropped, or the daemon started after the chat.
+		Earlier: reset || tr.oldest(id) > 1}
 	if view.Events == nil {
 		view.Events = []json.RawMessage{}
 	}

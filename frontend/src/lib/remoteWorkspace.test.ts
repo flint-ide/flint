@@ -8,6 +8,7 @@ import {
   errorTitle,
   folderRows,
   mergeTranscript,
+  readTranscript,
   QUESTION_BUTTONS,
   readAll,
   readsFor,
@@ -169,6 +170,36 @@ describe('mergeTranscript', () => {
     assert.deepEqual(texts(r), ['new'])
     assert.equal(r.last, 1)
     assert.equal(r.earlier, true)
+  })
+  it('a reset that is also cut continues from the last event received', () => {
+    const r = mergeTranscript(emptyTranscript, reply([ev(5, 'a'), ev(6, 'b')], { reset: true, more: true, last: 90, earlier: true }))
+    assert.equal(r.last, 6)
+  })
+  it('reads on while the machine cuts the reply', async () => {
+    const asked: number[] = []
+    const pages: Record<number, ChatEventsReply> = {
+      0: reply([ev(1, 'a'), ev(2, 'b')], { more: true, last: 4 }),
+      2: reply([ev(3, 'c'), ev(4, 'd')], { last: 4 }),
+    }
+    const t = await readTranscript(emptyTranscript, async (after) => { asked.push(after); return pages[after] })
+    assert.deepEqual(asked, [0, 2])
+    assert.deepEqual(texts(t), ['abcd'])
+    assert.equal(t.last, 4)
+  })
+  it('reads on after a cut reset without skipping events', async () => {
+    const pages: Record<number, ChatEventsReply> = {
+      9: reply([ev(5, 'a'), ev(6, 'b')], { reset: true, more: true, last: 8, earlier: true }),
+      6: reply([ev(7, 'c'), ev(8, 'd')], { last: 8 }),
+    }
+    const prev = { ...emptyTranscript, last: 9 }
+    const t = await readTranscript(prev, async (after) => pages[after])
+    assert.deepEqual(texts(t), ['abcd'])
+    assert.equal(t.earlier, true)
+  })
+  it('stops when a cut read brings nothing new', async () => {
+    let n = 0
+    await readTranscript(emptyTranscript, async () => { n++; return reply([], { more: true }) })
+    assert.equal(n, 1)
   })
   it('keeps the note about earlier messages', () => {
     const a = mergeTranscript(emptyTranscript, reply([ev(1, 'a')], { earlier: true }))

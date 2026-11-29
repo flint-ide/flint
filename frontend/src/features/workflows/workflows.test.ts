@@ -590,6 +590,7 @@ describe('outputNote', () => {
   })
   it('says when the middle was left out', () => {
     assert.match(outputNote({ attempt: 1, size: 1 << 20, cut: true }), /^The whole output of attempt 1 \(1\.0 MiB\)\. .*middle was left out\.$/)
+  })
 })
 
 describe('models and cost', () => {

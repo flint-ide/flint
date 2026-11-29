@@ -1,6 +1,7 @@
 package restore
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,5 +65,36 @@ func TestLoadIgnoresOtherRoot(t *testing.T) {
 	}
 	if got, err := s.Load("/p/a"); err != nil || got != "" {
 		t.Errorf("foreign file: %q, %v", got, err)
+	}
+}
+
+func TestRefusedSaveKeepsLastGoodFile(t *testing.T) {
+	s := New(t.TempDir())
+	if err := s.Save("/p/a", `{"tabs":["good"]}`); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(s.path("/p/a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string]string{
+		"just over the limit": `"` + strings.Repeat("x", MaxSize-1) + `"`,
+		"far over the limit":  `"` + strings.Repeat("y", 2*MaxSize) + `"`,
+	} {
+		err := s.Save("/p/a", data)
+		if !errors.Is(err, ErrTooLarge) {
+			t.Errorf("%s: err = %v, want ErrTooLarge", name, err)
+		}
+		after, _ := os.ReadFile(s.path("/p/a"))
+		if string(after) != string(before) {
+			t.Errorf("%s: the saved file changed", name)
+		}
+		if got, _ := s.Load("/p/a"); got != `{"tabs":["good"]}` {
+			t.Errorf("%s: Load = %.40q", name, got)
+		}
+	}
+	// Exactly at the limit is still saved.
+	if err := s.Save("/p/a", `"`+strings.Repeat("z", MaxSize-2)+`"`); err != nil {
+		t.Errorf("at the limit: %v", err)
 	}
 }

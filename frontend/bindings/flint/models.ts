@@ -1820,6 +1820,48 @@ export class SendOptions {
 }
 
 /**
+ * SessionSaveResult says whether a session was written. A session over the
+ * limit is a result, not an error: Wails logs every error a bound method
+ * returns, and the autosave would repeat it every few seconds.
+ */
+export class SessionSaveResult {
+    "saved": boolean;
+
+    /**
+     * bytes after redaction
+     */
+    "size": number;
+
+    /**
+     * restore.MaxSize
+     */
+    "limit": number;
+
+    /** Creates a new SessionSaveResult instance. */
+    constructor($$source: Partial<SessionSaveResult> = {}) {
+        if (!("saved" in $$source)) {
+            this["saved"] = false;
+        }
+        if (!("size" in $$source)) {
+            this["size"] = 0;
+        }
+        if (!("limit" in $$source)) {
+            this["limit"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SessionSaveResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SessionSaveResult {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new SessionSaveResult($$parsedSource as Partial<SessionSaveResult>);
+    }
+}
+
+/**
  * SignInCode is a started sign-in: the code to enter on the page.
  */
 export class SignInCode {

@@ -388,13 +388,39 @@ func (a *App) gitUntrusted(dir string) bool {
 	return ok
 }
 
-// plantedRepository is the first folder from dir up to (not including) the confined
-// workspace folder holding it that has a .git of its own: the agent may have
-// made a repository there, with a configuration that runs commands.
+// plantedRepository is the first folder from dir up to (not including) the
+// top of a workspace folder that could have been confined that has a .git of
+// its own: the agent may have made a repository there, with a configuration
+// that runs commands (core.fsmonitor, core.sshCommand). It holds whenever a
+// chat runs there, and, while sandboxWorkspaceChats is on, also after the chat
+// ended or Flint restarted, for every folder outside a task's worktree (as
+// inConfinedWorkspace). The top is the outermost folder from dir up that has a
+// .git: a confined chat starts only at the top of a working tree, but Flint no
+// longer knows which one, so a repository nested in another is refused too.
+// With the setting off and no chat running nothing is refused.
 func (a *App) plantedRepository(dir string) string {
 	dir = cleanFolder(dir)
-	top, _, ok := a.chatSandboxes.folders.containing(dir)
-	if !ok {
+	top, _, running := a.chatSandboxes.folders.containing(dir)
+	if !running {
+		if !a.currentSettings().AgentTasks.WorkspaceConfined() {
+			return ""
+		}
+		if _, inTask := taskContaining(a.taskStore(), dir); inTask {
+			return ""
+		}
+	}
+	outer := ""
+	for d := dir; ; d = filepath.Dir(d) {
+		if _, err := os.Lstat(filepath.Join(d, ".git")); err == nil {
+			outer = d
+		}
+		if filepath.Dir(d) == d {
+			break
+		}
+	}
+	if outer != "" {
+		top = outer
+	} else if !running {
 		return ""
 	}
 	for d := dir; d != top && inFolder(top, d); d = filepath.Dir(d) {

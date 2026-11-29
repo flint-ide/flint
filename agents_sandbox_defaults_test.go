@@ -549,6 +549,45 @@ func TestWorkspaceGit(t *testing.T) {
 	}
 }
 
+// The planted-repository guard holds after the chat ended and after a
+// restart, while the setting is on, and not once it is off.
+func TestWorkspaceGitGuardOutlivesChat(t *testing.T) {
+	f := workspaceFixture(t)
+	repo := realPath(f.repo)
+	info, err := f.open(f.repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	planted := filepath.Join(repo, "sub", "deeper")
+	if err := os.MkdirAll(filepath.Join(planted, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.app.forgetChat(info.ID)
+	if _, _, ok := f.app.chatSandboxes.folders.containing(repo); ok {
+		t.Fatal("the folder is still confined")
+	}
+	check := func(when string) {
+		t.Helper()
+		if err := f.app.gitGuard(planted, nil); err == nil || !strings.Contains(err.Error(), "the agent made a repository in "+planted) {
+			t.Errorf("%s: planted repository: %v", when, err)
+		}
+		if err := f.app.gitGuard(filepath.Join(repo, "sub"), nil); err != nil {
+			t.Errorf("%s: a folder above it: %v", when, err)
+		}
+		if err := f.app.gitGuard(repo, nil); err != nil {
+			t.Errorf("%s: the folder's own repository: %v", when, err)
+		}
+	}
+	check("after the chat")
+	// A restart: nothing is remembered of any chat.
+	f.app.chatSandboxes.folders = confinedFolders{}
+	check("after a restart")
+	f.app.settings.AgentTasks.SandboxWorkspaceChats = settings.SandboxOff
+	if err := f.app.gitGuard(planted, nil); err != nil {
+		t.Errorf("setting off: %v", err)
+	}
+}
+
 // A workspace folder that is, holds or links into a configuration place
 // (a version-controlled ~/.claude, ~/.config/nvim, a dotfiles repository
 // whose files ~/.zshrc links to) is refused: the agent would write what runs

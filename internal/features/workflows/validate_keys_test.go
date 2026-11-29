@@ -64,7 +64,7 @@ func TestRestartWithARunningGroup(t *testing.T) {
 	v := f.start("checks")
 	f.finishFirst(v.ID, "RESULT: DONE")
 	f.memberChat(v.ID, 3)
-	f.waitFor(v.ID, "the scripts", func(r Run) bool { return r.Records[2].State == StepDone })
+	f.waitFor(v.ID, "the scripts", func(r Run) bool { return r.Records[1].State == StepDone && r.Records[2].State == StepDone })
 	f.restart()
 	r, _ := f.e.get(v.ID)
 	if r.State != StateFailed || r.Records[3].State != StepFailed || r.Records[1].State != StepDone {

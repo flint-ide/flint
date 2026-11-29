@@ -349,6 +349,7 @@ func writeRunJSON(t *testing.T, root, script string) {
 }
 
 func TestRunConfigurationComesFromTheCheckout(t *testing.T) {
+	requirePTY(t)
 	f := newStepFixture(t)
 	writeRunJSON(t, f.repo, "pwd; echo from-checkout ghp_0123456789abcdefghijklmnopqrstuvwxyzAB; exit 3")
 	// The agent rewrites the command in its worktree, and adds one.
@@ -384,6 +385,7 @@ func TestRunConfigurationComesFromTheCheckout(t *testing.T) {
 }
 
 func TestRunConfigurationAdoptsItsRunTab(t *testing.T) {
+	requirePTY(t)
 	f := newStepFixture(t)
 	writeRunJSON(t, f.repo, "echo ok")
 	var mu sync.Mutex
@@ -452,6 +454,7 @@ func TestRunConfigurationRefusals(t *testing.T) {
 }
 
 func TestRunConfigurationStopsTheRunWhenCancelled(t *testing.T) {
+	requirePTY(t)
 	f := newStepFixture(t)
 	writeRunJSON(t, f.repo, "echo started; sleep 30")
 	ctx, cancel := context.WithCancel(context.Background())

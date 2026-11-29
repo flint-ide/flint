@@ -109,6 +109,7 @@ func TestProgramPath(t *testing.T) {
 // its worktree, not the checkout it was branched from, and its run tab says
 // first that it is sandboxed.
 func TestSandboxedScriptRuns(t *testing.T) {
+	requirePTY(t)
 	if s := sandbox.Probe(); !s.Available {
 		t.Skipf("no sandbox on this system: %s", s.Reason)
 	}
@@ -148,6 +149,7 @@ func TestSandboxedScriptRuns(t *testing.T) {
 // lets the writes through and only the fingerprint catches them; on macOS
 // the profile refuses them, so nothing changes.
 func TestScriptChangesToWhatLaterStepsRunAreReported(t *testing.T) {
+	requirePTY(t)
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skip("script steps run with sh on Linux and macOS")
 	}

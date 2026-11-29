@@ -213,8 +213,10 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 			if port, err := a.mcp.Port(); err == nil && port != proxy.port {
 				forward = append(forward, port)
 				forwarded = append(forwarded, "Flint's MCP server")
-			} else {
+			} else if err != nil {
 				a.logf("agent sandbox: Flint's MCP server is not reachable from the confined agent: %v", err)
+			} else {
+				a.logf("agent sandbox: Flint's MCP server shares the proxy's port, so it is not forwarded")
 			}
 		}
 	}

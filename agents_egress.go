@@ -279,6 +279,6 @@ func (a *App) say(chat, text string) {
 		return
 	}
 	if an, ok := a.agents.(announcer); ok {
-		_ = an.Announce(chat, as.Event{Kind: as.KindError, Text: text})
+		_ = an.Announce(chat, as.Event{Kind: as.KindNotice, Text: text})
 	}
 }

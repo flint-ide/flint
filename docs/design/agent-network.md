@@ -157,7 +157,7 @@ These keys go in the `agentTasks` section (`internal/settings/tasks.go`), next t
   - `drain() []string`: the hosts refused since the last call.
 - **A refusal** does three things:
   - It is logged: `slog.Warn("agent sandbox: refused a connection", "chat", id, "host", host, "port", port, "reason", reason)`. The first 100 refusals of a chat are logged one by one. After that, one line per host with its count is logged when the proxy closes. Every refusal is accounted for and the log stays bounded.
-  - The first refusal of each host is announced in the chat (`Manager.Announce`, `KindError`, at most 20 hosts, then once "more connections were refused: see the log"): "The sandbox refused a connection to `registry.npmjs.org:443` (not on the list). If the agent needs it, add `registry.npmjs.org` under “Hosts a confined agent may reach” (agentTasks.sandboxAllowedHosts) in Settings ▸ Agents ▸ Agent tasks; it applies to chats started or resumed afterwards." Plain HTTP reads: "The sandbox refused a plain-HTTP request to `example.com`: only HTTPS goes through it."
+  - The first refusal of each host is announced in the chat (`Manager.Announce`, `KindNotice`, at most 20 hosts, then once "more connections were refused: see the log"): "The sandbox refused a connection to `registry.npmjs.org:443` (not on the list). If the agent needs it, add `registry.npmjs.org` under “Hosts a confined agent may reach” (agentTasks.sandboxAllowedHosts) in Settings ▸ Agents ▸ Agent tasks; it applies to chats started or resumed afterwards." Plain HTTP reads: "The sandbox refused a plain-HTTP request to `example.com`: only HTTPS goes through it."
   - It is recorded for `drain`.
 - **Workflow steps.** `feature.ChatResult` gains `NetworkRefused []string`. `featureHost.WaitChat` fills it with `drain()` for the chat. The workflows engine adds one log line on the step when the field is not empty: "The sandbox refused the agent's connections to a.com, b.com:8443: add the hosts this step needs to agentTasks.sandboxAllowedHosts (Settings ▸ Agents ▸ Agent tasks)." The line is not added to the agent's feedback, because changing the sandbox is the user's decision, as for the script hint.
 
@@ -165,7 +165,7 @@ These keys go in the `agentTasks` section (`internal/settings/tasks.go`), next t
 
 - `lib/agentSandbox.ts`: the tooltip's network line is either "network: on (needed for the model provider)" or "network: only through Flint's proxy, to api.anthropic.com, … (agentTasks.sandboxAllowedHosts); Flint's MCP server stays reachable". On macOS with `"allowlist"` it adds "local servers on localhost: not reachable". `AGENT_SANDBOX_TEXT` gains the setting's labels and hints. All of this is tested with `node:test`.
 - Settings ▸ Agents ▸ Agent tasks: the select, the host list and the status line described above.
-- The chat needs no new view, because refusals arrive as `KindError` events.
+- The chat needs no new view, because refusals arrive as `KindNotice` events, which the chat shows like an error line. The task tracker and the queue ignore them, so a refusal never marks a task `Failed` or an agent down.
 
 ## Security
 

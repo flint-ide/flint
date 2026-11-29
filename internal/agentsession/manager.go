@@ -796,4 +796,4 @@ func (m *Manager) get(id string) (*managed, error) {
 }
 
 // checkUnconfined is a variable so a test can make the system refuse.
-var checkUnconfined = sandbox.CheckUnconfined
+var checkUnconfined = func() error { return sandbox.CheckUnconfined(sandbox.KindAgents) }

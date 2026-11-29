@@ -13,7 +13,7 @@ import (
 // checkUnconfined is a variable so a test can make the system refuse, as
 // agent.checkUnconfined does: a terminal is not sandboxed, but typing an agent
 // into one for the user is Flint starting an agent (nil on macOS and Linux).
-var checkUnconfined = sandbox.CheckUnconfined
+var checkUnconfined = func() error { return sandbox.CheckUnconfined(sandbox.KindAgents) }
 
 // ClaudeCommand makes sure Flint's Claude Code hooks file exists and returns
 // the command line that starts Claude with it, for the "New Claude Terminal"

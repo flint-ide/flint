@@ -52,7 +52,7 @@ func Valid(k Kind) bool {
 }
 
 // checkUnconfined is a variable so a test can make the system refuse.
-var checkUnconfined = sandbox.CheckUnconfined
+var checkUnconfined = func() error { return sandbox.CheckUnconfined(sandbox.KindAgents) }
 
 // Headless runs a one-shot prompt in dir and returns the agent's final answer.
 // input is extra context (e.g. a diff) that is piped or appended to the prompt.

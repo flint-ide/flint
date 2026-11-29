@@ -1,0 +1,109 @@
+// Package unconfined decides which kinds of process may run without a sandbox
+// on Windows: the user's switch (settings windows.allowUnconfined) counts only
+// when this machine also recorded the user's yes to a native dialog, in a file
+// only Go writes (docs/design/windows.md, stage c). The web view saves
+// settings.json and other programs can edit it, so it alone never decides.
+package unconfined
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+
+	"flint/internal/config"
+	"flint/internal/extensions/sandbox"
+	"flint/internal/settings"
+)
+
+// FileName is the confirmation file inside the config directory.
+const FileName = "unconfined.json"
+
+type record struct {
+	Confirmed []string `json:"confirmed"`
+}
+
+var mu sync.Mutex // serializes read-modify-write of the file in this process
+
+// Allowed is which kinds may run unconfined: setting on and confirmed.
+type Allowed struct{ kinds map[sandbox.Kind]bool }
+
+// Has reports whether kind k may run unconfined.
+func (a Allowed) Has(k sandbox.Kind) bool { return a.kinds[k] }
+
+// Confirmed reads the kinds the user confirmed. A missing, unreadable or
+// garbled file confirms nothing; unknown kinds are ignored.
+func Confirmed(configDir string) map[sandbox.Kind]bool {
+	out := map[sandbox.Kind]bool{}
+	data, err := os.ReadFile(filepath.Join(configDir, FileName))
+	if err != nil {
+		return out
+	}
+	var r record
+	if json.Unmarshal(data, &r) != nil {
+		return out
+	}
+	for _, name := range r.Confirmed {
+		if k := sandbox.Kind(name); k.Valid() {
+			out[k] = true
+		}
+	}
+	return out
+}
+
+// Load reports which kinds may run unconfined: the setting is on and its
+// confirmation is recorded.
+func Load(configDir string, s settings.Settings) Allowed {
+	return decideAll(s.Windows.AllowUnconfined, Confirmed(configDir))
+}
+
+func decideAll(set settings.AllowUnconfined, confirmed map[sandbox.Kind]bool) Allowed {
+	a := Allowed{kinds: map[sandbox.Kind]bool{}}
+	for _, k := range sandbox.Kinds {
+		if set.Kind(string(k)) && confirmed[k] {
+			a.kinds[k] = true
+		}
+	}
+	return a
+}
+
+// Confirm records k after the user said yes in the native dialog. Only the
+// app calls it.
+func Confirm(configDir string, k sandbox.Kind) error { return update(configDir, k, true) }
+
+// Revoke forgets the confirmation of k.
+func Revoke(configDir string, k sandbox.Kind) error { return update(configDir, k, false) }
+
+func update(configDir string, k sandbox.Kind, on bool) error {
+	if !k.Valid() {
+		return fmt.Errorf("unknown kind %q", k)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	cur := Confirmed(configDir)
+	if cur[k] == on {
+		return nil
+	}
+	if on {
+		cur[k] = true
+	} else {
+		delete(cur, k)
+	}
+	var names []string
+	for _, kk := range sandbox.Kinds {
+		if cur[kk] {
+			names = append(names, string(kk))
+		}
+	}
+	slices.Sort(names)
+	path := filepath.Join(configDir, FileName)
+	if len(names) == 0 {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	return config.SaveJSON(path, record{Confirmed: names})
+}

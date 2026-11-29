@@ -421,4 +421,4 @@ func (e *engine) taskRun(taskID string) (feature.TaskRun, bool) {
 }
 
 // checkUnconfined is a variable so a test can make the system refuse.
-var checkUnconfined = sandbox.CheckUnconfined
+var checkUnconfined = func() error { return sandbox.CheckUnconfined(sandbox.KindAgents) }

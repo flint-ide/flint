@@ -124,6 +124,8 @@ type Settings struct {
 	AgentReview AgentReview `json:"agentReview"`
 	// Orchestration configures agents that start and direct agents (orchestration.go).
 	Orchestration Orchestration `json:"orchestration"`
+	// Windows holds the Windows-only switches (windows.go).
+	Windows Windows `json:"windows"`
 	// CI configures following your pull requests' checks (ci.go).
 	CI CI `json:"ci"`
 	// PRReview configures handing review comments to the agent (prreview.go).

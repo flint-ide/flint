@@ -2,6 +2,7 @@
 //
 //   "extensions": { "enabled": { "<id>": false }, "agentTools": { "<id>": false },
 //                   "decorations": { "<set id>": false }, "indexUrl": "https://…/index.json", "indexPublicKey": "<base64>",
+//                   "sources": [{ "repo": "acme/x", "name": "Acme" }, { "index": "https://…/index.json", "publicKey": "<base64>" }],
 //                   "requireSandbox": true, "<id>": { …its settings } }
 //
 // Kept as the flat object it is in the file, so values of extensions that
@@ -80,6 +81,91 @@ export function withIndexSetting(s: ExtensionsSettings, key: 'indexUrl' | 'index
   return out
 }
 
+/** An extra catalog (Go: internal/extensions/sources): a GitHub repository, or a signed index with its key. */
+export interface ExtensionSource {
+  readonly repo?: string
+  readonly index?: string
+  readonly publicKey?: string
+  readonly name?: string
+}
+
+export const MAX_SOURCES = 20
+
+/** Why a source entry is invalid, "" when valid (the same rules as Go's Source.Check). */
+export function sourceProblem(s: ExtensionSource): string {
+  const name = (s.name ?? '').trim()
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(s.name ?? '')) return 'The name can’t contain control characters.'
+  if ([...name].length > 60) return 'The name is longer than 60 characters.'
+  const repo = s.repo ?? ''
+  const idx = s.index ?? ''
+  if ((repo === '') === (idx === '')) return 'Set exactly one of a GitHub repository and an index address.'
+  if (repo !== '') {
+    if (s.publicKey) return 'A public key is for an index, not for a repository.'
+    const m = /^([^/]+)\/([^/]+?)(?:\.git)?$/.exec(repo)
+    if (!m) return 'A repository is written owner/repo, on github.com.'
+    const [, owner, name2] = m
+    if (!/^[A-Za-z0-9-]{1,39}$/.test(owner) || owner.startsWith('-') || owner.endsWith('-') || owner.includes('--')) return `“${owner}” is not a GitHub user or organization name.`
+    if (!/^[A-Za-z0-9._-]{1,100}$/.test(name2) || name2 === '.' || name2 === '..') return `“${name2}” is not a GitHub repository name.`
+    return ''
+  }
+  if (idx.length > 2048 || /[\s\\]/.test(idx)) return 'The index address contains characters a URL can’t have.'
+  let u: URL
+  try {
+    u = new URL(idx)
+  } catch {
+    return 'The index address is not a valid URL.'
+  }
+  if (u.protocol !== 'https:') return 'The index address must start with https://.'
+  if (u.username || u.password) return 'The index address can’t contain a user name or password.'
+  if (!u.hostname) return 'The index address has no host.'
+  if (u.search || idx.includes('?')) return 'The index address can’t have a query string (a token in it is a credential).'
+  if (u.hash || idx.includes('#')) return 'The index address can’t have a fragment.'
+  if (!s.publicKey) return 'An index needs its public key.'
+  if (!validIndexKey(s.publicKey)) return 'The public key is not a base64 Ed25519 key.'
+  return ''
+}
+
+/** The identity Go names a source by (Source.ID): "repo:owner/repo" in lower case, or "index:<url>". */
+export function sourceId(s: ExtensionSource): string {
+  if (s.repo) return `repo:${s.repo.replace(/\.git$/, '').toLowerCase()}`
+  try {
+    return `index:${new URL(s.index ?? '').href}`
+  } catch {
+    return ''
+  }
+}
+
+/** extensions.sources as Go keeps it: valid entries, no duplicates, at most MAX_SOURCES, names trimmed. */
+export function sourcesOf(s: ExtensionsSettings): readonly ExtensionSource[] {
+  if (!Array.isArray(s.sources)) return []
+  const seen = new Set<string>()
+  const out: ExtensionSource[] = []
+  for (const raw of s.sources as unknown[]) {
+    if (!isObject(raw)) continue
+    const str = (k: string) => (typeof raw[k] === 'string' ? (raw[k] as string) : undefined)
+    const src: { repo?: string; index?: string; publicKey?: string; name?: string } = {}
+    const repo = str('repo')?.replace(/\.git$/, '')
+    if (repo) src.repo = repo
+    if (str('index')) src.index = str('index')
+    if (str('publicKey')) src.publicKey = str('publicKey')
+    if (str('name')?.trim()) src.name = str('name')!.trim()
+    if (sourceProblem(src) !== '') continue
+    const id = sourceId(src)
+    if (seen.has(id) || out.length >= MAX_SOURCES) continue
+    seen.add(id)
+    out.push(src)
+  }
+  return out
+}
+
+/** The section with the sources list replaced; an empty list removes the key. */
+export function withSources(s: ExtensionsSettings, list: readonly ExtensionSource[]): ExtensionsSettings {
+  const out: Record<string, unknown> = { ...s }
+  if (list.length) out.sources = list
+  else delete out.sources
+  return out
+}
+
 /** Keeps what Go keeps: the flag maps, the index's address and key, requireSandbox when on, and an object per valid id. */
 export function coerceExtensions(v: unknown): ExtensionsSettings {
   if (!isObject(v)) return {}
@@ -95,6 +181,8 @@ export function coerceExtensions(v: unknown): ExtensionsSettings {
       if (value === true) out[key] = true
     } else if (ID.test(key) && isObject(value)) out[key] = value
   }
+  const list = sourcesOf(v)
+  if (list.length) out.sources = list
   const index = indexSettings(v)
   if (index.url) out.indexUrl = index.url
   if (index.publicKey) out.indexPublicKey = index.publicKey

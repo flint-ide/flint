@@ -35,8 +35,9 @@ func TestResumedThreadCountsOnlyTheTurn(t *testing.T) {
 }
 
 func TestTurnUsageSplitsCachedInput(t *testing.T) {
-	s := &session{usage: tokenBreakdown{InputTokens: 100, CachedInputTokens: 60, OutputTokens: 5}, usageKnown: true}
-	tr := &turn{usageBase: s.usage, baseKnown: true}
+	s := newSession("/", func(agentsession.Event) {})
+	s.usage, s.usageKnown = tokenBreakdown{InputTokens: 100, CachedInputTokens: 60, OutputTokens: 5}, true
+	tr := &turn{usageBase: s.usage, lastTotal: s.usage, baseKnown: true}
 	s.turn = tr
 	s.onTokenUsage(tokenBreakdown{InputTokens: 300, CachedInputTokens: 200, CacheWriteInputTokens: 10, OutputTokens: 9},
 		tokenBreakdown{InputTokens: 200, CachedInputTokens: 140, CacheWriteInputTokens: 10, OutputTokens: 4}, 1000)

@@ -474,3 +474,18 @@ func TestToolCallsAreCancelledOnClose(t *testing.T) {
 	}
 	<-done
 }
+
+func TestPortListensWithoutAToken(t *testing.T) {
+	s := newTestServer(t, Options{})
+	p, err := s.Port()
+	if err != nil || p <= 0 || !s.Listening() || s.Live() != 0 {
+		t.Fatalf("Port = %d, %v; listening %v, live %d", p, err, s.Listening(), s.Live())
+	}
+	if again, _ := s.Port(); again != p {
+		t.Errorf("a second call gave %d, want %d", again, p)
+	}
+	_ = s.Close()
+	if _, err := s.Port(); err == nil {
+		t.Error("a closed server gave a port")
+	}
+}

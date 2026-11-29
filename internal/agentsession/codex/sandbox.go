@@ -45,3 +45,9 @@ func innerSandbox(goos string, confined bool, sandbox, approval string) (string,
 	}
 	return sandbox, approval
 }
+
+// SandboxNetwork implements agentsession.NetworkHosts: OpenAI's API and the
+// ChatGPT login.
+func (d *Driver) SandboxNetwork() ([]string, []string) {
+	return []string{"api.openai.com", "auth.openai.com", "chatgpt.com"}, nil
+}

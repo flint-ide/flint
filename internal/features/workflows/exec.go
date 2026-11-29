@@ -39,6 +39,9 @@ type outcome struct {
 	// hint is a line for the user after a failure (sandboxHint), kept out
 	// of the feedback an agent gets.
 	hint string
+	// note is a line logged on the step whatever its end (the hosts the
+	// agent's sandbox refused, networkNote).
+	note string
 	// kept are the files a passing step left (artifacts.go); feedback is
 	// the note an agent step gets when it failed for one (Retry tells it).
 	kept     []Artifact
@@ -86,7 +89,10 @@ func (o outcome) apply(r Run, p policy, now int64) Run {
 
 // applyTo is the transition the outcome makes for step m: apply outside a
 // group, the member's own end in one.
-func (o outcome) applyTo(r Run, m int, p policy, now int64) Run {
+func (o outcome) applyTo(r Run, m int, p policy, now int64) (out Run) {
+	if o.note != "" {
+		defer func() { out = out.logged(now, m, o.note) }()
+	}
 	if o.pass && o.kept != nil {
 		r = r.withKept(m, o.kept)
 	}
@@ -314,8 +320,14 @@ func (e *engine) followChat(ctx context.Context, r Run, s stepStart, chat string
 	id, m := r.ID, s.member
 	kind := r.Steps[m].Kind
 	complete := func(fn func(Run, int, policy, int64) Run) error { return e.completeStep(id, s, fn) }
+	var refused []string // hosts the agent's sandbox refused, over every turn of the wait
 	for {
 		res, err := e.host.WaitChat(ctx, chat)
+		for _, h := range res.NetworkRefused {
+			if !slices.Contains(refused, h) {
+				refused = append(refused, h)
+			}
+		}
 		if err != nil {
 			if ctx.Err() == nil {
 				_ = e.completeStep(id, s, failed(reasonClosed, "", false).applyTo)
@@ -333,6 +345,7 @@ func (e *engine) followChat(ctx context.Context, r Run, s stepStart, chat string
 			continue
 		}
 		o, release := e.withArtifacts(ctx, r, m, o)
+		o.note = networkNote(refused)
 		_ = e.completeStep(id, s, o.applyTo)
 		release()
 		return
@@ -444,4 +457,15 @@ func scriptOptions(s Settings, home string) feature.RunOptions {
 	return feature.RunOptions{Sandbox: &feature.Sandbox{
 		Network: string(s.SandboxNetwork), LocalSockets: s.SandboxLocalSockets, Terminals: s.SandboxTerminals, Writable: writable,
 	}}
+}
+
+// networkNote is the step's log line for the hosts its agent's sandbox
+// refused: the hint names the setting, and is not sent to the agent (changing
+// the sandbox is the user's decision).
+func networkNote(hosts []string) string {
+	if len(hosts) == 0 {
+		return ""
+	}
+	return textsafe.Plain("The sandbox refused the agent's connections to " + strings.Join(hosts, ", ") +
+		": add the hosts this step needs to agentTasks.sandboxAllowedHosts (Settings ▸ Agents ▸ Agent tasks).")
 }

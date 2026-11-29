@@ -85,3 +85,11 @@ func TestSandboxHome(t *testing.T) {
 		t.Errorf("default root %s", h.Root)
 	}
 }
+
+func TestSandboxNetwork(t *testing.T) {
+	var nh agentsession.NetworkHosts = New(Options{})
+	hosts, env := nh.SandboxNetwork()
+	if !slices.Equal(hosts, []string{"api.openai.com", "auth.openai.com", "chatgpt.com"}) || len(env) != 0 {
+		t.Errorf("hosts %v, env %v", hosts, env)
+	}
+}

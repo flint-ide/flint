@@ -16,6 +16,7 @@ import (
 	"flint/internal/agenthost/hostmode"
 	as "flint/internal/agentsession"
 	"flint/internal/agenttask"
+	"flint/internal/egress"
 	"flint/internal/extensions/sandbox"
 	"flint/internal/git"
 	"flint/internal/settings"
@@ -39,6 +40,16 @@ const agentSandboxOff = "switch off “Run agent tasks in a sandbox” in Settin
 type chatSandbox struct {
 	confiner as.Confiner
 	view     *as.SandboxView
+	// egress is the chat's network proxy with agentTasks.sandboxNetwork
+	// "allowlist" (agents_egress.go); nil otherwise.
+	egress *chatEgress
+}
+
+// close ends what the sandbox holds (the proxy): a chat that did not start.
+func (sb *chatSandbox) close() {
+	if sb != nil {
+		sb.egress.close()
+	}
 }
 
 // definition is the defined agent name is in loaded (nil for any other
@@ -68,25 +79,49 @@ func (a *App) confined(info *as.SessionInfo, sb *chatSandbox) {
 		return
 	}
 	info.Sandbox = sb.view
-	a.chatSandboxes.set(info.ID, sb.view)
+	a.chatSandboxes.set(info.ID, sb)
+	sb.egress.bindChat(info.ID)
 }
 
-// chatSandboxes are the views of the running confined chats, by chat id.
+// chatSandboxes are the running confined chats' sandboxes, by chat id.
 type chatSandboxes struct{ m sync.Map }
 
-func (c *chatSandboxes) set(id string, v *as.SandboxView) {
-	if v != nil {
-		c.m.Store(id, v)
+func (c *chatSandboxes) set(id string, sb *chatSandbox) {
+	if sb != nil {
+		if old, ok := c.m.Swap(id, sb); ok && old != sb {
+			old.(*chatSandbox).close()
+		}
 	}
 }
 
 func (c *chatSandboxes) get(id string) *as.SandboxView {
-	v, _ := c.m.Load(id)
-	view, _ := v.(*as.SandboxView)
-	return view
+	if sb := c.sandbox(id); sb != nil {
+		return sb.view
+	}
+	return nil
 }
 
-func (c *chatSandboxes) drop(id string) { c.m.Delete(id) }
+func (c *chatSandboxes) sandbox(id string) *chatSandbox {
+	v, _ := c.m.Load(id)
+	sb, _ := v.(*chatSandbox)
+	return sb
+}
+
+// drop forgets a chat's sandbox and closes its proxy.
+func (c *chatSandboxes) drop(id string) {
+	if v, ok := c.m.LoadAndDelete(id); ok {
+		v.(*chatSandbox).close()
+	}
+}
+
+// networkRefused returns the hosts the chat's sandbox refused since the
+// last call (a workflow step's log).
+func (c *chatSandboxes) networkRefused(id string) []string {
+	if sb := c.sandbox(id); sb != nil {
+		return sb.egress.drain()
+	}
+	return nil
+}
 
 // agentSandbox returns the sandbox a chat of engine in cwd starts in, with
 // the additional folders of ctx (a joint group's worktrees): nil when the
@@ -97,7 +132,7 @@ func (c *chatSandboxes) drop(id string) { c.m.Delete(id) }
 // (sandboxedWorktree). def is the defined agent the chat starts as (nil
 // otherwise); this version ignores it: per-agent sandbox settings plug in
 // here.
-func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentdefs.Definition) (*chatSandbox, error) {
+func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentdefs.Definition) (sb *chatSandbox, retErr error) {
 	_ = def
 	cfg := a.currentSettings().AgentTasks
 	if !cfg.Confined() {
@@ -149,7 +184,42 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 		}
 		envKey, envValue, userRoot = h.Env, private, h.Root
 	}
+	var proxy *chatEgress
+	var netEnv, hosts, forwarded []string
+	var forward []int
+	if cfg.Allowlist() {
+		ok, why := probeLoopback()
+		if !ok {
+			if why == "" {
+				why = "not checked"
+			}
+			return nil, fmt.Errorf("the sandbox cannot limit this agent's network here (%s): set “Network for confined agents” to Open in Settings ▸ Agents ▸ Agent tasks (or %s)", why, agentSandboxOff)
+		}
+		s.Loopback, s.LoopbackReason = true, ""
+		var rules egress.Rules
+		if rules, hosts, netEnv, err = a.networkHosts(engine, cfg.SandboxAllowedHosts); err != nil {
+			return fail(err)
+		}
+		if proxy, err = newChatEgress(rules, a.say); err != nil {
+			return fail(err)
+		}
+		defer func() {
+			if retErr != nil {
+				proxy.close() // the chat does not start: nothing else would
+			}
+		}()
+		forward = []int{proxy.port}
+		if a.mcp != nil && a.allowMCP(cwd) {
+			if port, err := a.mcp.Port(); err == nil && port != proxy.port {
+				forward = append(forward, port)
+				forwarded = append(forwarded, "Flint's MCP server")
+			} else {
+				a.logf("agent sandbox: Flint's MCP server is not reachable from the confined agent: %v", err)
+			}
+		}
+	}
 	policy, what, err := sandbox.BuildAgent(sandbox.AgentRequest{
+		Allowlist: cfg.Allowlist(), Forward: forward,
 		GOOS: runtime.GOOS, Home: home, ConfigDir: realPath(a.configDir), RunDir: hostmode.RunDir(a.configDir),
 		Worktrees: worktrees, TempDirs: scriptTempDirs(), State: login,
 		Writable:     expandAll(cfg.SandboxWritable, home),
@@ -167,13 +237,17 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 	if err := a.markSandboxed(common); err != nil {
 		return fail(fmt.Errorf("cannot remember the task as sandboxed: %w", err))
 	}
-	sb := &chatSandbox{}
+	sb = &chatSandbox{}
+	sb.egress = proxy
 	sb.confiner = func(argv, env []string) ([]string, []string, error) {
 		if !filepath.IsAbs(argv[0]) {
 			return nil, nil, fmt.Errorf("%s is not an absolute path", argv[0])
 		}
 		if envKey != "" {
 			env = as.SetEnv(env, envKey, envValue)
+		}
+		if proxy != nil {
+			env = proxyEnvironment(env, proxy.port, netEnv)
 		}
 		args, extra, err := sandbox.Command(launcher, policy, s, argv)
 		if err != nil {
@@ -182,6 +256,10 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 		return args, append(env, extra...), nil
 	}
 	sb.view = sandboxView(s, policy, what, home, userRoot, refs)
+	sb.view.Network = settings.NetworkOpen
+	if proxy != nil {
+		sb.view.Network, sb.view.Hosts, sb.view.Forwarded = settings.NetworkAllowlist, hosts, forwarded
+	}
 	return sb, nil
 }
 
@@ -437,6 +515,10 @@ type AgentSandboxSupport struct {
 	// LocalSocketsAlwaysOpen: this system cannot close local sockets while
 	// the network is open (macOS).
 	LocalSocketsAlwaysOpen bool `json:"localSocketsAlwaysOpen"`
+	// Allowlist: "Only listed hosts" can be enforced here; AllowlistReason
+	// says why not (agentTasks.sandboxNetwork).
+	Allowlist       bool   `json:"allowlist"`
+	AllowlistReason string `json:"allowlistReason"`
 }
 
 // AgentSandboxSupport reports what Settings shows next to "Run agent tasks
@@ -447,5 +529,9 @@ func (s *SettingsAPI) AgentSandboxSupport() AgentSandboxSupport {
 	if gaps == nil {
 		gaps = []string{}
 	}
-	return AgentSandboxSupport{Available: p.Available, Mechanism: p.Mechanism, Reason: p.Reason, Gaps: gaps, LocalSocketsAlwaysOpen: runtime.GOOS == "darwin"}
+	out := AgentSandboxSupport{Available: p.Available, Mechanism: p.Mechanism, Reason: p.Reason, Gaps: gaps, LocalSocketsAlwaysOpen: runtime.GOOS == "darwin"}
+	if p.Available {
+		out.Allowlist, out.AllowlistReason = probeLoopback()
+	}
+	return out
 }

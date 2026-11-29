@@ -247,7 +247,7 @@ func (h featureHost) WaitChat(ctx context.Context, chat string) (feature.ChatRes
 	case err != nil:
 		return feature.ChatResult{}, fmt.Errorf("wait for chat %s: %w", shortText(chat, 80), err)
 	}
-	return feature.ChatResult{State: live.State, Error: live.Error}, nil
+	return feature.ChatResult{State: live.State, Error: live.Error, NetworkRefused: h.a.chatSandboxes.networkRefused(chat)}, nil
 }
 
 // ChatOutput is the registry's output of the chat, which Registry.Output

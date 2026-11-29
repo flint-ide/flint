@@ -1,20 +1,25 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	as "flint/internal/agentsession"
 	"flint/internal/config"
+	"flint/internal/egress"
 	"flint/internal/extensions/sandbox"
 	"flint/internal/feature"
 	"flint/internal/git"
@@ -31,13 +36,19 @@ type confineDriver struct {
 	next    int
 	starts  [][]string // argv then env, per start or resume
 	onStart func()     // called before the process would start
+	env     []string   // more environment the engine would get
+}
+
+// SandboxNetwork is the fake engine's provider (as.NetworkHosts).
+func (d *confineDriver) SandboxNetwork() ([]string, []string) {
+	return []string{"api.engine.test"}, []string{"ENGINE_QUIET=1"}
 }
 
 func (d *confineDriver) open(ctx context.Context, id, cwd string) (as.SessionInfo, error) {
 	if d.onStart != nil {
 		d.onStart()
 	}
-	argv, env, err := as.Confine(ctx, []string{"/bin/agent", "--flag"}, []string{"A=1"})
+	argv, env, err := as.Confine(ctx, []string{"/bin/agent", "--flag"}, append([]string{"A=1"}, d.env...))
 	if err != nil {
 		return as.SessionInfo{}, err
 	}
@@ -449,5 +460,262 @@ func TestSandboxedWorktreeRunsNothingUnconfined(t *testing.T) {
 	other := f.create("Other task")
 	if !f.app.runTrusted(other.Worktree) || f.app.untrusted(other.Worktree) {
 		t.Error("a task never confined is restricted")
+	}
+}
+
+// allowlistFixture is a sandbox fixture with agentTasks.sandboxNetwork
+// "allowlist" and a system that can enforce it.
+func allowlistFixture(t *testing.T, hosts ...string) *sandboxFixture {
+	t.Helper()
+	f := newSandboxFixture(t)
+	f.app.settings.AgentTasks.SandboxNetwork = settings.NetworkAllowlist
+	f.app.settings.AgentTasks.SandboxAllowedHosts = hosts
+	probe := probeLoopback
+	probeLoopback = func() (bool, string) { return true, "" }
+	t.Cleanup(func() { probeLoopback = probe })
+	f.drv.env = []string{"ALL_PROXY=socks5://elsewhere:1", "all_proxy=socks5://elsewhere:1", "HTTPS_PROXY=http://corporate:3128"}
+	return f
+}
+
+// connectRefused sends a CONNECT for target to the proxy at port and returns
+// the status line.
+func connectStatus(t *testing.T, port, target string) string {
+	t.Helper()
+	c, err := net.DialTimeout("tcp", "127.0.0.1:"+port, 2*time.Second)
+	if err != nil {
+		return "dial: " + err.Error()
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+	fmt.Fprintf(c, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", target, target)
+	line, _ := bufio.NewReader(c).ReadString('\n')
+	return strings.TrimSpace(line)
+}
+
+func envValue(env []string, key string) (string, bool) {
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, key+"="); ok {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+func TestAgentSandboxAllowlistEnvironment(t *testing.T) {
+	f := allowlistFixture(t, "Registry.NPMJS.org.")
+	info, err := f.open(f.task.Worktree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := f.drv.last()
+	spec, _ := envValue(got, "FLINT_SANDBOX_LAUNCH")
+	url, ok := envValue(got, "HTTPS_PROXY")
+	if !ok || !strings.HasPrefix(url, "http://127.0.0.1:") {
+		t.Fatalf("HTTPS_PROXY = %q in %q", url, got)
+	}
+	for _, k := range []string{"https_proxy", "HTTP_PROXY", "http_proxy"} {
+		if v, _ := envValue(got, k); v != url {
+			t.Errorf("%s = %q, want %q", k, v, url)
+		}
+	}
+	for _, k := range []string{"NO_PROXY", "no_proxy"} {
+		if v, _ := envValue(got, k); v != "127.0.0.1,localhost,::1" {
+			t.Errorf("%s = %q", k, v)
+		}
+	}
+	if v, _ := envValue(got, "NODE_USE_ENV_PROXY"); v != "1" {
+		t.Errorf("NODE_USE_ENV_PROXY = %q", v)
+	}
+	if v, _ := envValue(got, "ENGINE_QUIET"); v != "1" {
+		t.Errorf("the driver's variable is missing: %q", got)
+	}
+	for _, k := range []string{"ALL_PROXY", "all_proxy"} {
+		if v, ok := envValue(got, k); ok {
+			t.Errorf("%s = %q is still set", k, v)
+		}
+	}
+	for _, kv := range got {
+		if strings.HasPrefix(kv, "HTTPS_PROXY=") && kv != "HTTPS_PROXY="+url {
+			t.Errorf("a second HTTPS_PROXY: %q", kv)
+		}
+	}
+	// The view and the launch.
+	v := info.Sandbox
+	if v == nil || v.Network != settings.NetworkAllowlist || !slices.Equal(v.Hosts, []string{"api.engine.test", "registry.npmjs.org"}) {
+		t.Fatalf("view = %+v", v)
+	}
+	port := strings.TrimPrefix(url, "http://127.0.0.1:")
+	if runtime.GOOS == "linux" && !strings.Contains(spec, `"forward":[`+port+`]`) {
+		t.Errorf("the launch does not forward the proxy's port %s:\n%s", port, spec)
+	}
+	// The proxy's rules: the engine's hosts and the user's.
+	if s := connectStatus(t, port, "evil.test:443"); !strings.Contains(s, "403") {
+		t.Errorf("an unlisted host: %q", s)
+	}
+	if s := connectStatus(t, port, "1.2.3.4:443"); !strings.Contains(s, "403") {
+		t.Errorf("an IP: %q", s)
+	}
+	if got := f.app.chatSandboxes.networkRefused(info.ID); !slices.Equal(got, []string{"evil.test", "1.2.3.4:443"}) {
+		t.Errorf("drain = %v", got)
+	}
+	if got := f.app.chatSandboxes.networkRefused(info.ID); len(got) != 0 {
+		t.Errorf("a second drain = %v", got)
+	}
+	// The proxy ends with the chat.
+	f.app.forgetChat(info.ID)
+	if s := connectStatus(t, port, "evil.test:443"); !strings.HasPrefix(s, "dial:") {
+		t.Errorf("the proxy outlives the chat: %q", s)
+	}
+}
+
+func TestAgentSandboxOpenNetworkIsToday(t *testing.T) {
+	f := newSandboxFixture(t)
+	f.app.settings.AgentTasks.SandboxAllowedHosts = []string{"a.example.com"} // ignored while open
+	f.drv.env = []string{"ALL_PROXY=socks5://elsewhere:1"}
+	info, err := f.open(f.task.Worktree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := f.drv.last()
+	for _, k := range []string{"HTTPS_PROXY", "NO_PROXY", "NODE_USE_ENV_PROXY", "ENGINE_QUIET"} {
+		if v, ok := envValue(got, k); ok {
+			t.Errorf("%s = %q with the network open", k, v)
+		}
+	}
+	if v, _ := envValue(got, "ALL_PROXY"); v != "socks5://elsewhere:1" {
+		t.Errorf("ALL_PROXY = %q", v)
+	}
+	if info.Sandbox == nil || info.Sandbox.Network != settings.NetworkOpen || len(info.Sandbox.Hosts) != 0 {
+		t.Errorf("view = %+v", info.Sandbox)
+	}
+	if spec, _ := envValue(got, "FLINT_SANDBOX_LAUNCH"); runtime.GOOS == "linux" && strings.Contains(spec, `"privateNetwork"`) {
+		t.Error("the open network got a namespace")
+	}
+}
+
+func TestAgentSandboxAllowlistFailsClosed(t *testing.T) {
+	f := allowlistFixture(t)
+	probeLoopback = func() (bool, string) {
+		return false, "unprivileged user namespaces are not allowed on this system (user.max_user_namespaces)"
+	}
+	_, err := f.open(f.task.Worktree)
+	if err == nil || !strings.Contains(err.Error(), "cannot limit this agent's network here (unprivileged user namespaces") ||
+		!strings.Contains(err.Error(), "“Network for confined agents” to Open") {
+		t.Fatalf("err = %v", err)
+	}
+	if n := f.drv.count(); n != 0 {
+		t.Errorf("%d agents started", n)
+	}
+	_, err = f.app.resumeChatWith(context.Background(), f.app.loadDefinedAgents(), "conf", f.task.Worktree, "s9", "")
+	if err == nil || f.drv.count() != 0 {
+		t.Errorf("resume: %v, %d started", err, f.drv.count())
+	}
+}
+
+// A chat that does not start leaves no proxy behind.
+func TestAgentSandboxAllowlistClosesProxyOnFailedStart(t *testing.T) {
+	f := allowlistFixture(t)
+	var port string
+	f.drv.onStart = func() {
+		// The confiner ran before this: no way to see its port from here, so
+		// the failure is made by the driver after Confine.
+	}
+	fail := &failingStart{confineDriver: f.drv}
+	f.app.agentMgr.Register("conf", fail)
+	_, err := f.open(f.task.Worktree)
+	if err == nil {
+		t.Fatal("the start did not fail")
+	}
+	port, _ = envValue(fail.seen, "HTTPS_PROXY")
+	port = strings.TrimPrefix(port, "http://127.0.0.1:")
+	if port == "" {
+		t.Fatal("the confiner never ran")
+	}
+	if s := connectStatus(t, port, "evil.test:443"); !strings.HasPrefix(s, "dial:") {
+		t.Errorf("the proxy outlives a failed start: %q", s)
+	}
+}
+
+// failingStart runs the confiner, then fails to start.
+type failingStart struct {
+	*confineDriver
+	seen []string
+}
+
+func (d *failingStart) Start(ctx context.Context, cwd string, s as.Sink) (as.SessionInfo, error) {
+	if _, err := d.confineDriver.Start(ctx, cwd, s); err != nil {
+		return as.SessionInfo{}, err
+	}
+	d.seen = d.confineDriver.last()
+	return as.SessionInfo{}, errors.New("the agent did not start")
+}
+
+func TestChatEgressRefusals(t *testing.T) {
+	var mu sync.Mutex
+	var said []string
+	say := func(chat, text string) { mu.Lock(); said = append(said, chat+": "+text); mu.Unlock() }
+	count := func() int { mu.Lock(); defer mu.Unlock(); return len(said) }
+	rules, _ := egress.ParseRules([]string{"ok.test"})
+	e, err := newChatEgress(rules, say)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.close()
+	port := strconv.Itoa(e.port)
+	// Before the chat has an id: kept, then announced once bound.
+	connectStatus(t, port, "early.test:443")
+	connectStatus(t, port, "early.test:443")
+	if count() != 0 {
+		t.Fatalf("announced before the chat had an id: %q", said)
+	}
+	e.bindChat("chat1")
+	if count() != 1 || !strings.Contains(said[0], "chat1: The sandbox refused a connection to `early.test:443` (not on the list)") ||
+		!strings.Contains(said[0], "add `early.test` under") || !strings.Contains(said[0], "agentTasks.sandboxAllowedHosts") {
+		t.Fatalf("said = %q", said)
+	}
+	// Once per host; a port is part of what is added; plain HTTP is its own.
+	connectStatus(t, port, "early.test:443")
+	connectStatus(t, port, "git.test:8443")
+	c, _ := net.Dial("tcp", "127.0.0.1:"+port)
+	fmt.Fprint(c, "GET http://plain.test/x HTTP/1.1\r\nHost: plain.test\r\n\r\n")
+	_, _ = bufio.NewReader(c).ReadString('\n')
+	c.Close()
+	if count() != 3 || !strings.Contains(said[1], "add `git.test:8443`") || !strings.Contains(said[2], "plain-HTTP request to `plain.test`") {
+		t.Fatalf("said = %q", said)
+	}
+	if got := e.drain(); !slices.Equal(got, []string{"early.test", "git.test:8443", "http://plain.test"}) {
+		t.Errorf("drain = %v", got)
+	}
+	// At most maxAnnouncedHosts hosts, then one note.
+	for i := 0; i < maxAnnouncedHosts+5; i++ {
+		connectStatus(t, port, fmt.Sprintf("h%d.test:443", i))
+	}
+	if n := count(); n != maxAnnouncedHosts+1 {
+		t.Errorf("announced %d notices", n)
+	}
+	if last := said[len(said)-1]; !strings.Contains(last, "refused more connections") {
+		t.Errorf("last notice = %q", last)
+	}
+	e.close()
+	if s := connectStatus(t, port, "ok.test:443"); !strings.HasPrefix(s, "dial:") {
+		t.Errorf("a closed proxy answered: %q", s)
+	}
+}
+
+func TestProxyEnvironment(t *testing.T) {
+	env := proxyEnvironment([]string{"A=1", "HTTPS_PROXY=http://old:1", "ALL_PROXY=x", "all_proxy=y", "NO_PROXY=corp"}, 4242, []string{"K=v", "bad"})
+	for k, want := range map[string]string{
+		"A": "1", "HTTPS_PROXY": "http://127.0.0.1:4242", "https_proxy": "http://127.0.0.1:4242", "HTTP_PROXY": "http://127.0.0.1:4242",
+		"http_proxy": "http://127.0.0.1:4242", "NO_PROXY": "127.0.0.1,localhost,::1", "no_proxy": "127.0.0.1,localhost,::1",
+		"NODE_USE_ENV_PROXY": "1", "K": "v",
+	} {
+		if v, ok := envValue(env, k); !ok || v != want {
+			t.Errorf("%s = %q (%v), want %q", k, v, ok, want)
+		}
+	}
+	for _, k := range []string{"ALL_PROXY", "all_proxy"} {
+		if _, ok := envValue(env, k); ok {
+			t.Errorf("%s survived", k)
+		}
 	}
 }

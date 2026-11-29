@@ -84,3 +84,16 @@ func TestSandboxHome(t *testing.T) {
 		t.Errorf("relative CLAUDE_CONFIG_DIR: %s", h.Root)
 	}
 }
+
+func TestSandboxNetwork(t *testing.T) {
+	var nh agentsession.NetworkHosts = New(Options{})
+	hosts, env := nh.SandboxNetwork()
+	for _, want := range []string{"api.anthropic.com", "console.anthropic.com", "platform.claude.com", "claude.ai"} {
+		if !slices.Contains(hosts, want) {
+			t.Errorf("hosts %v lack %s", hosts, want)
+		}
+	}
+	if !slices.Equal(env, []string{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"}) {
+		t.Errorf("env = %v", env)
+	}
+}

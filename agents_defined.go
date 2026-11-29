@@ -126,6 +126,8 @@ func (a *App) resumeChatWith(ctx context.Context, loaded loadedAgents, name, cwd
 	}
 	if err == nil {
 		a.confined(&info, sb)
+	} else {
+		sb.close()
 	}
 	return info, err
 }

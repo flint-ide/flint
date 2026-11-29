@@ -20,6 +20,7 @@ import { NumberField, Row, TextField } from './fields'
 import { SettingsProblemBanner } from './SettingsFileNotes'
 import { Select } from '../ui/Select'
 import { openVSCodeImport } from '../../store/vscodeImport'
+import { checkShell, checkShellArgs, formatShellArgs, parseShellArgs } from '../../lib/terminalShell'
 import { isMac } from '../../lib/platform'
 import { Button, Segment, Switch } from '@flint-ide/ui'
 
@@ -194,8 +195,25 @@ function TerminalSection() {
   return (
     <section>
       <h2>Terminal</h2>
-      <FontRows font={terminal} defaults={DEFAULT_SETTINGS.terminal} onChange={(f) => update({ terminal: f })} />
+      <FontRows font={terminal} defaults={DEFAULT_SETTINGS.terminal} onChange={(f) => update({ terminal: { ...terminal, ...f } })} />
       <p className="muted settings-note">Applies to terminals and run consoles (one point smaller there).</p>
+      <Row label="Shell" hint="The program new terminals start: a path or a name such as pwsh. Automatic: your login shell, or PowerShell on Windows.">
+        <TextField
+          value={terminal.shell}
+          placeholder="Automatic"
+          valid={(v) => checkShell(v.trim()) === ''}
+          onCommit={(v) => update({ terminal: { ...terminal, shell: v.trim(), shellArgs: v.trim() ? terminal.shellArgs : [] } })}
+        />
+      </Row>
+      <Row label="Arguments" hint="Empty: the usual ones for that shell (-l, -NoLogo). Needs a shell.">
+        <TextField
+          value={formatShellArgs(terminal.shellArgs)}
+          placeholder="Default"
+          valid={(v) => terminal.shell !== '' && checkShellArgs(parseShellArgs(v)) === ''}
+          onCommit={(v) => update({ terminal: { ...terminal, shellArgs: parseShellArgs(v) } })}
+        />
+      </Row>
+      <p className="muted settings-note">Applies to terminals opened from now on.</p>
       <BackgroundTerminalsSection />
     </section>
   )

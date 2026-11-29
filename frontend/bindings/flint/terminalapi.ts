@@ -78,7 +78,7 @@ export function Resume(id: string): $CancellablePromise<terminal$0.Resume> {
 }
 
 /**
- * Start launches the user's login shell in cwd (home when empty) with extra
+ * Start launches the user's shell (terminal.shell, else the system's default) in cwd (home when empty) with extra
  * environment variables (e.g. AWS_PROFILE). The frontend picks the id.
  */
 export function Start(id: string, cwd: string, cols: number, rows: number, env: { [_ in string]?: string }): $CancellablePromise<void> {

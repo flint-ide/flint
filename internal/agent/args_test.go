@@ -71,14 +71,37 @@ func TestCheckArgs(t *testing.T) {
 }
 
 func TestCheckPathAndModel(t *testing.T) {
-	for _, p := range []string{"", "claude", "/opt/homebrew/bin/claude", "/Users/me/my tools/codex"} {
-		if err := CheckPath(p); err != nil {
-			t.Errorf("CheckPath(%q) = %v", p, err)
-		}
-	}
-	for _, p := range []string{"./claude", "node_modules/.bin/claude", "-x", " claude", "/bin/a\nb", strings.Repeat("a", MaxPathLen+1)} {
-		if err := CheckPath(p); err == nil {
-			t.Errorf("CheckPath(%q) = nil, want error", p)
+	for _, tc := range []struct {
+		goos, path string
+		ok         bool
+	}{
+		{"linux", "", true},
+		{"linux", "claude", true},
+		{"linux", "/opt/homebrew/bin/claude", true},
+		{"darwin", "/Users/me/my tools/codex", true},
+		{"linux", "./claude", false},
+		{"linux", "node_modules/.bin/claude", false},
+		{"linux", "-x", false},
+		{"linux", " claude", false},
+		{"linux", "/bin/a\nb", false},
+		{"linux", strings.Repeat("a", MaxPathLen+1), false},
+		{"linux", `bin\claude`, true}, // a backslash is a file name character here
+		{"windows", "claude", true},
+		{"windows", "claude.cmd", true},
+		{"windows", `C:\Users\me\.local\bin\claude.exe`, true},
+		{"windows", `c:/tools/claude.exe`, true},
+		{"windows", `\\srv\share\claude.exe`, true},
+		{"windows", `.\claude.exe`, false},
+		{"windows", `bin\claude.exe`, false}, // a relative folder is the project's
+		{"windows", "bin/claude.exe", false},
+		{"windows", `\tools\claude.exe`, false}, // rooted, no drive
+		{"windows", `C:claude.exe`, false},      // relative to the drive's current folder
+		{"windows", `C:tools\claude.exe`, false},
+		{"windows", `\\`, false},
+		{"windows", "-x", false},
+	} {
+		if err := checkPath(tc.goos, tc.path); (err == nil) != tc.ok {
+			t.Errorf("checkPath(%s, %q) = %v, want ok=%v", tc.goos, tc.path, err, tc.ok)
 		}
 	}
 	for _, m := range []string{"", "opus", "claude-sonnet-4-5[1m]", "us.anthropic.claude-opus-4-1:0", "gpt-5-codex"} {

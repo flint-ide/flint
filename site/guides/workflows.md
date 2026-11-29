@@ -240,6 +240,23 @@ Two settings in **Settings ▸ Workflows** can do it for you:
 
 Flint does not read when a provider's limit resets, so choose a wait that fits your plan. Flint's own budget always pauses the run.
 
+## If Flint restarts
+
+When Flint quits while an agent or review step is working (you close it, `flint daemon` is restarted, the computer reboots), the next start **continues that step's chat**: Flint reopens the agent's own conversation and tells it "Flint restarted while you were working on this step. Check the state of the worktree and continue the step from where it stopped", with the step's result line. The agent keeps everything it knew, and the step does not count a new attempt. The run's log says "Flint restarted while this step was running: continuing its chat", then "Continued the step's chat after the restart".
+
+Flint never continues on its own:
+
+- a run you paused, or asked to pause: its step fails and waits for you;
+- a run waiting for your approval: a gate stays a gate;
+- a script step or a group of steps running together: they fail, and **Retry** runs them again;
+- a step continued 3 times in the same attempt.
+
+When the chat cannot be continued (the agent cannot resume earlier conversations, the conversation is gone, the folder is no longer trusted), the step fails as before and the log says why: "Could not continue the step's chat after the restart (…): Retry takes it again". **Retry** then starts a new chat. When Flint's usage budget or the agent's usage limit refuses, the run pauses instead, as it does for a step that starts: **Resume** (or **Continue anyway**, or **Resume after**) takes the step again in a new chat, without counting an attempt.
+
+Some agents reopen a conversation under a new id. The continued chat then shows as a new tab, and the tab you had of the old conversation stays as it was.
+
+To turn this off, clear **Continue an agent step's chat after Flint restarts** in **Settings ▸ Workflows** (`workflows.resumeInterrupted`): a step that was running then fails at the next start, and Retry takes it again.
+
 ## Run a workflow from a project item
 
 An item of a [project](projects.md) can name a workflow in its front matter:

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	as "flint/internal/agentsession"
 	"flint/internal/orchestrate"
@@ -174,6 +175,72 @@ func describeAgent(name, engine string) string {
 	return name + " (" + engine + ")"
 }
 
+// resumeChat reopens conversation sessionID of agent in cwd (a defined
+// agent on engine, "" resolving it now) with the definitions read now, and
+// makes it known as a chat the user reopens is: bound to its task and its
+// usage record, and registered for orchestration. AgentChatAPI.Resume and
+// a workflow step continued after a restart (ContinueStepChat) take it.
+//
+// Reopening one conversation is serialized (reopenedChats): when the window
+// and a continued workflow step reopen it at once, the second gets the chat
+// the first opened (also under a forked id) rather than a second session on
+// the same conversation.
+func (a *App) resumeChat(ctx context.Context, agent, cwd, sessionID, engine string) (as.SessionInfo, error) {
+	unlock := a.reopened.lock(sessionID)
+	defer unlock()
+	if info, ok := a.reopened.get(sessionID); ok {
+		if _, open := a.orch.Get(info.ID); open {
+			return info, nil
+		}
+	}
+	// A definition added, changed or removed since: read now, and resumed on
+	// exactly what this read found.
+	info, err := a.resumeChatWith(ctx, a.loadDefinedAgents(), agent, cwd, sessionID, engine)
+	if err != nil {
+		return info, err
+	}
+	a.bindTaskChat(info, cwd, true, sessionID)
+	a.usageChats.bind(info.ID, usageChat{chat: sessionID, agent: info.Agent, cwd: cwd, model: info.Model, profile: info.Profile, turnsBefore: a.usage.Turns(sessionID)})
+	a.adoptChat(info, cwd)
+	a.reopened.set(sessionID, info)
+	return info, nil
+}
+
+// reopenedChats are the conversations resumeChat reopened, by the session
+// id they were reopened with (a fork comes back under another id), and a
+// lock per such id so that one conversation is reopened once at a time.
+// An entry whose chat ended is dropped (forgetChat) or, when found, no
+// longer counts (resumeChat checks the registry).
+type reopenedChats struct {
+	locks sync.Map // session id -> *sync.Mutex
+	infos sync.Map // session id -> as.SessionInfo
+}
+
+func (r *reopenedChats) lock(id string) (unlock func()) {
+	v, _ := r.locks.LoadOrStore(id, &sync.Mutex{})
+	mu := v.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
+}
+
+func (r *reopenedChats) get(id string) (as.SessionInfo, bool) {
+	v, ok := r.infos.Load(id)
+	info, _ := v.(as.SessionInfo)
+	return info, ok
+}
+
+func (r *reopenedChats) set(id string, info as.SessionInfo) { r.infos.Store(id, info) }
+
+// drop forgets the reopened conversations whose chat is chat.
+func (r *reopenedChats) drop(chat string) {
+	r.infos.Range(func(k, v any) bool {
+		if info, _ := v.(as.SessionInfo); info.ID == chat {
+			r.infos.Delete(k) // its lock stays: a reopening may be waiting on it
+		}
+		return true
+	})
+}
+
 // adoptChat registers a chat reopened by Resume: the UI already has its tab.
 func (a *App) adoptChat(info as.SessionInfo, cwd string) {
 	if err := a.orch.Register(orchestrate.Node{ID: info.ID, Agent: info.Agent, Cwd: cwd}); err != nil {
@@ -185,6 +252,7 @@ func (a *App) adoptChat(info as.SessionInfo, cwd string) {
 func (a *App) forgetChat(id string) {
 	a.tasks.Unbind(id)
 	a.chatSandboxes.drop(id)
+	a.reopened.drop(id)
 	a.usageChats.unbind(id)
 	// The grant goes before the registry entry: a child registered in between
 	// finds its parent still there but inherits nothing, never a grant at a

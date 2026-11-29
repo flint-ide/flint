@@ -40,6 +40,9 @@ export function WorkflowsSection() {
       <Row label="Resume after" hint="A run that is “Paused by a limit” goes on by itself after this long. 0 means it waits until you click Resume.">
         <NumberField value={settings.resumeAfterMinutes} min={0} max={720} step={5} suffix="minutes" onCommit={(resumeAfterMinutes) => set({ resumeAfterMinutes })} />
       </Row>
+      <Row label="Continue an agent step's chat after Flint restarts" hint="An agent or review step that was running when Flint quit goes on in its own chat, without counting a new attempt. A run you paused is never continued. Off: the step fails and Retry takes it again in a new chat.">
+        <Switch checked={settings.resumeInterrupted} onCheckedChange={(resumeInterrupted) => set({ resumeInterrupted })} />
+      </Row>
       <Row label="Largest file a step may leave" hint="A step that must leave a file (artifacts: in its workflow) fails when the file is larger. Flint keeps a copy with the run, at most 32 MiB per run.">
         <NumberField value={settings.artifactMaxKiB} min={1} max={16384} step={256} suffix="KiB" onCommit={(artifactMaxKiB) => set({ artifactMaxKiB })} />
       </Row>

@@ -93,15 +93,38 @@ func promptIntro(r Run, m int) string {
 		b.WriteString("You are reviewing work another agent did. Do not change any files.\n")
 		b.WriteString(reviewerRules + "\n")
 		b.WriteString("Do not ask the user questions: nobody reads this chat until the step is over.\n")
-		b.WriteString("End your answer with one line, exactly: \"RESULT: PASS\" when the work is good as it is, " +
-			"or \"RESULT: FAIL\" after listing what must change.\n")
 	} else {
 		b.WriteString("Do only this step. Do not ask the user questions: nobody reads this chat until the step is over.\n")
 		b.WriteString(turnRules + "\n")
-		b.WriteString("End your answer with one line, exactly: \"RESULT: DONE\" when the step is done, " +
-			"or \"RESULT: BLOCKED\" when you cannot finish it, after saying why.\n")
 	}
+	b.WriteString(resultRule(step.Kind) + "\n")
 	return b.String()
+}
+
+// resultRule is the line that tells a step's agent how to end its answer:
+// the step prompt's and the continue message's.
+func resultRule(kind Kind) string {
+	if kind == KindReview {
+		return "End your answer with one line, exactly: \"RESULT: PASS\" when the work is good as it is, " +
+			"or \"RESULT: FAIL\" after listing what must change."
+	}
+	return "End your answer with one line, exactly: \"RESULT: DONE\" when the step is done, " +
+		"or \"RESULT: BLOCKED\" when you cannot finish it, after saying why."
+}
+
+// continueText opens the message a step's chat gets when Flint continues
+// it after a restart (continueMessage).
+const continueText = "Flint restarted while you were working on this step. Check the state of the worktree " +
+	"(git status, your last changes) and continue the step from where it stopped."
+
+// continueMessage is the message step m's chat gets when it is continued
+// after a restart: a constant text and the step's result rule, nothing
+// from the user or the agent.
+func continueMessage(r Run, m int) string {
+	if m < 0 || m >= len(r.Steps) {
+		return ""
+	}
+	return continueText + "\n" + resultRule(r.Steps[m].Kind)
 }
 
 // stepList is "1. Plan (done) · 2. Implement (now) · 3. Test (script) · …",

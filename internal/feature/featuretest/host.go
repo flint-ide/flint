@@ -4,6 +4,7 @@
 package featuretest
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -72,16 +73,21 @@ type Host struct {
 	// The workflow steps part: the StartStepChat calls, the scripted chat
 	// results and outputs, the tasks' latest chats, the stopped chats, and
 	// the scripted and recorded RunConfiguration calls.
-	stepChats  []StepChat
-	stepErr    error
-	results    map[string]feature.ChatResult
-	finished   map[string]chan struct{} // closed by FinishChat
-	outputs    map[string]string
-	questions  map[string][]feature.ChatQuestion
-	taskChats  map[string]string
-	stopped    []string
-	runResults map[string]runScript
-	runs       []RunCall
+	stepChats []StepChat
+	stepErr   error
+	// continued are the ContinueStepChat calls; continueErr and
+	// continueChat script their answer (SetContinueError, SetContinueChat).
+	continued    []StepChat
+	continueErr  error
+	continueChat string
+	results      map[string]feature.ChatResult
+	finished     map[string]chan struct{} // closed by FinishChat
+	outputs      map[string]string
+	questions    map[string][]feature.ChatQuestion
+	taskChats    map[string]string
+	stopped      []string
+	runResults   map[string]runScript
+	runs         []RunCall
 	// launches answer RunLaunch, by checkout and name; sandbox answers
 	// ScriptSandbox.
 	launches map[string]feature.RunLaunch
@@ -722,6 +728,60 @@ func (h *Host) StartStepChat(ctx context.Context, taskID, agent, prompt string, 
 	h.taskChats[taskID] = call.Chat
 	h.finished[call.Chat] = make(chan struct{})
 	return call.Chat, nil
+}
+
+// ContinueStepChat records the call (StepChat.Chat is the chat asked for)
+// and opens the chat again under the same id, or SetContinueChat's (a
+// fork), bound to the task, with a new turn that WaitChat waits for; with
+// SetContinueError it opens none. The task must exist.
+func (h *Host) ContinueStepChat(ctx context.Context, taskID, agent, chat, prompt string, opts feature.StepChatOptions) (string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.continued = append(h.continued, StepChat{Task: taskID, Agent: agent, Prompt: prompt, Chat: chat, Reviewer: opts.Reviewer})
+	err := h.continueErr
+	switch {
+	case err != nil:
+	case ctx.Err() != nil:
+		err = ctx.Err()
+	case chat == "" || strings.TrimSpace(prompt) == "":
+		err = errors.New("a step's chat to continue needs its id and a message")
+	default:
+		if _, ok := h.tasks[taskID]; !ok {
+			err = fmt.Errorf("no agent task %s (it was removed)", taskID)
+		}
+	}
+	if err != nil {
+		return "", err
+	}
+	// The message starts a new turn: an earlier FinishChat is over.
+	id := cmp.Or(h.continueChat, chat)
+	h.chats[id] = taskID
+	h.taskChats[taskID] = id
+	h.finished[id] = make(chan struct{})
+	delete(h.results, id)
+	return id, nil
+}
+
+// SetContinueError makes ContinueStepChat fail with err (nil: succeed).
+func (h *Host) SetContinueError(err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.continueErr = err
+}
+
+// SetContinueChat makes ContinueStepChat return chat as the continued
+// chat's id (a fork; "": the id asked for).
+func (h *Host) SetContinueChat(chat string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.continueChat = chat
+}
+
+// ContinuedChats returns the ContinueStepChat calls, in order.
+func (h *Host) ContinuedChats() []StepChat {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.continued)
 }
 
 // SetStepChatError makes StartStepChat fail with err (nil: succeed).

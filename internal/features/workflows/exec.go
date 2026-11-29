@@ -254,15 +254,72 @@ func (e *engine) takeChat(ctx context.Context, r Run, s stepStart) {
 		e.dropChat(id, s, chat)
 		return
 	}
+	e.followChat(ctx, r, s, chat, false)
+}
+
+// reasonNotContinued starts the reason of a continued chat whose turn
+// failed (a conversation the engine reopened but cannot go on with).
+const reasonNotContinued = "the step's chat could not be continued after the restart: "
+
+// continueChat continues an agent or review step that was running when
+// Flint quit (Continuing): its own chat is reopened by the engine's session
+// id and gets continueMessage, and the end of that turn is the step's end,
+// judged as takeChat's. A chat that cannot be continued fails the step
+// (ContinueFailed) with the host's reason, or holds the run when the reason
+// is a limit (limited); the attempt is not counted either way.
+func (e *engine) continueChat(ctx context.Context, r Run, s stepStart) {
+	id, m := r.ID, s.member
+	kind, old := r.Steps[m].Kind, r.Records[m].Chat
+	chat, err := e.host.ContinueStepChat(ctx, r.Task, r.memberAgent(m), old, continueMessage(r, m), feature.StepChatOptions{Reviewer: kind == KindReview})
+	e.addChat(id, chat)
+	if err != nil {
+		if ctx.Err() != nil { // Flint quits again, or the run was stopped
+			e.dropChat(id, s, chat)
+			return
+		}
+		// A limit (Flint's usage budget, the agent's usage limit) holds the
+		// run as it does a new chat's start (takeChat): resumeAfterMinutes
+		// or Continue anyway lifts it; the hold does not count the attempt.
+		kind := LimitKind(err.Error())
+		_ = e.completeStep(id, s, func(r Run, m int, p policy, now int64) Run {
+			if chat != "" {
+				r = r.withChat(m, chat)
+			}
+			if kind != "" {
+				return limited(r, kind, err.Error(), p, now)
+			}
+			return r.ContinueFailed(err.Error(), now)
+		})
+		return
+	}
+	if e.completeStep(id, s, func(r Run, m int, _ policy, now int64) Run {
+		return r.withChat(m, chat).logged(now, m, continuedText)
+	}) != nil {
+		e.dropChat(id, s, chat)
+		return
+	}
+	e.followChat(ctx, r, s, chat, true)
+}
+
+// followChat waits for the end of the turn of chat, the step's, and
+// records the step's end: the one judging of an agent or review step's
+// chat, for a new chat (takeChat) and a continued one (continueChat).
+func (e *engine) followChat(ctx context.Context, r Run, s stepStart, chat string, continued bool) {
+	id, m := r.ID, s.member
+	kind := r.Steps[m].Kind
 	res, err := e.host.WaitChat(ctx, chat)
 	if err != nil {
 		if ctx.Err() == nil {
 			_ = e.completeStep(id, s, failed(reasonClosed, "", false).applyTo)
 		}
-		return // Flint quits: the step is interrupted at the next start
+		return // Flint quits: the step is continued or interrupted at the next start
 	}
 	out := e.host.ChatOutput(chat, outputLines)
-	o, release := e.withArtifacts(ctx, r, m, chatOutcome(kind, res, out))
+	o := chatOutcome(kind, res, out)
+	if continued && res.State == agenttask.Failed && o.limit == "" {
+		o.reason = reasonNotContinued + o.reason
+	}
+	o, release := e.withArtifacts(ctx, r, m, o)
 	_ = e.completeStep(id, s, o.applyTo)
 	release()
 }

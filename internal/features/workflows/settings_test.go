@@ -70,7 +70,7 @@ func TestSettings(t *testing.T) {
 			t.Errorf("check(%+v) = %v", c.in, err)
 		}
 	}
-	if d := Section.Default(); !reflect.DeepEqual(d, Settings{MaxAttempts: 3, Sandbox: "on", SandboxNetwork: "loopback", SandboxWritable: []string{}, Schedules: []Schedule{}, ArtifactMaxKiB: 1024}) {
+	if d := Section.Default(); !reflect.DeepEqual(d, Settings{MaxAttempts: 3, ResumeInterrupted: true, Sandbox: "on", SandboxNetwork: "loopback", SandboxWritable: []string{}, Schedules: []Schedule{}, ArtifactMaxKiB: 1024}) {
 		t.Errorf("default %+v", d)
 	}
 }
@@ -104,6 +104,39 @@ func TestSettingsSandboxFromFile(t *testing.T) {
 		}
 		if got := Section.Get(settings.Normalize(s)).Sandbox; got != c.want {
 			t.Errorf("%s: sandbox %q, want %q", c.json, got, c.want)
+		}
+	}
+}
+
+// resumeInterrupted is on by default and when the key is missing; false
+// turns it off. A value of another type leaves the section unreadable, as
+// for the other booleans: the defaults apply.
+func TestSettingsResumeInterruptedFromFile(t *testing.T) {
+	settings.Register(Section)
+	cases := []struct {
+		json string
+		want bool
+	}{
+		{`{}`, true},
+		{`{"workflows": {}}`, true},
+		{`{"workflows": {"maxAttempts": 2}}`, true},
+		{`{"workflows": {"resumeInterrupted": true}}`, true},
+		{`{"workflows": {"resumeInterrupted": false}}`, false},
+		{`{"workflows": {"resumeInterrupted": null}}`, true},
+	}
+	for _, c := range cases {
+		var s settings.Settings
+		if err := json.Unmarshal([]byte(c.json), &s); err != nil {
+			t.Fatal(err)
+		}
+		if got := Section.Get(settings.Normalize(s)).ResumeInterrupted; got != c.want {
+			t.Errorf("%s: resumeInterrupted %v, want %v", c.json, got, c.want)
+		}
+	}
+	for _, raw := range []string{`{"resumeInterrupted": "no"}`, `{"resumeInterrupted": 0}`} {
+		s := defaultSettings()
+		if err := json.Unmarshal([]byte(raw), &s); err == nil {
+			t.Errorf("%s read without an error", raw)
 		}
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	as "flint/internal/agentsession"
@@ -97,6 +98,72 @@ func (h featureHost) StartStepChat(ctx context.Context, taskID, agent, prompt st
 		return info.ID, err // "" unless the chat opened and only its prompt failed
 	}
 	return info.ID, nil
+}
+
+// maxStepChatID bounds the session id of a step's chat to continue.
+const maxStepChatID = 128
+
+// ContinueStepChat continues the step's chat chat after Flint restarted:
+// with the checks of StartStepChat (the task, its worktree, trusted), the
+// conversation is reopened by the engine's session id as Open reopens an
+// agent task's chat (resumeChat), unless the registry already has it (the
+// window or a client reopened it first), and prompt is sent from Flint
+// through promptChat (the usage budget, redaction). A reviewer's chat is
+// reopened as a reviewer's (as.WithReviewer). The id is a stored value: it
+// is checked before it reaches a driver. Errors are redacted: a driver's may
+// carry what it read.
+func (h featureHost) ContinueStepChat(ctx context.Context, taskID, agent, chat, prompt string, opts feature.StepChatOptions) (string, error) {
+	a := h.a
+	if err := checkStepChatID(chat); err != nil {
+		return "", err
+	}
+	if err := checkStepPrompt(prompt); err != nil {
+		return "", err
+	}
+	task, err := a.stepTask(taskID)
+	if err != nil {
+		return "", err
+	}
+	if task, err = a.chatTask(task); err != nil {
+		return "", err
+	}
+	if err := a.checkStepFolder("the worktree", task.Worktree); err != nil {
+		return "", err
+	}
+	id := chat
+	if _, open := a.orch.Get(chat); !open {
+		sctx, cancel := context.WithTimeout(ctx, agentStartTimeout)
+		defer cancel()
+		if opts.Reviewer {
+			sctx = as.WithReviewer(sctx)
+		}
+		// resumeChat returns the chat the window reopened meanwhile (it
+		// serializes reopening one conversation), so one session attaches.
+		info, err := a.resumeChat(sctx, cmp.Or(agent, task.Agent), task.Worktree, chat, "")
+		if err != nil {
+			return "", fmt.Errorf("%s could not reopen the chat: %s", agentLabel(cmp.Or(agent, task.Agent)), redact.Secrets(err.Error()))
+		}
+		id = info.ID
+		// A restored tab of the chat becomes the live one (the window adopts
+		// ids it does not have, and wakes those it has).
+		a.emit(eventChatOpened, ChatOpened{Info: info, TaskID: task.ID, Background: true})
+	}
+	origin := stepOrigin
+	if err := a.promptChat(id, prompt, nil, false, &origin); err != nil {
+		return id, errors.New(redact.Secrets(err.Error()))
+	}
+	return id, nil
+}
+
+// checkStepChatID checks the stored session id of a step's chat.
+func checkStepChatID(chat string) error {
+	switch {
+	case strings.TrimSpace(chat) == "":
+		return errors.New("the step has no chat to continue")
+	case len(chat) > maxStepChatID || strings.ContainsFunc(chat, unicode.IsControl):
+		return errors.New("the step's chat id is invalid")
+	}
+	return nil
 }
 
 func checkStepPrompt(prompt string) error {

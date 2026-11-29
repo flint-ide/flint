@@ -108,6 +108,111 @@ A step can be stopped by a limit rather than by its work: Flint's own usage budg
 
 Not done: Flint does not read when the provider's limit resets (its wording differs per agent and changes), so the wait is the one you set.
 
+## After a restart
+
+Quitting Flint ends the engine's wait on a step's chat (and, with the window, the agent's process), so until now a step that was running when Flint quit failed at the next start: "Flint quit while this step was running: Retry takes it again". Retry starts a **new** chat that knows nothing of the work in progress, and the user had to explain it again by hand (a Send back note "continue from where it stopped"). With `flint daemon`, restarts are routine (systemd, upgrades, reboots), and overnight runs met this on every one ([discovery, 2026-11-29](../discovery/2026-11-29-dogfooding.md)).
+
+### What it does
+
+At launch, a run whose **agent or review step** was running when Flint quit **continues that step's chat** instead of failing it: Flint reopens the step's own conversation with the engine's session id (the id the record already keeps, `Record.Chat`, as Open does for an agent task's chat), sends it one short message from Flint, and waits for the end of its turn as if it had never stopped. The step's attempt is **not counted again**, its chat, worktree and log are the same, and the end of that turn is judged like any other (`chatOutcome`: the result line, a limit, a failure, the artifacts).
+
+The message (constant text, no user content, shown as from Flint like a step's prompt):
+
+```
+Flint restarted while you were working on this step. Check the state of the worktree (git status, your last changes) and continue the step from where it stopped.
+End your answer with one line, exactly: "RESULT: DONE" when the step is done, or "RESULT: BLOCKED" when you cannot finish it, after saying why.
+```
+
+The second line is the step's own result-line instruction (`prompt.go`'s, so a review step gets PASS/FAIL), taken from the same function so the two never drift.
+
+**When a step is continued** (`Run.Continuable`, pure), all of these hold; otherwise the step gets today's behaviour, with the reason in the log:
+
+| Condition | Otherwise |
+|---|---|
+| `workflows.resumeInterrupted` is on (the default) | "Flint quit while this step was running: Retry takes it again" (today's text, unchanged) |
+| The run is `running` and **no pause was asked for** (`!r.Paused`): a run you paused, or asked to pause, is never continued by Flint | "Flint quit while this step was running (you had asked to pause, so its chat was not continued): Retry takes it again" |
+| The current step is an `agent` or `review` step, outside a parallel group | Scripts: re-run with Retry, as today. A group: every running member fails as today (`interruptedGroup`), see Not yet |
+| Its record is running and has a chat (`Record.Chat != ""`) | A first step whose task never reported its chat is still followed through its task, as today (`firstStep`) |
+| The step was continued fewer than 3 times in this attempt (`Record.Restarts < maxRestarts`) | "Flint restarted 3 times during this step: Retry takes it again" (a step that brings Flint down, or a crash loop, does not loop for ever) |
+
+A run that is `paused` (by you or by a limit), `waiting` at a gate, `failed`, `done` or `stopped` has no running step and is untouched, exactly as today: a gate stays a gate, a held run keeps its timer, a run waiting between two steps is still paused with "Flint restarted: Resume to go on" (`restarted`).
+
+**When the chat cannot be continued**, the step fails as today, with the reason the host gave (Retry, Continue anyway and Send back work as for any failed step; Check again reads the old chat if it could be opened):
+
+- the agent's engine cannot resume a conversation (a custom ACP agent: `agentsession.ErrNoResume`, "this agent cannot resume earlier conversations");
+- the conversation is gone, or the engine refuses it (the driver's error, redacted and bounded);
+- the worktree is gone or not trusted (Restricted Mode), or the task was removed (the checks of `StartStepChat`);
+- the message was refused: the usage budget is spent (`usage.pauseOverBudget`), or the agent's usage limit;
+- the resumed turn fails at once (a session the engine opened but cannot continue): the step fails with "the step's chat could not be continued after the restart: <error>".
+
+The log line is then "Could not continue the step's chat after the restart (<reason>): Retry takes it again" and `Run.Error` says the same. A limit is reported as a reason here, not turned into a hold: the start being refused is a resume, not an attempt (see Not yet).
+
+**The run log says what happened**, one line each:
+
+- at launch: "Flint restarted while this step was running: continuing its chat";
+- once the chat took the message: "Continued the step's chat after the restart";
+- or the failure line above.
+
+### How it is built
+
+- **`run.go`, pure.**
+  - `Record.Restarts int` (`json:"restarts,omitempty"`): how many times this attempt's chat was continued after a restart. `Started` makes a fresh record, so a new attempt starts at 0. `validate.go` bounds it (0 to `maxRestarts`).
+  - `(Run) Continuable() (ok bool, reason string)`: the table above, without the setting (the engine checks that).
+  - `(Run) Continuing(now) Run`: the record stays running with the same `Attempts`, `Restarts++`, `Exec++` (a new execution of the same attempt: a stale completion of the old one cannot apply, and a first step leaves `byTask`, so it is followed by its chat, not by its task's state, which reads "interrupted" after a restart), logs the launch line.
+  - `(Run) ContinueFailed(reason, now) Run`: the step fails like `Interrupted`, with the reason; `Attempts` unchanged. `Interrupted` keeps its text and is still what the setting off, a pause asked for, a script and a group get.
+- **`lifecycle.go`.** `start` decides per stored run: `Continuable` and the setting → `Continuing`; else `Interrupted` then `restarted`, as today (a first step by task without a chat keeps today's path). After the runs are stored and saved, `start` calls `e.launchContinue(r)` for each continued run: like `launch` for one step (`track`, `wg`, `untrack`, so Close cancels it), running `continueChat` instead of `take`, without evaluating the step's condition again (it held when the step started).
+- **`exec.go`.** `continueChat(ctx, r, s)` calls `Host.ContinueStepChat(ctx, task, r.memberAgent(m), rec.Chat, continueMessage(r, m), {Reviewer: kind == review})`. On error (and `ctx` not ended): `completeStep` with `limited` when `LimitKind(err)` is a limit (Flint's budget or the agent's usage limit: a hold, as `takeChat`'s `failure`, no attempt counted), else `ContinueFailed`. On success: `addChat` (Stop ends it), `withChat` when the engine forked the conversation under a new id, the "Continued" log line, then the same tail as `takeChat`: `WaitChat`, `ChatOutput`, `chatOutcome`, `withArtifacts`, `completeStep`. That tail moves out of `takeChat` into `followChat(ctx, r, s, chat)`, shared by both, so the judging is one code path. A `Failed` turn of a continued chat gets the "could not be continued" prefix.
+- **`settings.go`.** `ResumeInterrupted bool` (`json:"resumeInterrupted"`), **true** in `defaultSettings` (a missing key keeps the default; `false` turns it off). Settings ▸ Workflows gets one checkbox, "Continue an agent step's chat after Flint restarts", with the setting's description; `frontend/src/features/workflows/settings.ts` (with its test) and `site/reference/_settings/workflows.md` list it.
+- **`feature.Host.ContinueStepChat(ctx, taskID, agent, chat, prompt string, opts StepChatOptions) (string, error)`**, next to `StartStepChat`, with the same contract for the arguments (every one from the feature's Go code, never from the UI). It returns the chat's id (the resumed one, which may differ) or an error saying why it could not continue. `featuretest.Host` implements it: records the call, opens the chat under the same id (or `SetContinueChat`'s id, to test a fork) bound to the task, or returns `SetContinueError`'s error.
+- **The app (`features_steps.go`).** `ContinueStepChat`:
+  1. validates `chat` (non-empty, at most 128 bytes, no control characters: it is a stored value, checked like the engine name of `AgentChatAPI.Resume`) and the prompt (`checkStepPrompt`);
+  2. finds the task and its worktree as `StartStepChat` does (`stepTask`, `chatTask`, `checkStepFolder`: gone or untrusted refuses);
+  3. when the orchestration registry already knows the chat (the page or a client resumed it first), uses it as it is; else reopens it with `resumeChat` (below) on the agent ("" = the task's agent) with the step's reviewer mark on the context (`as.WithReviewer`), under `agentStartTimeout`;
+  4. sends the message through `promptChat` with the step's origin (usage budget, redaction, "from Flint"), so a spent budget is the error returned with the id.
+- **`chat_open.go` `resumeChat(ctx, agent, cwd, sessionID, engine)`**: what `AgentChatAPI.Resume` does after its checks (`resumeChatWith` with the definitions read now, `bindTaskChat`, `usageChats.bind`, `adoptChat`), moved into one function that both call, so a continued step's chat is adopted, counted and bound to its task exactly like a chat the user reopens (the restored tab becomes the live chat through `chat:opened`, no second tab; when the engine forks the conversation under a new id, the fork is adopted as a new tab and the old tab stays as it was, while the fork's usage and turns count for the old conversation, `usageChat.chat`). Reopening one session id is serialized (`reopenedChats`, a lock per id and the info each reopening returned): the window's `Resume` and a step's `ContinueStepChat` of one conversation at the same time attach one session, and the second gets the first's chat (a fork's id too) while it is open. The engine is "" (resolved now): the record does not keep it (see Not yet), so a defined agent whose engine changed since fails to resume and the step falls back.
+- **`agents_defined.go` `resumeChatWith`** takes the session manager's path for a reviewer too (`|| as.Reviewer(ctx)`), as `startChat` does, so the mark always reaches the driver and the manager whichever `sessions.Agents` is set.
+- **Nothing new in the UI beyond the checkbox**: the log lines show in the run view's log, and the step card is running as before. No new action, so no new CLI command or agent tool; `flint run show` prints the log as it does.
+
+### Security
+
+- **Nothing starts that was not running.** Only a step that was running when Flint quit is continued, and only in a run that was running without a pause asked for. A paused, held, waiting (gate), failed or stopped run is untouched; no gate is approved and no step is started; a run between two steps is still paused at launch. Continuing is not a new decision: the user (or the user's schedule, or an approved agent call) started that step, and the agent is asked to finish the same work.
+- **The same checks as a step's start.** The worktree must exist and be trusted (Restricted Mode refuses), the task must exist, the message takes `promptChat`'s path (usage budget, redaction), and the agent is the one that took the step (`memberAgent`, the fallback agent included).
+- **A reviewer stays a reviewer.** A review step's chat is reopened with `WithReviewer`: Claude Code with `--setting-sources user`, Codex with its reviewer arguments, and the approval policy answers none of its requests, as when it started. `resumeChatWith` routes a reviewer through the session manager so the mark is not lost ([The reviewer is not configured by the code it reviews](#security)).
+- **The id is Flint's own.** The session id comes from the run's stored record, written by the engine from the id Flint's driver returned, never from the UI; `validRun` already bounds stored records, and `ContinueStepChat` checks the id before it reaches a driver (Claude's driver checks it is a UUID, Codex's that it is not empty). A run file edited by hand can only name a conversation of the same agent in the same trusted worktree.
+- **Bounded.** At most 3 continuations per attempt (`maxRestarts`, a constant: it protects against a loop, it is not a preference); the message is a constant of a few hundred bytes.
+- **The setting can turn it off**, and off is exactly today's behaviour.
+
+### Tests
+
+- `run_test.go`: `Continuable` for each row of the table (paused, pause asked for, waiting, held, failed, over, script, group, no chat, the restarts bound) and its reasons; `Continuing` keeps `Attempts`, bumps `Exec` and `Restarts`, leaves `byTask`, logs once; `ContinueFailed` fails with the reason and keeps `Attempts`; `Started` after continuations resets `Restarts`; `Interrupted` unchanged.
+- `engine_test.go` (fake host), restarting an engine over stored runs:
+  - **resume succeeds:** an agent step running with a chat → one `ContinueStepChat` call with the task, the step's agent, the stored chat id and the message; the turn ends with DONE → the step passes with `Attempts` 1 and the next step starts; the log has the launch and "Continued" lines; no `StartStepChat` call.
+  - a review step → `Reviewer` set on the call; FAIL sends the work back as usual (attempts counted by the rework, not by the restart).
+  - a forked id → the record's chat is the new one, and Stop ends it.
+  - **resume fails:** `SetContinueError` → the run is failed with the reason in `Error` and the log, `Attempts` unchanged; Retry then starts a new chat (attempt 2).
+  - the continued turn fails → the "could not be continued" reason.
+  - **paused runs untouched:** a run paused by the user, a run held by a limit (its timer armed again), a run waiting at a gate → no `ContinueStepChat` call and the stored run unchanged; a running run with a pause asked for → today's failure with the pause reason, no call.
+  - a script step running → today's failure, no call; a group → today's failure for each running member.
+  - the setting off → today's behaviour for every case.
+  - a first step by task with its chat → continued and judged by its chat (not by the task's "interrupted"); without a chat → followed by its task as today.
+  - the restarts bound: a record at `maxRestarts` → today's failure with the bound's reason.
+  - Close while the resume waits → nothing recorded; the next start continues again (counting it).
+- `settings_test.go`: default on, `false` read, unknown types refused like the other booleans. `validate`/`state_test.go`: `restarts` bounds; a stored run without it validates.
+- App (`features_steps_test.go`, with a fake driver that implements `Resumer` and records its context): continues a stored session in the task's worktree and sends the message from Flint; a driver without `Resume` → `ErrNoResume` returned; an untrusted or missing worktree, an unknown task, an invalid id → refused before any driver call; a chat the registry already has → no resume, only the message; a reviewer's resume reaches the driver with `Reviewer(ctx)` true; a spent budget → the id and the budget error; the window's resume and a step's continue at once → one driver resume, both get the chat (same id and fork); a fork → registered, adopted, usage bound to the old conversation. Engine: a continue refused by the budget or the agent's limit → a hold, attempt not counted, Resume starts a new chat. `api_agent_session_test.go` keeps passing over the shared `resumeChat`.
+
+### Docs
+
+`docs/FEATURES.md` (Workflows: what survives a restart, the setting), `site/guides/workflows.md` ("If Flint restarts"), `site/reference/_settings/workflows.md` (`workflows.resumeInterrupted`), and in this document the launch bullet of [How it is built](#how-it-is-built) and the `Interrupted` mention in [Parallel steps](#parallel-steps).
+
+### Not yet
+
+- **Parallel groups.** A group's running review members are failed as today. Continuing them means continuing some members while failing the scripts next to them in one settle; worth doing once groups are common in daemon runs.
+- **Script steps** are re-run with Retry: a process does not survive its parent, and re-running it by itself could repeat side effects.
+- **A hold instead of a failure** when the budget or the agent's limit refuses the message: today's failure (with the reason) is kept so a resume never looks like a new attempt; a later increment can hold the run and continue the chat on Resume.
+- **Remembering the engine** a step's chat started on (`SessionInfo.Engine`, as an agent task's `Engine`): a defined agent whose default engine changed between quit and start fails to resume and falls back.
+- **Agent tasks outside workflows** (a plain New Agent Task whose chat was working) are not continued by themselves; the user reopens them with Open, as today.
+- **A permission question pending at quit** is not asked again; the continued turn asks anew if it needs it.
+
 ## Project items
 
 A [project](projects.md) item can name a workflow: `workflow: bug-fix` in its front matter (not with `together: true`: "a workflow runs in one repository: remove together or workflow"). **Delegate** then makes the item's agent tasks as usual, one per repository, and a run of the workflow takes each of them:
@@ -202,7 +307,7 @@ The engine uses the paths Flint already has, through narrow additions to `featur
 - `WaitChat(chat)` blocks until the chat's turn ended (the orchestration registry's wait, no polling); `ChatOutput(chat, lines)` reads its last lines, redacted.
 - `StopChat(chat)` ends a chat. Stop ends every chat the run's steps opened that is still open, not only the running one.
 - `RunConfiguration(task, name, opts)` runs a run configuration in the task's worktree and waits for it; `opts.Sandbox` confines it ([Sandbox](#sandbox)); `RunResult.Changed` lists what the script changed of what later steps run ([Security](#security)). `RunLaunch(checkout, name)` resolves a configuration without running it, with the same checks, for what the user sees and for a schedule's fingerprint; `ScriptSandbox()` says whether this system has the sandbox.
-- **One change per transition.** A change that leaves the run with a step to start applies `Started` in the same change (`engine.change`), so a step's end and the next step's start (or the wait at an approval step) are saved and told to the UI once; after Close nothing starts. At launch a stored run is validated (`validate.go`: kinds, ids, names, agents, records, bounds) and dropped when it does not validate, and a run that would start a step at once (Flint quit between two steps) is paused: "Flint restarted: Resume to go on".
+- **One change per transition.** A change that leaves the run with a step to start applies `Started` in the same change (`engine.change`), so a step's end and the next step's start (or the wait at an approval step) are saved and told to the UI once; after Close nothing starts. At launch a stored run is validated (`validate.go`: kinds, ids, names, agents, records, bounds) and dropped when it does not validate, and a run that would start a step at once (Flint quit between two steps) is paused: "Flint restarted: Resume to go on". An agent or review step that was running is continued in its own chat ([After a restart](#after-a-restart), `launchContinue`); any other running step fails (`Interrupted`).
 - `BudgetPause()` says whether the usage budget pauses new turns now, which a schedule asks before it starts a run.
 
 ## Security
@@ -292,7 +397,7 @@ A key given to a step kind it is not for is refused like `run` on an agent step 
 
 **How a group runs.** `Run.Current` points at the group's first member; `Run.group(i)` returns the half-open range of the group step `i` is in (one step for a step without `parallel`). Every step outside a group behaves as today, because a group of one is today's step.
 
-- `Started` starts every pending member of the current group in one change: each record goes running and gets `Record.Exec`, the run's `Exec` of that start (bumped once per member). `launch` takes each member in its own goroutine. A completion applies only while its member's record is running with that `Exec` (`complete(id, member, exec, …)`), so a member restarted by the fallback agent never makes its siblings' completions stale, and a stored record without `Exec` (an older run) is never running after a restart anyway (`Interrupted`).
+- `Started` starts every pending member of the current group in one change: each record goes running and gets `Record.Exec`, the run's `Exec` of that start (bumped once per member). `launch` takes each member in its own goroutine. A completion applies only while its member's record is running with that `Exec` (`complete(id, member, exec, …)`), so a member restarted by the fallback agent never makes its siblings' completions stale, and a stored record without `Exec` (an older run) is never running after a restart anyway (`Interrupted`; a group's members are failed, not continued: [After a restart](#after-a-restart)).
 - The engine's `execution` for a run holds one context and the set of member starts in flight: `track` adds one, `untrack` removes one and cancels the context when none is left; Stop and Close cancel it for all members.
 - `Ended(member, outcome)` marks the member's record (done, failed, or back to pending for a limit, with its output) and changes nothing else while another member still runs. A failing member does not stop its siblings: their results are part of what the work gets back, and a script half-way is not worth killing.
 - When no member runs any more, `settle` decides for the group, in this order:

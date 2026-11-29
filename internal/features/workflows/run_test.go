@@ -510,20 +510,22 @@ func TestTransitionsDoNotMutate(t *testing.T) {
 	gate.Current = 4
 	gate = gate.Started(1)
 	apply := map[string]func(Run) Run{
-		"Started":     func(r Run) Run { return r.Started(50) },
-		"WithChat":    func(r Run) Run { return r.WithChat("c") },
-		"WithRunTab":  func(r Run) Run { return r.WithRunTab("t") },
-		"WithSeen":    func(r Run) Run { return r.WithSeen() },
-		"Passed":      func(r Run) Run { return r.Passed("out", 50) },
-		"Failed":      func(r Run) Run { return r.Failed("x", "y", true, 5, 50) },
-		"Approve":     func(r Run) Run { r, _ = r.Approve(50); return r },
-		"SendBack":    func(r Run) Run { r, _ = r.SendBack("plan", "n", 50); return r },
-		"Retry":       func(r Run) Run { r, _ = r.Retry(50); return r },
-		"Skip":        func(r Run) Run { r, _ = r.Skip(50); return r },
-		"Pause":       func(r Run) Run { r, _ = r.Pause(50); return r },
-		"Resume":      func(r Run) Run { r, _ = r.Resume(50); return r },
-		"Stop":        func(r Run) Run { r, _ = r.Stop("s", 50); return r },
-		"Interrupted": func(r Run) Run { return r.Interrupted(50) },
+		"Started":        func(r Run) Run { return r.Started(50) },
+		"WithChat":       func(r Run) Run { return r.WithChat("c") },
+		"WithRunTab":     func(r Run) Run { return r.WithRunTab("t") },
+		"WithSeen":       func(r Run) Run { return r.WithSeen() },
+		"Passed":         func(r Run) Run { return r.Passed("out", 50) },
+		"Failed":         func(r Run) Run { return r.Failed("x", "y", true, 5, 50) },
+		"Approve":        func(r Run) Run { r, _ = r.Approve(50); return r },
+		"SendBack":       func(r Run) Run { r, _ = r.SendBack("plan", "n", 50); return r },
+		"Retry":          func(r Run) Run { r, _ = r.Retry(50); return r },
+		"Skip":           func(r Run) Run { r, _ = r.Skip(50); return r },
+		"Pause":          func(r Run) Run { r, _ = r.Pause(50); return r },
+		"Resume":         func(r Run) Run { r, _ = r.Resume(50); return r },
+		"Stop":           func(r Run) Run { r, _ = r.Stop("s", 50); return r },
+		"Interrupted":    func(r Run) Run { return r.Interrupted(50) },
+		"Continuing":     func(r Run) Run { return r.Continuing(50) },
+		"ContinueFailed": func(r Run) Run { return r.ContinueFailed("x", 50) },
 	}
 	for name, f := range apply {
 		for label, base := range map[string]Run{"new": newTestRun(), "failed": failed, "paused": paused, "gate": gate} {

@@ -315,6 +315,18 @@ type Host interface {
 	// usage budget, say), the id is returned next to the error. opts.Reviewer
 	// starts a chat that reviews the worktree's code (StepChatOptions).
 	StartStepChat(ctx context.Context, taskID, agent, prompt string, opts StepChatOptions) (chat string, err error)
+	// ContinueStepChat continues, after Flint restarted, the step's chat
+	// chat (the engine's session id a StartStepChat returned earlier) of
+	// agent ("" = the task's agent) in the worktree of the agent task
+	// taskID, with the same checks as StartStepChat: it reopens the
+	// conversation (unless Flint already has it open) and sends prompt,
+	// shown as coming from Flint, through the path of every prompt. Returns
+	// the chat's id, which may differ from chat when the engine forked the
+	// conversation, or an error saying why it could not continue (the
+	// engine cannot resume, the conversation is gone, the worktree is gone
+	// or not trusted, the usage budget is spent). When the chat reopened
+	// but the prompt was refused, the id is returned next to the error.
+	ContinueStepChat(ctx context.Context, taskID, agent, chat, prompt string, opts StepChatOptions) (string, error)
 	// WaitChat blocks until the chat's running turn is over (at once when
 	// none runs) and returns how it ended; an error the agent reports in
 	// the middle of a turn does not end the wait. No polling. A chat that is

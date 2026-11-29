@@ -98,6 +98,8 @@ func TestTerminalShell(t *testing.T) {
 	unix.getenv = func(string) string { return "" }
 	zsh := fake("linux", nil, nil)
 	zsh.getenv = func(string) string { return "/opt/homebrew/bin/zsh" }
+	pwshEnv := fake("linux", nil, nil)
+	pwshEnv.getenv = func(string) string { return "/usr/local/bin/pwsh" }
 	tests := []struct {
 		name    string
 		sys     system
@@ -107,6 +109,7 @@ func TestTerminalShell(t *testing.T) {
 	}{
 		{"empty on Linux is the login shell", unix, Shell{}, Shell{"/bin/bash", []string{"-l"}}, false},
 		{"empty on Unix is $SHELL -l", zsh, Shell{}, Shell{"/opt/homebrew/bin/zsh", []string{"-l"}}, false},
+		{"empty on Unix with pwsh as $SHELL keeps -l", pwshEnv, Shell{}, Shell{"/usr/local/bin/pwsh", []string{"-l"}}, false},
 		{"empty on Windows", win, Shell{}, Shell{winPS, []string{"-NoLogo"}}, false},
 		{"absolute path, default args by kind", win, Shell{Path: `C:\Windows\System32\cmd.exe`}, Shell{`C:\Windows\System32\cmd.exe`, nil}, false},
 		{"bare name is looked up", win, Shell{Path: "bash"}, Shell{`C:\Program Files\Git\bin\bash.exe`, []string{"-l"}}, false},
@@ -141,6 +144,8 @@ func TestQuote(t *testing.T) {
 		{KindPowerShell, "a b", "'a b'", false},
 		{KindPowerShell, "it's", "'it''s'", false},
 		{KindPowerShell, "it’s", "'it’’s'", false},
+		{KindPowerShell, "a,b", "'a,b'", false},
+		{KindPowerShell, "@list", "'@list'", false},
 		{KindPowerShell, "$env:X", "'$env:X'", false},
 		{KindPowerShell, "a\x00b", "", true},
 		{KindCmd, `C:\src\a_test.go`, `C:\src\a_test.go`, false},

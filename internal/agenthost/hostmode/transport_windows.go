@@ -32,6 +32,8 @@ func listenAddr(addr string) (net.Listener, error) {
 
 // dialAddr opens the named pipe addr after checking that its server is ours.
 func dialAddr(ctx context.Context, addr string) (net.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
+	defer cancel()
 	c, err := winpipe.Dial(ctx, addr)
 	if err != nil {
 		if errors.Is(err, winpipe.ErrNotRunning) {

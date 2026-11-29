@@ -62,6 +62,10 @@ func terminalShell(sys system, setting Shell) (Shell, error) {
 	path := setting.Path
 	if path == "" {
 		path = userShell(sys)
+		if sys.goos != "windows" {
+			// $SHELL is started as it always was, whatever it is.
+			return Shell{Path: path, Args: []string{"-l"}}, nil
+		}
 		return Shell{Path: path, Args: defaultArgs(sys.goos, path)}, nil
 	}
 	if !isAbs(sys.goos, path) {
@@ -206,7 +210,7 @@ func quotePOSIX(s string) string {
 
 func quotePowerShell(s string) string {
 	if s != "" && strings.IndexFunc(s, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_./:\\=,+@", r))
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_./:\\=+", r))
 	}) < 0 {
 		return s
 	}

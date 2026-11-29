@@ -293,6 +293,7 @@ func (d *DebugAPI) runBefore(id string, launch runconfig.Launch, step runconfig.
 	cmd := exec.CommandContext(ctx, step.Program, step.Args...)
 	cmd.Dir = launch.Cwd
 	cmd.Env = append(os.Environ(), launch.Env...)
+	step.ApplyCmdLine(cmd)
 	out := consoleWriter{events: d.app.debugEvents, id: id}
 	cmd.Stdout, cmd.Stderr = out, out
 	proctree.Isolate(cmd)

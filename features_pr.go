@@ -14,6 +14,23 @@ import (
 	"flint/internal/github"
 )
 
+// prHub is what CreatePullRequests asks of GitHub: github.Client's.
+type prHub interface {
+	prCreator
+	CommentIssue(ctx context.Context, owner, name string, number int, body string) error
+}
+
+// hub is the GitHub client of CreatePullRequests (nil: none).
+func (a *App) hub() prHub {
+	switch {
+	case a.prHub != nil:
+		return a.prHub
+	case a.github != nil:
+		return a.github
+	}
+	return nil
+}
+
 // maxPRTitle bounds the title of the pull requests of CreatePullRequests.
 const maxPRTitle = 200
 
@@ -53,10 +70,11 @@ func (h featureHost) CreatePullRequests(ctx context.Context, ids []string, title
 		joint = task.Joint
 		plans = append(plans, &prPlan{task: task})
 	}
-	if a.github == nil {
+	hub := a.hub()
+	if hub == nil {
 		return nil, errors.New("GitHub is not available")
 	}
-	api := &TaskAPI{app: a, git: &GitAPI{app: a}, pr: a.github}
+	api := &TaskAPI{app: a, git: &GitAPI{app: a}, pr: hub}
 	var out []feature.PullRequestResult
 	var todo []*prPlan
 	for _, p := range plans {
@@ -119,7 +137,7 @@ func (h featureHost) CreatePullRequests(ctx context.Context, ids []string, title
 			links = append(links, p.res.URL)
 		}
 	}
-	h.linkPullRequests(ctx, links)
+	h.linkPullRequests(ctx, hub, links)
 	return out, nil
 }
 
@@ -154,7 +172,7 @@ func (h featureHost) createOne(ctx context.Context, api *TaskAPI, t agenttask.Ta
 
 // linkPullRequests comments on each pull request of urls with the others'
 // links. A failure is logged: the pull requests exist and are in the result.
-func (h featureHost) linkPullRequests(ctx context.Context, urls []string) {
+func (h featureHost) linkPullRequests(ctx context.Context, hub prHub, urls []string) {
 	if len(urls) < 2 {
 		return
 	}
@@ -170,7 +188,7 @@ func (h featureHost) linkPullRequests(ctx context.Context, urls []string) {
 			}
 		}
 		body := "Pull requests of the same change: " + strings.Join(others, ", ")
-		if err := h.a.github.CommentIssue(ctx, owner, name, number, body); err != nil {
+		if err := hub.CommentIssue(ctx, owner, name, number, body); err != nil {
 			h.a.logf("comment on pull request %s: %v", u, err)
 		}
 	}

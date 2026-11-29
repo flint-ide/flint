@@ -2,6 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ScheduleView } from '../../../bindings/flint/internal/features/workflows/models'
 import {
+  otherFolders, pullRequestsSummary, repoLine, runReposLabel, stepReposLabel,
   outputNote,
   outputRows,
   actionHint, AGENT_ANSWER_NOTE, canRecheck, attemptsText, chatButton, defaultSendBack, holdDetail, originText, sendBackLabel, formatWhen, groupRuns, holdText, initialStep, nameProblem, needsYouCount, needsYouText, noteProblem,
@@ -634,5 +635,50 @@ describe('models and cost', () => {
     assert.equal(stepCostLabel(null, 'plan'), '')
     assert.equal(costNotes(cost).length, 3)
     assert.deepEqual(costNotes({ estimated: false, unpriced: false, partial: false }), [])
+  })
+})
+
+describe('runs across several repositories', () => {
+  const repo = (o: object = {}) => ({ name: 'api', dir: '/src/api', task: 't1', branch: 'flint/x', base: 'main', worktree: '/w/api', taskState: 'working', ahead: 0, pullRequest: '', merged: false, ...o })
+
+  it('offers the other open folders', () => {
+    assert.deepEqual(otherFolders(['/src/api', '/src/web', '/src/docs/'], '/src/api'), ['/src/web', '/src/docs/'])
+    assert.deepEqual(otherFolders(['/src/api/'], '/src/api'), [])
+    assert.deepEqual(otherFolders([], '/src/api'), [])
+  })
+
+  it('names the repositories of a run and where a step works', () => {
+    assert.equal(runReposLabel({ repos: [repo(), repo({ name: 'web' })] }), 'api + web')
+    assert.equal(runReposLabel({}), '')
+    assert.equal(runReposLabel({ repos: [] }), '')
+    assert.equal(stepReposLabel({ repos: ['api'] }), 'in api')
+    assert.equal(stepReposLabel({ repos: ['web', 'api'] }), 'in web, api')
+    assert.equal(stepReposLabel({ repos: [] }), '')
+    assert.equal(stepReposLabel({}), '')
+  })
+
+  it('words a repository: branch, commits, changed files, state', () => {
+    assert.equal(repoLine(repo()), 'flint/x ← main · working')
+    assert.equal(repoLine(repo({ ahead: 1 })), 'flint/x ← main · 1 commit · working')
+    assert.equal(repoLine(repo({ ahead: 3, taskState: 'finished' }), { files: 4, note: '' }), 'flint/x ← main · 3 commits · 4 files changed · finished')
+    assert.equal(repoLine(repo({ taskState: '' }), { files: 0, note: '' }), 'flint/x ← main · no files changed')
+    assert.equal(repoLine(repo({ taskState: '' }), { files: 0, note: 'git failed' }), 'flint/x ← main')
+    assert.equal(repoLine(repo({ branch: '', taskState: '' })), 'no branch')
+  })
+
+  it('offers Create pull requests… between Continue anyway and Pause', () => {
+    assert.deepEqual(orderedActions(['stop', 'pullRequests', 'pause', 'skip']).map((a) => a.name), ['skip', 'pullRequests', 'pause', 'stop'])
+    assert.equal(orderedActions(['pullRequests'])[0].label, 'Create pull requests…')
+  })
+
+  it('says what became of each pull request', () => {
+    assert.equal(
+      pullRequestsSummary([
+        { repo: 'api', url: 'https://github.com/acme/api/pull/3', skipped: false, error: '' },
+        { repo: 'web', url: '', skipped: true, error: 'no commits beyond main' },
+        { repo: 'docs', url: '', skipped: false, error: 'push rejected' },
+      ]),
+      'api: https://github.com/acme/api/pull/3\nweb: left out (no commits beyond main)\ndocs: failed (push rejected)',
+    )
   })
 })

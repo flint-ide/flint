@@ -370,6 +370,44 @@ export class OutputFile {
 }
 
 /**
+ * PullRequestResult is what Create pull requests… did for one repository of
+ * a run: its pull request's URL (made now or kept), whether it was left out,
+ * or the error it failed with.
+ */
+export class PullRequestResult {
+    "repo": string;
+    "url": string;
+    "skipped": boolean;
+    "error": string;
+
+    /** Creates a new PullRequestResult instance. */
+    constructor($$source: Partial<PullRequestResult> = {}) {
+        if (!("repo" in $$source)) {
+            this["repo"] = "";
+        }
+        if (!("url" in $$source)) {
+            this["url"] = "";
+        }
+        if (!("skipped" in $$source)) {
+            this["skipped"] = false;
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PullRequestResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PullRequestResult {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new PullRequestResult($$parsedSource as Partial<PullRequestResult>);
+    }
+}
+
+/**
  * QuestionView is the permission question a running step's chat waits on
  * (feature.Host.ChatQuestions): the run tab shows it with its options as
  * buttons, which answer it through the chat (AgentChatAPI.Respond).
@@ -420,6 +458,118 @@ export class QuestionView {
             $$parsedSource["options"] = $$createField6_0($$parsedSource["options"]);
         }
         return new QuestionView($$parsedSource as Partial<QuestionView>);
+    }
+}
+
+/**
+ * RepoChange is what one repository of a run across several changed.
+ */
+export class RepoChange {
+    "repo": string;
+
+    /**
+     * Files is how many files its worktree differs in from the merge base
+     * with its base branch (commits and uncommitted changes together), Ahead
+     * how many commits its branch has beyond the base.
+     */
+    "files": number;
+    "ahead": number;
+
+    /**
+     * Note says why Flint could not tell ("" when it could).
+     */
+    "note": string;
+
+    /** Creates a new RepoChange instance. */
+    constructor($$source: Partial<RepoChange> = {}) {
+        if (!("repo" in $$source)) {
+            this["repo"] = "";
+        }
+        if (!("files" in $$source)) {
+            this["files"] = 0;
+        }
+        if (!("ahead" in $$source)) {
+            this["ahead"] = 0;
+        }
+        if (!("note" in $$source)) {
+            this["note"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RepoChange instance from a string or object.
+     */
+    static createFrom($$source: any = {}): RepoChange {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new RepoChange($$parsedSource as Partial<RepoChange>);
+    }
+}
+
+/**
+ * RepoView is one repository of a run across several: its agent task's
+ * branch and state, and its pull request once there is one.
+ */
+export class RepoView {
+    "name": string;
+    "dir": string;
+    "task": string;
+    "branch": string;
+    "base": string;
+    "worktree": string;
+
+    /**
+     * TaskState is the task's state ("" when the task is gone); Ahead how
+     * many commits its branch has beyond its base.
+     */
+    "taskState": string;
+    "ahead": number;
+    "pullRequest": string;
+    "merged": boolean;
+
+    /** Creates a new RepoView instance. */
+    constructor($$source: Partial<RepoView> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("dir" in $$source)) {
+            this["dir"] = "";
+        }
+        if (!("task" in $$source)) {
+            this["task"] = "";
+        }
+        if (!("branch" in $$source)) {
+            this["branch"] = "";
+        }
+        if (!("base" in $$source)) {
+            this["base"] = "";
+        }
+        if (!("worktree" in $$source)) {
+            this["worktree"] = "";
+        }
+        if (!("taskState" in $$source)) {
+            this["taskState"] = "";
+        }
+        if (!("ahead" in $$source)) {
+            this["ahead"] = 0;
+        }
+        if (!("pullRequest" in $$source)) {
+            this["pullRequest"] = "";
+        }
+        if (!("merged" in $$source)) {
+            this["merged"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RepoView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): RepoView {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new RepoView($$parsedSource as Partial<RepoView>);
     }
 }
 
@@ -574,6 +724,12 @@ export class RunView {
      * retry, skip, pause, resume, stop, remove.
      */
     "actions": string[];
+
+    /**
+     * Repos are the repositories of a run across several (empty for a run in
+     * one repository), the lead first.
+     */
+    "repos": RepoView[];
     "steps": StepView[];
     "log": LogEntry[];
 
@@ -639,6 +795,9 @@ export class RunView {
         if (!("actions" in $$source)) {
             this["actions"] = [];
         }
+        if (!("repos" in $$source)) {
+            this["repos"] = [];
+        }
         if (!("steps" in $$source)) {
             this["steps"] = [];
         }
@@ -663,6 +822,7 @@ export class RunView {
         const $$createField17_0 = $$createType2;
         const $$createField18_0 = $$createType11;
         const $$createField19_0 = $$createType13;
+        const $$createField20_0 = $$createType15;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("hold" in $$parsedSource) {
             $$parsedSource["hold"] = $$createField16_0($$parsedSource["hold"]);
@@ -670,11 +830,14 @@ export class RunView {
         if ("actions" in $$parsedSource) {
             $$parsedSource["actions"] = $$createField17_0($$parsedSource["actions"]);
         }
+        if ("repos" in $$parsedSource) {
+            $$parsedSource["repos"] = $$createField18_0($$parsedSource["repos"]);
+        }
         if ("steps" in $$parsedSource) {
-            $$parsedSource["steps"] = $$createField18_0($$parsedSource["steps"]);
+            $$parsedSource["steps"] = $$createField19_0($$parsedSource["steps"]);
         }
         if ("log" in $$parsedSource) {
-            $$parsedSource["log"] = $$createField19_0($$parsedSource["log"]);
+            $$parsedSource["log"] = $$createField20_0($$parsedSource["log"]);
         }
         return new RunView($$parsedSource as Partial<RunView>);
     }
@@ -781,6 +944,12 @@ export class StartRequest {
     "dir": string;
 
     /**
+     * Repos are the folders of the run's other repositories, for a run
+     * across several (Dir is the first); empty for a run in one.
+     */
+    "repos": string[];
+
+    /**
      * Workflow is the workflow's name (WorkflowView.Name).
      */
     "workflow": string;
@@ -800,6 +969,9 @@ export class StartRequest {
         if (!("dir" in $$source)) {
             this["dir"] = "";
         }
+        if (!("repos" in $$source)) {
+            this["repos"] = [];
+        }
         if (!("workflow" in $$source)) {
             this["workflow"] = "";
         }
@@ -817,7 +989,11 @@ export class StartRequest {
      * Creates a new StartRequest instance from a string or object.
      */
     static createFrom($$source: any = {}): StartRequest {
+        const $$createField1_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("repos" in $$parsedSource) {
+            $$parsedSource["repos"] = $$createField1_0($$parsedSource["repos"]);
+        }
         return new StartRequest($$parsedSource as Partial<StartRequest>);
     }
 }
@@ -969,6 +1145,12 @@ export class StepView {
      * "settings" or "cli").
      */
     "model": string;
+
+    /**
+     * Repos are the repositories the step works in ("repos" or "repo"; empty:
+     * all of the run's, or the run's only one).
+     */
+    "repos": string[];
     "modelUsed": string;
     "modelFrom": string;
 
@@ -1055,6 +1237,9 @@ export class StepView {
         if (!("model" in $$source)) {
             this["model"] = "";
         }
+        if (!("repos" in $$source)) {
+            this["repos"] = [];
+        }
         if (!("modelUsed" in $$source)) {
             this["modelUsed"] = "";
         }
@@ -1114,22 +1299,26 @@ export class StepView {
      * Creates a new StepView instance from a string or object.
      */
     static createFrom($$source: any = {}): StepView {
-        const $$createField18_0 = $$createType2;
-        const $$createField21_0 = $$createType15;
+        const $$createField8_0 = $$createType2;
+        const $$createField19_0 = $$createType2;
         const $$createField22_0 = $$createType17;
-        const $$createField24_0 = $$createType19;
+        const $$createField23_0 = $$createType19;
+        const $$createField25_0 = $$createType21;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("repos" in $$parsedSource) {
+            $$parsedSource["repos"] = $$createField8_0($$parsedSource["repos"]);
+        }
         if ("artifacts" in $$parsedSource) {
-            $$parsedSource["artifacts"] = $$createField18_0($$parsedSource["artifacts"]);
+            $$parsedSource["artifacts"] = $$createField19_0($$parsedSource["artifacts"]);
         }
         if ("kept" in $$parsedSource) {
-            $$parsedSource["kept"] = $$createField21_0($$parsedSource["kept"]);
+            $$parsedSource["kept"] = $$createField22_0($$parsedSource["kept"]);
         }
         if ("question" in $$parsedSource) {
-            $$parsedSource["question"] = $$createField22_0($$parsedSource["question"]);
+            $$parsedSource["question"] = $$createField23_0($$parsedSource["question"]);
         }
         if ("outputs" in $$parsedSource) {
-            $$parsedSource["outputs"] = $$createField24_0($$parsedSource["outputs"]);
+            $$parsedSource["outputs"] = $$createField25_0($$parsedSource["outputs"]);
         }
         return new StepView($$parsedSource as Partial<StepView>);
     }
@@ -1188,7 +1377,7 @@ export class WorkflowView {
      * Creates a new WorkflowView instance from a string or object.
      */
     static createFrom($$source: any = {}): WorkflowView {
-        const $$createField4_0 = $$createType11;
+        const $$createField4_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField4_0($$parsedSource["steps"]);
@@ -1208,13 +1397,15 @@ const $$createType6 = $Create.Array($$createType5);
 const $$createType7 = usage$0.Totals.createFrom;
 const $$createType8 = Hold.createFrom;
 const $$createType9 = $Create.Nullable($$createType8);
-const $$createType10 = StepView.createFrom;
+const $$createType10 = RepoView.createFrom;
 const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = LogEntry.createFrom;
+const $$createType12 = StepView.createFrom;
 const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = ArtifactView.createFrom;
+const $$createType14 = LogEntry.createFrom;
 const $$createType15 = $Create.Array($$createType14);
-const $$createType16 = QuestionView.createFrom;
-const $$createType17 = $Create.Nullable($$createType16);
-const $$createType18 = OutputFile.createFrom;
-const $$createType19 = $Create.Array($$createType18);
+const $$createType16 = ArtifactView.createFrom;
+const $$createType17 = $Create.Array($$createType16);
+const $$createType18 = QuestionView.createFrom;
+const $$createType19 = $Create.Nullable($$createType18);
+const $$createType20 = OutputFile.createFrom;
+const $$createType21 = $Create.Array($$createType20);

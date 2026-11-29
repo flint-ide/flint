@@ -3,6 +3,7 @@ package workflows
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -242,7 +243,15 @@ func (e *engine) takeChat(ctx context.Context, r Run, s stepStart) {
 	opts.CodexReview = opts.Reviewer && set.CodexReview == CodexReviewAllow
 	choice := e.chooseModel(r, m)
 	opts.Model, opts.Engine = choice.Model, choice.Engine
-	chat, err := e.host.StartStepChat(ctx, r.Task, r.memberAgent(m), stepPrompt(r, m, true), opts)
+	opts.Alone = r.stepAlone(m)
+	prompt, problem := e.promptFor(ctx, r, m)
+	var chat string
+	var err error
+	if problem != "" {
+		err = errors.New(problem)
+	} else {
+		chat, err = e.host.StartStepChat(ctx, r.chatTask(m), r.memberAgent(m), prompt, opts)
+	}
 	e.addChat(id, chat)
 	if err != nil {
 		if ctx.Err() != nil { // Flint quits, or the run was stopped
@@ -268,6 +277,23 @@ func (e *engine) takeChat(ctx context.Context, r Run, s stepStart) {
 	e.followChat(ctx, r, s, chat, false)
 }
 
+// promptFor is the first message of step m's chat: stepPrompt, with where
+// the step works when the run has several repositories.
+// A step that is not alone in one repository also gets the problem
+// reposProblem finds ("" when none): a task removed while the run goes on
+// fails the step instead of dropping its repository.
+func (e *engine) promptFor(ctx context.Context, r Run, m int) (string, string) {
+	if !r.multi() {
+		return stepPrompt(r, m, true), ""
+	}
+	tasks := e.host.AgentTasks(ctx, r.tasks())
+	problem := ""
+	if !r.stepAlone(m) {
+		problem = reposProblem(r, tasks)
+	}
+	return stepPromptWith(r, m, true, reposBlock(r, m, tasks)), problem
+}
+
 // reasonNotContinued starts the reason of a continued chat whose turn
 // failed (a conversation the engine reopened but cannot go on with).
 const reasonNotContinued = "the step's chat could not be continued after the restart: "
@@ -281,7 +307,7 @@ const reasonNotContinued = "the step's chat could not be continued after the res
 func (e *engine) continueChat(ctx context.Context, r Run, s stepStart) {
 	id, m := r.ID, s.member
 	kind, old := r.Steps[m].Kind, r.Records[m].Chat
-	chat, err := e.host.ContinueStepChat(ctx, r.Task, r.memberAgent(m), old, continueMessage(r, m), feature.StepChatOptions{Reviewer: kind == KindReview})
+	chat, err := e.host.ContinueStepChat(ctx, r.chatTask(m), r.memberAgent(m), old, continueMessage(r, m), feature.StepChatOptions{Reviewer: kind == KindReview, Alone: r.stepAlone(m)})
 	e.addChat(id, chat)
 	if err != nil {
 		if ctx.Err() != nil { // Flint quits again, or the run was stopped
@@ -391,7 +417,7 @@ func (e *engine) dropChat(id string, s stepStart, chat string) {
 func (e *engine) takeScript(ctx context.Context, r Run, s stepStart) {
 	id := r.ID
 	opts := scriptOptions(Section.Get(e.host.Settings()), userHome())
-	res, err := e.host.RunConfiguration(ctx, r.Task, r.Steps[s.member].Run, opts)
+	res, err := e.host.RunConfiguration(ctx, r.workTask(s.member), r.Steps[s.member].Run, opts)
 	if len(res.Changed) > 0 && e.alive(id, s) {
 		// The script planted what a later step would run (an agent's
 		// settings or hooks, its instructions, the .git file): nothing

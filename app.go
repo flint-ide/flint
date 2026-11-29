@@ -163,6 +163,9 @@ type App struct {
 	accounts *accounts.Store    // tokens of signed-in accounts (keyring)
 	registry *accounts.Registry // account providers (GitHub)
 	github   *github.Client     // pull requests and CI (api_github.go, api_ci.go)
+	// prHub, when set (tests), replaces github for the pull requests of a run
+	// across several repositories (features_pr.go).
+	prHub prHub
 
 	closeMu      sync.Mutex
 	quitting     bool

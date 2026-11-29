@@ -44,8 +44,10 @@ var Module = feature.Module{
 			TaskWorkflow: api.taskWorkflow,
 			// The same checks, planning nothing (an agent's delegation,
 			// before the user is asked).
-			TaskWorkflowCheck: api.taskWorkflowCheck,
-			TaskRun:           e.taskRun,
+			TaskWorkflowCheck:      api.taskWorkflowCheck,
+			JointTaskWorkflow:      api.jointTaskWorkflow,
+			JointTaskWorkflowCheck: api.jointTaskWorkflowCheck,
+			TaskRun:                e.taskRun,
 			// The first step's prompt, when Flint starts a run's task chat.
 			TaskContext: e.taskContext,
 			// Its model, when the step has one (model:).

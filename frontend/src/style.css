@@ -4323,6 +4323,17 @@ button.wf-node:focus-visible {
   gap: 14px;
 }
 
+/* The repositories of a run across several: one row each, the buttons under it. */
+.wf-repos {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
 /* The log: a compact timeline, one mark per kind of event joined by a thin line. */
 .wf-log {
   display: flex;

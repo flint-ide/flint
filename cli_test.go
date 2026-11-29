@@ -45,7 +45,7 @@ func TestCLICommandKinds(t *testing.T) {
 	_, reg := cliApp(t)
 	acts := []string{
 		"workflow new", "workflow run",
-		"run approve", "run send-back", "run check", "run retry", "run continue", "run pause", "run resume", "run stop", "run remove",
+		"run approve", "run send-back", "run check", "run retry", "run continue", "run pause", "run resume", "run stop", "run remove", "run pr",
 		"project open", "project new", "project close", "project add", "project status", "project delegate",
 		"project start-when-ready", "project cancel-start", "project context", "project locate", "project clone",
 		"project cancel-clone", "project rename-config",

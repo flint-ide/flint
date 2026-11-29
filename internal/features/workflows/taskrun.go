@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"flint/internal/feature"
 )
@@ -22,6 +23,10 @@ const (
 // the same checks (checkRun).
 type runRequest struct {
 	dir, workflow, description, agent string
+	// repos are the folders of the other repositories of a run across
+	// several (dir is the first); names, when set, are the repositories'
+	// names (a project's), dir's first. See taskrepos.go.
+	repos, names []string
 	// origin is Run.Origin ("" for the user); by replaces the log's
 	// "Run started" with who started it ("" keeps it).
 	origin, by string
@@ -38,6 +43,34 @@ type checkedRun struct {
 	steps                  []Step
 	// checkout is the repository the run's task branches from (Run.Dir).
 	checkout string
+	// repos are the run's repositories, the first being dir's; empty for a
+	// run in one repository.
+	repos []checkedRepo
+}
+
+// stepCheckout is the checkout whose run configuration step s runs: its
+// repository's in a run across several, else the run's.
+func (c checkedRun) stepCheckout(s Step) string {
+	for _, r := range c.repos {
+		if s.Repo != "" && r.name == s.Repo {
+			return r.checkout
+		}
+	}
+	return c.checkout
+}
+
+// scriptCheckouts are the checkouts whose script steps c runs, each once.
+func (c checkedRun) scriptCheckouts() []string {
+	var out []string
+	for _, s := range c.steps {
+		if s.Kind != KindScript {
+			continue
+		}
+		if co := c.stepCheckout(s); !slices.Contains(out, co) {
+			out = append(out, co)
+		}
+	}
+	return out
 }
 
 // firstAgent takes the task's first chat: the first step's agent, else the
@@ -60,6 +93,10 @@ func (a *API) checkRun(req runRequest) (checkedRun, error) {
 	if err != nil {
 		return checkedRun{}, err
 	}
+	extra, err := a.checkOtherRepos(req)
+	if err != nil {
+		return checkedRun{}, err
+	}
 	desc, err := checkDescription(req.description)
 	if err != nil {
 		return checkedRun{}, err
@@ -77,7 +114,73 @@ func (a *API) checkRun(req runRequest) (checkedRun, error) {
 	if err != nil {
 		return checkedRun{}, fmt.Errorf("%s is not in a git repository: %w", dir, err)
 	}
-	return checkedRun{req: req, root: root, dir: dir, desc: desc, agent: agent, workflow: w, steps: steps, checkout: repo.Root}, nil
+	c := checkedRun{req: req, root: root, dir: dir, desc: desc, agent: agent, workflow: w, steps: steps, checkout: repo.Root}
+	if len(req.names) > 0 && len(req.names) != len(extra)+1 {
+		return checkedRun{}, errors.New("a repository name for every folder, or none")
+	}
+	repos := []checkedRepo{newCheckedRepo(first(req.names), dir, repo)}
+	for i, o := range extra {
+		name := ""
+		if len(req.names) > 0 {
+			name = req.names[i+1]
+		}
+		repos = append(repos, newCheckedRepo(name, o.dir, o.repo))
+	}
+	for i, r := range repos {
+		if slices.ContainsFunc(repos[:i], func(o checkedRepo) bool { return o.checkout == r.checkout }) {
+			return checkedRun{}, fmt.Errorf("%s is the same repository as another folder of this run", r.dir)
+		}
+	}
+	if c.steps, err = resolveRepos(steps, repos); err != nil {
+		return checkedRun{}, err
+	}
+	if err := a.checkRepoSteps(c.steps, repos, agent); err != nil {
+		return checkedRun{}, err
+	}
+	if len(repos) > 1 {
+		c.repos = repos
+	}
+	return c, nil
+}
+
+func first(s []string) string {
+	if len(s) == 0 {
+		return ""
+	}
+	return s[0]
+}
+
+// otherRepo is a checked folder of a run's other repositories.
+type otherRepo struct {
+	dir  string
+	repo feature.Repository
+}
+
+// checkOtherRepos checks the other folders of a run across several as the
+// first is checked: inside an open, trusted workspace folder and in a git
+// repository.
+func (a *API) checkOtherRepos(req runRequest) ([]otherRepo, error) {
+	if len(req.repos)+1 > MaxRepos {
+		return nil, fmt.Errorf("a run works in at most %d repositories", MaxRepos)
+	}
+	var out []otherRepo
+	for _, f := range req.repos {
+		_, dir, err := a.workspaceDir(f)
+		if err != nil {
+			return nil, err
+		}
+		if !a.host.Trusted(dir) {
+			return nil, fmt.Errorf("%s is in Restricted Mode: trust the folder to run workflows there", dir)
+		}
+		ctx, cancel := a.ctx(requestTimeout)
+		repo, err := a.host.Repository(ctx, dir)
+		cancel()
+		if err != nil {
+			return nil, fmt.Errorf("%s is not in a git repository: %w", dir, err)
+		}
+		out = append(out, otherRepo{dir, repo})
+	}
+	return out, nil
 }
 
 // planRun checks req and stores its run, the first step started, without
@@ -100,6 +203,9 @@ func (a *API) planRun(req runRequest) (checkedRun, string, error) {
 	}
 	now := e.now()
 	r := NewRun(id, c.workflow.Name, c.steps, c.desc, c.agent, c.checkout, now)
+	for _, cr := range c.repos {
+		r.Repos = append(r.Repos, RunRepo{Name: cr.name, Dir: cr.checkout})
+	}
 	r.Origin = req.origin
 	if req.by != "" {
 		r.Log[len(r.Log)-1].Text = req.by // NewRun's own, fresh slice
@@ -108,13 +214,23 @@ func (a *API) planRun(req runRequest) (checkedRun, string, error) {
 	return c, id, nil
 }
 
-// bindRun gives the planned run id its agent task.
-func (a *API) bindRun(id, taskID string) (Run, error) {
+// bindRun gives the planned run id its agent task: one for a run in one
+// repository, one per repository (the lead's first) for a run in several.
+func (a *API) bindRun(id string, taskIDs ...string) (Run, error) {
 	r, err := a.engine.change(id, func(r Run) (Run, error) {
-		if r.Task != "" {
+		switch {
+		case r.Task != "":
 			return r, errors.New("the workflow run has its agent task already")
+		case len(taskIDs) == 0 || len(r.Repos) > 0 && len(taskIDs) != len(r.Repos) || len(r.Repos) == 0 && len(taskIDs) != 1:
+			return r, errors.New("the workflow run was given the wrong number of agent tasks")
 		}
-		r.Task = taskID
+		r.Task = taskIDs[0]
+		if len(r.Repos) > 0 {
+			r.Repos = slices.Clone(r.Repos)
+			for i := range r.Repos {
+				r.Repos[i].Task = taskIDs[i]
+			}
+		}
 		return r, nil
 	})
 	if err != nil {
@@ -134,12 +250,7 @@ func (a *API) startRun(req runRequest) (RunView, error) {
 	e := a.engine
 	ctx, cancel := a.ctx(createTimeout)
 	defer cancel()
-	tasks, err := a.host.CreateAgentTasks(ctx, []feature.NewAgentTask{{
-		Dir: c.dir, Description: c.desc, Agent: c.firstAgent(), Origin: originPrefix + id,
-	}})
-	if err == nil && len(tasks) != 1 {
-		err = errors.New("no agent task was made")
-	}
+	tasks, err := a.createTasks(ctx, c, id)
 	if err != nil {
 		e.drop(id)
 		if dh := (*feature.DetachedHeadError)(nil); errors.As(err, &dh) {
@@ -147,11 +258,42 @@ func (a *API) startRun(req runRequest) (RunView, error) {
 		}
 		return RunView{}, err
 	}
-	r, err := a.bindRun(id, tasks[0].ID)
+	taskIDs := make([]string, len(tasks))
+	for i, t := range tasks {
+		taskIDs[i] = t.ID
+	}
+	r, err := a.bindRun(id, taskIDs...)
 	if err != nil {
 		return RunView{}, err
 	}
-	return runView(r, tasks[0].State), nil
+	byID := map[string]feature.AgentTask{}
+	for _, t := range tasks {
+		byID[t.ID] = t
+	}
+	return withRepos(runView(r, tasks[0].State), r, byID), nil
+}
+
+// createTasks makes the agent tasks of the planned run id: one, or a joint
+// group with one per repository, the lead's first.
+func (a *API) createTasks(ctx context.Context, c checkedRun, id string) ([]feature.AgentTask, error) {
+	if len(c.repos) == 0 {
+		tasks, err := a.host.CreateAgentTasks(ctx, []feature.NewAgentTask{{
+			Dir: c.dir, Description: c.desc, Agent: c.firstAgent(), Origin: originPrefix + id,
+		}})
+		if err == nil && len(tasks) != 1 {
+			err = errors.New("no agent task was made")
+		}
+		return tasks, err
+	}
+	reqs := make([]feature.NewAgentTask, len(c.repos))
+	for i, cr := range c.repos {
+		reqs[i] = feature.NewAgentTask{Dir: cr.dir, Description: c.desc, Origin: originPrefix + id}
+	}
+	tasks, err := a.host.CreateJointAgentTasks(ctx, reqs, c.firstAgent())
+	if err == nil && len(tasks) != len(c.repos) {
+		err = errors.New("not every repository got an agent task")
+	}
+	return tasks, err
 }
 
 // taskWorkflow is the Instance.TaskWorkflow hook: another feature's agent
@@ -171,6 +313,58 @@ func (a *API) taskWorkflow(_ context.Context, req feature.NewAgentTask) (feature
 		},
 		Drop: func() { a.engine.drop(id) },
 	}, nil
+}
+
+// jointItemRequest is the run of a project item with together and a
+// workflow: one run across the requests' repositories, the first the lead.
+func jointItemRequest(reqs []feature.NewAgentTask) runRequest {
+	r := itemRequest(reqs[0])
+	named := false
+	for _, q := range reqs {
+		named = named || q.Repo != ""
+	}
+	for i, q := range reqs {
+		if i > 0 {
+			r.repos = append(r.repos, q.Dir)
+		}
+		if named {
+			r.names = append(r.names, q.Repo)
+		}
+	}
+	return r
+}
+
+// jointTaskWorkflow is the Instance.JointTaskWorkflow hook: taskWorkflow for
+// the requests of one joint group, with every check of Run Workflow… for
+// each of their folders.
+func (a *API) jointTaskWorkflow(_ context.Context, reqs []feature.NewAgentTask) (feature.PlannedJointWorkflow, error) {
+	if len(reqs) < 2 {
+		return feature.PlannedJointWorkflow{}, errors.New("a run across several repositories needs two or more")
+	}
+	c, id, err := a.planRun(jointItemRequest(reqs))
+	if err != nil {
+		return feature.PlannedJointWorkflow{}, err
+	}
+	return feature.PlannedJointWorkflow{
+		Agent: c.firstAgent(),
+		Bind: func(taskIDs []string) error {
+			_, err := a.bindRun(id, taskIDs...)
+			return err
+		},
+		Drop: func() { a.engine.drop(id) },
+	}, nil
+}
+
+// jointTaskWorkflowCheck is taskWorkflowCheck for a joint group.
+func (a *API) jointTaskWorkflowCheck(_ context.Context, reqs []feature.NewAgentTask) error {
+	if len(reqs) < 2 {
+		return errors.New("a run across several repositories needs two or more")
+	}
+	c, err := a.checkRun(jointItemRequest(reqs))
+	if err != nil || c.req.consent == consentAsk {
+		return err
+	}
+	return a.scriptConsent(c)
 }
 
 // maxDelegatedBy bounds who delegated an item in a run's log (bytes).
@@ -214,7 +408,7 @@ func (e *engine) taskRun(taskID string) (feature.TaskRun, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for i := len(e.runs) - 1; i >= 0; i-- {
-		if r := e.runs[i]; r.Task == taskID {
+		if r := e.runs[i]; slices.Contains(r.tasks(), taskID) {
 			_, end := r.group(r.Current) // the end of the current group
 			return feature.TaskRun{ID: r.ID, Workflow: r.Workflow, State: r.State, AtLastStep: end >= len(r.Steps)}, true
 		}

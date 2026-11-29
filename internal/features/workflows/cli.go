@@ -70,14 +70,20 @@ func (a *API) cliCommands() []cli.Command {
 			Flags: []cli.Flag{
 				{Name: "task", Value: "<text>", Usage: "what the run should deliver", Required: true, File: true, Max: agenttask.MaxPrompt},
 				{Name: "agent", Value: "<agent>", Usage: "the agent for the steps that name none (default: the default agent)", Max: maxArg},
+				{Name: "repos", Value: "<folder>,<folder>", Usage: "the folders of other repositories the run works in too (the folder is the first)", Max: maxArg * MaxRepos},
 			},
 			Help: "Like Run Workflow…: one agent task (a branch and a worktree) takes the steps in order.\n" +
+				"With --repos the run works in several repositories at once, each with its own branch and worktree (a joint group:\n" +
+				"the agent must be Claude Code); a folder whose path holds a comma cannot be given here, use Run Workflow….\n" +
 				"The folder must be trusted and in a git repository. Follow it with flint run wait <run>.\n" +
 				"The first time script steps would run without a sandbox in a checkout, Flint asks you in its own dialog.",
 			Agents:     cli.AgentAsks,
 			AgentCheck: func(context.Context, *cli.Call) error { return a.agentWorkflowsOn() },
 			Run: func(ctx context.Context, c *cli.Call) (cli.Result, error) {
 				req := runRequest{dir: c.Folder, workflow: c.Arg(0), description: c.String("task"), agent: c.String("agent")}
+				for _, f := range c.List("repos") {
+					req.repos = append(req.repos, c.Path(f))
+				}
 				if who, ok := cli.CallerFrom(ctx); ok && who.Agent {
 					// An agent's start the user approved: like start_workflow, its
 					// script steps without a sandbox are refused, never asked.
@@ -166,6 +172,17 @@ func (a *API) cliCommands() []cli.Command {
 		steer(act("run pause", "Pause the run before its next step", "", a.Pause)),
 		steer(act("run resume", "Let a paused run go on", "", a.Resume)),
 		steer(act("run stop", "Stop the run and its running step; the agent task stays", "", a.Stop)),
+		{
+			Path: "run pr", Summary: "Create one pull request per repository of a run across several, each linking the others", Kind: cli.Acts, Args: runArg,
+			Help: "Only repositories whose branch has commits beyond its base and no pull request yet get one. Flint asks you in its own dialog first.",
+			Run: func(_ context.Context, c *cli.Call) (cli.Result, error) {
+				results, err := a.CreatePullRequests(c.Arg(0))
+				if err != nil {
+					return cli.Result{}, err
+				}
+				return cli.Result{Text: pullRequestsText(results), JSON: results}, nil
+			},
+		},
 		{
 			Path: "run remove", Summary: "Forget a run that is over; its agent task stays", Kind: cli.Acts, Args: runArg,
 			Run: func(_ context.Context, c *cli.Call) (cli.Result, error) {
@@ -374,8 +391,8 @@ func (a *API) viewOf(id string) (RunView, error) {
 	}
 	ctx, cancel := a.ctx(requestTimeout)
 	defer cancel()
-	t := a.host.AgentTasks(ctx, []string{r.Task})
-	return withQuestions(runView(r, t[r.Task].State), a.host.ChatQuestions), nil
+	t := a.host.AgentTasks(ctx, r.tasks())
+	return withQuestions(withRepos(runView(r, t[r.Task].State), r, t), a.host.ChatQuestions), nil
 }
 
 // runResult shows run id after a command.
@@ -411,6 +428,16 @@ func runCLIText(v RunView) string {
 	}
 	fmt.Fprintf(&b, "Task:    %s (%s)\n", v.Task, v.TaskState)
 	fmt.Fprintf(&b, "Folder:  %s\n", v.Dir)
+	if len(v.Repos) > 0 {
+		b.WriteString("Repositories:\n")
+		for _, r := range v.Repos {
+			line := fmt.Sprintf("  %-16s %s ← %s, %d commit(s), task %s", r.Name, r.Branch, r.Base, r.Ahead, r.TaskState)
+			if r.PullRequest != "" {
+				line += ", " + r.PullRequest
+			}
+			b.WriteString(line + "\n  " + strings.Repeat(" ", 16) + " " + r.Worktree + "\n")
+		}
+	}
 	if len(v.Actions) > 0 {
 		fmt.Fprintf(&b, "You can: %s\n", strings.Join(actionWords(v.Actions), ", "))
 	}

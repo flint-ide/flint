@@ -163,7 +163,7 @@ type Item struct {
 	// Workflow names the workflow that takes each of the item's agent tasks
 	// ("" = one agent): the Workflows feature's (a built-in one, the user's
 	// own, or the trusted checkout's .flint/workflows; never read from the
-	// project's folder). Not with Together.
+	// project's folder). With Together: one run across all of Repos.
 	Workflow string `json:"workflow"`
 	// Labels are the item's labels (an imported issue's, or the user's).
 	Labels []string `json:"labels"`
@@ -248,8 +248,6 @@ func ParseItem(id string, data []byte, c Config) (Item, error) {
 		return Item{}, errors.New("together: true needs two or more repositories in repos (one agent works in all of them)")
 	case it.Together && len(it.Repos) > agenttask.MaxJoint:
 		return Item{}, fmt.Errorf("together: true works with at most %d repositories", agenttask.MaxJoint)
-	case it.Together && it.Workflow != "":
-		return Item{}, errors.New("a workflow runs in one repository: remove together or workflow")
 	}
 	switch {
 	case it.Title == "":
@@ -421,7 +419,7 @@ func NewItemFileWith(title, workflow string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	line := "# workflow: bug-fix  a workflow takes each task, step by step (default: one agent)\n"
+	line := "# workflow: bug-fix  a workflow takes each task, step by step; with together: one run across all repos (default: one agent)\n"
 	if workflow != "" {
 		if !textsafe.ValidSlugName(workflow) {
 			return nil, fmt.Errorf("workflow %q: use the name of a workflow (lowercase letters, digits and dashes: its file name without .md)", workflow)

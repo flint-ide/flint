@@ -57,6 +57,8 @@ A step starts at a `## Title` line. The lines right after it, up to the first em
 | `parallel` | a group name: consecutive `script` and `review` steps with the same one run at the same time ([Parallel steps](#parallel-steps)) |
 | `artifacts` | files an `agent` or `script` step must leave in the worktree, comma-separated ([Artifacts](#artifacts)) |
 | `if` | when an `agent`, `script` or `review` step runs: `changed <patterns>`, `not changed <patterns>`, or `<earlier step> passed`, `continued` or `skipped` ([Conditions](#conditions)) |
+| `repos` | the repositories an `agent` or `review` step works in, comma-separated names, in a run across several ([The file: `repos` and `repo`](#the-file-repos-and-repo)) |
+| `repo` | the repository a `script` step runs in; required when the run has several ([The file: `repos` and `repo`](#the-file-repos-and-repo)) |
 
 | Type | What happens | Passes when |
 |---|---|---|
@@ -154,6 +156,8 @@ The log line is then "Could not continue the step's chat after the restart (<rea
 - once the chat took the message: "Continued the step's chat after the restart";
 - or the failure line above.
 
+**A run across several repositories** looks for every repository's task before anything else: a task that is gone, a worktree that is gone (`Stale`) or a task that left the lead's joint group fails the run (`Run.ReposLost`, `reposProblem`) with the reason, whatever its state (running, paused, waiting or failed), without continuing a chat and with `Attempts` kept. A run that is done or stopped is not looked at. Details: [One run across several repositories](#one-run-across-several-repositories).
+
 ### How it is built
 
 - **`run.go`, pure.**
@@ -216,7 +220,7 @@ The log line is then "Could not continue the step's chat after the restart (<rea
 
 ## Project items
 
-A [project](projects.md) item can name a workflow: `workflow: bug-fix` in its front matter (not with `together: true`: "a workflow runs in one repository: remove together or workflow"). **Delegate** then makes the item's agent tasks as usual, one per repository, and a run of the workflow takes each of them:
+A [project](projects.md) item can name a workflow: `workflow: bug-fix` in its front matter (with `together: true` it is one run across the item's repositories: [One run across several repositories](#one-run-across-several-repositories); without it, one run per repository, as follows). **Delegate** then makes the item's agent tasks as usual, one per repository, and a run of the workflow takes each of them:
 
 - The route goes through `feature`, not an import (feature packages never import each other). `feature.NewAgentTask.Workflow` names the workflow; `CreateAgentTasks` (`features_tasks.go`) asks the module that takes workflows (`Instance.TaskWorkflow`, found by `feature.Set.TaskWorkflow`; none: "workflows are switched off (Settings ▸ Extensions ▸ Built-in)") to plan the run of **every** such request **before any task is made**. Planning is the same function as Run Workflow… (`checkRun`/`planRun`: the folder is in the workspace and trusted, the workflow is offered there and resolves, its agents are available) and stores the run, invisible until it has a task. The task's agent is the first step's (the item's agent is the run's).
 - All or nothing: a refused request, or a task that cannot be made, drops every planned run (`PlannedWorkflow.Drop`). Once every task exists, still held from the queue, each run is bound to its task (`PlannedWorkflow.Bind`), so when Flint starts the task's chat, `TaskContext` finds the run by the task (`TaskStart.TaskID`; the run's own tasks are still found by their `workflow:<id>` origin) and answers with the first step's prompt, only for step 1's first start. `CreateJointAgentTasks` refuses a request with a workflow.
@@ -331,7 +335,7 @@ The engine uses the paths Flint already has, through narrow additions to `featur
 
 ## Parallel steps, artifacts and conditions
 
-Three optional keys of a step: `parallel` (consecutive steps that run at the same time), `artifacts` (files a step must leave), `if` (a step that runs only when a condition holds). The key table of [The file](#the-file), the action table of [How a run moves](#how-a-run-moves) and [FEATURES.md](../FEATURES.md#workflows) list them; this section is how they work. Code: `keys.go` (format), `group.go` (a group's transitions), `artifacts.go`, `condition.go`, `match.go`.
+Three optional keys of a step (and `repos`/`repo`, see [One run across several repositories](#one-run-across-several-repositories)): `parallel` (consecutive steps that run at the same time), `artifacts` (files a step must leave), `if` (a step that runs only when a condition holds). The key table of [The file](#the-file), the action table of [How a run moves](#how-a-run-moves) and [FEATURES.md](../FEATURES.md#workflows) list them; this section is how they work. Code: `keys.go` (format), `group.go` (a group's transitions), `artifacts.go`, `condition.go`, `match.go`.
 
 **Backward compatible by construction.** Every new key is optional and has no default effect: a file without them parses to the same `Step` values (the new fields empty and left out of JSON with `omitempty`), a run without them takes exactly the transitions it takes today (a step outside a group is a group of one), the built-ins are not changed, a stored run without the new fields validates and resumes as before, and a schedule's fingerprint hashes the new fields only when they are set, so the fingerprints of existing schedules stay the same and no schedule says "changed" after the update. Format, run and fingerprint tests pin all of this: every existing test passes (four of them compare steps and records with `reflect.DeepEqual` instead of `==`, since a step now holds a slice), and `compat_test.go` runs the built-ins and the example of [The file](#the-file) through `Parse`, `Resolve`, a full run with a rework and the user's actions, comparing a hash of every step, prompt and run state with the one taken before the change.
 
@@ -383,6 +387,8 @@ type: gate
 | `parallel` | `script`, `review` | A group name (made a slug like a title). Consecutive steps with the same name run at the same time. |
 | `artifacts` | `agent`, `script` | Files the step must leave in the worktree, comma-separated paths relative to its top. |
 | `if` | `agent`, `script`, `review` (not the first step) | `changed <patterns>`, `not changed <patterns>`, or `<earlier step> passed`, `continued` or `skipped`. |
+| `repos` | `agent`, `review` (not the first step) | Repository names, comma-separated, 1 to 10 ([One run across several repositories](#one-run-across-several-repositories)). |
+| `repo` | `script` | One repository name; required when the run has several. The same `run` may stand twice in a group with different `repo`. |
 
 A key given to a step kind it is not for is refused like `run` on an agent step today ("a gate step has no if"), so a typo never changes what runs silently.
 
@@ -471,7 +477,7 @@ A key given to a step kind it is not for is refused like `run` on an agent step 
 ### Not yet (after this increment)
 
 - Parallel agent steps: each would need its own worktree and a merge of their branches.
-- A run across several repositories: a [project item](projects.md) already starts one run per repository; a run whose steps work in several repositories (a joint group's worktrees) is a separate design.
+- A run across several repositories: a [project item](projects.md) already starts one run per repository; a run whose steps work in several repositories (a joint group's worktrees) is designed in [One run across several repositories](#one-run-across-several-repositories).
 - Other rules for a group: pass when some members pass, or stop the siblings as soon as one fails.
 - Patterns in `artifacts` (`reports/*.xml`), artifacts of review steps, and comparing a step's files between attempts.
 - Conditions that combine (`and`, `or`), conditions on a `workflow` step, and outcomes beyond passed, continued and skipped (a failure that lets the run go on).
@@ -598,8 +604,222 @@ Every workflow file without `model` parses, resolves, prompts and runs exactly a
 - Choosing the model from what a step costs (a cheaper model after a budget threshold), and a budget per run (`usage.taskUsd` already bounds the run's task).
 - Cost of script steps (they spend no tokens) and of the time a run took.
 
+## One run across several repositories
+
+Status: **built (first version)**, with the differences below. Where this section and the code disagree, fix one of them in the same pull request.
+
+**What the first version does differently from the design that follows, and what it leaves out** (the text below was the design; these points win where they disagree):
+
+- **Chats.** A step in **one** repository runs its chat in that repository's worktree alone (`StepChatOptions.Alone`, a bool: the host maps the task to itself instead of to the lead, and gives no additional folders; any agent may take it, Codex and ACP agents included). A step in **several** repositories, or in all (the default), is the joint group's chat in the lead's worktree with **every** worktree of the group as additional folders (`withJointFolders` as for any joint task), Claude Code only, checked at start. `repos` narrowing a step to some of several is an **instruction in the prompt, not a fence**; there is no `StepChatOptions.Tasks` and no subset of folders, and so the sandbox grants every worktree of the group to such a step, as for a joint task. Continuing a step after a restart takes the same path (`ContinueStepChat` with `Alone`).
+- **Review steps** read **one** repository: in a run across several, a review step names exactly one with `repos`, **default the lead's repository** (start fills it in, so the built-in `bug-fix` and `feature` workflows run across repositories and review the lead's repository only; naming two or more is refused at start and in a stored run), and its reviewer chat is `Alone` in that worktree. To review each repository, write one review step per repository. The reviewer across repositories (`folder` argument of the review tools, `reviewerDecide` with additional folders) is **not built**.
+- **The fallback agent** (`workflows.fallbackAgent`) takes a step in several repositories only if it runs on Claude Code (`policy.fallbackSolo`, read from `Host.ChatModel`); otherwise the step is held as without a fallback, and the log says "codex cannot work in several repositories at once, so it does not take the step; held". A step in one repository may go to any fallback agent.
+- **The pull request offer** stays on a finished run: `Runs()` asks the host about the tasks of a done run across several repositories too.
+- **Artifacts** record `Artifact.Repo` and are read in the step's first repository; **conditions** read the step's repositories (`changeSet` per task); both as designed. A step with several repositories takes its working directory for artifacts from the first it names, though its chat runs in the lead's.
+- **Pull requests**: `Host.CreatePullRequests(ctx, taskIDs, title)` as designed (one native question, pull requests in order, a comment on each linking the others, a failure in one does not stop the others). The description is the task's text and a note; the comment is "Pull requests of the same change: <urls>". `API.RunChanges` gives files and commits per repository; `RepoView` has `Ahead`.
+- **`flint workflow run --repos`**, `flint run pr` and the dialog's checkboxes (the other open folders; Go checks each) are as designed. `run show` prints the Repositories block and `--json` has `repos`; the files changed per repository are in `API.RunChanges` and the run tab only (not in `run show`).
+- **The script fingerprint** covers every worktree of the group (`featureHost.RunConfiguration`), reported as `<worktree folder>/<path>`.
+- **Not built, listed again under Not yet**: a reviewer across repositories, `StepChatOptions.Tasks` (a chat in some of the group's worktrees), `RepoView.Merged` kept up to date beyond what `Host.AgentTasks` says.
+
+Until now a run worked in one repository. Work that spans an API and its client was two runs (a [project item](projects.md) with `workflow:` starts one per repository), each with its own plan, review and approval, and neither saw the other side. A [joint group](projects.md#one-agent-across-repositories) already lets one agent work in several repositories at once, but only as a plain agent task, without a workflow (`together: true` with `workflow:` is refused today). This increment joins the two: **one run, one plan, one review and one approval for a change across 2 to 10 repositories**, each with its own branch, worktree and pull request.
+
+### What the user sees
+
+- **Starting.** Run Workflow… gets a **Repositories** row: the folder the dialog was opened from, first and fixed, and **Add repository…**, which offers the other open, trusted workspace folders that are git checkouts of other repositories. `flint workflow run <name> --task … --repos <folder>,<folder>` does the same from the terminal (the run's first repository is `--folder` or the current directory). A project item with `together: true` and `workflow:` starts one run across its repositories on Delegate (and on a waiting start, and on `delegate_project_item`), instead of being a problem.
+- **One agent task per repository, as one joint group.** Each repository gets its own agent task (branch, worktree, trust, queue, Merge, Create PR, Remove), made together as a joint group (`Host.CreateJointAgentTasks`), so the group takes one slot of `agentTasks.maxParallel` and the first step's chat works in every worktree, exactly as joint tasks do today. The first repository is the lead.
+- **Steps say where they work.** By default every step works in all of the run's repositories. A step can narrow that:
+
+  ```markdown
+  ## Plan
+
+  Write PLAN.md: the endpoint in api and its caller in web.
+
+  ## Implement api
+  repos: api
+
+  Implement the endpoint described in PLAN.md (in the api folder). Commit.
+
+  ## Implement web
+  repos: web, api
+
+  Call the new endpoint from web; api is there to read. Commit in web.
+
+  ## Test api
+  type: script
+  run: test
+  repo: api
+  parallel: tests
+  on-fail: Implement api
+
+  ## Test web
+  type: script
+  run: test
+  repo: web
+  parallel: tests
+  on-fail: Implement web
+
+  ## Review
+  type: review
+  on-fail: Implement api
+
+  ## Approve
+  type: gate
+  ```
+
+- **The run tab** gets a **Repositories** card: each repository's name, branch (from its base), its task's state, how many files changed, **Show changes** (the Agent Tasks panel at that repository's task) and its pull request once there is one. Step cards say where the step works ("in api", "in web, api"; nothing when it works in all). The Workflows panel's row names the repositories ("api + web").
+- **Pull requests.** **Create pull requests…** (the run tab, `flint run pr <run>`) opens one pull request per repository whose branch has commits beyond its base, after one native confirmation that lists them all, and links each to the others. Repositories without commits are left out and said so.
+- **A run in one repository works exactly as today**: same dialog result, same tasks, same prompts, same stored run. A workflow file needs no change to run in one repository or in several. The one exception: a workflow with `repo:` or `repos:` started in a single repository needs that repository to be named (or aliased) accordingly, otherwise the start is refused (the names are checked even though the keys are then dropped).
+
+### The file: `repos` and `repo`
+
+| Key | Steps | Meaning |
+|---|---|---|
+| `repos` | `agent`, `review` (not the first step) | The repositories the step works in, comma-separated names; the first is its working directory. Default: all of the run's repositories, the run's first as working directory. |
+| `repo` | `script` | The repository the script runs in (its run configuration is that checkout's, its worktree that repository's). Required when the run has more than one repository. |
+
+**The rule of the format** (`keys.go`, pure): a name has the pattern of a project's repository names (`^[a-z0-9][a-z0-9-]{0,39}$`); `repos` has 1 to 10 names (`agenttask.MaxJoint`), none twice. `repos` on a script ("a script step runs in one repository: use repo"), `repo` on an agent or review step ("use repos"), either on a `gate` or `workflow` step (the usual "a gate step has no repos"), and `repos` on the first step ("the first step works in every repository of the run: it is the agent task's own first chat") are refused, like any key given to a step it is not for. A sub-workflow's steps keep their keys when it is put in (Not yet: `repos` on the `workflow` step itself). `Step.Repos []string` and `Step.Repo string`, both `omitempty`: a file without them parses to the same `Step` values, and the schedule fingerprint hashes them only when set, so no schedule says "changed" after the update.
+
+**Parallel groups.** "Two steps of the group run test" becomes "two steps of the group run test in the same repository": the same run configuration in two repositories at once is what a cross-repository check wants (one worktree each, no shared outputs). Two scripts with the same `run` and the same `repo` (both empty counting as the same) are still refused.
+
+**Names are matched when the run starts**, not when the file is read (the file cannot know which repositories a run gets). Each of the run's repositories answers to:
+
+1. its project repository name, when the run comes from a project item (`api` from `flint-project.json`);
+2. otherwise the slug of its checkout folder's name (`acme-api` → `acme-api`; lowercase, characters outside `[a-z0-9-]` become `-`, cut to 40) **and** the slug of the last path part of each of its remotes' URLs without `.git` (`git@github.com:acme/api.git` → `api`). The remote's name is the same on every teammate's machine, which the folder's name is not, so a team's workflow file can name `api` whatever the local folder is called.
+
+The run's **display name** of a repository (`RunRepo.Name`, what the run tab, prompts and logs show) is the first of: the project's name, the remote `origin`'s slug, the folder's slug. At start (`checkRun`), a step name that matches none of the run's repositories is refused ("step Test runs in mobile (repo: mobile), which this run does not work in: its repositories are api, web"), one that matches two is refused ("api names two of this run's repositories: /src/api and /src/old-api"), two repositories with the same display name are refused, and a script step without `repo` in a run with several repositories is refused ("step Test: say which repository it runs in: repo: api or repo: web"). The frozen steps of the run then hold the display names, so nothing is matched again later. The same holds in a run in one repository: a step that names a repository must name that one (a file written for `api` and `web` does not silently run its `web` steps in `api`).
+
+### How it is built
+
+**The run** (`run.go`, `validate.go`, pure):
+
+```go
+// RunRepo is one repository of a run across several (Run.Repos).
+type RunRepo struct {
+	Name string `json:"name"` // the display name steps' keys resolved to
+	Dir  string `json:"dir"`  // the checkout the task branches from
+	Task string `json:"task"` // its agent task (set by bindRun)
+}
+```
+
+- `Run.Repos []RunRepo` (`omitempty`): empty for a run in one repository, which keeps `Task` and `Dir` as today. With several, `Repos[0]` is the joint group's lead, and `Run.Task`/`Run.Dir` are its task and checkout, so everything that follows "the run's task" (the first step by its task, `TaskStartCheck`, `TaskChatStarted`, `taskContext`, the queue) keeps working on the lead unchanged.
+- `(Run) stepRepos(m) []int`: the indexes of the repositories step `m` works in, its working directory first: its `Repos` (or `Repo`) resolved, else all for an agent or review step. `(Run) tasks() []string`: every repository's task (or `[Task]`).
+- `validRun` checks a stored run with `Repos`: 2 to 10 entries, names of the pattern and distinct, `Dir` absolute and clean, task ids valid and distinct, `Repos[0]` equal to `Task`/`Dir`, every step's names among the run's, a script step with `repo`. A stored run without `repos` validates as before.
+
+**Starting** (`taskrun.go`): `runRequest.repos []string` (the other folders) and `runRequest.names []string` (a project's names, "" otherwise). `checkRun` checks each folder as it checks `dir` (inside an open, trusted workspace folder, trusted, in a git repository) and that no two are the same repository (by `Host.Repository`'s root and remotes, as `createJointTasks` checks the common folder again), resolves the names above, checks every step's keys, and checks the agents: **a step that works in more than one repository needs an agent whose engine can be given folders**, so each such step's agent (its `agent:`, else the run's) must resolve to Claude Code (`Host.ChatModel(agent, agent, "").Engine == "claude"`); otherwise: "step Review works in api and web, but codex runs on codex, which cannot work in several folders at once: give the step repos: with one repository, or another agent". The first step always works in all of them, so the run's first agent is checked too (and `CreateJointAgentTasks` checks it again). `startRun` with repositories calls `Host.CreateJointAgentTasks` with one request per repository (origin `workflow:<id>`, description the task) and the first step's agent, then `bindRun(id, taskIDs)` sets `Repos[i].Task` and `Task`. A refusal drops the planned run as today. `scriptConsent` asks once for every checkout whose script steps would run without a sandbox and that is not yet allowed, listing each checkout with its steps; its yes adds them all; an agent's start is refused unless every one is allowed.
+
+**Project items** (`internal/features/projects`, `features_tasks.go`, `internal/feature`):
+
+- `together: true` with `workflow:` is no longer a problem: it means one run across the item's repositories. `workflow:` without `together` keeps meaning one run per repository. `add_project_item` accepts both together.
+- `feature.NewAgentTask.Repo string`: the repository's name for workflow steps (Projects sets the project's name; "" elsewhere).
+- `feature.Instance.JointTaskWorkflow func(ctx, reqs []NewAgentTask) (PlannedJointWorkflow, error)` and `JointTaskWorkflowCheck func(ctx, reqs []NewAgentTask) error`, offered by Workflows next to `TaskWorkflow`, found by `Set.JointTaskWorkflow`; `PlannedJointWorkflow{Agent string; Bind func(taskIDs []string) error; Drop func()}`. `Host.CheckJointTaskWorkflow` is the check `delegate_project_item` makes before it asks the user.
+- `CreateJointAgentTasks`: requests that name a workflow (all the same one; otherwise "the repositories of one joint group run one workflow") are planned as one run before anything is made; the group's agent is the planned `Agent` (the run's first step's); the run is bound to the tasks once they exist and dropped when the call fails, as `CreateAgentTasks` does for one task. `feature.ErrJointWorkflow` goes.
+- `taskRun(taskID)` matches any repository's task of a run, so every task of the item follows the run (`feature.AgentTask.Run`) and the item's status moves as for a run in one repository. `get_project` writes "workflow: bug-fix (one run across api, web)".
+
+**A step's chat** (`exec.go`, `feature.StepChatOptions`, `features_steps.go`, `chat_open.go`):
+
+- `StepChatOptions.Tasks []string`: the agent tasks the chat works in, its working directory's first. The engine sets it for every agent and review step of a run with `Repos` (the tasks of `stepRepos`), on `StartStepChat` and `ContinueStepChat`; empty for a run in one repository, which takes today's path (`chatTask`: a joint member's chat is the lead's).
+- The host checks it before anything starts: at most `MaxJoint` ids, each valid, distinct, an existing task of the same joint group as `taskID`; each worktree exists and is trusted (`checkStepFolder`). The chat's working directory is the first task's worktree (not mapped to the lead), and its **additional folders are exactly the other tasks' worktrees**, derived from the task store, never from the UI: an unexported `ChatRequest.folders` (Go only) replaces `jointFolders(cwd)` in `openChatWith`, with the same checks (gone, untrusted) and `jointEngine` when there is at least one. `resumeChat` takes the same override, so a step continued after a restart works in the same folders. So a step with `repos: web` in a run whose lead is `api` runs in web's worktree alone, and one with `repos: api` runs in api's worktree without the others, though api's worktree is the lead's.
+- **What the agent is told.** `stepPrompt` adds, for a run with `Repos`, after the intro and before the task, one section (fenced like the rest; the engine reads branches and worktrees with `Host.AgentTasks`):
+
+  ```
+  This run works in 2 repositories, each in its own worktree on its own branch. This step works in:
+  - /…/api.worktrees/flint-x (your working directory): repository api, branch flint/x (from main)
+  - /…/web.worktrees/flint-x: repository web, branch flint/x (from main)
+  Commit in each folder on its own branch.
+  ```
+
+  and, when the step works in fewer than all, "The run's other repositories (mobile) are not part of this step: do not change them." A review step's version says to read git with the review tools and to give `folder` for a repository other than its working directory. The first step is the joint group's first chat (`startTaskChat`): its message is the features' context (the project's block, then the step's block) followed by `jointPrompt`, which already lists which folder is which repository on which branch, so it gets no second list.
+- **Per engine.** **Claude Code** gets the additional folders as `--add-dir` (one pair per folder, after the user's arguments), as a joint task does; Flint's approval policy treats them like the chat's folder. **Codex** and **custom ACP agents** cannot be given folders safely ([projects.md](projects.md#one-agent-across-repositories): Codex's per-thread roots are experimental and its `writable_roots` are dropped under a permission profile; ACP has no way): they may take a step that works in **one** repository (its chat in that worktree, no folders: `repos: web`), and are refused at the start of the run for a step in several (above). `workflows.fallbackAgent` takes a step in several repositories only if it runs on Claude Code; otherwise the step is held as without a fallback, and the log says why ("codex cannot take Review: it works in api and web, and codex cannot work in several folders at once").
+- **The sandbox.** With `agentTasks.sandbox` on, a step's chat is confined to its working directory and its additional folders (`confine` grants `cwd` and `as.Folders(ctx)`, as for a joint task): each of the step's worktrees is writable, the run's other worktrees are not.
+
+**A reviewer across repositories** (`internal/agentsession/reviewer.go`, `internal/mcptools/review.go`, `api_mcp_review.go`). A review step in several repositories is one reviewer chat in the first worktree with the others as additional folders, so one reviewer sees both sides of the change:
+
+- `reviewerDecide(req, cwd, folders)`: a read or search is allowed once when its paths are all inside the chat's folder **or one of its additional folders**, with every refusal of today in each (`.git` at any depth, secret files, a link that leaves). Everything else is refused as today.
+- The review tools take an optional `folder` (an absolute path): the repository to read; default the chat's working directory. `ReviewLocator(ctx, root, folder)` allows only `root` or one of the calling session's additional folders (`Manager.Folders(sessionID)`, a new accessor of `managed.folders`, the session found by `mcpserver.CallerFrom`), and runs git there only after `reviewRepo` verified that folder as it verifies the working directory today (an agent task's worktree, its links to its repository the ones git made). Any other folder: "folder must be your working directory or one of your additional folders".
+- Claude Code's reviewer deny rules (`Read(**/.git/**)`, the secret files) are glob patterns that hold in every folder it reads; the implementation checks they apply in an `--add-dir` folder too (a test with a reviewer started with folders), and refuses to start a reviewer with folders if they do not.
+
+**Script steps** (`exec.go`, `features_steps.go`): `RunConfiguration(ctx, task, name, opts)` is called with the task of the step's `repo` (a run in one repository: `r.Task` as today). The host already takes the configuration from that task's checkout and runs it in its worktree, so the run configuration comes from the repository it runs in, and the script sandbox writes only that worktree. **The fingerprint of what later steps run** (`.claude`, `CLAUDE.md`, `.mcp.json`, …) is taken, for a task of a joint group, in **every** worktree of the group, before and after: an unsandboxed script in api could otherwise plant a `.claude` folder in web, which the next step's chat reads. Any change stops the run as today, naming the worktree.
+
+**Artifacts and conditions name a repository by the step.** No new syntax:
+
+- A step's `artifacts` are paths relative to its **working directory's** repository: the first of an agent step's repositories (the lead for a step in all of them, and for the first step), the script's `repo`. `Record.Artifacts` entries get `Repo` (the display name, `omitempty`), `checkArtifacts` opens that repository's worktree (`worktree(ctx, r, task)`), and later prompts say "- PLAN.md (from Plan, in api)". To ask for a file in another repository, give the step that repository first (`repos: web, api`) or split the step (Not yet: a repository prefix on a path).
+- An `if: changed …` condition reads the changed files of **the step's repositories**: each repository's paths against its own merge base, matched as relative to its own top; the step runs when a path of any of them matches (for `not changed`, when none does). "Only when web changed" is `repos: web` (or `repo: web`) with `if: changed **`. `changeSet` keeps one read per task, shared by a group's members as today; when Flint cannot tell for one repository, the step runs, with that repository named in the log line. Step outcome conditions (`if: Test passed`) are unchanged.
+
+**After a restart** (`lifecycle.go`). Before it decides anything else for a stored run with `Repos` that is not over (running, waiting, paused or failed), `start` looks up every repository's task in one `Host.AgentTasks` call: each must exist, its worktree must exist (not `Stale`), and it must still be in the run's joint group (its `Joint` equal to the lead's). If one is not, the run **fails** instead of being continued, paused or left waiting: `(Run) ReposLost(reason, now)` fails a running step (or the current group's running members) without continuing its chat, sets `failed` with the reason in `Error` and the log, and keeps `Attempts`: "the worktree of web (/…/web.worktrees/flint-x) is gone: this run cannot go on in all of its repositories. Restore the worktree and Retry, or remove the run" (or "the agent task of web was removed …"). A run that is done or stopped is not looked at. A run whose repositories are all found takes today's path ([After a restart](#after-a-restart)): an agent or review step continues its chat, now with the same `Tasks`. Trust is not part of this check (it can be given back without losing anything): every step start and every continuation checks that each of its folders is trusted, and refuses with the folder named.
+
+**During a run.** Removing one task of the group in the Agent Tasks panel stops a running chat for the group (today's question says so); the next step that works in that repository fails at its start ("the agent task of web is gone"), and Retry fails again until the user removes the run. A run does not repair its group.
+
+**Views, API and cost** (`views.go`, `api.go`, `cost.go`):
+
+- `RunView.Repos []RepoView{Name, Dir, Task, Branch, Base, Worktree, TaskState, PullRequest, Merged}` from the `Host.AgentTasks` call `Runs()` already makes (all repository tasks instead of one; empty for a run in one repository). `StepView.Repos []string` (the names a step works in; empty: all).
+- `API.RunChanges(run) ([]RepoChange{Repo, Files int, Ahead int, Note})`: per repository, how many files changed (`changedPaths`, the conditions' read, bounded by its 20,000 paths) and how many commits its branch has beyond its base; fetched by the run tab when shown and on `workflows:changed` for that run, at most every 2 seconds while visible, like `RunCost`. Not part of `Runs()` (git per repository).
+- `API.RunCost` sums `Host.TaskUsage` of every repository's task (a step in one repository binds its chat to that repository's task).
+- `API.CreatePullRequests(run) ([]PullRequestResult, error)` calls `Host.CreatePullRequests(ctx, tasks, title)`; offered (`Actions` gets `pullRequests`) for a run with `Repos` that is not running a step (done, waiting, failed, paused or stopped) when some repository has commits beyond its base and no pull request.
+
+**Pull requests** (package main, next to `TaskAPI.CreatePullRequest`; `feature.Host.CreatePullRequests(ctx, taskIDs []string, title string) ([]feature.PullRequestResult{Task, URL, Skipped, Error}, error)`):
+
+1. For each task (at most `MaxJoint`, all of one joint group): its branch's commits beyond its base. None: skipped ("no commits beyond main"). A pull request already created: kept, not made again.
+2. One native confirmation (`askUser`), Cancel the default: "Create 2 pull requests?", then per repository "api: push flint/x (3 commits) and open a pull request into main", the skipped ones, the title (the run's title) and that each description is the run's task with links to the others; uncommitted changes are not included. No: nothing is pushed.
+3. In order, per repository: push and create, as `CreatePullRequest` does (same remote, same GitHub client, the task's `PullRequest` saved). The description is the run's task text and "Part of one change across api, web (a Flint workflow run). The other pull requests are linked in the comments." A failure in one repository is reported for it and the others go on (a pull request cannot be taken back, so there is no all or nothing).
+4. Once every repository has a pull request or failed, each pull request made or kept gets one comment (`github.CommentIssue`, the issue comments of a pull request) listing the others: "Pull requests of the same change: acme/web#42, …". Repositories whose remote is not on the configured GitHub host get their branch pushed only if their pull request could be made at all; the result says which failed and why.
+
+**Command line** (`cli.go`):
+
+- `flint workflow run <name> --task … [--repos <folder>,<folder>]`: the other repositories' folders, comma-separated (a folder whose path holds a comma cannot be given here; use the dialog), each resolved against the client's directory like `--folder` (`Call.Path`). The task asked for `flint run start`; Flint's scheme starts runs with `workflow run` and steers them with `run`, so the flag goes on the existing command.
+- `flint run show <run>` prints a "Repositories:" block (name, branch ← base, worktree, the task's state, the pull request) and, after each step's line, where it works; `--json` adds `repos` (and `changes`, the `RunChanges`, like `cost`).
+- `flint run pr <run>` creates the pull requests (`API.CreatePullRequests`): an acting command, so it is refused to agents' processes like every acting command, and Flint asks in its native dialog anyway.
+
+**UI** (`frontend/src/features/workflows`): `Dialogs.tsx` (the Repositories row; `StartRequest.repos`), `RunView.tsx` (the Repositories card, **Create pull requests…**), `StepFlow.tsx`/`StepDetail.tsx` ("in api, web"), `WorkflowsPanel.tsx` (the names on the row). Labels are pure helpers in `workflows.ts` (`repoLabel`, `stepReposLabel`), tested. Bindings regenerated.
+
+**No new setting.** A run's repositories are chosen at each start; the bound of 10 is `agenttask.MaxJoint`, a security bound like every other limit of joint groups.
+
+### Security
+
+- **Every repository is trusted, every time.** At start each folder and its checkout must be trusted (`checkRun`, and `createJointTasks` again for each checkout and worktree); at every step start and continuation each of the step's worktrees must exist and be trusted, or the step is refused naming the folder. A step's folders are derived from the task store and the run's frozen steps, never taken from the UI or an agent.
+- **A step in one repository reaches that repository alone** (its chat is `Alone` in that worktree, no additional folders, the sandbox grants that worktree). **A step in several or all repositories gets every worktree of the group**, as a joint task does (`withJointFolders`): `repos` narrowing it to some of them is an instruction in the prompt, not a fence. A script runs in one worktree, its configuration from that repository's checkout.
+- **What later steps run is watched in every worktree.** A script's fingerprint of the files later agents run covers every worktree of the group.
+- **The reviewer stays a reviewer.** It reads one repository's worktree alone (`Alone`), with every refusal of today; no command runs. Codex still does not review.
+- **Engines that cannot be confined to folders do not get them.** Codex and ACP agents never take a step in several repositories; that is checked at start (and a fallback agent of that kind is not given one), and `RefuseFolders` in their drivers stays the last line.
+- **Decisions are unchanged.** The run still has one gate per gate step, and approving, Continue anyway and Check again are the user's on every path. Creating pull requests publishes branches, so it is asked in Flint's native dialog, and the command is refused to agents' processes. No agent tool creates pull requests.
+- **Bounded.** 10 repositories per run and per `repos` key, 40 bytes per name, one native question for every pull request of a run, one comment per pull request.
+
+### Tests
+
+- `keys_test.go`, `format_test.go`: `repos` on agent and review steps, `repo` on scripts; each refusal (`repos` on a script, `repo` on an agent step, either on a gate or workflow step, `repos` on the first step, a bad name, a name twice, more than 10); the same `run` in two repositories of a group allowed and in one refused; sub-workflows keep the keys; files without them parse to the same steps (`compat_test.go`'s hash unchanged).
+- `taskrun_test.go` (featuretest host): names matched by project name, folder slug and remote slug; an unknown name, an ambiguous name, two repositories with one display name, a script without `repo` in a run with several, the same repository twice, an untrusted folder, a Codex step in two repositories refused with the message, a Codex step in one allowed; script consent listing two checkouts; a file with keys in a one-repository run (matching name runs, other name refused).
+- `engine_test.go` (featuretest host), **a run with two repositories**: `CreateJointAgentTasks` called once with both requests and the first step's agent; the run bound to both tasks; the first step by the lead's task; a later agent step with `repos: web` → `StartStepChat` with `Tasks: [web]`; a step in both → `Tasks: [api, web]`; a script with `repo: web` → `RunConfiguration` with web's task; a parallel group of `test` in api and web; artifacts checked in the step's repository (a file in the other repository does not count); `if: changed` with the step's repositories only; a fallback agent on Codex not used for a step in both; `RunCost` summing both tasks; `taskRun` answering for either task; Stop ending every chat.
+- `restart_engine_test.go`: **a stored two-repository run with web's task gone, or its worktree stale, or out of the group** → failed with the reason, no `ContinueStepChat` call, `Attempts` unchanged; the same for a paused, waiting and failed run; a done run untouched; all found → continued with `Tasks` set.
+- `run_test.go`, `state_test.go`: `stepRepos`, `ReposLost`, validation of `Repos` (bounds, lead equal to `Task`/`Dir`, step names among the run's, script without `repo`), a stored run without `repos` unchanged.
+- `cli_test.go`: `workflow run --repos a,b` passes both folders (relative ones resolved against the client's directory); `run show` text and `--json` `repos`; `run pr` is an acting command (refused to an agent's process); a one-repository run's output unchanged.
+- `views_test.go`, `prompt_test.go`: `RunView.Repos`, `StepView.Repos`, the repositories section of a later step (all, fewer than all, a reviewer's), none for a one-repository run (prompt unchanged), the first step without a second list.
+- Projects: `format_test.go` (`together` with `workflow` accepted), `delegate_test.go`/`workflow_test.go` (Delegate of such an item calls `CreateJointAgentTasks` with the workflow and names, binds one run, rolls back on a refusal; `delegate_project_item` checks through `CheckJointTaskWorkflow`).
+- App: `features_tasks_test.go` (joint requests with a workflow planned once, bound, dropped on failure; differing workflows refused), the script fingerprint across the group's worktrees, `CreatePullRequests` against the fake GitHub (one question, skipped repositories, a failure in one going on, comments linking the others, nothing pushed on No).
+- `runrepos_test.go`, `engine_repos_test.go`: a review without `repos` defaults to the lead's repository; a fallback agent on Codex is not given a step in several repositories and is given one in one; a done run still offers the pull requests.
+- Frontend: `workflows.test.ts` (`repoLabel`, `stepReposLabel`).
+
+### Docs
+
+- This document: the keys in [The file](#the-file)'s table, the key table of [Parallel steps, artifacts and conditions](#parallel-steps-artifacts-and-conditions) (`repos`, `repo`; the group rule), [Project items](#project-items) (`together` with `workflow`), [After a restart](#after-a-restart) (the repositories' check first), and this section's status once built.
+- [projects.md](projects.md): the `together`/`workflow` rows, [One agent across repositories](projects.md#one-agent-across-repositories) and Delegate step 5.
+- `site/guides/workflows.md`: a section "Run across several repositories" (starting from the dialog, the terminal and a project item; `repos` and `repo` with the example above; how names match; what Codex can take; the reviewer; pull requests; what happens when a worktree is removed or after a restart), and `repos`/`repo` in the keys table; `site/guides/projects.md` (`together` with `workflow`); `site/reference/cli.md` (`--repos`, `run pr`).
+- `docs/FEATURES.md` (Workflows: the keys, starting, the run tab, pull requests, the restart rule; its "Not yet" loses "a run across several repositories"; Projects: `together` with `workflow`).
+- `site/why-flint.md`: the reason "You need workflows that run across several repositories" goes; what is left (parallel agent steps, schedules across repositories) is said under the remaining reasons only if it is a reason to choose another tool.
+
+### Not yet
+
+- **A reviewer across repositories** (`folder` argument of the review tools, `reviewerDecide` with additional folders): a review step reads one repository, the lead's by default.
+- **A chat in some of the group's worktrees** (`StepChatOptions.Tasks`): a step in several repositories gets the whole group.
+- **Schedules and `start_workflow` across repositories.** Both start in one folder; a schedule's fingerprint and an agent's start would need the list of folders too.
+- **A repository prefix in `artifacts`** (`web:dist/report.json`) and in `changed` patterns: a step names other repositories by its `repos`.
+- **`repos` on a `workflow` step**, to run a sub-workflow in some repositories.
+- **Reopening a step's chat by hand keeps its folders only when it ran in the lead's worktree** (it then gets the whole group's, as any chat there); a chat that ran elsewhere with additional folders reopens with its own worktree only. Continuing it after a restart keeps its folders.
+- **Parallel agent steps** (one agent per repository at the same time): agent steps still run one at a time, also in different repositories.
+- **Merging all repositories at once**, and **Create pull requests** for a plain joint group outside a workflow (the same host function could serve the Agent Tasks panel).
+- **Naming repositories at the start** (`--repos api=/src/x`): names come from the project, the remotes and the folders.
+- **Codex across repositories**, once its per-thread workspace roots are stable and can be confined; ACP agents when the protocol can give folders.
+- **Repairing a run whose repository's task was removed**: it fails; a later increment could make the task again.
+
 ## Not yet
 
-- A run across several repositories: a [project item](projects.md) starts one run per repository; a run whose steps work in several repositories is a separate design.
+- A run across several repositories is built ([One run across several repositories](#one-run-across-several-repositories)); what it leaves out is listed there (schedules and `start_workflow`, a reviewer across repositories, a chat in some of the group's worktrees, a repository prefix in `artifacts`).
 - Parallel agent steps, other rules for a group, patterns in `artifacts`, conditions that combine: see [Not yet (after this increment)](#not-yet-after-this-increment).
 - A step chat's model after a restart, a model for a whole run or a sub-workflow: see [Models and cost](#not-yet-after-this-increment-1).

@@ -18,7 +18,7 @@ import { trustFolder } from '../../store/trust'
 import { loadTasks, openTask as openAgentTask, showFolder, toggleChanges, useTasks } from '../../store/agentTasks'
 import { useAgentDefs, loadAgentDefs } from '../../store/agentDefs'
 import type { ScheduleView } from '../../../bindings/flint/internal/features/workflows/models'
-import { chatButton, sizeText, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, needsYou, workflowForPath, workflowViewKey, workflowViewTitle, type OutputContent, type QuestionInfo, type RunCostInfo, type RunInfo, type StepInfo, type StepModelInfo, type WorkflowInfo } from './workflows'
+import { chatButton, pullRequestsSummary, sizeText, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, needsYou, workflowForPath, workflowViewKey, workflowViewTitle, type OutputContent, type QuestionInfo, type RepoChangeInfo, type RepoInfo, type RunCostInfo, type RunInfo, type StepInfo, type StepModelInfo, type WorkflowInfo } from './workflows'
 
 export interface Listing {
   workflows: WorkflowInfo[]
@@ -284,9 +284,9 @@ export async function forgetUnsandboxed(dir: string): Promise<string> {
 export const openWorkflowSettings = (): void => useEditor.getState().openSettings('workflows')
 
 /** Starts a run. Returns the error to show in the dialog, '' on success (the run tab opens). */
-export async function startRun(req: { dir: string; workflow: string; description: string; agent: string }): Promise<string> {
+export async function startRun(req: { dir: string; repos?: string[]; workflow: string; description: string; agent: string }): Promise<string> {
   try {
-    const run = await API.Start({ ...req, description: req.description.trim() } as Parameters<typeof API.Start>[0])
+    const run = await API.Start({ repos: [], ...req, description: req.description.trim() } as Parameters<typeof API.Start>[0])
     await loadRuns()
     closeDialog()
     void loadTasks()
@@ -356,6 +356,11 @@ const CALLS: Record<string, (id: string) => Promise<void>> = {
   resume: (id) => API.Resume(id),
   stop: (id) => API.Stop(id),
   remove: (id) => API.Remove(id),
+  pullRequests: async (id) => {
+    const results = await API.CreatePullRequests(id)
+    showToast(pullRequestsSummary(results), results.some((p) => p.error && !p.skipped) ? 'error' : 'info')
+    void loadTasks()
+  },
 }
 
 /**
@@ -478,6 +483,20 @@ export async function showTaskChanges(run: Pick<RunInfo, 'task'>): Promise<void>
   if (!task) return showToast(TASK_GONE, 'error')
   useWorkspace.getState().setSidebar('tasks')
   if (!useTasks.getState().expanded[task.id]) toggleChanges(task)
+}
+
+/** Show changes of one repository of a run across several: the Agent Tasks panel at that repository's task. */
+export async function showRepoChanges(repo: Pick<RepoInfo, 'task'>): Promise<void> {
+  await showTaskChanges(repo)
+}
+
+/** What each repository of the run changed (git in each worktree: asked when the card is shown); [] when unknown. */
+export async function readRunChanges(runId: string): Promise<RepoChangeInfo[]> {
+  try {
+    return (await API.RunChanges(runId)) as RepoChangeInfo[]
+  } catch {
+    return []
+  }
 }
 
 export const openWorkflowFile = (path: string): void => useEditor.getState().openFile(path)

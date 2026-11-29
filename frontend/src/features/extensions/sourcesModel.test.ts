@@ -76,6 +76,8 @@ describe('the sources setting', () => {
   it('names a source like Go', () => {
     assert.equal(sourceId({ repo: 'Acme/X.git' }), 'repo:acme/x')
     assert.equal(sourceId({ index: 'https://Ext.Acme.dev/i.json', publicKey: KEY }), 'index:https://ext.acme.dev/i.json')
+    assert.equal(sourceId({ index: 'https://ext.acme.dev', publicKey: KEY }), 'index:https://ext.acme.dev')
+    assert.equal(sourceId({ index: 'https://Ext.acme.dev:443/index.json', publicKey: KEY }), 'index:https://ext.acme.dev:443/index.json')
   })
 })
 

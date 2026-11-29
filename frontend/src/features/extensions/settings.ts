@@ -128,11 +128,11 @@ export function sourceProblem(s: ExtensionSource): string {
 /** The identity Go names a source by (Source.ID): "repo:owner/repo" in lower case, or "index:<url>". */
 export function sourceId(s: ExtensionSource): string {
   if (s.repo) return `repo:${s.repo.replace(/\.git$/, '').toLowerCase()}`
-  try {
-    return `index:${new URL(s.index ?? '').href}`
-  } catch {
-    return ''
-  }
+  // Go lower-cases the scheme and host only; it keeps the port and adds no "/".
+  // new URL().href would normalize both, so the ids would differ.
+  const m = /^([A-Za-z][A-Za-z0-9+.-]*):\/\/([^/]*)(.*)$/.exec(s.index ?? '')
+  if (!m) return ''
+  return `index:${m[1].toLowerCase()}://${m[2].toLowerCase()}${m[3]}`
 }
 
 /** extensions.sources as Go keeps it: valid entries, no duplicates, at most MAX_SOURCES, names trimmed. */

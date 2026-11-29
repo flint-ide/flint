@@ -211,6 +211,12 @@ type SessionInfo struct {
 	// Sandbox is set when the agent runs in the operating system's sandbox
 	// (WithConfiner); nil means it is not confined.
 	Sandbox *SandboxView `json:"sandbox,omitempty"`
+	// Unconfined is set for a chat that runs without a sandbox because the
+	// user allowed it on Windows ("Windows: no sandbox"); UnconfinedNotes
+	// are the confinement settings that are not enforced for it. Never set
+	// on macOS and Linux.
+	Unconfined      string   `json:"unconfined,omitempty"`
+	UnconfinedNotes []string `json:"unconfinedNotes,omitempty"`
 }
 
 // Sink receives events; drivers must call it sequentially per session (in order).

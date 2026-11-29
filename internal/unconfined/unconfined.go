@@ -107,3 +107,20 @@ func update(configDir string, k sandbox.Kind, on bool) error {
 	}
 	return config.SaveJSON(path, record{Confirmed: names})
 }
+
+// Install loads what is allowed and installs it as the sandbox package's
+// policy, which every start of an agent, script step or extension program
+// consults. Settings apply and startup call it.
+func Install(configDir string, s settings.Settings) Allowed {
+	a := Load(configDir, s)
+	sandbox.SetUnconfinedPolicy(a.Has)
+	return a
+}
+
+// InstallFromFile is Install for a process that reads settings.json itself
+// (the background host); it never writes anything. An unreadable file allows
+// nothing.
+func InstallFromFile(configDir string) Allowed {
+	s, _ := settings.Load(settings.Path(configDir))
+	return Install(configDir, s)
+}

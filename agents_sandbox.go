@@ -90,6 +90,7 @@ func (a *App) confine(ctx context.Context, loaded loadedAgents, name, engine, cw
 // tasks were marked before it started, agentSandbox).
 func (a *App) confined(info *as.SessionInfo, sb *chatSandbox) {
 	if sb == nil {
+		info.Unconfined, info.UnconfinedNotes = a.unconfinedAgentChat()
 		return
 	}
 	info.Sandbox = sb.view
@@ -166,7 +167,7 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 	cfg := a.currentSettings().AgentTasks
 	store := a.taskStore()
 	if _, ok := taskContaining(store, cleanFolder(cwd)); !ok {
-		if !cfg.WorkspaceConfined() {
+		if !a.workspaceChatsConfined() {
 			return nil, nil
 		}
 		return a.workspaceSandbox(cfg, cwd, engine)

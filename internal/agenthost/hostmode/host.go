@@ -30,12 +30,13 @@ import (
 	"time"
 
 	"flint/internal/agenthost"
-	as "flint/internal/agentsession"
 	"flint/internal/config"
 	"flint/internal/sessions"
 	"flint/internal/settings"
 	"flint/internal/shellenv"
 	"flint/internal/terminal"
+	"flint/internal/unconfined"
+	as "flint/internal/agentsession"
 )
 
 // ExitAlreadyRunning is the exit status of a host that lost the lock: another
@@ -238,6 +239,9 @@ func run(ctx context.Context, cfg runConfig) (err error) {
 		srv          *agenthost.Server
 		sessionsDone atomic.Bool // host.shutdown{stopSessions} already stopped them
 	)
+	// Whether agents may run without a sandbox on Windows is the user's
+	// choice, confirmed in the window (internal/unconfined); the host only reads it.
+	unconfined.InstallFromFile(cfg.ConfigDir)
 	agentsFactory := func(emit func(as.Event)) sessions.Agents {
 		agents = as.NewManager(emit)
 		if cfg.Drivers != nil {
@@ -254,6 +258,7 @@ func run(ctx context.Context, cfg runConfig) (err error) {
 		// srv is assigned before the accept loop starts, the first moment a
 		// client can ask.
 		OnSettingsChanged: func() {
+			unconfined.InstallFromFile(cfg.ConfigDir) // never writes: the window confirms
 			srv.SetReplayKiB(hostReplayKiB(cfg.ConfigDir))
 			if terms != nil {
 				terms.SetShell(hostShell(cfg.ConfigDir))

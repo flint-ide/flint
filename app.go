@@ -263,6 +263,7 @@ func NewApp() (*App, error) {
 	if err := a.recordSandboxDefault(stateErr == nil, settingsErr == nil); err != nil {
 		a.logf("cannot record the sandbox default: %v", err)
 	}
+	a.applyUnconfined(a.settings)
 	lsp.SetCustomLanguages(a.settings.CustomLanguages())       // no server runs yet, so nothing restarts
 	a.wireTerminals(newTerminalEvents(a), dialHost, spawnHost) // after settings: sessions.background picks
 	a.openUsage()

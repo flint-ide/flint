@@ -83,7 +83,7 @@ func TestStrictProfileOnLinux(t *testing.T) {
 	// Sockets and signals, as far as this kernel goes.
 	ops = []op{{"tcp", addr}, {"udp", addr}, {"unix", sock}, {"listen", ""}, {"signal", fmt.Sprint(os.Getpid())}}
 	results = tryAll(t, pl, Build(pl.request(nil)), s, ops...)
-	if s.seccomp {
+	if s.SocketFilter {
 		expect(t, ops[:4], results[:4], denied, denied, denied, denied)
 		// The Internet without local sockets, and the other way around.
 		results = tryAll(t, pl, Build(pl.request(func(r *Request) { r.Network = true })), s, ops[:4]...)

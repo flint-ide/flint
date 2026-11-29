@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"slices"
 	"sync"
 	"syscall"
 	"unsafe"
@@ -30,19 +31,19 @@ func probe() Support {
 		return Support{Reason: reason}
 	}
 	_, known := seccompArches[runtime.GOARCH]
-	s := Support{Available: true, landlockABI: abi, seccomp: known && seccompAvailable()}
+	s := Support{Available: true, landlockABI: abi, SocketFilter: known && seccompAvailable()}
 	return describeLinux(s)
 }
 
 // describeLinux fills in the mechanism's name and the gaps of an older kernel.
 func describeLinux(s Support) Support {
 	s.Mechanism = fmt.Sprintf("Landlock (ABI %d)", s.landlockABI)
-	if s.seccomp {
+	if s.SocketFilter {
 		s.Mechanism += " and seccomp"
 	}
 	s.Gaps = nil
 	switch {
-	case s.seccomp:
+	case s.SocketFilter:
 	case s.landlockABI >= 4:
 		s.Gaps = append(s.Gaps, "Only TCP is blocked when an extension has no network access; UDP and local sockets are not (no seccomp filter on this system).")
 	default:
@@ -82,7 +83,7 @@ func seccompAvailable() bool {
 // ProbeLoopback): without, it fails rather than run with no confinement of
 // the network.
 func wrap(p Policy, s Support, argv []string) (launchSpec, error) {
-	rules := p.LinuxRules(s.landlockABI, s.seccomp)
+	rules := p.LinuxRules(s.landlockABI, s.SocketFilter)
 	rules.PrivateTerminals = p.Terminals && s.PrivateTerminals
 	if rules.PrivateNetwork && !s.Loopback {
 		why := s.LoopbackReason
@@ -93,6 +94,11 @@ func wrap(p Policy, s Support, argv []string) (launchSpec, error) {
 	}
 	if len(rules.Forward) > 0 && !rules.PrivateNetwork {
 		return launchSpec{}, errors.New("sandbox: forwarded ports need a network namespace of its own")
+	}
+	// Forwarded ports are an agent's network allowlist: never with Unix
+	// sockets open, which lead out of the sandbox (AgentAllowlist).
+	if len(rules.Forward) > 0 && (!rules.SocketFilter || slices.Contains(rules.SocketFamilies, afUnix)) {
+		return launchSpec{}, errors.New("sandbox: forwarded ports need local sockets closed by the seccomp filter")
 	}
 	return launchSpec{Argv: argv, Linux: &rules}, nil
 }

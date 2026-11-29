@@ -66,6 +66,59 @@ type AgentRequest struct {
 	ReadDir func(dir string) ([]string, error)
 }
 
+// Why agentTasks.sandboxNetwork "allowlist" cannot be enforced, for the
+// user. The allowlist fails closed: a chat with it does not start where the
+// agent could reach the network other than through Flint's proxy.
+const (
+	// AllowlistDarwinReason: sandbox-exec's profile starts from (allow
+	// default), so `open URL`, osascript (Apple Events) and the system's
+	// Mach and XPC services start programs outside the sandbox, with the
+	// whole network. Listing the services to close is not a boundary.
+	AllowlistDarwinReason = "macOS cannot keep a confined agent's network to Flint's proxy: its sandbox lets the agent ask other programs (open, osascript, the system's services) to connect for it"
+	// AllowlistLocalSocketsReason: a Unix socket (the session bus's
+	// systemd-run --user, portals, systemd-resolved, the Docker socket)
+	// starts programs outside the sandbox.
+	AllowlistLocalSocketsReason = "it cannot be combined with “Allow local sockets” (agentTasks.sandboxLocalSockets): a local socket such as the session bus or the Docker socket lets the agent start programs outside the sandbox, with the whole network"
+	// AllowlistSocketFilterReason: without seccomp, Unix sockets cannot be
+	// closed, with the same way out.
+	AllowlistSocketFilterReason = "this system has no seccomp socket filter, so the sandbox cannot close local sockets (the session bus, the Docker socket) through which the agent could start programs outside it"
+)
+
+// allowlistPolicyProblem is why a policy with the allowlist is refused on
+// goos whatever the system offers; "" when it is not.
+func allowlistPolicyProblem(goos string, localSockets bool) string {
+	switch {
+	case goos == "darwin":
+		return AllowlistDarwinReason
+	case goos != "linux":
+		return "Flint has no sandbox for " + goos
+	case localSockets:
+		return AllowlistLocalSocketsReason
+	}
+	return ""
+}
+
+// AgentAllowlist says whether an agent's network allowlist can be enforced
+// on goos by a sandbox s with agentTasks.sandboxLocalSockets localSockets,
+// and why not. loopback is ProbeLoopback, asked last since on Linux it
+// starts a process.
+func AgentAllowlist(goos string, s Support, localSockets bool, loopback func() (bool, string)) (bool, string) {
+	if why := allowlistPolicyProblem(goos, localSockets); why != "" {
+		return false, why
+	}
+	if !s.Available {
+		return false, s.Reason
+	}
+	if !s.SocketFilter {
+		return false, AllowlistSocketFilterReason
+	}
+	ok, why := loopback()
+	if !ok && why == "" {
+		why = "not checked"
+	}
+	return ok, why
+}
+
 // AgentWhat says what each written path of an agent policy is, for the
 // user: "worktree", "git", "temp", "state", "user" or "device".
 type AgentWhat map[string]string
@@ -86,6 +139,9 @@ func BuildAgent(r AgentRequest) (Policy, AgentWhat, error) {
 		Protected: denied,
 	}
 	if r.Allowlist {
+		if why := allowlistPolicyProblem(r.GOOS, r.LocalSockets); why != "" {
+			return Policy{}, nil, errors.New("sandbox: the network allowlist is refused: " + why)
+		}
 		if len(r.Forward) == 0 {
 			return Policy{}, nil, errors.New("sandbox: an allowlist needs the proxy's port")
 		}

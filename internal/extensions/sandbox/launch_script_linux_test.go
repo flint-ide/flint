@@ -152,7 +152,7 @@ func TestScriptStepSandboxForTestSuites(t *testing.T) {
 	}
 	results := st.run(t, st.policy(t, nil), s, ops...)
 	sock := denied
-	if !s.seccomp && s.landlockABI < 4 {
+	if !s.SocketFilter && s.landlockABI < 4 {
 		sock = "ok"
 	}
 	expect(t, ops, results, "ok", denied, sock, denied, denied, denied, denied)
@@ -266,7 +266,7 @@ func TestScriptStepOwnLoopback(t *testing.T) {
 	}
 	results := st.run(t, st.policy(t, func(r *ScriptRequest) { r.Loopback = true }), s, ops...)
 	want := []string{"ok", "network is unreachable", "network is unreachable", "connection refused", "ok", "permission denied", "permission denied", "permission denied", "ok"}
-	if s.seccomp {
+	if s.SocketFilter {
 		want[8] = "permission denied" // no Unix sockets without sandboxLocalSockets
 	} else {
 		want[8] = "no such file"

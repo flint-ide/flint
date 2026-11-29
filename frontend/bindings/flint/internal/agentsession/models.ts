@@ -371,13 +371,6 @@ export class SandboxView {
     "hosts"?: string[];
     "forwarded"?: string[];
 
-    /**
-     * LocalhostBlocked: with the allowlist, the agent cannot reach any
-     * localhost port but the forwarded ones, its own test servers included
-     * (macOS, which has no private loopback).
-     */
-    "localhostBlocked"?: boolean;
-
     /** Creates a new SandboxView instance. */
     constructor($$source: Partial<SandboxView> = {}) {
         if (!("mechanism" in $$source)) {

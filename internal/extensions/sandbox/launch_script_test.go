@@ -100,7 +100,7 @@ func TestScriptSandbox(t *testing.T) {
 	}
 	results := tryAll(t, place{program: pl.program}, pl.policy(t, false), s, ops...)
 	netDenied := denied
-	if runtime.GOOS == "linux" && !s.seccomp && s.landlockABI < 4 {
+	if runtime.GOOS == "linux" && !s.SocketFilter && s.landlockABI < 4 {
 		netDenied = "ok" // Support.Gaps: this kernel cannot close the network
 	}
 	expect(t, ops, results, "ok", "ok", "ok", "ok", "ok", denied, denied, denied, denied, denied, "ok", netDenied, "ok", "exit status")

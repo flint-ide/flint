@@ -12,6 +12,7 @@ import {
   supportLine,
   writableFoldersProblem,
   allowlistLine,
+  allowlistWarns,
   allowedHostsProblem,
   coerceAllowedHosts,
   coerceSandboxNetwork,
@@ -101,13 +102,9 @@ describe('network line', () => {
   it('names the hosts, what stays reachable and the setting with the allowlist', () => {
     const lines = networkLines({ ...base, network: 'allowlist', hosts: ['api.anthropic.com', 'registry.npmjs.org'], forwarded: ["Flint's MCP server"] })
     assert.deepEqual(lines, [
-      "Network: only through Flint's proxy, to api.anthropic.com, registry.npmjs.org (agentTasks.sandboxAllowedHosts adds more); Flint's MCP server stays reachable. Each of them can receive what the agent reads.",
+      "Network: only through Flint's proxy, to api.anthropic.com, registry.npmjs.org (agentTasks.sandboxAllowedHosts adds more); Flint's MCP server stays reachable. Each of them can receive what the agent reads, even with another account's key: this narrows egress, it is not data-loss prevention.",
     ])
     assert.match(networkLines({ ...base, network: 'allowlist' })[0], /to no host \(/)
-  })
-  it('adds the macOS limit on localhost', () => {
-    const lines = networkLines({ ...base, network: 'allowlist', hosts: ['a.com'], localhostBlocked: true })
-    assert.equal(lines.at(-1), 'Local servers on localhost: not reachable.')
   })
   it('is part of the tooltip', () => {
     assert.match(sandboxTitle({ ...base, network: 'allowlist', hosts: ['a.com'] }), /only through Flint's proxy, to a\.com/)
@@ -122,6 +119,27 @@ describe('allowlistLine', () => {
     assert.equal(allowlistLine({ ...ok, available: false }), '')
     assert.equal(allowlistLine({ ...ok, allowlist: true }), 'Only listed hosts: available.')
     assert.match(allowlistLine({ ...ok, allowlist: false, allowlistReason: 'unprivileged user namespaces are not allowed' }), /^Only listed hosts is not available here: unprivileged user namespaces are not allowed\./)
+  })
+  it('shows macOS as unavailable, with the reason Go gives', () => {
+    const mac = { ...ok, localSocketsAlwaysOpen: true, allowlist: false, allowlistReason: "macOS cannot keep a confined agent's network to Flint's proxy" }
+    const tasks = { sandboxNetwork: 'allowlist', sandboxLocalSockets: false }
+    assert.match(allowlistLine(mac, tasks), /^Only listed hosts is not available here: macOS cannot keep/)
+    assert.equal(allowlistWarns(mac, tasks), true)
+    assert.equal(allowlistWarns(mac, { ...tasks, sandboxNetwork: 'open' }), true)
+  })
+  it('says the allowlist cannot be combined with local sockets', () => {
+    const s = { ...ok, allowlist: true }
+    const both = { sandboxNetwork: 'allowlist', sandboxLocalSockets: true }
+    assert.equal(allowlistLine(s, both), AGENT_SANDBOX_TEXT.allowlistWithSockets)
+    assert.match(AGENT_SANDBOX_TEXT.allowlistWithSockets, /cannot be combined with Allow local sockets/)
+    assert.equal(allowlistWarns(s, both), true)
+    assert.equal(allowlistLine(s, { ...both, sandboxNetwork: 'open' }), 'Only listed hosts: available.')
+    assert.equal(allowlistWarns(s, { ...both, sandboxNetwork: 'open' }), false)
+    assert.equal(allowlistWarns(s, { ...both, sandboxLocalSockets: false }), false)
+  })
+  it('says it is not data-loss prevention', () => {
+    assert.match(AGENT_SANDBOX_TEXT.networkHint, /not data-loss prevention/)
+    assert.match(AGENT_SANDBOX_TEXT.networkHint, /Not available on macOS/)
   })
 })
 

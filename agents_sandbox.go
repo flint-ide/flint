@@ -188,12 +188,8 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 	var netEnv, hosts, forwarded, netNotes []string
 	var forward []int
 	if cfg.Allowlist() {
-		ok, why := probeLoopback()
-		if !ok {
-			if why == "" {
-				why = "not checked"
-			}
-			return nil, fmt.Errorf("the sandbox cannot limit this agent's network here (%s): set “Network for confined agents” to Open in Settings ▸ Agents ▸ Agent tasks (or %s)", why, agentSandboxOff)
+		if ok, why := allowlistSupport(s, cfg.SandboxLocalSockets); !ok {
+			return nil, fmt.Errorf("the sandbox cannot limit this agent's network to Flint's proxy here (%s): set “Network for confined agents” (agentTasks.sandboxNetwork) to Open in Settings ▸ Agents ▸ Agent tasks (or %s)", why, agentSandboxOff)
 		}
 		s.Loopback, s.LoopbackReason = true, ""
 		var rules egress.Rules
@@ -262,7 +258,6 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 	sb.view.Network = settings.NetworkOpen
 	if proxy != nil {
 		sb.view.Network, sb.view.Hosts, sb.view.Forwarded = settings.NetworkAllowlist, hosts, forwarded
-		sb.view.LocalhostBlocked = runtime.GOOS == "darwin"
 		sb.view.Notes = append(sb.view.Notes, netNotes...)
 	}
 	return sb, nil
@@ -536,7 +531,21 @@ func (s *SettingsAPI) AgentSandboxSupport() AgentSandboxSupport {
 	}
 	out := AgentSandboxSupport{Available: p.Available, Mechanism: p.Mechanism, Reason: p.Reason, Gaps: gaps, LocalSocketsAlwaysOpen: runtime.GOOS == "darwin"}
 	if p.Available {
-		out.Allowlist, out.AllowlistReason = probeLoopback()
+		// Without local sockets: Settings says apart that the two settings
+		// cannot be combined (agentTasks.sandboxLocalSockets).
+		out.Allowlist, out.AllowlistReason = allowlistSupport(p, false)
 	}
 	return out
 }
+
+// allowlistSupport says whether agentTasks.sandboxNetwork "allowlist" can be
+// enforced by s here with agentTasks.sandboxLocalSockets localSockets, and
+// why not (sandbox.AgentAllowlist): never on macOS, never with local
+// sockets, never without the seccomp socket filter. Tests replace
+// sandboxGOOS.
+func allowlistSupport(s sandbox.Support, localSockets bool) (bool, string) {
+	return sandbox.AgentAllowlist(sandboxGOOS, s, localSockets, probeLoopback)
+}
+
+// sandboxGOOS is the system allowlistSupport decides for.
+var sandboxGOOS = runtime.GOOS

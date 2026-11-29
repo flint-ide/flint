@@ -9,6 +9,7 @@ import {
   MAX_ALLOWED_HOSTS,
   allowedHostsProblem,
   allowlistLine,
+  allowlistWarns,
   parseFolderLines,
   supportLine,
   writableFoldersProblem,
@@ -71,7 +72,7 @@ export function AgentTasksSection() {
             ]}
             onChange={(v) => set({ sandboxNetwork: v === 'allowlist' ? 'allowlist' : 'open' })}
           />
-          {support && allowlistLine(support) && <span className={support.allowlist === false ? 'warn' : 'muted'}>{allowlistLine(support)}</span>}
+          {allowlistLine(support, tasks) && <span className={allowlistWarns(support, tasks) ? 'warn' : 'muted'}>{allowlistLine(support, tasks)}</span>}
         </div>
       </Row>
       {tasks.sandboxNetwork === 'allowlist' && (
@@ -79,7 +80,7 @@ export function AgentTasksSection() {
           <HostLines disabled={off} saved={tasks.sandboxAllowedHosts} onCommit={(sandboxAllowedHosts) => set({ sandboxAllowedHosts })} />
         </Row>
       )}
-      {support?.localSocketsAlwaysOpen && tasks.sandboxNetwork !== 'allowlist' ? (
+      {support?.localSocketsAlwaysOpen ? (
         <p className="muted settings-note">{AGENT_SANDBOX_TEXT.socketsMac}</p>
       ) : (
         <Row label={AGENT_SANDBOX_TEXT.socketsLabel} hint={AGENT_SANDBOX_TEXT.socketsHint}>

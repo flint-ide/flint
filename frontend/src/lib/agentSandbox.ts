@@ -15,8 +15,6 @@ export interface SandboxView {
   hosts?: string[] | null
   /** With the allowlist: what stays reachable on this computer ("Flint's MCP server"). */
   forwarded?: string[] | null
-  /** With the allowlist: no localhost port but the forwarded ones is reachable (macOS). */
-  localhostBlocked?: boolean
 }
 
 /** Mirrors Go's AgentSandboxSupport (SettingsAPI.AgentSandboxSupport). */
@@ -56,9 +54,9 @@ export function networkLines(v: SandboxView): string[] {
   if (v.network !== 'allowlist') return ['Network: on (needed for the model provider). It can send anything it can read to any host.']
   const hosts = v.hosts?.length ? v.hosts.join(', ') : 'no host'
   const kept = v.forwarded?.length ? `; ${v.forwarded.join(' and ')} stays reachable` : ''
-  const lines = [`Network: only through Flint's proxy, to ${hosts} (agentTasks.sandboxAllowedHosts adds more)${kept}. Each of them can receive what the agent reads.`]
-  if (v.localhostBlocked) lines.push('Local servers on localhost: not reachable.')
-  return lines
+  return [
+    `Network: only through Flint's proxy, to ${hosts} (agentTasks.sandboxAllowedHosts adds more)${kept}. Each of them can receive what the agent reads, even with another account's key: this narrows egress, it is not data-loss prevention.`,
+  ]
 }
 
 /** The tooltip as one string (the title attribute). */
@@ -78,19 +76,23 @@ export const AGENT_SANDBOX_TEXT = Object.freeze({
   writableHint: (max: number) =>
     `One folder per line (an absolute folder, or one under ~/), at most ${max}: a build cache (~/.cache/go-build, ~/.npm) or a custom agent’s data folder. Only what the agent needs: programs later run from here run unconfined. Agents’ and tools’ configuration (~/.claude, ~/.codex, ~/.config, ~/.local/bin) is never granted.`,
   socketsLabel: 'Allow local sockets',
-  socketsHint: 'Lets a confined agent open Unix sockets: the Docker socket, ssh-agent, gpg-agent. Off keeps them closed (on macOS this applies with Only listed hosts).',
+  socketsHint:
+    'Lets a confined agent open Unix sockets: the Docker socket, ssh-agent, gpg-agent. Off keeps them closed. Cannot be combined with Only listed hosts: a local socket (the session bus, the Docker socket) can start programs outside the sandbox.',
   socketsMac: 'On macOS the sandbox cannot close local sockets while the network is open: the Docker socket and ssh-agent stay reachable.',
   networkLabel: 'Network for confined agents',
   networkHint:
     'Open lets a confined agent reach any host, so it can send what it reads. Only listed hosts sends its traffic through a proxy that Flint runs and lets through only HTTPS to its engine’s model provider (Claude Code: api.anthropic.com and its login hosts; Codex: api.openai.com and its login hosts) and the hosts below. ' +
-    'On Linux the agent also runs in a network namespace of its own, so it cannot go around the proxy; on macOS the sandbox allows only the proxy’s port, so test servers on localhost do not work. Flint’s MCP server stays reachable. Refused connections are shown in the chat with the host to add.',
+    'Linux only: the agent runs in a network namespace of its own with local sockets closed, so it cannot go around the proxy. Not available on macOS, whose sandbox lets the agent ask other programs to connect for it, nor with Allow local sockets. Flint’s MCP server stays reachable. Refused connections are shown in the chat with the host to add. ' +
+    'It narrows where the agent can connect; it is not data-loss prevention: the agent can still send what it reads to the allowed hosts themselves, for example to the model provider with another API key.',
   networkOpen: 'Open (any host)',
   networkAllowlist: 'Only listed hosts',
   hostsLabel: 'Hosts a confined agent may reach',
   hostsHint: (max: number) =>
-    `One per line, at most ${max}: a host name (registry.npmjs.org), *.suffix (every host below example.com, but not example.com itself) or either with :port (443 without). HTTPS only; IP addresses are refused; write an internationalized name in its xn-- form. Each host you add can receive what the agent reads, and a name that resolves to a private address stays reachable.`,
+    `One per line, at most ${max}: a host name (registry.npmjs.org), *.suffix (every host below example.com, but not example.com itself) or either with :port (443 without). HTTPS only; IP addresses are refused, and so are names that resolve to a loopback, private, link-local (cloud metadata) or other special address; write an internationalized name in its xn-- form. Each host you add can receive what the agent reads.`,
   allowlistUnavailable: (reason: string) =>
     `Only listed hosts is not available here: ${reason}. A chat with it selected does not start; select Open to run agents on this system.`,
+  allowlistWithSockets:
+    'Only listed hosts cannot be combined with Allow local sockets: a local socket (the session bus, the Docker socket) lets the agent start programs outside the sandbox. A chat with both does not start; switch one of them off.',
   unavailable: (reason: string) =>
     `Not available here: ${reason}. With the switch on, agent tasks’ chats do not start; switch it off to run agents without the sandbox.`,
 })
@@ -103,11 +105,21 @@ export function supportLine(s: AgentSandboxSupport | null): string {
   return `Available: ${s.mechanism}.${gaps}`
 }
 
-/** The line under the network select: whether "Only listed hosts" can be enforced here. */
-export function allowlistLine(s: AgentSandboxSupport | null): string {
+/**
+ * The line under the network select: whether "Only listed hosts" can be enforced here (never on macOS, never without
+ * the seccomp socket filter) and, with it selected, whether it clashes with agentTasks.sandboxLocalSockets.
+ */
+export function allowlistLine(s: AgentSandboxSupport | null, tasks?: { sandboxNetwork: string; sandboxLocalSockets: boolean }): string {
   if (!s || !s.available) return ''
   if (s.allowlist === false) return AGENT_SANDBOX_TEXT.allowlistUnavailable(s.allowlistReason || 'this system cannot isolate the network')
+  if (tasks?.sandboxNetwork === 'allowlist' && tasks.sandboxLocalSockets) return AGENT_SANDBOX_TEXT.allowlistWithSockets
   return s.allowlist ? 'Only listed hosts: available.' : ''
+}
+
+/** The line under the network select is a warning (the allowlist would refuse to start a chat). */
+export function allowlistWarns(s: AgentSandboxSupport | null, tasks: { sandboxNetwork: string; sandboxLocalSockets: boolean }): boolean {
+  if (!s || !s.available) return false
+  return s.allowlist === false || (tasks.sandboxNetwork === 'allowlist' && tasks.sandboxLocalSockets)
 }
 
 /** Go's egress.MaxRules. */

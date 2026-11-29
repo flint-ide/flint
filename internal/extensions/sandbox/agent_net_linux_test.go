@@ -99,6 +99,9 @@ func TestAgentAllowlistLaunch(t *testing.T) {
 		}
 		t.Skipf("no network namespace of its own here: %s", why)
 	}
+	if !s.SocketFilter {
+		t.Skip("no seccomp socket filter here: the allowlist is refused")
+	}
 	s.Loopback = true
 
 	echo := serve(t, func(c net.Conn) {
@@ -164,9 +167,10 @@ func TestAgentAllowlistLaunch(t *testing.T) {
 		{"bind", proxyAddr},                                            // impersonating the proxy
 		{"listen", ""},                                                 // its own loopback
 		{"udp", "10.255.255.1:9"},
+		{"unix", "/run/does-not-matter.sock"}, // the session bus, the Docker socket: closed
 	}
 	results := tryAll(t, place{program: program}, p, s, ops...)
-	expect(t, ops, results, "ok", "proxy said HTTP/1.1 403", "refused", "unreachable", "ok", "address already in use", "ok", "unreachable")
+	expect(t, ops, results, "ok", "proxy said HTTP/1.1 403", "refused", "unreachable", "ok", "address already in use", "ok", "unreachable", "permission denied")
 	if results[0].Out != "echo: ping" || results[4].Out != "mcp here" {
 		t.Errorf("echo %q, mcp %q", results[0].Out, results[4].Out)
 	}
@@ -177,10 +181,11 @@ func TestAgentAllowlistLaunch(t *testing.T) {
 	}
 }
 
-// Forward without a namespace is refused, not run open.
+// Forward without a namespace, or with Unix sockets open, is refused, not
+// run open.
 func TestWrapForwardNeedsNamespace(t *testing.T) {
 	s := needLandlock(t)
-	s.Loopback = false
+	s.Loopback, s.SocketFilter = false, true
 	p := Policy{GOOS: "linux", Loopback: true, Forward: []int{5000}}
 	if _, err := wrap(p, s, []string{"/bin/true"}); err == nil {
 		t.Error("forwarded ports without a loopback of its own were accepted")
@@ -189,5 +194,14 @@ func TestWrapForwardNeedsNamespace(t *testing.T) {
 	spec, err := wrap(p, s, []string{"/bin/true"})
 	if err != nil || len(spec.Linux.Forward) != 1 {
 		t.Errorf("spec %+v, %v", spec.Linux, err)
+	}
+	s.SocketFilter = false
+	if _, err := wrap(p, s, []string{"/bin/true"}); err == nil || !strings.Contains(err.Error(), "seccomp") {
+		t.Errorf("forwarded ports without the socket filter: %v", err)
+	}
+	s.SocketFilter = true
+	p.LocalSockets = true
+	if _, err := wrap(p, s, []string{"/bin/true"}); err == nil || !strings.Contains(err.Error(), "seccomp") {
+		t.Errorf("forwarded ports with local sockets open: %v", err)
 	}
 }

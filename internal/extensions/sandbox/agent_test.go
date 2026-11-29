@@ -234,6 +234,14 @@ func TestBuildAgentAllowlist(t *testing.T) {
 						req = darwinAgentRequest(req.Allowlist, req.Forward, sockets)
 					}
 					p, _, err := BuildAgent(req)
+					// The allowlist is refused on macOS and with local
+					// sockets, before its ports are looked at.
+					switch {
+					case tt.allowlist && goos == "darwin":
+						tt.err = "macOS cannot keep"
+					case tt.allowlist && sockets:
+						tt.err = "sandboxLocalSockets"
+					}
 					if tt.err != "" {
 						if err == nil || !strings.Contains(err.Error(), tt.err) {
 							t.Fatalf("err = %v, want %q", err, tt.err)
@@ -245,6 +253,11 @@ func TestBuildAgentAllowlist(t *testing.T) {
 					}
 					if p.LocalSockets != sockets {
 						t.Errorf("LocalSockets = %v", p.LocalSockets)
+					}
+					if goos == "darwin" {
+						if s, err := p.DarwinProfile(); err != nil || strings.Contains(s, "deny network") {
+							t.Errorf("open policy's profile limits the network (%v):\n%s", err, s)
+						}
 					}
 					if !tt.allowlist {
 						if !p.Network || p.Loopback || len(p.Forward) != 0 {
@@ -260,8 +273,8 @@ func TestBuildAgentAllowlist(t *testing.T) {
 						if !rules.PrivateNetwork || !slices.Equal(rules.Forward, tt.forward) || rules.HandledNet != 0 {
 							t.Errorf("rules: %+v", rules)
 						}
-						if !slices.Contains(rules.SocketFamilies, afInet) || slices.Contains(rules.SocketFamilies, afUnix) != sockets {
-							t.Errorf("socket families %v, local sockets %v", rules.SocketFamilies, sockets)
+						if !rules.SocketFilter || !slices.Contains(rules.SocketFamilies, afInet) || slices.Contains(rules.SocketFamilies, afUnix) {
+							t.Errorf("socket filter %v, families %v", rules.SocketFilter, rules.SocketFamilies)
 						}
 						if rules.Scoped&scopeAbstractUnix == 0 {
 							t.Errorf("abstract sockets are not scoped: %+v", rules)
@@ -286,33 +299,45 @@ func darwinAgentRequest(allowlist bool, forward []int, sockets bool) AgentReques
 	}
 }
 
-func TestAgentAllowlistDarwinProfile(t *testing.T) {
-	p, _, err := BuildAgent(darwinAgentRequest(true, []int{34567, 41000}, false))
-	if err != nil {
-		t.Fatal(err)
+// AgentAllowlist fails closed: it is refused wherever the agent could reach
+// the network other than through the proxy, and the loopback probe (which
+// starts a process) is asked only when nothing else refuses.
+func TestAgentAllowlist(t *testing.T) {
+	linux := Support{Available: true, SocketFilter: true}
+	tests := []struct {
+		name         string
+		goos         string
+		s            Support
+		localSockets bool
+		loopback     bool
+		loopbackWhy  string
+		ok           bool
+		reason       string
+		probed       bool
+	}{
+		{name: "Linux with everything", goos: "linux", s: linux, loopback: true, ok: true, probed: true},
+		{name: "macOS: (allow default) lets other programs connect", goos: "darwin", s: Support{Available: true, Loopback: true}, loopback: true, reason: AllowlistDarwinReason},
+		{name: "macOS with local sockets", goos: "darwin", s: Support{Available: true}, localSockets: true, loopback: true, reason: AllowlistDarwinReason},
+		{name: "no sandbox for the system", goos: "windows", s: linux, loopback: true, reason: "Flint has no sandbox for windows"},
+		{name: "local sockets on", goos: "linux", s: linux, localSockets: true, loopback: true, reason: AllowlistLocalSocketsReason},
+		{name: "no seccomp socket filter", goos: "linux", s: Support{Available: true}, loopback: true, reason: AllowlistSocketFilterReason},
+		{name: "no sandbox", goos: "linux", s: Support{Reason: "this kernel has no Landlock"}, loopback: true, reason: "this kernel has no Landlock"},
+		{name: "no namespace", goos: "linux", s: linux, loopbackWhy: "user namespaces are off", reason: "user namespaces are off", probed: true},
+		{name: "a probe without a reason", goos: "linux", s: linux, reason: "not checked", probed: true},
 	}
-	s, err := p.DarwinProfile()
-	if err != nil {
-		t.Fatal(err)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			probed := false
+			ok, why := AgentAllowlist(tt.goos, tt.s, tt.localSockets, func() (bool, string) {
+				probed = true
+				return tt.loopback, tt.loopbackWhy
+			})
+			if ok != tt.ok || why != tt.reason || probed != tt.probed {
+				t.Errorf("= %v, %q (probed %v), want %v, %q (probed %v)", ok, why, probed, tt.ok, tt.reason, tt.probed)
+			}
+		})
 	}
-	for _, part := range []string{"(deny network*)", `(allow network-outbound (remote ip "localhost:34567"))`, `(allow network-outbound (remote ip "localhost:41000"))`, `(allow network-bind network-inbound (local ip "localhost:*"))`} {
-		if !strings.Contains(s, part) {
-			t.Errorf("profile lacks %q:\n%s", part, s)
-		}
-	}
-	for _, part := range []string{`(remote ip "localhost:*")`, "unix-socket"} {
-		if strings.Contains(s, part) {
-			t.Errorf("profile has %q:\n%s", part, s)
-		}
-	}
-	p.LocalSockets = true
-	if s, _ := p.DarwinProfile(); !strings.Contains(s, "(allow network* (local unix-socket))") {
-		t.Errorf("local sockets are not allowed when asked:\n%s", s)
-	}
-	// Script steps' loopback profile is unchanged.
-	loop := p
-	loop.Forward = nil
-	if s, _ := loop.DarwinProfile(); !strings.Contains(s, `(remote ip "localhost:*")`) {
-		t.Errorf("script loopback profile changed:\n%s", s)
+	if !strings.Contains(AllowlistLocalSocketsReason, "agentTasks.sandboxLocalSockets") {
+		t.Error("the local sockets reason does not name the setting")
 	}
 }

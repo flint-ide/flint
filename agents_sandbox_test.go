@@ -464,15 +464,23 @@ func TestSandboxedWorktreeRunsNothingUnconfined(t *testing.T) {
 }
 
 // allowlistFixture is a sandbox fixture with agentTasks.sandboxNetwork
-// "allowlist" and a system that can enforce it.
+// "allowlist" and a system that can enforce it (Linux with the seccomp
+// socket filter and a network namespace of its own).
 func allowlistFixture(t *testing.T, hosts ...string) *sandboxFixture {
 	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("the allowlist is enforced only on Linux")
+	}
 	f := newSandboxFixture(t)
 	f.app.settings.AgentTasks.SandboxNetwork = settings.NetworkAllowlist
 	f.app.settings.AgentTasks.SandboxAllowedHosts = hosts
-	probe := probeLoopback
+	probe, sandboxProbe, goos := probeLoopback, probeSandbox, sandboxGOOS
 	probeLoopback = func() (bool, string) { return true, "" }
-	t.Cleanup(func() { probeLoopback = probe })
+	probeSandbox = func() sandbox.Support {
+		return sandbox.Support{Available: true, Mechanism: "Test sandbox", SocketFilter: true}
+	}
+	sandboxGOOS = "linux"
+	t.Cleanup(func() { probeLoopback, probeSandbox, sandboxGOOS = probe, sandboxProbe, goos })
 	f.drv.env = []string{"ALL_PROXY=socks5://elsewhere:1", "all_proxy=socks5://elsewhere:1", "HTTPS_PROXY=http://corporate:3128"}
 	return f
 }
@@ -599,8 +607,8 @@ func TestAgentSandboxAllowlistFailsClosed(t *testing.T) {
 		return false, "unprivileged user namespaces are not allowed on this system (user.max_user_namespaces)"
 	}
 	_, err := f.open(f.task.Worktree)
-	if err == nil || !strings.Contains(err.Error(), "cannot limit this agent's network here (unprivileged user namespaces") ||
-		!strings.Contains(err.Error(), "“Network for confined agents” to Open") {
+	if err == nil || !strings.Contains(err.Error(), "cannot limit this agent's network to Flint's proxy here (unprivileged user namespaces") ||
+		!strings.Contains(err.Error(), "“Network for confined agents” (agentTasks.sandboxNetwork) to Open") {
 		t.Fatalf("err = %v", err)
 	}
 	if n := f.drv.count(); n != 0 {
@@ -609,6 +617,60 @@ func TestAgentSandboxAllowlistFailsClosed(t *testing.T) {
 	_, err = f.app.resumeChatWith(context.Background(), f.app.loadDefinedAgents(), "conf", f.task.Worktree, "s9", "")
 	if err == nil || f.drv.count() != 0 {
 		t.Errorf("resume: %v, %d started", err, f.drv.count())
+	}
+}
+
+// The allowlist is refused, before any agent or proxy starts, wherever the
+// agent could reach the network other than through the proxy; the refusal
+// names the setting.
+func TestAgentSandboxAllowlistRefusals(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(f *sandboxFixture)
+		want  string
+	}{
+		{"macOS", func(*sandboxFixture) { sandboxGOOS = "darwin" }, "macOS cannot keep"},
+		{"local sockets on", func(f *sandboxFixture) { f.app.settings.AgentTasks.SandboxLocalSockets = true }, "cannot be combined with “Allow local sockets” (agentTasks.sandboxLocalSockets)"},
+		{"no seccomp socket filter", func(*sandboxFixture) {
+			probeSandbox = func() sandbox.Support { return sandbox.Support{Available: true, Mechanism: "Test sandbox"} }
+		}, "no seccomp socket filter"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := allowlistFixture(t)
+			probed := false
+			probeLoopback = func() (bool, string) { probed = true; return true, "" }
+			tt.setup(f)
+			_, err := f.open(f.task.Worktree)
+			if err == nil || !strings.Contains(err.Error(), tt.want) || !strings.Contains(err.Error(), "(agentTasks.sandboxNetwork) to Open") {
+				t.Fatalf("err = %v", err)
+			}
+			if n := f.drv.count(); n != 0 || probed {
+				t.Errorf("%d agents started, loopback probed %v", n, probed)
+			}
+		})
+	}
+}
+
+// Settings shows the allowlist as unavailable where a chat would refuse it.
+func TestAgentSandboxSupportAllowlist(t *testing.T) {
+	f := allowlistFixture(t)
+	api := &SettingsAPI{app: f.app}
+	if s := api.AgentSandboxSupport(); !s.Allowlist || s.AllowlistReason != "" {
+		t.Errorf("Linux: %+v", s)
+	}
+	f.app.settings.AgentTasks.SandboxLocalSockets = true // said apart in Settings
+	if s := api.AgentSandboxSupport(); !s.Allowlist {
+		t.Errorf("with local sockets: %+v", s)
+	}
+	sandboxGOOS = "darwin"
+	if s := api.AgentSandboxSupport(); s.Allowlist || s.AllowlistReason != sandbox.AllowlistDarwinReason {
+		t.Errorf("macOS: %+v", s)
+	}
+	sandboxGOOS = "linux"
+	probeSandbox = func() sandbox.Support { return sandbox.Support{Available: true} }
+	if s := api.AgentSandboxSupport(); s.Allowlist || s.AllowlistReason != sandbox.AllowlistSocketFilterReason {
+		t.Errorf("no socket filter: %+v", s)
 	}
 }
 

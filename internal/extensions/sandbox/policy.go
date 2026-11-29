@@ -74,10 +74,10 @@ type Policy struct {
 	Loopback bool
 	// Forward, with Loopback and without Network: the computer's loopback
 	// ports the process may still reach (an agent's egress proxy and Flint's
-	// MCP server, docs/design/agent-network.md). On Linux the launcher
-	// relays them into the private namespace on the same port numbers; on
-	// macOS they are the only localhost ports it may connect to. Only
-	// BuildAgent sets it.
+	// MCP server, docs/design/agent-network.md). Linux only: the launcher
+	// relays them into the private namespace on the same port numbers, and
+	// refuses them with Unix sockets open; macOS refuses them (its profile
+	// lets other programs connect for the process). Only BuildAgent sets it.
 	Forward []int
 	// Terminals: pseudo-terminals may be opened (/dev/ptmx and /dev/pts on
 	// Linux, /dev/ttys* on macOS). Only BuildScript sets it.

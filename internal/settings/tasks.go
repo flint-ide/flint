@@ -44,7 +44,11 @@ type AgentTasks struct {
 	// missing value) or "allowlist", only its engine's provider hosts and
 	// SandboxAllowedHosts, through a proxy Flint runs. An unknown value (a
 	// newer Flint's) reads as allowlist, the closed reading; saving one is
-	// refused. It has no effect while Sandbox is off.
+	// refused. It has no effect while Sandbox is off. A chat refuses to
+	// start with "allowlist" on macOS, without the seccomp socket filter, or
+	// together with SandboxLocalSockets (sandbox.AgentAllowlist); saving
+	// the combination is allowed, so Settings can switch one off after the
+	// other, and says it would not start.
 	SandboxNetwork string `json:"sandboxNetwork"`
 	// SandboxAllowedHosts are the hosts a confined agent may reach besides
 	// its engine's, with "allowlist": host, *.suffix, or either with :port,

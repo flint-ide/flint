@@ -15,8 +15,9 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
+
+	"flint/internal/proctree"
 )
 
 const (
@@ -96,7 +97,7 @@ func newSession() *Session {
 func (s *Session) startProcess(cmd *exec.Cmd) error {
 	s.cmd = cmd
 	cmd.Stderr = (*tailWriter)(s)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	proctree.Isolate(cmd)
 	cmd.WaitDelay = time.Second // a child holding stderr must not keep Wait (and exited) open
 	if err := cmd.Start(); err != nil {
 		return err
@@ -485,7 +486,7 @@ func (s *Session) kill() {
 	default:
 	}
 	if s.cmd.Process != nil {
-		_ = syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
+		_ = proctree.Kill(s.cmd.Process)
 	}
 }
 

@@ -8,12 +8,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
-
-func mkfifo(path string) error { return syscall.Mkfifo(path, 0o644) }
 
 // newTaskRepo returns a repository on main plus a linked worktree on branch
 // "agent/x" created from main, the layout an agent task uses.

@@ -15,11 +15,11 @@ import (
 	"strconv"
 	"sync"
 	"sync/atomic"
-	"syscall"
 
 	"flint/internal/acp"
 	as "flint/internal/agentsession"
 	"flint/internal/config"
+	"flint/internal/osfile"
 	"flint/internal/shellenv"
 	"flint/internal/workspace"
 )
@@ -443,20 +443,16 @@ func readRegular(root, path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	// O_NONBLOCK: opening a FIFO doesn't wait for a writer. O_NOFOLLOW: the
-	// last component was just resolved, a link there now is a swap.
-	f, err := os.OpenFile(target, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	// The last component was just resolved, a link there now is a swap;
+	// OpenRegular refuses it, and a FIFO or device, without blocking.
+	f, err := osfile.OpenRegular(target)
+	if errors.Is(err, osfile.ErrNotRegular) {
+		return nil, fmt.Errorf("not a regular file: %s", path)
+	}
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("not a regular file: %s", path)
-	}
 	data, err := io.ReadAll(io.LimitReader(f, maxReadBytes+1))
 	if err != nil {
 		return nil, err

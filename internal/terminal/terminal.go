@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/creack/pty"
@@ -82,8 +81,14 @@ func (m *Manager) SetKillGrace(d time.Duration) {
 	m.mu.Unlock()
 }
 
+// ErrUnsupported is returned by Start where Flint has no pseudo-terminal yet.
+var ErrUnsupported = errors.New("terminals are not supported on Windows yet")
+
 // Start launches a shell in a new PTY under the given id.
 func (m *Manager) Start(id string, opts Options) error {
+	if !ptySupported {
+		return ErrUnsupported
+	}
 	m.mu.Lock()
 	_, exists := m.sessions[id]
 	m.mu.Unlock()
@@ -272,27 +277,6 @@ func Coalesce(chunks <-chan []byte, emit func([]byte)) {
 		}
 		emit(pending)
 	}
-}
-
-// hangUp sends SIGHUP to the shell's process group (pty.Start makes it a session leader),
-// which is what closing a terminal window does. A shell that ignores SIGHUP
-// would live on (and, in the background host, hold its id), so after grace
-// the group is killed unless the shell has been waited for by then.
-func hangUp(s *session, grace time.Duration) {
-	if s.cmd.Process != nil {
-		pid := s.cmd.Process.Pid
-		_ = syscall.Kill(-pid, syscall.SIGHUP)
-		go func() {
-			timer := time.NewTimer(grace)
-			defer timer.Stop()
-			select {
-			case <-s.gone:
-			case <-timer.C:
-				_ = syscall.Kill(-pid, syscall.SIGKILL)
-			}
-		}()
-	}
-	_ = s.pty.Close()
 }
 
 func winsize(cols, rows int) *pty.Winsize {

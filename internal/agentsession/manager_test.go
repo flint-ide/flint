@@ -787,3 +787,23 @@ func TestProtectedDirsAsk(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenRefusedWhereAgentsMayNotRun(t *testing.T) {
+	refusal := errors.New("no agents here")
+	old := checkUnconfined
+	checkUnconfined = func() error { return refusal }
+	t.Cleanup(func() { checkUnconfined = old })
+
+	f := newFake("")
+	m := NewManager((&recorder{}).emit)
+	m.Register("fake", f)
+	if _, err := m.Start(context.Background(), "fake", t.TempDir()); !errors.Is(err, refusal) {
+		t.Errorf("Start error = %v, want the refusal", err)
+	}
+	f.mu.Lock()
+	started := len(f.sinks)
+	f.mu.Unlock()
+	if started != 0 {
+		t.Error("the driver was started")
+	}
+}

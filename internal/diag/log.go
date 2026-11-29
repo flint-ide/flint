@@ -19,16 +19,22 @@ const maxLogBytes = 5 << 20
 // macOS (Console.app shows them), $XDG_STATE_HOME/flint (~/.local/state/flint)
 // elsewhere.
 func LogDir() string {
-	return logDir(runtime.GOOS, os.Getenv("XDG_STATE_HOME"))
+	cache, _ := os.UserCacheDir() // %LocalAppData% on Windows
+	return logDir(runtime.GOOS, os.Getenv("XDG_STATE_HOME"), cache)
 }
 
-func logDir(goos, stateHome string) string {
+// logDir is where goos keeps the log; cacheDir is os.UserCacheDir(), used on
+// Windows (%LocalAppData%\Flint\Logs).
+func logDir(goos, stateHome, cacheDir string) string {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return os.TempDir()
 	}
 	if goos == "darwin" {
 		return filepath.Join(home, "Library", "Logs", "Flint")
+	}
+	if goos == "windows" && cacheDir != "" {
+		return filepath.Join(cacheDir, "Flint", "Logs")
 	}
 	if !filepath.IsAbs(stateHome) { // the XDG spec ignores relative paths
 		stateHome = filepath.Join(home, ".local", "state")

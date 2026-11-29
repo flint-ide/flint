@@ -10,11 +10,11 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 	"unicode/utf8"
 
 	"flint/internal/dap"
+	"flint/internal/proctree"
 	"flint/internal/runconfig"
 	"flint/internal/shellenv"
 	"flint/internal/terminal"
@@ -295,8 +295,8 @@ func (d *DebugAPI) runBefore(id string, launch runconfig.Launch, step runconfig.
 	cmd.Env = append(os.Environ(), launch.Env...)
 	out := consoleWriter{events: d.app.debugEvents, id: id}
 	cmd.Stdout, cmd.Stderr = out, out
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	proctree.Isolate(cmd)
+	cmd.Cancel = func() error { return proctree.Kill(cmd.Process) }
 	cmd.WaitDelay = time.Second // a leftover child holding the pipe must not block
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("%s: %w", step.Label, err)

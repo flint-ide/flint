@@ -21,6 +21,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -108,7 +109,7 @@ func Start(o Options) (*Server, error) {
 		return nil, err
 	}
 	if !hostmode.PeerCredSupported {
-		return refuse(errors.New("this system cannot identify a socket's peer: no command line"))
+		return refuse(errors.New(hostmode.NoPeerCredMessage(runtime.GOOS, "no command line")))
 	}
 	if o.Registry == nil || o.Classify == nil {
 		return refuse(errors.New("clisock: Registry and Classify are required"))

@@ -46,6 +46,7 @@ make install    # copy to /Applications and install the `flint` command in ~/.lo
 make test       # Go (race) + frontend (tsc + node --test)
 make test-headless  # the headless build's tests (CGO_ENABLED=0, no -race)
 make lint       # go vet + gofmt check
+make vet-windows  # go vet and the production build for windows/amd64 and arm64, and the Windows package list (needs a built frontend)
 make vuln       # govulncheck + npm audit
 flint .         # open the current directory (after make install)
 ```
@@ -186,6 +187,19 @@ sleep 20; xwd -root -silent | convert xwd:- png:/src/build/bin/screen.png
 For Go tests alone the plain `golang` image is enough with `apt install git pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libsoup-3.0-dev`, run as a user who is not root. Copy the whole tree: the root package embeds `frontend/dist` and, on Linux, `build/linux/icon-512.png` (`window_other.go`), so a copy without `build/` fails with `FAIL flint [setup failed]` (`pattern build/linux/icon-512.png: no matching files found`). The sandbox's launch tests run where the kernel has Landlock (Docker's default seccomp profile allows it) and skip with the reason elsewhere.
 
 Server mode (`go run -tags server .`) needs no display at all. Remove the image and volumes when you are done (`docker rmi flint-linux`, `docker volume rm flint-linux-node-modules`).
+
+## Building on Windows
+
+Windows is a preview ([design/windows.md](design/windows.md)). You need Go, Node (for the frontend build only) and the `wails3` of `go.mod` (`go install github.com/wailsapp/wails/v3/cmd/wails3`); there is no cgo, so no C compiler. From the checkout, in Git Bash or PowerShell:
+
+```bash
+cd frontend && npm ci --ignore-scripts && cd ..
+wails3 task package:windows    # build\bin\flint.exe: icon and manifest, -H windowsgui, unsigned
+```
+
+`go vet ./...` and `go build -tags production .` work there like anywhere. From macOS or Linux, `make vet-windows` cross-compiles (`GOOS=windows`, amd64 and arm64) so a Unix-only call in an untagged file is found without a Windows machine; the Linux CI job runs it too. Run it after `go run ../cmd/webbuild` in `frontend/`: the root package embeds `frontend/dist`.
+
+CI's Windows job tests only the packages marked `test` in `.github/windows-packages.txt`; every other package is `skip` with a stage and a reason, as a whole package, never a single test. `scripts/windows-packages.sh check` fails when a package is missing from the file or gone, so **a new package must be classified in the pull request that adds it**: `test` if its tests are pure Go (no `sh` fakes, PTYs, Unix sockets, signals or Unix file modes), otherwise `skip <package> <stage a-d or -> <why>`. A Unix-only test goes in a `_unix_test.go` file (or `//go:build unix`); code that needs `syscall` goes behind `internal/osfile` or `internal/proctree` rather than into feature code.
 
 ### Platform code
 

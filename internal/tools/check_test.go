@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -128,13 +129,38 @@ func TestRunVersionOutsideTheProject(t *testing.T) {
 	// directory (which may be an untrusted project) and must not read stdin.
 	project := t.TempDir()
 	t.Chdir(project)
-	out, err := runVersion(context.Background(), "/bin/pwd", nil)
+	// The test binary itself prints its directory (no /bin/pwd on Windows).
+	t.Setenv("FLINT_TOOLS_PRINT_DIR", "1")
+	out, err := runVersion(context.Background(), os.Args[0], []string{"-test.run=^TestPrintDirHelper$"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if dir := strings.TrimSpace(out); dir == project || dir != neutralDir() {
+	dir := strings.TrimSpace(strings.SplitN(out, "\n", 2)[0])
+	got, err := os.Stat(dir)
+	if err != nil {
+		t.Fatalf("ran in %q: %v", dir, err)
+	}
+	want, err := os.Stat(neutralDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	here, err := os.Stat(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.SameFile(got, here) || !os.SameFile(got, want) {
 		t.Fatalf("ran in %q, want %q", dir, neutralDir())
 	}
+}
+
+// TestPrintDirHelper is the child of TestRunVersionOutsideTheProject.
+func TestPrintDirHelper(t *testing.T) {
+	if os.Getenv("FLINT_TOOLS_PRINT_DIR") != "1" {
+		t.Skip("helper process")
+	}
+	dir, _ := os.Getwd()
+	fmt.Println(dir)
+	os.Exit(0)
 }
 
 func TestCappedBuffer(t *testing.T) {

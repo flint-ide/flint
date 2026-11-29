@@ -11,7 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
+
+	"flint/internal/osfile"
 )
 
 // The operations behind agent tasks (a branch in its own worktree): how far the
@@ -193,16 +194,13 @@ func countLines(path string, limit int) (lines int, binary bool, read int) {
 	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() || limit <= 0 {
 		return 0, false, 0
 	}
-	// O_NONBLOCK: should the file be swapped for a FIFO after Lstat, open
-	// must not wait for a writer; the Stat below then refuses it.
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	// Should the file be swapped for a link or a FIFO after Lstat,
+	// OpenRegular refuses it without blocking.
+	f, err := osfile.OpenRegular(path)
 	if err != nil {
 		return 0, false, 0
 	}
 	defer f.Close()
-	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
-		return 0, false, 0
-	}
 	b, err := io.ReadAll(io.LimitReader(f, int64(limit)))
 	if err != nil || len(b) == 0 {
 		return 0, false, len(b)

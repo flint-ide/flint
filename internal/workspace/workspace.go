@@ -10,10 +10,10 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"syscall"
 	"unicode/utf8"
 
 	"flint/internal/config"
+	"flint/internal/osfile"
 )
 
 // MaxFileSize is the largest file the editor will load.
@@ -125,15 +125,16 @@ func WriteFile(path, content string) error {
 		return config.WriteFileAtomic(target, []byte(content), 0o644)
 	case err != nil:
 		return fmt.Errorf("stat %s: %w", target, err)
-	case hardLinked(info):
+	case hardLinked(target):
 		return writeInPlace(target, []byte(content))
 	}
 	return config.WriteFileAtomic(target, []byte(content), info.Mode().Perm())
 }
 
-func hardLinked(info fs.FileInfo) bool {
-	st, ok := info.Sys().(*syscall.Stat_t)
-	return ok && st.Nlink > 1
+// hardLinked: an error counts as "not hard-linked".
+func hardLinked(path string) bool {
+	n, err := osfile.LinkCount(path)
+	return err == nil && n > 1
 }
 
 // writeInPlace truncates and rewrites the file so every hard link sees the change.

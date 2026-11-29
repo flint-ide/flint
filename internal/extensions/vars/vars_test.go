@@ -2,6 +2,7 @@ package vars
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -33,7 +34,8 @@ func TestExpandArgs(t *testing.T) {
 	v := ForFile("/p", "/p/spec/a b_spec.rb")
 	args := []string{"exec", "rspec", "${file}", "${tests}", "--dir=${fileDirname}", "${fileBasename}", "$(rm -rf /)"}
 	got := ExpandArgs(args, v, []string{"adds", "it; rm"})
-	want := []string{"exec", "rspec", "/p/spec/a b_spec.rb", "adds", "it; rm", "--dir=/p/spec", "a b_spec.rb", "$(rm -rf /)"}
+	// filepath: the variables are native paths (backslashes on Windows).
+	want := []string{"exec", "rspec", "/p/spec/a b_spec.rb", "adds", "it; rm", "--dir=" + filepath.Dir("/p/spec/a b_spec.rb"), "a b_spec.rb", "$(rm -rf /)"}
 	if !slices.Equal(got, want) {
 		t.Errorf("ExpandArgs = %q\nwant %q", got, want)
 	}
@@ -48,7 +50,11 @@ func TestExpandJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"${file}":true,"args":["a.rb",1],"cwd":"/p","nested":{"x":"/p/lib"},"port":12345678901234567,"program":"/p/lib/a.rb"}`
+	dir, err := json.Marshal(filepath.Dir("/p/lib/a.rb")) // native separators, JSON-escaped
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"${file}":true,"args":["a.rb",1],"cwd":"/p","nested":{"x":` + string(dir) + `},"port":12345678901234567,"program":"/p/lib/a.rb"}`
 	if string(out) != want {
 		t.Errorf("ExpandJSON = %s\nwant %s", out, want)
 	}

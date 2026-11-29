@@ -24,6 +24,9 @@ func Kill(p *os.Process) error { return signal(p, syscall.SIGKILL) }
 // Terminate asks p's process group to exit (SIGTERM).
 func Terminate(p *os.Process) error { return signal(p, syscall.SIGTERM) }
 
+// Interrupt asks p's process group to stop (SIGINT, as Ctrl+C does).
+func Interrupt(p *os.Process) error { return signal(p, syscall.SIGINT) }
+
 func signal(p *os.Process, sig syscall.Signal) error {
 	if p == nil {
 		return nil

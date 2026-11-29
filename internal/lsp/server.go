@@ -9,8 +9,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
-	"syscall"
 	"time"
+
+	"flint/internal/proctree"
 )
 
 const initTimeout = 60 * time.Second
@@ -49,8 +50,8 @@ func startServer(ctx context.Context, language, root string, argv []string, onDi
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = root
 	cmd.Env = os.Environ()
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // kill helper processes with it
-	cmd.WaitDelay = time.Second                           // a helper holding stderr must not keep Wait (and the pipes) open
+	proctree.Isolate(cmd)       // kill helper processes with it
+	cmd.WaitDelay = time.Second // a helper holding stderr must not keep Wait (and the pipes) open
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -324,7 +325,7 @@ func (s *server) shutdown() {
 
 func (s *server) kill() {
 	if s.cmd.Process != nil {
-		_ = syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
+		_ = proctree.Kill(s.cmd.Process)
 	}
 }
 

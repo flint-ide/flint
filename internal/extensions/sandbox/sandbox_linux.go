@@ -91,6 +91,9 @@ func wrap(p Policy, s Support, argv []string) (launchSpec, error) {
 		}
 		return launchSpec{}, fmt.Errorf("sandbox: its own loopback is not available here (%s)", why)
 	}
+	if len(rules.Forward) > 0 && !rules.PrivateNetwork {
+		return launchSpec{}, errors.New("sandbox: forwarded ports need a network namespace of its own")
+	}
 	return launchSpec{Argv: argv, Linux: &rules}, nil
 }
 
@@ -115,6 +118,11 @@ func launch(spec launchSpec, env []string) error {
 		if spec.Linux.PrivateNetwork {
 			if err := privateLoopback(); err != nil {
 				return fmt.Errorf("%s: %w", loopbackFailure, err)
+			}
+		}
+		if len(spec.Linux.Forward) > 0 {
+			if err := sendListeners(spec.Linux.Forward); err != nil {
+				return fmt.Errorf("%s: %w", relayFailure, err)
 			}
 		}
 		if spec.Linux.PrivateTerminals {

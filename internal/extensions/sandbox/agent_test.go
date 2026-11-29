@@ -209,3 +209,110 @@ func TestBuildAgentDarwin(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildAgentAllowlist(t *testing.T) {
+	tests := []struct {
+		name      string
+		allowlist bool
+		forward   []int
+		err       string
+	}{
+		{name: "open: the network, nothing forwarded"},
+		{name: "allowlist: a loopback and the forwarded ports", allowlist: true, forward: []int{34567, 41000}},
+		{name: "allowlist without a port", allowlist: true, err: "needs the proxy's port"},
+		{name: "a port out of range", allowlist: true, forward: []int{0}, err: "bad or repeated"},
+		{name: "a port above 65535", allowlist: true, forward: []int{70000}, err: "bad or repeated"},
+		{name: "a repeated port", allowlist: true, forward: []int{5000, 5000}, err: "bad or repeated"},
+		{name: "ports without an allowlist", forward: []int{5000}, err: "without an allowlist"},
+	}
+	for _, goos := range []string{"linux", "darwin"} {
+		for _, sockets := range []bool{false, true} {
+			for _, tt := range tests {
+				t.Run(goos+"/"+tt.name, func(t *testing.T) {
+					req := agentRequest(func(r *AgentRequest) { r.Allowlist, r.Forward, r.LocalSockets = tt.allowlist, tt.forward, sockets })
+					if goos == "darwin" {
+						req = darwinAgentRequest(req.Allowlist, req.Forward, sockets)
+					}
+					p, _, err := BuildAgent(req)
+					if tt.err != "" {
+						if err == nil || !strings.Contains(err.Error(), tt.err) {
+							t.Fatalf("err = %v, want %q", err, tt.err)
+						}
+						return
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					if p.LocalSockets != sockets {
+						t.Errorf("LocalSockets = %v", p.LocalSockets)
+					}
+					if !tt.allowlist {
+						if !p.Network || p.Loopback || len(p.Forward) != 0 {
+							t.Errorf("open policy: %+v", p)
+						}
+						return
+					}
+					if p.Network || !p.Loopback || !slices.Equal(p.Forward, tt.forward) {
+						t.Errorf("allowlist policy: network %v, loopback %v, forward %v", p.Network, p.Loopback, p.Forward)
+					}
+					if goos == "linux" {
+						rules := p.LinuxRules(6, true)
+						if !rules.PrivateNetwork || !slices.Equal(rules.Forward, tt.forward) || rules.HandledNet != 0 {
+							t.Errorf("rules: %+v", rules)
+						}
+						if !slices.Contains(rules.SocketFamilies, afInet) || slices.Contains(rules.SocketFamilies, afUnix) != sockets {
+							t.Errorf("socket families %v, local sockets %v", rules.SocketFamilies, sockets)
+						}
+						if rules.Scoped&scopeAbstractUnix == 0 {
+							t.Errorf("abstract sockets are not scoped: %+v", rules)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+// darwinAgentRequest is a macOS request with the network options set.
+func darwinAgentRequest(allowlist bool, forward []int, sockets bool) AgentRequest {
+	m := machine{dirs: map[string][]string{
+		"/Users/me": {"code"}, "/Users/me/code": {"app.worktrees"}, "/Users/me/code/app.worktrees": {"fix"}, "/private/tmp": {},
+	}, links: map[string]string{"/tmp": "/private/tmp"}}
+	return AgentRequest{
+		GOOS: "darwin", Home: "/Users/me", ConfigDir: "/Users/me/Library/Application Support/flint",
+		Worktrees: []AgentWorktree{{Path: "/Users/me/code/app.worktrees/fix"}}, TempDirs: []string{"/tmp"},
+		Allowlist: allowlist, Forward: forward, LocalSockets: sockets,
+		Resolve: m.resolve, ReadDir: func(string) ([]string, error) { return nil, nil },
+	}
+}
+
+func TestAgentAllowlistDarwinProfile(t *testing.T) {
+	p, _, err := BuildAgent(darwinAgentRequest(true, []int{34567, 41000}, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := p.DarwinProfile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{"(deny network*)", `(allow network-outbound (remote ip "localhost:34567"))`, `(allow network-outbound (remote ip "localhost:41000"))`, `(allow network-bind network-inbound (local ip "localhost:*"))`} {
+		if !strings.Contains(s, part) {
+			t.Errorf("profile lacks %q:\n%s", part, s)
+		}
+	}
+	for _, part := range []string{`(remote ip "localhost:*")`, "unix-socket"} {
+		if strings.Contains(s, part) {
+			t.Errorf("profile has %q:\n%s", part, s)
+		}
+	}
+	p.LocalSockets = true
+	if s, _ := p.DarwinProfile(); !strings.Contains(s, "(allow network* (local unix-socket))") {
+		t.Errorf("local sockets are not allowed when asked:\n%s", s)
+	}
+	// Script steps' loopback profile is unchanged.
+	loop := p
+	loop.Forward = nil
+	if s, _ := loop.DarwinProfile(); !strings.Contains(s, `(remote ip "localhost:*")`) {
+		t.Errorf("script loopback profile changed:\n%s", s)
+	}
+}

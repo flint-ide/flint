@@ -12,7 +12,9 @@ import (
 // user can except the protected places and run anything it can read; it may
 // write its worktrees, the parts of git it needs to commit there, the
 // temporary folders, its engine's data folders and the folders the user
-// added. It always has the network: it must reach its model provider.
+// added. It has the network (it must reach its model provider) unless the
+// user limited it to an allowlist, and then it reaches only a proxy of
+// Flint's (docs/design/agent-network.md).
 
 // AgentWorktree is one folder a confined agent works in, with the parts of
 // git it may write to commit there.
@@ -54,6 +56,11 @@ type AgentRequest struct {
 	// LocalSockets: Unix sockets may be opened (agentTasks.sandboxLocalSockets).
 	// macOS cannot close them while the network is open.
 	LocalSockets bool
+	// Allowlist: the network goes only through Flint's egress proxy
+	// (agentTasks.sandboxNetwork "allowlist"). Forward are the computer's
+	// loopback ports it may reach: the proxy's and Flint's MCP server's.
+	Allowlist bool
+	Forward   []int
 	// Resolve and ReadDir as in ScriptRequest.
 	Resolve func(path string) (string, error)
 	ReadDir func(dir string) ([]string, error)
@@ -77,6 +84,19 @@ func BuildAgent(r AgentRequest) (Policy, AgentWhat, error) {
 	p := Policy{
 		GOOS: r.GOOS, ExecAny: true, Network: true, LocalSockets: r.LocalSockets,
 		Protected: denied,
+	}
+	if r.Allowlist {
+		if len(r.Forward) == 0 {
+			return Policy{}, nil, errors.New("sandbox: an allowlist needs the proxy's port")
+		}
+		for i, port := range r.Forward {
+			if port < 1 || port > 65535 || slices.Contains(r.Forward[:i], port) {
+				return Policy{}, nil, fmt.Errorf("sandbox: bad or repeated forwarded port %d", port)
+			}
+		}
+		p.Network, p.Loopback, p.Forward = false, true, slices.Clone(r.Forward)
+	} else if len(r.Forward) > 0 {
+		return Policy{}, nil, errors.New("sandbox: forwarded ports without an allowlist")
 	}
 	what := AgentWhat{}
 	check := func(real string) string { return refuseWrite(real, r.Home, denied, "an agent") }

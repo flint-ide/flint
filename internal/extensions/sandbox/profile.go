@@ -68,6 +68,11 @@ func (p Policy) DarwinProfile() (string, error) {
 	// never a reason to leave it out.
 	switch {
 	case p.Network:
+	case p.Loopback && len(p.Forward) > 0:
+		b.WriteString("(deny network*)\n(allow network-bind network-inbound (local ip \"localhost:*\"))\n")
+		for _, port := range p.Forward {
+			fmt.Fprintf(&b, "(allow network-outbound (remote ip \"localhost:%d\"))\n", port)
+		}
 	case p.Loopback:
 		b.WriteString(darwinLoopback)
 	default:

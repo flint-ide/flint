@@ -72,6 +72,13 @@ type Policy struct {
 	// say this system can make one); on macOS it is the computer's
 	// localhost. Only BuildScript sets it.
 	Loopback bool
+	// Forward, with Loopback and without Network: the computer's loopback
+	// ports the process may still reach (an agent's egress proxy and Flint's
+	// MCP server, docs/design/agent-network.md). On Linux the launcher
+	// relays them into the private namespace on the same port numbers; on
+	// macOS they are the only localhost ports it may connect to. Only
+	// BuildAgent sets it.
+	Forward []int
 	// Terminals: pseudo-terminals may be opened (/dev/ptmx and /dev/pts on
 	// Linux, /dev/ttys* on macOS). Only BuildScript sets it.
 	Terminals bool

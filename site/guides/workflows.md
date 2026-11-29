@@ -223,7 +223,9 @@ Flint never continues on its own:
 - a script step or a group of steps running together: they fail, and **Retry** runs them again;
 - a step continued 3 times in the same attempt.
 
-When the chat cannot be continued (the agent cannot resume earlier conversations, the conversation is gone, the folder is no longer trusted, the usage budget or the agent's limit refuses), the step fails as before and the log says why: "Could not continue the step's chat after the restart (…): Retry takes it again". **Retry** then starts a new chat.
+When the chat cannot be continued (the agent cannot resume earlier conversations, the conversation is gone, the folder is no longer trusted), the step fails as before and the log says why: "Could not continue the step's chat after the restart (…): Retry takes it again". **Retry** then starts a new chat. When Flint's usage budget or the agent's usage limit refuses, the run pauses instead, as it does for a step that starts: **Resume** (or **Continue anyway**, or **Resume after**) takes the step again in a new chat, without counting an attempt.
+
+Some agents reopen a conversation under a new id. The continued chat then shows as a new tab, and the tab you had of the old conversation stays as it was.
 
 To turn this off, clear **Continue an agent step's chat after Flint restarts** in **Settings ▸ Workflows** (`workflows.resumeInterrupted`): a step that was running then fails at the next start, and Retry takes it again.
 

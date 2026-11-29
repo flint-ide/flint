@@ -65,6 +65,10 @@ func Valid(k Kind) bool {
 // checkUnconfined is a variable so a test can make the system refuse.
 var checkUnconfined = func() error { return sandbox.CheckUnconfined(sandbox.KindAgents) }
 
+// checkTyped is a variable so a test can make the system refuse: Flint types
+// no agent into a terminal on Windows yet.
+var checkTyped = shellenv.CheckTypedAgent
+
 // Headless runs a one-shot prompt in dir and returns the agent's final answer.
 // input is extra context (e.g. a diff) that is piped or appended to the prompt.
 // In an untrusted folder Claude loads only the user's settings: the project's
@@ -204,6 +208,9 @@ func HeadlessDenyRules() []string {
 // for every agent run.
 func InteractiveCommand(k Kind, cfg Config, prompt string, untrusted bool) (string, error) {
 	if err := checkUnconfined(); err != nil {
+		return "", err
+	}
+	if err := checkTyped(); err != nil {
 		return "", err
 	}
 	if !Valid(k) {

@@ -191,6 +191,62 @@ func TestSaveRevMatchesTheFile(t *testing.T) {
 	}
 }
 
+// A symlinked settings.json (dotfiles) is written through: the link stays a
+// link and the target gets the values; a dangling link or a plain file is
+// replaced as before.
+func TestSaveRevFollowsSymlink(t *testing.T) {
+	tests := []struct {
+		name     string
+		target   bool // the link points to an existing file
+		link     bool // settings.json is a link at all
+		wantLink bool // still a link afterwards
+	}{
+		{"plain file", false, false, false},
+		{"symlink", true, true, true},
+		{"dangling symlink", false, true, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir, dots := t.TempDir(), t.TempDir()
+			path, target := filepath.Join(dir, FileName), filepath.Join(dots, "flint.json")
+			if tt.target {
+				if err := os.WriteFile(target, []byte(`{}`), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tt.link {
+				if err := os.Symlink(target, path); err != nil {
+					t.Skipf("no symlinks: %v", err)
+				}
+			}
+			s := Default()
+			s.Theme = ThemeLight
+			_, rev, err := SaveRev(path, s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			info, err := os.Lstat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if isLink := info.Mode()&os.ModeSymlink != 0; isLink != tt.wantLink {
+				t.Errorf("settings.json is a link = %v, want %v", isLink, tt.wantLink)
+			}
+			if _, onDisk, err := ReadFile(path); err != nil || onDisk != rev {
+				t.Errorf("file revision = %q, %v; SaveRev said %q", onDisk, err, rev)
+			}
+			if tt.wantLink {
+				if data, err := os.ReadFile(target); err != nil || !strings.Contains(string(data), ThemeLight) {
+					t.Errorf("target = %q, %v; want the saved values", data, err)
+				}
+				if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+					t.Errorf("config directory has %d entries, want only the link", len(entries))
+				}
+			}
+		})
+	}
+}
+
 func TestPending(t *testing.T) {
 	start := Default()
 	tests := []struct {

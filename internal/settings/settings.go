@@ -466,10 +466,21 @@ func SaveRev(path string, s Settings) (Settings, string, error) {
 	if err != nil {
 		return Settings{}, "", fmt.Errorf("encode %s: %w", path, err)
 	}
-	if err := config.WriteFileAtomic(path, data, 0o600); err != nil {
+	if err := config.WriteFileAtomic(writeTarget(path), data, 0o600); err != nil {
 		return Settings{}, "", err
 	}
 	return out, Revision(data, true), nil
+}
+
+// writeTarget is the file a save replaces: the resolved target when path is
+// a symlink (a dotfiles link stays a link, and the atomic rename happens in
+// the target's directory), path itself otherwise, also when it does not
+// exist yet or its link does not resolve.
+func writeTarget(path string) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	return path
 }
 
 // Path is the settings file in the config directory dir.

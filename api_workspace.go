@@ -15,6 +15,7 @@ import (
 	"flint/internal/git"
 	"flint/internal/pathcmp"
 	"flint/internal/settings"
+	"flint/internal/unconfined"
 	"flint/internal/watcher"
 	"flint/internal/workspace"
 )
@@ -181,13 +182,31 @@ func (w *WorkspaceAPI) ReadFile(path string) (workspace.FileContent, error) {
 
 // WriteFile saves editor content to disk.
 func (w *WorkspaceAPI) WriteFile(path, content string) error {
+	if err := w.app.guardConfig(path); err != nil {
+		return err
+	}
 	return workspace.WriteFile(path, content)
+}
+
+// guardConfig refuses a file operation of the web view that could write,
+// replace, move or delete Flint's record of what may run without a sandbox
+// (unconfined.json): only the native dialog of Settings ▸ Windows writes it.
+func (a *App) guardConfig(paths ...string) error {
+	for _, p := range paths {
+		if err := unconfined.Guard(a.configDir, p); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // CreateFile creates an empty file name in dir (inside the open folder) and returns its path.
 func (w *WorkspaceAPI) CreateFile(dir, name string) (string, error) {
 	root, err := w.app.rootOf(dir)
 	if err != nil {
+		return "", err
+	}
+	if err := w.app.guardConfig(filepath.Join(dir, name)); err != nil {
 		return "", err
 	}
 	return workspace.CreateFile(root, dir, name)
@@ -199,6 +218,9 @@ func (w *WorkspaceAPI) CreateFolder(dir, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if err := w.app.guardConfig(filepath.Join(dir, name)); err != nil {
+		return "", err
+	}
 	return workspace.CreateDir(root, dir, name)
 }
 
@@ -206,6 +228,9 @@ func (w *WorkspaceAPI) CreateFolder(dir, name string) (string, error) {
 func (w *WorkspaceAPI) RenamePath(path, newName string) (string, error) {
 	root, err := w.app.rootOf(path)
 	if err != nil {
+		return "", err
+	}
+	if err := w.app.guardConfig(path, filepath.Join(filepath.Dir(path), newName)); err != nil {
 		return "", err
 	}
 	return workspace.Rename(root, path, newName)
@@ -220,6 +245,9 @@ func (w *WorkspaceAPI) TrashPaths(paths []string) ([]string, error) {
 	for _, p := range paths {
 		root, err := w.app.rootOf(p)
 		if err != nil {
+			return nil, err
+		}
+		if err := w.app.guardConfig(p); err != nil {
 			return nil, err
 		}
 		if _, seen := byRoot[root]; !seen {

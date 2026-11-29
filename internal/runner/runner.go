@@ -280,6 +280,7 @@ func footer(res Result) string {
 // runStep starts one process and waits for it and its output.
 func (r *run) runStep(step runconfig.Command, chunks chan<- []byte, last bool) Result {
 	cmd := exec.Command(step.Program, step.Args...)
+	setCmdLine(cmd, step.CmdLine)
 	cmd.Dir = r.spec.Cwd
 	cmd.Env = append(append(terminal.Environ(), r.spec.Env...), step.Env...)
 

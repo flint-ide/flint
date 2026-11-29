@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"flint/internal/runconfig"
+	"flint/internal/shellenv"
 )
 
 // Request selects tests to run.
@@ -216,18 +217,30 @@ func planJS(req Request) (Plan, error) {
 	case "webbuild":
 		// Flint's own bundler: arguments after -- starting with "-" go to node,
 		// the rest filter test files.
-		plan.Steps = []runconfig.Command{runconfig.Shell(script + " -- " + quoteAll(append(tap, files...)))}
+		words, err := quoteAll(append(tap, files...))
+		if err != nil {
+			return Plan{}, err
+		}
+		plan.Steps = []runconfig.Command{runconfig.Shell(script + " -- " + words)}
 	case "node":
 		if script == "" || req.File != "" {
 			args := append(append(append(nodeFlags(script), "--test"), tap...), files...)
 			plan.Steps = []runconfig.Command{runconfig.NewCommand("node", args...)}
 		} else {
-			plan.Steps = []runconfig.Command{runconfig.Shell(injectAfterTest(script, quoteAll(tap)))}
+			words, err := quoteAll(tap)
+			if err != nil {
+				return Plan{}, err
+			}
+			plan.Steps = []runconfig.Command{runconfig.Shell(injectAfterTest(script, words))}
 		}
 	default:
 		// jest, vitest, …: run the project's command; results come from the exit code.
 		plan.Format = FormatPlain
-		plan.Steps = []runconfig.Command{runconfig.Shell(strings.TrimSpace(script + " " + quoteAll(files)))}
+		words, err := quoteAll(files)
+		if err != nil {
+			return Plan{}, err
+		}
+		plan.Steps = []runconfig.Command{runconfig.Shell(strings.TrimSpace(script + " " + words))}
 	}
 	return plan, nil
 }
@@ -312,12 +325,21 @@ func JSNamePattern(tests []string) string {
 	return "^(?:" + strings.Join(quoted, "|") + ")$"
 }
 
-func quoteAll(args []string) string {
+// quoteAll quotes the words Flint adds to a project's script for the shell the
+// line runs with (cmd.exe on Windows, POSIX elsewhere). A word that shell
+// cannot carry safely fails the plan instead of running something else.
+func quoteAll(args []string) (string, error) { return quoteAllFor(shellenv.LineKind(), args) }
+
+func quoteAllFor(kind shellenv.Kind, args []string) (string, error) {
 	out := make([]string, len(args))
 	for i, a := range args {
-		out[i] = runconfig.Quote(a)
+		q, err := shellenv.Quote(kind, a)
+		if err != nil {
+			return "", fmt.Errorf("the file name %q cannot be passed to the test command: %w", a, err)
+		}
+		out[i] = q
 	}
-	return strings.Join(out, " ")
+	return strings.Join(out, " "), nil
 }
 
 // plainParser reports one node whose result is the exit code.

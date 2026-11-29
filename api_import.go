@@ -67,7 +67,7 @@ func (i *ImportAPI) Apply(planID string) (settings.Settings, error) {
 		return settings.Settings{}, errors.New("this import preview has expired; open Import from VS Code again")
 	}
 	// A preview built on settings older than the file's is stale.
-	saved, err := i.app.saveSettings(i.rev, true, "import", plan.Apply)
+	view, err := i.app.saveSettings(i.rev, true, "import", plan.Apply)
 	if errors.Is(err, ErrSettingsChanged) {
 		return settings.Settings{}, errors.New("settings.json was changed outside Flint since this preview; open Import from VS Code again")
 	}
@@ -75,7 +75,7 @@ func (i *ImportAPI) Apply(planID string) (settings.Settings, error) {
 		return settings.Settings{}, err
 	}
 	i.plan = nil
-	return saved, nil
+	return view.Settings, nil
 }
 
 func randomID() string {

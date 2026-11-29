@@ -41,6 +41,7 @@ func (a *App) watchSettings() {
 // closeSettingsWatch stops following settings.json (quitting).
 func (a *App) closeSettingsWatch() {
 	a.settingsMu.Lock()
+	a.settingsClosed = true
 	sw := a.settingsWatch
 	a.settingsWatch = nil
 	if a.settingsGone != nil {
@@ -105,6 +106,12 @@ func (sw *settingsWatcher) changed(paths []string) {
 		return
 	}
 	go func() {
+		sw.mu.Lock()
+		closed := sw.closed
+		sw.mu.Unlock()
+		if closed {
+			return
+		}
 		if now := sw.resolveTarget(); now != target {
 			if err := sw.start(); err != nil {
 				sw.app.logf("settings: follow %s: %v", settings.FileName, err)

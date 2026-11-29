@@ -1,9 +1,11 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -44,8 +46,16 @@ func watchFixture(t *testing.T, content string) (*App, *reloadEvents) {
 	return a, ev
 }
 
-// settleWatch waits long enough for a watcher batch that should not come.
-func settleWatch() { time.Sleep(700 * time.Millisecond) }
+// settleWatch makes one more edit and waits until it is applied: the
+// watcher's batches come in order and a reload reads the file as it is now,
+// so every batch of the edits before it has been handled by then, and a
+// change those edits should not have made would have shown. It adds one
+// settings:changed.
+func settleWatch(t *testing.T, a *App) {
+	t.Helper()
+	writeSettingsFile(t, a.configDir, `{"theme":"dark","editor":{"fontSize":21}}`)
+	waitUntil(t, "the last edit applied", func() bool { return a.currentSettings().Editor.FontSize == 21 })
+}
 
 func TestSettingsWatch(t *testing.T) {
 	old := settingsGoneGrace
@@ -102,12 +112,12 @@ func TestSettingsWatch(t *testing.T) {
 			if tt.changes > 0 {
 				waitUntil(t, "applied", func() bool { return len(ev.changed()) >= tt.changes })
 			}
-			settleWatch()
-			if n := len(ev.changed()); n != tt.changes {
-				t.Errorf("settings:changed %d times, want %d", n, tt.changes)
-			}
 			if got := a.currentSettings().Theme; got != tt.theme {
 				t.Errorf("theme in use = %s, want %s", got, tt.theme)
+			}
+			settleWatch(t, a)
+			if n := len(ev.changed()); n != tt.changes+1 {
+				t.Errorf("settings:changed %d times, want %d and the last edit", n, tt.changes)
 			}
 		})
 	}
@@ -120,15 +130,13 @@ func TestSettingsWatchInvalidJSON(t *testing.T) {
 	broken := "{\n  \"theme\": \"light\"\n  \"x\": 1\n}"
 	writeSettingsFile(t, a.configDir, broken)
 	waitUntil(t, "problem told", func() bool { return len(ev.problems()) > 0 })
-	settleWatch()
-	if p := ev.problems(); len(p) != 1 || p[0].Problem.Line != 3 {
-		t.Fatalf("settings:problem = %+v, want one at line 3", p)
-	}
 	if readSettingsFile(t, a.configDir) != broken || a.currentSettings().Theme != settings.ThemeSystem {
 		t.Fatal("the broken file was written or applied")
 	}
-	writeSettingsFile(t, a.configDir, `{"theme":"light"}`)
-	waitUntil(t, "fix applied", func() bool { return a.currentSettings().Theme == settings.ThemeLight })
+	settleWatch(t, a) // the fix
+	if p := ev.problems(); len(p) != 1 || p[0].Problem.Line != 3 {
+		t.Fatalf("settings:problem = %+v, want one at line 3", p)
+	}
 	if v := a.settingsView(""); v.Problem != nil {
 		t.Errorf("problem after the fix: %v", v.Problem)
 	}
@@ -146,21 +154,58 @@ func TestSettingsWatchUISave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	settleWatch()
-	if n := len(ev.changed()); n != 1 {
-		t.Fatalf("settings:changed %d times after one save, want 1", n)
-	}
-
 	// The conflict: the tab loaded view.Revision, the file changes, the tab saves.
-	writeSettingsFile(t, a.configDir, `{"theme":"dark"}`)
+	settleWatch(t, a)
+	if n := len(ev.changed()); n != 2 {
+		t.Fatalf("settings:changed %d times after one save and one edit, want 2", n)
+	}
+	onDisk := readSettingsFile(t, a.configDir)
 	next.Theme = settings.ThemeSystem
 	if _, err := api.Save(next, view.Revision); err == nil {
 		t.Fatal("a save based on the old file went through")
 	}
-	if readSettingsFile(t, a.configDir) != `{"theme":"dark"}` {
+	if readSettingsFile(t, a.configDir) != onDisk || a.currentSettings().Theme != settings.ThemeDark {
 		t.Fatal("the external edit was overwritten")
 	}
-	waitUntil(t, "external edit in use", func() bool { return a.currentSettings().Theme == settings.ThemeDark })
+}
+
+// A save while settings.json is deleted (within the grace period, before the
+// defaults apply) does not recreate the file: the deletion is an edit made
+// outside Flint. Once the defaults apply, saving creates the file again.
+func TestSettingsWatchSaveDuringDeletionGrace(t *testing.T) {
+	old := settingsGoneGrace
+	settingsGoneGrace = 300 * time.Millisecond
+	t.Cleanup(func() { settingsGoneGrace = old })
+	a, ev := watchFixture(t, `{"theme":"light"}`)
+	api := &SettingsAPI{app: a}
+	base := api.Load().Revision
+	if err := os.Remove(settings.Path(a.configDir)); err != nil {
+		t.Fatal(err)
+	}
+	next := a.currentSettings()
+	next.Editor.FontSize = 20
+	if _, err := api.Save(next, base); !errors.Is(err, ErrSettingsChanged) {
+		t.Fatalf("Save() during the grace period = %v, want ErrSettingsChanged", err)
+	}
+	if _, err := os.Lstat(settings.Path(a.configDir)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the save recreated settings.json: %v", err)
+	}
+	if a.currentSettings().Theme != settings.ThemeLight || len(ev.changed()) != 0 {
+		t.Fatal("the defaults were applied before the grace period ended")
+	}
+	waitUntil(t, "defaults applied", func() bool { return len(ev.changed()) == 1 })
+	v := api.Load()
+	if v.Revision != "" || v.Settings.Theme != settings.Default().Theme {
+		t.Fatalf("after the grace period: revision %q, theme %s", v.Revision, v.Settings.Theme)
+	}
+	next = v.Settings
+	next.Editor.FontSize = 20
+	if _, err := api.Save(next, v.Revision); err != nil {
+		t.Fatalf("Save() after the defaults applied = %v", err)
+	}
+	if !strings.Contains(readSettingsFile(t, a.configDir), `"fontSize": 20`) {
+		t.Error("settings.json was not created by the save")
+	}
 }
 
 // A symlinked settings.json (dotfiles) follows edits to its target, also

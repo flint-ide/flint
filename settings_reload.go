@@ -96,16 +96,26 @@ func asProblem(err error) *settings.Problem {
 // the content decides, so Flint's own save and a touch cost one read.
 func (a *App) reloadSettings() { a.reload(false) }
 
+// reload is reloadSettings; final: the file stayed deleted (settingsGone).
+// After closeSettingsWatch (quitting) it does nothing: a timer or watcher
+// batch still on its way does not apply settings during teardown.
 func (a *App) reload(final bool) {
+	a.settingsApplyMu.Lock()
+	defer a.settingsApplyMu.Unlock()
 	a.settingsMu.Lock()
+	if a.settingsClosed {
+		a.settingsMu.Unlock()
+		return
+	}
 	after := a.reloadLocked(final)
 	a.settingsMu.Unlock()
 	after()
 }
 
-// reloadLocked reads and checks the file with settingsMu held and installs
-// it when valid; it returns what to do once the lock is released (side
-// effects, events, the log). final: the file has stayed deleted for the
+// reloadLocked reads and checks the file with settingsMu (and
+// settingsApplyMu) held and installs it when valid; it returns what to do
+// once settingsMu is released (side effects, events, the log), to be called
+// with settingsApplyMu still held. final: the file has stayed deleted for the
 // grace period, so the defaults apply. It never writes the file.
 func (a *App) reloadLocked(final bool) func() {
 	nothing := func() {}
@@ -158,6 +168,7 @@ func (a *App) reloadLocked(final bool) func() {
 	prev := a.settings
 	a.installLocked(prev, next, rev)
 	a.loggedProblem = ""
+	view := a.settingsViewLocked("file")
 	var keys []string
 	for _, k := range settings.Pending(a.settingsStarted, next) {
 		if !restartMatches(settings.Pending(a.settingsStarted, prev), k.Key) {
@@ -170,7 +181,7 @@ func (a *App) reloadLocked(final bool) func() {
 		} else {
 			a.logf("settings: settings.json changed outside Flint; applied")
 		}
-		a.settingsApplied(prev, next, "file")
+		a.settingsApplied(prev, next, view)
 	}
 }
 

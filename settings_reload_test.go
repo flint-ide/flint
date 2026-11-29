@@ -1,8 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -299,5 +302,87 @@ func TestSettingsRestartKeys(t *testing.T) {
 	}
 	if a.settingsStarted.Sessions.Background {
 		t.Errorf("the start value was replaced")
+	}
+}
+
+// A UI save racing edits outside Flint: the view Save returns is the one of
+// the values it wrote (never a newer revision the tab did not see), and the
+// side effects of all applies run in the order they were installed: each
+// feature hook call starts from where the one before ended, and the last
+// hook call and event carry the settings in use.
+func TestSettingsSaveRacesExternalEdit(t *testing.T) {
+	a, ev := reloadFixture(t, `{"theme":"dark","editor":{"fontSize":12}}`)
+	api := &SettingsAPI{app: a}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		path := settings.Path(a.configDir)
+		for i := range 60 {
+			// An editor's atomic save: a reader never sees half a file.
+			tmp := path + ".tmp"
+			content := fmt.Sprintf(`{"theme":"dark","editor":{"fontSize":%d}}`, 12+i%8)
+			if err := os.WriteFile(tmp, []byte(content), 0o600); err != nil {
+				t.Error(err)
+				return
+			}
+			if err := os.Rename(tmp, path); err != nil {
+				t.Error(err)
+				return
+			}
+			a.reloadSettings()
+		}
+	}()
+	defer func() { <-done }()
+	saved := 0
+	for i := 0; ; i++ {
+		select {
+		case <-done:
+		default:
+			view := api.Load()
+			next := view.Settings
+			next.Theme = settings.ThemeLight
+			next.Editor.FontSize = 24 + i%8
+			got, err := api.Save(next, view.Revision)
+			if errors.Is(err, ErrSettingsChanged) {
+				continue
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			saved++
+			if got.Settings.Theme != settings.ThemeLight || got.Settings.Editor.FontSize != next.Editor.FontSize {
+				t.Fatalf("Save() returned theme %s font %d, wrote %s %d", got.Settings.Theme, got.Settings.Editor.FontSize, next.Theme, next.Editor.FontSize)
+			}
+			if data, _ := json.MarshalIndent(got.Settings, "", "  "); settings.Revision(data, true) != got.Revision {
+				t.Fatal("Save() returned a revision other than the written file's")
+			}
+			continue
+		}
+		break
+	}
+	t.Logf("%d saves went through", saved)
+	hooks := ev.hooks()
+	for i := 1; i < len(hooks); i++ {
+		if !reflect.DeepEqual(hooks[i][0], hooks[i-1][1]) {
+			t.Fatalf("feature hook %d starts from other settings than hook %d ended with", i, i-1)
+		}
+	}
+	now := a.currentSettings()
+	views := ev.changed()
+	if len(hooks) == 0 || !reflect.DeepEqual(hooks[len(hooks)-1][1], now) || !reflect.DeepEqual(views[len(views)-1].Settings, now) {
+		t.Fatal("the last side effects do not carry the settings in use")
+	}
+}
+
+// After closeSettingsWatch (quitting), a reload still on its way (the
+// watcher, the deletion timer, the window's focus) applies nothing.
+func TestSettingsReloadAfterClose(t *testing.T) {
+	a, ev := reloadFixture(t, `{"theme":"dark"}`)
+	a.closeSettingsWatch()
+	writeSettingsFile(t, a.configDir, `{"theme":"light"}`)
+	a.reloadSettings()
+	a.reload(true)
+	if a.currentSettings().Theme != settings.ThemeDark || len(ev.changed())+len(ev.problems()) != 0 {
+		t.Fatal("a reload applied settings after closeSettingsWatch")
 	}
 }

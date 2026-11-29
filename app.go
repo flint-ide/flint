@@ -131,6 +131,12 @@ type App struct {
 	state   appState
 
 	settingsMu sync.Mutex
+	// settingsApplyMu serializes applying settings (saves, reloads of the
+	// file) from the read to the end of the side effects; taken before
+	// settingsMu and definedMu, never while holding either.
+	settingsApplyMu sync.Mutex
+	// settingsClosed: quitting, settings.json is no longer followed.
+	settingsClosed bool
 	// definedMu serializes loadDefinedAgents; taken before settingsMu.
 	definedMu sync.Mutex
 	settings  settings.Settings // the settings in use (settings_reload.go)

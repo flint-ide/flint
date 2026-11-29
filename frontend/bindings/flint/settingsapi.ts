@@ -109,6 +109,11 @@ export function ProbeCustomAgent(id: string): $CancellablePromise<acpdriver$0.Ag
  * native window follows a theme change right away and changed language
  * servers restart; agent settings are read when a session starts, and custom
  * agents are registered again (running chats keep theirs).
+ * 
+ * The view is the one of the values written, taken as they were installed:
+ * an edit outside Flint applied right afterwards gets its own
+ * settings:changed, and its revision is never returned here as the base of
+ * values the tab did not see.
  */
 export function Save(next: settings$0.Settings, base: string): $CancellablePromise<$models.SettingsView> {
     return $Call.ByID(2801417772, next, base).then(($result: any) => {

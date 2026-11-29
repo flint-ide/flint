@@ -1,6 +1,6 @@
 # Extensions: feature modules (level 1) and external extensions (level 2)
 
-Status: level 1 implemented (Docker, TODO list and the release check migrated; Docker, Kubernetes and AWS Profiles have since moved on to level-2 extensions, see [Separate packages](#separate-packages-database-kubernetes-docker-aws)). Level 2 implemented in its first version (contract 1), color themes included: see [what is implemented and the decisions taken](#level-2-implemented-v1). Editor decorations and quick fixes are implemented ([decisions](#editor-decorations-implemented)). Of the component catalog, `table`, `form` and `chart` are implemented, for panels and tab views ([decisions](#table-form-and-chart-implemented)); Extension processes that declare a sandbox are confined by the operating system ([Sandbox](#sandbox)). `markdown`, `cards`, `stack`, the file menu and file icons are designed, not implemented ([plan](#implementation-plan-level-2)). Extension [sources](#sources-catalogs-beyond-the-default) (catalogs next to the default one) are designed, not implemented.
+Status: level 1 implemented (Docker, TODO list and the release check migrated; Docker, Kubernetes and AWS Profiles have since moved on to level-2 extensions, see [Separate packages](#separate-packages-database-kubernetes-docker-aws)). Level 2 implemented in its first version (contract 1), color themes included: see [what is implemented and the decisions taken](#level-2-implemented-v1). Editor decorations and quick fixes are implemented ([decisions](#editor-decorations-implemented)). Of the component catalog, `table`, `form` and `chart` are implemented, for panels and tab views ([decisions](#table-form-and-chart-implemented)); Extension processes that declare a sandbox are confined by the operating system ([Sandbox](#sandbox)). `markdown`, `cards`, `stack`, the file menu and file icons are designed, not implemented ([plan](#implementation-plan-level-2)). Extension [sources](#sources-catalogs-beyond-the-default) (catalogs next to the default one) are implemented ([as built](#sources-as-built)).
 
 Flint should be easy to extend through an explicit contract. Two levels:
 
@@ -654,7 +654,7 @@ Open question 3, decided. "Install from Folder…" left building, integrity and 
 
 ### Sources: catalogs beyond the default
 
-Status: designed, not implemented.
+Status: implemented; [as built](#sources-as-built) lists where the code differs from this design.
 
 Today Settings ▸ Extensions offers two **default catalogs**: the *repository* (`internal/extensions/catalog`: a shallow git clone of `flint-ide/extensions`, or `FLINT_EXTENSIONS_REPO`, whose Go programs are built on the user's machine) and the *extension index* (the signed index above, `extensions.indexUrl`). Anything else is a folder. A team that publishes its own extensions has to hand out folders, or replace the default index with theirs (`indexUrl`), which hides Flint's own. **Sources** add catalogs *next to* the defaults, without a marketplace service: a source is either a GitHub repository in the same layout as `flint-ide/extensions` or the address of an index that `flint-extindex` built and signed. Flint reads them with the code that reads the defaults, so the same manifest rules, checksums, signatures and install confirmation apply. Nothing about the protocol or the manifest changes.
 
@@ -828,6 +828,23 @@ func (a *API) ForgetSourceTrust(id string) error
 - **Command line**: `flint` gets no `--install-extension-from <source>` yet; installing from a source needs its two native dialogs, which the CLI path hands to the window like `--install-extension`. Adding it is a follow-up through the same `InstallFromSource`.
 - **Key rotation and rollback protection** for source indexes: as for the default index (open question 3).
 - **Moving an installed extension between sources** without uninstalling.
+
+#### Sources as built
+
+Code: `internal/extensions/sources` (pure: `Source`, `Check`, `Normalize`, `Merge`, `Trust`), `internal/features/extensions/sources.go` (`sourceSet`, the API), `catalog.Options.MaxEntries` and `Prepare` returning the prepared entry, `indexStore` taking an address, a label and a gate. Frontend: `SourcesSection.tsx`, `sourcesModel.ts`, `sourcesStore.ts`, `settings.ts` (`sourcesOf`, `sourceProblem`). Guide: site/extensions/write-an-extension.md and site/guides/extensions.md; example `examples/extensions/hello`.
+
+Decisions kept as designed: refuse, not namespace; the four id rules; trust asked once per source before any download or build and stored by Go only; strict addresses; origins in `state.json`; requests only on Refresh and Install.
+
+Differences and details:
+
+- `sources.Check(list, defaults)` takes the identities of the default catalogs; they come from `Settings.defaultSources` (the default repository, `FLINT_EXTENSIONS_REPO` when it is a github.com address, the effective `indexUrl`). `Normalize` runs on load.
+- `Offer` carries the source's label too, so a refusal can say "also offered by Acme, listed above".
+- `API` has `Sources`, `RefreshSource`, `InstallFromSource`, `ForgetSourceTrust` as designed, plus `SourceOrigins` (extension id → source name) for the "From Acme" marker. A source entry has a `key` (the folder of a repository, the id of an index) that `InstallFromSource` takes.
+- A catalog's `MaxEntries` counts folders read (500 by default); `Listing.Truncated` says when the rest was ignored.
+- Rule 4 is `sourceSet.checkOrigin`, called before the trust dialog for a source install, and before the install for the default repository (after its build, which `Prepare` does first) and the default index (before its download). The folder install is unchanged except that it clears the origin; its confirmation does not yet say "installed from Acme" (the host's *Replace x with y* title names what is replaced).
+- The Sources section shows each source as a card with its entries inside; the default catalogs' cards are not reused with a `source` prop, `SourcesSection.tsx` draws its own, with the same classes.
+- The dev-only server build answers the trust dialog yes, like every native confirmation there.
+- Not done: the command line (`--install-extension-from`). Tests replace the clone address with a local repository through `sourceSet.cloneURL`, which no setting can reach.
 
 ### Sandbox
 

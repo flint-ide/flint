@@ -9,6 +9,18 @@ An extension is a folder with two things:
 
 A complete example in Go, using only the standard library, is in Flint's repository: [`examples/extensions/stats`](https://github.com/flint-ide/flint/tree/main/examples/extensions/stats). It counts the files of the open folders by type and shows them as a tree, a sortable table and a chart in a tab. [`examples/extensions/todos`](https://github.com/flint-ide/flint/tree/main/examples/extensions/todos) marks TODO lines in the editor, with a quick fix.
 
+## Start from the example
+
+The smallest useful extension is [`examples/extensions/hello`](https://github.com/flint-ide/flint/tree/main/examples/extensions/hello): a manifest and one Go file of about 60 lines, standard library only. It has a panel with a list and a command that shows a message, and it declares the strict sandbox (`"sandbox": {}`). A test in Flint's repository builds and drives it, so it keeps working.
+
+```sh
+cp -r examples/extensions/hello my-extension     # from a checkout of Flint's repository
+cd my-extension
+go build -o hello .                              # the program the manifest's run.command names
+```
+
+Its manifest is the one in the next section, with `"command": "hello"` and `example.hello` as the id; change `id` (publisher and name), `name` and `publisher`, and rename every id it contributes to start with your new id. The rest of this guide explains each part, using a script in Python instead of Go; any language works the same way.
+
 ## 1. The manifest
 
 Make a folder `hello` with this `flint-extension.json`:
@@ -77,6 +89,15 @@ Run **Install Extension from Folder…** from the command palette and pick the `
 - **Say Hello** is in the command palette (under *Hello*). Running it starts the program, sends `initialize`, then `command/execute`, and shows the toast.
 - The **Hello** panel is on the activity bar. Opening it sends `view/resolve`.
 - **Settings ▸ Extensions ▸ Show Log** shows when Flint started the program and everything it wrote to standard error.
+
+### Test it from a folder
+
+You don't need any catalog to try an extension:
+
+1. Build the program next to the manifest (`go build -o hello .`).
+2. Run `go run ./cmd/flint-extcheck <folder>` from a checkout of Flint's repository: it validates the manifest with the rules Flint uses, starts the program inside its sandbox and walks through the handshake, and prints what is wrong. CI of the extensions repository runs the same command.
+3. In Flint, run **Install Extension from Folder…** (or `flint --install-extension <folder>` from a terminal) and read the confirmation: it is what your users will see, with your permissions.
+4. After you rebuild, install the folder again (Flint replaces the old copy and keeps its settings) or click **Reload Installed** in Settings ▸ Extensions. **Show Log** on the extension's card shows what the program wrote to standard error.
 
 After you change the program, reinstall the folder (Flint replaces the old copy), or edit the installed copy and click **Reload Installed** in Settings ▸ Extensions. Five idle minutes after its last request, Flint stops the program; the next use starts it again.
 
@@ -386,7 +407,11 @@ Answer `{}` to accept, or `{ "errors": { "token": "was rejected by the server" }
 Flint opens the tab (or focuses the one with that key) and sends `view/resolve` with `view`, `key` and the tab's `data`; the key is how one view shows different things in different tabs. `view/refresh` with a `key` reloads one tab, without it every tab of the view. With `restore`, the tab comes back with the session and is resolved when it is first shown, so answer `view/resolve` for any key, with a `message` view when the key means nothing any more.
 
 Any of these may answer `{ "kind": "message", "text": "…", "actions": […] }` instead, for empty and sign-in states. `initialize`'s `capabilities.views` and `capabilities.charts` list what the running Flint draws. Every field and limit is in the [protocol reference](protocol.md#table-views); the [`stats`](https://github.com/flint-ide/flint/tree/main/examples/extensions/stats) example has a table panel and a chart tab.
-## Getting into the extension index
+## Publish your extension
+
+Three ways, from the widest to the narrowest. In every one, users get the same checks: Flint validates the manifest, shows the permissions and the sandbox before it installs anything, and asks for confirmation each time.
+
+### In flint-ide/extensions
 
 Flint installs prebuilt extensions from a signed [index](index-format.md) that the [flint-ide/extensions](https://github.com/flint-ide/extensions) repository publishes. There is no upload and no account: an extension gets into the index by being in that repository.
 
@@ -394,7 +419,44 @@ Flint installs prebuilt extensions from a signed [index](index-format.md) that t
 2. Once it is merged, the repository's release workflow builds every program for `darwin-arm64`, `darwin-amd64`, `linux-amd64` and `linux-arm64`, packs each extension, writes `index.json` with `flint-extindex` and signs it. Users see your extension after their next **Browse Extensions** or **Check for Updates**.
 3. To publish an update, raise `version` in the manifest in a pull request. Flint offers **Update to x.y.z…** only for a higher version, and its confirmation lists every permission and agent tool the update adds, so add only what you need.
 
-To distribute extensions without that repository, hand out the folder (**Install from Folder…**, or `flint --install-extension <folder>`), or [run your own index](index-format.md#your-own-index).
+### In your own catalog
+
+A team or a person can publish extensions without Flint's repository, in a catalog users add next to the default one. There are two kinds:
+
+- **A GitHub repository** laid out like flint-ide/extensions: one top-level folder per extension, each with its `flint-extension.json` (and a `go.mod` and sources for a Go program). Users need `git`, and Go for Go programs, because Flint builds them on their machine. Push the folder and you are published; a private repository works for whoever can clone it.
+- **A signed index**: prebuilt archives and one `index.json`, served over `https`. Users need nothing installed. With the Go toolchain, from a checkout of Flint's repository:
+
+  ```sh
+  go run ./cmd/flint-extindex keygen        # prints a public key and a secret key; keep the secret one private
+  # build each program for every platform you support, then pack them:
+  go run ./cmd/flint-extindex build -out dist -base-url https://extensions.acme.dev/v1 \
+      linux-amd64=build/linux-amd64/hello darwin-arm64=build/darwin-arm64/hello
+  FLINT_EXTINDEX_KEY=<secret key> go run ./cmd/flint-extindex sign dist/index.json
+  go run ./cmd/flint-extindex verify -key <public key> -archives dist dist/index.json
+  ```
+
+  Each `<platform>=` folder holds the manifest and the built program for that platform (an extension without a program is a plain folder). Upload everything in `dist/` to the address you gave as `-base-url`; the index is then at `https://extensions.acme.dev/v1/index.json` and its signature next to it. Details of the format are in [The extension index](index-format.md).
+
+An extension id can belong to only one catalog from Flint's point of view. **A source can't take an id of Flint's catalog, and ids with the publisher `flint.` are Flint's own.** Pick your own publisher (`acme.jira`). If two sources offer one id, the one listed first in the user's settings wins and the other is shown as refused; the user can uninstall and install from the other. Flint never replaces an extension with one from another source without the user uninstalling it first.
+
+### As a folder
+
+Hand out the folder (**Install from Folder…**, or `flint --install-extension <folder>`).
+
+## How users add your catalog
+
+In **Settings ▸ Extensions ▸ Sources**, click **Add Source…**, choose **GitHub repository** (`acme/flint-extensions`) or **Signed index** (the address of `index.json`, and the public key `keygen` printed), and give it a name. Or add it to `settings.json`:
+
+```json
+"extensions": {
+  "sources": [
+    { "repo": "acme/flint-extensions", "name": "Acme" },
+    { "index": "https://extensions.acme.dev/v1/index.json", "publicKey": "3q2+7w…=", "name": "Acme (prebuilt)" }
+  ]
+}
+```
+
+Then **Refresh** shows the source's extensions, each marked with the source's name. The first time a user installs from a source, Flint asks whether to trust it, once per source (a different public key asks again). After that each install still shows the usual confirmation, with the source in its first line. The address must be `https` without a user name, password, query string or fragment; GitHub repositories are written `owner/repo` and nothing else. Details: [Extensions ▸ From another source](../guides/extensions.md#from-another-source).
 
 ## Checklist before you share an extension
 

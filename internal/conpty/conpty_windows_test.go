@@ -266,6 +266,28 @@ func TestCloseKillsLeftovers(t *testing.T) {
 	waitGone(t, child)
 }
 
+func TestResizeAfterExitIsAnError(t *testing.T) {
+	c := startHelper(t, "leave")
+	_, _ = c.Wait()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		c.pcMu.Lock()
+		closed := c.pcClosed
+		c.pcMu.Unlock()
+		if closed {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the pseudo-console was not closed after the exit")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := c.Resize(90, 20); err == nil {
+		t.Fatal("Resize after the pseudo-console closed should fail, not touch a freed handle")
+	}
+	c.Close()
+}
+
 func TestStartRefusesARelativeProgram(t *testing.T) {
 	if _, err := Start([]string{"cmd.exe"}, "", nil, 80, 24); err == nil {
 		t.Error("a relative program must be refused")

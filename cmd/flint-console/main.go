@@ -40,8 +40,15 @@ func launchApp(args []string) error {
 		return fmt.Errorf("the app is not next to %s: %w", filepath.Base(self), err)
 	}
 	cmd := exec.Command(app, args...)
-	detach(cmd)
-	if err := cmd.Start(); err != nil {
+	detach(cmd, true)
+	err = cmd.Start()
+	if err != nil && breakawayDenied(err) {
+		// The job forbids breaking away: start inside it, as well as we can.
+		cmd = exec.Command(app, args...)
+		detach(cmd, false)
+		err = cmd.Start()
+	}
+	if err != nil {
 		return fmt.Errorf("start %s: %w", filepath.Base(app), err)
 	}
 	return cmd.Process.Release()

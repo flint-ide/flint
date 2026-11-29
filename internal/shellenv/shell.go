@@ -236,5 +236,10 @@ func quoteCmd(s string) (string, error) {
 	}) < 0 {
 		return s, nil
 	}
+	if strings.HasSuffix(s, `\`) {
+		// A backslash before the closing quote would read as an escaped quote.
+		trimmed := strings.TrimRight(s, `\`)
+		s += strings.Repeat(`\`, len(s)-len(trimmed))
+	}
 	return `"` + s + `"`, nil
 }

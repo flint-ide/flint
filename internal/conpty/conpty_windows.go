@@ -36,10 +36,11 @@ type Console struct {
 	writeMu sync.Mutex
 	closing atomic.Bool
 
-	exited  chan struct{} // closed once code is set
-	code    int
-	pcOnce  sync.Once
-	closeMu sync.Once
+	exited   chan struct{} // closed once code is set
+	code     int
+	pcMu     sync.Mutex // guards pc against use after ClosePseudoConsole
+	pcClosed bool
+	closeMu  sync.Once
 }
 
 // Start runs argv[0] (an absolute path) with args in a new pseudo-console of
@@ -193,7 +194,15 @@ func (c *Console) watch() {
 }
 
 func (c *Console) closePseudoConsole() {
-	c.pcOnce.Do(func() { windows.ClosePseudoConsole(c.pc) })
+	c.pcMu.Lock()
+	if c.pcClosed {
+		c.pcMu.Unlock()
+		return
+	}
+	c.pcClosed = true
+	c.pcMu.Unlock()
+	// Outside the lock: before Windows 11 24H2 this blocks until the output is read.
+	windows.ClosePseudoConsole(c.pc)
 }
 
 // Read is the console's output (UTF-8 with VT sequences); io.EOF once the
@@ -240,6 +249,11 @@ func (c *Console) Write(p []byte) (int, error) {
 
 // Resize changes the console's size.
 func (c *Console) Resize(cols, rows int) error {
+	c.pcMu.Lock()
+	defer c.pcMu.Unlock()
+	if c.pcClosed {
+		return errors.New("conpty: the console has closed")
+	}
 	return windows.ResizePseudoConsole(c.pc, coord(cols, rows))
 }
 

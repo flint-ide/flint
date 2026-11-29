@@ -268,6 +268,10 @@ func (a *App) planJSTestDebug(root, file string, tests []string) (debugPlan, err
 		return debugPlan{}, err
 	}
 	step := plan.Steps[0]
+	if step.CmdLine != "" {
+		// js-debug re-quotes Program and Args for Node, which cmd.exe does not read.
+		return debugPlan{}, fmt.Errorf("can't debug the tests of %s: their run goes through cmd.exe, whose command line the debugger can't pass", filepath.Base(file))
+	}
 	runtime := step.Program
 	if runtime == "node" && node != "" {
 		runtime = node

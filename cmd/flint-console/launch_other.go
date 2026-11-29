@@ -12,4 +12,6 @@ import (
 // that it is checked; the launcher on macOS is scripts/flint).
 const appName = "flint"
 
-func detach(cmd *exec.Cmd) { proctree.Isolate(cmd) }
+func detach(cmd *exec.Cmd, _ bool) { proctree.Isolate(cmd) }
+
+func breakawayDenied(error) bool { return false }

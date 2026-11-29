@@ -153,6 +153,8 @@ func TestQuote(t *testing.T) {
 		{KindCmd, "a&b", `"a&b"`, false},
 		{KindCmd, "(x)^|<>", `"(x)^|<>"`, false},
 		{KindCmd, "", `""`, false},
+		{KindCmd, `C:\a b\`, `"C:\a b\\"`, false},
+		{KindCmd, `C:\a b\\`, `"C:\a b\\\\"`, false},
 		{KindCmd, `say "hi"`, "", true},
 		{KindCmd, "%PATH%", "", true},
 		{KindCmd, "hey!", "", true},

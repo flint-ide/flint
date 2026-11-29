@@ -65,6 +65,7 @@ type DaemonLink struct {
 	// slots bounds the calls in flight to what the daemon serves per session
 	// (remoteproto.MaxInFlight); interactive bounds the ones that can wait on
 	// a native dialog, so that they leave room for reads.
+	searches    searches
 	slots       chan struct{}
 	interactive chan struct{}
 }
@@ -624,6 +625,8 @@ func (l *DaemonLink) onNotify(refused *refusal, method string, params json.RawMe
 		if json.Unmarshal(params, &r) == nil {
 			refused.set(remoteproto.Cut(remoteproto.CleanText(r.Reason), 500))
 		}
+	case remoteproto.NotifySearchBatch:
+		l.onSearchBatch(params)
 	case remoteproto.NotifyChanged:
 		var c remoteproto.Changed
 		if json.Unmarshal(params, &c) != nil || l.cfg.OnChanged == nil {

@@ -39,7 +39,7 @@ Fitting happens in the frontend, in `frontend/src/lib/sessionSnapshot.ts`. That 
 
 - `SESSION_LIMIT = 4 << 20` in `sessionSnapshot.ts` mirrors `restore.MaxSize`. A Go source test reads the TypeScript file and checks that the two are equal, so neither can change alone.
 - The frontend fits to `SESSION_BUDGET = SESSION_LIMIT - 256 KiB`. The margin covers redaction (a replaced secret can be a few bytes longer: `bearer 12345678` → `bearer [redacted]`).
-- Sizes are UTF-8 bytes (`utf8Length`, the helper `lib/settings.ts` already has; moved to a shared spot or duplicated as a one-liner). A shortcut skips encoding when `json.length * 3 <= SESSION_BUDGET`, which is always true for a normal session.
+- Sizes are UTF-8 bytes (`utf8Length`, the helper `lib/settings.ts` already has; exported from `sessionSnapshot.ts` as a loop over the string, so measuring allocates nothing and no shortcut is needed).
 - Go encodes the redacted document with `json.Encoder` and `SetEscapeHTML(false)`, without the trailing newline. Apart from redaction, the bytes Go writes are then no larger than the bytes the frontend measured. This removes cause 2.
 
 ### `fitSnapshot`: the deterministic order
@@ -49,8 +49,10 @@ Fitting happens in the frontend, in `frontend/src/lib/sessionSnapshot.ts`. That 
 export interface Fitted { chats: number; terminals: number }
 
 /** Returns snap shortened to at most budget bytes of JSON, or the shortest form when that is still over. */
-export function fitSnapshot(snap: Snapshot, budget: number): { snap: Snapshot; size: number; fitted?: Fitted }
+export function fitSnapshot(snap: Snapshot, budget: number, dormant?: ReadonlySet<string>): { snap: Snapshot; size: number; fitted?: Fitted }
 ```
+
+Dormancy is not part of the snapshot, so `capture` passes the ids of the dormant chats in `dormant`.
 
 The function is pure and does not mutate `snap`. It measures each tab once (`utf8Length(JSON.stringify(tab))`) plus the rest of the document. It re-measures only the tab it has just changed, so a pass costs one stringify per changed tab, not one of the whole document. It goes through these steps in order and stops as soon as the total is within the budget:
 
@@ -114,7 +116,7 @@ func (s *SessionAPI) Save(root, data string) (SessionSaveResult, error)
 - **Written, and `fitted` is present** while the previous save of that root (in this run) had none: log `session: <root> shortened to fit 4 MB: <chats> chats, <terminals> terminals` once. A save without `fitted` resets this, so shortening that stops and starts again is logged again.
 - **Other errors** (root not absolute, invalid JSON, disk) stay errors, as today.
 - The per-root flags live in a small mutex-guarded map on `SessionAPI` (`noted map[string]noteState`). `Forget` drops the entry.
-- `restore.Store.Save` is unchanged: it still refuses over `MaxSize` before writing. Its error is what `SessionAPI` turns into `Saved: false`, matched with a sentinel `restore.ErrTooLarge` (wrapped by `errors.Is`), not by its text.
+- `restore.Store.Save` still refuses over `MaxSize` before writing. It also writes its wrapper without HTML escaping: `json.Marshal` escaped `<>&` inside the `json.RawMessage` too. Its error is what `SessionAPI` turns into `Saved: false`, matched with a sentinel `restore.ErrTooLarge` (wrapped by `errors.Is`), not by its text.
 - The frontend treats `Saved: false` like a frontend-detected overflow: the toast once, using the sizes from the result.
 - Bindings are regenerated (`wails3 task bindings`) for the new return type.
 

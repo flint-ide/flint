@@ -118,7 +118,11 @@ func (c *AgentChatAPI) SetPolicy(p as.Policy) error {
 // hooks were written by a confined agent. With the setting on, every chat
 // there is confined (agentSandbox) and loads them inside the sandbox.
 func (a *App) untrusted(cwd string) bool {
-	return !a.isTrusted(cwd) || !a.currentSettings().AgentTasks.Confined() && a.markedSandboxed(cwd)
+	if !a.isTrusted(cwd) {
+		return true
+	}
+	on, _ := a.tasksConfined()
+	return !on && a.markedSandboxed(cwd)
 }
 
 // untrustedRun reports a folder whose code Flint does not run outside the

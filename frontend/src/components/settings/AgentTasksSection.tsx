@@ -5,6 +5,11 @@ import { useSettings } from '../../store/settings'
 import { MAX_PARALLEL_LIMIT, validBranchPrefix, validWorktreeDir, type AgentTaskSettings } from '../../lib/agentTasks'
 import {
   AGENT_SANDBOX_TEXT,
+  cacheLine,
+  defaultSandboxLine,
+  tasksConfined,
+  workspaceLine,
+  type CacheView,
   MAX_AGENT_WRITABLE,
   MAX_ALLOWED_HOSTS,
   allowedHostsProblem,
@@ -33,7 +38,24 @@ export function AgentTasksSection() {
       live = false
     }
   }, [])
-  const off = tasks.sandbox !== 'on'
+  const [caches, setCaches] = useState<CacheView[]>([])
+  const yours = tasks.sandboxCaches === 'yours'
+  useEffect(() => {
+    if (!yours) return
+    let live = true
+    SettingsAPI.AgentSandboxCaches()
+      .then((c) => live && setCaches(c))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [yours])
+  const tasksOn = tasksConfined(tasks.sandbox, support)
+  const workspaceOn = tasks.sandboxWorkspaceChats === 'on'
+  // The options apply to both kinds of chat: they are idle only when neither is confined.
+  const off = !tasksOn && !workspaceOn
+  const defaultLine = defaultSandboxLine(tasks.sandbox, support)
+  const workspaceNote = workspaceLine(support)
   return (
     <>
       <h3>Agent tasks</h3>
@@ -52,10 +74,42 @@ export function AgentTasksSection() {
       >
         <NumberField value={tasks.maxParallel} min={0} max={MAX_PARALLEL_LIMIT} step={1} onCommit={(maxParallel) => set({ maxParallel: Math.round(maxParallel) })} />
       </Row>
+      <h4>{AGENT_SANDBOX_TEXT.groupLabel}</h4>
       <Row label={AGENT_SANDBOX_TEXT.label} hint={AGENT_SANDBOX_TEXT.hint}>
         <div className="settings-control settings-control-stack">
-          <Switch checked={!off} onCheckedChange={(on) => set({ sandbox: on ? 'on' : 'off' })} />
+          <Switch checked={tasksOn} onCheckedChange={(on) => set({ sandbox: on ? 'on' : 'off' })} />
           {support && <span className={support.available ? 'muted' : 'warn'}>{supportLine(support)}</span>}
+          {defaultLine && <span className="muted">{defaultLine}</span>}
+        </div>
+      </Row>
+      <Row label={AGENT_SANDBOX_TEXT.workspaceLabel} hint={AGENT_SANDBOX_TEXT.workspaceHint}>
+        <div className="settings-control settings-control-stack">
+          <Switch checked={workspaceOn} onCheckedChange={(on) => set({ sandboxWorkspaceChats: on ? 'on' : 'off' })} />
+          {workspaceNote && <span className="warn">{workspaceNote}</span>}
+        </div>
+      </Row>
+      <Row label={AGENT_SANDBOX_TEXT.cachesLabel} hint={AGENT_SANDBOX_TEXT.cachesHint}>
+        <div className="settings-control settings-control-stack">
+          <Select
+            disabled={off}
+            value={tasks.sandboxCaches}
+            options={[
+              { value: 'separate', label: AGENT_SANDBOX_TEXT.cachesSeparate },
+              { value: 'yours', label: AGENT_SANDBOX_TEXT.cachesYours },
+            ]}
+            onChange={(v) => set({ sandboxCaches: v === 'yours' ? 'yours' : 'separate' })}
+          />
+          {yours && (
+            <>
+              <span className="warn">{AGENT_SANDBOX_TEXT.cachesWarning}</span>
+              <ul className="muted">
+                {caches.map((c) => (
+                  <li key={c.tool + c.path}>{cacheLine(c)}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          <span className="muted">{AGENT_SANDBOX_TEXT.commitsHint}</span>
         </div>
       </Row>
       <Row label={AGENT_SANDBOX_TEXT.writableLabel} hint={AGENT_SANDBOX_TEXT.writableHint(MAX_AGENT_WRITABLE)}>

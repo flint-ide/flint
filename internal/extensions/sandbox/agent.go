@@ -27,6 +27,10 @@ type AgentWorktree struct {
 	// logs/refs/heads. Each must exist and be grantable: a commit that
 	// fails halfway is worse than a chat that does not start.
 	GitWrite []string
+	// Workspace marks a folder the user works in rather than one Flint made
+	// for a task: it may not be, hold or sit inside a configuration place or
+	// an engine's folder (a dotfiles repository, ~/.claude under git).
+	Workspace bool
 }
 
 // AgentRequest is what Flint knows when it is about to start an agent
@@ -49,6 +53,16 @@ type AgentRequest struct {
 	TempDirs []string
 	State    []string
 	Writable []string
+	// Caches are the build caches granted (docs/design/agent-sandbox-
+	// defaults.md): the folders of BuildCaches or SeparateCaches. They are
+	// granted like Writable, as kind "cache", and left out with a note when
+	// missing, protected or a configuration place.
+	Caches []string
+	// ReadOnly are paths inside a worktree the agent may read but not
+	// change (a workspace chat's .git, Policy.ReadOnly). Each must exist,
+	// be a real path (not a link, nor under one) and sit inside a worktree,
+	// or BuildAgent fails.
+	ReadOnly []string
 	// EngineRoots are the agents' configuration folders ($CLAUDE_CONFIG_DIR,
 	// $CODEX_HOME): with ConfigPlaces, no Writable folder may be, hold or
 	// sit inside one.
@@ -120,7 +134,7 @@ func AgentAllowlist(goos string, s Support, localSockets bool, loopback func() (
 }
 
 // AgentWhat says what each written path of an agent policy is, for the
-// user: "worktree", "git", "temp", "state", "user" or "device".
+// user: "worktree", "git", "temp", "state", "cache", "user" or "device".
 type AgentWhat map[string]string
 
 // BuildAgent turns an agent's request into a policy and says what each
@@ -176,11 +190,19 @@ func BuildAgent(r AgentRequest) (Policy, AgentWhat, error) {
 		add(real, kind)
 		return real, nil
 	}
+	config := append(ConfigPlaces(r.GOOS, r.Home), r.EngineRoots...)
+	var worktrees []string
 	for i, w := range r.Worktrees {
 		real, err := must("the worktree", w.Path, "worktree")
 		if err != nil {
 			return Policy{}, nil, err
 		}
+		if w.Workspace {
+			if why := configPlace(w.Path, config, r.Resolve, r.Home); why != "" {
+				return Policy{}, nil, fmt.Errorf("sandbox: the workspace folder %s cannot be granted: %s", w.Path, why)
+			}
+		}
+		worktrees = append(worktrees, real)
 		if i == 0 {
 			p.ExtensionDir = real
 		}
@@ -190,22 +212,27 @@ func BuildAgent(r AgentRequest) (Policy, AgentWhat, error) {
 			}
 		}
 	}
-	config := append(ConfigPlaces(r.GOOS, r.Home), r.EngineRoots...)
+	for _, ro := range r.ReadOnly {
+		clean := path.Clean(ro)
+		real, err := r.Resolve(clean)
+		switch {
+		case !path.IsAbs(ro):
+			return Policy{}, nil, fmt.Errorf("sandbox: the read-only path %s is not absolute", ro)
+		case err != nil:
+			return Policy{}, nil, fmt.Errorf("sandbox: the read-only path %s doesn't exist", ro)
+		case real != clean:
+			return Policy{}, nil, fmt.Errorf("sandbox: the read-only path %s is, or is under, a symbolic link (it leads to %s)", ro, real)
+		case !slices.ContainsFunc(worktrees, func(w string) bool { return clean != w && within(w, clean) }):
+			return Policy{}, nil, fmt.Errorf("sandbox: the read-only path %s is not inside a worktree", ro)
+		}
+		p.ReadOnly = append(p.ReadOnly, real)
+	}
 	grant := func(shown, dir, kind string) {
 		if !path.IsAbs(dir) {
 			p.Notes = append(p.Notes, fmt.Sprintf("%s %s is not granted: it is not an absolute path", shown, dir))
 			return
 		}
-		real, err := r.Resolve(path.Clean(dir))
-		var why string
-		switch {
-		case err != nil:
-			why = "it doesn't exist"
-		case check(real) != "":
-			why = check(real)
-		case kind == "user":
-			why = configPlace(dir, config, r.Resolve, r.Home)
-		}
+		real, why := r.grantProblem(denied, config, dir, kind)
 		if why != "" {
 			p.Notes = append(p.Notes, fmt.Sprintf("%s %s is not granted: %s", shown, tilde(dir, r.Home), why))
 			return
@@ -218,6 +245,9 @@ func BuildAgent(r AgentRequest) (Policy, AgentWhat, error) {
 	for _, dir := range r.State {
 		grant("the agent's data", dir, "state")
 	}
+	for _, dir := range r.Caches {
+		grant("the build cache", dir, "cache")
+	}
 	for _, dir := range r.Writable {
 		grant("the folder", dir, "user")
 	}
@@ -229,6 +259,37 @@ func BuildAgent(r AgentRequest) (Policy, AgentWhat, error) {
 		p.Read = slices.DeleteFunc(p.Read, func(s string) bool { return containsPath(p.Write, s) })
 	}
 	return p, what, nil
+}
+
+// grantProblem resolves an absolute dir the user or Flint asks to grant and
+// says why it may not be ("" when it may): it doesn't exist, it is, holds or
+// sits inside a protected place, and, for a "user" or "cache" folder, a
+// configuration place or an engine's folder (config).
+func (r AgentRequest) grantProblem(denied, config []string, dir, kind string) (real, why string) {
+	real, err := r.Resolve(path.Clean(dir))
+	switch {
+	case err != nil:
+		return "", "it doesn't exist"
+	case refuseWrite(real, r.Home, denied, "an agent") != "":
+		return "", refuseWrite(real, r.Home, denied, "an agent")
+	case kind == "user" || kind == "cache":
+		return real, configPlace(dir, config, r.Resolve, r.Home)
+	}
+	return real, ""
+}
+
+// CacheProblem says why a build cache folder dir (absolute) would not be
+// granted by BuildAgent under r (its GOOS, Home, ConfigDir, RunDir,
+// EngineRoots and Resolve), "" when it would, for Settings to show beside
+// each folder of the list.
+func CacheProblem(r AgentRequest, dir string) string {
+	if !path.IsAbs(dir) {
+		return "it is not an absolute path"
+	}
+	denied := protectedList(r.GOOS, r.Home, r.ConfigDir, r.RunDir, r.Resolve)
+	config := append(ConfigPlaces(r.GOOS, r.Home), r.EngineRoots...)
+	_, why := r.grantProblem(denied, config, dir, "cache")
+	return why
 }
 
 // ConfigPlaces are where the user's agents and tools keep configuration

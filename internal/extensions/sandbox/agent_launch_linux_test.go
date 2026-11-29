@@ -155,6 +155,11 @@ func TestAgentSandboxGit(t *testing.T) {
 		must(t, os.MkdirAll(d, 0o755))
 		grants = append(grants, d)
 	}
+	// The user's git configuration signs every commit with a program the
+	// sandbox cannot reach; the agent's environment turns signing off
+	// (GIT_CONFIG_COUNT, as Flint sets it for a task chat), so a commit on
+	// its branch still works.
+	write(t, filepath.Join(home, ".gitconfig"), "[commit]\n\tgpgsign = true\n[tag]\n\tgpgsign = true\n[gpg]\n\tprogram = /nonexistent/gpg\n")
 	p, _, err := BuildAgent(AgentRequest{
 		GOOS: "linux", Home: home, ConfigDir: filepath.Join(home, ".config", "flint"),
 		Worktrees: []AgentWorktree{{Path: worktree, GitWrite: grants}},
@@ -169,7 +174,7 @@ func TestAgentSandboxGit(t *testing.T) {
 	}
 	program := filepath.Join(worktree, "program")
 	copyFile(t, self, program)
-	git := "cd " + worktree + " && HOME=" + home + " GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@x GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@x " + gitPath + " "
+	git := "cd " + worktree + " && GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=commit.gpgSign GIT_CONFIG_VALUE_0=false GIT_CONFIG_KEY_1=tag.gpgSign GIT_CONFIG_VALUE_1=false HOME=" + home + " GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@x GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@x " + gitPath + " "
 	ops := []op{
 		{"sh", "cd " + worktree + " && echo hi > a.txt && " + git + "add a.txt 2>>" + tmp + "/err && " + git + "commit -q -m change 2>>" + tmp + "/err"}, // its branch
 		{"sh", git + "commit -q --amend -m changed 2>>" + tmp + "/err"},                                                                                  // amended
@@ -181,4 +186,8 @@ func TestAgentSandboxGit(t *testing.T) {
 		t.Logf("git said:\n%s", b)
 	}
 	expect(t, ops, results, "ok", "ok", "exit status", "exit status")
+	// The same commit with the user's signing configuration and no override
+	// fails: the override is what keeps a task able to finish.
+	unsigned := []op{{"sh", "cd " + worktree + " && HOME=" + home + " GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@x GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@x " + gitPath + " commit -q --allow-empty -m signed"}}
+	expect(t, unsigned, tryAll(t, place{program: program}, p, s, unsigned...), "exit status")
 }

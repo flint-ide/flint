@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -50,7 +51,7 @@ func (p Policy) DarwinProfile() (string, error) {
 	if err := rule("allow", "file-write*", "subpath", p.Write); err != nil {
 		return "", err
 	}
-	if err := denyWrite(&b, p.DenyWrite); err != nil {
+	if err := denyWrite(&b, append(slices.Clone(p.DenyWrite), p.ReadOnly...)); err != nil {
 		return "", err
 	}
 	b.WriteString("(allow file-write-data\n  (literal \"/dev/null\")\n  (literal \"/dev/zero\")\n  (literal \"/dev/dtracehelper\"))\n")

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -31,7 +32,25 @@ import (
 var (
 	loopbackProbed  = sync.OnceValues(func() (bool, string) { return probeNamespaces(LinuxRules{PrivateNetwork: true}) })
 	terminalsProbed = sync.OnceValues(func() (bool, string) { return probeNamespaces(LinuxRules{PrivateTerminals: true}) })
+	readOnlyProbed  = sync.OnceValues(probeReadOnly)
 )
+
+// ProbeReadOnly says whether a policy with ReadOnly can be enforced here,
+// and why not: it starts the launcher once, in new user and mount
+// namespaces, to bind-mount a temporary folder read-only over itself.
+func ProbeReadOnly() (ok bool, reason string) { return readOnlyProbed() }
+
+func probeReadOnly() (bool, string) {
+	dir, err := os.MkdirTemp("", "flint-ro-probe-")
+	if err != nil {
+		return false, err.Error()
+	}
+	defer os.RemoveAll(dir)
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	return probeNamespaces(LinuxRules{ReadOnly: []string{dir}})
+}
 
 // ProbeLoopback says whether a policy with Loopback can be enforced here,
 // and why not: it starts the launcher once, in new namespaces, to bring a
@@ -89,6 +108,8 @@ func namespaceReason(out string, err error) string {
 	switch {
 	case strings.HasPrefix(msg, loopbackFailure):
 		msg = "the loopback of its own network namespace could not be brought up (" + strings.TrimPrefix(msg, loopbackFailure+": ") + ")"
+	case strings.HasPrefix(msg, readOnlyFailure):
+		msg = "a read-only mount could not be made (" + strings.TrimPrefix(msg, readOnlyFailure+": ") + ")"
 	case strings.HasPrefix(msg, terminalsFailure):
 		msg = "a devpts instance of its own could not be mounted (" + strings.TrimPrefix(msg, terminalsFailure+": ") + ")"
 	}
@@ -106,6 +127,7 @@ const (
 	namespaceFailure = "namespaces of its own"
 	loopbackFailure  = "its own loopback"
 	terminalsFailure = "its own pseudo-terminals"
+	readOnlyFailure  = "its read-only mounts"
 )
 
 // namespaceStage is stage 1: it starts the launcher again (stage 2) in a new
@@ -139,7 +161,7 @@ func namespaceStage(spec launchSpec, env []string) error {
 		flags |= syscall.CLONE_NEWNET
 		caps = append(caps, unix.CAP_NET_ADMIN)
 	}
-	if spec.Linux.PrivateTerminals {
+	if spec.Linux.PrivateTerminals || len(spec.Linux.ReadOnly) > 0 {
 		flags |= syscall.CLONE_NEWNS
 		caps = append(caps, unix.CAP_SYS_ADMIN)
 	}
@@ -249,8 +271,8 @@ func privateTerminals() error {
 	if strings.Join(strings.Fields(string(uidMap)), " ") == "0 0 4294967295" {
 		return errors.New("not in a user namespace of its own")
 	}
-	if err := unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, ""); err != nil {
-		return fmt.Errorf("private mounts: %w", err)
+	if err := privateRoot(); err != nil {
+		return err
 	}
 	// No gid=: the tty group is not mapped in this namespace; the
 	// terminals get the user's group.
@@ -259,6 +281,60 @@ func privateTerminals() error {
 	}
 	if err := unix.Mount("/dev/pts/ptmx", "/dev/ptmx", "", unix.MS_BIND, ""); err != nil {
 		return fmt.Errorf("/dev/ptmx: %w", err)
+	}
+	return nil
+}
+
+// privateRoot checks that this process is in a user namespace of its own and
+// makes its mounts private to it: nothing it mounts is seen outside.
+func privateRoot() error {
+	uidMap, err := os.ReadFile("/proc/self/uid_map")
+	if err != nil {
+		return err
+	}
+	if strings.Join(strings.Fields(string(uidMap)), " ") == "0 0 4294967295" {
+		return errors.New("not in a user namespace of its own")
+	}
+	if err := unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, ""); err != nil {
+		return fmt.Errorf("private mounts: %w", err)
+	}
+	return nil
+}
+
+// readOnlyMounts makes each path a read-only bind mount over itself
+// (Policy.ReadOnly). A mount point cannot be renamed or removed, and once
+// Landlock is applied (it refuses mount and umount) and the capabilities are
+// dropped the process cannot change the mount. A path that is missing or a
+// link is an error: the mount would not be where the policy says.
+func readOnlyMounts(paths []string) error {
+	if err := privateRoot(); err != nil {
+		return err
+	}
+	for _, p := range paths {
+		if !filepath.IsAbs(p) {
+			return fmt.Errorf("%s is not an absolute path", p)
+		}
+		info, err := os.Lstat(p)
+		if err != nil {
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%s is a symbolic link", p)
+		}
+		if err := unix.Mount(p, p, "", unix.MS_BIND|unix.MS_REC, ""); err != nil {
+			return fmt.Errorf("bind %s: %w", p, err)
+		}
+		// The namespace's user may not change the flags it inherits from
+		// the mount (nosuid, nodev, noexec, the atime ones): keep them.
+		var st unix.Statfs_t
+		if err := unix.Statfs(p, &st); err != nil {
+			return err
+		}
+		const inherited = unix.MS_NOSUID | unix.MS_NODEV | unix.MS_NOEXEC | unix.MS_NOATIME | unix.MS_NODIRATIME | unix.MS_RELATIME
+		flags := uintptr(unix.MS_BIND|unix.MS_REMOUNT|unix.MS_RDONLY|unix.MS_NOSUID|unix.MS_NODEV) | uintptr(st.Flags)&inherited
+		if err := unix.Mount("", p, "", flags, ""); err != nil {
+			return fmt.Errorf("remount %s read-only: %w", p, err)
+		}
 	}
 	return nil
 }

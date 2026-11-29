@@ -127,11 +127,13 @@ func newSandboxFixture(t *testing.T) *sandboxFixture {
 		}
 	}
 	f.app.settings.AgentTasks.Sandbox = settings.SandboxOn
-	probe, launcher, guard := probeSandbox, sandboxLauncher, git.Guard
+	caches := t.TempDir()
+	probe, launcher, guard, cacheRoot := probeSandbox, sandboxLauncher, git.Guard, agentCacheRoot
+	agentCacheRoot = func() (string, error) { return filepath.Join(caches, "Flint"), nil }
 	probeSandbox = func() sandbox.Support { return sandbox.Support{Available: true, Mechanism: "Test sandbox"} }
 	sandboxLauncher = func() (string, error) { return "/opt/flint/flint", nil }
 	git.Guard = f.app.gitGuard
-	t.Cleanup(func() { probeSandbox, sandboxLauncher, git.Guard = probe, launcher, guard })
+	t.Cleanup(func() { probeSandbox, sandboxLauncher, git.Guard, agentCacheRoot = probe, launcher, guard, cacheRoot })
 	d := &confineDriver{}
 	f.app.agentMgr.Register("conf", d)
 	return &sandboxFixture{taskFixture: f, drv: d, home: home, task: f.create("Rate limit")}
@@ -146,11 +148,16 @@ func (f *sandboxFixture) open(cwd string) (as.SessionInfo, error) {
 func (f *sandboxFixture) launched(t *testing.T) string {
 	t.Helper()
 	got := f.drv.last()
-	if len(got) < 5 || got[0] != "/opt/flint/flint" || got[1] != sandbox.LaunchArg || got[2] != "A=1" ||
-		!strings.HasPrefix(got[3], "AGENT_HOME=") || !strings.HasPrefix(got[4], "FLINT_SANDBOX_LAUNCH=") {
+	if len(got) < 5 || got[0] != "/opt/flint/flint" || got[1] != sandbox.LaunchArg || got[2] != "A=1" || !strings.HasPrefix(got[3], "AGENT_HOME=") {
 		t.Fatalf("started %q, want the launcher", got)
 	}
-	return got[4]
+	for _, kv := range got[3:] {
+		if strings.HasPrefix(kv, "FLINT_SANDBOX_LAUNCH=") {
+			return kv
+		}
+	}
+	t.Fatalf("started %q, no launch specification", got)
+	return ""
 }
 
 // linuxWrites are the paths a Linux launch specification lets the agent

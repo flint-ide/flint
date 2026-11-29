@@ -69,6 +69,27 @@ If the `+` menu shows no chat option, or Settings ▸ Agents says "No agent inst
 
 If an agent is installed but you get the wrong one by default, pick it in Settings ▸ Agents ▸ **Default agent**.
 
+## A sandboxed agent's build fails with "permission denied"
+
+The agent of an agent task (and of a workspace chat, if you turned on **Confine chats in workspace folders**) runs in the [sandbox](../guides/ai-agents.md#the-sandbox-for-agent-tasks) and writes only its folder. Go, npm, pnpm, yarn, pip and cargo are pointed at cache folders of their own, so the first build is slow but works. If a tool still fails writing a folder outside the worktree:
+
+1. Read the chat's **Sandboxed** chip: its tooltip lists where the agent may write and what was not granted.
+2. For a cache you want shared with your own builds, choose **Your own caches** under Settings ▸ Agents ▸ Agent tasks ▸ Sandbox ▸ Build caches (it says what that allows).
+3. For anything else, add the folder under **Extra folders an agent may write**. Folders in `~/.ssh`, `~/.config`, `~/.claude` and the like are never granted.
+
+`git push` over SSH and signed commits need your keys, which the sandbox closes: push from Flint or your terminal, and sign when you merge. In a workspace chat `git commit` fails by design: `.git` is read-only, commit from the Git panel or your terminal.
+
+## A workspace chat does not start
+
+With **Confine chats in workspace folders** on, a chat in a workspace folder starts only when the sandbox can be applied. The message names the reason:
+
+- *the sandbox is not available here*: this system has no sandbox (an older Linux kernel without Landlock, or another system);
+- *it cannot keep .git read-only here*: on Linux, unprivileged user namespaces are not allowed (`user.max_user_namespaces=0`, or AppArmor's restriction on Ubuntu 24.04: `kernel.apparmor_restrict_unprivileged_userns`);
+- *is not the top of a git working tree*: the chat's folder is a subfolder of a repository or has no `.git`; open the repository's top folder;
+- *`.git` is a symbolic link*.
+
+Switch off **Confine chats in workspace folders** in Settings ▸ Agents ▸ Agent tasks to run workspace chats without the sandbox.
+
 ## Kubernetes: authentication expired
 
 If the panel of the [Kubernetes extension](../guides/kubernetes.md) shows authentication errors:

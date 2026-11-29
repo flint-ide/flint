@@ -4,7 +4,7 @@ import { isWithin } from './fileTree'
 import { formatCost, formatTokens } from './usage'
 import { emptyChat } from './agentReducer'
 import type { SavedChat } from './sessionSnapshot'
-import { coerceAllowedHosts, coerceSandboxMode, coerceSandboxNetwork, coerceWritableFolders } from './agentSandbox'
+import { coerceAllowedHosts, coerceSandboxCaches, coerceSandboxMode, coerceSandboxNetwork, coerceWorkspaceChats, coerceWritableFolders } from './agentSandbox'
 
 /** Mirrors Go's TaskView. */
 export interface TaskView {
@@ -355,10 +355,17 @@ export interface AgentTaskSettings {
   branchPrefix: string
   /** How many tasks may work at the same time; more wait in the queue. 0 = no limit. */
   maxParallel: number
-  /** 'on' runs the agents of agent tasks' chats in the OS sandbox (lib/agentSandbox.ts). */
-  sandbox: 'on' | 'off'
+  /**
+   * 'on' runs the agents of agent tasks' chats in the OS sandbox (lib/agentSandbox.ts), 'off' does not, 'auto' is on
+   * where the system can do it properly and '' is this installation's default (on for a new one, where it can).
+   */
+  sandbox: '' | 'auto' | 'on' | 'off'
   /** More folders a confined agent may write. */
   sandboxWritable: string[]
+  /** Where a confined agent's build tools keep their caches: folders of their own, or the user's. */
+  sandboxCaches: 'separate' | 'yours'
+  /** 'on' confines chats in workspace folders too: the folder writable, its .git read-only. */
+  sandboxWorkspaceChats: 'on' | 'off'
   /** A confined agent may open Unix sockets (Linux). */
   sandboxLocalSockets: boolean
   /** What a confined agent may reach: any host, or only its engine's and sandboxAllowedHosts. */
@@ -371,8 +378,10 @@ export const DEFAULT_AGENT_TASKS: AgentTaskSettings = Object.freeze({
   worktreeDir: '',
   branchPrefix: 'agent/',
   maxParallel: 3,
-  sandbox: 'off',
+  sandbox: '',
   sandboxWritable: Object.freeze([]) as unknown as string[],
+  sandboxCaches: 'separate',
+  sandboxWorkspaceChats: 'off',
   sandboxLocalSockets: false,
   sandboxNetwork: 'open',
   sandboxAllowedHosts: Object.freeze([]) as unknown as string[],
@@ -414,6 +423,8 @@ export function coerceAgentTasks(v: unknown): AgentTaskSettings {
     maxParallel: validMaxParallel(o.maxParallel) ? o.maxParallel : d.maxParallel,
     sandbox: coerceSandboxMode(o.sandbox),
     sandboxWritable: coerceWritableFolders(o.sandboxWritable),
+    sandboxCaches: coerceSandboxCaches(o.sandboxCaches),
+    sandboxWorkspaceChats: coerceWorkspaceChats(o.sandboxWorkspaceChats),
     sandboxLocalSockets: o.sandboxLocalSockets === true,
     sandboxNetwork: coerceSandboxNetwork(o.sandboxNetwork),
     sandboxAllowedHosts: coerceAllowedHosts(o.sandboxAllowedHosts),

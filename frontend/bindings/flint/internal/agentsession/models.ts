@@ -371,6 +371,24 @@ export class SandboxView {
     "hosts"?: string[];
     "forwarded"?: string[];
 
+    /**
+     * GitReadOnly: the chat is in a workspace folder, whose .git the agent
+     * may read but not write: it edits files and the user commits.
+     */
+    "gitReadOnly"?: boolean;
+
+    /**
+     * Caches is where the agent's build tools keep their caches
+     * ("separate" or "yours", agentTasks.sandboxCaches).
+     */
+    "caches"?: string;
+
+    /**
+     * UnsignedCommits: commits the agent makes are not signed (a task's
+     * branch: signing needs keys the sandbox closes).
+     */
+    "unsignedCommits"?: boolean;
+
     /** Creates a new SandboxView instance. */
     constructor($$source: Partial<SandboxView> = {}) {
         if (!("mechanism" in $$source)) {

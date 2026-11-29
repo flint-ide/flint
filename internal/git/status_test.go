@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -18,6 +19,27 @@ const (
 	oid1 = "1111111111111111111111111111111111111111"
 	oid2 = "2222222222222222222222222222222222222222"
 )
+
+// A status whose output passes maxStatusOutput is refused with a clear
+// message, not parsed from a cut list or kept whole in memory.
+func TestStatusTooLarge(t *testing.T) {
+	r := newRepo(t)
+	for i := range 50 {
+		writeFile(t, r.Root, "untracked-file-with-a-long-name-"+strings.Repeat("x", 40)+string(rune('a'+i%26))+string(rune('a'+i/26)), "x\n")
+	}
+	old := maxStatusOutput
+	maxStatusOutput = 1024
+	defer func() { maxStatusOutput = old }()
+	ctx := context.Background()
+	if _, err := r.Status(ctx); !errors.Is(err, ErrStatusTooLarge) {
+		t.Fatalf("Status = %v, want ErrStatusTooLarge", err)
+	}
+	maxStatusOutput = 1 << 20
+	st, err := r.Status(ctx)
+	if err != nil || len(st.Files) != 50 {
+		t.Fatalf("under the limit: %d files, %v", len(st.Files), err)
+	}
+}
 
 func TestParseStatusHeaders(t *testing.T) {
 	tests := []struct {

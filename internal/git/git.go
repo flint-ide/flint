@@ -81,12 +81,20 @@ func Open(ctx context.Context, dir string) (*Repo, error) {
 
 // git runs a git command in the work tree.
 func (r *Repo) git(ctx context.Context, args ...string) ([]byte, error) {
-	return runIn(ctx, r.Root, nil, r.untrusted(), args...)
+	out, _, err := runIn(ctx, r.Root, nil, r.untrusted(), 0, args...)
+	return out, err
 }
 
 // gitInput runs a git command feeding stdin.
 func (r *Repo) gitInput(ctx context.Context, stdin []byte, args ...string) ([]byte, error) {
-	return runIn(ctx, r.Root, stdin, r.untrusted(), args...)
+	out, _, err := runIn(ctx, r.Root, stdin, r.untrusted(), 0, args...)
+	return out, err
+}
+
+// gitLimited runs a git command keeping at most limit bytes of its output;
+// over reports that there was more.
+func (r *Repo) gitLimited(ctx context.Context, limit int, args ...string) (out []byte, over bool, err error) {
+	return runIn(ctx, r.Root, nil, r.untrusted(), limit, args...)
 }
 
 // untrusted reports whether r's git runs as in Restricted Mode.
@@ -207,14 +215,20 @@ var Untrusted func(dir string) bool
 var Guard func(dir string, args []string) error
 
 func run(ctx context.Context, dir string, stdin []byte, args ...string) ([]byte, error) {
-	return runIn(ctx, dir, stdin, untrustedDir(dir), args...)
+	out, _, err := runIn(ctx, dir, stdin, untrustedDir(dir), 0, args...)
+	return out, err
 }
 
-// runIn runs git in dir; untrusted runs it as in Restricted Mode.
-func runIn(ctx context.Context, dir string, stdin []byte, untrusted bool, args ...string) ([]byte, error) {
+// maxStderr bounds the git message kept for an Error.
+const maxStderr = 64 << 10
+
+// runIn runs git in dir; untrusted runs it as in Restricted Mode. A limit
+// above 0 keeps at most that many bytes of the output (the rest is read and
+// dropped), and over reports that there was more.
+func runIn(ctx context.Context, dir string, stdin []byte, untrusted bool, limit int, args ...string) ([]byte, bool, error) {
 	if Guard != nil {
 		if err := Guard(dir, args); err != nil {
-			return nil, &Error{Args: args, Msg: err.Error(), Err: err}
+			return nil, false, &Error{Args: args, Msg: err.Error(), Err: err}
 		}
 	}
 	full := append(slices.Clone(safeConfig), repoDriverOverrides(ctx, dir)...)
@@ -232,17 +246,29 @@ func runIn(ctx context.Context, dir string, stdin []byte, untrusted bool, args .
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
+	var stdout bytes.Buffer
+	var limited *capped
+	if limit > 0 {
+		limited = &capped{max: limit}
+		cmd.Stdout = limited
+	} else {
+		cmd.Stdout = &stdout
+	}
+	stderr := &capped{max: maxStderr}
+	cmd.Stderr = stderr
+	err := cmd.Run()
+	out, over := stdout.Bytes(), false
+	if limited != nil {
+		out, over = limited.buf.Bytes(), limited.over
+	}
+	if err != nil {
+		msg := strings.TrimSpace(stderr.buf.String())
 		if msg == "" {
 			msg = err.Error()
 		}
-		return stdout.Bytes(), &Error{Args: args, Msg: msg, Err: err}
+		return out, over, &Error{Args: args, Msg: msg, Err: err}
 	}
-	return stdout.Bytes(), nil
+	return out, over, nil
 }
 
 // Error carries git's own stderr, which is what the user needs to see.

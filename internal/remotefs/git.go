@@ -44,6 +44,9 @@ func (f *FS) GitStatus(ctx context.Context, folder string) (remoteproto.GitStatu
 	}
 	r.Restricted = true
 	st, err := r.Status(ctx)
+	if errors.Is(err, git.ErrStatusTooLarge) {
+		return remoteproto.GitStatus{}, refuse("%s", err.Error())
+	}
 	if err != nil {
 		return remoteproto.GitStatus{}, refuse("git status failed")
 	}

@@ -88,6 +88,25 @@ func TestFileAtLargeFileIsBinary(t *testing.T) {
 	}
 }
 
+// A blob is read through a bound: no more than the limit is kept, and the
+// cut is reported.
+func TestGitLimitedKeepsAtMostTheLimit(t *testing.T) {
+	r := newRepo(t)
+	commitFile(t, r.Root, "big.txt", strings.Repeat("a", 1<<20), "big")
+	ctx := context.Background()
+	out, over, err := r.gitLimited(ctx, 4096, "cat-file", "blob", "HEAD:big.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out) != 4096 || !over {
+		t.Errorf("kept %d bytes, over %v; want 4096 and true", len(out), over)
+	}
+	out, over, err = r.gitLimited(ctx, 1<<20, "cat-file", "blob", "HEAD:big.txt")
+	if err != nil || len(out) != 1<<20 || over {
+		t.Errorf("at the limit: kept %d bytes, over %v, %v", len(out), over, err)
+	}
+}
+
 func TestIsBinary(t *testing.T) {
 	tests := []struct {
 		in   []byte

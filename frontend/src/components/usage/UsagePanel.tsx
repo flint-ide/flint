@@ -137,12 +137,13 @@ export function UsagePanel() {
               <Tile label="30 days" t={sum.month} />
             </StatTiles>
             <Chart days={sum.days} metric={metric} />
-            {(sum.estimated || sum.unpriced || sum.cutTurns > 0) && (
+            {(sum.estimated || sum.unpriced || sum.cutTurns > 0 || sum.month.turns > 0) && (
               <p className="muted usage-note">
                 {cutTurnsNote(sum.cutTurns)}
                 {sum.estimated && '~ marks costs estimated from list prices or your prices in Settings ▸ Usage. '}
                 {sum.cacheLeftOut && 'Cached input is left out of estimates for models without a cached-input price. '}
-                {sum.unpriced && 'Some agents (Codex) report no cost: their turns count as tokens only until you set a price.'}
+                {sum.unpriced && 'Some agents (Codex) report no cost: their turns count as tokens only until you set a price. '}
+                ACP agents have no per-call figures: a turn of theirs counts only by its final total, so a stopped one is not counted.
               </p>
             )}
             {sum.month.turns === 0 && sum.days.every((d) => d.totals.turns === 0) && (

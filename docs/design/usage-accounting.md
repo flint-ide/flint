@@ -54,7 +54,7 @@ An `Event{Kind: KindUsageCall, Usage: &Usage{...}}` carries an **increment**: to
 - `turn.lastTotal` starts at `usageBase`. `onTokenUsage`, for a running turn, emits `usage_call` with `total.minus(t.lastTotal)` (input incl. cached and cache-written, output, cache read, cache write; `Model` the session's model) and moves `lastTotal` to `total`. The first event after a resume, whose base is set to `total − last`, therefore emits `last`. By construction the increments of a turn add up to exactly what `turnUsage` reports at its end.
 - `finishTurn` is unchanged (it already runs for completed, failed, cancelled and exited turns).
 
-**ACP** (`acpdriver`): ACP agents report no usage today; nothing changes. When ACP's session usage update is mapped, it maps to `usage_call`.
+**ACP** (`acpdriver`): ACP has no per-call usage, and the driver maps none today, so ACP chats record nothing. When an ACP agent's usage is mapped, a turn records only its final total (`usage`): a stopped or crashed ACP turn is not counted. The Usage panel's footnote says so.
 
 ### Store: per-call rows and a turn ledger (`internal/usage`)
 
@@ -81,7 +81,8 @@ func (s *Store) EndTurn(turn string) error
 - `turn` is the live session id: a session runs one turn at a time, and its `usage` always comes before its `turn_end` (see Tests, order). The ledger is `map[string]*ledger`, `ledger{parts map[Key]Totals, tokens int64}`; keys include the day, so a turn across midnight is subtracted from the rows it was added to. Ledgers are never stored.
 - Replacement subtracts each ledger part from its row (`Totals.sub`, clamped at zero field by field), then adds the totals as `Add` does today (`Turns` 1 on the first part). The turn's net `Turns` stays 1.
 - The ≥ rule is what keeps both endings right: complete totals are always at least the per-call maxima (equal in every recorded transcript), and Claude's aborted result is all zeros. The rule compares whole turns, not models, because Claude names the models of a result by `modelUsage` keys and those of calls by `message.model`; they agree in the transcripts, and if they ever don't, the totals still replace the ledger row for row.
-- `Close` treats every open ledger as `EndTurn` (Flint quits while turns run; the agents' own `turn_end` may arrive after it and is then a no-op) and writes, as today.
+- `Close` marks every open ledger cut (`CutTurns` +1, ledger kept with `cut` set) and writes. The ledgers stay: a result that still arrives afterwards replaces the calls (and takes back the cut) instead of being added on top; a late `turn_end` is a no-op; `AddCall` after `Close` is ignored (the turn is already counted). `shutdown` closes the store after the agents stop.
+- `Settle` replaces the ledger when the result reports a cost (`CostUSD` > 0) even with fewer tokens; only a result without cost and with fewer tokens than the ledger is dropped.
 - A crash loses at most the last ~2 s of calls (the existing write delay). On the next start there is nothing to recover: the cut turn's calls up to then are in `usage.json` as unpriced tokens and are estimated like any other. That is how a chat whose turn was cut is accounted "on the next start".
 
 `Totals` gains two stored fields (additive, `omitempty`; the file stays `version: 1`, an older Flint ignores them):
@@ -105,24 +106,29 @@ A missing `CacheRead` keeps today's rule (cached input left out, `CacheLeftOut`)
 
 `internal/usage/prices.go` holds the built-in table, keyed by model id prefix, USD per million tokens, Anthropic first-party list prices as of 2026-11:
 
-| Prefix | In | Out | Cache read | Cache write |
-|---|---|---|---|---|
-| `claude-fable-5-2`, `claude-mythos-5-2` | 8 | 40 | 0.20 | 16 |
-| `claude-fable-5-1`, `claude-mythos-5-1`, `claude-fable-5` | 10 | 50 | 1.00 | 20 |
-| `claude-opus-5-5` | 4 | 20 | 0.20 | 8 |
-| `claude-opus-5`, `claude-opus-4-8`, `claude-opus-4-7`, `claude-opus-4-6` | 5 | 25 | 0.50 | 10 |
-| `claude-sonnet-5-5` | 2 | 10 | 0.10 | 4 |
-| `claude-sonnet-5` | 2 | 10 | 0.20 | 4 |
-| `claude-sonnet-4-6` | 3 | 15 | 0.30 | 6 |
-| `claude-haiku-5-5` | 0.10 | 0.50 | 0.01 | 0.20 |
-| `claude-haiku-4-5` | 1 | 5 | 0.10 | 2 |
+| Model id (exact) | In | Out | Cache read | Cache write 5 min | Cache write 1 h |
+|---|---|---|---|---|---|
+| `claude-fable-5-2`, `claude-mythos-5-2` | 8 | 40 | 0.20 | 10 | 16 |
+| `claude-fable-5-1`, `claude-mythos-5-1` | 10 | 50 | 0.25 | 12.5 | 20 |
+| `claude-fable-5`, `claude-mythos-5` | 10 | 50 | 1.00 | 12.5 | 20 |
+| `claude-opus-5-5` | 4 | 20 | 0.20 | 5 | 8 |
+| `claude-opus-5`, `claude-opus-4-8`, `-4-7`, `-4-6` | 5 | 25 | 0.50 | 6.25 | 10 |
+| `claude-sonnet-5-5` | 2 | 10 | 0.10 | 2.5 | 4 |
+| `claude-sonnet-5` | 2 | 10 | 0.20 | 2.5 | 4 |
+| `claude-sonnet-4-6` | 3 | 15 | 0.30 | 3.75 | 6 |
+| `claude-haiku-5-5` | 0.10 | 0.50 | 0.01 | 0.125 | 0.20 |
+| `claude-haiku-4-5` | 1 | 5 | 0.10 | 1.25 | 2 |
 
-Cache write is the one-hour price (2 × input), the cache Claude Code writes (`ephemeral_1h_input_tokens` in every recorded transcript). Check of the table against Claude Code's own cost: `testdata/tasks.out.jsonl` (Haiku 5.5: 10 in, 1,219 out, 177,214 cache read, 12,453 cache write) gives $0.00487324, exactly its `total_cost_usd`. Input and output prices, and the cache-read prices of Fable 5.2, Opus 5.5 and Sonnet 5.5, come from the published list; the other cache-read prices are the usual 0.1 × input and the cache-write prices 2 × input. The implementation checks each derived value against the published price list before merging; rows it cannot confirm are left out rather than guessed (a missing row means "unpriced tokens", never a wrong price).
+Cache writes cost 1.25 × input for the 5-minute lifetime and 2 × input for the 1-hour one. When the engine reports the split (Claude's `usage.cache_creation.ephemeral_5m_input_tokens` / `ephemeral_1h_input_tokens`, per call and in the result; stored as `unpricedCacheWrite1hTokens`), each part is priced at its rate; otherwise all cache writes use the 5-minute rate. A turn Claude reports per model (`modelUsage`) carries no split, so it uses the 5-minute rate too. A price from settings has a single write price, used for both. Haiku 5.5 costs 0.50 / 2.50 for prompts above 100K tokens; the store does not know a call's prompt size, so the base tier is used (an underestimate for long prompts). Check of the table against Claude Code's own cost: `testdata/tasks.out.jsonl` (Haiku 5.5: 10 in, 1,219 out, 177,214 cache read, 12,453 cache write, all 1 hour) gives $0.00487324, exactly its `total_cost_usd`. A model that is not in the table is unpriced, never matched by prefix to a parent (`claude-opus-5-1` is not `claude-opus-5`).
+
+Claude Code may report an alias instead of an id; only the documented ones are mapped (`opus`, `sonnet`, `haiku` to `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`).
+
+Rows written before the 1-hour split existed keep their cache-write tokens inside the unpriced input and have no split: they are priced at the 5-minute rate. Estimates for old rows are approximate.
 
 Lookup (`Prices.lookup`, replacing the exact-name one):
 
 1. The user's prices (`usage.prices`), exact model name ignoring case, as today. They win, for any model, also over the table.
-2. The model name normalised: lower case, a provider prefix up to `claude-` dropped (`us.anthropic.`, `anthropic.`), a `[...]` suffix dropped (`claude-opus-5-5[1m]`), a trailing `-YYYYMMDD` or `@YYYYMMDD` dropped; then the user's prices again on the normalised name, then the **longest** built-in prefix that matches at a `-` boundary (`claude-opus-5-5` before `claude-opus-5`; `claude-opus-5x` matches nothing).
+2. The model name normalised: lower case, a provider prefix up to `claude-` dropped (`us.anthropic.`, `anthropic.`), a `[...]` suffix dropped (`claude-opus-5-5[1m]`), a trailing `-YYYYMMDD` or `@YYYYMMDD` dropped; then the user's prices again on the normalised name, then the built-in price of the **exact** normalised id (or of the id a documented alias stands for). No prefix matching.
 3. Nothing matched: no estimate; the tokens are unpriced, as today.
 
 No OpenAI (Codex) rows: their prices cannot be checked here, and Codex has its own price list per plan. Codex turns stay unpriced unless the user gives a price, as today.
@@ -181,7 +187,7 @@ Go, table-driven, no network; fake drivers and recorded transcripts as the exist
   - **error**: calls then `EndTurn` without totals → same as cancel.
   - **kill/restart**: calls, a flush, no `Close`, a new `Open` of the file → the rows hold the calls as unpriced tokens and the estimate is computed; with `Close` instead → `CutTurns` 1.
   - a turn across midnight is subtracted from the previous day's rows; subtraction never goes below zero.
-- **Prices** (`usage/prices_test.go`): the Haiku 5.5 example reproduces $0.00487324; longest-prefix matching (`claude-opus-5-5` vs `claude-opus-5`), boundary (`claude-opus-5x` unpriced), normalisation (`us.anthropic.claude-sonnet-5-5`, `claude-opus-5-5[1m]`, `claude-haiku-4-5-20251001`); a user price overrides the table for the exact and the normalised name; an unknown model stays unpriced; missing `cacheWrite` prices writes as input; missing `cacheRead` sets `CacheLeftOut`.
+- **Prices** (`usage/prices_test.go`): the Haiku 5.5 example reproduces $0.00487324; exact matching only (`claude-opus-5-1` and `claude-opus-5x` unpriced), aliases, the split of cache writes by lifetime, normalisation (`us.anthropic.claude-sonnet-5-5`, `claude-opus-5-5[1m]`, `claude-haiku-4-5-20251001`); a user price overrides the table for the exact and the normalised name; an unknown model stays unpriced; missing `cacheWrite` prices writes as input; missing `cacheRead` sets `CacheLeftOut`.
 - **Settings** (`settings/usage_test.go`): `cacheWrite` validated and kept.
 - **Package main** (`usage_state_test.go`, fake driver through `agentEvent`): for each ending (result, cancel, kill by closing the session, error) the Usage summary and `usage.Blocked` show the expected tokens and estimate; `usage_call` events are not emitted to the web view; a budget pause triggers on the estimated spend of a cancelled turn; `max-turns` counts the cut turn once.
 - **Host**: `usage_call` kept in the backlog and acknowledged like `usage`.

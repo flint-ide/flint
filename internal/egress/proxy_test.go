@@ -169,14 +169,85 @@ func TestProxyRefusesLocalAddress(t *testing.T) {
 }
 
 func TestDefaultAllowAddr(t *testing.T) {
-	for addr, want := range map[string]bool{
-		"93.184.216.34": true, "10.0.0.5": true, "192.168.1.1": true, "fc00::1": true,
-		"127.0.0.1": false, "::1": false, "0.0.0.0": false, "169.254.169.254": false,
-		"fe80::1": false, "224.0.0.1": false, "::ffff:127.0.0.1": false,
-	} {
-		if got := DefaultAllowAddr(netip.MustParseAddr(addr)); got != want {
-			t.Errorf("DefaultAllowAddr(%s) = %v, want %v", addr, got, want)
-		}
+	tests := []struct {
+		addr string
+		want bool
+	}{
+		// The Internet.
+		{"93.184.216.34", true},
+		{"1.1.1.1", true},
+		{"8.8.8.8", true},
+		{"100.63.255.255", true},  // just below CGNAT
+		{"100.128.0.0", true},     // just above
+		{"172.15.255.255", true},  // just below 172.16/12
+		{"172.32.0.0", true},      // just above
+		{"169.253.255.255", true}, // just below link-local
+		{"11.0.0.1", true},
+		{"2606:4700::1111", true},
+		{"2a00:1450:4001::200e", true},
+		{"::ffff:93.184.216.34", true},
+		{"64:ff9b::5db8:d822", true}, // NAT64 of 93.184.216.34
+		{"2002:5db8:d822::1", true},  // 6to4 of 93.184.216.34
+		// Loopback and unspecified.
+		{"127.0.0.1", false},
+		{"127.255.255.254", false},
+		{"::1", false},
+		{"0.0.0.0", false},
+		{"0.1.2.3", false},
+		{"::", false},
+		// Private (RFC 1918) and carrier-grade NAT.
+		{"10.0.0.5", false},
+		{"10.255.255.255", false},
+		{"172.16.0.1", false},
+		{"172.31.255.255", false},
+		{"192.168.1.1", false},
+		{"100.64.0.1", false},
+		{"100.127.255.255", false},
+		// Link-local and cloud metadata.
+		{"169.254.169.254", false},
+		{"169.254.0.1", false},
+		{"fe80::1", false},
+		{"fe80::1%eth0", false},
+		{"febf::1", false},
+		// Unique local, AWS's IPv6 metadata among it.
+		{"fc00::1", false},
+		{"fd00:ec2::254", false},
+		{"fdff:ffff::1", false},
+		// Multicast, broadcast, reserved, documentation.
+		{"224.0.0.1", false},
+		{"239.255.255.250", false},
+		{"255.255.255.255", false},
+		{"240.0.0.1", false},
+		{"ff02::1", false},
+		{"ff05::2", false},
+		{"192.0.2.1", false},
+		{"198.18.0.1", false},
+		{"2001:db8::1", false},
+		// IPv4-mapped, IPv4-compatible and translated forms of those.
+		{"::ffff:127.0.0.1", false},
+		{"::ffff:10.0.0.1", false},
+		{"::ffff:169.254.169.254", false},
+		{"::ffff:100.64.0.1", false},
+		{"::ffff:0.0.0.0", false},
+		{"::ffff:224.0.0.1", false},
+		{"::127.0.0.1", false},
+		{"::169.254.169.254", false},
+		{"64:ff9b::7f00:1", false},    // NAT64 of 127.0.0.1
+		{"64:ff9b::a9fe:a9fe", false}, // NAT64 of 169.254.169.254
+		{"64:ff9b:1::a00:1", false},   // local-use translation
+		{"2002:7f00:1::1", false},     // 6to4 of 127.0.0.1
+		{"2002:a9fe:a9fe::1", false},  // 6to4 of 169.254.169.254
+		{"2002:c0a8:101::1", false},   // 6to4 of 192.168.1.1
+	}
+	for _, tt := range tests {
+		t.Run(tt.addr, func(t *testing.T) {
+			if got := DefaultAllowAddr(netip.MustParseAddr(tt.addr)); got != tt.want {
+				t.Errorf("DefaultAllowAddr(%s) = %v, want %v", tt.addr, got, tt.want)
+			}
+		})
+	}
+	if DefaultAllowAddr(netip.Addr{}) {
+		t.Error("the zero address is allowed")
 	}
 }
 

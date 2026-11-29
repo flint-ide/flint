@@ -57,8 +57,8 @@ type Options struct {
 	// a 10 s timeout whose Control checks AllowAddr on the address that is
 	// actually connected.
 	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
-	// AllowAddr says whether an address may be dialled; the default refuses
-	// loopback, unspecified, link-local and multicast ones.
+	// AllowAddr says whether an address may be dialled; the default is
+	// DefaultAllowAddr.
 	AllowAddr func(netip.Addr) bool
 	// MaxConns, HeaderTimeout, IdleTimeout and TunnelIdle replace the
 	// constants of the same names when set (tests).
@@ -68,12 +68,72 @@ type Options struct {
 	TunnelIdle    time.Duration
 }
 
-// DefaultAllowAddr refuses the addresses a name must not lead to: the
-// computer's own services, cloud metadata endpoints, multicast.
+// refusedPrefixes are the ranges a listed name must not lead to: the
+// computer itself, the local network and the provider's (cloud metadata
+// lives at 169.254.169.254 and fd00:ec2::254), and what is not a unicast
+// address on the Internet.
+var refusedPrefixes = func() []netip.Prefix {
+	var out []netip.Prefix
+	for _, s := range []string{
+		"0.0.0.0/8",       // "this network", 0.0.0.0 among it
+		"10.0.0.0/8",      // private (RFC 1918)
+		"100.64.0.0/10",   // carrier-grade NAT, shared (RFC 6598)
+		"127.0.0.0/8",     // loopback
+		"169.254.0.0/16",  // link-local, cloud metadata
+		"172.16.0.0/12",   // private
+		"192.0.0.0/24",    // IETF protocol assignments
+		"192.0.2.0/24",    // documentation
+		"192.168.0.0/16",  // private
+		"198.18.0.0/15",   // benchmarking
+		"198.51.100.0/24", // documentation
+		"203.0.113.0/24",  // documentation
+		"224.0.0.0/4",     // multicast
+		"240.0.0.0/4",     // reserved, broadcast among it
+		"::/96",           // unspecified, loopback, IPv4-compatible
+		"64:ff9b:1::/48",  // local-use IPv4/IPv6 translation
+		"100::/64",        // discard
+		"2001:db8::/32",   // documentation
+		"fc00::/7",        // unique local (ULA), fd00:ec2::254 among it
+		"fe80::/10",       // link-local
+		"fec0::/10",       // site-local (deprecated)
+		"ff00::/8",        // multicast
+	} {
+		out = append(out, netip.MustParsePrefix(s))
+	}
+	return out
+}()
+
+// The IPv6 ranges that carry an IPv4 address: NAT64's well-known prefix
+// (in the last 32 bits) and 6to4 (in bits 16 to 47).
+var (
+	nat64     = netip.MustParsePrefix("64:ff9b::/96")
+	sixToFour = netip.MustParsePrefix("2002::/16")
+)
+
+// DefaultAllowAddr refuses the addresses a listed name must not lead to
+// (refusedPrefixes), in IPv4 or in any IPv6 form that carries an IPv4
+// address: IPv4-mapped (::ffff:a.b.c.d), NAT64 (64:ff9b::/96) and 6to4
+// (2002::/16).
 func DefaultAllowAddr(a netip.Addr) bool {
 	a = a.Unmap()
-	return !(a.IsLoopback() || a.IsUnspecified() || a.IsLinkLocalUnicast() ||
-		a.IsLinkLocalMulticast() || a.IsInterfaceLocalMulticast() || a.IsMulticast())
+	if !a.IsValid() || a.Zone() != "" {
+		return false
+	}
+	for _, p := range refusedPrefixes {
+		if p.Contains(a) {
+			return false
+		}
+	}
+	if a.Is6() {
+		b := a.As16()
+		switch {
+		case nat64.Contains(a):
+			return DefaultAllowAddr(netip.AddrFrom4([4]byte(b[12:16])))
+		case sixToFour.Contains(a):
+			return DefaultAllowAddr(netip.AddrFrom4([4]byte(b[2:6])))
+		}
+	}
+	return true
 }
 
 // errLocal marks a dial refused by AllowAddr.

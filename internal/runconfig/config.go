@@ -326,6 +326,9 @@ func Validate(c Config) error {
 			return fmt.Errorf("invalid module %q (e.g. pytest or app.main)", c.Module)
 		case c.Program != "" && (filepath.IsAbs(c.Program) || escapes(c.Program)):
 			return fmt.Errorf("program %q must be relative to the working directory", c.Program)
+		case strings.HasPrefix(c.Program, "-"):
+			// python would take it as an option ("-cprint(1)" runs code).
+			return fmt.Errorf("program %q can't start with -; write ./%s", c.Program, c.Program)
 		}
 	case "":
 		return errors.New("type is required")

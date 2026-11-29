@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"flint/internal/jsonrpc"
 	"flint/internal/remoteproto"
@@ -83,6 +84,7 @@ func fakeCommand(ctx context.Context, rpc *jsonrpc.Conn, p remoteproto.CLIParams
 		return remoteproto.CLIResult{Stdout: "[]"}
 	case "chat stop": // a question asked after the answer left: no command is in flight then
 		go func() {
+			time.Sleep(100 * time.Millisecond) // the desktop has seen the answer by then (they are on one stream)
 			var res remoteproto.ConfirmResult
 			err := rpc.Call(context.Background(), remoteproto.MethodConfirm, remoteproto.ConfirmParams{Title: "stray", OK: "ok"}, &res)
 			answer := "error"

@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"flint/internal/acp/acptest"
-	"flint/internal/cli/clisock"
 	"flint/internal/agent"
 	"flint/internal/agentdefs"
 	"flint/internal/agenthost/hostmode"
 	as "flint/internal/agentsession"
 	"flint/internal/agentsession/acpdriver"
+	"flint/internal/cli/clisock"
 	"flint/internal/extensions/sandbox"
 	"flint/internal/settings"
 )

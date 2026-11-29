@@ -3977,6 +3977,58 @@ button.wf-node:focus-visible {
   display: none;
 }
 
+/* A parallel group: one column of stacked blocks under "At the same time", in a quiet frame; the vertical stepper
+   indents its blocks under the label. */
+.wf-group {
+  display: flex;
+  flex: 4 1 var(--wf-node-min);
+  flex-direction: column;
+  gap: 6px;
+  min-width: var(--wf-node-min);
+  max-width: var(--wf-node-max);
+  padding: 6px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+}
+.wf-group .wf-node {
+  flex: none;
+  min-width: 0;
+  max-width: none;
+}
+.wf-group-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg-muted);
+}
+.wf-group-name {
+  font-weight: 400;
+  margin-left: 4px;
+}
+.wf-flow[data-layout='vertical'] .wf-group {
+  flex: none;
+  min-width: 0;
+  max-width: none;
+  padding-left: 18px;
+}
+.wf-node-note {
+  max-width: 100%;
+  color: var(--fg-muted);
+}
+.wf-files {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wf-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 /* The preview has no scroll of its own up and down: the dialog body scrolls (a box in a box is hard to use). */
 .wf-preview {
   min-width: 0;

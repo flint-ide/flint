@@ -11,6 +11,8 @@ import {
   isTier,
   MODEL_TIERS,
   modelLabel,
+  profileDetails,
+  profileSummary,
   savedEngine,
   trustedRoots,
   validAgentName,
@@ -114,5 +116,49 @@ describe('agent picker options', () => {
     assert.deepEqual(agentOption('reviewer', defs, 'default'), { value: 'reviewer', label: 'reviewer · claude', hint: 'Reviews diffs · default' })
     assert.deepEqual(agentOption('claude', defs), { value: 'claude', label: 'claude' })
     assert.deepEqual(agentOption('claude', defs, 'not installed'), { value: 'claude', label: 'claude', hint: 'not installed' })
+  })
+})
+
+describe('profileSummary', () => {
+  const cases: [string, Parameters<typeof profileSummary>[0], string][] = [
+    ['no profile', undefined, ''],
+    ['null', null, ''],
+    ['limits only', { agent: 'r', maxTurns: 1 }, '1 turn'],
+    ['reviewer with commands', { agent: 'r', tools: ['read', 'commands'], approveNone: true, maxTurns: 20, dailyUsd: 3 }, 'no edit tools · no web · asks for everything · 20 turns · $3/day'],
+    ['read only', { agent: 'r', tools: ['read'] }, 'read-only · no commands · no web'],
+    ['scoped', { agent: 'r', scope: ['internal/api/**', 'docs/api/**'], dailyTokens: 2_000_000 }, 'edit tools: internal/api/**, docs/api/** (commands not scoped) · 2M tokens/day'],
+    ['scope refused outside', { agent: 'r', scope: ['src/**'], outsideScope: 'refuse' }, 'edit tools: src/** only (commands not scoped)'],
+    ['scope without commands', { agent: 'r', tools: ['read', 'edit'], scope: ['src/**'], outsideScope: 'refuse' }, 'no commands · no web · edit tools: src/** only'],
+    ['approvals', { agent: 'r', autoApprove: ['reads', 'edits'] }, 'auto-approves reads, edits'],
+    ['flint tools', { agent: 'r', flintTools: ['get_diagnostics'] }, '1 Flint tool'],
+    ['no flint tools', { agent: 'r', noFlintTools: true }, 'no Flint tools'],
+    ['money and tokens', { agent: 'r', dailyUsd: 2.5, dailyTokens: 1_500_000 }, '$2.50/day · 1.5M tokens/day'],
+    ['small tokens', { agent: 'r', dailyTokens: 250_000 }, '250k tokens/day'],
+  ]
+  for (const [name, p, want] of cases) it(name, () => assert.equal(profileSummary(p), want))
+
+  it('details list every part', () => {
+    assert.equal(profileDetails(undefined), '')
+    assert.equal(
+      profileDetails({ agent: 'r', tools: ['read', 'edit'], autoApprove: ['reads'], scope: ['src/**'], flintTools: ['get_diagnostics'], maxTurns: 5, dailyTokens: 1000 }),
+      [
+        'Tools: read, edit',
+        'Flint answers by itself: reads (when Settings ▸ Agents does too)',
+        'Edit tools only in: src/** (outside: asks)',
+        'Flint tools: get_diagnostics',
+        'Turns per chat: 5',
+        'Daily budget: 1,000 tokens',
+      ].join('\n'),
+    )
+    assert.equal(
+      profileDetails({ agent: 'r', scope: ['src/**'], outsideScope: 'refuse' }).split('\n')[2],
+      'Edit tools only in: src/** (outside: refused); commands are not limited to it',
+    )
+    assert.equal(profileDetails({ agent: 'r', approveNone: true }), 'Tools: all\nFlint answers by itself: nothing: you answer every request')
+  })
+
+  it('pickers show the summary', () => {
+    const defs = [{ name: 'rev', description: 'Reviews', engine: '', resolvedEngine: 'claude', model: '', resolvedModel: '', profile: { agent: 'rev', tools: ['read'] } }]
+    assert.equal(agentOption('rev', defs, 'default').hint, 'Reviews · read-only · no commands · no web · default')
   })
 })

@@ -4,6 +4,7 @@
 package restore
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -16,8 +17,13 @@ import (
 	"flint/internal/config"
 )
 
-// MaxSize caps one saved session; transcripts are trimmed by the frontend.
+// MaxSize caps one saved session. The frontend fits the session under it
+// (sessionSnapshot.ts, fitSnapshot); this is the hard bound behind that.
 const MaxSize = 4 << 20
+
+// ErrTooLarge is returned (wrapped) by Save for a session over MaxSize; the
+// saved file is left as it was.
+var ErrTooLarge = errors.New("restore: session is too large")
 
 // Store reads and writes session files under dir.
 type Store struct {
@@ -51,16 +57,19 @@ func (s *Store) Save(root, data string) error {
 		return fmt.Errorf("restore: root %q is not absolute", root)
 	}
 	if len(data) > MaxSize {
-		return fmt.Errorf("restore: session is %d bytes, limit is %d", len(data), MaxSize)
+		return fmt.Errorf("%w: %d bytes, limit is %d", ErrTooLarge, len(data), MaxSize)
 	}
 	if !json.Valid([]byte(data)) {
 		return errors.New("restore: session is not valid JSON")
 	}
-	out, err := json.Marshal(file{Root: root, SavedAt: time.Now().UTC(), Data: json.RawMessage(data)})
-	if err != nil {
+	// Without HTML escaping, data is stored as large as it was measured.
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(file{Root: root, SavedAt: time.Now().UTC(), Data: json.RawMessage(data)}); err != nil {
 		return err
 	}
-	return config.WriteFileAtomic(s.path(root), out, 0o600)
+	return config.WriteFileAtomic(s.path(root), out.Bytes(), 0o600)
 }
 
 // Forget deletes the saved session of root.

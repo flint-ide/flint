@@ -1,6 +1,6 @@
 # Run, debug and test
 
-This guide covers run configurations, running tests from the gutter, the Go debugger and Go profiling with a flame graph.
+This guide covers run configurations, running tests from the gutter, the debugger (Go, Python, JavaScript and TypeScript) and Go profiling with a flame graph.
 
 ## Run configurations
 
@@ -14,6 +14,7 @@ A run configuration describes how to start something in your folder: a server, a
 | `go` | Builds a Go package or file, then runs the binary | `package`, `buildFlags`, `args` |
 | `npm` | A `package.json` script, with the package manager chosen from your lockfile | `script`, `args` |
 | `make` | A Makefile target (empty means the default target) | `target` |
+| `python` | A Python script, or a module with `-m`, run with your interpreter (see [Requirements](#requirements)) | `program` or `module`, `args` |
 
 Every type also accepts:
 
@@ -21,7 +22,9 @@ Every type also accepts:
 - `env`: environment variables;
 - `before`: a shell line run first (for example a build); the run stops if it fails;
 - `profileURL`: a pprof endpoint for [profiling](#profiling-go-programs);
-- `debug`: debugger options for `go` configurations (`adapter`, `stopOnEntry`, `args`).
+- `debug`: debugger options: `adapter` (`dlv`, `debugpy` or `js-debug`; optional, and it must be the debugger the configuration uses), `stopOnEntry`, and `args` (extra Delve arguments; ignored by debugpy and js-debug).
+
+A pytest run is a `python` configuration with `"module": "pytest"` and, for example, `"args": ["tests/test_api.py::test_login", "-x"]`.
 
 ### Example
 
@@ -63,6 +66,10 @@ Output appears in a tab, and `path:line` locations in it are clickable. The proc
 
 With several folders in the window, each folder remembers its own selected configuration.
 
+### When a run fails
+
+If the program exits with a non-zero code, is killed by a signal you didn't send with Stop, or can't start, its tab shows **Fix with agent** (or "Fix Failed Run with Agent" in the palette). It puts the command line, the working directory, how the run ended and the last 80 lines of output in the agent chat's draft, so you can add to it before sending; `⌥`-click sends it right away. The environment variables the configuration sets are named, but their values are never included, and the whole text is redacted (tokens, passwords, your home folder) before it reaches the draft.
+
 ## Tests
 
 ### Running tests from the gutter
@@ -78,9 +85,9 @@ After a run, each test shows ✓ (passed), ✗ (failed) or ↷ (skipped) next to
 
 ### The Tests tab
 
-Results open in the **Tests** tab: a tree of packages and tests with status and duration, failure output with clickable locations, **Rerun failed tests**, rerun of a single test, and **Fix with agent**, which sends the failures to the agent chat.
+Results open in the **Tests** tab: a tree of packages and tests with status and duration, failure output with clickable locations, **Rerun failed tests**, rerun of a single test, and **Fix with agent**, which sends the failures to the agent chat. When the run fails without a failing test (the package doesn't compile, `TestMain` panics), **Fix with agent** sends the test run, how it ended and the end of its output instead.
 
-Command palette entries: "Run Tests in File", "Run Package Tests", "Rerun Failed Tests" and "Fix Failed Tests with Agent".
+Command palette entries: "Run Tests in File", "Run Package Tests", "Rerun Failed Tests", "Fix Failed Tests with Agent" and "Fix Failed Run with Agent".
 
 ### Supported runners
 
@@ -90,24 +97,44 @@ Command palette entries: "Run Tests in File", "Run Package Tests", "Rerun Failed
 | JavaScript / TypeScript | `node --test` (also through the repository's `test` script) | Yes |
 | Other runners (jest, vitest) | Through the `test` script | Exit code only |
 
-## Debugger (Go)
+## Debugger
 
-Flint debugs Go programs and tests with Delve.
+Flint debugs Go with Delve, Python with debugpy, and JavaScript and TypeScript with js-debug (the debugger VS Code uses for Node). Everything after the start works the same for all of them: breakpoints, the current line, stack frames, variables, evaluating expressions, stepping, and handing a stop to the agent.
 
 ### Requirements
+
+**Go**
 
 - `dlv`: `go install github.com/go-delve/delve/cmd/dlv@latest`
 - macOS developer mode: `sudo DevToolsSecurity -enable`
 
+**Python**
+
+- debugpy, installed for the interpreter that runs your program: `python -m pip install debugpy` (inside your virtualenv), or add it to the project's dev dependencies. If it is missing, the debug console says which interpreter lacks it and the command to run.
+- Flint uses the interpreter set in **Settings ▸ Debugger ▸ Python interpreter**; when it is empty, the folder's `.venv/bin/python`, then `venv/bin/python`, then `python3` or `python` on your `PATH`. A `python` run configuration runs with the same interpreter.
+
+**JavaScript and TypeScript**
+
+- `node` on your `PATH` (or **Settings ▸ Debugger ▸ Node**).
+- js-debug. Flint doesn't download it. Get `js-debug-dap-<version>.tar.gz` from the [vscode-js-debug releases](https://github.com/microsoft/vscode-js-debug/releases) (**Get js-debug…** in Settings ▸ Debugger opens the page), unpack it anywhere, and set **Settings ▸ Debugger ▸ js-debug** to the path of `js-debug/src/dapDebugServer.js`. If you use Neovim's Mason, its `js-debug-adapter` is found on your `PATH` or in Mason's folder without a setting.
+- TypeScript files run with `node <file>`, which needs Node 22.18 or later (it strips the types). For older Node, debug a configuration that runs `tsx` or your build's output with source maps.
+
+Settings ▸ Debugger shows, under each field, which program Flint would use now, or why it found none.
+
 ### Starting a debug session
 
-- The bug button next to ▶ in the title bar, or `⌃D`, debugs the selected `go` configuration.
-- `⇧`-click the gutter ▶ next to a test to debug that test.
-- "Debug Tests in File" in the palette, or **Debug Tests** in the file tree menu.
+- The bug button next to ▶ in the title bar, or `⌃D`, debugs the selected configuration. Configurations that can be debugged: `go`; `python`; `npm`; and `command` configurations that run `python` (or `python3`, a virtualenv's `python`) with a script or `-m module`, or `node` with its arguments. A `command` written as a shell line counts only when it is plain words, without quotes, variables or operators like `&&`. Other configurations run but can't be debugged; the configuration editor says which debugger a configuration uses.
+- `⇧`-click the gutter ▶ next to a Go or JavaScript test to debug that test. For node:test Flint picks the test by name; jest and vitest run the whole file, as their test runs do.
+- "Debug Tests in File" in the palette, or **Debug Tests** in the file tree menu, for Go and JavaScript test files.
+- **Debug File** in the palette, the file tree menu or the ▶ menu: a Python file runs as a script, or under pytest when it is a test file (`test_*.py`, `*_test.py`); a JavaScript or TypeScript file runs with `node <file>`. If an extension adds a debugger for the language, Debug File uses that one.
+
+The debug console's first line says what starts ("Starting Dev with js-debug…"). A Node session follows every Node process the program starts (an `npm` script's `node`, a test runner's workers) and shows the one that stopped last; up to 16 processes are debugged at a time, and one that ended makes room for the next.
+
+Python and Node debugging start only in a trusted folder (see [Restricted Mode](terminals.md#restricted-mode)): your interpreter, the folder's virtualenv and its scripts all run the folder's code. In Restricted Mode Flint says so and starts nothing.
 
 ### Breakpoints
 
-Click the gutter of a `.go` file, or press `⌘F8`, to toggle a breakpoint on the current line. Breakpoints move with your edits and are saved with the session. "Remove All Breakpoints" clears them.
+Click the gutter of a Go, Python, JavaScript or TypeScript file (`.go`, `.py`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`), or of a file an extension debugs, or press `⌘F8`, to toggle a breakpoint on the current line. Breakpoints move with your edits and are saved with the session. "Remove All Breakpoints" clears them. Python and Node programs also stop on an uncaught exception.
 
 ### When the program stops
 
@@ -122,6 +149,8 @@ The editor highlights the current line. The **Debug** tab shows the stack frames
 | `⌘F2` | Stop |
 
 "Pause Program" in the palette pauses a running program.
+
+While the program is paused, the toolbar offers **Fix with agent** when it stopped on a panic or exception, and **Ask agent** on a breakpoint or step ("Ask Agent about Debugger Stop" in the palette). The agent's draft gets why it stopped, the panic or exception message, the top 10 stack frames with `file:line`, and the variables of the frame you're looking at (at most 40, each value cut at 120 characters); the frame's line is attached. Flint only reads what the debugger already shows: no expression is evaluated, so asking never changes the program's state. `⌥`-click sends right away.
 
 ## Profiling Go programs
 

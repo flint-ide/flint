@@ -26,6 +26,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -130,6 +131,9 @@ type grant struct {
 	// when unknown. It is a function because the id is only known after the
 	// agent started, which is after the token was issued.
 	caller func() string
+	// allow filters the tools the token is offered (a defined agent's
+	// flint-tools); nil offers all.
+	allow func(name string) bool
 }
 
 // Server is the MCP endpoint. It is safe for concurrent use.
@@ -158,6 +162,14 @@ func New(opts Options) *Server {
 // ends the token (call it when the session ends); it is safe to call more
 // than once.
 func (s *Server) Endpoint(root string, caller func() string) (url, token string, revoke func(), err error) {
+	return s.EndpointFor(root, caller, nil)
+}
+
+// EndpointFor is Endpoint for a token that is offered only the tools allow
+// accepts (nil: all): tools/list shows only those, and tools/call refuses
+// any other as an unknown tool, so an agent cannot call a tool it was not
+// offered.
+func (s *Server) EndpointFor(root string, caller func() string, allow func(name string) bool) (url, token string, revoke func(), err error) {
 	if !filepath.IsAbs(root) {
 		return "", "", nil, fmt.Errorf("mcpserver: root %q is not absolute", root)
 	}
@@ -177,7 +189,7 @@ func (s *Server) Endpoint(root string, caller func() string) (url, token string,
 		return "", "", nil, err
 	}
 	sum := sha256.Sum256([]byte(token))
-	s.tokens[sum] = grant{root: root, caller: caller}
+	s.tokens[sum] = grant{root: root, caller: caller, allow: allow}
 	var once sync.Once
 	revoke = func() {
 		once.Do(func() {
@@ -334,6 +346,18 @@ func (s *Server) tools() []Tool {
 		return nil
 	}
 	return s.opts.Tools()
+}
+
+type allowKey struct{}
+
+// toolsFor is the tools offered to the request of ctx: those its token's
+// filter allows.
+func (s *Server) toolsFor(ctx context.Context) []Tool {
+	tools := s.tools()
+	if allow, _ := ctx.Value(allowKey{}).(func(string) bool); allow != nil {
+		tools = slices.DeleteFunc(slices.Clone(tools), func(t Tool) bool { return !allow(t.Name) })
+	}
+	return tools
 }
 
 // Acts reports whether name is a tool offered right now that acts.

@@ -7,6 +7,10 @@ import type { Attachment } from './agentReducer'
 import { appendToDraft, pickChat } from './agentPrompt'
 import { engineOf } from './agentDefs'
 import { useAgentDefs } from '../store/agentDefs'
+import * as Chat from '../../bindings/flint/agentchatapi'
+import { ChatContext } from '../../bindings/flint/models'
+import { errorMessage } from '../api/backend'
+import { fromChatContext, toChatContext } from './agentRedact'
 
 export interface AskAgentOptions {
   /** Message text, added after whatever the user already typed in the draft. */
@@ -33,7 +37,10 @@ export interface AskAgentOptions {
  * attachments, then focuses the chat. Returns the chat session id, or null when
  * no chat could be opened.
  */
-export async function askAgent({ prompt, attachments = [], send = false, root, agent }: AskAgentOptions): Promise<string | null> {
+export async function askAgent({ prompt: raw, attachments: rawAttachments = [], send = false, root, agent }: AskAgentOptions): Promise<string | null> {
+  const redacted = await redactForAgent({ prompt: raw, attachments: rawAttachments })
+  if (!redacted) return null
+  const { prompt, attachments } = redacted
   const id = await targetChat(root ?? (attachments.length ? rootFor(attachments[0].path) : activeRoot()), agent)
   if (!id) return null
   const store = useAgentChat.getState()
@@ -46,6 +53,22 @@ export async function askAgent({ prompt, attachments = [], send = false, root, a
   if (session.chat.busy) showToast(`${session.agent} is still working — your message waits in the draft`)
   else await useAgentChat.getState().send(id)
   return id
+}
+
+/**
+ * The one redaction step every hand-off passes through (AgentChatAPI.RedactContext
+ * over Go's internal/redact). Fails closed: when it fails, nothing goes in the draft.
+ */
+async function redactForAgent(ctx: { prompt: string; attachments: Attachment[] }) {
+  try {
+    const answer = await Chat.RedactContext(ChatContext.createFrom(toChatContext(ctx)))
+    const out = fromChatContext(ctx, answer)
+    if (out) return out
+    showToast('Could not redact the context for the agent: nothing was added to the chat', 'error')
+  } catch (err) {
+    showToast(`Could not redact the context for the agent: ${errorMessage(err)}`, 'error')
+  }
+  return null
 }
 
 /** The chat askAgent writes to, started with the preferred agent when none fits. */

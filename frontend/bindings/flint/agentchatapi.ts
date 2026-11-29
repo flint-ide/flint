@@ -15,6 +15,10 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 // @ts-ignore: Unused imports
 import * as agentsession$0 from "./internal/agentsession/models.js";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as $models from "./models.js";
+
 /**
  * Agents lists the agents available for chat sessions: the native CLIs found,
  * then the custom ACP agents whose command resolves, then the defined agents
@@ -59,6 +63,17 @@ export function Prompt(sessionID: string, text: string, attachments: agentsessio
 }
 
 /**
+ * RedactContext redacts what askAgent is about to put in a draft: every hand-off
+ * to an agent passes through here (redact.ForAgent), so one rule applies to
+ * all of them. Paths stay as they are: the agent needs them.
+ */
+export function RedactContext($in: $models.ChatContext): $CancellablePromise<$models.ChatContext> {
+    return $Call.ByID(988007957, $in).then(($result: any) => {
+        return $$createType2($result);
+    });
+}
+
+/**
  * Respond answers a permission request.
  */
 export function Respond(sessionID: string, requestID: string, optionID: string): $CancellablePromise<void> {
@@ -73,7 +88,7 @@ export function Respond(sessionID: string, requestID: string, optionID: string):
  */
 export function Resume(agent: string, cwd: string, sessionID: string, engine: string): $CancellablePromise<agentsession$0.SessionInfo> {
     return $Call.ByID(2087199420, agent, cwd, sessionID, engine).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType3($result);
     });
 }
 
@@ -89,7 +104,7 @@ export function SetPolicy(p: agentsession$0.Policy): $CancellablePromise<void> {
  */
 export function Start(agent: string, cwd: string): $CancellablePromise<agentsession$0.SessionInfo> {
     return $Call.ByID(3723444173, agent, cwd).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType3($result);
     });
 }
 
@@ -104,4 +119,5 @@ export function Stop(sessionID: string): $CancellablePromise<void> {
 // Private type creation functions
 const $$createType0 = $Create.Array($Create.Any);
 const $$createType1 = agentsession$0.Policy.createFrom;
-const $$createType2 = agentsession$0.SessionInfo.createFrom;
+const $$createType2 = $models.ChatContext.createFrom;
+const $$createType3 = agentsession$0.SessionInfo.createFrom;

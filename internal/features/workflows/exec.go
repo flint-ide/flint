@@ -9,6 +9,7 @@ import (
 
 	"flint/internal/agenttask"
 	"flint/internal/feature"
+	"flint/internal/textsafe"
 )
 
 // outputLines is how many of a chat's last lines a step reads for its result.
@@ -38,6 +39,10 @@ type outcome struct {
 	// hint is a line for the user after a failure (sandboxHint), kept out
 	// of the feedback an agent gets.
 	hint string
+	// kept are the files a passing step left (artifacts.go); feedback is
+	// the note an agent step gets when it failed for one (Retry tells it).
+	kept     []Artifact
+	feedback string
 }
 
 func passed(output string) outcome { return outcome{pass: true, output: output} }
@@ -70,6 +75,32 @@ func (o outcome) apply(r Run, p policy, now int64) Run {
 		r.Error += "\n" + o.hint
 	default: // sent back automatically: the agent's feedback stays the reason alone
 		r = r.logged(now, cur, o.hint)
+	}
+	return r
+}
+
+// applyTo is the transition the outcome makes for step m: apply outside a
+// group, the member's own end in one.
+func (o outcome) applyTo(r Run, m int, p policy, now int64) Run {
+	if o.pass && o.kept != nil {
+		r = r.withKept(m, o.kept)
+	}
+	if !r.grouped() {
+		r = o.apply(r, p, now)
+		if o.feedback != "" && r.State == StateFailed {
+			r.Feedback = textsafe.Plain(o.feedback)
+		}
+		return r
+	}
+	switch {
+	case o.pass:
+		return r.memberPassed(m, o.output, p, now)
+	case o.limit != "":
+		return r.memberLimited(m, o.limit, o.reason, p, now)
+	}
+	r = r.memberFailed(m, o.reason, o.output, o.rework, p, now)
+	if o.hint != "" {
+		r = r.logged(now, m, o.hint)
 	}
 	return r
 }
@@ -118,64 +149,136 @@ func scriptOutcome(res feature.RunResult) outcome {
 	return passed(res.Output)
 }
 
-// sandboxHintText is the line after the failure of a sandboxed script: the
-// first thing a new user meets is a tool that writes a cache or needs the
-// network.
-const sandboxHintText = "This step ran in a sandbox: it can write only in the run's folder and temp folders, and has no network. " +
-	"If the command needs a cache folder or the network, add the folder or allow the network in Settings ▸ Workflows."
-
-// sandboxHint is the line to show after a script step that ran sandboxed
-// and exited with a non-zero code; "" otherwise (not sandboxed, passed,
-// stopped by the user, or failed to start).
-func sandboxHint(sandboxed bool, res feature.RunResult) string {
-	if !sandboxed || res.Stopped || res.Error != "" || res.Code == 0 {
+// sandboxHint is what to show after a script step that ran sandboxed and
+// exited with a non-zero code; "" otherwise (not sandboxed, passed, stopped
+// by the user, or failed to start). With causes read from the output
+// (RunResult.SandboxCauses) it names each and the setting that allows it;
+// without, it says what the sandbox allows: the network it actually had
+// (RunResult.SandboxNetwork), not the one asked for. The first thing a new
+// user meets is a tool that writes a cache or needs the network.
+func sandboxHint(sb *feature.Sandbox, res feature.RunResult) string {
+	if sb == nil || res.Stopped || res.Error != "" || res.Code == 0 {
 		return ""
 	}
-	return sandboxHintText
+	network := sb.Network
+	if res.SandboxNetwork != "" {
+		network = res.SandboxNetwork
+	}
+	if len(res.SandboxCauses) == 0 {
+		return fmt.Sprintf("This step ran in a sandbox: it writes only in the run's folder, its temporary folder and the folders you added, and its network is %s. "+
+			"If the command needs a cache folder, the network, Unix sockets or a terminal, allow it in Settings ▸ Workflows.", networkName(network))
+	}
+	lines := []string{"This step ran in a sandbox."}
+	for _, c := range res.SandboxCauses {
+		if line := causeLine(c); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// networkName is how the hint names a sandbox's network.
+func networkName(network string) string {
+	switch NetworkMode(network) {
+	case NetworkOn:
+		return "full"
+	case NetworkLoopback:
+		return "its own loopback"
+	}
+	return "none"
+}
+
+// causeLine says what a cause was and which setting allows it.
+func causeLine(c feature.SandboxCause) string {
+	switch c.Kind {
+	case "terminal":
+		return "It could not open a pseudo-terminal (/dev/ptmx): turn on “Pseudo-terminals in the sandbox” (workflows.sandboxTerminals) in Settings ▸ Workflows."
+	case "socket":
+		if c.Note != "" {
+			return fmt.Sprintf("It could not open a network socket: its own loopback is not available here (%s), so only “Full network” (sandboxNetwork: \"on\") allows it.", c.Note)
+		}
+		return "It could not open a network socket: with “Network in the sandbox” set to None it has none. " +
+			"“Its own loopback” (sandboxNetwork: \"loopback\") allows local test servers, “Full network” downloads."
+	case "network":
+		return "It tried to reach beyond its own loopback (the network, or a service on this computer's localhost): that needs “Full network” (sandboxNetwork: \"on\")."
+	case "unixSocket":
+		return "It could not open a Unix socket: turn on “Unix sockets in the sandbox” (sandboxLocalSockets)."
+	case "write":
+		return fmt.Sprintf("It could not write %s, outside the folders it may write: add that folder under “Extra folders a script may write” (sandboxWritable).", c.Path)
+	case "protected":
+		return fmt.Sprintf("It could not use %s: keys, credentials, history and Flint's folder stay closed to a sandboxed step, whatever the settings.", c.Path)
+	}
+	return ""
 }
 
 // takeChat takes an agent or review step: a new chat in the task's worktree
 // gets the step's prompt, and the end of its turn is the step's end.
-func (e *engine) takeChat(ctx context.Context, r Run) {
-	id, exec, kind := r.ID, r.Exec, r.Steps[r.Current].Kind
+func (e *engine) takeChat(ctx context.Context, r Run, s stepStart) {
+	id, m := r.ID, s.member
+	kind := r.Steps[m].Kind
 	// A reviewer reads the implementer's worktree: it starts without that
 	// worktree's project settings and instruction files, and asks for every
 	// edit and command (feature.StepChatOptions).
-	chat, err := e.host.StartStepChat(ctx, r.Task, r.StepAgent(), StepPrompt(r, true), feature.StepChatOptions{Reviewer: kind == KindReview})
+	chat, err := e.host.StartStepChat(ctx, r.Task, r.memberAgent(m), stepPrompt(r, m, true), feature.StepChatOptions{Reviewer: kind == KindReview})
 	e.addChat(id, chat)
 	if err != nil {
 		if ctx.Err() != nil { // Flint quits, or the run was stopped
-			e.dropChat(id, exec, chat)
+			e.dropChat(id, s, chat)
 			return
 		}
 		o := failure(err.Error(), err.Error(), "")
-		_ = e.complete(id, exec, func(r Run, p policy, now int64) Run {
+		_ = e.completeStep(id, s, func(r Run, m int, p policy, now int64) Run {
 			if chat != "" {
-				r = r.WithChat(chat)
+				r = r.withChat(m, chat)
 			}
-			return o.apply(r, p, now)
+			return o.applyTo(r, m, p, now)
 		})
 		return
 	}
-	if e.complete(id, exec, func(r Run, _ policy, _ int64) Run { return r.WithChat(chat) }) != nil {
-		e.dropChat(id, exec, chat)
+	if e.completeStep(id, s, func(r Run, m int, _ policy, _ int64) Run { return r.withChat(m, chat) }) != nil {
+		e.dropChat(id, s, chat)
 		return
 	}
 	res, err := e.host.WaitChat(ctx, chat)
 	if err != nil {
 		if ctx.Err() == nil {
-			_ = e.complete(id, exec, failed(reasonClosed, "", false).apply)
+			_ = e.completeStep(id, s, failed(reasonClosed, "", false).applyTo)
 		}
 		return // Flint quits: the step is interrupted at the next start
 	}
 	out := e.host.ChatOutput(chat, outputLines)
-	_ = e.complete(id, exec, chatOutcome(kind, res, out).apply)
+	o, release := e.withArtifacts(ctx, r, m, chatOutcome(kind, res, out))
+	_ = e.completeStep(id, s, o.applyTo)
+	release()
+}
+
+// withArtifacts checks the files step m must leave when o would pass it:
+// a file that is missing fails a script like a non-zero exit (with rework),
+// and an agent step waits for the user, its feedback saying what is
+// missing.
+// release ends the reservation of the copies' bytes: call it once the
+// step's end is recorded (completeStep).
+func (e *engine) withArtifacts(ctx context.Context, r Run, m int, o outcome) (_ outcome, release func()) {
+	if !o.pass || len(r.Steps[m].Artifacts) == 0 {
+		return o, func() {}
+	}
+	kept, release, err := e.checkArtifacts(ctx, r, m)
+	if err == nil {
+		o.kept = kept
+		return o, release
+	}
+	if r.Steps[m].Kind == KindScript {
+		return failed(err.Error(), o.output, true), release
+	}
+	f := failed(err.Error(), o.output, false)
+	f.feedback = "The step ended without the files it must leave: " + err.Error() + "."
+	return f, release
 }
 
 // dropChat stops a chat that was opened for a step start the run no longer
 // waits for (it was stopped meanwhile), so no agent works for nothing.
-func (e *engine) dropChat(id string, exec int, chat string) {
-	if chat != "" && !e.current(id, exec) {
+func (e *engine) dropChat(id string, s stepStart, chat string) {
+	if chat != "" && !e.alive(id, s) {
 		_ = e.host.StopChat(chat)
 	}
 }
@@ -183,14 +286,15 @@ func (e *engine) dropChat(id string, exec int, chat string) {
 // takeScript takes a script step: the run configuration runs in the task's
 // worktree (read from the checkout, never the worktree), in the sandbox when
 // workflows.sandbox is on, and its exit code is the step's end.
-func (e *engine) takeScript(ctx context.Context, r Run) {
-	id, exec := r.ID, r.Exec
+func (e *engine) takeScript(ctx context.Context, r Run, s stepStart) {
+	id := r.ID
 	opts := scriptOptions(Section.Get(e.host.Settings()), userHome())
-	res, err := e.host.RunConfiguration(ctx, r.Task, r.Steps[r.Current].Run, opts)
-	if len(res.Changed) > 0 && e.current(id, exec) {
+	res, err := e.host.RunConfiguration(ctx, r.Task, r.Steps[s.member].Run, opts)
+	if len(res.Changed) > 0 && e.alive(id, s) {
 		// The script planted what a later step would run (an agent's
 		// settings or hooks, its instructions, the .git file): nothing
-		// more runs in this worktree, not even a rework.
+		// more runs in this worktree, not even a rework, nor the steps
+		// that run next to it (stop cancels them and ends their chats).
 		_ = e.stop(id, changedReason(res.Changed))
 		return
 	}
@@ -198,17 +302,18 @@ func (e *engine) takeScript(ctx context.Context, r Run) {
 		return // stopped (Stop decides) or Flint quits (interrupted at the next start)
 	}
 	o := scriptOutcome(res)
-	o.hint = sandboxHint(opts.Sandbox != nil, res)
+	o.hint = sandboxHint(opts.Sandbox, res)
 	if err != nil {
-
 		o = failed(err.Error(), res.Output, false)
 	}
-	_ = e.complete(id, exec, func(r Run, p policy, now int64) Run {
+	o, release := e.withArtifacts(ctx, r, s.member, o)
+	_ = e.completeStep(id, s, func(r Run, m int, p policy, now int64) Run {
 		if res.ID != "" {
-			r = r.WithRunTab(res.ID)
+			r = r.withRunTab(m, res.ID)
 		}
-		return o.apply(r, p, now)
+		return o.applyTo(r, m, p, now)
 	})
+	release()
 }
 
 // maxChangedNamed bounds the paths changedReason names.
@@ -225,7 +330,8 @@ func changedReason(paths []string) string {
 }
 
 // scriptOptions are how a script step runs under the settings s: in the
-// sandbox, with its network and the user's folders (~ expanded with home),
+// sandbox, with its network, Unix sockets, terminals and the user's folders
+// (~ expanded with home),
 // when workflows.sandbox is on.
 func scriptOptions(s Settings, home string) feature.RunOptions {
 	if s.Sandbox != SandboxOn {
@@ -235,5 +341,7 @@ func scriptOptions(s Settings, home string) feature.RunOptions {
 	for i, dir := range s.SandboxWritable {
 		writable[i] = expandHome(dir, home)
 	}
-	return feature.RunOptions{Sandbox: &feature.Sandbox{Network: s.SandboxNetwork, Writable: writable}}
+	return feature.RunOptions{Sandbox: &feature.Sandbox{
+		Network: string(s.SandboxNetwork), LocalSockets: s.SandboxLocalSockets, Terminals: s.SandboxTerminals, Writable: writable,
+	}}
 }

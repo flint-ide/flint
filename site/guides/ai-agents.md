@@ -125,15 +125,74 @@ Flint reads the files again whenever it lists agents or starts or resumes a chat
 
 When the default agent or the review agent names a defined agent that isn't available (the file is gone, the folder isn't trusted, the program isn't installed), Flint falls back as it does for a custom agent that is missing.
 
+### What an agent may do
+
+A definition can also say what the agent may do: which tools it has, which of its requests Flint answers by itself, where it may edit, and how much it may do. These keys only ever **take away** from your own settings: an agent never gets more than your approval policy (Settings ▸ Agents), the Flint tools you switched on and your usage budgets give every chat. That holds for a repository's agents too, so a trusted repository can make its agents stricter, never freer.
+
+```markdown
+---
+description: Reviews a change for bugs; reports, never edits
+model: strong
+tools: read, commands
+auto-approve: reads
+flint-tools: get_diagnostics, get_test_results
+max-turns: 20
+daily-usd: 3
+---
+You are the reviewer of this project. …
+```
+
+```markdown
+---
+description: Works on the API only
+engine: claude
+scope: internal/api/**, docs/api/**
+outside-scope: refuse
+daily-tokens: 2000000
+---
+You are the API developer. …
+```
+
+| Key | Values | Without it | What it does |
+|---|---|---|---|
+| `tools` | Any of `read`, `edit`, `commands`, `web` | all four | The tools the agent has at all. `read` is always there: `tools: read` is a read-only agent. `edit` is writing, moving and deleting files, `commands` running shell commands, `web` fetching pages and searching. A tool left out is removed from the program where it can be, and refused by Flint when the program asks for it. |
+| `auto-approve` | Any of `reads`, `edits`, `commands`, or `none` | all three | Which requests Flint may answer without asking you, **when your approval policy does too**. `commands` stands for everything that is neither a read nor an edit, which only "Do everything" answers. `none`: you answer every request. |
+| `scope` | Paths relative to the folder, with `*`, `?` and `**` | the whole folder | Where the agent may edit. `src/**` is everything under `src`, `*.md` a Markdown file at any depth, a folder name covers what is inside it. Reading is not limited. |
+| `outside-scope` | `ask` or `refuse` | `ask` | An edit outside the scope: `ask` always asks you; `refuse` turns it down and says so in the chat. |
+| `flint-tools` | Names of [Flint's tools](#what-agents-can-see-in-flint), or `none` | every tool you switched on | The Flint tools the agent gets, of those switched on in Settings. |
+| `max-turns` | 1 to 1000 | no limit | Messages per chat: after that many turns the chat takes no more, and you start a new chat with the agent. |
+| `daily-usd` / `daily-tokens` | an amount / a number of tokens | no budget | What the agent may use in a day, over all its chats, counted as in the [Usage panel](#usage-and-budgets). |
+
+A value that breaks a rule (an unknown tool, a path starting with `/` or containing `..`, a number out of range) makes the whole file a problem, listed in Settings: Flint never runs an agent without the limits its file asks for.
+
+How the programs apply it:
+
+| The definition says | Claude Code | Codex |
+|---|---|---|
+| no `edit` | its edit tools are disallowed (`--disallowedTools`) | runs with a read-only sandbox |
+| no `commands` | its shell tools are disallowed | Flint refuses every command it asks to run; Codex still runs its own known read-only commands (`ls`, `cat`, `rg`) as reads |
+| no `web` | its fetch and search tools are disallowed | Flint refuses requests for network access; Codex's own web search stays |
+| narrower `auto-approve`, or a `scope` | asks Flint before every edit (Flint's default) | asks before every edit and every command, because otherwise it would edit without asking and a scope couldn't be kept |
+
+What the program pre-approves itself (an `allow` rule in your or a trusted project's Claude Code settings) never reaches Flint, so `auto-approve` and `scope` can't apply to it; `tools` still does, because a disallowed tool stays disallowed whatever allows it. A profile is a policy over what the agent asks, not a sandbox: an agent with `commands` can still change any file through a command you approve.
+
+A chat whose profile narrows approvals, has a `scope` or leaves tools out never offers **Always allow** (or Codex's **Allow for this session**): such an answer would let the program go on without asking Flint, past the scope. When Codex asks to widen its sandbox for the session (writes under a folder, network access), Flint treats it as an edit of that folder (or as web use): refused without `edit` (or `web`), checked against the scope, and never answered by itself in a narrowed chat. A move is checked at both ends: the place a file goes must be inside the scope too.
+
+Where you see it: the agent pickers show a summary under the agent ("read-only · no web · auto-approves reads · 20 turns · $3/day"; "read-only" means no edit tools and no commands, "no edit tools" that commands are still allowed), the chat's header shows it as a chip whose tooltip lists the whole profile, and Settings ▸ Agents shows it next to each definition. A request Flint refuses appears in the chat as "refused: reviewer may not run commands".
+
+When a limit is reached, the chat says why and takes no new messages: "paused: reviewer's daily budget of $3.00 is spent ($3.04)" or "paused: this chat reached reviewer's limit of 20 turns". Every turn counts, including one that ended in an error or that you stopped. An agent's own budget always pauses it (whether or not **Pause new turns over budget** is on) and only that agent; **Continue anyway** in the budget warning lets it go on, as for the daily budget. Your daily and task budgets still apply to it too. In a [workflow](workflows.md), a step stopped by either limit holds the run until you resume it, as the usage budget does; a queued task of the agent waits while its budget is spent.
+
+A conversation uses the definition as it was when it started; a resumed one uses the file as it is now.
+
 ### What a definition can't do
 
-It chooses a program, a model and text, nothing else. It has no arguments (a prompt's `args` are not supported here), and it can't add tools, change permissions or set environment variables, so it can't widen what an agent may do. The program's settings and your approval policy stay yours.
+It chooses a program, a model, text and the limits above, nothing else. It has no arguments (a prompt's `args` are not supported here), and it can't add tools, approve more or set environment variables, so it can't widen what an agent may do. The program's settings and your approval policy stay yours.
 
 Not supported yet:
 
 - A custom ACP agent as the engine, pinned or as the default.
 - Running one role on a program you choose in the picker.
-- Per-agent permissions or tools, limits on turns or budgets, and a scope of repositories or paths.
+- Confining one agent's processes in the OS sandbox, the machine an agent runs on, a scope across repositories or for reading, and editing a profile in Settings.
 - Defined agents in the background session host.
 - Workflows between agents, such as running the reviewer when a task finishes.
 
@@ -170,9 +229,15 @@ Open chats are part of the window's session. After a restart you see the transcr
 | **Fix with agent** on a language server problem | Path, line and column, severity, source, message and the surrounding lines |
 | **Fix all N in file** (`⌥⇧⌘L`) | Every problem in the file |
 | **Fix with agent** in the Tests tab, or "Fix Failed Tests with Agent" | The failed tests and their output |
+| **Fix with agent** in a run tab that failed, or "Fix Failed Run with Agent" | The command, how it ended and the last 80 lines of output (environment variable names, never their values) |
+| **Ask agent** under a SQL error, or "Ask Agent about Query Error" | The statement, the error, the database type and name and its table names; never the host, user or password |
+| **Ask agent** on a failed HTTP response, or "Ask Agent about HTTP Failure" | The request as written (variables not filled in, credential headers redacted), the status, headers and the start of the body, or the error |
+| **Fix with agent** / **Ask agent** in the paused debugger, or "Ask Agent about Debugger Stop" | Why it stopped, the panic message, the top stack frames and the frame's variables (values cut short) |
 | **Diagnose with AI** in the [Kubernetes extension](kubernetes.md)'s panel | Rollout state, problems, events and recent logs, with secrets redacted |
 
-Context goes to the chat of the folder it belongs to: the active or most recently used chat there, or a new chat with the default agent if there is none. It lands in the draft so you can add your own words before sending. `⌥`-click sends it immediately.
+Context goes to the chat of the folder it belongs to: the active or most recently used chat there, or a new chat with the default agent if there is none. It lands in the draft so you can add your own words before sending. `⌥`-click sends it immediately. Each action has a palette command you can bind a key to in Settings ▸ Keybindings.
+
+Everything Flint adds to the draft this way is redacted first, in one place: tokens, keys, passwords and your home folder are replaced, and from a credentials file (`.env`, keys, kubeconfig) only the path goes along. If redaction fails, nothing is added. What you type yourself is left alone.
 
 ## Prompt library
 
@@ -434,6 +499,45 @@ In [Restricted Mode](restricted-mode.md), a task's worktree is trusted when the 
 
 The worktree folder, the branch prefix and the number of tasks working at the same time are settings (Settings ▸ Agents ▸ Agent tasks; [`agentTasks`](../reference/settings.md#agenttasks) in `settings.json`).
 
+### The sandbox for agent tasks
+
+**Settings ▸ Agents ▸ Agent tasks ▸ Run agent tasks in a sandbox** (`agentTasks.sandbox`, off by default) starts the agent of every chat in an agent task's worktree inside the operating system's sandbox (Landlock and seccomp on Linux, `sandbox-exec` on macOS), the one [extensions](extensions.md) and a workflow's [script steps](workflows.md#the-sandbox) run in. That covers the chat of **New Agent Task**, a project item's **Delegate**, and every agent and review step of a [workflow](workflows.md) run. Chats in a workspace folder are not confined.
+
+A confined agent, and every command, MCP server and sub-agent it starts:
+
+- **writes only** its worktree (and a joint group's other worktrees), the parts of git it needs to commit on its branch (git's objects, its own worktree folder, and the branches in its branch's folder: `agent/…` for the default prefix; not `main`, other branches, tags, hooks or config), the temporary folders, its login file (`~/.claude/.credentials.json`, `~/.codex/auth.json`, so it can refresh it), a private copy of its configuration folder for the task, and the folders you add under **Extra folders an agent may write**;
+- **cannot read** your SSH and GPG keys, cloud, registry and Git credentials, `.netrc`, password stores, shell and tool history, keychains, browser profiles or Flint's own folder;
+- **cannot change** `~/.claude` or `~/.codex` (settings, hooks, MCP servers, shell snapshots, transcripts), which your other chats and terminals run and resume from. It runs with a private copy made by Flint, in the worktree's own git folder (`.git/worktrees/<name>/flint-agent/`): your configuration is linked in read-only, its transcripts and shell snapshots are its own, and the copy goes when the worktree is removed;
+- on Linux **cannot open local sockets** (the Docker socket, `ssh-agent`) unless you turn on **Allow local sockets**;
+- **keeps the network**: it must reach its model provider.
+
+The chat's header shows **Sandboxed** with a shield; its tooltip says where the agent writes, what it can still read and what was asked for but not granted. A workflow step's card shows the same chip. No chip means the agent is not confined.
+
+**Flint runs none of the worktree's code outside the sandbox.** Once the switch is on, a task's worktree is in Restricted Mode for everything Flint itself runs there: language servers, terminals and run configurations do not start on their own, the commit message and inline edit agents ignore the project's agent settings, git hooks do not run, and Flint's MCP tools that run things (run tests, run configurations, HTTP and SQL requests) refuse a sandboxed agent's calls (it runs its tests with its own shell, inside the sandbox). This stays after you switch the setting off: a chat started there later is not confined and ignores the project's agent settings. Review the branch and merge it into a checkout you trust to run its code.
+
+**Your approval policy still applies.** Every edit, read and command is asked or approved exactly as in any chat; the sandbox only limits what an approved action can reach. Even with **Do everything**, a confined agent cannot read `~/.ssh` or write outside its worktree.
+
+**When the sandbox is not available** (another system, a Linux kernel without Landlock), a task's chat does not start, with "the sandbox is not available here (…): switch off “Run agent tasks in a sandbox” in Settings ▸ Agents ▸ Agent tasks to run agents without it". Flint never starts it unconfined while the switch is on. Settings shows under the switch whether this system has the sandbox.
+
+**Common folders to add.** A build that writes a cache outside the worktree fails with a permission error: add `~/.cache/go-build` (Linux) or `~/Library/Caches/go-build` (macOS) for Go, `~/.npm` for npm. A custom ACP agent's own data folder needs to be added too. Folders that are, hold or sit inside a protected place (your home folder itself, `~/.ssh`) or configuration that runs outside the sandbox (`~/.claude`, `~/.claude.json`, `~/.codex`, `~/.config`, `~/.local/bin`, shell profiles) are not granted, and the tooltip says so. `git push` over SSH needs `ssh-agent` or your keys, which the sandbox closes: push from Flint (**Create PR**) or your terminal instead. `git stash`, tags and fetching into remote branches fail too (they write outside the task's branch folder).
+
+**Sandboxed tasks need a branch prefix with a folder** (`agentTasks.branchPrefix`, `agent/` by default): a branch at the top of `refs/heads` sits next to `main`, and the chat does not start. A repository that keeps its refs in the reftable format cannot be confined either.
+
+**On macOS**, Claude Code keeps its login in the Keychain, which the sandbox closes: if a confined Claude Code is not logged in, export `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) or `ANTHROPIC_API_KEY` in your shell profile. Codex's own sandbox cannot start inside Flint's there, so a confined Codex runs without it and asks before each command it does not know to be read-only. Claude Code's own optional sandbox cannot start inside Flint's on macOS either: switch one of them off.
+
+A change applies to chats started or resumed afterwards; a running chat keeps what it started with. A confined chat runs in the window, not in the background session host, so it ends when you close the window. A confined chat's conversation lives in the task's private copy: with the switch off, Open cannot resume it and starts a new one.
+
+**What the sandbox does NOT protect:**
+
+- **The network is open.** The agent can send anything it can read, including your source code and the files outside the protected list (other repositories, documents), to any host, and reach services on your machine and network over TCP (a local database, a development server, a cloud metadata endpoint).
+- **Local sockets on macOS** (and on Linux when you allow them): the Docker socket can start a container with your files mounted; `ssh-agent` signs with your keys without revealing them.
+- **Environment variables and its own login.** The agent gets Flint's environment, as any chat does; a token exported in your shell profile is readable. It can read and rewrite its own login file (`~/.claude/.credentials.json`, `~/.codex/auth.json`), and read everything outside the protected list, `~/.claude` and `~/.codex` included.
+- **Git's objects and the branches next to its own.** It can add objects to the repository and replace loose ones (which can change what a commit of another branch contains until git checks it), and move the other branches in its branch's folder (the other agent tasks' `agent/…` branches). `main`, tags and other folders of branches are out of reach.
+- **The code it writes.** What the agent wrote runs with your rights when you run it outside the sandbox: your own terminal, an unsandboxed workflow script step, the build of a later merge. Flint itself starts nothing there on its own (above).
+- **Folders you add.** A folder unconfined programs later run from (`~/.local/bin`, a build cache) is a way out: add only what the agent needs.
+- **Your own git in the worktree.** Flint refuses to run git in a worktree whose links to its repository the agent changed ("the agent changed how git finds this worktree's repository"); git you run yourself there is not checked.
+- **The rest of the system.** On macOS system services stay reachable; on Linux `/proc` stays readable, and an older kernel closes less (the tooltip lists what). Chats already running are not confined by switching the setting on.
+
 ## Usage and budgets
 
 Flint records what every agent turn of Claude Code and Codex used, as it happens: input tokens (with the cached part, when the agent reports it), output tokens, and the cost in USD when the agent reports one. Claude Code reports a cost; Codex usually doesn't, so its turns count as tokens only. Flint never makes up a price: if you want a cost for those turns, give the model a price in Settings ▸ Usage (USD per million input, output and, optionally, cached input tokens), and every cost computed from it is marked as an estimate (`~$0.40 est.`). Without a cached-input price, cached tokens are left out of the estimate (the panel says so) rather than priced as fresh input. When Claude Code reports a turn per model (a sub-agent on another model), each model's share is counted under that model. Custom ACP agents don't report usage, so their chats aren't recorded.
@@ -452,7 +556,7 @@ A chat in an [agent task](#agent-tasks-agents-in-parallel) counts for the task a
 
 In Settings ▸ Usage you can set a daily budget (in USD, tokens or both, for all chats of the day) and a budget per agent task (everything the task's chats used). When a turn reaches one, the chat shows a warning under its header and Flint tells you once: a short message when Flint is in front, a desktop notification when it isn't (if notifications are on), and the message again when you are back. Each budget is reported once per day or per task; raising it arms it again.
 
-The warning never stops you typing. If you turn on **Pause new turns over budget**, a chat over budget doesn't send new messages and says why; **Continue anyway** in the warning lets that day (and that task) go on for another budget's worth, after which it pauses again. Raising a budget also starts it over. Token budgets count input and output but leave out input read from the prompt cache, which a long Claude Code chat re-reads on every call; turn on **Count cached input in token budgets** to include it.
+The warning never stops you typing. If you turn on **Pause new turns over budget**, a chat over budget doesn't send new messages and says why; **Continue anyway** in the warning lets that day (and that task) go on for another budget's worth, after which it pauses again. Raising a budget also starts it over. A [defined agent](#what-an-agent-may-do) can have a daily budget of its own (`daily-usd` or `daily-tokens`), which always pauses that agent when it is spent. Token budgets count input and output but leave out input read from the prompt cache, which a long Claude Code chat re-reads on every call; turn on **Count cached input in token budgets** to include it.
 
 Usage is kept for 90 days by default (Settings ▸ Usage ▸ Keep daily totals for) in `usage.json` in Flint's data folder, on your Mac only. It is written a couple of seconds after each turn and when Flint quits. See [Files and data](../reference/files-and-data.md).
 

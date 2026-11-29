@@ -152,6 +152,395 @@ export class DelegateResult {
 }
 
 /**
+ * ImportResult is what an import did.
+ */
+export class ImportResult {
+    "created": ImportedIssue[];
+    "skipped": SkippedIssue[];
+
+    /**
+     * Notes are what was left out (labels past the limit).
+     */
+    "notes": string[];
+
+    /** Creates a new ImportResult instance. */
+    constructor($$source: Partial<ImportResult> = {}) {
+        if (!("created" in $$source)) {
+            this["created"] = [];
+        }
+        if (!("skipped" in $$source)) {
+            this["skipped"] = [];
+        }
+        if (!("notes" in $$source)) {
+            this["notes"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ImportResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ImportResult {
+        const $$createField0_0 = $$createType5;
+        const $$createField1_0 = $$createType7;
+        const $$createField2_0 = $$createType3;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("created" in $$parsedSource) {
+            $$parsedSource["created"] = $$createField0_0($$parsedSource["created"]);
+        }
+        if ("skipped" in $$parsedSource) {
+            $$parsedSource["skipped"] = $$createField1_0($$parsedSource["skipped"]);
+        }
+        if ("notes" in $$parsedSource) {
+            $$parsedSource["notes"] = $$createField2_0($$parsedSource["notes"]);
+        }
+        return new ImportResult($$parsedSource as Partial<ImportResult>);
+    }
+}
+
+/**
+ * ImportedIssue is an item an import created.
+ */
+export class ImportedIssue {
+    "ref": string;
+    "id": string;
+    "title": string;
+    "path": string;
+
+    /** Creates a new ImportedIssue instance. */
+    constructor($$source: Partial<ImportedIssue> = {}) {
+        if (!("ref" in $$source)) {
+            this["ref"] = "";
+        }
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ImportedIssue instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ImportedIssue {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ImportedIssue($$parsedSource as Partial<ImportedIssue>);
+    }
+}
+
+/**
+ * IssuePreview is what a search found.
+ */
+export class IssuePreview {
+    "repo": string;
+    "issues": IssueRow[];
+
+    /**
+     * Total is how many issues the tracker found; More says so when it is
+     * more than shown.
+     */
+    "total": number;
+    "more": string;
+
+    /** Creates a new IssuePreview instance. */
+    constructor($$source: Partial<IssuePreview> = {}) {
+        if (!("repo" in $$source)) {
+            this["repo"] = "";
+        }
+        if (!("issues" in $$source)) {
+            this["issues"] = [];
+        }
+        if (!("total" in $$source)) {
+            this["total"] = 0;
+        }
+        if (!("more" in $$source)) {
+            this["more"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new IssuePreview instance from a string or object.
+     */
+    static createFrom($$source: any = {}): IssuePreview {
+        const $$createField1_0 = $$createType9;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("issues" in $$parsedSource) {
+            $$parsedSource["issues"] = $$createField1_0($$parsedSource["issues"]);
+        }
+        return new IssuePreview($$parsedSource as Partial<IssuePreview>);
+    }
+}
+
+/**
+ * IssueQuery is the filter of Import Issues…: one of the project's
+ * repositories (Repo, a name from flint-project.json) and GitHub's filter.
+ */
+export class IssueQuery {
+    "repo": string;
+    "state": string;
+    "labels": string[];
+    "milestone": string;
+    "assignee": string;
+    "search": string;
+
+    /** Creates a new IssueQuery instance. */
+    constructor($$source: Partial<IssueQuery> = {}) {
+        if (!("repo" in $$source)) {
+            this["repo"] = "";
+        }
+        if (!("state" in $$source)) {
+            this["state"] = "";
+        }
+        if (!("labels" in $$source)) {
+            this["labels"] = [];
+        }
+        if (!("milestone" in $$source)) {
+            this["milestone"] = "";
+        }
+        if (!("assignee" in $$source)) {
+            this["assignee"] = "";
+        }
+        if (!("search" in $$source)) {
+            this["search"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new IssueQuery instance from a string or object.
+     */
+    static createFrom($$source: any = {}): IssueQuery {
+        const $$createField2_0 = $$createType3;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("labels" in $$parsedSource) {
+            $$parsedSource["labels"] = $$createField2_0($$parsedSource["labels"]);
+        }
+        return new IssueQuery($$parsedSource as Partial<IssueQuery>);
+    }
+}
+
+/**
+ * IssueRow is one issue of a preview. Title and Excerpt are plain text.
+ */
+export class IssueRow {
+    "number": number;
+    "ref": string;
+    "title": string;
+    "state": string;
+    "labels": string[];
+    "author": string;
+    "updated": string;
+    "excerpt": string;
+
+    /**
+     * ImportedAs is the id of the item linked to the issue ("" when none).
+     */
+    "importedAs": string;
+
+    /** Creates a new IssueRow instance. */
+    constructor($$source: Partial<IssueRow> = {}) {
+        if (!("number" in $$source)) {
+            this["number"] = 0;
+        }
+        if (!("ref" in $$source)) {
+            this["ref"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("state" in $$source)) {
+            this["state"] = "";
+        }
+        if (!("labels" in $$source)) {
+            this["labels"] = [];
+        }
+        if (!("author" in $$source)) {
+            this["author"] = "";
+        }
+        if (!("updated" in $$source)) {
+            this["updated"] = "";
+        }
+        if (!("excerpt" in $$source)) {
+            this["excerpt"] = "";
+        }
+        if (!("importedAs" in $$source)) {
+            this["importedAs"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new IssueRow instance from a string or object.
+     */
+    static createFrom($$source: any = {}): IssueRow {
+        const $$createField4_0 = $$createType3;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("labels" in $$parsedSource) {
+            $$parsedSource["labels"] = $$createField4_0($$parsedSource["labels"]);
+        }
+        return new IssueRow($$parsedSource as Partial<IssueRow>);
+    }
+}
+
+/**
+ * IssueSources is what Import Issues… offers for a project.
+ */
+export class IssueSources {
+    "tracker": string;
+    "host": string;
+    "sources": Source[];
+
+    /**
+     * MaxResults is projectIssues.maxResults.
+     */
+    "maxResults": number;
+
+    /**
+     * Problem says why nothing can be imported ("" when something can).
+     */
+    "problem": string;
+
+    /** Creates a new IssueSources instance. */
+    constructor($$source: Partial<IssueSources> = {}) {
+        if (!("tracker" in $$source)) {
+            this["tracker"] = "";
+        }
+        if (!("host" in $$source)) {
+            this["host"] = "";
+        }
+        if (!("sources" in $$source)) {
+            this["sources"] = [];
+        }
+        if (!("maxResults" in $$source)) {
+            this["maxResults"] = 0;
+        }
+        if (!("problem" in $$source)) {
+            this["problem"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new IssueSources instance from a string or object.
+     */
+    static createFrom($$source: any = {}): IssueSources {
+        const $$createField2_0 = $$createType11;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("sources" in $$parsedSource) {
+            $$parsedSource["sources"] = $$createField2_0($$parsedSource["sources"]);
+        }
+        return new IssueSources($$parsedSource as Partial<IssueSources>);
+    }
+}
+
+/**
+ * IssueView is an item's link to an issue, as the panel shows it.
+ */
+export class IssueView {
+    /**
+     * Ref is the issue key's value ("acme/api#123"); Tracker names the
+     * tracker ("GitHub").
+     */
+    "ref": string;
+    "tracker": string;
+
+    /**
+     * State is the issue's state at the last import or refresh ("" when
+     * unknown).
+     */
+    "state": string;
+
+    /**
+     * Problem says why the link can't be used (refresh and report skip it).
+     */
+    "problem": string;
+
+    /**
+     * Conflict is the issue's title when the last refresh found both sides
+     * changed it (offer Use Issue Title).
+     */
+    "conflict": string;
+
+    /**
+     * Report: Report to Issue… applies (write-back on, item done, delivered
+     * work not reported yet).
+     */
+    "report": boolean;
+
+    /** Creates a new IssueView instance. */
+    constructor($$source: Partial<IssueView> = {}) {
+        if (!("ref" in $$source)) {
+            this["ref"] = "";
+        }
+        if (!("tracker" in $$source)) {
+            this["tracker"] = "";
+        }
+        if (!("state" in $$source)) {
+            this["state"] = "";
+        }
+        if (!("problem" in $$source)) {
+            this["problem"] = "";
+        }
+        if (!("conflict" in $$source)) {
+            this["conflict"] = "";
+        }
+        if (!("report" in $$source)) {
+            this["report"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new IssueView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): IssueView {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new IssueView($$parsedSource as Partial<IssueView>);
+    }
+}
+
+/**
+ * ItemError is an item a refresh could not handle, and why.
+ */
+export class ItemError {
+    "id": string;
+    "reason": string;
+
+    /** Creates a new ItemError instance. */
+    constructor($$source: Partial<ItemError> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("reason" in $$source)) {
+            this["reason"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ItemError instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ItemError {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ItemError($$parsedSource as Partial<ItemError>);
+    }
+}
+
+/**
  * ItemView is an item with its agent tasks.
  */
 export class ItemView {
@@ -174,6 +563,16 @@ export class ItemView {
      */
     "workflow": string;
     "body": string;
+
+    /**
+     * Labels are the item's labels (text only).
+     */
+    "labels": string[];
+
+    /**
+     * Issue is the item's link to an issue (null when it has none).
+     */
+    "issue": IssueView | null;
 
     /**
      * Path is the item's file, to open in the editor.
@@ -245,6 +644,12 @@ export class ItemView {
         if (!("body" in $$source)) {
             this["body"] = "";
         }
+        if (!("labels" in $$source)) {
+            this["labels"] = [];
+        }
+        if (!("issue" in $$source)) {
+            this["issue"] = null;
+        }
         if (!("path" in $$source)) {
             this["path"] = "";
         }
@@ -281,25 +686,33 @@ export class ItemView {
      */
     static createFrom($$source: any = {}): ItemView {
         const $$createField5_0 = $$createType3;
-        const $$createField12_0 = $$createType2;
-        const $$createField13_0 = $$createType3;
-        const $$createField14_0 = $$createType3;
-        const $$createField17_0 = $$createType5;
+        const $$createField9_0 = $$createType3;
+        const $$createField10_0 = $$createType13;
+        const $$createField14_0 = $$createType2;
+        const $$createField15_0 = $$createType3;
+        const $$createField16_0 = $$createType3;
+        const $$createField19_0 = $$createType15;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("repos" in $$parsedSource) {
             $$parsedSource["repos"] = $$createField5_0($$parsedSource["repos"]);
         }
+        if ("labels" in $$parsedSource) {
+            $$parsedSource["labels"] = $$createField9_0($$parsedSource["labels"]);
+        }
+        if ("issue" in $$parsedSource) {
+            $$parsedSource["issue"] = $$createField10_0($$parsedSource["issue"]);
+        }
         if ("tasks" in $$parsedSource) {
-            $$parsedSource["tasks"] = $$createField12_0($$parsedSource["tasks"]);
+            $$parsedSource["tasks"] = $$createField14_0($$parsedSource["tasks"]);
         }
         if ("after" in $$parsedSource) {
-            $$parsedSource["after"] = $$createField13_0($$parsedSource["after"]);
+            $$parsedSource["after"] = $$createField15_0($$parsedSource["after"]);
         }
         if ("waitingFor" in $$parsedSource) {
-            $$parsedSource["waitingFor"] = $$createField14_0($$parsedSource["waitingFor"]);
+            $$parsedSource["waitingFor"] = $$createField16_0($$parsedSource["waitingFor"]);
         }
         if ("waiting" in $$parsedSource) {
-            $$parsedSource["waiting"] = $$createField17_0($$parsedSource["waiting"]);
+            $$parsedSource["waiting"] = $$createField19_0($$parsedSource["waiting"]);
         }
         return new ItemView($$parsedSource as Partial<ItemView>);
     }
@@ -497,11 +910,11 @@ export class Project {
      * Creates a new Project instance from a string or object.
      */
     static createFrom($$source: any = {}): Project {
-        const $$createField5_0 = $$createType7;
-        const $$createField6_0 = $$createType8;
-        const $$createField7_0 = $$createType9;
-        const $$createField8_0 = $$createType11;
-        const $$createField10_0 = $$createType13;
+        const $$createField5_0 = $$createType17;
+        const $$createField6_0 = $$createType18;
+        const $$createField7_0 = $$createType19;
+        const $$createField8_0 = $$createType21;
+        const $$createField10_0 = $$createType23;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("repositories" in $$parsedSource) {
             $$parsedSource["repositories"] = $$createField5_0($$parsedSource["repositories"]);
@@ -589,6 +1002,102 @@ export class ProjectInfo {
 }
 
 /**
+ * RefreshResult is what Refresh from Issues did.
+ */
+export class RefreshResult {
+    "checked": number;
+    "updated": SyncChange[];
+    "conflicts": SyncConflict[];
+    "notes": string[];
+    "errors": ItemError[];
+
+    /** Creates a new RefreshResult instance. */
+    constructor($$source: Partial<RefreshResult> = {}) {
+        if (!("checked" in $$source)) {
+            this["checked"] = 0;
+        }
+        if (!("updated" in $$source)) {
+            this["updated"] = [];
+        }
+        if (!("conflicts" in $$source)) {
+            this["conflicts"] = [];
+        }
+        if (!("notes" in $$source)) {
+            this["notes"] = [];
+        }
+        if (!("errors" in $$source)) {
+            this["errors"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RefreshResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): RefreshResult {
+        const $$createField1_0 = $$createType25;
+        const $$createField2_0 = $$createType27;
+        const $$createField3_0 = $$createType3;
+        const $$createField4_0 = $$createType29;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("updated" in $$parsedSource) {
+            $$parsedSource["updated"] = $$createField1_0($$parsedSource["updated"]);
+        }
+        if ("conflicts" in $$parsedSource) {
+            $$parsedSource["conflicts"] = $$createField2_0($$parsedSource["conflicts"]);
+        }
+        if ("notes" in $$parsedSource) {
+            $$parsedSource["notes"] = $$createField3_0($$parsedSource["notes"]);
+        }
+        if ("errors" in $$parsedSource) {
+            $$parsedSource["errors"] = $$createField4_0($$parsedSource["errors"]);
+        }
+        return new RefreshResult($$parsedSource as Partial<RefreshResult>);
+    }
+}
+
+/**
+ * ReportResult is what Report to Issue… did.
+ */
+export class ReportResult {
+    "cancelled": boolean;
+    "commented": boolean;
+    "closed": boolean;
+
+    /**
+     * Warning says what failed after the comment was posted.
+     */
+    "warning": string;
+
+    /** Creates a new ReportResult instance. */
+    constructor($$source: Partial<ReportResult> = {}) {
+        if (!("cancelled" in $$source)) {
+            this["cancelled"] = false;
+        }
+        if (!("commented" in $$source)) {
+            this["commented"] = false;
+        }
+        if (!("closed" in $$source)) {
+            this["closed"] = false;
+        }
+        if (!("warning" in $$source)) {
+            this["warning"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ReportResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ReportResult {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ReportResult($$parsedSource as Partial<ReportResult>);
+    }
+}
+
+/**
  * RepositoryView is a repository of the project and its checkout here.
  */
 export class RepositoryView {
@@ -656,6 +1165,145 @@ export class RepositoryView {
     static createFrom($$source: any = {}): RepositoryView {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new RepositoryView($$parsedSource as Partial<RepositoryView>);
+    }
+}
+
+/**
+ * SkippedIssue is an issue an import did not create an item for.
+ */
+export class SkippedIssue {
+    "ref": string;
+    "reason": string;
+
+    /** Creates a new SkippedIssue instance. */
+    constructor($$source: Partial<SkippedIssue> = {}) {
+        if (!("ref" in $$source)) {
+            this["ref"] = "";
+        }
+        if (!("reason" in $$source)) {
+            this["reason"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SkippedIssue instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SkippedIssue {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new SkippedIssue($$parsedSource as Partial<SkippedIssue>);
+    }
+}
+
+/**
+ * Source is a repository of the project as a tracker sees it.
+ */
+export class Source {
+    /**
+     * Repo is the repository's name in flint-project.json.
+     */
+    "repo": string;
+
+    /**
+     * Space is where its issues are ("acme/api"); "" when it has none here.
+     */
+    "space": string;
+
+    /**
+     * Problem says why its issues can't be reached ("" when they can).
+     */
+    "problem": string;
+
+    /** Creates a new Source instance. */
+    constructor($$source: Partial<Source> = {}) {
+        if (!("repo" in $$source)) {
+            this["repo"] = "";
+        }
+        if (!("space" in $$source)) {
+            this["space"] = "";
+        }
+        if (!("problem" in $$source)) {
+            this["problem"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Source instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Source {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Source($$parsedSource as Partial<Source>);
+    }
+}
+
+/**
+ * SyncChange is an item a refresh changed.
+ */
+export class SyncChange {
+    "id": string;
+    "ref": string;
+    "changes": string[];
+
+    /** Creates a new SyncChange instance. */
+    constructor($$source: Partial<SyncChange> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("ref" in $$source)) {
+            this["ref"] = "";
+        }
+        if (!("changes" in $$source)) {
+            this["changes"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SyncChange instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SyncChange {
+        const $$createField2_0 = $$createType3;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("changes" in $$parsedSource) {
+            $$parsedSource["changes"] = $$createField2_0($$parsedSource["changes"]);
+        }
+        return new SyncChange($$parsedSource as Partial<SyncChange>);
+    }
+}
+
+/**
+ * SyncConflict is an item whose title both sides changed.
+ */
+export class SyncConflict {
+    "id": string;
+    "ref": string;
+    "issueTitle": string;
+
+    /** Creates a new SyncConflict instance. */
+    constructor($$source: Partial<SyncConflict> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("ref" in $$source)) {
+            this["ref"] = "";
+        }
+        if (!("issueTitle" in $$source)) {
+            this["issueTitle"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SyncConflict instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SyncConflict {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new SyncConflict($$parsedSource as Partial<SyncConflict>);
     }
 }
 
@@ -820,13 +1468,29 @@ const $$createType0 = ItemView.createFrom;
 const $$createType1 = TaskView.createFrom;
 const $$createType2 = $Create.Array($$createType1);
 const $$createType3 = $Create.Array($Create.Any);
-const $$createType4 = WaitingView.createFrom;
-const $$createType5 = $Create.Nullable($$createType4);
-const $$createType6 = RepositoryView.createFrom;
+const $$createType4 = ImportedIssue.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = SkippedIssue.createFrom;
 const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = ContextView.createFrom;
-const $$createType9 = $Create.Array($$createType0);
-const $$createType10 = Problem.createFrom;
+const $$createType8 = IssueRow.createFrom;
+const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = Source.createFrom;
 const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = CloneView.createFrom;
+const $$createType12 = IssueView.createFrom;
 const $$createType13 = $Create.Nullable($$createType12);
+const $$createType14 = WaitingView.createFrom;
+const $$createType15 = $Create.Nullable($$createType14);
+const $$createType16 = RepositoryView.createFrom;
+const $$createType17 = $Create.Array($$createType16);
+const $$createType18 = ContextView.createFrom;
+const $$createType19 = $Create.Array($$createType0);
+const $$createType20 = Problem.createFrom;
+const $$createType21 = $Create.Array($$createType20);
+const $$createType22 = CloneView.createFrom;
+const $$createType23 = $Create.Nullable($$createType22);
+const $$createType24 = SyncChange.createFrom;
+const $$createType25 = $Create.Array($$createType24);
+const $$createType26 = SyncConflict.createFrom;
+const $$createType27 = $Create.Array($$createType26);
+const $$createType28 = ItemError.createFrom;
+const $$createType29 = $Create.Array($$createType28);

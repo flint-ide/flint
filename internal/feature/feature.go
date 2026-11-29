@@ -31,6 +31,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"flint/internal/cli"
+	"flint/internal/github"
 	"flint/internal/mcpserver"
 	"flint/internal/settings"
 	"flint/internal/terminal"
@@ -356,6 +357,28 @@ type Host interface {
 	// budget is spent and usage.pauseOverBudget is on (nil otherwise). A
 	// feature that starts work by itself (a schedule) asks before it does.
 	BudgetPause() error
+
+	// GitHubIssues is Flint's GitHub client, narrowed to issues (the
+	// Projects feature's import, refresh and report); nil when the app has
+	// no client. The token never reaches the feature: the client attaches
+	// it to requests to the configured API only.
+	GitHubIssues() GitHubIssues
+}
+
+// GitHubIssues is what a feature may do with GitHub issues
+// (*github.Client implements it). Every call is made on the user's request;
+// nothing polls.
+type GitHubIssues interface {
+	// Host is the configured GitHub host ("github.com"), WebURL its site
+	// ("https://github.com"); "" when the settings name none.
+	Host() string
+	WebURL() string
+	// IssueURL is an issue's page on the configured host.
+	IssueURL(owner, name string, number int) (string, error)
+	SearchIssues(ctx context.Context, owner, name string, q github.IssueQuery, limit int) (github.IssuePage, error)
+	Issue(ctx context.Context, owner, name string, number int) (github.Issue, error)
+	CommentIssue(ctx context.Context, owner, name string, number int, body string) error
+	CloseIssue(ctx context.Context, owner, name string, number int) error
 }
 
 // StepChatOptions are how Host.StartStepChat opens a step's chat.
@@ -408,6 +431,11 @@ type SandboxSupport struct {
 	// Mechanism names it ("sandbox-exec", "Landlock"); Reason says why there
 	// is none.
 	Mechanism, Reason string
+	// Loopback: a step can have a loopback only (Sandbox.Network
+	// NetworkLoopback); LoopbackReason says why not, and such a step then
+	// gets no network.
+	Loopback       bool
+	LoopbackReason string
 }
 
 // RunOptions are how Host.RunConfiguration runs a configuration.
@@ -421,10 +449,36 @@ type RunOptions struct {
 // read (except credentials, keys, history and Flint's own folder) and
 // writing the task's worktree and the temporary folders.
 type Sandbox struct {
-	// Network: it may use the network (Internet and local sockets).
-	Network bool
+	// Network is what it may reach: NetworkOff, NetworkLoopback or
+	// NetworkOn (the Internet and Unix sockets). Any other value is
+	// NetworkOff.
+	Network string
+	// LocalSockets: it may open Unix sockets (implied by NetworkOn).
+	LocalSockets bool
+	// Terminals: it may open pseudo-terminals.
+	Terminals bool
 	// Writable are more absolute folders it may write.
 	Writable []string
+}
+
+// The values of Sandbox.Network.
+const (
+	NetworkOff      = "off"
+	NetworkLoopback = "loopback"
+	NetworkOn       = "on"
+)
+
+// SandboxCause is what a failed sandboxed run most likely ran into
+// (RunResult.SandboxCauses).
+type SandboxCause struct {
+	// Kind is "terminal", "unixSocket", "socket", "network", "write" or
+	// "protected".
+	Kind string
+	// Path is the refused path ("write", "protected"), ~ for the home
+	// folder.
+	Path string
+	// Note says more, e.g. why the loopback asked for is not available.
+	Note string
 }
 
 // ChatResult is how a chat's turn ended (Host.WaitChat).
@@ -455,6 +509,13 @@ type RunResult struct {
 	// "CLAUDE.md"), or why that could not be checked after it; empty when
 	// nothing changed.
 	Changed []string
+	// SandboxCauses are what a sandboxed run that failed most likely ran
+	// into, read from its output (at most three); empty otherwise.
+	SandboxCauses []SandboxCause
+	// SandboxNetwork is the network a sandboxed run actually had
+	// (Network*), which can be less than it asked for: no network where
+	// its own loopback cannot be made. Empty when it ran unsandboxed.
+	SandboxNetwork string
 }
 
 // NewAgentTask asks for one agent task: Agent works on Description in a

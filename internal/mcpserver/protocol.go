@@ -117,7 +117,7 @@ func (s *Server) dispatch(ctx context.Context, root, method string, params json.
 	case "ping":
 		return struct{}{}, nil
 	case "tools/list":
-		return s.listTools(), nil
+		return s.listTools(ctx), nil
 	case "tools/call":
 		return s.callTool(ctx, root, params)
 	}
@@ -171,9 +171,9 @@ type toolAnnotations struct {
 
 var emptySchema = json.RawMessage(`{"type":"object","properties":{}}`)
 
-func (s *Server) listTools() any {
+func (s *Server) listTools(ctx context.Context) any {
 	list := []toolInfo{}
-	for _, t := range s.tools() {
+	for _, t := range s.toolsFor(ctx) {
 		schema := t.InputSchema
 		if schema == nil {
 			schema = emptySchema
@@ -205,7 +205,7 @@ func (s *Server) callTool(ctx context.Context, root string, params json.RawMessa
 	if err := json.Unmarshal(params, &p); err != nil {
 		return nil, &rpcError{Code: codeInvalidParams, Message: "invalid tools/call params"}
 	}
-	tools := s.tools()
+	tools := s.toolsFor(ctx)
 	i := slices.IndexFunc(tools, func(t Tool) bool { return t.Name == p.Name })
 	if i < 0 || p.Name == "" || (tools[i].Call == nil && tools[i].Plan == nil) {
 		return nil, &rpcError{Code: codeInvalidParams, Message: "unknown tool: " + cutName(p.Name)}

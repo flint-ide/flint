@@ -114,3 +114,64 @@ func TestTokenBudgetsLeaveOutCacheReadsUnlessAsked(t *testing.T) {
 		t.Errorf("with cache reads counted: %+v", o)
 	}
 }
+
+// A defined agent's own budget counts only today's rows of that agent,
+// fires once, is overridden for that agent and day, and is pruned with the
+// day.
+func TestAgentBudget(t *testing.T) {
+	s, c, _ := newStore(t, "2026-11-01 10:00")
+	limits := Limits{}.ForAgent("reviewer", 1, 0)
+	must(t, s.Add(entry("c1", "/p", "reviewer", "opus", "", turn(10, 10, 0.7))))
+	must(t, s.Add(entry("c2", "/p", "claude", "opus", "", turn(10, 10, 5))))
+	if got := s.Over(limits, "", nil); len(got) != 0 {
+		t.Fatalf("other agents' spending counted: %+v", got)
+	}
+	must(t, s.Add(entry("c1", "/p", "reviewer", "opus", "", turn(10, 10, 0.4))))
+	got, err := s.Fire(limits, "", nil)
+	must(t, err)
+	if len(got) != 1 || got[0].Scope != ScopeAgent || got[0].Key != "2026-11-01/reviewer" || !near(got[0].Spent, 1.1) {
+		t.Fatalf("agent budget: %+v", got)
+	}
+	if again, _ := s.Fire(limits, "", nil); len(again) != 0 {
+		t.Errorf("fired twice: %+v", again)
+	}
+	if b := s.Blocked(Limits{}.ForAgent("writer", 1, 0), "", nil); len(b) != 0 {
+		t.Errorf("another agent is blocked: %+v", b)
+	}
+	must(t, s.Override(limits, "", nil))
+	if b := s.Blocked(limits, "", nil); len(b) != 0 {
+		t.Errorf("overridden budget still blocks: %+v", b)
+	}
+	if tok := s.Over(Limits{}.ForAgent("reviewer", 0, 40), "", nil); len(tok) != 1 || tok[0].Kind != KindTokens {
+		t.Errorf("token budget: %+v", tok)
+	}
+	// The next day starts from zero; the old override and alert are pruned
+	// once the day leaves the retention.
+	c.t = day("2026-11-02 10:00")
+	if b := s.Blocked(limits, "", nil); len(b) != 0 {
+		t.Errorf("yesterday's spending blocks today: %+v", b)
+	}
+	f := s.prune(s.f, "2027-06-01")
+	if len(f.Overrides) != 0 || len(f.Alerts) != 0 {
+		t.Errorf("not pruned: %+v %+v", f.Overrides, f.Alerts)
+	}
+}
+
+func TestTurns(t *testing.T) {
+	s, c, path := newStore(t, "2026-11-01 10:00")
+	must(t, s.Add(entry("c1", "/p", "reviewer", "opus", "", turn(1, 1, 0))))
+	must(t, s.Add(entry("c1", "/p", "reviewer", "opus", "", turn(1, 1, 0))))
+	must(t, s.Add(entry("c2", "/p", "reviewer", "opus", "", turn(1, 1, 0))))
+	c.t = day("2026-11-02 10:00")
+	must(t, s.Add(entry("c1", "/p", "reviewer", "sonnet", "", turn(1, 1, 0))))
+	if n := s.Turns("c1"); n != 3 {
+		t.Errorf("Turns(c1) = %d, want 3 over days and models", n)
+	}
+	must(t, s.Flush())
+	if n := openAt(t, path, c, 90).Turns("c1"); n != 3 {
+		t.Errorf("after a restart Turns = %d", n)
+	}
+	if n := s.Turns(""); n != 0 {
+		t.Errorf("Turns of no chat = %d", n)
+	}
+}

@@ -26,7 +26,7 @@ const NONE: StepLook = { status: 'none', label: '', tone: 'grey' }
  * The look of step `index`. The step a run is at carries the run's own state when the run waits for the user, is
  * paused or queued (Go keeps such a step "pending": drawn as "Not started" it would hide that the run needs you).
  */
-export function stepLook(run: RunState | null, index: number, step: Pick<StepInfo, 'state' | 'skipped'>): StepLook {
+export function stepLook(run: RunState | null, index: number, step: Pick<StepInfo, 'state' | 'skipped' | 'notRun'>): StepLook {
   if (!run) return NONE
   const here = index === run.current
   if (here && run.state === 'waiting') return { status: 'waiting', label: runStateLabel(run), tone: 'indigo' }
@@ -39,8 +39,8 @@ export function stepLook(run: RunState | null, index: number, step: Pick<StepInf
   return { status: statusOf(step, badge.label), label: badge.label, tone: badge.tone }
 }
 
-function statusOf(step: Pick<StepInfo, 'state' | 'skipped'>, label: string): StepStatus {
-  if (step.skipped) return 'skipped'
+function statusOf(step: Pick<StepInfo, 'state' | 'skipped' | 'notRun'>, label: string): StepStatus {
+  if (step.skipped || (step.notRun && step.state === 'done')) return 'skipped'
   if (label === 'Stopped') return 'stopped'
   switch (step.state) {
     case 'running': return 'running'
@@ -61,6 +61,13 @@ export function linkState(looks: readonly Pick<StepLook, 'status'>[], index: num
   const look = looks[index]
   if (!look || look.status === 'none') return 'plain'
   return passed(look.status) ? 'done' : 'todo'
+}
+
+/** The connector after a column of steps (flowColumns): travelled once the run went past every step in it. */
+export function columnLinkState(looks: readonly Pick<StepLook, 'status'>[], start: number, end: number): 'plain' | 'done' | 'todo' {
+  const states = looks.slice(start, end)
+  if (states.length === 0 || states.some((l) => l.status === 'none')) return 'plain'
+  return states.every((l) => passed(l.status)) ? 'done' : 'todo'
 }
 
 /** The kit IconTile tone that gives each kind of step its identity. No state colour (green, red, blue, yellow) is a kind's. */
@@ -107,6 +114,7 @@ const LOG_KINDS: readonly [RegExp, LogKind][] = [
   [/^Resumed\b/, 'resume'],
   [/^Sent back\b/, 'back'],
   [/^Continued anyway\b/, 'skip'],
+  [/^Skipped\b/, 'skip'],
   [/usage limit|budget/i, 'limit'],
   [/^Checked again\b/, 'check'],
 ]

@@ -1,7 +1,9 @@
 import * as SessionAPI from '../../bindings/flint/sessionapi'
 import { Scratch, errorMessage } from '../api/backend'
 import { showToast } from './dialog'
-import { MAX_TAB_DATA, SNAPSHOT_VERSION, chatsNeedSave, inside, parseSnapshot, trimChat, type SavedTab, type Snapshot } from '../lib/sessionSnapshot'
+import { MAX_TAB_DATA, SESSION_BUDGET, SESSION_LIMIT, SNAPSHOT_VERSION, chatsNeedSave, fitSnapshot, inside, parseSnapshot, trimChat, type Fit, type SavedTab, type Snapshot } from '../lib/sessionSnapshot'
+import { sessionSaver } from '../lib/sessionSave'
+import * as Diagnostics from '../../bindings/flint/diagnosticsapi'
 import { tabKind } from '../lib/contributions'
 import { tabKeyOf, webviewTabId } from '../features/extensions/webviewEvents'
 import { diffTabId, fileTabId, historyTabId, revisionDiffTabId, scratchTabId, useEditor, viewFor, type Tab } from './editor'
@@ -43,7 +45,17 @@ export function setSessionRoots(roots: string[]): void {
   if (changed) scheduleSave()
 }
 
-async function capture(root: string): Promise<Snapshot> {
+/**
+ * The session of root as it is saved: fitted under SESSION_BUDGET, with its JSON when it is at most
+ * SESSION_LIMIT (Go decides about the margin between them: redaction may grow it a little or not).
+ */
+async function capture(root: string): Promise<Fit> {
+  const sessions = useAgentChat.getState().sessions
+  const dormant = new Set(Object.values(sessions).flatMap((s) => (s.dormant ? [s.id] : [])))
+  return fitSnapshot(await captureAll(root), SESSION_BUDGET, dormant, SESSION_LIMIT)
+}
+
+async function captureAll(root: string): Promise<Snapshot> {
   const roots = workspaceRoots[0] === root ? workspaceRoots : [root]
   const { tabs, activeId } = useEditor.getState()
   const saved: (SavedTab | null)[] = await Promise.all(tabs.map((t) => captureTab(t, roots)))
@@ -101,7 +113,7 @@ async function captureTab(t: Tab, roots: string[]): Promise<SavedTab | null> {
       return {
         kind: 'chat',
         title: t.title,
-        chat: { id: s.id, agent: s.agent, engine: s.engine, cwd: s.cwd, model: s.model, draft: s.draft, chat: trimChat(s.chat) },
+        chat: { id: s.id, agent: s.agent, engine: s.engine, cwd: s.cwd, model: s.model, draft: s.draft, chat: trimChat(s.chat), ...(s.shortened ? { shortened: s.shortened } : {}) },
         ...(useEditor.getState().hidden.includes(t.id) ? { settled: true } : {}),
       }
     }
@@ -244,8 +256,15 @@ let timer: ReturnType<typeof setTimeout> | undefined
 let firstPending = 0
 let currentRoot: string | null = null
 let restored: Promise<void> | null = null
-let saveFailed = false // report a broken save once, not on every autosave
-const lastSaved = new Map<string, string>() // JSON last written per root
+const save = sessionSaver({
+  send: (root, json) => SessionAPI.Save(root, json),
+  report: (text, log) => {
+    showToast(text, 'error')
+    if (log) Diagnostics.LogFrontend('session', text, '').catch(() => {})
+  },
+  limit: SESSION_LIMIT,
+  describe: errorMessage,
+})
 
 /** Saves root's session now (pending autosaves are folded in). */
 export async function saveSession(root = currentRoot): Promise<void> {
@@ -253,16 +272,7 @@ export async function saveSession(root = currentRoot): Promise<void> {
   timer = undefined
   firstPending = 0
   if (!root || restoring) return
-  try {
-    const json = JSON.stringify(await capture(root))
-    if (lastSaved.get(root) === json) return
-    await SessionAPI.Save(root, json)
-    lastSaved.set(root, json)
-    saveFailed = false
-  } catch (err) {
-    if (!saveFailed) showToast(`Could not save open tabs: ${errorMessage(err)}`, 'error')
-    saveFailed = true
-  }
+  await save(root, () => capture(root))
 }
 
 /**

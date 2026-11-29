@@ -16,20 +16,36 @@ type Limits struct {
 	TaskUSD         float64 `json:"taskUsd"`
 	TaskTokens      int64   `json:"taskTokens"`
 	CountCacheReads bool    `json:"countCacheReads"`
+	// Agent, AgentUSD and AgentTokens are a defined agent's own daily budget
+	// (its profile's daily-usd and daily-tokens), checked over today's rows
+	// of that agent; not from settings.
+	Agent       string  `json:"-"`
+	AgentUSD    float64 `json:"-"`
+	AgentTokens int64   `json:"-"`
 }
+
+// ForAgent returns l with agent's own daily budget.
+func (l Limits) ForAgent(agent string, usd float64, tokens int64) Limits {
+	l.Agent, l.AgentUSD, l.AgentTokens = agent, usd, tokens
+	return l
+}
+
+// AgentKey is the key of agent's budget alert on day ("2026-11-28/reviewer").
+func AgentKey(day, agent string) string { return day + "/" + agent }
 
 // Budget scopes and kinds.
 const (
 	ScopeDay   = "day"
 	ScopeTask  = "task"
+	ScopeAgent = "agent" // a defined agent's own daily budget
 	KindUSD    = "usd"
 	KindTokens = "tokens"
 )
 
 // Alert is a budget that is spent.
 type Alert struct {
-	Scope string  `json:"scope"` // ScopeDay or ScopeTask
-	Key   string  `json:"key"`   // the day (YYYY-MM-DD) or the task id
+	Scope string  `json:"scope"` // ScopeDay, ScopeTask or ScopeAgent
+	Key   string  `json:"key"`   // the day (YYYY-MM-DD), the task id or AgentKey
 	Kind  string  `json:"kind"`  // KindUSD or KindTokens
 	Limit float64 `json:"limit"`
 	Spent float64 `json:"spent"`
@@ -47,7 +63,7 @@ func (a Alert) mark() string {
 // alertDay is the day an alert mark is about, for pruning; ok is false for tasks.
 func alertDay(m string) (string, bool) {
 	parts := strings.Split(m, "/")
-	if len(parts) >= 2 && parts[0] == ScopeDay {
+	if len(parts) >= 2 && (parts[0] == ScopeDay || parts[0] == ScopeAgent) {
 		return parts[1], true
 	}
 	return "", false
@@ -60,7 +76,8 @@ func (a Alert) overriddenBy(overrides []Override) bool {
 	})
 }
 
-// Over lists the budgets that today and task (when not "") have reached.
+// Over lists the budgets that today, task (when not "") and l's agent (when
+// set) have reached.
 func (s *Store) Over(l Limits, task string, prices Prices) []Alert {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -114,8 +131,8 @@ func (s *Store) Override(l Limits, task string, prices Prices) error {
 }
 
 func over(f file, today string, l Limits, task string, prices Prices) []Alert {
-	var day, tsk Totals
-	var dayEst, taskEst bool
+	var day, tsk, agt Totals
+	var dayEst, taskEst, agentEst bool
 	for _, r := range f.Rows {
 		inTask := task != "" && r.Task == task
 		if r.Day != today && !inTask {
@@ -124,6 +141,9 @@ func over(f file, today string, l Limits, task string, prices Prices) []Alert {
 		p := priced(r, prices)
 		if r.Day == today {
 			day, dayEst = day.add(p.t), dayEst || p.estimated
+			if l.Agent != "" && r.Agent == l.Agent {
+				agt, agentEst = agt.add(p.t), agentEst || p.estimated
+			}
 		}
 		if inTask {
 			tsk, taskEst = tsk.add(p.t), taskEst || p.estimated
@@ -147,6 +167,9 @@ func over(f file, today string, l Limits, task string, prices Prices) []Alert {
 	check(ScopeDay, today, day, dayEst, l.DailyUSD, l.DailyTokens)
 	if task != "" {
 		check(ScopeTask, task, tsk, taskEst, l.TaskUSD, l.TaskTokens)
+	}
+	if l.Agent != "" {
+		check(ScopeAgent, AgentKey(today, l.Agent), agt, agentEst, l.AgentUSD, l.AgentTokens)
 	}
 	for i := range out {
 		out[i].Overridden = out[i].overriddenBy(f.Overrides)

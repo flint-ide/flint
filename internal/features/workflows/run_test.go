@@ -676,7 +676,7 @@ func TestFailedDoesNotChangeItsReceiver(t *testing.T) {
 	r := atReview(t)
 	before := slices.Clone(r.Records)
 	_ = r.Failed("x", "out", true, 3, 200)
-	if !slices.Equal(before, r.Records) {
+	if !reflect.DeepEqual(before, r.Records) {
 		t.Errorf("Failed changed the receiver's records: %+v", r.Records)
 	}
 }

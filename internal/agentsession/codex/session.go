@@ -98,8 +98,9 @@ func (s *session) barrier(ch chan struct{}) {
 }
 
 // handshake runs initialize / initialized and then thread/start, or
-// thread/resume when resumeID names a stored thread.
-func (s *session) handshake(ctx context.Context, opts Options, resumeID string) (agentsession.SessionInfo, error) {
+// thread/resume when resumeID names a stored thread. confined: the process
+// runs in Flint's sandbox (innerSandbox).
+func (s *session) handshake(ctx context.Context, opts Options, resumeID string, confined bool) (agentsession.SessionInfo, error) {
 	c := s.conn()
 	init := initializeParams{
 		ClientInfo:   clientInfo{Name: orDefault(opts.ClientName, "flint"), Title: "Flint", Version: orDefault(opts.ClientVersion, "0.0.0")},
@@ -113,6 +114,8 @@ func (s *session) handshake(ctx context.Context, opts Options, resumeID string) 
 	}
 	approval := orDefault(opts.ApprovalPolicy, DefaultApprovalPolicy)
 	sandbox := orDefault(opts.Sandbox, DefaultSandbox)
+	approval, sandbox = narrowed(opts.Profile, approval, sandbox)
+	sandbox, approval = innerSandbox(goos, confined, sandbox, approval)
 	method := methodThreadStart
 	var params any = threadStartParams{Cwd: s.cwd, Model: opts.Model, ApprovalPolicy: approval, Sandbox: sandbox, DeveloperInstructions: opts.Instructions}
 	if resumeID != "" {

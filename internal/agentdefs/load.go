@@ -128,6 +128,16 @@ description: Reviews a change for bugs; reports, never edits
 # engine: claude     pin a program (claude or codex); without it, your default agent runs it
 # model: strong      a tier (fast, balanced or strong) works on any engine: Settings ▸ Agents maps
 #                    it to each engine's model; a model name (opus) needs engine
+# What the agent may do (each key only takes away from your own settings):
+# tools: read, commands             read, edit, commands, web (without the key: all)
+# auto-approve: reads               reads, edits, commands or none: what Flint answers
+#                                   by itself when Settings ▸ Agents does too
+# scope: src/**, docs/**            where it may edit (globs); a scope makes Codex ask
+#                                   before every command
+# outside-scope: ask                ask or refuse an edit outside the scope
+# flint-tools: get_diagnostics      Flint's MCP tools it gets, or none
+# max-turns: 20                     turns per chat
+# daily-usd: 3                      its own daily budget (or daily-tokens: 2000000)
 ---
 You are the reviewer of this repository. Read the diff and the code around it.
 Report bugs with file and line. Do not change files.

@@ -485,7 +485,11 @@ func (s *Sources) planRunConfig(_ context.Context, root string, args json.RawMes
 	if err != nil {
 		return mcpserver.Planned{}, err
 	}
-	launch, err := runconfig.Resolve(root, cfg)
+	var tools runconfig.Tools
+	if s.RunTools != nil && cfg.Type == runconfig.TypePython {
+		tools = s.RunTools(root)
+	}
+	launch, err := runconfig.ResolveWith(root, cfg, tools)
 	if err != nil {
 		return mcpserver.Planned{}, fmt.Errorf("run configuration %q: %v", cfg.Name, err)
 	}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"flint/internal/mcpserver"
+	"flint/internal/runconfig"
 )
 
 // Tool names (agents see them as mcp__flint__<name>).
@@ -60,6 +61,9 @@ type Sources struct {
 	Tests       *Tests
 	// Actor does what the acting tools ask; nil offers none of them.
 	Actor Actor
+	// RunTools are the user's programs a run configuration of root runs with
+	// (the Python interpreter); nil is runconfig's defaults.
+	RunTools func(root string) runconfig.Tools
 	// Orchestrator carries out the orchestration tools; nil offers none.
 	Orchestrator Orchestrator
 	// Now is the clock (tests); nil is time.Now.

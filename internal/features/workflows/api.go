@@ -200,6 +200,20 @@ func (a *API) Stop(id string) error {
 	return a.engine.stop(id, "")
 }
 
+// Artifact returns the copy Flint keeps of a file the step of run id left
+// (an id of one of its steps, a path its record lists): text up to 1 MiB,
+// or that it is binary. Nothing else is read.
+func (a *API) Artifact(id, step, path string) (ArtifactContent, error) {
+	r, err := a.run(id)
+	if err != nil {
+		return ArtifactContent{}, err
+	}
+	if len(step) > maxStoredID || len(path) > MaxArtifactPath {
+		return ArtifactContent{}, errors.New("Flint keeps no copy of that file for this step")
+	}
+	return a.engine.artifact(r, step, path)
+}
+
 // Remove forgets a run that is over; its agent task stays.
 func (a *API) Remove(id string) error {
 	if _, err := a.run(id); err != nil {

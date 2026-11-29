@@ -10,6 +10,7 @@ import { testLang } from '../../lib/testFiles'
 import { TabKindIcon } from '../icons/FileIcon'
 import { debugFile, debugSelected, debugTestsInFile, useDebug } from '../../store/debug'
 import { extensionDebuggerFor, extensionTestRunnerFor } from '../../lib/extensionTools'
+import { builtinDebugger, canDebugFile, DEBUGGER_LABELS, NOT_DEBUGGABLE_HINT } from '../../lib/debugFiles'
 import { cancelProfiling, profileSelected, profileTestsInFile, profileTestsInPackage, useProfile } from '../../store/profile'
 import { Dropdown, type DropdownItem } from '../ui/Dropdown'
 import { formatKeys, keyHint } from '../../lib/commands'
@@ -54,12 +55,14 @@ export function RunWidget() {
     if (!path) return []
     const runner = extensionTestFile(path) ? extensionTestRunnerFor(path) : undefined
     const debuggerSpec = extensionDebuggerFor(path)
-    if (!runner && !debuggerSpec) return []
+    const builtin = !debuggerSpec && canDebugFile(path, false) ? builtinDebugger(path) : null
+    const debugHint = debuggerSpec?.label ?? (builtin ? DEBUGGER_LABELS[builtin] : undefined)
+    if (!runner && !debugHint) return []
     const file = path.split('/').pop()
     return [
       { type: 'section', label: file } as DropdownItem,
       ...(runner ? [{ label: `Run Tests in ${file}`, hint: runner.label, onSelect: () => void runTestsInFile(path) }] : []),
-      ...(debuggerSpec ? [{ label: `Debug ${file}`, hint: debuggerSpec.label, onSelect: () => void debugFile(path) }] : []),
+      ...(debugHint ? [{ label: `Debug ${file}`, hint: debugHint, onSelect: () => void debugFile(path) }] : []),
     ]
   }
 
@@ -97,9 +100,9 @@ export function RunWidget() {
           { type: 'section', label: 'Tests' } as DropdownItem,
           { label: `Run Tests in ${testFile.split('/').pop()}`, kbd: keyHint('run.context'), onSelect: () => void runTestsInFile(testFile) },
           { label: testLang(testFile) === 'go' ? 'Run Package Tests' : 'Run All Tests', onSelect: () => void runTestsInPackage(testFile) },
+          { label: `Debug Tests in ${testFile.split('/').pop()}`, onSelect: () => void debugTestsInFile(testFile) },
           ...(testLang(testFile) === 'go'
             ? [
-                { label: `Debug Tests in ${testFile.split('/').pop()}`, onSelect: () => void debugTestsInFile(testFile) },
                 { label: `Profile Tests in ${testFile.split('/').pop()}`, hint: 'CPU + memory', onSelect: () => void profileTestsInFile(testFile) },
                 { label: 'Profile Package Tests', onSelect: () => void profileTestsInPackage(testFile) },
               ]
@@ -148,7 +151,7 @@ export function RunWidget() {
       </button>
       <button
         className="tb-icon run-debug"
-        title={debuggable ? `Debug '${name}' (${keyHint('debug.selected')})` : 'Debugging needs a Go configuration'}
+        title={debuggable ? `Debug '${name}' (${keyHint('debug.selected')})` : NOT_DEBUGGABLE_HINT}
         disabled={!debuggable}
         onClick={() => void debugSelected()}
       >
@@ -171,6 +174,8 @@ export function describe(c: RunConfig): string {
       return `run ${c.script ?? ''}${args}${c.cwd ? ` · ${c.cwd}` : ''}`
     case 'make':
       return `make ${c.target ?? ''}`
+    case 'python':
+      return `python ${c.module ? `-m ${c.module}` : (c.program ?? '')}${args}`
     default:
       return `${c.command ?? ''}${args}`
   }

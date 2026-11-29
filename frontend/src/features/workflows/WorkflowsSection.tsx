@@ -4,11 +4,22 @@ import { useSettings } from '../../store/settings'
 import { Row, NumberField } from '../../components/settings/fields'
 import { AgentPicker } from './AgentPicker'
 import { ScheduleDialog } from './ScheduleDialog'
-import { MAX_SCHEDULES, MAX_WRITABLE, parseFolders, writableProblem, type Schedule } from './settings'
+import { MAX_SCHEDULES, MAX_WRITABLE, parseFolders, writableProblem, type SandboxNetwork, type Schedule } from './settings'
 import { ReviewButton } from './ScheduleReview'
 import { useWorkflows } from './store'
 import { SCHEDULE_CHANGED_NOTE, scheduleWhen } from './workflows'
+import { Select } from '../../components/ui/Select'
 import { Button, Switch, Textarea } from '@flint-ide/ui'
+
+const NETWORK_OPTIONS: { value: SandboxNetwork; label: string }[] = [
+  { value: 'off', label: 'None' },
+  { value: 'loopback', label: 'Its own loopback (local test servers)' },
+  { value: 'on', label: 'Full network' },
+]
+
+const NETWORK_HINT =
+  "On Linux the loopback is the step's own: services on this computer's localhost are not reachable. " +
+  'Where the system cannot make one, the step gets no network and the run tab says so. On macOS it is this computer\'s localhost.'
 
 /** Settings ▸ Workflows: attempts per step, usage limits, the script sandbox and the schedules. */
 export function WorkflowsSection() {
@@ -29,12 +40,21 @@ export function WorkflowsSection() {
       <Row label="Resume after" hint="A run that is “Paused by a limit” goes on by itself after this long. 0 means it waits until you click Resume.">
         <NumberField value={settings.resumeAfterMinutes} min={0} max={720} step={5} suffix="minutes" onCommit={(resumeAfterMinutes) => set({ resumeAfterMinutes })} />
       </Row>
+      <Row label="Largest file a step may leave" hint="A step that must leave a file (artifacts: in its workflow) fails when the file is larger. Flint keeps a copy with the run, at most 32 MiB per run.">
+        <NumberField value={settings.artifactMaxKiB} min={1} max={16384} step={256} suffix="KiB" onCommit={(artifactMaxKiB) => set({ artifactMaxKiB })} />
+      </Row>
       <h3>Sandbox</h3>
-      <Row label="Run script steps in a sandbox" hint="On by default. A script step can write only in the run's folder and temp folders and has no network. If a build or test needs a cache folder or the network, add the folder or allow the network below. Agent steps are not affected.">
+      <Row label="Run script steps in a sandbox" hint="On by default. A script step can write only in the run's folder, a temporary folder of its own (TMPDIR) and the shared temp folders, and reaches only its own loopback. If a build or test needs a cache folder, the network, Unix sockets or a terminal, allow it below. Agent steps are not affected.">
         <Switch checked={settings.sandbox === 'on'} onCheckedChange={(on) => set({ sandbox: on ? 'on' : 'off' })} />
       </Row>
-      <Row label="Allow network in the sandbox" hint="Script steps can then reach the network. Needs the sandbox.">
-        <Switch disabled={settings.sandbox !== 'on'} checked={settings.sandboxNetwork} onCheckedChange={(sandboxNetwork) => set({ sandboxNetwork })} />
+      <Row label="Network in the sandbox" hint={NETWORK_HINT}>
+        <Select disabled={settings.sandbox !== 'on'} value={settings.sandboxNetwork} options={NETWORK_OPTIONS} onChange={(sandboxNetwork) => set({ sandboxNetwork })} />
+      </Row>
+      <Row label="Unix sockets in the sandbox" hint="Script steps can then connect to Unix sockets they can reach, which can include Docker's socket, ssh-agent, gpg-agent and the session bus. Without network they still have none. Full network includes them.">
+        <Switch disabled={settings.sandbox !== 'on'} checked={settings.sandboxLocalSockets} onCheckedChange={(sandboxLocalSockets) => set({ sandboxLocalSockets })} />
+      </Row>
+      <Row label="Pseudo-terminals in the sandbox" hint="For tests that open a terminal (/dev/ptmx). On Linux, where user namespaces are allowed, a step gets terminals of its own. Elsewhere, including macOS, it can then also open your other terminals: read what is typed there and print into them. The run tab says which.">
+        <Switch disabled={settings.sandbox !== 'on'} checked={settings.sandboxTerminals} onCheckedChange={(sandboxTerminals) => set({ sandboxTerminals })} />
       </Row>
       <Row label="Extra folders a script may write" hint={`One folder per line (an absolute folder, or one under ~/), at most ${MAX_WRITABLE}. Saved when you leave the field.`}>
         <WritableFolders disabled={settings.sandbox !== 'on'} saved={settings.sandboxWritable} onCommit={(sandboxWritable) => set({ sandboxWritable })} />

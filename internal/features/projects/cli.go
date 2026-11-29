@@ -19,7 +19,7 @@ func (a *API) cliCommands() []cli.Command {
 	projectFlag := cli.Flag{Name: "project", Value: "<folder|name>", Usage: "the project (default: the one the current directory is in)", Max: 4096}
 	projectArg := []cli.Arg{{Name: "project", Optional: true, Max: 4096}}
 	itemArg := cli.Arg{Name: "item", Max: 128}
-	return []cli.Command{
+	cmds := []cli.Command{
 		{Path: "project list", Summary: "List the projects Flint knows", Kind: cli.Reads, Run: a.cliList},
 		{
 			Path: "project open", Summary: "Open a folder that holds flint-project.json as a project", Kind: cli.Acts,
@@ -227,6 +227,7 @@ func (a *API) cliCommands() []cli.Command {
 			},
 		},
 	}
+	return append(cmds, a.issueCommands(projectFlag, projectArg, itemArg)...)
 }
 
 func infoResult(verb string, p ProjectInfo, err error) (cli.Result, error) {
@@ -368,6 +369,9 @@ func (a *API) cliShow(_ context.Context, c *cli.Call) (cli.Result, error) {
 		parts = append(parts, fmt.Sprintf("%d %s", counts[s], s))
 	}
 	fmt.Fprintf(&b, "Items:   %s\n", strings.Join(parts, ", "))
+	if n := linkedCount(p.Items); n > 0 {
+		fmt.Fprintf(&b, "Linked:  %d item(s) linked to issues\n", n)
+	}
 	if len(p.Repositories) > 0 {
 		rows := make([][]string, len(p.Repositories))
 		for i, r := range p.Repositories {
@@ -430,9 +434,21 @@ func (a *API) cliItems(_ context.Context, c *cli.Call) (cli.Result, error) {
 		if it.Failed {
 			notes = append(notes, "a task failed")
 		}
-		rows[i] = []string{it.ID, it.Status, it.Priority, it.Agent, cli.Cut(it.Title, 60), strings.Join(notes, "; ")}
+		issue := ""
+		if it.Issue != nil {
+			issue = it.Issue.Ref
+			switch {
+			case it.Issue.Problem != "":
+				notes = append(notes, "issue: "+it.Issue.Problem)
+			case it.Issue.Conflict != "":
+				notes = append(notes, fmt.Sprintf("the issue's title is now %q", it.Issue.Conflict))
+			case it.Issue.Report:
+				notes = append(notes, "report to issue")
+			}
+		}
+		rows[i] = []string{it.ID, it.Status, it.Priority, it.Agent, issue, cli.Cut(it.Title, 60), strings.Join(notes, "; ")}
 	}
-	text := cli.Table([]string{"ITEM", "STATUS", "PRIORITY", "AGENT", "TITLE", "NOTES"}, rows)
+	text := cli.Table([]string{"ITEM", "STATUS", "PRIORITY", "AGENT", "ISSUE", "TITLE", "NOTES"}, rows)
 	if len(items) == 0 {
 		text = "No items.\n"
 	}

@@ -86,3 +86,21 @@ func TestDebugEventsForgetEndedSessions(t *testing.T) {
 		t.Fatalf("left behind: seq=%v pending=%v", e.seq, e.pending)
 	}
 }
+
+func TestCutText(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		max  int
+		want string
+	}{
+		{"short", 10, "short"},
+		{"exactly", 7, "exactly"},
+		{"panic: boom", 5, "panic…"},
+		{"żółw", 3, "ż…"}, // a cut inside ó backs up to the rune start
+		{"", 0, ""},
+	} {
+		if got := cutText(tc.in, tc.max); got != tc.want {
+			t.Errorf("cutText(%q, %d) = %q, want %q", tc.in, tc.max, got, tc.want)
+		}
+	}
+}

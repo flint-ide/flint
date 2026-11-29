@@ -165,7 +165,14 @@ type Item struct {
 	// own, or the trusted checkout's .flint/workflows; never read from the
 	// project's folder). Not with Together.
 	Workflow string `json:"workflow"`
-	Body     string `json:"body"`
+	// Labels are the item's labels (an imported issue's, or the user's).
+	Labels []string `json:"labels"`
+	// Issue links the item to a tracker's issue (zero when none); IssueSync
+	// is what the item's title and the issue's state were at the last
+	// import or refresh (issuefields.go).
+	Issue     IssueRef `json:"issue"`
+	IssueSync syncBase `json:"-"`
+	Body      string   `json:"body"`
 }
 
 // ParseItem reads an item file of project c. Unknown keys are ignored.
@@ -180,7 +187,7 @@ func ParseItem(id string, data []byte, c Config) (Item, error) {
 	if err != nil {
 		return Item{}, err
 	}
-	it := Item{ID: id, Status: StatusTodo, Priority: PriorityNormal, Repos: []string{}, After: []string{}}
+	it := Item{ID: id, Status: StatusTodo, Priority: PriorityNormal, Repos: []string{}, After: []string{}, Labels: []string{}}
 	for _, f := range fields {
 		switch f.Key {
 		case "title":
@@ -213,6 +220,18 @@ func ParseItem(id string, data []byte, c Config) (Item, error) {
 				return Item{}, fmt.Errorf("workflow %q: use the name of a workflow (lowercase letters, digits and dashes: its file name without .md)", f.Value)
 			}
 			it.Workflow = f.Value
+		case "labels":
+			if it.Labels, err = parseLabels(f.Value); err != nil {
+				return Item{}, err
+			}
+		case "issue":
+			if f.Value != "" {
+				if it.Issue, err = ParseIssueRef(f.Value); err != nil {
+					return Item{}, err
+				}
+			}
+		case "issue-sync":
+			it.IssueSync = parseSyncBase(f.Value)
 		case "together":
 			switch f.Value {
 			case "true":

@@ -63,6 +63,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if g.caller != nil {
 		ctx = context.WithValue(ctx, callerKey{}, g.caller())
 	}
+	if g.allow != nil {
+		ctx = context.WithValue(ctx, allowKey{}, g.allow)
+	}
 	reply, status := s.handle(ctx, root, body)
 	if reply == nil {
 		w.WriteHeader(status) // a notification or a response: 202, no body

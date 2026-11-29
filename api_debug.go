@@ -12,6 +12,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"flint/internal/dap"
 	"flint/internal/runconfig"
@@ -147,8 +148,9 @@ func (e *debugEvents) emitLocked(ev DebugEvent) {
 // Breakpoints are the breakpoints to set at launch, by absolute file path.
 type Breakpoints map[string][]dap.SourceBreakpoint
 
-// DebugAPI debugs Go run configurations and tests with Delve (`dlv dap`), and
-// other languages' files with the debuggers extensions add.
+// DebugAPI debugs Go run configurations and tests with Delve (`dlv dap`),
+// Python with debugpy and Node with js-debug (debug_adapters.go), and other
+// languages' files with the debuggers extensions add.
 type DebugAPI struct {
 	app *App
 }
@@ -159,12 +161,19 @@ func (d *DebugAPI) Start(id, root string, cfg runconfig.Config, breakpoints Brea
 	if err := checkRoot(root); err != nil {
 		return err
 	}
+	if target, ok := runconfig.DebugTargetOf(cfg); ok && target.Adapter != runconfig.AdapterDelve {
+		p, err := d.app.planConfigDebug(root, cfg, target)
+		if err != nil {
+			return err
+		}
+		return d.startPlan(id, p, breakpoints)
+	}
 	launch, err := runconfig.Resolve(root, cfg)
 	if err != nil {
 		return err
 	}
 	if launch.Go == nil {
-		return fmt.Errorf("%s configurations can't be debugged yet (only Go)", cfg.Type)
+		return fmt.Errorf("%s can't be debugged: only Go, Python, npm and node configurations can.", cfg.Name)
 	}
 	// Steps are [before?] build run: Delve builds and runs the program itself.
 	for _, step := range launch.Steps[:len(launch.Steps)-2] {
@@ -200,9 +209,20 @@ func (d *DebugAPI) StartTest(id, dir string, tests []string, breakpoints Breakpo
 }
 
 // StartFile debugs the file at path (in the project at root) with the
-// debugger an extension adds for its language. It starts only in a trusted
-// folder; errors say what to do (install the debugger, trust the folder).
+// debugger an extension adds for its language, else with debugpy (Python)
+// or js-debug (JavaScript, TypeScript). It starts only in a trusted folder;
+// errors say what to do (install the debugger, trust the folder).
 func (d *DebugAPI) StartFile(id, root, path string, breakpoints Breakpoints) error {
+	if adapter := builtinDebugger(path); adapter != "" && !extensionDebugsFile(path) {
+		if err := fileInRoot(root, path); err != nil {
+			return err
+		}
+		p, err := d.app.planFileDebug(root, path, adapter)
+		if err != nil {
+			return err
+		}
+		return d.startPlan(id, p, breakpoints)
+	}
 	shellenv.Wait() // PATH from the login shell, to find the adapter
 	adapter, launch, label, err := d.app.extensionAdapter(root, path)
 	if err == nil {
@@ -215,6 +235,44 @@ func (d *DebugAPI) StartFile(id, root, path string, breakpoints Breakpoints) err
 		d.app.debugEvents.finish(id)
 	}
 	return err
+}
+
+// StartJSTest debugs JavaScript tests of file in root (the named ones where
+// the runner can select them, else the file's) with js-debug, running what
+// a test run of them would.
+func (d *DebugAPI) StartJSTest(id, root, file string, tests []string, breakpoints Breakpoints) error {
+	p, err := d.app.planJSTestDebug(root, file, tests)
+	if err != nil {
+		return err
+	}
+	return d.startPlan(id, p, breakpoints)
+}
+
+// Tools reports the debuggers' programs Flint would use now for the folder
+// at root (Settings ▸ Debugger). It only looks files up; nothing runs.
+func (d *DebugAPI) Tools(root string) DebugTools {
+	shellenv.Wait()
+	st, home := d.app.debugTools()
+	var out DebugTools
+	if root != "" && checkRoot(root) != nil {
+		root = ""
+	}
+	if p, err := dap.FindPython(root, st.Python, home); err != nil {
+		out.PythonError = err.Error()
+	} else {
+		out.Python = p
+	}
+	node, nodeErr := dap.FindNode(st.Node, home)
+	if nodeErr != nil {
+		out.NodeError = nodeErr.Error()
+	}
+	out.Node = node
+	if argv, err := dap.FindJSDebug(st.JSDebug, node, nodeErr, home); err != nil {
+		out.JSDebugError = err.Error()
+	} else {
+		out.JSDebug = argv[len(argv)-1]
+	}
+	return out
 }
 
 func (d *DebugAPI) start(id string, env []string, lc dap.LaunchConfig, breakpoints Breakpoints) error {
@@ -306,7 +364,34 @@ func (d *DebugAPI) Variables(id string, ref int) ([]dap.Variable, error) {
 	return withSession(id, d, func(ctx context.Context, s *dap.Session) ([]dap.Variable, error) { return s.Variables(ctx, ref) })
 }
 
-// Evaluate evaluates an expression in a frame (0: no frame).
+// maxExceptionText bounds an exception's description on its way to the UI
+// (and from there to an agent's draft): a panic can carry a huge value.
+const maxExceptionText = 4 << 10
+
+// ExceptionInfo describes the exception (Delve: the panic) a thread stopped
+// on, its description cut at maxExceptionText bytes.
+func (d *DebugAPI) ExceptionInfo(id string, threadID int) (dap.ExceptionInfo, error) {
+	return withSession(id, d, func(ctx context.Context, s *dap.Session) (dap.ExceptionInfo, error) {
+		info, err := s.ExceptionInfo(ctx, threadID)
+		info.Description = cutText(info.Description, maxExceptionText)
+		return info, err
+	})
+}
+
+// cutText keeps the first max bytes of s (on a rune boundary) and says so.
+func cutText(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	cut := max
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "…"
+}
+
+// Evaluate evaluates an expression in a frame (-1: no frame; frame ids start
+// at 0 for some adapters).
 func (d *DebugAPI) Evaluate(id, expr string, frameID int) (dap.EvaluateResult, error) {
 	return withSession(id, d, func(ctx context.Context, s *dap.Session) (dap.EvaluateResult, error) {
 		return s.Evaluate(ctx, expr, frameID)

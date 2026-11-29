@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"flint/internal/cli"
 )
@@ -56,6 +57,18 @@ func (a *API) question(id string, d decision) (cli.Question, error) {
 	}
 	step := r.Steps[r.Current]
 	msg := fmt.Sprintf("Run: %s\nWorkflow: %s\nStep: %s", cut(r.Title, maxRunTitle), r.Workflow, step.Title)
+	if failed := r.failedMembers(); d.state == StateFailed && r.grouped() && len(failed) > 0 {
+		// Continue anyway passes every failed step of the group: name them all.
+		names := make([]string, len(failed))
+		for k, i := range failed {
+			names[k] = r.Steps[i].Title
+		}
+		d.title = "Continue past the failed step " + names[0] + "?"
+		if len(names) > 1 {
+			d.title = "Continue past the failed steps " + strings.Join(names, ", ") + "?"
+		}
+		msg = fmt.Sprintf("Run: %s\nWorkflow: %s\nSteps: %s", cut(r.Title, maxRunTitle), r.Workflow, strings.Join(names, ", "))
+	}
 	if d.state == StateFailed && r.Error != "" {
 		msg += "\nIt failed: " + cut(r.Error, 300)
 	}

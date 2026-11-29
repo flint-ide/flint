@@ -7,13 +7,14 @@ flint workflow run bug-fix --task "The export button does nothing on Safari"
 flint run wait 3f2a9c0d1e4b5a6f && flint task pr 7b1c2d3e
 ```
 
-Flint must be running: otherwise every command says `flint: Flint is not running: start it first (flint <folder>)` and exits with status 1.
+Flint must be running: otherwise every command says `flint: Flint is not running: start it first (flint <folder>)` and exits with status 1. Without a window (a server, CI, a container), run the headless build's `flint daemon <folder>…` instead: the same commands talk to it, and its questions are asked on the daemon's terminal. See [Run Flint headless](../how-to/run-flint-headless.md).
 
 ## Installing
 
 - **macOS, Homebrew:** the cask links `flint` into your `PATH`.
 - **macOS, `make install`:** installs `scripts/flint` as `~/.local/bin/flint`.
 - **Linux:** the archive's `bin/flint` is Flint itself; the same binary runs the commands.
+- **Linux, headless:** the headless archive's `bin/flint` runs the commands and `flint daemon` ([Run Flint headless](../how-to/run-flint-headless.md)).
 
 On macOS `flint` is a small script: `flint [folder]` opens a folder as before, and for a command it runs the app's own binary (`flint.app/Contents/MacOS/flint`), which sends the command and exits within milliseconds, without a window or a Dock icon.
 
@@ -60,7 +61,7 @@ flint: not approved in Flint
 
 Unanswered in time, it says `flint: the user did not answer Flint's question in time, so nothing was run` (exit 1). There is no "Always allow": every call is asked. The rules of the agents' own tools still hold, and Flint checks them before it asks:
 
-- **Your decisions stay yours.** `flint run approve`, `flint run continue` and `flint run check` are refused to every agent, with no dialog: an agent can never approve a gate, check a failed step again or continue past it. Nor can an agent run `flint project start-when-ready` (an agent never delegates an item that waits for others), `flint project clone` (a clone into a trusted folder is trusted at once) or `flint run remove`:
+- **Your decisions stay yours.** `flint run approve`, `flint run continue` and `flint run check` are refused to every agent, with no dialog: an agent can never approve a gate, check a failed step again or continue past it. Nor can an agent run `flint project start-when-ready` (an agent never delegates an item that waits for others), `flint project clone` (a clone into a trusted folder is trusted at once), `flint project report` (it writes to an issue under your name) or `flint run remove`:
 
   ```text
   flint: only you can take this decision: an agent (claude) cannot run flint run approve, not even with your yes. Run it yourself in a terminal.
@@ -68,7 +69,7 @@ Unanswered in time, it says `flint: the user did not answer Flint's question in 
 
 - **Not from inside handed-out work.** A command sent from an agent task's worktree (the work of an agent task or of a workflow step) is refused: work Flint handed out never hands out or steers work.
 - **Trusted folders only.** The folder of a command marked *folder*, the project of a `project` command, the folder a run started from and an agent task's repository must be trusted: nothing an agent sends acts in [Restricted Mode](../guides/restricted-mode.md).
-- **The same switches as the tools.** In Settings ▸ Agent Context ▸ Actions: `flint workflow run` and the `flint run` commands need **Run and steer workflows** (`mcpServer.actions.workflows`), `flint project delegate` needs **Delegate project items** (`mcpServer.actions.delegate`) and `flint project add` needs **Add project items** (`mcpServer.actions.projects`). All are off by default.
+- **The same switches as the tools.** In Settings ▸ Agent Context ▸ Actions: `flint workflow run` and the `flint run` commands need **Run and steer workflows** (`mcpServer.actions.workflows`), `flint project delegate` needs **Delegate project items** (`mcpServer.actions.delegate`) and `flint project add`, `import-issues`, `refresh-issues` and `use-issue-title` need **Add project items** (`mcpServer.actions.projects`). All are off by default.
 
 `flint <command> --help` says whether an agent can run the command.
 
@@ -110,6 +111,7 @@ flint workflow run feature --task-file issue.md --agent codex
 |---|---|---|
 | `flint run list` | reads | Every run, newest first: id, state (and "needs you"), workflow, current step, title. |
 | `flint run show <run>` | reads | A run: its state, error or limit, task, folder, what you can do now, the steps and the end of its log. |
+| `flint run artifact <run> --step <step> --path <path>` | reads | Prints the copy Flint keeps of a file the step left (its `artifacts`); a file that is not text is refused. |
 | `flint run wait <run> [--timeout <s>]` | reads | Waits without polling until the run needs you, is paused or is over. Exit status 0 done, 3 needs you (waiting for your approval, a failed step, paused by you or by a limit that does not resume by itself), 1 stopped or removed, 4 timed out. A run paused by a limit that resumes by itself keeps waiting. Ctrl-C stops waiting, not the run. |
 | `flint run approve <run>` | asks in Flint | Approves the step the run waits at for your approval, after you say yes in Flint's dialog (see above). |
 | `flint run send-back <run> --step <step> [--note <text>]` | file | Takes the steps from that step on again; the note goes to its agent (4,000 characters at most). |
@@ -147,6 +149,11 @@ flint run wait "$id"; [ $? -eq 3 ] && flint run show "$id"
 | `flint project clone <repo> <parent>` | | Clones a repository into a new folder inside `<parent>` (**Clone…**), after Flint's own dialog. |
 | `flint project cancel-clone` | | Stops the project's running clone. |
 | `flint project rename-config [<project>]` | | Renames an old project's `flint-backlog.json` to `flint-project.json`. |
+| `flint project issues [<project>] --repo <name> [--state open\|closed\|all] [--label <a,b>] [--milestone <title>] [--assignee <login\|none>] [--search <text>]` | reads | The preview of **Import Issues…**: number, state, title, labels, "imported as <item>". |
+| `flint project import-issues --repo <name> <number,…>` | | Makes an item from each issue (`12,15,#18`), linked to it; an issue already linked is skipped. |
+| `flint project refresh-issues [<project>]` | | **Refresh from Issues**: prints what was updated, the conflicts and the notes. |
+| `flint project use-issue-title <item>` | | Gives the item its issue's title after a conflict. |
+| `flint project report <item>` | | **Report to Issue…**: comments on the item's issue (and optionally closes it) after Flint's own dialog. Needs `projectIssues.writeBack`. |
 
 The item commands take `--project <folder|name>`.
 

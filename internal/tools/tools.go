@@ -190,7 +190,7 @@ func builtin() []Tool {
 		{
 			ID: "dlv", Name: "Delve", Group: GroupLanguages,
 			Feature: "Go debugger",
-			Install: "go install github.com/go-delve/delve/cmd/dlv@latest", Docs: "guides/run-debug-test.md#debugger-go",
+			Install: "go install github.com/go-delve/delve/cmd/dlv@latest", Docs: "guides/run-debug-test.md#requirements",
 			candidates: one("dlv", "version"),
 		},
 		{

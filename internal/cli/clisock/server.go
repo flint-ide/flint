@@ -75,6 +75,11 @@ type Options struct {
 	// outside Flint may run one command (cli.Env.ConfirmAgent); nil
 	// refuses every agent.
 	ConfirmAgent func(ctx context.Context, a cli.AgentRequest) error
+	// Unlock, when set, releases Paths.Lock, which the caller already took
+	// (hostmode.AcquireLock) so that nothing could start between its check
+	// and Start. Start then does not take the lock again, and it calls
+	// Unlock when it fails or on Close.
+	Unlock func()
 }
 
 // Server serves the command line until Close.
@@ -92,22 +97,32 @@ type Server struct {
 	wg    sync.WaitGroup
 }
 
-// Start prepares the run directory, takes the lock, writes a fresh token and
-// listens. It refuses a system that cannot tell a socket's peer.
+// Start prepares the run directory, takes the lock (unless o.Unlock says
+// the caller holds it), writes a fresh token and listens. It refuses a
+// system that cannot tell a socket's peer.
 func Start(o Options) (*Server, error) {
+	refuse := func(err error) (*Server, error) {
+		if o.Unlock != nil {
+			o.Unlock()
+		}
+		return nil, err
+	}
 	if !hostmode.PeerCredSupported {
-		return nil, errors.New("this system cannot identify a socket's peer: no command line")
+		return refuse(errors.New("this system cannot identify a socket's peer: no command line"))
 	}
 	if o.Registry == nil || o.Classify == nil {
-		return nil, errors.New("clisock: Registry and Classify are required")
+		return refuse(errors.New("clisock: Registry and Classify are required"))
 	}
 	p := o.Paths
-	if err := hostmode.PrepareRunDir(p.Dir); err != nil {
-		return nil, err
-	}
-	unlock, err := hostmode.AcquireLock(p.Lock)
-	if err != nil {
-		return nil, err
+	unlock := o.Unlock
+	if unlock == nil {
+		if err := hostmode.PrepareRunDir(p.Dir); err != nil {
+			return nil, err
+		}
+		var err error
+		if unlock, err = hostmode.AcquireLock(p.Lock); err != nil {
+			return nil, err
+		}
 	}
 	token, err := hostmode.WriteToken(p.Token)
 	if err != nil {

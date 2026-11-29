@@ -12,9 +12,15 @@ export class Capabilities {
     "run": boolean;
 
     /**
-     * Debug: a DAP adapter exists for the type (Delve for Go).
+     * Debug: the configuration can be debugged (see DebugTargetOf).
      */
     "debug": boolean;
+
+    /**
+     * Debugger is the adapter that debugs it ("dlv", "debugpy",
+     * "js-debug"), "" when none does.
+     */
+    "debugger": string;
 
     /**
      * Profile: the program serves a pprof endpoint (ProfileURL).
@@ -28,6 +34,9 @@ export class Capabilities {
         }
         if (!("debug" in $$source)) {
             this["debug"] = false;
+        }
+        if (!("debugger" in $$source)) {
+            this["debugger"] = "";
         }
         if (!("profile" in $$source)) {
             this["profile"] = false;
@@ -94,7 +103,18 @@ export class Config {
     "target"?: string;
 
     /**
-     * Debug tunes debugging (Go via `dlv dap`, see DebugAPI); optional.
+     * Program (TypePython): a .py file relative to Cwd.
+     */
+    "program"?: string;
+
+    /**
+     * Module (TypePython): a module run with -m ("pytest", "app.main").
+     * Exactly one of Program and Module is set.
+     */
+    "module"?: string;
+
+    /**
+     * Debug tunes debugging (see DebugTargetOf and DebugAPI); optional.
      */
     "debug"?: Debug | null;
 
@@ -128,7 +148,7 @@ export class Config {
         const $$createField4_0 = $$createType0;
         const $$createField7_0 = $$createType1;
         const $$createField9_0 = $$createType1;
-        const $$createField12_0 = $$createType3;
+        const $$createField14_0 = $$createType3;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("env" in $$parsedSource) {
             $$parsedSource["env"] = $$createField4_0($$parsedSource["env"]);
@@ -140,7 +160,7 @@ export class Config {
             $$parsedSource["buildFlags"] = $$createField9_0($$parsedSource["buildFlags"]);
         }
         if ("debug" in $$parsedSource) {
-            $$parsedSource["debug"] = $$createField12_0($$parsedSource["debug"]);
+            $$parsedSource["debug"] = $$createField14_0($$parsedSource["debug"]);
         }
         return new Config($$parsedSource as Partial<Config>);
     }
@@ -151,13 +171,16 @@ export class Config {
  */
 export class Debug {
     /**
-     * Adapter names the DAP adapter, e.g. "dlv" (`dlv dap`).
+     * Adapter names the DAP adapter: "dlv", "debugpy" or "js-debug". It is
+     * a name, never a program: the program comes from the user's settings.
+     * When set it must be the one the configuration debugs with.
      */
     "adapter"?: string;
     "stopOnEntry"?: boolean;
 
     /**
-     * Args are extra adapter arguments.
+     * Args are extra adapter arguments (Delve only; debugpy and js-debug
+     * ignore them, so a committed file can't add arguments to them).
      */
     "args"?: string[];
 
@@ -208,6 +231,11 @@ export enum Type {
      * TypeMake runs a Makefile target.
      */
     TypeMake = "make",
+
+    /**
+     * TypePython runs a Python script or module with the project's interpreter.
+     */
+    TypePython = "python",
 };
 
 // Private type creation functions

@@ -67,6 +67,19 @@ func (m *Manager) StartAdapter(ctx context.Context, id string, a Adapter, args j
 	return nil
 }
 
+// StartServer debugs with an adapter that listens on TCP and starts child
+// sessions (js-debug, see StartServer). A session already running under id
+// is stopped first.
+func (m *Manager) StartServer(ctx context.Context, id string, a Adapter, args json.RawMessage, breakpoints map[string][]SourceBreakpoint) error {
+	m.Stop(id)
+	s, err := StartServer(ctx, a, args, breakpoints, func(e Event) { m.events.Event(id, e) })
+	if err != nil {
+		return err
+	}
+	m.track(id, s)
+	return nil
+}
+
 // track keeps s under id until its adapter exits.
 func (m *Manager) track(id string, s *Session) {
 	m.mu.Lock()

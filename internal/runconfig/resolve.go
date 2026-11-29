@@ -34,6 +34,16 @@ type Launch struct {
 	// Go is set for TypeGo, so a debugger can build and launch the target itself
 	// (dlv dap takes the package, build flags and program arguments).
 	Go *GoTarget `json:"go,omitempty"`
+	// Python is set for TypePython: the interpreter (Tools.Python) and what
+	// it runs, for debugpy.
+	Python *PythonTarget `json:"python,omitempty"`
+}
+
+// Tools are the user's programs a launch runs with (from settings, never
+// from the project's files).
+type Tools struct {
+	// Python runs python configurations; "" is python3 on PATH.
+	Python string
 }
 
 // GoTarget is what a Go configuration builds and runs.
@@ -45,8 +55,14 @@ type GoTarget struct {
 	Binary string `json:"binary"`
 }
 
-// Resolve turns c into the processes to start for the project at root.
+// Resolve turns c into the processes to start for the project at root, with
+// the default tools.
 func Resolve(root string, c Config) (Launch, error) {
+	return ResolveWith(root, c, Tools{})
+}
+
+// ResolveWith turns c into the processes to start for the project at root.
+func ResolveWith(root string, c Config, tools Tools) (Launch, error) {
 	c = normalize(c)
 	if err := Validate(c); err != nil {
 		return Launch{}, err
@@ -78,6 +94,14 @@ func Resolve(root string, c Config) (Launch, error) {
 		launch.Go = &target
 	case TypeNpm:
 		launch.Steps = append(launch.Steps, scriptCommand(PackageManager(cwd), c.Script, c.Args))
+	case TypePython:
+		python := tools.Python
+		if python == "" {
+			python = "python3"
+		}
+		target := PythonTarget{Interpreter: python, Program: c.Program, Module: c.Module, Args: slices.Clone(c.Args)}
+		launch.Steps = append(launch.Steps, NewCommand(python, target.CommandArgs()...))
+		launch.Python = &target
 	case TypeMake:
 		var args []string
 		if c.Target != "" {
@@ -157,4 +181,12 @@ func envList(env map[string]string) []string {
 func goBinary(root string, c Config) string {
 	sum := sha256.Sum256([]byte(root + "\x00" + c.ID))
 	return filepath.Join(os.TempDir(), "flint-run", hex.EncodeToString(sum[:6]), Slug(c.Name))
+}
+
+// CommandArgs are the interpreter's arguments that run t.
+func (t PythonTarget) CommandArgs() []string {
+	if t.Module != "" {
+		return append([]string{"-m", t.Module}, t.Args...)
+	}
+	return append([]string{t.Program}, t.Args...)
 }

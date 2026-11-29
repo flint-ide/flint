@@ -17,7 +17,7 @@ import { trustFolder } from '../../store/trust'
 import { loadTasks, openTask as openAgentTask, showFolder, toggleChanges, useTasks } from '../../store/agentTasks'
 import { useAgentDefs, loadAgentDefs } from '../../store/agentDefs'
 import type { ScheduleView } from '../../../bindings/flint/internal/features/workflows/models'
-import { chatButton, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, workflowForPath, workflowViewKey, workflowViewTitle, type RunInfo, type StepInfo, type WorkflowInfo } from './workflows'
+import { chatButton, sizeText, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, workflowForPath, workflowViewKey, workflowViewTitle, type RunInfo, type StepInfo, type WorkflowInfo } from './workflows'
 
 export interface Listing {
   workflows: WorkflowInfo[]
@@ -414,6 +414,25 @@ export async function showTaskChanges(run: Pick<RunInfo, 'task'>): Promise<void>
 }
 
 export const openWorkflowFile = (path: string): void => useEditor.getState().openFile(path)
+
+/** The copy Flint keeps of a file a step left, as plain text for the step's detail; note says why there is none. */
+export async function readArtifact(runId: string, step: string, path: string): Promise<{ text: string; note: string }> {
+  try {
+    const c = await API.Artifact(runId, step, path)
+    if (c.binary) return { text: '', note: `This file is not text (${sizeText(c.size)}): open it in the worktree.` }
+    return { text: c.text, note: c.cut ? 'Only the first 1 MiB is shown.' : '' }
+  } catch (e) {
+    return { text: '', note: errorMessage(e) }
+  }
+}
+
+/** Open in worktree: the file as it is now in the run's worktree, in the editor. */
+export async function openInWorktree(run: Pick<RunInfo, 'task'>, path: string): Promise<void> {
+  const task = await taskOf(run)
+  if (!task) return showToast(TASK_GONE, 'error')
+  if (!(await showFolder(task.worktree))) return
+  useEditor.getState().openFile(`${task.worktree.replace(/\/+$/, '')}/${path}`)
+}
 
 /** The runs that wait for the user: the activity bar's badge and the status bar item (a hook). */
 export const useNeedsYou = (): number => useWorkflows((s) => (s.runs ? s.runs.filter((r) => r.needsUser).length : 0))

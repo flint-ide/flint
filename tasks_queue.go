@@ -132,12 +132,21 @@ func (a *App) activeTasks() int {
 	return len(active)
 }
 
-// budgetPause is why a task may not start a turn now: a budget is spent and
-// usage.pauseOverBudget is on (the rule AgentChatAPI.Prompt applies to a
-// chat, here for a task whose chat does not exist yet).
-func (a *App) budgetPause(taskID string) error {
+// budgetPause is why a task of agent ("" for any) may not start a turn now:
+// a budget is spent and usage.pauseOverBudget is on, or agent is a defined
+// agent whose own daily budget is spent (the rules AgentChatAPI.Prompt
+// applies to a chat, here for a task whose chat does not exist yet).
+func (a *App) budgetPause(taskID, agent string) error {
+	if a.usage == nil {
+		return nil
+	}
 	s := a.currentSettings().Usage
-	if !s.PauseOverBudget || a.usage == nil {
+	if p := a.definedProfile(agent); p != nil {
+		if err := a.agentGate(s, agent, "", p); err != nil {
+			return err
+		}
+	}
+	if !s.PauseOverBudget {
 		return nil
 	}
 	blocked := a.usage.Blocked(s.Limits(), taskID, s.Prices)
@@ -181,7 +190,7 @@ func (a *App) startQueuedTasks() {
 	open := a.openRepos(ctx)
 	next := agenttask.NextQueued(store, free, func(q agenttask.QueuedTask) bool {
 		return !a.isHeld(q.Task.ID) && open[q.Repo] && isDir(q.Task.Worktree) && a.isTrusted(q.Task.Worktree) &&
-			a.agentDown(q.Task.Agent) == "" && a.budgetPause(q.Task.ID) == nil
+			a.agentDown(q.Task.Agent) == "" && a.budgetPause(q.Task.ID, q.Task.Agent) == nil
 	})
 	for _, task := range next {
 		// A joint group comes as its lead and leaves the queue whole.
@@ -467,7 +476,7 @@ func (a *App) queueBlocked(repo string, task agenttask.Task, open map[string]boo
 	if why := a.agentDown(task.Agent); why != "" {
 		return "Not started by itself: when Flint last started a task of " + agentLabel(task.Agent) + ", " + strings.TrimPrefix(why, "the agent did not start: ") + ". Start now tries again"
 	}
-	if err := a.budgetPause(task.ID); err != nil {
+	if err := a.budgetPause(task.ID, task.Agent); err != nil {
 		return "Paused by the budget: " + strings.TrimPrefix(err.Error(), "paused: ")
 	}
 	return ""
@@ -574,7 +583,7 @@ func (t *TaskAPI) StartNow(id string) (TaskView, error) {
 			return TaskView{}, fmt.Errorf("the worktree %s is not trusted (%w)", m.Worktree, errJointUntrusted)
 		}
 	}
-	if err := a.budgetPause(members[0].ID); err != nil {
+	if err := a.budgetPause(members[0].ID, members[0].Agent); err != nil {
 		return TaskView{}, err
 	}
 	if err := a.dequeue(task); err != nil {

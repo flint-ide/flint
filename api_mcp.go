@@ -26,6 +26,7 @@ import (
 func newMCP(a *App) (*mcpserver.Server, *mcptools.Sources) {
 	sources := mcptools.NewSources()
 	sources.Actor = mcpActor{a}
+	sources.RunTools = a.runTools
 	sources.Orchestrator = &orchestrator{app: a}
 	server := mcpserver.New(mcpserver.Options{
 		Tools: func() []mcpserver.Tool {
@@ -56,12 +57,23 @@ func (a *App) allowMCP(root string) bool {
 }
 
 // offerMCP is the agents' MCPProvider: the server's URL and a token for one
-// session, which the driver revokes when the session's process ends.
+// session, which the driver revokes when the session's process ends. A
+// defined agent's session (its profile travels in ctx) gets a token offered
+// only its flint-tools; one whose profile allows none gets no server.
 func (a *App) offerMCP(ctx context.Context, cwd string) (as.MCPServer, bool) {
 	if !filepath.IsAbs(cwd) || !a.allowMCP(cwd) {
 		return as.MCPServer{}, false
 	}
-	url, token, revoke, err := a.mcp.Endpoint(filepath.Clean(cwd), as.CallerSlotFrom(ctx).ID)
+	var allow func(string) bool
+	if p, ok := as.ProfileFrom(ctx); ok {
+		if p.NoFlintTools {
+			return as.MCPServer{}, false
+		}
+		if p.FlintTools != nil {
+			allow = p.AllowsFlintTool
+		}
+	}
+	url, token, revoke, err := a.mcp.EndpointFor(filepath.Clean(cwd), as.CallerSlotFrom(ctx).ID, allow)
 	if err != nil {
 		a.logf("mcp server: %v", err)
 		return as.MCPServer{}, false

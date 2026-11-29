@@ -76,6 +76,15 @@ type EvaluateResult struct {
 	VariablesReference int    `json:"variablesReference"`
 }
 
+// ExceptionInfo is the adapter's account of the exception a thread stopped on
+// (Delve: the panic or fatal error). Details are left out: Flint shows the
+// description and the stack it already has.
+type ExceptionInfo struct {
+	ExceptionID string `json:"exceptionId"`
+	Description string `json:"description,omitempty"`
+	BreakMode   string `json:"breakMode"`
+}
+
 // Event is an adapter event passed through to the UI, e.g. "stopped",
 // "continued", "output", "terminated", "exited", "breakpoint".
 type Event struct {

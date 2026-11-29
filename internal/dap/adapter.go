@@ -17,6 +17,12 @@ type Adapter struct {
 	Dir  string
 	// ID is sent as the adapterID in initialize.
 	ID string
+	// ExceptionFilters are set with setExceptionBreakpoints after the
+	// breakpoints ("uncaught"); none: the request isn't sent.
+	ExceptionFilters []string
+	// Files are the file extensions whose breakpoints the adapter takes
+	// (".py"); empty: all.
+	Files []string
 }
 
 // StartAdapter starts a, launches with args (the DAP launch request's
@@ -40,6 +46,7 @@ func StartAdapter(ctx context.Context, a Adapter, args json.RawMessage, breakpoi
 		return nil, err
 	}
 	s := newSession()
+	s.adapterID, s.files, s.filters = a.ID, a.Files, a.ExceptionFilters
 	cmd := exec.Command(a.Argv[0], a.Argv[1:]...)
 	cmd.Dir, cmd.Env = a.Dir, a.Env
 	cmd.Stdin, cmd.Stdout = inR, outW
@@ -50,11 +57,11 @@ func StartAdapter(ctx context.Context, a Adapter, args json.RawMessage, breakpoi
 		return nil, err
 	}
 	s.closeIO = func() { _, _ = inW.Close(), outR.Close() }
-	s.connect(outR, inW, onEvent)
+	s.connect(outR, inW, onEvent, nil)
 
 	ctx, cancel := context.WithTimeout(ctx, startTimeout)
 	defer cancel()
-	if err := s.launch(ctx, a.ID, args, breakpoints); err != nil {
+	if err := s.launch(ctx, args, breakpoints); err != nil {
 		s.kill()
 		return nil, fmt.Errorf("%w%s", err, s.stderrTail())
 	}

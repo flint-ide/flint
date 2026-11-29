@@ -9,6 +9,7 @@ import (
 
 	as "flint/internal/agentsession"
 	"flint/internal/config"
+	"flint/internal/redact"
 )
 
 const (
@@ -25,13 +26,7 @@ type AgentChatAPI struct {
 
 // newAgentManager builds the session manager with every installed driver.
 func newAgentManager(a *App) *as.Manager {
-	m := as.NewManager(func(e as.Event) {
-		a.emit(eventAgentEvent, e)
-		a.observeTaskStart(e) // before the tracker moves the queue (tasks_queue.go)
-		a.tasks.Observe(e)    // agent tasks follow their chats (tasks_state.go)
-		a.observeChat(e)      // states and output for orchestration, notices (chat_notify.go)
-		a.observeUsage(e)     // usage_state.go
-	})
+	m := as.NewManager(a.agentEvent)
 	m.SetActionGate(a.actionGate()) // Flint's tools that act always ask (api_mcp_actions.go)
 	registerDrivers(m, a.untrusted, a.agentConfig, a.offerMCP)
 	syncCustomAgents(m, nil, a.currentSettings().CustomAgents, a.untrusted, a.offerMCP)
@@ -39,6 +34,21 @@ func newAgentManager(a *App) *as.Manager {
 		m.SetPolicy(p)
 	}
 	return m
+}
+
+// agentEvent fans one session event out to everything in Flint that follows
+// chats. The order matters.
+func (a *App) agentEvent(e as.Event) {
+	// First: the next prompt's gate must see this turn. The UI, the task
+	// queue and a notice (observeChat starts its delivery) can all start a
+	// turn once they see a turn_end; counting it later let a defined agent's
+	// max-turns be passed by one.
+	a.observeUsage(e)
+	a.emit(eventAgentEvent, e)
+	a.observeTaskStart(e) // before the tracker moves the queue (tasks_queue.go)
+	a.tasks.Observe(e)    // agent tasks follow their chats (tasks_state.go)
+	a.observeChat(e)      // states and output for orchestration, notices (chat_notify.go)
+	a.headlessEvent(e)    // the console answers what the chat would (daemon_headless.go)
 }
 
 // Agents lists the agents available for chat sessions: the native CLIs found,
@@ -72,7 +82,7 @@ func (c *AgentChatAPI) Resume(agent, cwd, sessionID, engine string) (as.SessionI
 	info, err := c.app.resumeChatWith(ctx, c.app.loadDefinedAgents(), agent, cwd, sessionID, engine)
 	if err == nil {
 		c.app.bindTaskChat(info, cwd, true, sessionID)
-		c.app.usageChats.bind(info.ID, usageChat{chat: sessionID, agent: info.Agent, cwd: cwd, model: info.Model})
+		c.app.usageChats.bind(info.ID, usageChat{chat: sessionID, agent: info.Agent, cwd: cwd, model: info.Model, profile: info.Profile, turnsBefore: c.app.usage.Turns(sessionID)})
 		c.app.adoptChat(info, cwd)
 	}
 	return info, err
@@ -106,8 +116,19 @@ func (c *AgentChatAPI) SetPolicy(p as.Policy) error {
 	return c.app.saveAgentPolicy(p)
 }
 
-// untrusted reports a folder in Restricted Mode, for the agent drivers.
-func (a *App) untrusted(cwd string) bool { return !a.isTrusted(cwd) }
+// untrusted reports a folder in Restricted Mode, for the agent drivers'
+// chats. A sandboxed agent task's worktree is one for a chat that is not
+// confined (the setting was switched off since): its project settings and
+// hooks were written by a confined agent. With the setting on, every chat
+// there is confined (agentSandbox) and loads them inside the sandbox.
+func (a *App) untrusted(cwd string) bool {
+	return !a.isTrusted(cwd) || !a.currentSettings().AgentTasks.Confined() && a.markedSandboxed(cwd)
+}
+
+// untrustedRun reports a folder whose code Flint does not run outside the
+// sandbox (runTrusted), for Flint's own agent runs (commit messages,
+// inline edits).
+func (a *App) untrustedRun(dir string) bool { return !a.runTrusted(dir) }
 
 func (a *App) agentPolicy() (as.Policy, bool) {
 	a.stateMu.Lock()
@@ -128,4 +149,31 @@ func (a *App) saveAgentPolicy(p as.Policy) error {
 	}
 	a.state = next
 	return nil
+}
+
+// ChatContext is text on its way into a chat draft (frontend askAgent): the
+// prompt and the texts of its attachments.
+type ChatContext struct {
+	Prompt      string               `json:"prompt"`
+	Attachments []ChatContextSnippet `json:"attachments"`
+}
+
+// ChatContextSnippet is one attachment of a ChatContext.
+type ChatContextSnippet struct {
+	Path string `json:"path"`
+	// Text is "" for a whole-file or line-range attachment (the agent reads the
+	// file), and comes back "" for a file that holds credentials as a whole.
+	Text string `json:"text"`
+}
+
+// RedactContext redacts what askAgent is about to put in a draft: every hand-off
+// to an agent passes through here (redact.ForAgent), so one rule applies to
+// all of them. Paths stay as they are: the agent needs them.
+func (c *AgentChatAPI) RedactContext(in ChatContext) ChatContext {
+	out := ChatContext{Prompt: redact.String(in.Prompt), Attachments: make([]ChatContextSnippet, len(in.Attachments))}
+	for i, a := range in.Attachments {
+		text, _ := redact.ForAgent(a.Path, a.Text)
+		out.Attachments[i] = ChatContextSnippet{Path: a.Path, Text: text}
+	}
+	return out
 }

@@ -88,10 +88,24 @@ func (r *rotatingFile) Write(p []byte) (int, error) {
 // redacting secrets, and returns a logger for Wails that keeps only warnings
 // (it logs every asset request at info). A log that can't be opened leaves
 // logging on stderr.
-func Setup() (wails *slog.Logger) {
+func Setup() (wails *slog.Logger) { return SetupWith(Options{Stderr: true}) }
+
+// Options say where the log goes besides its file.
+type Options struct {
+	// Stderr copies the log to standard error. Off, the log goes to the
+	// file only (the headless daemon's console must not get it); when the
+	// file can't be opened it goes to stderr all the same.
+	Stderr bool
+}
+
+// SetupWith is Setup with the log's copy on stderr chosen.
+func SetupWith(o Options) (wails *slog.Logger) {
 	var out io.Writer = os.Stderr
 	if f, err := openRotating(LogPath()); err == nil {
-		out = io.MultiWriter(os.Stderr, redactingWriter{f})
+		out = redactingWriter{f}
+		if o.Stderr {
+			out = io.MultiWriter(os.Stderr, out)
+		}
 	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: slog.LevelInfo}))) // also routes the log package
 	log.SetFlags(0)

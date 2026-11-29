@@ -54,6 +54,7 @@ func (f *fixture) waitState(want State) {
 
 // The whole path: argv, a child process, the relay, the host, a terminal.
 func TestConnRunsTerminalsThroughSSH(t *testing.T) {
+	requirePTY(t)
 	f := newFixture(t)
 	if got := f.conn.Status().State; got != StateIdle {
 		t.Fatalf("a new Conn is %s, want idle: it connects at first use", got)
@@ -108,6 +109,7 @@ func TestConnRunsTerminalsThroughSSH(t *testing.T) {
 // The remote session outlives the connection and a new connection continues
 // from the right seq: nothing is lost, nothing twice.
 func TestConnReconnectsAndContinuesFromTheLastSeq(t *testing.T) {
+	requirePTY(t)
 	f := newFixture(t)
 	flag := filepath.Join(f.cfg, "go")
 	script := `echo one; while [ ! -e ` + flag + ` ]; do sleep 0.05; done; echo two; read x; echo three-$x; sleep 60`
@@ -152,6 +154,7 @@ func TestConnReconnectsAndContinuesFromTheLastSeq(t *testing.T) {
 // The backoff is 1, 2, 4 … 60 s while a failing attempt follows another and a
 // session needs the machine; it stops when none does.
 func TestConnBackoffSequenceAndStopWhenUnused(t *testing.T) {
+	requirePTY(t)
 	f := newFixture(t)
 	if err := f.conn.Terminals().Start("t1", sh("echo up; sleep 60")); err != nil {
 		t.Fatal(err)
@@ -196,6 +199,7 @@ func TestConnBackoffSequenceAndStopWhenUnused(t *testing.T) {
 }
 
 func TestConnDoesNotReconnectWhenNothingIsInUse(t *testing.T) {
+	requirePTY(t)
 	f := newFixture(t)
 	if err := f.conn.Terminals().Start("t1", sh("echo done")); err != nil {
 		t.Fatal(err)
@@ -223,6 +227,7 @@ func TestConnDoesNotReconnectWhenNothingIsInUse(t *testing.T) {
 // ssh exiting before any protocol byte is a failure with ssh's explanation,
 // and nothing retries in a loop.
 func TestConnReportsAuthenticationFailure(t *testing.T) {
+	requirePTY(t)
 	f := newFixture(t)
 	f.setMode("deny")
 	err := f.conn.Terminals().Start("t1", sh("true"))
@@ -275,6 +280,7 @@ func TestConnRedactsStderr(t *testing.T) {
 }
 
 func TestConnKeepsAtMost8KiBOfStderr(t *testing.T) {
+	requirePTY(t)
 	f := newFixture(t)
 	f.setMode("noisy") // 400 lines of about 90 bytes, then the relay
 	if err := f.conn.Terminals().Start("t1", sh("echo quiet; sleep 60")); err != nil {
@@ -316,6 +322,7 @@ func TestConnCloseDuringAConnectionAttempt(t *testing.T) {
 }
 
 func TestConnCloseWhileWaitingToReconnect(t *testing.T) {
+	requirePTY(t)
 	f := newFixture(t)
 	if err := f.conn.Terminals().Start("t1", sh("echo up; sleep 60")); err != nil {
 		t.Fatal(err)
@@ -336,6 +343,7 @@ func TestConnCloseWhileWaitingToReconnect(t *testing.T) {
 // A session the remote host lost (here: the host was restarted) is reported,
 // not retried.
 func TestConnReportsSessionsTheHostNoLongerHas(t *testing.T) {
+	requirePTY(t)
 	f := newFixture(t)
 	if err := f.conn.Terminals().Start("t1", sh("echo up; sleep 60")); err != nil {
 		t.Fatal(err)
@@ -372,6 +380,7 @@ func TestNewRefusesAnInvalidMachine(t *testing.T) {
 }
 
 func TestSessionsClosedWhileDownAreClosedOnTheRemoteLater(t *testing.T) {
+	requirePTY(t)
 	f := newFixture(t)
 	if err := f.conn.Terminals().Start("t1", sh("echo up; sleep 60")); err != nil {
 		t.Fatal(err)

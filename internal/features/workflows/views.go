@@ -77,11 +77,31 @@ type StepView struct {
 	// TakenBy is the agent that takes the step instead of its own (the
 	// fallback after a usage limit), "" when none.
 	TakenBy string `json:"takenBy"`
+	// Parallel is the name of the group of steps that run at the same time
+	// with this one ("" = alone); Artifacts the files it must leave; If
+	// when it runs, as the user reads it ("changed docs/**", "Test
+	// continued"; "" = always).
+	Parallel  string   `json:"parallel"`
+	Artifacts []string `json:"artifacts"`
+	If        string   `json:"if"`
+	// NotRun: in a run, the step's condition did not hold (Output says
+	// why). Kept are the files its latest attempt left.
+	NotRun bool           `json:"notRun"`
+	Kept   []ArtifactView `json:"kept"`
 	// Command is what a script step runs, as the folder's checkout
 	// resolves its run configuration ("npm run test"); CommandProblem why
 	// it cannot be resolved. Set by List only (scripts.go).
 	Command        string `json:"command,omitempty"`
 	CommandProblem string `json:"commandProblem,omitempty"`
+}
+
+// ArtifactView is a file a step left: its size, whether Flint keeps a copy
+// (API.Artifact shows it) and, when not, why.
+type ArtifactView struct {
+	Path string `json:"path"`
+	Size int64  `json:"size"`
+	Kept bool   `json:"kept"`
+	Note string `json:"note"`
 }
 
 // RunView is a run as the run view and the Workflows panel show it.
@@ -150,14 +170,24 @@ func Actions(r Run) []string {
 	return out
 }
 
-func stepView(s Step) StepView {
-	return StepView{ID: s.ID, Title: s.Title, Kind: string(s.Kind), Agent: s.Agent, Run: s.Run, OnFail: s.OnFail, Text: s.Text}
+func stepView(s Step, steps []Step) StepView {
+	v := StepView{
+		ID: s.ID, Title: s.Title, Kind: string(s.Kind), Agent: s.Agent, Run: s.Run, OnFail: s.OnFail, Text: s.Text,
+		Parallel: s.Parallel, Artifacts: slices.Clone(s.Artifacts), Kept: []ArtifactView{},
+	}
+	if v.Artifacts == nil {
+		v.Artifacts = []string{}
+	}
+	if s.If != nil {
+		v.If = conditionText(*s.If, steps)
+	}
+	return v
 }
 
 func stepViews(steps []Step) []StepView {
 	out := make([]StepView, len(steps))
 	for i, s := range steps {
-		out[i] = stepView(s)
+		out[i] = stepView(s, steps)
 	}
 	return out
 }
@@ -182,11 +212,18 @@ func runView(r Run, taskState string) RunView {
 		v.Log = []LogEntry{}
 	}
 	for i, s := range r.Steps {
-		sv := stepView(s)
+		sv := stepView(s, r.Steps)
 		if i < len(r.Records) {
 			rec := r.Records[i]
 			sv.State, sv.Attempts, sv.Chat, sv.RunTab, sv.Output, sv.Skipped = rec.State, rec.Attempts, rec.Chat, rec.RunTab, rec.Output, rec.Skipped
-			sv.TakenBy = rec.Agent
+			sv.TakenBy, sv.NotRun = rec.Agent, rec.NotRun
+			for _, a := range rec.Artifacts {
+				av := ArtifactView{Path: a.Path, Size: a.Size, Kept: a.Kept}
+				if !a.Kept {
+					av.Note = notKeptNote
+				}
+				sv.Kept = append(sv.Kept, av)
+			}
 		}
 		v.Steps[i] = sv
 	}

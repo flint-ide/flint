@@ -2,6 +2,8 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ScheduleView } from '../../../bindings/flint/internal/features/workflows/models'
 import {
+  outputNote,
+  outputRows,
   actionHint, AGENT_ANSWER_NOTE, canRecheck, attemptsText, chatButton, defaultSendBack, holdDetail, originText, sendBackLabel, formatWhen, groupRuns, holdText, initialStep, nameProblem, needsYouCount, needsYouText, noteProblem,
   onFailHint, orderedActions, pickWorkflow, primaryAction, runIdOf, restrictedNote, runStateLabel, runStatus, runTone, sendBackChoices, sourceLabel,
   MAX_TASK_BYTES, stepBadge, stoppedStep, outputLabel, capitalize, stepCount, stepKind, stepWho, taskProblem, usable, workflowMeta,
@@ -530,5 +532,32 @@ describe('workflowHistory', () => {
   })
   it('is empty for a workflow that never ran', () => {
     assert.deepEqual(workflowHistory(runs, '/w', 'never'), [])
+  })
+})
+
+describe('outputRows', () => {
+  it('lists the kept attempts, latest first', () => {
+    const outputs = [
+      { attempt: 1, size: 10, cut: false, kept: true },
+      { attempt: 2, size: 10, cut: false, kept: false },
+      { attempt: 3, size: 10, cut: true, kept: true },
+    ]
+    assert.deepEqual(
+      outputRows({ outputs }).map((o) => o.attempt),
+      [3, 1],
+    )
+  })
+  it('is empty without outputs', () => {
+    assert.deepEqual(outputRows({}), [])
+    assert.deepEqual(outputRows({ outputs: [{ attempt: 1, size: 1, cut: false, kept: false }] }), [])
+  })
+})
+
+describe('outputNote', () => {
+  it('names the attempt and size', () => {
+    assert.equal(outputNote({ attempt: 2, size: 2048, cut: false }), 'The whole output of attempt 2 (2.0 KiB).')
+  })
+  it('says when the middle was left out', () => {
+    assert.match(outputNote({ attempt: 1, size: 1 << 20, cut: true }), /^The whole output of attempt 1 \(1\.0 MiB\)\. .*middle was left out\.$/)
   })
 })

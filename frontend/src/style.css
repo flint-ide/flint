@@ -4285,6 +4285,19 @@ button.wf-node:focus-visible {
   border: 1px solid var(--border);
   border-radius: 6px;
 }
+/* Full output: a long plain text, taller than the tail. */
+.wf-output-full {
+  max-height: 520px;
+}
+.wf-pane-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 400;
+}
 .wf-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));

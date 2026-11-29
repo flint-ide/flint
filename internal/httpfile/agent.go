@@ -30,8 +30,10 @@ var onlyVars = regexp.MustCompile(`^(?:\s*\{\{[^{}]*\}\}\s*)+$`)
 // request as written (req, variables not substituted; nil when the request
 // the response came from is no longer in the file, or when the file's text
 // could not be had: haveText false), the environment's name, and the response
-// or the error (errText), each part bounded. Credential headers are redacted
-// by name here; askAgent redacts the whole text by shape afterwards. A
+// or the error (errText), each part bounded. Credential headers, literal
+// values of credential-named query parameters and literal user info are
+// redacted by name here (writtenURL); askAgent redacts the whole text by
+// shape afterwards. A
 // "< file" body is named, never read. The URLs that were sent (in the error,
 // the response's URL and where redirects led) had the environment's values
 // filled in, so their query values and user info are left out (agentURLs).
@@ -65,7 +67,7 @@ func AgentReport(req *Request, env string, resp *Response, errText string, haveT
 // requestText is the request line, headers and a bounded inline body.
 func requestText(r Request) string {
 	var b strings.Builder
-	b.WriteString(r.Method + " " + r.URL)
+	b.WriteString(r.Method + " " + writtenURL(r.URL))
 	if r.Version != "" {
 		b.WriteString(" " + r.Version)
 	}
@@ -154,6 +156,52 @@ func headerValue(h Header) string {
 
 // sentURL matches a URL in text (url.Error quotes it: Get "https://…": …).
 var sentURL = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s"'<>` + "`" + `]+`)
+
+// sensitiveParam matches query parameter names whose values carry
+// credentials: the header rule applied to names (X-Amz-Signature,
+// X-Amz-Credential and X-Amz-Security-Token included), plus the short names
+// APIs use for keys, signatures and OAuth codes.
+var sensitiveParam = regexp.MustCompile(`(?i)^(?:key|sig|code)$|token|secret|passw|pwd|api[-_]?key|access[-_]key|signature|credential|session|^(?:auth|authorization)$`)
+
+// writtenURL is a URL as written in the .http file, for the agent: the values
+// of parameters named like credentials and the user info are redacted when
+// they hold a literal part (?key=AIza…, user:pass@), and kept when they are
+// only {{variable}} references. Other parameters stay: they are the context
+// the agent needs (?page=2&q=status).
+func writtenURL(u string) string {
+	base, query := u, ""
+	if cut := strings.IndexAny(u, "?#"); cut >= 0 {
+		base, query = u[:cut], u[cut:]
+	}
+	if scheme, rest, ok := strings.Cut(base, "://"); ok {
+		host, path := rest, ""
+		if slash := strings.IndexByte(rest, '/'); slash >= 0 {
+			host, path = rest[:slash], rest[slash:]
+		}
+		if at := strings.LastIndexByte(host, '@'); at >= 0 && !onlyVarParts(host[:at]) {
+			base = scheme + "://[credentials]@" + host[at+1:] + path
+		}
+	}
+	query = queryPart.ReplaceAllStringFunc(query, func(p string) string {
+		m := queryPart.FindStringSubmatch(p)
+		if m[3] == "=" && m[4] != "" && sensitiveParam.MatchString(m[2]) && !onlyVars.MatchString(m[4]) {
+			return m[1] + m[2] + "=[redacted]"
+		}
+		return p
+	})
+	return base + query
+}
+
+// onlyVarParts reports whether user info (user, or user:password) is made
+// only of {{variable}} references.
+func onlyVarParts(userinfo string) bool {
+	for part := range strings.SplitSeq(userinfo, ":") {
+		if part != "" && !onlyVars.MatchString(part) {
+			return false
+		}
+	}
+	return true
+}
 
 // queryPart matches one parameter of a query or fragment: its separator, name and value.
 var queryPart = regexp.MustCompile(`([?&;#])([^?&;#=]*)(=?)([^?&;#]*)`)

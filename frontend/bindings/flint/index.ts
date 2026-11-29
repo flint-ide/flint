@@ -102,6 +102,7 @@ export {
     ReviewResult,
     RunConfigs,
     SendOptions,
+    SessionSaveResult,
     SignInCode,
     TaskComparison,
     TaskFileDiff,

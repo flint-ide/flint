@@ -18,7 +18,7 @@ import { showToast } from './dialog'
 import { createDraftReporter, draftFlags } from '../lib/draftReport'
 import { createEventHold } from '../lib/eventHold'
 import { createReorderer, type Reorderer } from '../lib/reorder'
-import type { SavedChat } from '../lib/sessionSnapshot'
+import type { SavedChat, Shortened } from '../lib/sessionSnapshot'
 import { useEditor } from './editor'
 import { loadAgentDefs } from './agentDefs'
 import { savedEngine, type ProfileInfo } from '../lib/agentDefs'
@@ -38,6 +38,8 @@ export interface ChatSession {
   attachments: Attachment[]
   /** Restored after a restart: the agent is reconnected on the next message. */
   dormant?: boolean
+  /** How its saved transcript was shortened to fit the session file; the chat says so (lib/sessionSnapshot.ts, fitSnapshot). */
+  shortened?: Shortened
   /** The chat whose agent started this one (start_agent); its turn ends are told to that parent, not to the user. */
   parent?: string
   /** What a defined agent's chat may do (SessionInfo.profile); absent for none, or not known yet for a restored chat. */
@@ -197,7 +199,9 @@ export const useAgentChat = createStore<AgentChatState>((set, get) => ({
 
   restore: (saved) => {
     if (get().sessions[saved.id]) return
-    const session: ChatSession = { ...saved, engine: savedEngine(saved), chat: settle(saved.chat), attachments: [], dormant: true }
+    // An unknown value (a file written by hand) reads as the stronger note.
+    const shortened: Shortened | undefined = saved.shortened === 'details' ? 'details' : saved.shortened ? 'messages' : undefined
+    const session: ChatSession = { ...saved, shortened, engine: savedEngine(saved), chat: settle(saved.chat), attachments: [], dormant: true }
     set((s) => ({ sessions: { ...s.sessions, [saved.id]: session }, order: [...s.order, saved.id] }))
     useEditor.getState().openChat(saved.id, saved.agent, true)
   },

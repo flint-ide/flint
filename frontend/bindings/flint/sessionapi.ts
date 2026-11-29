@@ -24,7 +24,7 @@ export function Exists(path: string): $CancellablePromise<boolean> {
 }
 
 /**
- * Forget drops the saved session of root.
+ * Forget drops the saved session of root (and what was logged about it).
  */
 export function Forget(root: string): $CancellablePromise<void> {
     return $Call.ByID(3806077685, root);
@@ -52,11 +52,17 @@ export function Load(root: string): $CancellablePromise<string> {
 /**
  * Save stores the session of root; data is a JSON document owned by the UI.
  * Terminal scrollback in it may show tokens or passwords: credentials are
- * removed from every string value before the file is written.
+ * removed from every string value before the file is written. A session over
+ * restore.MaxSize is not written (the last saved one is kept) and returns
+ * Saved: false; the frontend fits the session under the limit before sending
+ * it, so this is the hard bound behind it.
  */
-export function Save(root: string, data: string): $CancellablePromise<void> {
-    return $Call.ByID(1046005473, root, data);
+export function Save(root: string, data: string): $CancellablePromise<$models.SessionSaveResult> {
+    return $Call.ByID(1046005473, root, data).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 // Private type creation functions
 const $$createType0 = $models.LiveTerminals.createFrom;
+const $$createType1 = $models.SessionSaveResult.createFrom;

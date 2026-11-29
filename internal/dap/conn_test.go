@@ -2,11 +2,15 @@ package dap
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -198,5 +202,59 @@ func TestEvaluateFrameZeroIsAFrame(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("frame %d: arguments = %s, want %s", tc.frameID, got, tc.want)
 		}
+	}
+}
+
+// lockedBuffer is a writer whose content can be read while the conn writes.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+// start has written the request when it returns (so a request started first
+// is on the wire first, Session.launch); wait gives up with its context and
+// forgets the request.
+func TestStartWritesAndWaitForgets(t *testing.T) {
+	r, w := io.Pipe() // the adapter never answers
+	t.Cleanup(func() { _ = w.Close() })
+	out := &lockedBuffer{}
+	c := newConn(r, out, func(string, json.RawMessage) {}, nil)
+
+	cl, err := c.start("launch", map[string]any{"program": "/p/app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); !strings.Contains(got, `"command":"launch"`) || !strings.Contains(got, `"program":"/p/app"`) {
+		t.Fatalf("start returned before writing; on the wire: %q", got)
+	}
+	if _, err := c.start("configurationDone", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); strings.Index(got, `"launch"`) > strings.Index(got, `"configurationDone"`) {
+		t.Fatalf("written out of order: %q", got)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := cl.wait(ctx, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("wait = %v, want context.Canceled", err)
+	}
+	c.mu.Lock()
+	_, pending := c.pending[cl.seq]
+	c.mu.Unlock()
+	if pending {
+		t.Error("wait left the request pending")
 	}
 }

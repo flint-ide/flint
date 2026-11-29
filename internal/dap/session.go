@@ -240,8 +240,17 @@ func (s *Session) handshake(ctx context.Context, c *conn, initializedCh <-chan s
 	if err := c.Request(ctx, "initialize", init, nil); err != nil {
 		return err
 	}
+	// launch (or attach, for a child session) is written here, before the
+	// configuration below, on every connection: adapters may
+	// send initialized as soon as they answer initialize, and one that sees
+	// configurationDone first (debugpy) never answers launch. Only its answer
+	// is awaited concurrently: some adapters hold it until configurationDone.
+	call, err := c.start(request, args)
+	if err != nil {
+		return err
+	}
 	launched := make(chan error, 1)
-	go func() { launched <- c.Request(ctx, request, args, nil) }()
+	go func() { launched <- call.wait(ctx, nil) }()
 	answered := false
 	for initialized := false; !initialized; {
 		select {

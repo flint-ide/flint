@@ -70,20 +70,46 @@ func newConn(r io.Reader, w io.Writer, onEvent func(string, json.RawMessage), on
 
 // Request sends command and decodes the response body into out (which may be nil).
 func (c *conn) Request(ctx context.Context, command string, args, out any) error {
-	ch := make(chan *message, 1)
-	seq, err := c.send(message{Type: "request", Command: command, Arguments: mustJSON(args)}, ch)
+	cl, err := c.start(command, args)
 	if err != nil {
 		return err
 	}
+	return cl.wait(ctx, out)
+}
+
+// call is a request on the wire whose response has not been read yet.
+type call struct {
+	c       *conn
+	command string
+	seq     int
+	ch      chan *message
+}
+
+// start writes command before it returns, so a request started first is on
+// the wire before any sent after it, even when its response is awaited
+// concurrently with theirs (launch, Session.launch). The response must be
+// collected with wait.
+func (c *conn) start(command string, args any) (*call, error) {
+	ch := make(chan *message, 1)
+	seq, err := c.send(message{Type: "request", Command: command, Arguments: mustJSON(args)}, ch)
+	if err != nil {
+		return nil, err
+	}
+	return &call{c: c, command: command, seq: seq, ch: ch}, nil
+}
+
+// wait reads the call's response and decodes its body into out (which may
+// be nil). It drops the pending entry whatever the outcome.
+func (cl *call) wait(ctx context.Context, out any) error {
 	defer func() {
-		c.mu.Lock()
-		delete(c.pending, seq)
-		c.mu.Unlock()
+		cl.c.mu.Lock()
+		delete(cl.c.pending, cl.seq)
+		cl.c.mu.Unlock()
 	}()
 	select {
-	case resp := <-ch:
+	case resp := <-cl.ch:
 		if resp.Success == nil || !*resp.Success {
-			return &Error{Command: command, Message: responseError(resp)}
+			return &Error{Command: cl.command, Message: responseError(resp)}
 		}
 		if out == nil || len(resp.Body) == 0 || string(resp.Body) == "null" {
 			return nil
@@ -91,7 +117,7 @@ func (c *conn) Request(ctx context.Context, command string, args, out any) error
 		return json.Unmarshal(resp.Body, out)
 	case <-ctx.Done():
 		return ctx.Err()
-	case <-c.done:
+	case <-cl.c.done:
 		return ErrClosed
 	}
 }

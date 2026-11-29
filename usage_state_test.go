@@ -1,13 +1,16 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	as "flint/internal/agentsession"
 	"flint/internal/agenttask"
+	"flint/internal/orchestrate"
 	"flint/internal/settings"
 	"flint/internal/usage"
 )
@@ -226,5 +229,42 @@ func TestBudgetPauseReadsTheAgentsProfile(t *testing.T) {
 	}
 	if err := a.budgetPause("", "writer"); err != nil {
 		t.Errorf("another agent: %v", err)
+	}
+}
+
+// The turn_end that reaches a defined agent's max-turns is counted before
+// anything it sets off can start a turn: a notice waiting for the chat is
+// delivered on its own goroutine as soon as observeChat sees the end, and
+// must meet the limit. Before the order was fixed, the scheduler sometimes
+// ran that goroutine first and the chat got one turn too many, so the end
+// is repeated.
+func TestTurnLimitIsCountedBeforeANoticeCanStartATurn(t *testing.T) {
+	f := newFamily(t)
+	f.openUsage()
+	t.Cleanup(f.closeUsage)
+	p := &as.Profile{Agent: "reviewer", MaxTurns: 1}
+	for i := 0; i < 50; i++ {
+		// A fresh chat each round (turns are counted per chat), working on
+		// its first turn with a notice from its child waiting.
+		f.usageChats.bind(f.parent, usageChat{chat: fmt.Sprintf("p%d", i), agent: "reviewer", cwd: "/x", profile: p})
+		f.orch.Prompted(f.parent)
+		f.notices.Add(f.parent, orchestrate.Notice{Child: f.child, State: agenttask.Finished})
+		f.agentEvent(as.Event{SessionID: f.parent, Kind: as.KindTurnEnd, StopReason: as.StopEndTurn})
+
+		var problem string
+		for j := 0; j < 500 && problem == ""; j++ {
+			if v, ok := f.noticeProblems.Load(f.parent); ok {
+				problem = v.(string)
+			} else {
+				time.Sleep(10 * time.Millisecond)
+			}
+		}
+		if !strings.Contains(problem, "limit of 1 turn") {
+			t.Fatalf("round %d: the notice was not refused by the limit (problem %q, prompts %q)", i, problem, f.driver.got(f.parent))
+		}
+		f.noticeProblems.Delete(f.parent)
+	}
+	if got := f.driver.got(f.parent); len(got) != 0 {
+		t.Fatalf("the chat got a turn past its limit: %q", got)
 	}
 }

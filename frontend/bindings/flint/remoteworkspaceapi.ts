@@ -12,6 +12,12 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as dap$0 from "./internal/dap/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as lsp$0 from "./internal/lsp/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as remote$0 from "./internal/remote/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -70,6 +76,99 @@ export function Chats(machine: string, folder: string): $CancellablePromise<remo
 }
 
 /**
+ * DebugEvaluate evaluates an expression in the program on the machine, in a
+ * frame (-1: no frame). That is what the debugger is for: it needs a debug
+ * session, which needs a folder trusted on the machine.
+ */
+export function DebugEvaluate(id: string, expr: string, frame: number): $CancellablePromise<dap$0.EvaluateResult> {
+    return $Call.ByID(266335921, id, expr, frame).then(($result: any) => {
+        return $$createType4($result);
+    });
+}
+
+/**
+ * DebugExceptionInfo describes the exception a thread stopped on.
+ */
+export function DebugExceptionInfo(id: string, thread: number): $CancellablePromise<dap$0.ExceptionInfo> {
+    return $Call.ByID(3208790239, id, thread).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
+/**
+ * DebugScopes lists a frame's scopes.
+ */
+export function DebugScopes(id: string, frame: number): $CancellablePromise<dap$0.Scope[]> {
+    return $Call.ByID(1290405007, id, frame).then(($result: any) => {
+        return $$createType7($result);
+    });
+}
+
+/**
+ * DebugSetBreakpoints replaces the breakpoints of one remote file in a running
+ * remote session.
+ */
+export function DebugSetBreakpoints(id: string, uri: string, bps: dap$0.SourceBreakpoint[]): $CancellablePromise<dap$0.Breakpoint[]> {
+    return $Call.ByID(906040322, id, uri, bps).then(($result: any) => {
+        return $$createType9($result);
+    });
+}
+
+/**
+ * DebugStack returns the innermost frames of a thread. A frame in a file of
+ * the folder has its flint-remote:// address; one outside the folder (the
+ * runtime, a library) has a name and a line and no source.
+ */
+export function DebugStack(id: string, thread: number): $CancellablePromise<dap$0.StackFrame[]> {
+    return $Call.ByID(1082683554, id, thread).then(($result: any) => {
+        return $$createType11($result);
+    });
+}
+
+/**
+ * DebugStart debugs a run configuration of the machine's folder, by id, under
+ * the frontend's session id. Breakpoints are keyed by flint-remote:// address:
+ * only those of this machine and folder are sent, as relative paths. It returns
+ * once the program runs; the machine refuses it in Restricted Mode with its own
+ * sentence.
+ */
+export function DebugStart(id: string, machine: string, folder: string, configID: string, breakpoints: $models.Breakpoints): $CancellablePromise<void> {
+    return $Call.ByID(900645674, id, machine, folder, configID, breakpoints);
+}
+
+/**
+ * DebugStep runs one of continue, next, stepIn, stepOut or pause.
+ */
+export function DebugStep(id: string, action: string, thread: number): $CancellablePromise<void> {
+    return $Call.ByID(1916153552, id, action, thread);
+}
+
+/**
+ * DebugStop ends a remote debug session and its program.
+ */
+export function DebugStop(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2387501002, id);
+}
+
+/**
+ * DebugThreads lists the program's threads.
+ */
+export function DebugThreads(id: string): $CancellablePromise<dap$0.Thread[]> {
+    return $Call.ByID(368673487, id).then(($result: any) => {
+        return $$createType13($result);
+    });
+}
+
+/**
+ * DebugVariables lists the children of a scope or variable.
+ */
+export function DebugVariables(id: string, ref: number): $CancellablePromise<dap$0.Variable[]> {
+    return $Call.ByID(1002659551, id, ref).then(($result: any) => {
+        return $$createType15($result);
+    });
+}
+
+/**
  * Deny refuses a permission question.
  */
 export function Deny(machine: string, folder: string, chat: string, request: string): $CancellablePromise<void> {
@@ -96,7 +195,7 @@ export function GitCommit(machine: string, folder: string, message: string, path
  */
 export function GitShow(machine: string, folder: string, path: string): $CancellablePromise<$models.RemoteFile> {
     return $Call.ByID(755474800, machine, folder, path).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType16($result);
     });
 }
 
@@ -105,7 +204,7 @@ export function GitShow(machine: string, folder: string, path: string): $Cancell
  */
 export function GitStatus(machine: string, folder: string): $CancellablePromise<remoteproto$0.GitStatus> {
     return $Call.ByID(1538425803, machine, folder).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType17($result);
     });
 }
 
@@ -115,7 +214,7 @@ export function GitStatus(machine: string, folder: string): $CancellablePromise<
  */
 export function Info(machine: string): $CancellablePromise<$models.RemoteWorkspaceInfo> {
     return $Call.ByID(1947008703, machine).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType18($result);
     });
 }
 
@@ -125,8 +224,85 @@ export function Info(machine: string): $CancellablePromise<$models.RemoteWorkspa
  */
 export function InstallSteps(): $CancellablePromise<remote$0.InstallInstructions> {
     return $Call.ByID(3470356017).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType19($result);
     });
+}
+
+/**
+ * LSPChange sends the document's full text to the machine's server.
+ */
+export function LSPChange(machine: string, folder: string, rel: string, text: string): $CancellablePromise<void> {
+    return $Call.ByID(714458290, machine, folder, rel, text);
+}
+
+/**
+ * LSPClose closes the document on the machine's server.
+ */
+export function LSPClose(machine: string, folder: string, rel: string): $CancellablePromise<void> {
+    return $Call.ByID(4218194562, machine, folder, rel);
+}
+
+/**
+ * LSPCompletion returns the machine's completion items at a position.
+ */
+export function LSPCompletion(machine: string, folder: string, rel: string, line: number, character: number): $CancellablePromise<lsp$0.CompletionList> {
+    return $Call.ByID(3580797476, machine, folder, rel, line, character).then(($result: any) => {
+        return $$createType20($result);
+    });
+}
+
+/**
+ * LSPDefinition returns where the symbol at a position is defined, inside the
+ * folder.
+ */
+export function LSPDefinition(machine: string, folder: string, rel: string, line: number, character: number): $CancellablePromise<$models.RemoteLocations> {
+    return $Call.ByID(724237215, machine, folder, rel, line, character).then(($result: any) => {
+        return $$createType21($result);
+    });
+}
+
+/**
+ * LSPFormat returns the edits that format the document on the machine.
+ */
+export function LSPFormat(machine: string, folder: string, rel: string, tabSize: number, insertSpaces: boolean): $CancellablePromise<lsp$0.TextEdit[]> {
+    return $Call.ByID(1011948693, machine, folder, rel, tabSize, insertSpaces).then(($result: any) => {
+        return $$createType23($result);
+    });
+}
+
+/**
+ * LSPHover returns the machine's hover text at a position (plain text).
+ */
+export function LSPHover(machine: string, folder: string, rel: string, line: number, character: number): $CancellablePromise<string> {
+    return $Call.ByID(4050174088, machine, folder, rel, line, character);
+}
+
+/**
+ * LSPOpen opens a document of the folder on the machine's language server,
+ * with its current text, and reports whether the machine serves the file and
+ * the server's state.
+ */
+export function LSPOpen(machine: string, folder: string, rel: string, text: string): $CancellablePromise<$models.RemoteLSPStatus> {
+    return $Call.ByID(1734549062, machine, folder, rel, text).then(($result: any) => {
+        return $$createType24($result);
+    });
+}
+
+/**
+ * LSPReferences returns the usages of the symbol at a position, inside the
+ * folder.
+ */
+export function LSPReferences(machine: string, folder: string, rel: string, line: number, character: number): $CancellablePromise<$models.RemoteLocations> {
+    return $Call.ByID(59494112, machine, folder, rel, line, character).then(($result: any) => {
+        return $$createType21($result);
+    });
+}
+
+/**
+ * LSPSaved tells the machine's server the document was saved.
+ */
+export function LSPSaved(machine: string, folder: string, rel: string): $CancellablePromise<void> {
+    return $Call.ByID(962934949, machine, folder, rel);
 }
 
 /**
@@ -134,7 +310,7 @@ export function InstallSteps(): $CancellablePromise<remote$0.InstallInstructions
  */
 export function ListDir(machine: string, folder: string, path: string): $CancellablePromise<$models.RemoteListing> {
     return $Call.ByID(2666589122, machine, folder, path).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType25($result);
     });
 }
 
@@ -144,7 +320,7 @@ export function ListDir(machine: string, folder: string, path: string): $Cancell
  */
 export function NewTask(machine: string, folder: string, description: string, agent: string): $CancellablePromise<remoteproto$0.Task> {
     return $Call.ByID(878127386, machine, folder, description, agent).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType26($result);
     });
 }
 
@@ -155,7 +331,7 @@ export function NewTask(machine: string, folder: string, description: string, ag
  */
 export function Open(machine: string): $CancellablePromise<$models.RemoteWorkspaceInfo> {
     return $Call.ByID(640511431, machine).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType18($result);
     });
 }
 
@@ -166,7 +342,7 @@ export function Open(machine: string): $CancellablePromise<$models.RemoteWorkspa
  */
 export function Questions(machine: string, folder: string): $CancellablePromise<remoteproto$0.Question[]> {
     return $Call.ByID(2115848260, machine, folder).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType28($result);
     });
 }
 
@@ -176,7 +352,7 @@ export function Questions(machine: string, folder: string): $CancellablePromise<
  */
 export function ReadFile(machine: string, folder: string, path: string): $CancellablePromise<$models.RemoteFile> {
     return $Call.ByID(3001474241, machine, folder, path).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType16($result);
     });
 }
 
@@ -199,12 +375,22 @@ export function Run(machine: string, folder: string, run: string): $CancellableP
 }
 
 /**
+ * RunConfigs lists the folder's run configurations as the machine reads
+ * them, with the adapter each is debugged with.
+ */
+export function RunConfigs(machine: string, folder: string): $CancellablePromise<$models.RemoteRunConfigs> {
+    return $Call.ByID(1085346523, machine, folder).then(($result: any) => {
+        return $$createType29($result);
+    });
+}
+
+/**
  * RunLog is the whole output Flint keeps of a script step (attempt 0: the
  * latest).
  */
 export function RunLog(machine: string, folder: string, run: string, step: string, attempt: number): $CancellablePromise<remoteproto$0.StepOutput> {
     return $Call.ByID(1222388030, machine, folder, run, step, attempt).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType30($result);
     });
 }
 
@@ -213,7 +399,7 @@ export function RunLog(machine: string, folder: string, run: string, step: strin
  */
 export function Runs(machine: string, folder: string): $CancellablePromise<remoteproto$0.Run[]> {
     return $Call.ByID(2015502109, machine, folder).then(($result: any) => {
-        return $$createType13($result);
+        return $$createType31($result);
     });
 }
 
@@ -258,7 +444,7 @@ export function StartSearch(machine: string, folder: string, id: string, opts: $
  */
 export function StatFile(machine: string, folder: string, path: string): $CancellablePromise<$models.RemoteStat> {
     return $Call.ByID(3399645879, machine, folder, path).then(($result: any) => {
-        return $$createType14($result);
+        return $$createType32($result);
     });
 }
 
@@ -267,7 +453,7 @@ export function StatFile(machine: string, folder: string, path: string): $Cancel
  */
 export function Status(machine: string): $CancellablePromise<remote$0.WorkspaceStatus> {
     return $Call.ByID(1391314957, machine).then(($result: any) => {
-        return $$createType15($result);
+        return $$createType33($result);
     });
 }
 
@@ -299,7 +485,7 @@ export function StopTask(machine: string, folder: string, task: string): $Cancel
  */
 export function Tasks(machine: string, folder: string): $CancellablePromise<remoteproto$0.Task[]> {
     return $Call.ByID(3642547803, machine, folder).then(($result: any) => {
-        return $$createType16($result);
+        return $$createType34($result);
     });
 }
 
@@ -308,7 +494,7 @@ export function Tasks(machine: string, folder: string): $CancellablePromise<remo
  */
 export function Workflows(machine: string, folder: string): $CancellablePromise<remoteproto$0.WorkflowList> {
     return $Call.ByID(2868987523, machine, folder).then(($result: any) => {
-        return $$createType17($result);
+        return $$createType35($result);
     });
 }
 
@@ -318,7 +504,7 @@ export function Workflows(machine: string, folder: string): $CancellablePromise<
  */
 export function WriteFile(machine: string, folder: string, path: string, content: string, expect: string): $CancellablePromise<$models.RemoteSaved> {
     return $Call.ByID(2293568328, machine, folder, path, content, expect).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType36($result);
     });
 }
 
@@ -327,18 +513,36 @@ const $$createType0 = remoteproto$0.Run.createFrom;
 const $$createType1 = remoteproto$0.ChatEvents.createFrom;
 const $$createType2 = remoteproto$0.Chat.createFrom;
 const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = $models.RemoteFile.createFrom;
-const $$createType5 = remoteproto$0.GitStatus.createFrom;
-const $$createType6 = $models.RemoteWorkspaceInfo.createFrom;
-const $$createType7 = remote$0.InstallInstructions.createFrom;
-const $$createType8 = $models.RemoteListing.createFrom;
-const $$createType9 = remoteproto$0.Task.createFrom;
-const $$createType10 = remoteproto$0.Question.createFrom;
+const $$createType4 = dap$0.EvaluateResult.createFrom;
+const $$createType5 = dap$0.ExceptionInfo.createFrom;
+const $$createType6 = dap$0.Scope.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = dap$0.Breakpoint.createFrom;
+const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = dap$0.StackFrame.createFrom;
 const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = remoteproto$0.StepOutput.createFrom;
-const $$createType13 = $Create.Array($$createType0);
-const $$createType14 = $models.RemoteStat.createFrom;
-const $$createType15 = remote$0.WorkspaceStatus.createFrom;
-const $$createType16 = $Create.Array($$createType9);
-const $$createType17 = remoteproto$0.WorkflowList.createFrom;
-const $$createType18 = $models.RemoteSaved.createFrom;
+const $$createType12 = dap$0.Thread.createFrom;
+const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = dap$0.Variable.createFrom;
+const $$createType15 = $Create.Array($$createType14);
+const $$createType16 = $models.RemoteFile.createFrom;
+const $$createType17 = remoteproto$0.GitStatus.createFrom;
+const $$createType18 = $models.RemoteWorkspaceInfo.createFrom;
+const $$createType19 = remote$0.InstallInstructions.createFrom;
+const $$createType20 = lsp$0.CompletionList.createFrom;
+const $$createType21 = $models.RemoteLocations.createFrom;
+const $$createType22 = lsp$0.TextEdit.createFrom;
+const $$createType23 = $Create.Array($$createType22);
+const $$createType24 = $models.RemoteLSPStatus.createFrom;
+const $$createType25 = $models.RemoteListing.createFrom;
+const $$createType26 = remoteproto$0.Task.createFrom;
+const $$createType27 = remoteproto$0.Question.createFrom;
+const $$createType28 = $Create.Array($$createType27);
+const $$createType29 = $models.RemoteRunConfigs.createFrom;
+const $$createType30 = remoteproto$0.StepOutput.createFrom;
+const $$createType31 = $Create.Array($$createType0);
+const $$createType32 = $models.RemoteStat.createFrom;
+const $$createType33 = remote$0.WorkspaceStatus.createFrom;
+const $$createType34 = $Create.Array($$createType26);
+const $$createType35 = remoteproto$0.WorkflowList.createFrom;
+const $$createType36 = $models.RemoteSaved.createFrom;

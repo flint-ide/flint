@@ -13,3 +13,4 @@ frontend/.vite/
 /flint
 
 _site/
+/*.syso

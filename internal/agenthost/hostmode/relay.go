@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -89,7 +90,7 @@ func RelayExitCode(err error) int {
 // for a process that ends right after, or a test that closes in.
 func Relay(ctx context.Context, configDir string, in io.Reader, out io.Writer) error {
 	if !peerCredSupported {
-		return &RelayError{ExitRelayNoPeerCred, errors.New("this platform cannot identify the peers of a Unix socket, so the host will not start")}
+		return &RelayError{ExitRelayNoPeerCred, errors.New(NoPeerCredMessage(runtime.GOOS, "the background host will not start"))}
 	}
 	br := bufio.NewReaderSize(in, 2*maxHelloLine)
 	line, err := readHelloLine(br)

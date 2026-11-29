@@ -1,3 +1,5 @@
+//go:build unix
+
 package host
 
 import (
@@ -6,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -379,6 +382,60 @@ func TestSetTogglesAndStopsClearDecorations(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "the clear after uninstalling", func() bool { return len(clears()) > before })
+}
+
+// Turned off while a start for an open document is in progress: the process
+// that was starting does not run on, and turning it back on starts it again
+// for the document.
+func TestTurnedOffDuringAStartStopsIt(t *testing.T) {
+	f := setup(t, nil)
+	started, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	startedHook = func() {
+		once.Do(func() {
+			close(started)
+			<-release
+		})
+	}
+	t.Cleanup(func() { startedHook = nil })
+
+	txt := write(t, f.root, "a.txt", "x")
+	if err := f.h.EditorOpened(txt, 1, "x", true); err != nil {
+		t.Fatal(err)
+	}
+	<-started // the handshake is done; the process is not the running one yet
+	f.app.mu.Lock()
+	f.app.disabled["test.ext"] = true
+	f.app.mu.Unlock()
+	f.h.SettingsChanged("test.ext")
+	close(release)
+	e := f.h.exts["test.ext"]
+	waitFor(t, "the end of the start", func() bool {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		return e.starting == nil
+	})
+	if f.state() != StateDisabled || e.running() != nil {
+		t.Fatalf("turned off, yet running (state %s)", f.state())
+	}
+	waitFor(t, "the clear of the stopped process's decorations", func() bool {
+		c := f.app.eventsLike(EventDecorationsCleared)
+		return len(c) > 0 && strings.HasSuffix(c[len(c)-1], `[{"extension":"test.ext"}]`)
+	})
+	if strings.Contains(f.log(t), "editor/opened") {
+		t.Errorf("a process started for a turned-off extension was told of the document:\n%s", f.log(t))
+	}
+
+	f.app.mu.Lock()
+	f.app.disabled["test.ext"] = false
+	f.app.mu.Unlock()
+	f.h.SettingsChanged("test.ext")
+	waitFor(t, "the start after turning it on", func() bool {
+		return strings.Count(f.log(t), "initialize ") == 2 && strings.Contains(f.log(t), "editor/opened")
+	})
+	if f.state() != StateRunning {
+		t.Errorf("state = %s", f.state())
+	}
 }
 
 func TestCapabilitiesAndInstallMessageNameDecorations(t *testing.T) {

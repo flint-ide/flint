@@ -234,24 +234,26 @@ Virtualization of fixed-row-height lists (`src/lib/virtualList.ts`), fitting the
 
 ## Platforms
 
-Flint runs on macOS and Linux (x86_64 and arm64). Almost everything is portable Go driving portable CLIs; what differs per system lives in a few small files, so a port adds files rather than branches:
+Flint runs on macOS and Linux (x86_64 and arm64), and builds for Windows as a preview ([design/windows.md](design/windows.md)). Almost everything is portable Go driving portable CLIs; what differs per system lives in a few small files, so a port adds files rather than branches:
 
-- **Build tags, one file per system.** `foo_darwin.go` and `foo_linux.go` implement the same functions, and `foo_other.go` (`!darwin && !linux`) is the honest fallback for the rest: a no-op, a default or a "not supported on this system yet" error. Tests of system-specific code carry the same tag. Small differences that need no cgo or system package (a log directory, an install command, the default shell) are a `runtime.GOOS` switch in a pure function with a test for each system.
+- **Build tags, one file per system.** `foo_darwin.go` and `foo_linux.go` implement the same functions, and `foo_other.go` (`!darwin && !linux`) is the honest fallback for the rest: a no-op, a default or a "not supported on this system yet" error. `foo_windows.go` is added only where the Windows version is short, correct and testable (`internal/proctree`, `internal/osfile`, the sandbox refusal); a feature that belongs to a later stage of the Windows port fails with a message that says "Windows" instead. Feature code never reaches for `syscall` directly: file identity (`internal/osfile`: open a regular file without following links, count hard links) and process trees (`internal/proctree`: start in a group, signal the group; `taskkill /T` on Windows) have one API each. `scripts/windows-packages.sh check` makes every package say whether its tests run on Windows. Tests of system-specific code carry the same tag. Small differences that need no cgo or system package (a log directory, an install command, the default shell) are a `runtime.GOOS` switch in a pure function with a test for each system.
 - **Frontend.** `lib/platform.ts` tells the conventions apart by the web view's user agent (so server mode follows the browser's system): `Mod` is ⌘ on macOS and Ctrl elsewhere, `formatKeys` shows `⇧⌘P` or `Ctrl+Shift+P`, and `modKey(e)` replaces `e.metaKey` for ⌘-click style gestures. UI text never hard-codes a glyph: it formats a shortcut (`formatKeys('Mod+K')`, or `keyHint(id)` for a command's current keys). Where Ctrl is the modifier, a focused terminal keeps plain Ctrl+letter (and Ctrl+Shift+C / V) for the shell, a Vim editor keeps only Vim's essential Ctrl keys, and Run / Debug default to Shift+F10 / Shift+F9.
 
 On the Go side:
 
-| Piece | macOS | Linux |
-|---|---|---|
-| Window (`window_darwin.go` / `window_other.go`) | cgo/AppKit: native appearance, title bar metrics for the traffic lights, window shown before the page loads | GTK's own frame and a header bar with the menu button, window icon, shown on `ApplicationStarted`; appearance from `gsettings` |
-| Menu (`menu.go`) | app menu, Edit and Window menus, accelerators | File and Help only, no accelerators (GTK would take Ctrl keys from terminals; the frontend keymap runs them) |
-| File watching (`internal/watcher`) | FSEvents, one recursive stream | inotify, one watch per directory, new directories followed |
-| Trash (`internal/workspace`) | `NSFileManager` | freedesktop.org Trash specification, `gio trash` across file systems |
-| Reveal, colour scheme (`internal/desktop`) | `open -R` | FileManager1 over D-Bus, else `xdg-open`; `gsettings` |
-| Secrets (`go-keyring`) | Keychain | Secret Service (GNOME Keyring, KWallet) |
+| Piece | macOS | Linux | Windows (preview) |
+|---|---|---|---|
+| Window (`window_darwin.go` / `window_other.go`) | cgo/AppKit: native appearance, title bar metrics for the traffic lights, window shown before the page loads | GTK's own frame and a header bar with the menu button, window icon, shown on `ApplicationStarted`; appearance from `gsettings` | WebView2, no cgo; as Linux, without the GTK header bar |
+| Menu (`menu.go`) | app menu, Edit and Window menus, accelerators | File and Help only, no accelerators (GTK would take Ctrl keys from terminals; the frontend keymap runs them) | as Linux |
+| File watching (`internal/watcher`) | FSEvents, one recursive stream | inotify, one watch per directory, new directories followed | not yet (the tree refreshes on demand) |
+| Trash (`internal/workspace`) | `NSFileManager` | freedesktop.org Trash specification, `gio trash` across file systems | not yet |
+| Reveal, colour scheme (`internal/desktop`) | `open -R` | FileManager1 over D-Bus, else `xdg-open`; `gsettings` | not yet |
+| Secrets (`go-keyring`) | Keychain | Secret Service (GNOME Keyring, KWallet) | Credential Manager |
 | Notifications (`AlertsAPI`) | notifications (permission asked once, checked every time) and Dock badge; foreground from the window's focus and the app's activation | D-Bus notifications; no badge (the Agents button counts agents that need you, a different number); foreground from the window's focus |
-| Logs (`internal/diag`) | `~/Library/Logs/Flint` | `$XDG_STATE_HOME/flint` |
-| Config (`internal/config`) | `~/Library/Application Support/flint` | `$XDG_CONFIG_HOME/flint` |
+| Logs (`internal/diag`) | `~/Library/Logs/Flint` | `$XDG_STATE_HOME/flint` | `%LocalAppData%\Flint\Logs` |
+| Config (`internal/config`) | `~/Library/Application Support/flint` | `$XDG_CONFIG_HOME/flint` | `%AppData%\flint` |
+| Process trees (`internal/proctree`) | process groups, `SIGKILL` to the group | process groups, `SIGKILL` to the group | `taskkill /T /F` (by absolute path); no console window for children |
+| File identity (`internal/osfile`) | `O_NOFOLLOW`, `Stat_t.Nlink` | `O_NOFOLLOW`, `Stat_t.Nlink` | `FILE_FLAG_OPEN_REPARSE_POINT`, `GetFileInformationByHandle` |
 
 Single instance, dialogs and confirmations, terminals (PTY, process groups, `/proc` for a shell's directory), the login-shell `PATH` import, git, LSP, agents and run/debug are the same code on both.
 
@@ -263,16 +265,12 @@ In this build the `server` tag is Wails' only: Flint's development-server files 
 
 `flint daemon <folder>…` (`daemon_headless.go`, arguments in `internal/daemon`) is two processes of the binary. The supervisor, which the user started, checks the arguments and the command line's lock, then starts the core (`--daemon-core`) with `Setsid`, a lifeline pipe as fd 3 and, when its standard input and output are a terminal, `/dev/tty` as fd 4; it forwards Ctrl-C, `SIGTERM` and `SIGHUP` as `SIGTERM` and exits as the core did. The core marks fds 3 and 4 close-on-exec, probes the lock again, builds `NewApp`, the server build's `AlertsAPI` (no notifications) and calls `App.startup`, as the Wails lifecycle service does, which starts the features and the socket. A socket that did not start stops it. It then trusts the folders when asked (`WorkspaceAPI.TrustFolder`), opens them (`OpenFolder`, `AddRoot`), and on a signal or the lifeline's end cancels the context and calls `App.shutdown`, in Wails' order.
 
-### Windows: what's missing
+### Windows: a preview, by stages
 
-Windows is not supported yet. The layers above are where it would go:
+Flint compiles and vets for `windows/amd64` and `windows/arm64` on every CI run, and a Windows job tests the portable packages and builds an unsigned `flint.exe`. The plan, what works and what is refused in each stage, and the seams the later stages fill, are in [design/windows.md](design/windows.md). In short:
 
-- a `_windows.go` file watcher (`ReadDirectoryChangesW`), Trash (the Recycle Bin, `SHFileOperation` / `IFileOperation`) and reveal (`explorer /select,`), instead of the `_other.go` fallbacks;
-- terminals: `creack/pty` has no ConPTY support, so `internal/terminal` needs a ConPTY backend; process groups (`internal/proctree`, agent and run process trees) need Job Objects;
-- the login-shell `PATH` import and default shell (`internal/shellenv`) assume a POSIX shell; Windows would read the environment as is and default to PowerShell;
-- paths: code and tests that split on `/` or build `/proc` paths, VS Code's `%APPDATA%` location for the settings import, and the install hints in the tool check (`winget`);
-- packaging (an NSIS installer or MSIX from `build/windows`), a CI job, and the WebView2 runtime as a documented requirement;
-- `lib/platform.ts` already treats Windows like Linux (Ctrl, spelled-out shortcuts); the names it shows (`File Manager`, `system keyring`) would become Explorer and Credential Manager.
+- **Stage (a), now:** builds, opens, edits, Git, language servers, run configurations (with pipes instead of a terminal), debugger, databases. Refused with a message: terminals, the background host and the `flint` command (they need ConPTY and named pipes, stage b), agents, workflows and extension programs (`sandbox.CheckUnconfined`, stages c and d).
+- **Later:** terminals on ConPTY, named pipes and the `PATH` from the registry (b); agents without a sandbox after a warning (c); a Windows sandbox (d). File watching, Trash, Reveal and the colour scheme are small follow-ups through the `_other.go` seams.
 
 ## Design principles
 

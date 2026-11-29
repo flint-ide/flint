@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"flint/internal/extensions/manifest"
+	"flint/internal/extensions/sandbox"
 	"flint/internal/jsonrpc"
 	"flint/internal/proctree"
 	"flint/internal/shellenv"
@@ -49,6 +50,9 @@ func (p *proc) hasExited() bool {
 // start runs the program in its own process group with a minimal
 // environment, then completes the initialize handshake.
 func (e *ext) start() (*proc, error) {
+	if err := checkUnconfined(); err != nil {
+		return nil, err
+	}
 	path, args, err := e.m.Program(e.dir)
 	if err != nil {
 		return nil, err
@@ -230,3 +234,6 @@ func loginEnv() []string {
 	shellenv.Wait()
 	return MinimalEnv()
 }
+
+// checkUnconfined is a variable so a test can make the system refuse.
+var checkUnconfined = sandbox.CheckUnconfined

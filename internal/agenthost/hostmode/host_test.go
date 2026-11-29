@@ -225,3 +225,18 @@ func TestParseArgs(t *testing.T) {
 		})
 	}
 }
+
+func TestNoPeerCredMessage(t *testing.T) {
+	tests := []struct {
+		goos string
+		want string
+	}{
+		{"windows", "not supported on Windows yet: no command line"},
+		{"freebsd", "this system cannot identify a socket's peer: no command line"},
+	}
+	for _, tt := range tests {
+		if got := NoPeerCredMessage(tt.goos, "no command line"); got != tt.want {
+			t.Errorf("NoPeerCredMessage(%q) = %q, want %q", tt.goos, got, tt.want)
+		}
+	}
+}

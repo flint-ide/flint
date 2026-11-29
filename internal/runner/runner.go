@@ -20,6 +20,7 @@ import (
 
 	"github.com/creack/pty"
 
+	"flint/internal/proctree"
 	"flint/internal/runconfig"
 	"flint/internal/terminal"
 )
@@ -137,13 +138,13 @@ func (m *Manager) Stop(id string) {
 	if r == nil {
 		return
 	}
-	r.signal(syscall.SIGINT)
+	r.signal(proctree.Interrupt)
 	select {
 	case <-r.done:
 		return
 	case <-time.After(interruptGrace):
 	}
-	r.signal(syscall.SIGKILL)
+	r.signal(proctree.Kill)
 	select {
 	case <-r.done:
 	case <-time.After(killGrace):
@@ -190,7 +191,7 @@ func (m *Manager) CloseAll() {
 	}
 	m.mu.Unlock()
 	for _, r := range all {
-		r.signal(syscall.SIGKILL)
+		r.signal(proctree.Kill)
 	}
 }
 
@@ -201,12 +202,12 @@ func (m *Manager) get(id string) *run {
 }
 
 // signal marks the run stopped and signals the current step's process group.
-func (r *run) signal(sig syscall.Signal) {
+func (r *run) signal(send func(*os.Process) error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.stopped = true
 	if r.cmd != nil && r.cmd.Process != nil {
-		_ = syscall.Kill(-r.cmd.Process.Pid, sig)
+		_ = send(r.cmd.Process)
 	}
 }
 
@@ -223,6 +224,9 @@ func (m *Manager) execute(id string, r *run) {
 
 	if r.spec.Banner != "" {
 		out(dim + strings.ReplaceAll(r.spec.Banner, "\n", "\r\n") + reset + "\r\n")
+	}
+	if r.spec.PTY && !ptySupported {
+		out(dim + "(Windows: no terminal yet; output without colours, no input)" + reset + "\r\n")
 	}
 	res := Result{}
 	for i, step := range r.spec.Steps {
@@ -290,7 +294,7 @@ func (r *run) runStep(step runconfig.Command, chunks chan<- []byte, last bool) R
 		r.mu.Unlock()
 		return Result{}
 	}
-	if r.spec.PTY {
+	if useTerminal(r.spec, ptySupported) {
 		ptmx, err = pty.StartWithSize(cmd, winsize(r.spec.Cols, r.spec.Rows)) // own session = own process group
 		if err == nil {
 			go func() {
@@ -305,7 +309,7 @@ func (r *run) runStep(step runconfig.Command, chunks chan<- []byte, last bool) R
 			lines = &lineWriter{filter: r.spec.Filter, chunks: chunks}
 			cmd.Stdout = lines
 		}
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		proctree.Isolate(cmd)
 		cmd.WaitDelay = ioGrace
 		err = cmd.Start()
 		close(readDone)

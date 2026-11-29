@@ -13,15 +13,19 @@ func TestLogDirPerPlatform(t *testing.T) {
 	if err != nil {
 		t.Skip("no home directory")
 	}
-	tests := []struct{ goos, state, want string }{
-		{"darwin", "/ignored", filepath.Join(home, "Library", "Logs", "Flint")},
-		{"linux", "", filepath.Join(home, ".local", "state", "flint")},
-		{"linux", "/var/state", filepath.Join("/var/state", "flint")},
-		{"linux", "relative", filepath.Join(home, ".local", "state", "flint")},
+	abs := t.TempDir() // absolute on every system
+	cache := filepath.Join(abs, "cache")
+	tests := []struct{ goos, state, cache, want string }{
+		{"darwin", "/ignored", "", filepath.Join(home, "Library", "Logs", "Flint")},
+		{"linux", "", "", filepath.Join(home, ".local", "state", "flint")},
+		{"linux", abs, "", filepath.Join(abs, "flint")},
+		{"linux", "relative", "", filepath.Join(home, ".local", "state", "flint")},
+		{"windows", "", cache, filepath.Join(cache, "Flint", "Logs")},
+		{"windows", abs, cache, filepath.Join(cache, "Flint", "Logs")},
 	}
 	for _, tt := range tests {
-		if got := logDir(tt.goos, tt.state); got != tt.want {
-			t.Errorf("logDir(%q, %q) = %q, want %q", tt.goos, tt.state, got, tt.want)
+		if got := logDir(tt.goos, tt.state, tt.cache); got != tt.want {
+			t.Errorf("logDir(%q, %q, %q) = %q, want %q", tt.goos, tt.state, tt.cache, got, tt.want)
 		}
 	}
 }

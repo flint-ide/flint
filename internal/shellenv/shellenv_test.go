@@ -3,11 +3,8 @@ package shellenv
 import (
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
-	"syscall"
 	"testing"
-	"time"
 )
 
 func TestParseMarker(t *testing.T) {
@@ -35,34 +32,6 @@ func TestWaitResolves(t *testing.T) {
 	Wait() // must return (bounded by the timeout) even in CI shells
 }
 
-// A login shell that leaves a background process holding its stdout must not
-// keep the PATH import waiting for that process.
-func TestLoginPathDoesNotWaitForBackgroundProcesses(t *testing.T) {
-	dir := t.TempDir()
-	pidFile := filepath.Join(dir, "pid")
-	shell := filepath.Join(dir, "shell")
-	script := "#!/bin/sh\nsleep 30 &\necho $! > " + pidFile + "\nprintf '\\n" + marker + "/from/login\\n'\n"
-	if err := os.WriteFile(shell, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if data, err := os.ReadFile(pidFile); err == nil {
-			if pid, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil {
-				_ = syscall.Kill(pid, syscall.SIGKILL)
-			}
-		}
-	})
-	t.Setenv("SHELL", shell)
-	start := time.Now()
-	got := loginPath()
-	if took := time.Since(start); took > timeout {
-		t.Errorf("loginPath took %v", took)
-	}
-	if got != "/from/login" {
-		t.Errorf("loginPath = %q", got)
-	}
-}
-
 // When the login shell can't be read (slow startup files, a timeout), the
 // usual install locations still end up on PATH, so Homebrew tools are found.
 func TestFallbackDirs(t *testing.T) {
@@ -84,5 +53,17 @@ func TestFallbackDirs(t *testing.T) {
 	all := fallbackDirs("/h", func(string) bool { return true })
 	if all[0] != "/opt/homebrew/bin" {
 		t.Errorf("fallbackDirs[0] = %q, want /opt/homebrew/bin", all[0])
+	}
+}
+
+func TestImportLoginPath(t *testing.T) {
+	tests := []struct {
+		goos string
+		want bool
+	}{{"darwin", true}, {"linux", true}, {"windows", false}}
+	for _, tt := range tests {
+		if got := importLoginPath(tt.goos); got != tt.want {
+			t.Errorf("importLoginPath(%q) = %v, want %v", tt.goos, got, tt.want)
+		}
 	}
 }

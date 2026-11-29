@@ -5,7 +5,7 @@
 [![CI](https://github.com/flint-ide/flint/actions/workflows/ci.yml/badge.svg)](https://github.com/flint-ide/flint/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Flint is a fast, minimal workspace for AI-native work on macOS and Linux, with a headless build for servers and CI. Coding agents (Claude Code, Codex) do the work: in a built-in chat, in parallel agent tasks, and in workflows whose steps (plan, implement, test, review) are written down and end in a gate that only you can pass. A project board holds the work you plan to hand to them. A full editor, Git, run and debug, databases and an HTTP client sit around it, so you can understand, review and correct what the agents did without leaving the window. It is a single Go process with the system web view (WKWebView on macOS, WebKitGTK on Linux; Wails v3), not Electron, so it starts quickly and stays light on CPU and memory.
+Flint is a fast, minimal workspace for AI-native work on macOS and Linux (a preview for Windows), with a headless build for servers and CI. Coding agents (Claude Code, Codex) do the work: in a built-in chat, in parallel agent tasks, and in workflows whose steps (plan, implement, test, review) are written down and end in a gate that only you can pass. A project board holds the work you plan to hand to them. A full editor, Git, run and debug, databases and an HTTP client sit around it, so you can understand, review and correct what the agents did without leaving the window. It is a single Go process with the system web view (WKWebView on macOS, WebKitGTK on Linux; Wails v3), not Electron, so it starts quickly and stays light on CPU and memory.
 
 **Stack:** Go + [Wails v3](https://v3.wails.io) (system WebView, no Electron) · React 19 + TypeScript · CodeMirror 6 · xterm.js (WebGL)
 
@@ -116,6 +116,8 @@ make install    # macOS: builds build/bin/flint.app, copies it to /Applications,
 
 On Linux, download `Flint-vX.Y.Z-linux-amd64.tar.gz` (or `-arm64`) from the releases page and unpack it into `~/.local`, or build it with `wails3 task package:linux` ([Building on Linux](docs/DEVELOPMENT.md#building-on-linux), [Installation](site/installation.md#linux)).
 
+On Windows (preview), `go install github.com/wailsapp/wails/v3/cmd/wails3` in the checkout (the version of `go.mod`), then `wails3 task package:windows` builds `build\bin\flint.exe`, unsigned; CI uploads one from every run. Terminals, agents and workflows are not there yet ([design](docs/design/windows.md), [Installation](site/installation.md#windows-preview)).
+
 ### Headless (servers, CI, containers)
 
 `Flint-headless-vX.Y.Z-linux-amd64.tar.gz` (or `-arm64`) is one static binary with no window, GTK or WebKit: run `flint daemon <folder>` and use the `flint` command against it. Build it with Go alone: `make headless`. See [Installation](site/installation.md#headless-servers-ci-containers) and [Run Flint headless](site/how-to/run-flint-headless.md).
@@ -126,14 +128,15 @@ To run Flint:
 
 - macOS 12 or later, or
 - Linux on x86_64 or arm64 with GTK 4 and WebKitGTK 6.0 (Ubuntu 24.04+, Debian 13+, Fedora 39+), and a Secret Service (GNOME Keyring or KWallet) for stored passwords, or
+- Windows 10 (1809+) or 11 on x86_64 or arm64, as a preview built from source: no terminals, agents or workflows yet ([Installation](site/installation.md#windows-preview)), or
 - for the headless build: Linux on x86_64 or arm64, nothing else (no GTK, WebKit or display)
 
 To build Flint:
 
 - Go 1.27.4+
 - Node 22+
-- macOS: Xcode Command Line Tools; Linux: `libgtk-4-dev`, `libwebkitgtk-6.0-dev`, `libx11-dev` and a C compiler (see [Building on Linux](docs/DEVELOPMENT.md#building-on-linux))
-- `wails3` v3.0.0: `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0`
+- macOS: Xcode Command Line Tools; Linux: `libgtk-4-dev`, `libwebkitgtk-6.0-dev`, `libx11-dev` and a C compiler (see [Building on Linux](docs/DEVELOPMENT.md#building-on-linux)); Windows: nothing more (no C compiler; see [Building on Windows](docs/DEVELOPMENT.md#building-on-windows))
+- `wails3` v3.0.0 on macOS and Linux: `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0`; on Windows (preview) the version in `go.mod` (v3.1.0): `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`
 
 Optional tools, used by the features that need them:
 

@@ -522,6 +522,11 @@ Docker / Compose, Kubernetes and AWS Profiles are not part of Flint any more: th
 - **Extensions**: see [Extensions](#extensions). Their color themes appear under Appearance ▸ **Color theme** and as **Use …** buttons on the extension; choosing one copies it into the custom theme (interface, editor and terminal colors), checked by the same Go rules as an imported theme.
 - **Trusted folders**: see [Restricted Mode](#restricted-mode-workspace-trust).
 
+### Platforms
+
+- **macOS and Linux** are the supported systems (x86_64 and arm64 on Linux; Apple silicon and Intel on macOS).
+- **Windows (preview, build from source)** ([design](design/windows.md), [installation](../site/installation.md#windows-preview)): `wails3 task package:windows` builds an unsigned `flint.exe` for Windows 10 1809+ or 11 (WebView2); CI builds and tests it from every run. The window, folders, the editor, search, Git, language servers, the debugger, databases, the HTTP client, the project board and settings are the same code as on the other systems and should work; passwords are in the Credential Manager, settings in `%AppData%\flint`, logs in `%LocalAppData%\Flint\Logs`. Run configurations, tests and debug launches run with pipes (no colours, no input) because there are no terminals yet. Refused with a message that names Windows: **terminals** (New Terminal, Claude in a terminal tab; "Terminals are not supported on Windows yet."), **background terminals** and the **`flint` command line** ("not supported on Windows yet"), and **agents, workflows and extension programs** ("Flint does not run agents, workflows or extension programs on Windows yet: it has no sandbox for Windows, …"; extensions without a program, such as themes, still load). A sandbox the user asked for still fails closed. Move to Trash, Reveal in File Explorer and file watching are not there yet (the tree refreshes on demand). Only the build and the packages listed in `.github/windows-packages.txt` are tested on Windows. Later stages: terminals and the command line, agents without a sandbox after a warning, a Windows sandbox.
+
 ### macOS integration (Wails v3)
 
 - **Drag from Finder**: a folder dropped on the window opens in the window (or is attached to the workspace when one is already open); a file opens in a tab (up to 20 at a time). While dragging, the window shows what will happen.

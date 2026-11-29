@@ -119,7 +119,7 @@ export const AGENT_SANDBOX_TEXT = Object.freeze({
   commitsHint: 'Commits a confined agent makes on its task’s branch are not signed (signing needs ~/.gnupg, ~/.ssh or an agent’s socket, which the sandbox closes). Sign when you merge or squash.',
   writableLabel: 'Extra folders an agent may write',
   writableHint: (max: number) =>
-    `One folder per line (an absolute folder, or one under ~/), at most ${max}: a build cache (~/.cache/go-build, ~/.npm) or a custom agent’s data folder. Only what the agent needs: programs later run from here run unconfined. Agents’ and tools’ configuration (~/.claude, ~/.codex, ~/.config, ~/.local/bin) is never granted.`,
+    `One folder per line (an absolute folder, or one under ~/), at most ${max}: a custom agent’s data folder (build caches have their own “Build caches” option). Only what the agent needs: programs later run from here run unconfined. Agents’ and tools’ configuration (~/.claude, ~/.codex, ~/.config, ~/.local/bin) is never granted.`,
   socketsLabel: 'Allow local sockets',
   socketsHint:
     'Lets a confined agent open Unix sockets: the Docker socket, ssh-agent, gpg-agent. Off keeps them closed. Cannot be combined with Only listed hosts: a local socket (the session bus, the Docker socket) can start programs outside the sandbox.',

@@ -146,6 +146,9 @@ describe('what the switches show', () => {
     assert.match(AGENT_SANDBOX_TEXT.cachesWarning, /can then change what your own builds load/)
     assert.match(AGENT_SANDBOX_TEXT.cachesWarning, /never configuration or credentials/)
     assert.match(AGENT_SANDBOX_TEXT.commitsHint, /not signed/)
+    const hint = AGENT_SANDBOX_TEXT.writableHint(10)
+    assert.match(hint, /Build caches/)
+    assert.ok(!/~\/\.npm|go-build/.test(hint))
   })
 })
 

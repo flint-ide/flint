@@ -39,3 +39,11 @@ func SandboxHome(home string, env func(string) string) agentsession.EngineHome {
 		Seed: map[string]string{".claude.json": global},
 	}
 }
+
+// SandboxNetwork implements agentsession.NetworkHosts: the model API and what
+// the login refresh uses, and no telemetry, error reports or auto-update,
+// which a limited network would only refuse.
+func (d *Driver) SandboxNetwork() ([]string, []string) {
+	return []string{"api.anthropic.com", "console.anthropic.com", "platform.claude.com", "claude.ai"},
+		[]string{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"}
+}

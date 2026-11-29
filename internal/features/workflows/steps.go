@@ -3,6 +3,8 @@ package workflows
 import (
 	"context"
 	"slices"
+
+	"flint/internal/agent"
 )
 
 // advance starts the run's next step, if it has one to start now (change
@@ -40,7 +42,7 @@ func (e *engine) launch(r Run, from int) {
 		go func() {
 			defer e.wg.Done()
 			defer e.untrack(r.ID, s.exec)
-			e.take(ctx, r, s, e.evalCondition(ctx, r, s.member, &changeSet{e: e, task: r.Task}))
+			e.take(ctx, r, s, e.evalCondition(ctx, r, s.member, &changeSet{e: e}))
 		}()
 		return
 	}
@@ -73,7 +75,7 @@ func (e *engine) launch(r Run, from int) {
 		// A member the fallback agent takes again while its siblings still
 		// run keeps its condition: it held when the group started, and the
 		// siblings' scripts have changed the worktree since.
-		changes := &changeSet{e: e, task: r.Task}
+		changes := &changeSet{e: e}
 		results := make([]condResult, len(starts))
 		for k, t := range starts {
 			if siblingRuns {
@@ -179,6 +181,8 @@ func (e *engine) policy() policy {
 	p := policy{maxAttempts: s.MaxAttempts, fallback: s.FallbackAgent, resumeAfter: int64(s.ResumeAfterMinutes) * 60}
 	if p.fallback != "" {
 		p.available = e.host.Agents().Available
+		c, err := e.host.ChatModel(p.fallback, "", "")
+		p.fallbackSolo = err != nil || c.Engine != string(agent.Claude)
 	}
 	return p
 }

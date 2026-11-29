@@ -9,5 +9,7 @@ export {
 export {
     IndexEntry,
     IndexStatus,
-    InstallRequest
+    InstallRequest,
+    SourceEntry,
+    SourceStatus
 } from "./models.js";

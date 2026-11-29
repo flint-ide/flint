@@ -41,9 +41,11 @@ Check the status bar; it shows each server's state and, when a server is missing
    | TypeScript / JavaScript | `npm i -g @vtsls/language-server` (or `npm i -g typescript-language-server typescript`) |
    | Python | `pipx install basedpyright` (or `npm i -g pyright`) |
 
+   Another language: install its extension from Settings ▸ Extensions ▸ Repository (when you open a file of that type, the status bar names the extension to install), or add its server under [Settings ▸ Language Servers ▸ Custom language servers](../guides/editor-and-navigation.md#a-language-flint-doesnt-know).
+
    Flint finds servers through your login shell's `PATH`, so a server you can run in Terminal is found by Flint too.
 
-2. **Check Restricted Mode.** In an untrusted folder, rust-analyzer and the Python servers don't start because they run the folder's code. The message says "Restricted Mode: trust this folder to start its language server". Trust the folder if you trust its authors. See [Restricted Mode](../guides/restricted-mode.md).
+2. **Check Restricted Mode.** In an untrusted folder, rust-analyzer, the Python servers, every custom server and every server from an extension don't start, because they may run the folder's code. The message says "Restricted Mode: trust this folder to start its language server". Trust the folder if you trust its authors. See [Restricted Mode](../guides/restricted-mode.md).
 
 3. **TypeScript pin message.** If you see "typescript-language-server has no TypeScript installed next to it, and Flint never runs the folder's own copy", Flint refuses to run the folder's `node_modules/typescript`, for safety. Install TypeScript next to the server with `npm i -g typescript-language-server typescript`, or install vtsls instead, which uses its own bundled TypeScript.
 

@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react'
 import { Modal } from '../../components/layout/Modal'
 import { Select } from '../../components/ui/Select'
+import { useWorkspace } from '../../store/workspace'
 import { AgentPicker, useDefaultAgent } from './AgentPicker'
 import { ScriptNotice } from './ScriptNotice'
 import { StepFlow } from './StepFlow'
 import {
   COORDINATE_EXPLAIN, COORDINATE_TOOL_OFF, goalProblem, isRestrictedError, MAX_GOAL,
   defaultSendBack, nameProblem, noteProblem, pickWorkflow, sendBackChoices, sendBackLabel, sourceLabel, stepCount, taskProblem, usable,
-  whereItRuns, previewModel, previewNote, type StepModelInfo,
+  otherFolders, whereItRuns, previewModel, previewNote, type StepModelInfo,
 } from './workflows'
 import { closeDialog, coordinateWithAgent, createWorkflow, loadStepModels, openAgentContextSettings, sendBack, startRun, trustWorkflowFolder, useWorkflows } from './store'
-import { Alert, Button, Field, FieldDescription, FieldLabel, Form, FormActions, Input, Textarea } from '@flint-ide/ui'
+import { Alert, Button, Checkbox, Field, FieldDescription, FieldLabel, Form, FormActions, Input, Textarea } from '@flint-ide/ui'
 
 export type DialogHost = 'panel' | 'run'
 
@@ -129,6 +130,10 @@ function RunDialog({ dir, initial }: { dir: string; initial: string }) {
   const [agent, setAgent] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  // The other open folders the run may also work in (one joint group of agent tasks; Go checks each folder).
+  const roots = useWorkspace((s) => s.roots)
+  const others = otherFolders(roots, dir)
+  const [repos, setRepos] = useState<string[]>([])
   const workflows = listed?.listing?.workflows ?? []
   const picked = pickWorkflow(workflows, choice)
   const workflow = workflows.find((w) => w.name === picked)
@@ -157,7 +162,7 @@ function RunDialog({ dir, initial }: { dir: string; initial: string }) {
     if (!ready || !workflow) return
     setBusy(true)
     setError('')
-    const err = await startRun({ dir, workflow: workflow.name, description, agent: chosen })
+    const err = await startRun({ dir, repos: repos.filter((r) => others.includes(r)), workflow: workflow.name, description, agent: chosen })
     setBusy(false)
     if (err) setError(err)
   }
@@ -227,6 +232,26 @@ function RunDialog({ dir, initial }: { dir: string; initial: string }) {
             )}
             <FieldDescription>It takes every step that names no agent of its own.</FieldDescription>
           </Field>
+          {others.length > 0 && (
+            <Field>
+              <FieldLabel>Repositories</FieldLabel>
+              <Checkbox label={`${basename(dir)} (the folder you started from)`} checked disabled onCheckedChange={() => undefined} />
+              {others.map((f) => (
+                <Checkbox
+                  key={f}
+                  label={basename(f) || f}
+                  title={f}
+                  checked={repos.includes(f)}
+                  onCheckedChange={(on) => setRepos((cur) => (on === true ? [...cur, f] : cur.filter((x) => x !== f)))}
+                />
+              ))}
+              <FieldDescription>
+                {repos.length > 0
+                  ? 'One run works in all the checked repositories at once, each on its own branch; the agent must be Claude Code. A step can name the repositories it works in (repos: or repo:).'
+                  : 'Check another open folder to run in several repositories at once.'}
+              </FieldDescription>
+            </Field>
+          )}
           <Field>
             <FieldDescription>{whereItRuns(basename(dir))} You can stop, send back or approve from the run tab.</FieldDescription>
           </Field>

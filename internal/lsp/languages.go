@@ -6,55 +6,95 @@ import (
 	"strings"
 )
 
-// serverSpec describes how to run a language server.
+// serverSpec is the one unit that describes a built-in language: its file
+// types, its servers and why they may need a trusted folder. The lookup
+// tables below are derived from specs.
 type serverSpec struct {
-	// Language groups file types served by one server process.
+	// Language groups file types served by one server process ("python").
 	Language string
+	// Label is the language's name for people ("Python").
+	Label string
+	// Extensions map a lower-case extension with the dot to the LSP languageId.
+	Extensions map[string]string
 	// Candidates are tried in order; the first one on PATH wins.
 	Candidates [][]string
 	// Install is a hint shown when no candidate is installed.
 	Install string
+	// Trust is why the server needs a trusted folder (it runs the folder's
+	// code, a tool the folder names, or fetches what the folder names);
+	// "" runs it anywhere.
+	Trust string
+}
+
+// ext builds an Extensions map from one languageId and its extensions.
+func ext(id string, exts ...string) map[string]string {
+	m := make(map[string]string, len(exts))
+	for _, e := range exts {
+		m[e] = id
+	}
+	return m
+}
+
+func merge(maps ...map[string]string) map[string]string {
+	out := map[string]string{}
+	for _, m := range maps {
+		for k, v := range m {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 var specs = []serverSpec{
-	{Language: "go", Candidates: [][]string{{"gopls"}}, Install: "go install golang.org/x/tools/gopls@latest"},
+	{Language: "go", Label: "Go", Extensions: ext("go", ".go"), Candidates: [][]string{{"gopls"}}, Install: "go install golang.org/x/tools/gopls@latest"},
 	{
-		Language:   "typescript",
+		Language: "typescript", Label: "TypeScript and JavaScript",
+		Extensions: merge(
+			ext("typescript", ".ts", ".mts", ".cts"), ext("typescriptreact", ".tsx"),
+			ext("javascript", ".js", ".mjs", ".cjs"), ext("javascriptreact", ".jsx")),
 		Candidates: [][]string{{"vtsls", "--stdio"}, {"typescript-language-server", "--stdio"}},
 		Install:    "npm i -g @vtsls/language-server   (or typescript-language-server typescript)",
 	},
 	{
-		Language:   "python",
+		Language: "python", Label: "Python", Extensions: ext("python", ".py", ".pyi"),
 		Candidates: [][]string{{"basedpyright-langserver", "--stdio"}, {"pyright-langserver", "--stdio"}, {"pylsp"}},
 		Install:    "pipx install basedpyright   (or npm i -g pyright)",
+		Trust:      "the Python language server runs the folder's interpreter",
 	},
-	{Language: "rust", Candidates: [][]string{{"rust-analyzer"}}, Install: "rustup component add rust-analyzer"},
+	{
+		Language: "rust", Label: "Rust", Extensions: ext("rust", ".rs"), Candidates: [][]string{{"rust-analyzer"}},
+		Install: "rustup component add rust-analyzer",
+		Trust:   "rust-analyzer runs the folder's build scripts and proc macros",
+	},
 }
 
-// languageIDs maps file extensions to (server language, LSP languageId).
-var languageIDs = map[string][2]string{
-	".go":  {"go", "go"},
-	".ts":  {"typescript", "typescript"},
-	".tsx": {"typescript", "typescriptreact"},
-	".mts": {"typescript", "typescript"},
-	".cts": {"typescript", "typescript"},
-	".js":  {"typescript", "javascript"},
-	".jsx": {"typescript", "javascriptreact"},
-	".mjs": {"typescript", "javascript"},
-	".cjs": {"typescript", "javascript"},
-	".py":  {"python", "python"},
-	".pyi": {"python", "python"},
-	".rs":  {"rust", "rust"},
+// builtinByExt indexes specs by file extension. A test checks that no
+// extension is claimed twice.
+var builtinByExt = indexSpecs()
+
+type fileKind struct{ language, languageID string }
+
+func indexSpecs() map[string]fileKind {
+	byExt := map[string]fileKind{}
+	for _, s := range specs {
+		for e, id := range s.Extensions {
+			byExt[e] = fileKind{s.Language, id}
+		}
+	}
+	return byExt
 }
 
-// displayNames are how messages name Flint's own languages.
-var displayNames = map[string]string{"go": "Go", "typescript": "TypeScript and JavaScript", "python": "Python", "rust": "Rust"}
+// builtinFor finds Flint's own language for path by its extension.
+func builtinFor(path string) (fileKind, bool) {
+	k, ok := builtinByExt[strings.ToLower(filepath.Ext(path))]
+	return k, ok
+}
 
 // displayName is a language's name for people ("Python", not "python"):
 // Flint's own name, an extension's label, else the id capitalized.
 func displayName(language string) string {
-	if n, ok := displayNames[language]; ok {
-		return n
+	if s, ok := builtinSpec(language); ok {
+		return s.Label
 	}
 	if l, ok := extensionLanguage(language); ok && l.Label != "" {
 		return l.Label
@@ -68,8 +108,8 @@ func displayName(language string) string {
 // languageFor returns the server language and LSP languageId for a path:
 // Flint's own languages first, then an extension's that has a server.
 func languageFor(path string) (language, languageID string, ok bool) {
-	if ids, ok := languageIDs[strings.ToLower(filepath.Ext(path))]; ok {
-		return ids[0], ids[1], true
+	if k, ok := builtinFor(path); ok {
+		return k.language, k.languageID, true
 	}
 	if l, ok := extensionLanguageFor(path); ok && len(l.Candidates) > 0 {
 		return l.Language, l.LanguageID, true

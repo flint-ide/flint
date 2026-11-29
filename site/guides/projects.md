@@ -444,6 +444,8 @@ Add GET /cart/count to the API and show it as a badge on the cart icon.
 
 The item needs 2 to 10 names in `repos`. The panel and the board mark it as one agent.
 
+Add `workflow: <name>` too and Delegate starts **one [workflow run across all of the repositories](workflows.md#run-across-several-repositories)** instead of one agent chat: one plan, one review and one approval, a branch and a pull request per repository. The workflow's steps say where they work with `repos` and `repo`, naming the repositories as the item's `repos` does. Without `together`, `workflow` still means one run per repository.
+
 ### One agent or one per repository
 
 Use `together: true` when one change has to stay consistent across repositories and the agent needs to see both sides at once: an API and the client that calls it, a schema and the code that reads it, a library and an app that uses it. One agent can make the endpoint and its caller agree.

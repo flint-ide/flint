@@ -88,6 +88,9 @@ func (a *API) fingerprint(sc Schedule) (string, error) {
 			}
 			field(append([]string{"step-keys", st.Parallel, cond}, st.Artifacts...)...)
 		}
+		if len(st.Repos) > 0 || st.Repo != "" {
+			field(append([]string{"step-repos", st.Repo}, st.Repos...)...)
+		}
 		if st.Kind != KindScript {
 			continue
 		}

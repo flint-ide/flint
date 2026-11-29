@@ -1,6 +1,8 @@
 import { createStore } from '../lib/store'
 import { EventsOn } from '../wails/runtime'
+import * as LSP from '../../bindings/flint/lspapi'
 import type { lsp } from '../wails/models'
+import { currentFileTypes, sameFileTypes, setFileTypes } from '../lib/fileTypes'
 
 // Event payload, not part of a bound method signature, so Wails doesn't generate it.
 export interface Diagnostic {
@@ -13,6 +15,8 @@ export interface Diagnostic {
 /** Language-server state per language, for the status bar. */
 interface LspState {
   statuses: Record<string, lsp.Status>
+  /** Counts loads of the file-type table, so an open editor attaches its client when a language server appears. */
+  fileTypesVersion: number
   /** Usages popup content (null = closed). */
   usages: { symbol: string; locations: lsp.Location[] } | null
   showUsages: (symbol: string, locations: lsp.Location[]) => void
@@ -26,6 +30,7 @@ interface LspState {
 
 export const useLsp = createStore<LspState>((set) => ({
   statuses: {},
+  fileTypesVersion: 0,
   usages: null,
   showUsages: (symbol, locations) => set({ usages: { symbol, locations } }),
   closeUsages: () => set({ usages: null }),
@@ -67,10 +72,36 @@ export function diagnosticTotals(): { errors: number; warnings: number } {
   return { errors, warnings }
 }
 
+/** Asks Go for the file types in effect (Flint's own, custom servers, extensions); the editors follow fileTypesVersion. */
+export function loadFileTypes(): Promise<void> {
+  return LSP.FileTypes().then(
+    (list) => {
+      if (sameFileTypes(currentFileTypes(), list)) return // a save that changed nothing here must not reopen every document
+      setFileTypes(list)
+      useLsp.setState((s) => ({ fileTypesVersion: s.fileTypesVersion + 1 }))
+    },
+    () => undefined,
+  )
+}
+
+/**
+ * Why a file has no language server, and the extension of the default catalog
+ * that would add one (cached on this machine, no request). Undefined while
+ * unknown, and for a file that has a server.
+ */
+export function explainNoServer(path: string): Promise<lsp.Status | undefined> {
+  return LSP.Explain(path).then(
+    (st) => (st.state ? st : undefined),
+    () => undefined,
+  )
+}
+
 let subscribed = false
 export function subscribeLspEvents(): void {
   if (subscribed) return
   subscribed = true
+  void loadFileTypes()
+  EventsOn('settings:changed', () => void loadFileTypes()) // a custom language server was added, changed or removed
   EventsOn('lsp:diagnostics', (msg: { path: string; diagnostics: Diagnostic[] }) => {
     if (msg.diagnostics.length) diagnostics.set(msg.path, msg.diagnostics)
     else diagnostics.delete(msg.path)

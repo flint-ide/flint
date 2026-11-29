@@ -3,6 +3,7 @@ package workflows
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -39,6 +40,9 @@ type outcome struct {
 	// hint is a line for the user after a failure (sandboxHint), kept out
 	// of the feedback an agent gets.
 	hint string
+	// note is a line logged on the step whatever its end (the hosts the
+	// agent's sandbox refused, networkNote).
+	note string
 	// kept are the files a passing step left (artifacts.go); feedback is
 	// the note an agent step gets when it failed for one (Retry tells it).
 	kept     []Artifact
@@ -86,7 +90,10 @@ func (o outcome) apply(r Run, p policy, now int64) Run {
 
 // applyTo is the transition the outcome makes for step m: apply outside a
 // group, the member's own end in one.
-func (o outcome) applyTo(r Run, m int, p policy, now int64) Run {
+func (o outcome) applyTo(r Run, m int, p policy, now int64) (out Run) {
+	if o.note != "" {
+		defer func() { out = out.logged(now, m, o.note) }()
+	}
 	if o.pass && o.kept != nil {
 		r = r.withKept(m, o.kept)
 	}
@@ -236,7 +243,15 @@ func (e *engine) takeChat(ctx context.Context, r Run, s stepStart) {
 	opts.CodexReview = opts.Reviewer && set.CodexReview == CodexReviewAllow
 	choice := e.chooseModel(r, m)
 	opts.Model, opts.Engine = choice.Model, choice.Engine
-	chat, err := e.host.StartStepChat(ctx, r.Task, r.memberAgent(m), stepPrompt(r, m, true), opts)
+	opts.Alone = r.stepAlone(m)
+	prompt, problem := e.promptFor(ctx, r, m)
+	var chat string
+	var err error
+	if problem != "" {
+		err = errors.New(problem)
+	} else {
+		chat, err = e.host.StartStepChat(ctx, r.chatTask(m), r.memberAgent(m), prompt, opts)
+	}
 	e.addChat(id, chat)
 	if err != nil {
 		if ctx.Err() != nil { // Flint quits, or the run was stopped
@@ -262,6 +277,23 @@ func (e *engine) takeChat(ctx context.Context, r Run, s stepStart) {
 	e.followChat(ctx, r, s, chat, false)
 }
 
+// promptFor is the first message of step m's chat: stepPrompt, with where
+// the step works when the run has several repositories.
+// A step that is not alone in one repository also gets the problem
+// reposProblem finds ("" when none): a task removed while the run goes on
+// fails the step instead of dropping its repository.
+func (e *engine) promptFor(ctx context.Context, r Run, m int) (string, string) {
+	if !r.multi() {
+		return stepPrompt(r, m, true), ""
+	}
+	tasks := e.host.AgentTasks(ctx, r.tasks())
+	problem := ""
+	if !r.stepAlone(m) {
+		problem = reposProblem(r, tasks)
+	}
+	return stepPromptWith(r, m, true, reposBlock(r, m, tasks)), problem
+}
+
 // reasonNotContinued starts the reason of a continued chat whose turn
 // failed (a conversation the engine reopened but cannot go on with).
 const reasonNotContinued = "the step's chat could not be continued after the restart: "
@@ -275,7 +307,7 @@ const reasonNotContinued = "the step's chat could not be continued after the res
 func (e *engine) continueChat(ctx context.Context, r Run, s stepStart) {
 	id, m := r.ID, s.member
 	kind, old := r.Steps[m].Kind, r.Records[m].Chat
-	chat, err := e.host.ContinueStepChat(ctx, r.Task, r.memberAgent(m), old, continueMessage(r, m), feature.StepChatOptions{Reviewer: kind == KindReview})
+	chat, err := e.host.ContinueStepChat(ctx, r.chatTask(m), r.memberAgent(m), old, continueMessage(r, m), feature.StepChatOptions{Reviewer: kind == KindReview, Alone: r.stepAlone(m)})
 	e.addChat(id, chat)
 	if err != nil {
 		if ctx.Err() != nil { // Flint quits again, or the run was stopped
@@ -314,11 +346,19 @@ func (e *engine) followChat(ctx context.Context, r Run, s stepStart, chat string
 	id, m := r.ID, s.member
 	kind := r.Steps[m].Kind
 	complete := func(fn func(Run, int, policy, int64) Run) error { return e.completeStep(id, s, fn) }
+	var refused []string // hosts the agent's sandbox refused, over every turn of the wait
 	for {
 		res, err := e.host.WaitChat(ctx, chat)
+		for _, h := range res.NetworkRefused {
+			if !slices.Contains(refused, h) {
+				refused = append(refused, h)
+			}
+		}
 		if err != nil {
 			if ctx.Err() == nil {
-				_ = e.completeStep(id, s, failed(reasonClosed, "", false).applyTo)
+				o := failed(reasonClosed, "", false)
+				o.note = networkNote(refused)
+				_ = e.completeStep(id, s, o.applyTo)
 			}
 			return // Flint quits: the step is continued or interrupted at the next start
 		}
@@ -333,6 +373,7 @@ func (e *engine) followChat(ctx context.Context, r Run, s stepStart, chat string
 			continue
 		}
 		o, release := e.withArtifacts(ctx, r, m, o)
+		o.note = networkNote(refused)
 		_ = e.completeStep(id, s, o.applyTo)
 		release()
 		return
@@ -376,7 +417,7 @@ func (e *engine) dropChat(id string, s stepStart, chat string) {
 func (e *engine) takeScript(ctx context.Context, r Run, s stepStart) {
 	id := r.ID
 	opts := scriptOptions(Section.Get(e.host.Settings()), userHome())
-	res, err := e.host.RunConfiguration(ctx, r.Task, r.Steps[s.member].Run, opts)
+	res, err := e.host.RunConfiguration(ctx, r.workTask(s.member), r.Steps[s.member].Run, opts)
 	if len(res.Changed) > 0 && e.alive(id, s) {
 		// The script planted what a later step would run (an agent's
 		// settings or hooks, its instructions, the .git file): nothing
@@ -444,4 +485,15 @@ func scriptOptions(s Settings, home string) feature.RunOptions {
 	return feature.RunOptions{Sandbox: &feature.Sandbox{
 		Network: string(s.SandboxNetwork), LocalSockets: s.SandboxLocalSockets, Terminals: s.SandboxTerminals, Writable: writable,
 	}}
+}
+
+// networkNote is the step's log line for the hosts its agent's sandbox
+// refused: the hint names the setting, and is not sent to the agent (changing
+// the sandbox is the user's decision).
+func networkNote(hosts []string) string {
+	if len(hosts) == 0 {
+		return ""
+	}
+	return textsafe.Plain("The sandbox refused the agent's connections to " + strings.Join(hosts, ", ") +
+		": add the hosts this step needs to agentTasks.sandboxAllowedHosts (Settings ▸ Agents ▸ Agent tasks).")
 }

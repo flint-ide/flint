@@ -18,6 +18,11 @@ const run = (events: Partial<AgentEvent>[], start: ChatState = emptyChat) =>
   events.reduce((s, e) => applyEvent(s, ev(e)), start)
 
 describe('agent reducer', () => {
+  it('shows a notice from Flint like an error line', () => {
+    const s = run([{ kind: 'notice', text: 'The sandbox refused a connection to `x.test:443`.' }])
+    assert.deepEqual(s.items, [{ type: 'error', text: 'The sandbox refused a connection to `x.test:443`.' }])
+  })
+
   it('merges streamed chunks into one assistant message', () => {
     const s = run([
       { kind: 'message_chunk', text: 'Hel' },

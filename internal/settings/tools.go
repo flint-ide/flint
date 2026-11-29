@@ -229,6 +229,7 @@ func (s Settings) Clone() Settings {
 	out.Agents = cloneAgents(s.Agents)
 	out.CustomAgents = cloneCustomAgents(s.CustomAgents)
 	out.LanguageServers = cloneLanguageServers(s.LanguageServers)
+	out.CustomLanguageServers = cloneCustomLanguageServers(s.CustomLanguageServers)
 	out.CustomTheme = s.CustomTheme.clone()
 	out.Usage = s.Usage.clone()
 	out.GitHub.Scopes = cloneArgs(s.GitHub.Scopes)

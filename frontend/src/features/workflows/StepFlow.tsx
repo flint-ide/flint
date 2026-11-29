@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from '@flint-ide/ui/icons'
 import { centredScroll, flowLayout, LINK_WIDTH, NODE_MAX, NODE_MIN, scrollEdges, stepForKey } from './flowLayout'
 import { KindTile, ReworkNote, StatusMark } from './StepParts'
 import { columnLinkState, stepLook, type StepLook } from './stepLook'
-import { artifactsLabel, attemptsText, conditionLabel, flowColumns, modelKey, onFailHint, stepKind, stepWho, type RunInfo, type StepInfo } from './workflows'
+import { artifactsLabel, attemptsText, conditionLabel, flowColumns, modelKey, onFailHint, stepKind, stepReposLabel, stepWho, type RunInfo, type StepInfo } from './workflows'
 
 interface Props {
   steps: readonly StepInfo[]
@@ -176,7 +176,8 @@ interface NodeProps {
 function StepNode({ step, index, look, steps, defaultAgent, current, selected, tabIndex, onSelect, note }: NodeProps) {
   const kind = stepKind(step.kind)
   const command = step.kind === 'script' && step.command ? step.command : ''
-  const who = command || stepWho(step, defaultAgent)
+  const where = stepReposLabel(step)
+  const who = [command || stepWho(step, defaultAgent), where].filter(Boolean).join(' · ')
   const attempts = attemptsText(step)
   const fail = onFailHint(step, steps)
   const cond = conditionLabel(step)

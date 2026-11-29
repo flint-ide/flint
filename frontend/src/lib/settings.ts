@@ -5,6 +5,7 @@
 
 import { coerceAgents, coerceServers, type AgentSettings, type LanguageServerSettings } from './toolSettings'
 import { coerceCustomAgents, type CustomAgent } from './customAgents'
+import { coerceCustomLanguageServers, type CustomLanguageServer } from './customLanguageServers'
 import { coerceMcpServer, DEFAULT_MCP_SERVER, type McpServerSettings } from './mcpSettings'
 import {
   coerceCompletions, coerceInlineEdit, DEFAULT_COMPLETIONS, DEFAULT_INLINE_EDIT,
@@ -78,6 +79,8 @@ export interface CoreSettings {
   agents: Record<string, AgentSettings>
   /** Agents added by the user, spoken to over ACP. */
   customAgents: CustomAgent[]
+  /** Language servers the user added; they start only in trusted folders. */
+  customLanguageServers: CustomLanguageServer[]
   /** Language servers by language ('go', 'typescript', …); missing = defaults. */
   languageServers: Record<string, LanguageServerSettings>
   /** What Flint's own MCP server tells agents. */
@@ -129,6 +132,7 @@ export const DEFAULT_SETTINGS: CoreSettings = Object.freeze({
   watchExclude: Object.freeze(['dist', '.cache']) as unknown as string[],
   agents: Object.freeze({}) as Record<string, AgentSettings>,
   customAgents: Object.freeze([]) as unknown as CustomAgent[],
+  customLanguageServers: Object.freeze([]) as unknown as CustomLanguageServer[],
   languageServers: Object.freeze({}) as Record<string, LanguageServerSettings>,
   mcpServer: DEFAULT_MCP_SERVER,
   completions: DEFAULT_COMPLETIONS,
@@ -273,6 +277,7 @@ function coerceCore(v: Record<string, unknown>): CoreSettings {
     watchExclude: Array.isArray(v.watchExclude) ? v.watchExclude.filter((p): p is string => typeof p === 'string' && validWatchExclude(p)) : d.watchExclude,
     agents: coerceAgents(v.agents),
     customAgents: coerceCustomAgents(v.customAgents),
+    customLanguageServers: coerceCustomLanguageServers(v.customLanguageServers),
     languageServers: coerceServers(v.languageServers),
     mcpServer: coerceMcpServer(v.mcpServer),
     completions: coerceCompletions(v.completions),

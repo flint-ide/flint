@@ -30,6 +30,8 @@ type fixture struct {
 	clock   *atomic.Int64
 	timers  *fakeTimers
 	changes chan struct{}
+	// webTask is a second repository's task a test works on.
+	webTask string
 }
 
 func tempDir(t *testing.T) string {

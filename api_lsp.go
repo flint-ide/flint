@@ -45,8 +45,18 @@ func (l *LSPAPI) wire() {
 // for Settings.
 func (l *LSPAPI) Languages() []lsp.LanguageInfo { return lsp.Languages() }
 
+// FileTypes lists the file types in effect (Flint's own languages, custom
+// servers, extension languages), so the editor attaches the language client
+// to every file that has a server.
+func (l *LSPAPI) FileTypes() []lsp.FileType { return lsp.FileTypes() }
+
 // Supported reports whether a language server exists for the file type.
 func (l *LSPAPI) Supported(path string) bool { return lsp.Supported(path) }
+
+// Explain says why a file has no language server and which extension of the
+// default catalog (cached on this machine, never fetched here) would add one.
+// The zero status for a file that has a language server.
+func (l *LSPAPI) Explain(path string) lsp.Status { return lsp.Explain(path) }
 
 // Open starts tracking a document; the server boots in the background.
 func (l *LSPAPI) Open(root, path, text string) lsp.Status { return l.app.lsp.Open(root, path, text) }

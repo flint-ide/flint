@@ -55,7 +55,14 @@ type Options struct {
 	// Before runs before every git or go command (the login-shell PATH
 	// import); nil does nothing.
 	Before func()
+	// MaxEntries bounds the folders read from the clone (0: 500); the rest
+	// are ignored, and Listing.Truncated says so. A source is untrusted: its
+	// size must not decide how much work Flint does.
+	MaxEntries int
 }
+
+// DefaultMaxEntries is the folders read when Options.MaxEntries is 0.
+const DefaultMaxEntries = 500
 
 // Catalog is the cloned repository.
 //
@@ -76,6 +83,9 @@ func New(o Options) *Catalog {
 	}
 	if o.URL == "" {
 		o.URL = DefaultURL
+	}
+	if o.MaxEntries <= 0 {
+		o.MaxEntries = DefaultMaxEntries
 	}
 	if o.Before == nil {
 		o.Before = func() {}
@@ -111,6 +121,8 @@ type Listing struct {
 	// Revision is the commit the clone is at ("" before the first fetch).
 	Revision string  `json:"revision"`
 	Entries  []Entry `json:"entries"`
+	// Truncated: the repository has more folders than were read.
+	Truncated bool `json:"truncated"`
 }
 
 // Fetched reports whether the repository was cloned already.
@@ -193,9 +205,14 @@ func (c *Catalog) read(ctx context.Context) (Listing, error) {
 	if err != nil {
 		return l, err
 	}
+	read := 0
 	for _, d := range dirs {
 		if !d.IsDir() || strings.HasPrefix(d.Name(), ".") {
 			continue
+		}
+		if read++; read > c.o.MaxEntries {
+			l.Truncated = true
+			break
 		}
 		if e, ok := readEntry(filepath.Join(c.o.Dir, d.Name())); ok {
 			l.Entries = append(l.Entries, e)
@@ -239,7 +256,9 @@ func readEntry(dir string) (Entry, bool) {
 // Go extension (go.mod in its folder) is built to the program its manifest
 // names; any other is used as it is. The folder stays as it is until release
 // is called (after the install), which the caller must do when err is nil.
-func (c *Catalog) Prepare(ctx context.Context, folder string) (dir string, release func(), err error) {
+// The entry is the one that was prepared: its id and version are what the
+// install must find in the folder's manifest.
+func (c *Catalog) Prepare(ctx context.Context, folder string) (dir string, e Entry, release func(), err error) {
 	c.build.Lock()
 	defer c.build.Unlock()
 	c.files.RLock()
@@ -250,26 +269,26 @@ func (c *Catalog) Prepare(ctx context.Context, folder string) (dir string, relea
 	}()
 	l, err := c.read(ctx)
 	if err != nil {
-		return "", nil, err
+		return "", Entry{}, nil, err
 	}
 	i := slices.IndexFunc(l.Entries, func(e Entry) bool { return e.Folder == folder })
 	if i < 0 {
-		return "", nil, ErrUnknown
+		return "", Entry{}, nil, ErrUnknown
 	}
-	e := l.Entries[i]
+	e = l.Entries[i]
 	if e.Error != "" {
-		return "", nil, fmt.Errorf("%s can't be installed because its description in the repository is broken (%s). Click Refresh Repository to get a fixed version, or report it to the extension's authors", e.Name, e.Error)
+		return "", Entry{}, nil, fmt.Errorf("%s can't be installed because its description in the repository is broken (%s). Click Refresh Repository to get a fixed version, or report it to the extension's authors", e.Name, e.Error)
 	}
 	dir = filepath.Join(c.o.Dir, e.Folder)
 	if e.Program {
 		if _, statErr := os.Stat(filepath.Join(dir, "go.mod")); statErr == nil {
 			if err = c.goBuild(ctx, dir, e.Name, e.command); err != nil {
-				return "", nil, err
+				return "", Entry{}, nil, err
 			}
 		} // else prebuilt, or another language: Install checks the program
 	}
 	var once sync.Once
-	return dir, func() { once.Do(c.files.RUnlock) }, nil
+	return dir, e, func() { once.Do(c.files.RUnlock) }, nil
 }
 
 func (c *Catalog) goBuild(ctx context.Context, dir, name, command string) error {
@@ -367,4 +386,38 @@ func clip(out []byte) string {
 		s = "…" + s[len(s)-maxOutput:]
 	}
 	return s
+}
+
+// Cached reads the manifests of the clone that is already on disk, and
+// nothing else: it never clones or fetches, so it is safe to call where a
+// request would be unwelcome. It is nil without a clone, or when the clone
+// was made from another URL than this catalog's. A broken manifest is left
+// out.
+func (c *Catalog) Cached(ctx context.Context) []*manifest.Manifest {
+	if !c.Fetched() || c.origin(ctx) != c.o.URL {
+		return nil
+	}
+	c.files.RLock()
+	defer c.files.RUnlock()
+	dirs, err := os.ReadDir(c.o.Dir)
+	if err != nil {
+		return nil
+	}
+	var out []*manifest.Manifest
+	for _, d := range dirs {
+		if !d.IsDir() || strings.HasPrefix(d.Name(), ".") {
+			continue
+		}
+		if len(out) >= c.o.MaxEntries {
+			break
+		}
+		data, err := os.ReadFile(filepath.Join(c.o.Dir, d.Name(), manifest.FileName))
+		if err != nil {
+			continue
+		}
+		if m, err := manifest.Parse(data); err == nil {
+			out = append(out, m)
+		}
+	}
+	return out
 }

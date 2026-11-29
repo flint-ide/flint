@@ -209,3 +209,135 @@ func TestBuildAgentDarwin(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildAgentAllowlist(t *testing.T) {
+	tests := []struct {
+		name      string
+		allowlist bool
+		forward   []int
+		err       string
+	}{
+		{name: "open: the network, nothing forwarded"},
+		{name: "allowlist: a loopback and the forwarded ports", allowlist: true, forward: []int{34567, 41000}},
+		{name: "allowlist without a port", allowlist: true, err: "needs the proxy's port"},
+		{name: "a port out of range", allowlist: true, forward: []int{0}, err: "bad or repeated"},
+		{name: "a port above 65535", allowlist: true, forward: []int{70000}, err: "bad or repeated"},
+		{name: "a repeated port", allowlist: true, forward: []int{5000, 5000}, err: "bad or repeated"},
+		{name: "ports without an allowlist", forward: []int{5000}, err: "without an allowlist"},
+	}
+	for _, goos := range []string{"linux", "darwin"} {
+		for _, sockets := range []bool{false, true} {
+			for _, tt := range tests {
+				t.Run(goos+"/"+tt.name, func(t *testing.T) {
+					req := agentRequest(func(r *AgentRequest) { r.Allowlist, r.Forward, r.LocalSockets = tt.allowlist, tt.forward, sockets })
+					if goos == "darwin" {
+						req = darwinAgentRequest(req.Allowlist, req.Forward, sockets)
+					}
+					p, _, err := BuildAgent(req)
+					// The allowlist is refused on macOS and with local
+					// sockets, before its ports are looked at.
+					switch {
+					case tt.allowlist && goos == "darwin":
+						tt.err = "macOS cannot keep"
+					case tt.allowlist && sockets:
+						tt.err = "sandboxLocalSockets"
+					}
+					if tt.err != "" {
+						if err == nil || !strings.Contains(err.Error(), tt.err) {
+							t.Fatalf("err = %v, want %q", err, tt.err)
+						}
+						return
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					if p.LocalSockets != sockets {
+						t.Errorf("LocalSockets = %v", p.LocalSockets)
+					}
+					if goos == "darwin" {
+						if s, err := p.DarwinProfile(); err != nil || strings.Contains(s, "deny network") {
+							t.Errorf("open policy's profile limits the network (%v):\n%s", err, s)
+						}
+					}
+					if !tt.allowlist {
+						if !p.Network || p.Loopback || len(p.Forward) != 0 {
+							t.Errorf("open policy: %+v", p)
+						}
+						return
+					}
+					if p.Network || !p.Loopback || !slices.Equal(p.Forward, tt.forward) {
+						t.Errorf("allowlist policy: network %v, loopback %v, forward %v", p.Network, p.Loopback, p.Forward)
+					}
+					if goos == "linux" {
+						rules := p.LinuxRules(6, true)
+						if !rules.PrivateNetwork || !slices.Equal(rules.Forward, tt.forward) || rules.HandledNet != 0 {
+							t.Errorf("rules: %+v", rules)
+						}
+						if !rules.SocketFilter || !slices.Contains(rules.SocketFamilies, afInet) || slices.Contains(rules.SocketFamilies, afUnix) {
+							t.Errorf("socket filter %v, families %v", rules.SocketFilter, rules.SocketFamilies)
+						}
+						if rules.Scoped&scopeAbstractUnix == 0 {
+							t.Errorf("abstract sockets are not scoped: %+v", rules)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+// darwinAgentRequest is a macOS request with the network options set.
+func darwinAgentRequest(allowlist bool, forward []int, sockets bool) AgentRequest {
+	m := machine{dirs: map[string][]string{
+		"/Users/me": {"code"}, "/Users/me/code": {"app.worktrees"}, "/Users/me/code/app.worktrees": {"fix"}, "/private/tmp": {},
+	}, links: map[string]string{"/tmp": "/private/tmp"}}
+	return AgentRequest{
+		GOOS: "darwin", Home: "/Users/me", ConfigDir: "/Users/me/Library/Application Support/flint",
+		Worktrees: []AgentWorktree{{Path: "/Users/me/code/app.worktrees/fix"}}, TempDirs: []string{"/tmp"},
+		Allowlist: allowlist, Forward: forward, LocalSockets: sockets,
+		Resolve: m.resolve, ReadDir: func(string) ([]string, error) { return nil, nil },
+	}
+}
+
+// AgentAllowlist fails closed: it is refused wherever the agent could reach
+// the network other than through the proxy, and the loopback probe (which
+// starts a process) is asked only when nothing else refuses.
+func TestAgentAllowlist(t *testing.T) {
+	linux := Support{Available: true, SocketFilter: true}
+	tests := []struct {
+		name         string
+		goos         string
+		s            Support
+		localSockets bool
+		loopback     bool
+		loopbackWhy  string
+		ok           bool
+		reason       string
+		probed       bool
+	}{
+		{name: "Linux with everything", goos: "linux", s: linux, loopback: true, ok: true, probed: true},
+		{name: "macOS: (allow default) lets other programs connect", goos: "darwin", s: Support{Available: true, Loopback: true}, loopback: true, reason: AllowlistDarwinReason},
+		{name: "macOS with local sockets", goos: "darwin", s: Support{Available: true}, localSockets: true, loopback: true, reason: AllowlistDarwinReason},
+		{name: "no sandbox for the system", goos: "windows", s: linux, loopback: true, reason: "Flint has no sandbox for windows"},
+		{name: "local sockets on", goos: "linux", s: linux, localSockets: true, loopback: true, reason: AllowlistLocalSocketsReason},
+		{name: "no seccomp socket filter", goos: "linux", s: Support{Available: true}, loopback: true, reason: AllowlistSocketFilterReason},
+		{name: "no sandbox", goos: "linux", s: Support{Reason: "this kernel has no Landlock"}, loopback: true, reason: "this kernel has no Landlock"},
+		{name: "no namespace", goos: "linux", s: linux, loopbackWhy: "user namespaces are off", reason: "user namespaces are off", probed: true},
+		{name: "a probe without a reason", goos: "linux", s: linux, reason: "not checked", probed: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			probed := false
+			ok, why := AgentAllowlist(tt.goos, tt.s, tt.localSockets, func() (bool, string) {
+				probed = true
+				return tt.loopback, tt.loopbackWhy
+			})
+			if ok != tt.ok || why != tt.reason || probed != tt.probed {
+				t.Errorf("= %v, %q (probed %v), want %v, %q (probed %v)", ok, why, probed, tt.ok, tt.reason, tt.probed)
+			}
+		})
+	}
+	if !strings.Contains(AllowlistLocalSocketsReason, "agentTasks.sandboxLocalSockets") {
+		t.Error("the local sockets reason does not name the setting")
+	}
+}

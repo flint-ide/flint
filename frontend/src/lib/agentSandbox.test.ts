@@ -11,6 +11,13 @@ import {
   sandboxTitle,
   supportLine,
   writableFoldersProblem,
+  allowlistLine,
+  allowlistWarns,
+  allowedHostsProblem,
+  coerceAllowedHosts,
+  coerceSandboxNetwork,
+  networkLines,
+  normalizeAllowedHost,
 } from './agentSandbox'
 
 describe('sandboxLines', () => {
@@ -82,5 +89,88 @@ describe('coerceSandboxMode', () => {
     assert.equal(coerceSandboxMode('off'), 'off')
     assert.equal(coerceSandboxMode('on'), 'on')
     assert.equal(coerceSandboxMode('strict'), 'on')
+  })
+})
+
+describe('network line', () => {
+  const base = { mechanism: 'm', writes: [], localSockets: false }
+  it('says the network is open unless the view says allowlist', () => {
+    for (const network of [undefined, 'open', 'whatever']) {
+      assert.match(networkLines({ ...base, network })[0], /^Network: on \(needed for the model provider\)\. It can send anything it can read to any host\.$/)
+    }
+  })
+  it('names the hosts, what stays reachable and the setting with the allowlist', () => {
+    const lines = networkLines({ ...base, network: 'allowlist', hosts: ['api.anthropic.com', 'registry.npmjs.org'], forwarded: ["Flint's MCP server"] })
+    assert.deepEqual(lines, [
+      "Network: only through Flint's proxy, to api.anthropic.com, registry.npmjs.org (agentTasks.sandboxAllowedHosts adds more); Flint's MCP server stays reachable. Each of them can receive what the agent reads, even with another account's key: this narrows egress, it is not data-loss prevention.",
+    ])
+    assert.match(networkLines({ ...base, network: 'allowlist' })[0], /to no host \(/)
+  })
+  it('is part of the tooltip', () => {
+    assert.match(sandboxTitle({ ...base, network: 'allowlist', hosts: ['a.com'] }), /only through Flint's proxy, to a\.com/)
+    assert.ok(!/Network: on \(/.test(sandboxTitle({ ...base, network: 'allowlist', hosts: ['a.com'] })))
+  })
+})
+
+describe('allowlistLine', () => {
+  const ok = { available: true, mechanism: 'm', reason: '', gaps: [], localSocketsAlwaysOpen: false }
+  it('says whether only listed hosts can be enforced, and why not', () => {
+    assert.equal(allowlistLine(null), '')
+    assert.equal(allowlistLine({ ...ok, available: false }), '')
+    assert.equal(allowlistLine({ ...ok, allowlist: true }), 'Only listed hosts: available.')
+    assert.match(allowlistLine({ ...ok, allowlist: false, allowlistReason: 'unprivileged user namespaces are not allowed' }), /^Only listed hosts is not available here: unprivileged user namespaces are not allowed\./)
+  })
+  it('shows macOS as unavailable, with the reason Go gives', () => {
+    const mac = { ...ok, localSocketsAlwaysOpen: true, allowlist: false, allowlistReason: "macOS cannot keep a confined agent's network to Flint's proxy" }
+    const tasks = { sandboxNetwork: 'allowlist', sandboxLocalSockets: false }
+    assert.match(allowlistLine(mac, tasks), /^Only listed hosts is not available here: macOS cannot keep/)
+    assert.equal(allowlistWarns(mac, tasks), true)
+    assert.equal(allowlistWarns(mac, { ...tasks, sandboxNetwork: 'open' }), true)
+  })
+  it('says the allowlist cannot be combined with local sockets', () => {
+    const s = { ...ok, allowlist: true }
+    const both = { sandboxNetwork: 'allowlist', sandboxLocalSockets: true }
+    assert.equal(allowlistLine(s, both), AGENT_SANDBOX_TEXT.allowlistWithSockets)
+    assert.match(AGENT_SANDBOX_TEXT.allowlistWithSockets, /cannot be combined with Allow local sockets/)
+    assert.equal(allowlistWarns(s, both), true)
+    assert.equal(allowlistLine(s, { ...both, sandboxNetwork: 'open' }), 'Only listed hosts: available.')
+    assert.equal(allowlistWarns(s, { ...both, sandboxNetwork: 'open' }), false)
+    assert.equal(allowlistWarns(s, { ...both, sandboxLocalSockets: false }), false)
+  })
+  it('says it is not data-loss prevention', () => {
+    assert.match(AGENT_SANDBOX_TEXT.networkHint, /not data-loss prevention/)
+    assert.match(AGENT_SANDBOX_TEXT.networkHint, /Not available on macOS/)
+  })
+})
+
+describe('normalizeAllowedHost (Go: egress.ParseRule)', () => {
+  const good: [string, string][] = [
+    ['api.example.com', 'api.example.com'],
+    [' API.Example.com. ', 'api.example.com'],
+    ['*.example.com', '*.example.com'],
+    ['*.Example.com:443', '*.example.com'],
+    ['git.example.com:8443', 'git.example.com:8443'],
+    ['xn--bcher-kva.example', 'xn--bcher-kva.example'],
+  ]
+  for (const [input, want] of good) it(`keeps ${JSON.stringify(input)} as ${want}`, () => assert.equal(normalizeAllowedHost(input), want))
+  const bad = ['', '*', '*.com', '1.2.3.4', '[::1]', '::1', '2130706433', 'localhost', '*.localhost', 'a.localhost', 'bücher.example', '-a.example.com', 'a_b.example.com', 'a..example.com', 'x.test:0', 'x.test:65536', 'x.test:x', 'x.test:0443', 'a.b.1', '0x7f000001', '0x7f.0.0.1', 'a.0x1', '017700000001']
+  for (const input of bad) it(`refuses ${JSON.stringify(input)}`, () => assert.equal(normalizeAllowedHost(input), null))
+  it('coerces a list, dropping invalid and repeated entries and cutting at 50', () => {
+    assert.deepEqual(coerceAllowedHosts(['A.test', 'a.test', '1.2.3.4', 5, 'b.test:8443']), ['a.test', 'b.test:8443'])
+    assert.deepEqual(coerceAllowedHosts('x'), [])
+    assert.equal(coerceAllowedHosts(Array.from({ length: 60 }, (_, i) => `h${i}.test`)).length, 50)
+  })
+  it('says why a list cannot be saved', () => {
+    assert.equal(allowedHostsProblem(['a.test', '*.b.test:8443']), '')
+    assert.match(allowedHostsProblem(['a.test', '1.2.3.4']), /^1\.2\.3\.4 is not a host name/)
+    assert.equal(allowedHostsProblem(['a.test', 'A.test']), 'a.test is listed twice.')
+    assert.equal(allowedHostsProblem(Array.from({ length: 51 }, (_, i) => `h${i}.test`)), 'At most 50 hosts.')
+  })
+})
+
+describe('coerceSandboxNetwork', () => {
+  it('reads missing as open and an unknown value as allowlist, as Go does', () => {
+    for (const v of [undefined, null, '', 'open']) assert.equal(coerceSandboxNetwork(v), 'open')
+    for (const v of ['allowlist', 'strict', 1]) assert.equal(coerceSandboxNetwork(v), 'allowlist')
   })
 })

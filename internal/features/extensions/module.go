@@ -9,6 +9,7 @@
 package extensions
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"os"
@@ -30,6 +31,7 @@ import (
 var Module = feature.Module{
 	ID:       "extensions",
 	Settings: []settings.AnySection{Section},
+	State:    []string{stateSources},
 	New: func(h feature.Host) feature.Instance {
 		langs := &languageSync{}
 		hst := host.New(host.Options{
@@ -51,7 +53,14 @@ var Module = feature.Module{
 			client:   &index.Client{Version: h.Version()},
 			dir:      filepath.Join(h.ConfigDir(), "extension-index"),
 		}
-		api := &API{host: hst, catalog: cat, fh: h, langs: langs, index: store}
+		srcs := &sourceSet{
+			fh: h, host: hst, settings: func() Settings { return Section.Get(h.Settings()) },
+			defCatalog: cat, defIndex: store, client: store.client, before: shellenv.Wait,
+			reposDir: sourcesCacheDir(h), indexDir: filepath.Join(h.ConfigDir(), "extension-sources"),
+		}
+		store.gate = func(_ context.Context, e index.Entry) error { return srcs.checkOrigin("", e.ID) }
+		lsp.SetOfferSource(newOfferSource(cat, store, hst).offers) // cached only: no request for a suggestion
+		api := &API{host: hst, catalog: cat, fh: h, langs: langs, index: store, sources: srcs}
 		if req, ok := RequestOf(os.Args[1:], ""); ok {
 			api.pending = &req
 		}
@@ -61,9 +70,12 @@ var Module = feature.Module{
 				s := Section.Get(h.Settings())
 				return hst.Tools(s.toolsOffered)
 			},
-			SettingsChanged: func(prev, next settings.Settings) { go settingsChanged(hst, Section.Get(prev), Section.Get(next)) },
-			RootsChanged:    func() { go hst.RootsChanged() },
-			Close:           hst.Close,
+			SettingsChanged: func(prev, next settings.Settings) {
+				go srcs.changed(Section.Get(prev), Section.Get(next))
+				go settingsChanged(hst, Section.Get(prev), Section.Get(next))
+			},
+			RootsChanged: func() { go hst.RootsChanged() },
+			Close:        hst.Close,
 		}
 	},
 }
@@ -76,6 +88,15 @@ func catalogDir(h feature.Host) string {
 		return filepath.Join(dir, "Flint", "extensions-repo")
 	}
 	return filepath.Join(h.ConfigDir(), "extensions-repo")
+}
+
+// sourcesCacheDir is where the clones of repository sources live, next to
+// the default repository's.
+func sourcesCacheDir(h feature.Host) string {
+	if dir, err := os.UserCacheDir(); err == nil {
+		return filepath.Join(dir, "Flint", "extension-sources")
+	}
+	return filepath.Join(h.ConfigDir(), "extension-sources-repos")
 }
 
 // settingsChanged tells the host about each extension whose settings or

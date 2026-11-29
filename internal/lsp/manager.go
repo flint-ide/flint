@@ -26,6 +26,11 @@ type Status struct {
 	Root     string `json:"root"`
 	State    string `json:"state"`
 	Message  string `json:"message"`
+	// Extension and ExtensionName: for a file no language serves, the
+	// extension of the default catalog that adds one (an id such as
+	// "flint.cpp"); the status bar offers to open it in Settings ▸ Extensions.
+	Extension     string `json:"extension,omitempty"`
+	ExtensionName string `json:"extensionName,omitempty"`
 }
 
 type key struct{ root, language string }
@@ -54,7 +59,7 @@ type Manager struct {
 	// its own (not as the answer to a request). Nil refuses such edits.
 	OnApplyEdit func(WorkspaceEdit)
 	// Trusted reports whether a workspace folder is trusted; servers that run
-	// the project's code (needsTrust) start only in trusted folders. Nil
+	// the project's code (a spec with a Trust reason) start only in trusted folders. Nil
 	// trusts everything (tests).
 	Trusted func(root string) bool
 	// Config returns the user's settings for a language's server; it is read
@@ -102,7 +107,7 @@ func Supported(path string) bool {
 func (m *Manager) Open(root, path, text string) Status {
 	language, languageID, ok := languageFor(path)
 	if !ok {
-		return Status{State: StateUnavailable, Message: "Flint has no language server for this file type, so there's no completion or go to definition here. An extension can add one: see Settings ▸ Extensions ▸ Repository"}
+		return noServerStatus(path)
 	}
 	k := key{root: root, language: language}
 	m.mu.Lock()
@@ -358,7 +363,7 @@ func (m *Manager) start(k key, e *entry) {
 }
 
 // commandFor is the command line of k's server under the user's settings and
-// Restricted Mode: servers that run the project's code (needsTrust) and
+// Restricted Mode: servers that run the project's code (a spec with a Trust reason) and
 // servers Flint doesn't know stay off in untrusted folders, and the extra
 // arguments apply only in trusted ones.
 func (m *Manager) commandFor(k key) ([]string, error) {
@@ -372,8 +377,14 @@ func (m *Manager) commandFor(k key) ([]string, error) {
 	}
 	trusted := m.Trusted == nil || m.Trusted(k.root)
 	argv, custom, ok := spec.command(cfg, m.lookPath)
-	reason, gated := needsTrust[k.language]
-	if _, builtin := builtinSpec(k.language); !builtin {
+	var reason string
+	var gated, customLang bool
+	if _, builtin := builtinSpec(k.language); builtin {
+		reason = spec.Trust
+		gated = reason != ""
+	} else if l, _ := extensionLanguage(k.language); l.custom {
+		reason, gated, customLang = customServerReason, true, true
+	} else {
 		reason, gated = extensionTrustReason, true
 	}
 	if custom && !gated {
@@ -385,6 +396,8 @@ func (m *Manager) commandFor(k key) ([]string, error) {
 		return nil, fmt.Errorf("%w: %s. To get completion and go to definition for %s, run Trust Folder from the command palette (or click Trust Folder in the Restricted Mode banner)", ErrRestricted, reason, name)
 	case !ok && cfg.Command != "":
 		return nil, notInstalled(fmt.Sprintf("the %s language server set in Settings ▸ Language Servers (%q) wasn't found. Fix the path there, or clear it to use an installed default server", name, cfg.Command))
+	case !ok && customLang:
+		return nil, notInstalled(fmt.Sprintf("the %s language server set in Settings ▸ Language Servers ▸ Custom language servers (%q) wasn't found. Install it or fix the command there, then reopen the file", name, spec.Candidates[0][0]))
 	case !ok && spec.Install == "":
 		return nil, notInstalled(fmt.Sprintf("completion and go to definition for %s need a language server, and none is installed. Install the one its extension names (see Settings ▸ Extensions), then reopen the file", name))
 	case !ok:

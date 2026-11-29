@@ -203,11 +203,14 @@ describe('agent task settings', () => {
   it('coerces untrusted JSON', () => {
     assert.deepEqual(coerceAgentTasks(undefined), DEFAULT_AGENT_TASKS)
     assert.deepEqual(coerceAgentTasks({ worktreeDir: 'rel', branchPrefix: 'me/' }), {
-      worktreeDir: '', branchPrefix: 'me/', maxParallel: 3, sandbox: 'off', sandboxWritable: [], sandboxLocalSockets: false,
+      worktreeDir: '', branchPrefix: 'me/', maxParallel: 3, sandbox: 'off', sandboxWritable: [], sandboxLocalSockets: false, sandboxNetwork: 'open', sandboxAllowedHosts: [],
     })
     assert.deepEqual(coerceAgentTasks({ sandbox: 'strict', sandboxWritable: ['~/.npm', 'rel'], sandboxLocalSockets: 'yes' }), {
-      worktreeDir: '', branchPrefix: 'agent/', maxParallel: 3, sandbox: 'on', sandboxWritable: ['~/.npm'], sandboxLocalSockets: false,
+      worktreeDir: '', branchPrefix: 'agent/', maxParallel: 3, sandbox: 'on', sandboxWritable: ['~/.npm'], sandboxLocalSockets: false, sandboxNetwork: 'open', sandboxAllowedHosts: [],
     })
+    const net = coerceAgentTasks({ sandboxNetwork: 'strict', sandboxAllowedHosts: ['Registry.NPMJS.org.', '1.2.3.4', '*.com'] })
+    assert.equal(net.sandboxNetwork, 'allowlist')
+    assert.deepEqual(net.sandboxAllowedHosts, ['registry.npmjs.org'])
   })
 
   it('keeps a valid limit of working tasks, 0 included, and defaults the rest', () => {

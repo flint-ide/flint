@@ -140,3 +140,46 @@ func TestAgentTasksSandbox(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentTasksNetwork(t *testing.T) {
+	tests := []struct {
+		json    string
+		network string
+		hosts   []string
+	}{
+		{`{}`, NetworkOpen, []string{}},
+		{`{"agentTasks":{"sandboxNetwork":""}}`, NetworkOpen, []string{}},
+		{`{"agentTasks":{"sandboxNetwork":"open"}}`, NetworkOpen, []string{}},
+		{`{"agentTasks":{"sandboxNetwork":"allowlist"}}`, NetworkAllowlist, []string{}},
+		{`{"agentTasks":{"sandboxNetwork":"strict"}}`, NetworkAllowlist, []string{}}, // a newer Flint's: closed
+		{`{"agentTasks":{"sandboxAllowedHosts":["Registry.NPMJS.org.","*.example.com:443","1.2.3.4","*.com","x.test:8443","registry.npmjs.org"]}}`,
+			NetworkOpen, []string{"registry.npmjs.org", "*.example.com", "x.test:8443"}},
+	}
+	for _, tt := range tests {
+		s, err := decode([]byte(tt.json))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.AgentTasks.SandboxNetwork != tt.network || !reflect.DeepEqual(s.AgentTasks.SandboxAllowedHosts, tt.hosts) {
+			t.Errorf("%s: got %q %v, want %q %v", tt.json, s.AgentTasks.SandboxNetwork, s.AgentTasks.SandboxAllowedHosts, tt.network, tt.hosts)
+		}
+		if got := s.AgentTasks.Allowlist(); got != (tt.network == NetworkAllowlist) {
+			t.Errorf("%s: Allowlist() = %v", tt.json, got)
+		}
+	}
+	if CheckAgentTasks(AgentTasks{SandboxNetwork: "strict"}) == nil {
+		t.Error("an unknown sandboxNetwork must be refused on save")
+	}
+	if err := CheckAgentTasks(AgentTasks{SandboxNetwork: NetworkAllowlist, SandboxAllowedHosts: []string{"a.example.com", "*.b.example.com:8443"}}); err != nil {
+		t.Errorf("valid hosts refused: %v", err)
+	}
+	bad := []string{"", "*", "*.com", "1.2.3.4", "[::1]", "localhost", "bücher.example", "a_b.example", "x.test:0", "x.test:70000", "x.test.1"}
+	for _, h := range bad {
+		if CheckAgentTasks(AgentTasks{SandboxAllowedHosts: []string{h}}) == nil {
+			t.Errorf("host %q must be refused", h)
+		}
+	}
+	if CheckAgentTasks(AgentTasks{SandboxAllowedHosts: make([]string, 51)}) == nil {
+		t.Error("more than 50 hosts must be refused")
+	}
+}

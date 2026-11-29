@@ -98,9 +98,30 @@ type Entry struct {
 	Kind        string   `json:"kind"`
 	Permissions []string `json:"permissions"`
 	AgentTools  []Tool   `json:"agentTools"`
+	// Languages are the languages with a language server the extension adds,
+	// so Flint can suggest the extension for a file nothing serves. Optional:
+	// an index built before this field lists none.
+	Languages []Language `json:"languages,omitempty"`
 	// Archives by platform ("darwin-arm64", …) or Any.
 	Archives map[string]Archive `json:"archives"`
 }
+
+// Language is a language with a server that an extension adds, with the
+// file types Flint offers the extension for.
+type Language struct {
+	ID string `json:"id"`
+	// Extensions are file extensions with the dot (".c"); Filenames are exact
+	// names ("Gemfile").
+	Extensions []string `json:"extensions,omitempty"`
+	Filenames  []string `json:"filenames,omitempty"`
+}
+
+// Limits of Entry.Languages (the manifest's own are larger; the index keeps
+// what the suggestion needs).
+const (
+	maxEntryLanguages = 20
+	maxFilePatterns   = 50
+)
 
 // Tool is an agent tool the extension offers.
 type Tool struct {
@@ -232,6 +253,22 @@ func (e *Entry) check() error {
 			return fmt.Errorf("agent tool name %q is not valid", clip(t.Name))
 		}
 	}
+	if len(e.Languages) > maxEntryLanguages {
+		return errors.New("too many languages")
+	}
+	for _, l := range e.Languages {
+		if err := checkText("language id", l.ID, 40, true); err != nil {
+			return err
+		}
+		if len(l.Extensions) > maxFilePatterns || len(l.Filenames) > maxFilePatterns {
+			return errors.New("too many file types in a language")
+		}
+		for _, p := range append(slices.Clone(l.Extensions), l.Filenames...) {
+			if err := checkText("file type", p, 100, true); err != nil {
+				return err
+			}
+		}
+	}
 	if len(e.Archives) == 0 {
 		return errors.New("no archives")
 	}
@@ -328,7 +365,21 @@ func EntryOf(m *manifest.Manifest) Entry {
 	for _, t := range m.Contributes.AgentTools {
 		e.AgentTools = append(e.AgentTools, Tool{Name: t.Name, Acts: t.Acts})
 	}
+	for _, l := range m.Contributes.Languages {
+		if l.Server != nil && len(l.Server.Candidates) > 0 && len(e.Languages) < maxEntryLanguages {
+			e.Languages = append(e.Languages, Language{
+				ID: l.ID, Extensions: capped(l.Extensions), Filenames: capped(l.Filenames),
+			})
+		}
+	}
 	return e
+}
+
+func capped(list []string) []string {
+	if len(list) > maxFilePatterns {
+		list = list[:maxFilePatterns]
+	}
+	return slices.Clone(list)
 }
 
 // KindOf is the manifest's kind.

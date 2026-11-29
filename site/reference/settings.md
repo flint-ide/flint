@@ -82,7 +82,7 @@ The file is readable only by your user. It never contains secrets: database pass
     "contextLines": 100
   },
   "inlineEdit": { "contextLines": 60 },
-  "agentTasks": { "worktreeDir": "~/worktrees", "branchPrefix": "agent/", "maxParallel": 3, "sandbox": "off", "sandboxWritable": ["~/.cache/go-build"], "sandboxLocalSockets": false },
+  "agentTasks": { "worktreeDir": "~/worktrees", "branchPrefix": "agent/", "maxParallel": 3, "sandbox": "off", "sandboxWritable": ["~/.cache/go-build"], "sandboxLocalSockets": false, "sandboxNetwork": "open", "sandboxAllowedHosts": [] },
   "orchestration": { "enabled": false, "maxChildren": 4, "maxDepth": 2, "maxWaitSeconds": 600, "notifyParent": true, "outputLines": 200, "maxAutoTurns": 40 },
   "usage": {
     "retentionDays": 90,
@@ -118,7 +118,8 @@ The file is readable only by your user. It never contains secrets: database pass
 | `keymap` | object | `{}` | Shortcut overrides: command id → shortcut. See [keymap](#keymap). |
 | `agents` | object | `{}` | Agent CLIs by name (`"claude"`, `"codex"`). See [agents](#agents). |
 | `customAgents` | array | `[]` | Other agents, spoken to over the Agent Client Protocol. See [customAgents](#customagents). |
-| `languageServers` | object | `{}` | Language servers by language (`"go"`, `"typescript"`, `"python"`, `"rust"`). See [languageServers](#languageservers). |
+| `languageServers` | object | `{}` | Language servers by language (`"go"`, `"typescript"`, `"python"`, `"rust"`). Other languages come from [extensions](../guides/extensions.md). See [languageServers](#languageservers). |
+| `customLanguageServers` | array | `[]` | Language servers you add for languages no extension covers, or to replace an extension's. See [customLanguageServers](#customlanguageservers). |
 | `mcpServer` | object | see below | What Flint's own MCP server tells the agents Flint starts. See [mcpServer](#mcpserver). |
 | `completions` | object | see below | Inline suggestions from a code model (off by default). See [completions](#completions). |
 | `inlineEdit` | object | see below | Edit with Agent (`⌘I`). See [inlineEdit](#inlineedit). |
@@ -246,6 +247,28 @@ Each entry configures the server of one language. A missing entry or key uses th
 
 A change made in the Settings tab restarts that language's servers. Servers that run the folder's code (rust-analyzer, the Python servers) still start only in trusted folders, whatever this setting says.
 
+### customLanguageServers
+
+A list of at most 16 language servers for languages Flint has no server for: any language that isn't Go, TypeScript/JavaScript, Python or Rust and has no [extension](../guides/extensions.md) you want to use, or an extension's language with a server of your own. Flint's own languages (the keys of `languageServers`) are changed there; an entry that names one of their ids or file types is ignored for it, and Settings says so.
+
+```json
+"customLanguageServers": [
+  { "language": "elixir", "label": "Elixir", "extensions": [".ex", ".exs"], "filenames": ["mix.lock"], "command": "elixir-ls", "args": [] }
+]
+```
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `language` | string | required | The id: lowercase letters, digits and dashes, starting with a letter, at most 32. Unique in the list. |
+| `label` | string | `""` | The name in messages, at most 64 characters. Empty uses the id with a capital. |
+| `languageId` | string | `""` | The LSP languageId sent to the server. Empty uses `language`. |
+| `extensions` | array of strings | `[]` | File types with the dot (`".ex"`), at most 16 characters after it, matched without regard to case. |
+| `filenames` | array of strings | `[]` | Exact file names without a slash (`"mix.lock"`). At least one extension or file name is needed, at most 32 together, and none may be in two entries. |
+| `command` | string | required | A name looked up on your login shell's `PATH`, or an absolute path. Never a relative path, never starting with `-`; it is started directly, not through a shell. |
+| `args` | array of strings | `[]` | Arguments after the command: at most 32, each one line and at most 512 characters. |
+
+A custom server starts only in trusted folders. A custom server wins over an extension's language for the same id or file type; Flint's own languages win over both. An invalid entry in a hand-edited file is reported in the Settings banner; at startup an invalid entry is dropped whole.
+
 ### mcpServer
 
 Flint's own MCP server for agent chats: read-only tools, and tools that act when you switch them on. See [What agents can see in Flint](../guides/ai-agents.md#what-agents-can-see-in-flint).
@@ -305,6 +328,8 @@ Used by [agent tasks](../guides/ai-agents.md#agent-tasks-agents-in-parallel).
 | `sandbox` | string | `"off"` | `"on"` starts the agent of every chat in an agent task's worktree in the operating system's sandbox, and keeps those worktrees in Restricted Mode for what Flint runs outside it: see [The sandbox for agent tasks](../guides/ai-agents.md#the-sandbox-for-agent-tasks). Needs a `branchPrefix` with a folder (`agent/`). A missing value is off; an unknown value (from a newer Flint) reads as on and cannot be saved. |
 | `sandboxWritable` | string[] | `[]` | More folders a confined agent may write (a build cache, a custom agent's data folder), at most 10, each absolute or starting with `~/`, and existing when you save. A folder that is, holds or sits inside a protected place or an agent's or tool's configuration (`~/.claude`, `~/.claude.json`, `~/.codex`, `~/.config`, `~/.local/bin`, shell profiles) is not granted, and the chat's tooltip says so. |
 | `sandboxLocalSockets` | boolean | `false` | Lets a confined agent open Unix sockets (the Docker socket, `ssh-agent`). Linux only: on macOS they stay open while the network is. |
+| `sandboxNetwork` | string | `"open"` | What a confined agent may reach: `"open"` (any host) or `"allowlist"`, only its engine's model provider and login hosts and `sandboxAllowedHosts`, through a proxy Flint runs (HTTPS only). Linux only: the agent also runs in a network namespace of its own with local sockets closed. A chat with `"allowlist"` does not start on macOS, with `sandboxLocalSockets` on, or on a Linux without the seccomp socket filter or unprivileged user namespaces. It narrows where the agent can connect; it is not data-loss prevention, since the allowed hosts (the model provider included, under any account's key) still receive what it sends. No effect while `sandbox` is `"off"`. An unknown value reads as `"allowlist"`. See [The sandbox for agent tasks](../guides/ai-agents.md#the-sandbox-for-agent-tasks). |
+| `sandboxAllowedHosts` | string[] | `[]` | With `"allowlist"`, the hosts a confined agent may reach besides its engine's: `host`, `*.suffix` (every host below it, not the suffix itself) or either with `:port` (443 without), at most 50. IP addresses, `localhost`, `*.com` and non-ASCII names are refused (write `xn--…`), and a listed name that resolves to a loopback, private, link-local or cloud metadata address is not connected. Each one can receive what the agent reads. |
 
 Slashes in a branch name become dashes in the folder name. The tasks themselves are kept in `state.json`.
 

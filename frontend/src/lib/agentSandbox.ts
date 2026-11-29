@@ -9,6 +9,12 @@ export interface SandboxView {
   localSockets: boolean
   gaps?: string[] | null
   notes?: string[] | null
+  /** 'open' (or missing, from an older Flint) or 'allowlist' (agentTasks.sandboxNetwork). */
+  network?: string
+  /** With the allowlist: the effective hosts, the engine's first. */
+  hosts?: string[] | null
+  /** With the allowlist: what stays reachable on this computer ("Flint's MCP server"). */
+  forwarded?: string[] | null
 }
 
 /** Mirrors Go's AgentSandboxSupport (SettingsAPI.AgentSandboxSupport). */
@@ -18,6 +24,9 @@ export interface AgentSandboxSupport {
   reason: string
   gaps: string[] | null
   localSocketsAlwaysOpen: boolean
+  /** "Only listed hosts" can be enforced here; allowlistReason says why not. */
+  allowlist?: boolean
+  allowlistReason?: string
 }
 
 /** The label of the chip; no chip means the agent is not confined. */
@@ -31,12 +40,22 @@ export function sandboxLines(v: SandboxView): string[] {
     `Writes only to: ${writes}.`,
     "Cannot read: keys, credentials, shell history, keychains, browser profiles, Flint's folder.",
     'Can still read: your environment variables (a token exported in your shell profile), its own login (~/.claude/.credentials.json, ~/.codex/auth.json) and your other files.',
-    'Network: on (needed for the model provider). It can send anything it can read to any host.',
+    ...networkLines(v),
     `Local sockets: ${v.localSockets ? 'open' : 'closed'}.`,
     "Flint's tools that run things for the agent (tests, run configurations, HTTP and SQL requests) are refused: they would run outside the sandbox.",
     'Every action is still asked or approved by your approval policy.',
     ...(v.gaps ?? []).map((g) => `Not closed on this system: ${g}`),
     ...(v.notes ?? []).map((n) => `Not granted: ${n}`),
+  ]
+}
+
+/** The tooltip's network line(s) for the sandbox's network mode. */
+export function networkLines(v: SandboxView): string[] {
+  if (v.network !== 'allowlist') return ['Network: on (needed for the model provider). It can send anything it can read to any host.']
+  const hosts = v.hosts?.length ? v.hosts.join(', ') : 'no host'
+  const kept = v.forwarded?.length ? `; ${v.forwarded.join(' and ')} stays reachable` : ''
+  return [
+    `Network: only through Flint's proxy, to ${hosts} (agentTasks.sandboxAllowedHosts adds more)${kept}. Each of them can receive what the agent reads, even with another account's key: this narrows egress, it is not data-loss prevention.`,
   ]
 }
 
@@ -57,8 +76,23 @@ export const AGENT_SANDBOX_TEXT = Object.freeze({
   writableHint: (max: number) =>
     `One folder per line (an absolute folder, or one under ~/), at most ${max}: a build cache (~/.cache/go-build, ~/.npm) or a custom agent’s data folder. Only what the agent needs: programs later run from here run unconfined. Agents’ and tools’ configuration (~/.claude, ~/.codex, ~/.config, ~/.local/bin) is never granted.`,
   socketsLabel: 'Allow local sockets',
-  socketsHint: 'Lets a confined agent open Unix sockets: the Docker socket, ssh-agent, gpg-agent. Off keeps them closed.',
+  socketsHint:
+    'Lets a confined agent open Unix sockets: the Docker socket, ssh-agent, gpg-agent. Off keeps them closed. Cannot be combined with Only listed hosts: a local socket (the session bus, the Docker socket) can start programs outside the sandbox.',
   socketsMac: 'On macOS the sandbox cannot close local sockets while the network is open: the Docker socket and ssh-agent stay reachable.',
+  networkLabel: 'Network for confined agents',
+  networkHint:
+    'Open lets a confined agent reach any host, so it can send what it reads. Only listed hosts sends its traffic through a proxy that Flint runs and lets through only HTTPS to its engine’s model provider (Claude Code: api.anthropic.com and its login hosts; Codex: api.openai.com and its login hosts) and the hosts below. ' +
+    'Linux only: the agent runs in a network namespace of its own with local sockets closed, so it cannot go around the proxy. Not available on macOS, whose sandbox lets the agent ask other programs to connect for it, nor with Allow local sockets. Flint’s MCP server stays reachable. Refused connections are shown in the chat with the host to add. ' +
+    'It narrows where the agent can connect; it is not data-loss prevention: the agent can still send what it reads to the allowed hosts themselves, for example to the model provider with another API key.',
+  networkOpen: 'Open (any host)',
+  networkAllowlist: 'Only listed hosts',
+  hostsLabel: 'Hosts a confined agent may reach',
+  hostsHint: (max: number) =>
+    `One per line, at most ${max}: a host name (registry.npmjs.org), *.suffix (every host below example.com, but not example.com itself) or either with :port (443 without). HTTPS only; IP addresses are refused, and so are names that resolve to a loopback, private, link-local (cloud metadata) or other special address; write an internationalized name in its xn-- form. Each host you add can receive what the agent reads.`,
+  allowlistUnavailable: (reason: string) =>
+    `Only listed hosts is not available here: ${reason}. A chat with it selected does not start; select Open to run agents on this system.`,
+  allowlistWithSockets:
+    'Only listed hosts cannot be combined with Allow local sockets: a local socket (the session bus, the Docker socket) lets the agent start programs outside the sandbox. A chat with both does not start; switch one of them off.',
   unavailable: (reason: string) =>
     `Not available here: ${reason}. With the switch on, agent tasks’ chats do not start; switch it off to run agents without the sandbox.`,
 })
@@ -69,6 +103,78 @@ export function supportLine(s: AgentSandboxSupport | null): string {
   if (!s.available) return AGENT_SANDBOX_TEXT.unavailable(s.reason || 'no sandbox on this system')
   const gaps = s.gaps?.length ? ` Not closed on this system: ${s.gaps.join(' ')}` : ''
   return `Available: ${s.mechanism}.${gaps}`
+}
+
+/**
+ * The line under the network select: whether "Only listed hosts" can be enforced here (never on macOS, never without
+ * the seccomp socket filter) and, with it selected, whether it clashes with agentTasks.sandboxLocalSockets.
+ */
+export function allowlistLine(s: AgentSandboxSupport | null, tasks?: { sandboxNetwork: string; sandboxLocalSockets: boolean }): string {
+  if (!s || !s.available) return ''
+  if (s.allowlist === false) return AGENT_SANDBOX_TEXT.allowlistUnavailable(s.allowlistReason || 'this system cannot isolate the network')
+  if (tasks?.sandboxNetwork === 'allowlist' && tasks.sandboxLocalSockets) return AGENT_SANDBOX_TEXT.allowlistWithSockets
+  return s.allowlist ? 'Only listed hosts: available.' : ''
+}
+
+/** The line under the network select is a warning (the allowlist would refuse to start a chat). */
+export function allowlistWarns(s: AgentSandboxSupport | null, tasks: { sandboxNetwork: string; sandboxLocalSockets: boolean }): boolean {
+  if (!s || !s.available) return false
+  return s.allowlist === false || (tasks.sandboxNetwork === 'allowlist' && tasks.sandboxLocalSockets)
+}
+
+/** Go's egress.MaxRules. */
+export const MAX_ALLOWED_HOSTS = 50
+
+/**
+ * Same rules as Go's egress.ParseRule: the entry as it is saved (lowercase, no trailing dot, no ":443"),
+ * or null when Go refuses it. A host name, *.suffix, or either with :port.
+ */
+export function normalizeAllowedHost(entry: string): string | null {
+  const e = entry.trim().toLowerCase()
+  if (e === '' || e.length > 260 || e === '*' || /[^\x00-\x7f]/.test(e) || e.startsWith('[') || (e.match(/:/g) ?? []).length > 1) return null
+  let host = e
+  let port = 443
+  const colon = e.indexOf(':')
+  if (colon >= 0) {
+    const p = e.slice(colon + 1)
+    port = Number(p)
+    if (!/^[1-9][0-9]*$/.test(p) || port > 65535) return null
+    host = e.slice(0, colon)
+  }
+  const wild = host.startsWith('*.')
+  if (wild) host = host.slice(2)
+  if (host.endsWith('.')) host = host.slice(0, -1)
+  if (host === '' || host.length > 253) return null
+  const labels = host.split('.')
+  if (!labels.every((l) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(l))) return null
+  if (/^([0-9]+|0x[0-9a-f]*)$/.test(labels[labels.length - 1])) return null // an IP address, or one in disguise (2130706433, 0x7f000001)
+  if (host === 'localhost' || host.endsWith('.localhost') || (wild && labels.length < 2)) return null
+  return (wild ? '*.' : '') + host + (port === 443 ? '' : ':' + port)
+}
+
+/** At most MAX_ALLOWED_HOSTS distinct valid entries, as saved (Go's NormalizeAllowedHosts). */
+export function coerceAllowedHosts(v: unknown): string[] {
+  const out: string[] = []
+  for (const item of Array.isArray(v) ? v : []) {
+    const h = typeof item === 'string' ? normalizeAllowedHost(item) : null
+    if (h !== null && !out.includes(h) && out.length < MAX_ALLOWED_HOSTS) out.push(h)
+  }
+  return out
+}
+
+/** Why hosts typed one per line cannot be saved; '' when they can. */
+export function allowedHostsProblem(lines: readonly string[]): string {
+  if (lines.length > MAX_ALLOWED_HOSTS) return `At most ${MAX_ALLOWED_HOSTS} hosts.`
+  const bad = lines.find((l) => normalizeAllowedHost(l) === null)
+  if (bad !== undefined) return `${bad} is not a host name, *.suffix or either with :port (IP addresses, localhost, *.com and non-ASCII names are refused).`
+  const saved = lines.map((l) => normalizeAllowedHost(l))
+  const dup = saved.find((l, i) => saved.indexOf(l) !== i)
+  return dup !== undefined ? `${dup} is listed twice.` : ''
+}
+
+/** agentTasks.sandboxNetwork as Go reads it: missing or '' is open, an unknown value (a newer Flint's) is allowlist. */
+export function coerceSandboxNetwork(v: unknown): 'open' | 'allowlist' {
+  return v === undefined || v === null || v === '' || v === 'open' ? 'open' : 'allowlist'
 }
 
 /** Go's settings.MaxSandboxWritable. */

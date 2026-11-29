@@ -19,6 +19,9 @@ const (
 	ActionResume   = "resume"
 	ActionStop     = "stop"
 	ActionRemove   = "remove"
+	// ActionPullRequests: Create pull requests… for a run across several
+	// repositories.
+	ActionPullRequests = "pullRequests"
 )
 
 // Listing is what List offers for a workspace folder.
@@ -70,9 +73,12 @@ type StepView struct {
 	// the model its latest attempt was asked to run on ("" = its agent's
 	// own) and ModelFrom the layer that chose it ("step", "agent",
 	// "settings" or "cli").
-	Model     string `json:"model"`
-	ModelUsed string `json:"modelUsed"`
-	ModelFrom string `json:"modelFrom"`
+	Model string `json:"model"`
+	// Repos are the repositories the step works in ("repos" or "repo"; empty:
+	// all of the run's, or the run's only one).
+	Repos     []string `json:"repos"`
+	ModelUsed string   `json:"modelUsed"`
+	ModelFrom string   `json:"modelFrom"`
 	// The step's record in a run ("" / 0 in a WorkflowView): State is
 	// pending, running, done or failed; Chat the chat of its latest attempt,
 	// RunTab the run tab of a script's; Output the end of what it said.
@@ -170,9 +176,12 @@ type RunView struct {
 	Hold *Hold `json:"hold"`
 	// Actions are what the user can do now: approve, sendBack, recheck,
 	// retry, skip, pause, resume, stop, remove.
-	Actions []string   `json:"actions"`
-	Steps   []StepView `json:"steps"`
-	Log     []LogEntry `json:"log"`
+	Actions []string `json:"actions"`
+	// Repos are the repositories of a run across several (empty for a run in
+	// one repository), the lead first.
+	Repos []RepoView `json:"repos"`
+	Steps []StepView `json:"steps"`
+	Log   []LogEntry `json:"log"`
 	// Created and Updated are unix seconds.
 	Created int64 `json:"created"`
 	Updated int64 `json:"updated"`
@@ -203,6 +212,10 @@ func stepView(s Step, steps []Step) StepView {
 	v := StepView{
 		ID: s.ID, Title: s.Title, Kind: string(s.Kind), Agent: s.Agent, Run: s.Run, OnFail: s.OnFail, Text: s.Text, Model: s.Model,
 		Parallel: s.Parallel, Artifacts: slices.Clone(s.Artifacts), Kept: []ArtifactView{}, Outputs: []OutputFile{},
+		Repos: slices.Clone(s.stepRepoNames()),
+	}
+	if v.Repos == nil {
+		v.Repos = []string{}
 	}
 	if v.Artifacts == nil {
 		v.Artifacts = []string{}
@@ -251,6 +264,7 @@ func runView(r Run, taskState string) RunView {
 		TaskState: taskState,
 		Queued:    byTask(r) && taskState == agenttask.Queued,
 		NeedsUser: r.NeedsUser() || (r.Hold != nil && r.Hold.Until == 0), Actions: Actions(r),
+		Repos: []RepoView{},
 		Steps: make([]StepView, len(r.Steps)), Log: slices.Clone(r.Log),
 		Created: r.Created, Updated: r.Updated,
 	}
@@ -278,6 +292,46 @@ func runView(r Run, taskState string) RunView {
 			}
 		}
 		v.Steps[i] = sv
+	}
+	return v
+}
+
+// RepoView is one repository of a run across several: its agent task's
+// branch and state, and its pull request once there is one.
+type RepoView struct {
+	Name     string `json:"name"`
+	Dir      string `json:"dir"`
+	Task     string `json:"task"`
+	Branch   string `json:"branch"`
+	Base     string `json:"base"`
+	Worktree string `json:"worktree"`
+	// TaskState is the task's state ("" when the task is gone); Ahead how
+	// many commits its branch has beyond its base.
+	TaskState   string `json:"taskState"`
+	Ahead       int    `json:"ahead"`
+	PullRequest string `json:"pullRequest"`
+	Merged      bool   `json:"merged"`
+}
+
+// withRepos fills in the repositories of v, the view of r, from tasks (the
+// host's agent tasks by id), and offers Create pull requests… when the run
+// is not taking a step and some repository has commits without a pull
+// request. A run in one repository is returned as it is.
+func withRepos(v RunView, r Run, tasks map[string]feature.AgentTask) RunView {
+	if !r.multi() {
+		return v
+	}
+	offer := false
+	for _, rr := range r.Repos {
+		t := tasks[rr.Task]
+		v.Repos = append(v.Repos, RepoView{
+			Name: rr.Name, Dir: rr.Dir, Task: rr.Task, Branch: t.Branch, Base: t.Base, Worktree: t.Worktree,
+			TaskState: t.State, Ahead: t.Ahead, PullRequest: t.PullRequest, Merged: t.Merged,
+		})
+		offer = offer || t.Ahead > 0 && t.PullRequest == ""
+	}
+	if offer && r.State != StateRunning {
+		v.Actions = append(slices.Clone(v.Actions), ActionPullRequests)
 	}
 	return v
 }

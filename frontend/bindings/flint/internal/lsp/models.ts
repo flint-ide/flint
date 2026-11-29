@@ -182,10 +182,84 @@ export class FileEdit {
 }
 
 /**
+ * FileType is one language's file types in effect, for the editor: it
+ * attaches the language client to a file whose language has a server, and
+ * names the language in the status bar.
+ */
+export class FileType {
+    "language": string;
+    "label": string;
+
+    /**
+     * Extensions are lower-case with the dot; Filenames are exact names.
+     * Only what the language really serves: a type Flint's own languages
+     * claim is not listed under a custom or extension language.
+     */
+    "extensions": string[];
+    "filenames": string[];
+
+    /**
+     * Server: a language server exists for the language (an extension's
+     * language may have none).
+     */
+    "server": boolean;
+
+    /**
+     * Builtin: one of Flint's own languages, which win over the others.
+     */
+    "builtin": boolean;
+
+    /** Creates a new FileType instance. */
+    constructor($$source: Partial<FileType> = {}) {
+        if (!("language" in $$source)) {
+            this["language"] = "";
+        }
+        if (!("label" in $$source)) {
+            this["label"] = "";
+        }
+        if (!("extensions" in $$source)) {
+            this["extensions"] = [];
+        }
+        if (!("filenames" in $$source)) {
+            this["filenames"] = [];
+        }
+        if (!("server" in $$source)) {
+            this["server"] = false;
+        }
+        if (!("builtin" in $$source)) {
+            this["builtin"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new FileType instance from a string or object.
+     */
+    static createFrom($$source: any = {}): FileType {
+        const $$createField2_0 = $$createType5;
+        const $$createField3_0 = $$createType5;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("extensions" in $$parsedSource) {
+            $$parsedSource["extensions"] = $$createField2_0($$parsedSource["extensions"]);
+        }
+        if ("filenames" in $$parsedSource) {
+            $$parsedSource["filenames"] = $$createField3_0($$parsedSource["filenames"]);
+        }
+        return new FileType($$parsedSource as Partial<FileType>);
+    }
+}
+
+/**
  * LanguageInfo describes a language Flint runs a server for (for Settings).
  */
 export class LanguageInfo {
     "language": string;
+
+    /**
+     * Label is the language's name for people ("Ruby").
+     */
+    "label": string;
 
     /**
      * Servers are the known servers, in the order they are tried.
@@ -204,6 +278,9 @@ export class LanguageInfo {
         if (!("language" in $$source)) {
             this["language"] = "";
         }
+        if (!("label" in $$source)) {
+            this["label"] = "";
+        }
         if (!("servers" in $$source)) {
             this["servers"] = [];
         }
@@ -221,10 +298,10 @@ export class LanguageInfo {
      * Creates a new LanguageInfo instance from a string or object.
      */
     static createFrom($$source: any = {}): LanguageInfo {
-        const $$createField1_0 = $$createType5;
+        const $$createField2_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("servers" in $$parsedSource) {
-            $$parsedSource["servers"] = $$createField1_0($$parsedSource["servers"]);
+            $$parsedSource["servers"] = $$createField2_0($$parsedSource["servers"]);
         }
         return new LanguageInfo($$parsedSource as Partial<LanguageInfo>);
     }
@@ -485,6 +562,14 @@ export class Status {
     "root": string;
     "state": string;
     "message": string;
+
+    /**
+     * Extension and ExtensionName: for a file no language serves, the
+     * extension of the default catalog that adds one (an id such as
+     * "flint.cpp"); the status bar offers to open it in Settings ▸ Extensions.
+     */
+    "extension"?: string;
+    "extensionName"?: string;
 
     /** Creates a new Status instance. */
     constructor($$source: Partial<Status> = {}) {

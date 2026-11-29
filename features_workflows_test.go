@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -83,11 +84,36 @@ func TestDelegatedItemRunsItsWorkflow(t *testing.T) {
 type planProbe struct {
 	mu                      sync.Mutex
 	planned, bound, dropped []string
+	// jointBound are the task ids of each joint run bound, jointAgent the
+	// agent a joint run planned.
+	jointBound [][]string
 }
 
 func (p *planProbe) module() feature.Module {
 	return feature.Module{ID: "flows", New: func(feature.Host) feature.Instance {
-		return feature.Instance{TaskWorkflow: func(_ context.Context, req feature.NewAgentTask) (feature.PlannedWorkflow, error) {
+		return feature.Instance{JointTaskWorkflow: func(_ context.Context, reqs []feature.NewAgentTask) (feature.PlannedJointWorkflow, error) {
+			name := reqs[0].Workflow
+			if name == "bad" {
+				return feature.PlannedJointWorkflow{}, errors.New("there is no workflow named \"bad\" here")
+			}
+			p.mu.Lock()
+			p.planned = append(p.planned, name)
+			p.mu.Unlock()
+			return feature.PlannedJointWorkflow{
+				Agent: "claude",
+				Bind: func(ids []string) error {
+					p.mu.Lock()
+					defer p.mu.Unlock()
+					p.jointBound = append(p.jointBound, ids)
+					return nil
+				},
+				Drop: func() {
+					p.mu.Lock()
+					defer p.mu.Unlock()
+					p.dropped = append(p.dropped, name)
+				},
+			}, nil
+		}, TaskWorkflow: func(_ context.Context, req feature.NewAgentTask) (feature.PlannedWorkflow, error) {
 			if req.Workflow == "bad" {
 				return feature.PlannedWorkflow{}, errors.New("there is no workflow named \"bad\" here")
 			}
@@ -159,13 +185,52 @@ func TestCreateAgentTasksPlansEveryWorkflowFirst(t *testing.T) {
 	}
 }
 
-func TestJointAgentTasksRefuseAWorkflow(t *testing.T) {
+// The requests of a joint group that name a workflow are one run across the
+// group's repositories: planned once before anything is made, with the
+// planned agent, bound to every task, dropped when the call fails. Requests
+// that name different workflows are refused.
+func TestJointAgentTasksTakeOneWorkflow(t *testing.T) {
+	// A joint run needs an engine that takes several folders (Claude Code):
+	// a stand-in on PATH, so the test does not depend on it being installed.
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	f := queueFixture(t, 0)
 	web := f.addRepoT("web", "git@github.com:acme/web.git")
-	_, err := featureHost{f.app}.CreateJointAgentTasks(context.Background(), []feature.NewAgentTask{
-		{Dir: f.repo, Description: "x", Workflow: "fix"}, {Dir: web, Description: "x"},
-	}, "claude")
-	if !errors.Is(err, feature.ErrJointWorkflow) || len(f.app.taskStore()) != 0 {
-		t.Fatalf("CreateJointAgentTasks = %v", err)
+	h := featureHost{f.app}
+	ctx := context.Background()
+	reqs := func(w1, w2 string) []feature.NewAgentTask {
+		return []feature.NewAgentTask{{Dir: f.repo, Description: "x", Workflow: w1, Repo: "api"}, {Dir: web, Description: "x", Workflow: w2, Repo: "web"}}
+	}
+
+	f.app.features = feature.New(nil, h)
+	if _, err := h.CreateJointAgentTasks(ctx, reqs("fix", "fix"), "claude"); !errors.Is(err, feature.ErrWorkflowsOff) || len(f.app.taskStore()) != 0 {
+		t.Fatalf("without workflows: %v", err)
+	}
+
+	p := &planProbe{}
+	f.app.features = feature.New([]feature.Module{p.module()}, h)
+	if _, err := h.CreateJointAgentTasks(ctx, reqs("fix", "other"), "claude"); !errors.Is(err, feature.ErrJointWorkflow) || len(f.app.taskStore()) != 0 || len(p.planned) != 0 {
+		t.Fatalf("different workflows: %v (planned %v)", err, p.planned)
+	}
+	if _, err := h.CreateJointAgentTasks(ctx, reqs("bad", "bad"), "claude"); err == nil || !strings.Contains(err.Error(), `no workflow named "bad"`) || len(f.app.taskStore()) != 0 {
+		t.Fatalf("a refused workflow: %v", err)
+	}
+
+	made, err := h.CreateJointAgentTasks(ctx, reqs("fix", "fix"), "codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.waitStarts()
+	if len(made) != 2 || made[0].Agent != "claude" || made[0].Joint == "" || made[0].Joint != made[1].Joint {
+		t.Fatalf("made %+v", made)
+	}
+	if !slices.Equal(p.planned, []string{"fix"}) || len(p.jointBound) != 1 || !slices.Equal(p.jointBound[0], []string{made[0].ID, made[1].ID}) || len(p.dropped) != 0 {
+		t.Errorf("planned %v, bound %v, dropped %v", p.planned, p.jointBound, p.dropped)
+	}
+	if err := h.CheckJointTaskWorkflow(ctx, reqs("bad", "bad")); err == nil {
+		t.Error("CheckJointTaskWorkflow accepted a refused workflow")
 	}
 }

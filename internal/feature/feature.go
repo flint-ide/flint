@@ -107,6 +107,12 @@ type Instance struct {
 	// and asking nothing (an agent's delegation is checked before the user
 	// is asked to approve it). It must not ask the user.
 	TaskWorkflowCheck func(ctx context.Context, req NewAgentTask) error
+	// JointTaskWorkflow and JointTaskWorkflowCheck are TaskWorkflow and
+	// TaskWorkflowCheck for the requests of one joint group (a project item
+	// with together and a workflow): one run across the requests'
+	// repositories, the first request's the lead. Offered with TaskWorkflow.
+	JointTaskWorkflow      func(ctx context.Context, reqs []NewAgentTask) (PlannedJointWorkflow, error)
+	JointTaskWorkflowCheck func(ctx context.Context, reqs []NewAgentTask) error
 	// FolderProjects is offered by the feature that owns projects: the
 	// projects whose folder is trusted that the workspace folder dir is
 	// "in" (the project's folder is dir or inside it, or dir's checkout has
@@ -170,6 +176,14 @@ type PlannedWorkflow struct {
 	Drop func()
 }
 
+// PlannedJointWorkflow is PlannedWorkflow for a run across the repositories
+// of a joint group: Bind gets the group's task ids, the lead's first.
+type PlannedJointWorkflow struct {
+	Agent string
+	Bind  func(taskIDs []string) error
+	Drop  func()
+}
+
 // FolderProjects are the projects a workspace folder is in
 // (Instance.FolderProjects).
 type FolderProjects struct {
@@ -194,9 +208,9 @@ type TaskRun struct {
 // workflow while no feature takes workflows.
 var ErrWorkflowsOff = errors.New("workflows are switched off (Settings ▸ Extensions ▸ Built-in)")
 
-// ErrJointWorkflow is CreateJointAgentTasks' refusal of a request that names
-// a workflow: a run takes one task in one repository.
-var ErrJointWorkflow = errors.New("a workflow runs in one repository: a joint agent task cannot take one")
+// ErrJointWorkflow is CreateJointAgentTasks' refusal of requests that name
+// different workflows: the repositories of one joint group run one.
+var ErrJointWorkflow = errors.New("the repositories of one joint group run one workflow")
 
 // TaskStart is the chat of an agent task Flint is starting, for
 // Instance.TaskContext.
@@ -282,6 +296,14 @@ type Host interface {
 	// worktree that is not trusted with one that is ErrJointUntrusted; both
 	// before anything is created. The tasks are returned lead first.
 	CreateJointAgentTasks(ctx context.Context, reqs []NewAgentTask, agent string) ([]AgentTask, error)
+	// CreatePullRequests opens one pull request for each of the tasks (2 to
+	// agenttask.MaxJoint of a joint group) whose branch has commits beyond
+	// its base and that has none yet, after one native question that lists
+	// them all (declining pushes nothing), and links each to the others in a
+	// comment. A task with nothing to offer is skipped, one that already has
+	// a pull request keeps it. A failure in one repository is reported for
+	// it and the others go on. title is every pull request's title.
+	CreatePullRequests(ctx context.Context, taskIDs []string, title string) ([]PullRequestResult, error)
 	// AgentTasks returns the tasks with these ids that still exist, by id.
 	AgentTasks(ctx context.Context, ids []string) map[string]AgentTask
 	// Repository describes the git repository dir is in (git.ErrNotRepository
@@ -294,6 +316,9 @@ type Host interface {
 	// workflows), creating, planning and asking nothing; ErrWorkflowsOff
 	// when no feature takes workflows.
 	CheckTaskWorkflow(ctx context.Context, req NewAgentTask) error
+	// CheckJointTaskWorkflow is CheckTaskWorkflow for the requests of one
+	// joint group (Instance.JointTaskWorkflowCheck).
+	CheckJointTaskWorkflow(ctx context.Context, reqs []NewAgentTask) error
 	// FolderProjects are the projects the workspace folder dir is in and
 	// their items' agent tasks (Instance.FolderProjects of the feature that
 	// owns projects; nothing when none runs).
@@ -446,6 +471,12 @@ type StepChatOptions struct {
 	// it a reviewer on Codex (directly, a defined agent's engine, the
 	// fallback agent) is refused (the setting workflows.codexReview).
 	CodexReview bool
+	// Alone: the chat works in the worktree of the task it is started for
+	// and in no other: not the lead's of a joint group, and none of the
+	// group's other worktrees as additional folders. A workflow step that
+	// works in one repository of a run across several asks for it; any
+	// agent can take such a step.
+	Alone bool
 }
 
 // ChatQuestion is an open permission question of a chat (Host.ChatQuestions).
@@ -578,6 +609,10 @@ type ChatResult struct {
 	State string
 	// Error is what the agent reported when it failed (redacted, short).
 	Error string
+	// NetworkRefused are the hosts the chat's sandbox refused (with
+	// agentTasks.sandboxNetwork "allowlist") since the last wait, as to add
+	// to agentTasks.sandboxAllowedHosts.
+	NetworkRefused []string
 }
 
 // RunResult is how a run configuration ended (Host.RunConfiguration).
@@ -636,6 +671,9 @@ type NewAgentTask struct {
 	Origin                  string
 	Workflow                string
 	DelegatedBy             string
+	// Repo is the repository's name for a workflow's steps (a project's
+	// name for it); "" when it has none.
+	Repo string
 }
 
 // DetachedHeadError is CreateAgentTasks' error for a request whose Dir is a
@@ -667,6 +705,9 @@ type AgentTask struct {
 	// State: queued, idle, working, waiting, finished, failed or interrupted
 	// (a turn cut off before it ended, e.g. by quitting Flint).
 	State, Error string
+	// Ahead is how many commits the branch has beyond its base (0 when
+	// unknown).
+	Ahead int
 	// PullRequest is the URL of the pull request Flint created for it.
 	PullRequest string
 	// Merged: the branch has commits and its base has all of them.
@@ -680,6 +721,15 @@ type AgentTask struct {
 	Lead  bool
 	// Run is the workflow run that takes the task (zero when none).
 	Run TaskRun
+}
+
+// PullRequestResult is what Host.CreatePullRequests did for one task: its
+// pull request's URL (made now or kept), or Skipped (nothing to offer, with
+// the reason in Error) or the Error it failed with.
+type PullRequestResult struct {
+	Task, URL string
+	Skipped   bool
+	Error     string
 }
 
 // Repository is the git repository a folder is in.
@@ -942,6 +992,31 @@ func (s *Set) TaskWorkflowCheck(ctx context.Context, req NewAgentTask) error {
 		for _, p := range s.parts {
 			if p.TaskWorkflowCheck != nil {
 				return p.TaskWorkflowCheck(ctx, req)
+			}
+		}
+	}
+	return ErrWorkflowsOff
+}
+
+// JointTaskWorkflow asks the one module that takes workflows to plan one run
+// across the requests of a joint group (Instance.JointTaskWorkflow).
+func (s *Set) JointTaskWorkflow(ctx context.Context, reqs []NewAgentTask) (PlannedJointWorkflow, error) {
+	if s != nil {
+		for _, p := range s.parts {
+			if p.JointTaskWorkflow != nil {
+				return p.JointTaskWorkflow(ctx, reqs)
+			}
+		}
+	}
+	return PlannedJointWorkflow{}, ErrWorkflowsOff
+}
+
+// JointTaskWorkflowCheck is TaskWorkflowCheck for a joint group.
+func (s *Set) JointTaskWorkflowCheck(ctx context.Context, reqs []NewAgentTask) error {
+	if s != nil {
+		for _, p := range s.parts {
+			if p.JointTaskWorkflowCheck != nil {
+				return p.JointTaskWorkflowCheck(ctx, reqs)
 			}
 		}
 	}

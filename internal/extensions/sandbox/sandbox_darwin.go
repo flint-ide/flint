@@ -53,6 +53,9 @@ func probe() Support {
 // wrap: the launcher sets the limits, then sandbox-exec applies the profile
 // and runs argv.
 func wrap(p Policy, _ Support, argv []string) (launchSpec, error) {
+	if len(p.Forward) > 0 {
+		return launchSpec{}, errors.New("sandbox: " + AllowlistDarwinReason)
+	}
 	profile, err := p.DarwinProfile()
 	if err != nil {
 		return launchSpec{}, err

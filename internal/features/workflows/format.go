@@ -79,6 +79,11 @@ type Step struct {
 	// Model is the model of an agent or review step: a tier (fast, balanced,
 	// strong) or a model name, which needs Agent ("" = the agent's own).
 	Model string `json:"model,omitempty"`
+	// Repos are the repositories an agent or review step works in, by name
+	// (nil = all of the run's); Repo is the one a script step runs in
+	// ("" = the run's only one). See repos.go.
+	Repos []string `json:"repos,omitempty"`
+	Repo  string   `json:"repo,omitempty"`
 }
 
 // Source says where a workflow comes from.
@@ -102,7 +107,7 @@ type Workflow struct {
 }
 
 var (
-	stepKeys = []string{"type", "agent", "run", "on-fail", "workflow", "parallel", "artifacts", "if", "model"}
+	stepKeys = []string{"type", "agent", "run", "on-fail", "workflow", "parallel", "artifacts", "if", "model", "repos", "repo"}
 	keyLine  = regexp.MustCompile(`^([A-Za-z][A-Za-z-]*):(.*)$`)
 )
 
@@ -262,6 +267,8 @@ func (s *Step) set(key, value string) error {
 		s.Model = value
 	case "parallel", "artifacts", "if":
 		return s.setNew(key, value)
+	case "repos", "repo":
+		return s.setRepos(key, value)
 	}
 	return nil
 }
@@ -301,7 +308,7 @@ func (s Step) check() error {
 	if s.Model != "" && !agent.IsTier(s.Model) && s.Agent == "" && (s.Kind == KindAgent || s.Kind == KindReview) {
 		errs = append(errs, fmt.Errorf("model %s needs agent: model names belong to one engine (or use a tier: fast, balanced or strong)", s.Model))
 	}
-	errs = append(errs, s.checkNew())
+	errs = append(errs, s.checkNew(), s.checkRepos())
 	return errors.Join(errs...)
 }
 
@@ -337,6 +344,9 @@ func Resolve(w Workflow, find func(name string) (Workflow, bool)) ([]Step, error
 	}
 	if steps[0].Kind != KindAgent {
 		return nil, fmt.Errorf("the first step must be an agent step, %q is a %s step", steps[0].Title, steps[0].Kind)
+	}
+	if len(steps[0].Repos) > 0 {
+		return nil, errors.New("the first step works in every repository of the run (it is the agent task's own first chat): it has no repos")
 	}
 	if err := checkGroups(steps); err != nil {
 		return nil, err

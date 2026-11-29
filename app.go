@@ -163,6 +163,9 @@ type App struct {
 	accounts *accounts.Store    // tokens of signed-in accounts (keyring)
 	registry *accounts.Registry // account providers (GitHub)
 	github   *github.Client     // pull requests and CI (api_github.go, api_ci.go)
+	// prHub, when set (tests), replaces github for the pull requests of a run
+	// across several repositories (features_pr.go).
+	prHub prHub
 
 	closeMu      sync.Mutex
 	quitting     bool
@@ -236,6 +239,7 @@ func NewApp() (*App, error) {
 	// A broken settings file must not keep Flint from starting: what can be
 	// read is used, and the file is left alone until the user fixes it.
 	a.loadStartupSettings()
+	lsp.SetCustomLanguages(a.settings.CustomLanguages())       // no server runs yet, so nothing restarts
 	a.wireTerminals(newTerminalEvents(a), dialHost, spawnHost) // after settings: sessions.background picks
 	a.openUsage()
 	a.wireAccounts()

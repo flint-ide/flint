@@ -21,6 +21,7 @@ type API struct {
 	catalog *catalog.Catalog
 	langs   *languageSync
 	index   *indexStore
+	sources *sourceSet
 	fh      feature.Host
 	started sync.Once
 
@@ -57,6 +58,13 @@ func (a *API) Rescan() []host.Info {
 // Install copies the extension in folder dir into Flint after a native
 // confirmation; nil when the user cancelled.
 func (a *API) Install(dir string) (*host.Info, error) {
+	unlock := a.sources.lockInstalls()
+	defer unlock()
+	return a.install(dir)
+}
+
+// install is Install with the install lock held.
+func (a *API) install(dir string) (*host.Info, error) {
 	info, err := a.host.Install(dir)
 	if errors.Is(err, host.ErrCancelled) {
 		return nil, nil
@@ -64,6 +72,7 @@ func (a *API) Install(dir string) (*host.Info, error) {
 	if err != nil {
 		return nil, err
 	}
+	a.sources.setOrigin(info.ID, "") // the user's explicit override: it came from a folder now
 	return &info, nil
 }
 
@@ -94,20 +103,30 @@ func (a *API) RefreshCatalog() (catalog.Listing, error) { return a.catalog.Refre
 // when the user cancelled. The repository isn't refreshed meanwhile, so what
 // is copied is what was built and confirmed.
 func (a *API) InstallFromCatalog(folder string) (*host.Info, error) {
-	dir, release, err := a.catalog.Prepare(a.ctx(), folder)
+	unlock := a.sources.lockInstalls()
+	defer unlock()
+	dir, entry, release, err := a.catalog.Prepare(a.ctx(), folder)
 	if err != nil {
 		return nil, err
 	}
 	defer release()
-	return a.Install(dir)
+	if err := a.sources.checkOrigin("", entry.ID); err != nil {
+		return nil, err
+	}
+	return a.install(dir)
 }
 
 // Uninstall removes an extension after a native confirmation; false when
 // the user cancelled.
 func (a *API) Uninstall(id string) (bool, error) {
+	unlock := a.sources.lockInstalls()
+	defer unlock()
 	err := a.host.Uninstall(id)
 	if errors.Is(err, host.ErrCancelled) {
 		return false, nil
+	}
+	if err == nil {
+		a.sources.setOrigin(id, "")
 	}
 	return err == nil, err
 }

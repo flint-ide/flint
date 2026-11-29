@@ -2,7 +2,7 @@
 
 An extension is a separate program that adds commands, sidebar panels and editor tabs (trees, tables, forms and charts), a Settings page, status bar items, marks in the editor and tools for agents to Flint. It can be written in any language. Some extensions are only data: color themes, or a programming language with its language server, debugger and test runner (**Debug File** and **Run Tests in File** in the command palette use them). Flint draws everything an extension shows with its own components, from data the extension sends: an extension never runs code inside Flint's window.
 
-There is no marketplace. **Settings ▸ Extensions** (**Show Extensions** in the command palette, or `⌘,` ▸ **Extensions**) offers the extensions of the [flint-ide/extensions](https://github.com/flint-ide/extensions) repository, prebuilt from its signed [extension index](#from-the-extension-index) or built from its sources, and you can also install one from a folder on your disk. Either way, Flint shows you what it is and what it asks for first. To write one, see [Write an extension](../extensions/write-an-extension.md).
+There is no marketplace service. **Settings ▸ Extensions** (**Show Extensions** in the command palette, or `⌘,` ▸ **Extensions**) offers the extensions of the [flint-ide/extensions](https://github.com/flint-ide/extensions) repository, prebuilt from its signed [extension index](#from-the-extension-index) or built from its sources, and you can also install one from a folder on your disk. Either way, Flint shows you what it is and what it asks for first. To write one, see [Write an extension](../extensions/write-an-extension.md).
 
 ## Install an extension
 
@@ -27,6 +27,23 @@ To use an index of your own (for example your company's), set **Index address** 
 **Settings ▸ Extensions ▸ Repository** shows the extensions of `flint-ide/extensions`, each marked *Not installed*, *Installed* or *Update available*. Flint reads the repository with `git` and your own credentials (credential helper or SSH key) into its cache folder, the first time you open the page; **Refresh Repository** fetches it again. Set `FLINT_EXTENSIONS_REPO` to use a fork, a mirror or a local clone instead.
 
 **Install…** (or **Update…**) builds an extension that is a Go program on your machine with `go build` (Go must be installed), then shows the same confirmation as installing from a folder. A theme-only extension needs no build. **Uninstall…** removes it.
+
+### From another source
+
+A **source** is a catalog you add next to Flint's own, for example your company's: a GitHub repository laid out like flint-ide/extensions, or a signed index built with `flint-extindex` (to write and publish one, see [Write an extension](../extensions/write-an-extension.md#publish-your-extension)). It isn't a marketplace: nobody lists sources for you, and Flint does nothing with a source until you ask.
+
+1. In **Settings ▸ Extensions ▸ Sources**, click **Add Source…** and enter `owner/repo` of a GitHub repository, or the `https` address of an index and its public key, and optionally a name. The same can be written in `settings.json` as [`extensions.sources`](../reference/settings.md#extensions). Each source shows its name, where it is and whether it is **Trusted** or **Not trusted yet**.
+2. Click **Fetch Extensions** (later **Refresh**) on the source. A repository is cloned with `git` and your own credentials, an index is downloaded and its signature checked against the key you gave. Each extension shows its permissions, and *From <source name>* so you can tell where it comes from.
+3. Click **Install…**. The first time for a source, Flint asks in a dialog whether you trust it (extensions you install are programs on your computer, and nobody at Flint has reviewed this source's). Saying no installs nothing. Saying yes is remembered for that source only, and a source whose public key you change asks again. Then you get the usual confirmation with the extension's permissions and sandbox, whose first line names the source. Every install and update still needs it.
+
+The checks are the ones of Flint's own catalog: the manifest is validated, an index's signature and every download's SHA-256 are verified, and a repository's Go programs are built on your machine. On top:
+
+- **A source can't take over an id.** An extension whose id is in Flint's catalog (or starts with `flint.`) can't be installed from a source: the card says *Refused* and why. If two sources offer one id, the one listed first wins.
+- **Flint won't replace an extension from somewhere else.** An extension installed from Flint's catalog or from a folder can't be replaced by one from a source, and the other way round, until you uninstall it. **Install from Folder…** is your own override and replaces anything.
+- **Forget Trust** on a source takes your yes back; **Remove** deletes the source, its downloaded files and your trust. Adding it again asks again.
+- Extensions installed from a source say *From <name>* on their card under **Installed**.
+
+An agent that edits your `settings.json` can add a source, but can't trust it or install from it: the dialogs are yours. Flint contacts a source only when you click **Fetch Extensions**, **Refresh**, **Install…** or run **Refresh Extension Sources**.
 
 ### From a folder
 

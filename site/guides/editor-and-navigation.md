@@ -67,14 +67,16 @@ See [Search and replace](../how-to/search-and-replace.md) for step-by-step instr
 
 ## Language servers
 
-Flint starts a language server in the background when you open the first file of its language:
+Flint has language servers of its own for four languages, and starts one in the background when you open the first file of its language:
 
-| Language | Server |
-|---|---|
-| Go | `gopls` |
-| Rust | `rust-analyzer` |
-| TypeScript / JavaScript | `vtsls` or `typescript-language-server` |
-| Python | `basedpyright` or `pyright` |
+| Language | Server | Install |
+|---|---|---|
+| Go | `gopls` | `go install golang.org/x/tools/gopls@latest` |
+| TypeScript / JavaScript | `vtsls` or `typescript-language-server` | `npm i -g @vtsls/language-server` |
+| Python | `basedpyright`, `pyright` or `pylsp` | `pipx install basedpyright` |
+| Rust | `rust-analyzer` | `rustup component add rust-analyzer` |
+
+Every other language comes as an [extension](extensions.md) from the catalog: C and C++, Java, Ruby, PHP and others, each with its syntax highlighting, language server, and often a test runner and debugger. You don't need to know which one: when you open a file that no language serves, the language server item in the status bar says which extension adds it, for example "Install the C and C++ extension (flint.cpp) for completion and go to definition". Click it to open that extension in **Settings ▸ Extensions**, and press **Install…** there: the install shows the extension's permissions and asks you first, as for any extension, and nothing is installed without it. Flint decides this from the extensions catalog it has already downloaded (Settings ▸ Extensions ▸ Repository); it makes no request for it, so without that catalog the message only says to install an extension that adds a language server, or to add a server yourself (below).
 
 You get completion, hover information, go to definition (`⌘`-click, `⌘B` or `F12`), find usages (`⌥F7` or `⇧F12`) and live diagnostics. `⇧⌘M` opens the problems list and `F8` jumps to the next problem.
 
@@ -98,7 +100,30 @@ The status bar shows each server's state. If a server isn't installed, it shows 
 
 On any error or warning, **Fix with agent** sends the problem (file, position, severity, source, message and the surrounding lines) to the agent chat. **Fix all N in file** (`⌥⇧⌘L`) sends every problem in the file at once.
 
-> **Note:** In [Restricted Mode](restricted-mode.md), rust-analyzer and the Python servers don't start, because they run code from the folder. They start as soon as you trust the folder.
+> **Note:** In [Restricted Mode](restricted-mode.md), rust-analyzer, the Python servers, every custom server and every server from an extension don't start, because they may run code from the folder. They start as soon as you trust the folder. Go and TypeScript / JavaScript start anyway.
+
+### A language Flint doesn't know
+
+For a language that isn't in the table, or a server you prefer over an extension's, add it in **Settings ▸ Language Servers ▸ Custom language servers**, or in `settings.json`:
+
+```json
+"customLanguageServers": [
+  {
+    "language": "elixir",
+    "label": "Elixir",
+    "extensions": [".ex", ".exs"],
+    "filenames": ["mix.lock"],
+    "command": "elixir-ls",
+    "args": []
+  }
+]
+```
+
+- `command` is a name on your login shell's `PATH`, or an absolute path. Flint starts it directly, never through a shell. A relative path is refused, because it would run a file of the folder.
+- The language's files get completion, hover, go to definition and diagnostics once the entry is saved, without restarting Flint.
+- A custom server starts **only in trusted folders**, because Flint can't know what it runs.
+- Flint's own languages always win for their file types and ids; to use another server for one of them, set it under that language above. A custom server wins over a server from an extension. Settings shows a note when an entry is partly or wholly not used, and an error when an entry is invalid.
+- If the command isn't found, the status bar says which command and where to fix it.
 
 ## AI in the editor
 

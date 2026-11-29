@@ -106,6 +106,14 @@ export function FetchIndex(): $CancellablePromise<$models.IndexStatus> {
 }
 
 /**
+ * ForgetSourceTrust takes back the trust in a source. There is no binding
+ * that grants trust: only the native dialog does.
+ */
+export function ForgetSourceTrust(id: string): $CancellablePromise<void> {
+    return $Call.ByID(487456259, id);
+}
+
+/**
  * Index is the signed extension index as last downloaded and verified (or
  * read from its cache); it makes no request.
  */
@@ -149,6 +157,17 @@ export function InstallFromIndex(id: string): $CancellablePromise<host$0.Info | 
 }
 
 /**
+ * InstallFromSource installs one entry of a source: after Flint's id checks
+ * and, the first time for that source, a native trust question, then the
+ * usual install confirmation. nil when the user cancelled.
+ */
+export function InstallFromSource(id: string, entry: string): $CancellablePromise<host$0.Info | null> {
+    return $Call.ByID(2563225803, id, entry).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
+/**
  * List describes the installed extensions. The first call, made by the
  * frontend once the window is up, also starts the onStartup ones.
  */
@@ -187,6 +206,15 @@ export function RefreshCatalog(): $CancellablePromise<catalog$0.Listing> {
 }
 
 /**
+ * RefreshSource clones, fetches or downloads one source: a user action.
+ */
+export function RefreshSource(id: string): $CancellablePromise<$models.SourceStatus> {
+    return $Call.ByID(4170941051, id).then(($result: any) => {
+        return $$createType8($result);
+    });
+}
+
+/**
  * Rescan reads the extensions folder again (an extension changed on disk).
  */
 export function Rescan(): $CancellablePromise<host$0.Info[]> {
@@ -200,7 +228,7 @@ export function Rescan(): $CancellablePromise<host$0.Info[]> {
  */
 export function Resolve(id: string, view: string, parent: string): $CancellablePromise<host$0.View> {
     return $Call.ByID(1596846045, id, view, parent).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
     });
 }
 
@@ -211,7 +239,7 @@ export function Resolve(id: string, view: string, parent: string): $CancellableP
  */
 export function ResolveView(id: string, view: string, key: string, data: json$0.RawMessage): $CancellablePromise<host$0.View> {
     return $Call.ByID(2662881856, id, view, key, data).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
     });
 }
 
@@ -244,12 +272,31 @@ export function SetWebviewVisible(id: string, view: string, key: string, visible
 }
 
 /**
+ * SourceOrigins maps installed extension ids to the name of the source they
+ * were installed from; extensions from a default catalog or a folder are absent.
+ */
+export function SourceOrigins(): $CancellablePromise<{ [_ in string]?: string }> {
+    return $Call.ByID(3491492505).then(($result: any) => {
+        return $$createType10($result);
+    });
+}
+
+/**
+ * Sources are the configured extension sources, as last fetched (no request).
+ */
+export function Sources(): $CancellablePromise<$models.SourceStatus[]> {
+    return $Call.ByID(105991279).then(($result: any) => {
+        return $$createType11($result);
+    });
+}
+
+/**
  * SubmitForm sends a form view's values (a JSON object by field id) to the
  * extension once Go's checks of them pass; the result says what was refused.
  */
 export function SubmitForm(id: string, view: string, key: string, values: json$0.RawMessage): $CancellablePromise<host$0.FormResult> {
     return $Call.ByID(3332730897, id, view, key, values).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType12($result);
     });
 }
 
@@ -292,5 +339,8 @@ const $$createType4 = host$0.Info.createFrom;
 const $$createType5 = $Create.Nullable($$createType4);
 const $$createType6 = $Create.Array($$createType4);
 const $$createType7 = $models.InstallRequest.createFrom;
-const $$createType8 = host$0.View.createFrom;
-const $$createType9 = host$0.FormResult.createFrom;
+const $$createType8 = $models.SourceStatus.createFrom;
+const $$createType9 = host$0.View.createFrom;
+const $$createType10 = $Create.Map($Create.Any, $Create.Any);
+const $$createType11 = $Create.Array($$createType8);
+const $$createType12 = host$0.FormResult.createFrom;

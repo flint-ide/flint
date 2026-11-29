@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
 import type { ContributedTab } from '../../lib/features'
 import { useEditor } from '../../store/editor'
+import { BrowserOpenURL } from '../../wails/runtime'
 import { ChatSandboxChip } from '../../components/agent/SandboxChip'
 import { WorkflowDialogs } from './Dialogs'
 import { StepDetail } from './StepDetail'
@@ -9,9 +10,9 @@ import { LogMark, StateBadge } from './StepParts'
 import { logKind, runProgress, stepLook, waitingNote } from './stepLook'
 import {
   actionHint, AGENT_ANSWER_NOTE, capitalize, canRecheck, chatButton, costLabel, costNotes, DONE_NOTE, modelLabel, stepCostLabel, holdDetail, initialStep, logLines, orderedActions, originText,
-  primaryAction, runIdOf, runStateLabel, runStatus, runTabTitle, runTone, type ActionInfo, type RunInfo,
+  primaryAction, repoLine, runIdOf, runStateLabel, runStatus, runTabTitle, runTone, type ActionInfo, type RepoChangeInfo, type RunInfo,
 } from './workflows'
-import { answerQuestion, followRunCost, loadRuns, openInWorktree, openRunChat, openStepRun, openTask, perform, readArtifact, readStepOutput, showTaskChanges, useWorkflows } from './store'
+import { answerQuestion, followRunCost, loadRuns, openInWorktree, openRunChat, openStepRun, openTask, perform, readArtifact, readRunChanges, readStepOutput, showRepoChanges, showTaskChanges, useWorkflows } from './store'
 import { Alert, AlertDescription, Button, Count, Progress, ProgressLabel, ProgressValue } from '@flint-ide/ui'
 import { Check, Hand, LoaderCircle, Pause, Square, Workflow, X, type LucideIcon } from '@flint-ide/ui/icons'
 
@@ -75,6 +76,7 @@ function Run({ run, active }: { run: RunInfo; active: boolean }) {
         )}
         <div className="wf-cards">
           <TaskCard run={run} />
+          {run.repos && run.repos.length > 0 && <ReposCard run={run} active={active} />}
           <CostCard run={run} />
           <LogCard run={run} />
         </div>
@@ -228,6 +230,45 @@ function TaskCard({ run }: { run: RunInfo }) {
         <Button variant="plain" size="sm" onClick={() => void openTask(run)} title="Open the agent task: its folder and chat">Open task</Button>
         <ChangesButton run={run} variant="plain" />
       </div>
+    </section>
+  )
+}
+
+/** The repositories of a run across several: each one's branch, commits, changed files, state and pull request. */
+function ReposCard({ run, active }: { run: RunInfo; active: boolean }) {
+  const [changes, setChanges] = useState<RepoChangeInfo[]>([])
+  // git runs in each worktree: read when the tab is shown and again when the run changed.
+  useEffect(() => {
+    if (!active) return
+    let stale = false
+    void readRunChanges(run.id).then((c) => {
+      if (!stale) setChanges(c)
+    })
+    return () => {
+      stale = true
+    }
+  }, [active, run.id, run.updated])
+  return (
+    <section className="wf-card" aria-label="Repositories">
+      <div className="wf-pane-head">
+        Repositories
+        <Count>{run.repos?.length ?? 0}</Count>
+      </div>
+      <ul className="wf-repos">
+        {(run.repos ?? []).map((r) => (
+          <li key={r.task}>
+            <div>
+              <strong>{r.name}</strong> <span className="muted">{repoLine(r, changes.find((c) => c.repo === r.name))}</span>
+            </div>
+            <div className="wf-buttons">
+              <Button variant="plain" size="sm" onClick={() => void showRepoChanges(r)} title="Show the changes in the Agent Tasks panel">Show changes</Button>
+              {r.pullRequest && (
+                <Button variant="plain" size="sm" onClick={() => BrowserOpenURL(r.pullRequest)} title={r.pullRequest}>Pull request</Button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }

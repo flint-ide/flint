@@ -301,7 +301,7 @@ func (a *API) prepare(real, id, root string, auto *autoStart, by string) (delega
 			shown, _ := shownContext(pc.Text)
 			o.Confirmed, o.Title, o.Repos = contextHash(shown), it.Title, it.Repos
 		}
-		reqs[i] = feature.NewAgentTask{Dir: t.dir, Description: it.TaskDescription(t.repo), Agent: agent, Origin: o.String(), Workflow: it.Workflow, DelegatedBy: by}
+		reqs[i] = feature.NewAgentTask{Dir: t.dir, Description: it.TaskDescription(t.repo), Agent: agent, Origin: o.String(), Workflow: it.Workflow, DelegatedBy: by, Repo: t.repo}
 		if len(reqs[i].Description) > MaxDescription {
 			if d := reqs[i].Description; d == it.Description() {
 				return delegation{}, nil, fmt.Errorf("the item's title and text are longer than %d bytes: shorten the text", MaxDescription)
@@ -309,7 +309,7 @@ func (a *API) prepare(real, id, root string, auto *autoStart, by string) (delega
 			return delegation{}, nil, fmt.Errorf("the item's title and text with the note about its repositories are longer than %d bytes: shorten the text", MaxDescription)
 		}
 	}
-	joint := it.Together && len(reqs) > 1 // ParseItem: together only with repos, never with workflow
+	joint := it.Together && len(reqs) > 1 // ParseItem: together only with repos; with a workflow it is one run across them
 	return delegation{c: c, it: it, deps: deps, agents: agents, agent: agent, targets: targets, reqs: reqs, joint: joint, pc: pc, trusted: trusted}, nil, nil
 }
 

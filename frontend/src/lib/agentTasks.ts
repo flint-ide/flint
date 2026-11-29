@@ -4,7 +4,7 @@ import { isWithin } from './fileTree'
 import { formatCost, formatTokens } from './usage'
 import { emptyChat } from './agentReducer'
 import type { SavedChat } from './sessionSnapshot'
-import { coerceSandboxMode, coerceWritableFolders } from './agentSandbox'
+import { coerceAllowedHosts, coerceSandboxMode, coerceSandboxNetwork, coerceWritableFolders } from './agentSandbox'
 
 /** Mirrors Go's TaskView. */
 export interface TaskView {
@@ -361,6 +361,10 @@ export interface AgentTaskSettings {
   sandboxWritable: string[]
   /** A confined agent may open Unix sockets (Linux). */
   sandboxLocalSockets: boolean
+  /** What a confined agent may reach: any host, or only its engine's and sandboxAllowedHosts. */
+  sandboxNetwork: 'open' | 'allowlist'
+  /** Hosts a confined agent may reach besides its engine's, with 'allowlist'. */
+  sandboxAllowedHosts: string[]
 }
 
 export const DEFAULT_AGENT_TASKS: AgentTaskSettings = Object.freeze({
@@ -370,6 +374,8 @@ export const DEFAULT_AGENT_TASKS: AgentTaskSettings = Object.freeze({
   sandbox: 'off',
   sandboxWritable: Object.freeze([]) as unknown as string[],
   sandboxLocalSockets: false,
+  sandboxNetwork: 'open',
+  sandboxAllowedHosts: Object.freeze([]) as unknown as string[],
 })
 
 /** Go's maxMaxParallel. */
@@ -409,5 +415,7 @@ export function coerceAgentTasks(v: unknown): AgentTaskSettings {
     sandbox: coerceSandboxMode(o.sandbox),
     sandboxWritable: coerceWritableFolders(o.sandboxWritable),
     sandboxLocalSockets: o.sandboxLocalSockets === true,
+    sandboxNetwork: coerceSandboxNetwork(o.sandboxNetwork),
+    sandboxAllowedHosts: coerceAllowedHosts(o.sandboxAllowedHosts),
   }
 }

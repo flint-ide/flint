@@ -1,0 +1,14 @@
+{
+  "contract": 1,
+  "id": "example.hello",
+  "name": "Hello",
+  "version": "0.1.0",
+  "publisher": "Flint examples",
+  "description": "The smallest useful extension: a panel with a list and a command that shows a message.",
+  "run": { "command": "hello", "sandbox": {} },
+  "activation": ["onCommand:example.hello.greet", "onView:example.hello.list"],
+  "contributes": {
+    "commands": [{ "id": "example.hello.greet", "title": "Say Hello", "category": "Hello" }],
+    "panels": [{ "id": "example.hello.list", "title": "Hello", "icon": "files", "order": 10, "view": "list" }]
+  }
+}

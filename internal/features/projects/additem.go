@@ -51,7 +51,7 @@ func (a *API) addTool() mcpserver.Tool {
 			`"repos":{"type":"array","items":{"type":"string"},"maxItems":%d,"description":"Names of the project's repositories it changes (default: the folder active in Flint's window)."},`+
 			`"after":{"type":"array","items":{"type":"string"},"maxItems":%d,"description":"Ids of existing items of this project that must be done first."},`+
 			`"together":{"type":"boolean","description":"Only with 2 to %d repos: true makes one agent work in all of them at once, in one chat, instead of one agent per repository (only agents that can work in several folders, such as Claude Code). Default: false."},`+
-			`"workflow":{"type":"string","maxLength":%d,"description":"The name of a Flint workflow that takes the item's work step by step (plan, implement, test, review, the user's approval) instead of one agent. Not with together. Default: none."}`+
+			`"workflow":{"type":"string","maxLength":%d,"description":"The name of a Flint workflow that takes the item's work step by step (plan, implement, test, review, the user's approval) instead of one agent. With together: one run across all of the repos. Default: none."}`+
 			`},"required":["project","title","text"],"additionalProperties":false}`, MaxTitle, MaxDescription, MaxRepositories, MaxAfter, agenttask.MaxJoint, maxWorkflowName)),
 		Acts: true,
 		Plan: a.planAdd,

@@ -84,11 +84,33 @@ export function DocumentSymbols(path: string): $CancellablePromise<lsp$0.Symbol[
 }
 
 /**
+ * Explain says why a file has no language server and which extension of the
+ * default catalog (cached on this machine, never fetched here) would add one.
+ * The zero status for a file that has a language server.
+ */
+export function Explain(path: string): $CancellablePromise<lsp$0.Status> {
+    return $Call.ByID(3408671782, path).then(($result: any) => {
+        return $$createType8($result);
+    });
+}
+
+/**
+ * FileTypes lists the file types in effect (Flint's own languages, custom
+ * servers, extension languages), so the editor attaches the language client
+ * to every file that has a server.
+ */
+export function FileTypes(): $CancellablePromise<lsp$0.FileType[]> {
+    return $Call.ByID(1495849774).then(($result: any) => {
+        return $$createType10($result);
+    });
+}
+
+/**
  * Format returns the edits that format the document.
  */
 export function Format(path: string, tabSize: number, insertSpaces: boolean): $CancellablePromise<lsp$0.TextEdit[]> {
     return $Call.ByID(4151516088, path, tabSize, insertSpaces).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType12($result);
     });
 }
 
@@ -114,7 +136,7 @@ export function Implementation(path: string, line: number, character: number): $
  */
 export function Languages(): $CancellablePromise<lsp$0.LanguageInfo[]> {
     return $Call.ByID(1292416102).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType14($result);
     });
 }
 
@@ -123,7 +145,7 @@ export function Languages(): $CancellablePromise<lsp$0.LanguageInfo[]> {
  */
 export function Open(root: string, path: string, text: string): $CancellablePromise<lsp$0.Status> {
     return $Call.ByID(1752305043, root, path, text).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType8($result);
     });
 }
 
@@ -142,7 +164,7 @@ export function OrganizeImports(path: string): $CancellablePromise<lsp$0.Workspa
  */
 export function PrepareRename(path: string, line: number, character: number): $CancellablePromise<lsp$0.RenameTarget> {
     return $Call.ByID(4172261940, path, line, character).then(($result: any) => {
-        return $$createType13($result);
+        return $$createType15($result);
     });
 }
 
@@ -178,7 +200,7 @@ export function Saved(path: string): $CancellablePromise<void> {
  */
 export function SignatureHelp(path: string, line: number, character: number): $CancellablePromise<lsp$0.SignatureHelp> {
     return $Call.ByID(1280627696, path, line, character).then(($result: any) => {
-        return $$createType14($result);
+        return $$createType16($result);
     });
 }
 
@@ -187,7 +209,7 @@ export function SignatureHelp(path: string, line: number, character: number): $C
  */
 export function SignatureTriggers(path: string): $CancellablePromise<string[]> {
     return $Call.ByID(208068234, path).then(($result: any) => {
-        return $$createType15($result);
+        return $$createType17($result);
     });
 }
 
@@ -196,7 +218,7 @@ export function SignatureTriggers(path: string): $CancellablePromise<string[]> {
  */
 export function Statuses(): $CancellablePromise<lsp$0.Status[]> {
     return $Call.ByID(211971877).then(($result: any) => {
-        return $$createType16($result);
+        return $$createType18($result);
     });
 }
 
@@ -222,7 +244,7 @@ export function TypeDefinition(path: string, line: number, character: number): $
  */
 export function WorkspaceSymbols(query: string): $CancellablePromise<lsp$0.WorkspaceSymbol[]> {
     return $Call.ByID(1146387065, query).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType20($result);
     });
 }
 
@@ -235,14 +257,16 @@ const $$createType4 = lsp$0.Location.createFrom;
 const $$createType5 = $Create.Array($$createType4);
 const $$createType6 = lsp$0.Symbol.createFrom;
 const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = lsp$0.TextEdit.createFrom;
-const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = lsp$0.LanguageInfo.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = lsp$0.Status.createFrom;
-const $$createType13 = lsp$0.RenameTarget.createFrom;
-const $$createType14 = lsp$0.SignatureHelp.createFrom;
-const $$createType15 = $Create.Array($Create.Any);
-const $$createType16 = $Create.Array($$createType12);
-const $$createType17 = lsp$0.WorkspaceSymbol.createFrom;
-const $$createType18 = $Create.Array($$createType17);
+const $$createType8 = lsp$0.Status.createFrom;
+const $$createType9 = lsp$0.FileType.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = lsp$0.TextEdit.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = lsp$0.LanguageInfo.createFrom;
+const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = lsp$0.RenameTarget.createFrom;
+const $$createType16 = lsp$0.SignatureHelp.createFrom;
+const $$createType17 = $Create.Array($Create.Any);
+const $$createType18 = $Create.Array($$createType8);
+const $$createType19 = lsp$0.WorkspaceSymbol.createFrom;
+const $$createType20 = $Create.Array($$createType19);

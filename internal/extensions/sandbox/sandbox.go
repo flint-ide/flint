@@ -62,10 +62,14 @@ type Support struct {
 	// PrivateTerminalsReason says why not. ProbeTerminals fills them.
 	PrivateTerminals       bool
 	PrivateTerminalsReason string
+	// SocketFilter: the Linux launcher can install the seccomp filter that
+	// refuses new sockets of other families (Unix sockets among them).
+	// Without it a policy that closes local sockets leaves them open, and
+	// an agent's network allowlist is refused (AgentAllowlist).
+	SocketFilter bool
 
-	// landlockABI and seccomp are what the Linux launcher may use.
+	// landlockABI is what the Linux launcher may use.
 	landlockABI int
-	seccomp     bool
 }
 
 // launchSpec is what the launcher applies and runs.
@@ -144,3 +148,10 @@ func runLauncher() error {
 // Launcher is the program Command should start as the launcher when the
 // caller has none of its own: this process's executable.
 func Launcher() (string, error) { return launcherPath() }
+
+// ProbeAgentAllowlist says whether an agent's network allowlist
+// (agentTasks.sandboxNetwork "allowlist") can be enforced here with
+// agentTasks.sandboxLocalSockets localSockets, and why not.
+func ProbeAgentAllowlist(localSockets bool) (ok bool, reason string) {
+	return AgentAllowlist(runtime.GOOS, Probe(), localSockets, ProbeLoopback)
+}

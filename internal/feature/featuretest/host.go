@@ -50,13 +50,17 @@ type Host struct {
 
 	// The agent tasks part: tasks by id, repositories by folder, agents, the
 	// requests CreateAgentTasks got, and an error it fails with.
-	tasks     map[string]feature.AgentTask
-	repos     map[string]feature.Repository
-	agents    feature.Agents
-	requested [][]feature.NewAgentTask
-	joint     []JointRequest
-	createErr error
-	nextID    int
+	tasks         map[string]feature.AgentTask
+	repos         map[string]feature.Repository
+	agents        feature.Agents
+	requested     [][]feature.NewAgentTask
+	joint         []JointRequest
+	jointWorkflow func(context.Context, []feature.NewAgentTask) (feature.PlannedJointWorkflow, error)
+	prCalls       []PullRequestCall
+	prResults     []feature.PullRequestResult
+	prErr         error
+	createErr     error
+	nextID        int
 	// origins are the tasks' origins by task id; chats the task of each chat.
 	origins map[string]string
 	chats   map[string]string
@@ -119,6 +123,8 @@ type StepChat struct {
 	// Reviewer, ReviewerAsks and CodexReview are the call's
 	// StepChatOptions.
 	Reviewer, ReviewerAsks, CodexReview bool
+	// Alone is the call's StepChatOptions.Alone.
+	Alone bool
 	// Model and Engine are the call's StepChatOptions'.
 	Model, Engine string
 }
@@ -504,6 +510,35 @@ func (h *Host) createTasks(ctx context.Context, reqs []feature.NewAgentTask) ([]
 	return out, nil
 }
 
+// PullRequestCall is one CreatePullRequests call.
+type PullRequestCall struct {
+	Tasks []string
+	Title string
+}
+
+// SetPullRequests sets what CreatePullRequests returns (a copy of results,
+// or err).
+func (h *Host) SetPullRequests(results []feature.PullRequestResult, err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.prResults, h.prErr = slices.Clone(results), err
+}
+
+// PullRequestCalls returns the CreatePullRequests calls.
+func (h *Host) PullRequestCalls() []PullRequestCall {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.prCalls)
+}
+
+// CreatePullRequests records the call and returns what SetPullRequests set.
+func (h *Host) CreatePullRequests(_ context.Context, ids []string, title string) ([]feature.PullRequestResult, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.prCalls = append(h.prCalls, PullRequestCall{slices.Clone(ids), title})
+	return slices.Clone(h.prResults), h.prErr
+}
+
 // JointRequest is one CreateJointAgentTasks call.
 type JointRequest struct {
 	Reqs  []feature.NewAgentTask
@@ -516,15 +551,101 @@ type JointRequest struct {
 // inside a root, each a different one, agent available. With
 // SetCreateError it fails with that error and creates none: to fake the
 // app's refusals, wrap feature.ErrJointEngine or feature.ErrJointUntrusted.
+//
+// Requests that name a workflow (all the same) are planned first with
+// SetJointTaskWorkflow's function (feature.ErrWorkflowsOff without it), the
+// planned agent replaces agent, and the run is bound to the tasks once they
+// exist, as the app does.
 func (h *Host) CreateJointAgentTasks(ctx context.Context, reqs []feature.NewAgentTask, agent string) ([]feature.AgentTask, error) {
+	var planned feature.PlannedJointWorkflow
+	if len(reqs) > 0 && reqs[0].Workflow != "" {
+		h.mu.Lock()
+		plan := h.jointWorkflow
+		h.mu.Unlock()
+		for _, r := range reqs {
+			if r.Workflow != reqs[0].Workflow {
+				return nil, feature.ErrJointWorkflow
+			}
+		}
+		if plan == nil {
+			return nil, feature.ErrWorkflowsOff
+		}
+		var err error
+		if planned, err = plan(ctx, reqs); err != nil {
+			return nil, err
+		}
+		agent = planned.Agent
+		reqs = slices.Clone(reqs)
+		for i := range reqs {
+			reqs[i].Agent = ""
+		}
+	}
+	out, err := h.createJoint(ctx, reqs, agent)
+	if err != nil {
+		if planned.Drop != nil {
+			planned.Drop()
+		}
+		return nil, err
+	}
+	if planned.Bind != nil {
+		ids := make([]string, len(out))
+		for i, t := range out {
+			ids[i] = t.ID
+		}
+		if err := planned.Bind(ids); err != nil {
+			h.mu.Lock()
+			for _, t := range out {
+				delete(h.tasks, t.ID)
+			}
+			h.mu.Unlock()
+			if planned.Drop != nil {
+				planned.Drop()
+			}
+			return nil, err
+		}
+	}
+	byID := map[string]feature.AgentTask{}
+	for _, t := range out {
+		byID[t.ID] = t
+	}
+	h.withRuns(byID)
+	for i, t := range out {
+		out[i] = byID[t.ID]
+	}
+	return out, nil
+}
+
+// SetJointTaskWorkflow makes CreateJointAgentTasks plan requests that name
+// a workflow with fn (feature.Set.JointTaskWorkflow), and CheckJointTaskWorkflow
+// plan and drop; nil: they fail with feature.ErrWorkflowsOff.
+func (h *Host) SetJointTaskWorkflow(fn func(context.Context, []feature.NewAgentTask) (feature.PlannedJointWorkflow, error)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.jointWorkflow = fn
+}
+
+// CheckJointTaskWorkflow plans the requests with SetJointTaskWorkflow's
+// function and drops the plan at once.
+func (h *Host) CheckJointTaskWorkflow(ctx context.Context, reqs []feature.NewAgentTask) error {
+	h.mu.Lock()
+	plan := h.jointWorkflow
+	h.mu.Unlock()
+	if plan == nil {
+		return feature.ErrWorkflowsOff
+	}
+	p, err := plan(ctx, reqs)
+	if err == nil && p.Drop != nil {
+		p.Drop()
+	}
+	return err
+}
+
+func (h *Host) createJoint(ctx context.Context, reqs []feature.NewAgentTask, agent string) ([]feature.AgentTask, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.joint = append(h.joint, JointRequest{slices.Clone(reqs), agent})
 	if h.createErr != nil {
 		return nil, h.createErr
-	}
-	if slices.ContainsFunc(reqs, func(r feature.NewAgentTask) bool { return r.Workflow != "" }) {
-		return nil, feature.ErrJointWorkflow
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -720,7 +841,7 @@ func (h *Host) SetAgents(def string, available ...string) {
 func (h *Host) StartStepChat(ctx context.Context, taskID, agent, prompt string, opts feature.StepChatOptions) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	call := StepChat{Task: taskID, Agent: agent, Prompt: prompt, Reviewer: opts.Reviewer, ReviewerAsks: opts.ReviewerAsks, CodexReview: opts.CodexReview, Model: opts.Model, Engine: opts.Engine}
+	call := StepChat{Task: taskID, Agent: agent, Prompt: prompt, Alone: opts.Alone, Reviewer: opts.Reviewer, ReviewerAsks: opts.ReviewerAsks, CodexReview: opts.CodexReview, Model: opts.Model, Engine: opts.Engine}
 	err := h.stepErr
 	switch {
 	case err != nil:
@@ -752,7 +873,7 @@ func (h *Host) StartStepChat(ctx context.Context, taskID, agent, prompt string, 
 func (h *Host) ContinueStepChat(ctx context.Context, taskID, agent, chat, prompt string, opts feature.StepChatOptions) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.continued = append(h.continued, StepChat{Task: taskID, Agent: agent, Prompt: prompt, Chat: chat, Reviewer: opts.Reviewer})
+	h.continued = append(h.continued, StepChat{Task: taskID, Agent: agent, Prompt: prompt, Chat: chat, Reviewer: opts.Reviewer, Alone: opts.Alone})
 	err := h.continueErr
 	switch {
 	case err != nil:

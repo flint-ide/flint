@@ -87,6 +87,7 @@ func (a *App) openChatWith(ctx context.Context, r ChatRequest, loaded loadedAgen
 	}
 	info, err := a.startChat(ctx, drv, r.Agent, r.Cwd)
 	if err != nil {
+		sb.close()
 		return info, &agentStartError{err}
 	}
 	a.confined(&info, sb)

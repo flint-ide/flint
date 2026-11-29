@@ -39,6 +39,9 @@ type Artifact struct {
 	Size   int64  `json:"size"`
 	SHA256 string `json:"sha256"`
 	Kept   bool   `json:"kept"`
+	// Repo is the repository the file is in, in a run across several
+	// ("" for a run in one).
+	Repo string `json:"repo,omitempty"`
 }
 
 // notKeptNote says why a file was not copied.
@@ -59,9 +62,11 @@ func keptPath(root, id, step string, n int) string {
 	return filepath.Join(root, id, step, fmt.Sprint(n))
 }
 
-// worktree is the folder of run r's agent task ("" when it is gone).
-func (e *engine) worktree(ctx context.Context, r Run) string {
-	t, ok := e.host.AgentTasks(ctx, []string{r.Task})[r.Task]
+// worktree is the folder step m's files are read from: its repository's
+// agent task's ("" when it is gone).
+func (e *engine) worktree(ctx context.Context, r Run, m int) string {
+	task := r.workTask(m)
+	t, ok := e.host.AgentTasks(ctx, []string{task})[task]
 	if !ok || t.Stale {
 		return ""
 	}
@@ -80,7 +85,7 @@ func (e *engine) checkArtifacts(ctx context.Context, r Run, m int) (_ []Artifact
 	if len(paths) == 0 {
 		return nil, release, nil
 	}
-	dir := e.worktree(ctx, r)
+	dir := e.worktree(ctx, r, m)
 	if dir == "" {
 		return nil, release, errors.New("the task's worktree is gone: Flint could not check the files the step must leave")
 	}
@@ -99,7 +104,7 @@ func (e *engine) checkArtifacts(ctx context.Context, r Run, m int) (_ []Artifact
 			return nil, func() {}, err
 		}
 		sum := sha256.Sum256(data)
-		a := Artifact{Path: p, Size: int64(len(data)), SHA256: hex.EncodeToString(sum[:])}
+		a := Artifact{Path: p, Size: int64(len(data)), SHA256: hex.EncodeToString(sum[:]), Repo: r.workRepo(m)}
 		if keep != "" && e.reserveKept(r.ID, m, a.Size) {
 			if err := writeKept(keptPath(keep, r.ID, r.Steps[m].ID, n), data); err == nil {
 				a.Kept = true

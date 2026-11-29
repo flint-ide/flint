@@ -13,6 +13,9 @@ import { Row } from '../../components/settings/fields'
 import { BuiltinExtensions } from './BuiltinExtensions'
 import { CatalogSection } from './CatalogSection'
 import { IndexSection } from './IndexSection'
+import { SourcesSection } from './SourcesSection'
+import { originLabel } from './sourcesModel'
+import { useSources } from './sourcesStore'
 import { ExtensionStateBadge } from './ExtensionStateBadge'
 import { installFromIndex, useIndex } from './indexStore'
 import { availableUpdates } from './indexModel'
@@ -59,6 +62,7 @@ export function ExtensionsSection() {
       <BuiltinExtensions />
       <IndexSection />
       <CatalogSection />
+      <SourcesSection />
       <h3>Installed</h3>
       {loaded && list.length === 0 && <p className="muted settings-note">No extensions installed.</p>}
       {list.map((info) => (
@@ -76,6 +80,7 @@ function ExtensionCard({ info }: { info: Info }) {
   // A newer version in the signed index, once the user fetched it (IndexSection).
   const newer = useIndex((s) => availableUpdates(s.status?.entries ?? [], [info]).get(info.id))
   const updating = useIndex((s) => s.busy.includes(info.id))
+  const origin = useSources((s) => originLabel(s.origins, info.id))
   const showLog = () =>
     API.Log(info.id).then(
       (text) => setLog(text || '(empty)'),
@@ -97,6 +102,7 @@ function ExtensionCard({ info }: { info: Info }) {
         {info.version && <span className="muted">{info.version}</span>}
         {info.publisher && <span className="muted">by {info.publisher}</span>}
         <span className="muted">{info.id}</span>
+        {origin && <span className="muted">{origin}</span>}
         <ExtensionStateBadge tone={info.state === 'running' ? 'ok' : ['invalid', 'crashed', 'failed'].includes(info.state) ? 'bad' : 'none'}>{STATE_LABELS[info.state] ?? info.state}</ExtensionStateBadge>
       </div>
       {info.description && <p className="extension-description">{info.description}</p>}

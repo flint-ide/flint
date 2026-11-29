@@ -1,6 +1,9 @@
 package sandbox
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Landlock access rights (linux/landlock.h). Kept here, not taken from
 // golang.org/x/sys/unix, so the rules are computed and tested on every system.
@@ -56,6 +59,9 @@ type LinuxRules struct {
 	// connect by port, never by address, and see neither UDP nor Unix
 	// sockets.
 	PrivateNetwork bool `json:"privateNetwork,omitempty"`
+	// Forward are the computer's loopback ports the launcher relays into
+	// that namespace (Policy.Forward); only with PrivateNetwork.
+	Forward []int `json:"forward,omitempty"`
 	// PrivateTerminals gives the program a devpts instance of its own, in
 	// a user and mount namespace of its own: the terminals it opens under
 	// /dev/pts are its own, the user's other terminals are not there
@@ -135,6 +141,7 @@ func (p Policy) LinuxRules(abi int, seccomp bool) LinuxRules {
 		// The namespace is the confinement: TCP, UDP and the rest are free
 		// inside it, and only its loopback is there.
 		r.PrivateNetwork = true
+		r.Forward = slices.Clone(p.Forward)
 		r.SocketFilter = seccomp
 		r.SocketFamilies = []uint32{afInet, afInet6, afNetlink}
 		if p.LocalSockets {

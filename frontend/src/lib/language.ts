@@ -30,6 +30,7 @@ const byExtension: Record<string, Loader> = {
   env: () => legacy(import('@codemirror/legacy-modes/mode/properties').then((m) => m.properties)),
   ini: () => legacy(import('@codemirror/legacy-modes/mode/properties').then((m) => m.properties)),
   xml: () => legacy(import('@codemirror/legacy-modes/mode/xml').then((m) => m.xml)),
+  rs: () => legacy(import('@codemirror/legacy-modes/mode/rust').then((m) => m.rust)),
   http: () => legacy(import('./httpLanguage').then((m) => m.httpRequests)),
   rest: () => legacy(import('./httpLanguage').then((m) => m.httpRequests)),
 }

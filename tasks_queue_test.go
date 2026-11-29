@@ -589,3 +589,37 @@ func TestBrokenAgentAlertsOnceForTasksStartedTogether(t *testing.T) {
 		t.Fatalf("alerts %+v", got)
 	}
 }
+
+// A refusal of the sandbox's proxy is a notice, not a failure: it leaves the
+// task's state and the queue alone, also as the first event of a chat (the
+// refusals held until the chat had an id are announced right after the start).
+func TestSandboxRefusalNoticeDoesNotFailTheTask(t *testing.T) {
+	f := queueFixture(t, 0)
+	v := f.create("first")
+	f.app.tasks.Bind("s1", v.Worktree)
+	_, task, _ := f.app.taskStore().Find(v.ID)
+	f.app.watchFirstTurn(task)
+	alerts := alertRecorder(f.app)
+	notice := as.Event{SessionID: "s1", Kind: as.KindNotice, Text: "The sandbox refused a connection to `x.test:443` (not on the list)."}
+	f.app.observeTaskStart(notice)
+	f.app.tasks.Observe(notice)
+	f.app.queue.startMu.Lock()
+	watched, down := f.app.queue.first[v.ID] != nil, len(f.app.queue.down)
+	f.app.queue.startMu.Unlock()
+	if !watched || down != 0 {
+		t.Errorf("first turn watched = %v, agents down = %d", watched, down)
+	}
+	if got := f.view(v.ID); got.State == agenttask.Failed || got.Error != "" {
+		t.Errorf("view %+v", got)
+	}
+	if got := alerts(); len(got) != 0 {
+		t.Errorf("alerts %+v", got)
+	}
+	// After the agent worked, a notice during a turn leaves it working.
+	f.app.tasks.Prompted("s1")
+	f.app.tasks.Observe(as.Event{SessionID: "s1", Kind: as.KindMessageChunk, Text: "hi"})
+	f.app.tasks.Observe(notice)
+	if got := f.view(v.ID); got.State != agenttask.Working || got.Error != "" {
+		t.Errorf("view %+v", got)
+	}
+}

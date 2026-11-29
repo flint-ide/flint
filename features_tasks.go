@@ -175,17 +175,43 @@ func (h featureHost) createFeatureTasks(ctx context.Context, reqs []feature.NewA
 // not trusted as feature.ErrJointUntrusted.
 func (h featureHost) CreateJointAgentTasks(ctx context.Context, reqs []feature.NewAgentTask, agentName string) ([]feature.AgentTask, error) {
 	a := h.a
+	// Requests that name a workflow are one run across the group's
+	// repositories, planned before anything is made (Bind once the tasks
+	// exist and before the chat starts; Drop when the call fails).
+	var planned feature.PlannedJointWorkflow
+	if len(reqs) > 0 && reqs[0].Workflow != "" {
+		for _, req := range reqs {
+			if req.Workflow != reqs[0].Workflow {
+				return nil, fmt.Errorf("%s: %w", req.Dir, feature.ErrJointWorkflow)
+			}
+		}
+		var err error
+		if planned, err = a.features.JointTaskWorkflow(ctx, reqs); err != nil {
+			return nil, fmt.Errorf("%s: %w", reqs[0].Dir, err)
+		}
+		agentName = planned.Agent
+		reqs = slices.Clone(reqs)
+		for i := range reqs {
+			reqs[i].Agent = "" // the planned run's first step's agent
+		}
+	}
+	drop := func() {
+		if planned.Drop != nil {
+			planned.Drop()
+		}
+	}
 	jreqs := make([]jointRequest, len(reqs))
 	for i, req := range reqs {
-		if req.Workflow != "" {
-			return nil, fmt.Errorf("%s: %w", req.Dir, feature.ErrJointWorkflow)
-		}
 		if req.Agent != "" && req.Agent != agentName {
+			drop()
 			return nil, fmt.Errorf("%s: a joint agent task has one agent, %s, not %s", req.Dir, agentName, req.Agent)
 		}
 		jreqs[i] = jointRequest{Dir: req.Dir, Description: req.Description, Origin: req.Origin}
 	}
 	made, err := a.createJointTasks(ctx, jreqs, agentName, true)
+	if err != nil {
+		drop()
+	}
 	switch {
 	case errors.Is(err, errDetachedHead):
 		return nil, &feature.DetachedHeadError{Dir: detachedDir(ctx, reqs)}
@@ -195,6 +221,19 @@ func (h featureHost) CreateJointAgentTasks(ctx context.Context, reqs []feature.N
 		return nil, featureRefusal{err, feature.ErrJointUntrusted}
 	case err != nil:
 		return nil, err
+	}
+	if planned.Bind != nil {
+		ids := make([]string, len(made))
+		for i, t := range made {
+			ids[i] = t.ID
+		}
+		if err := planned.Bind(ids); err != nil {
+			uctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), gitTimeout)
+			a.discardJointTasks(uctx, made)
+			cancel()
+			drop()
+			return nil, fmt.Errorf("%s: %w", reqs[0].Dir, err)
+		}
 	}
 	a.startJointTasks(made)
 	vctx, cancel := context.WithTimeout(ctx, gitTimeout)
@@ -270,7 +309,7 @@ func (h featureHost) AgentTasks(ctx context.Context, ids []string) map[string]fe
 func featureTask(v TaskView) feature.AgentTask {
 	return feature.AgentTask{
 		ID: v.ID, Title: v.Title, Agent: v.Agent, Branch: v.Branch, Base: v.Base, Worktree: v.Worktree,
-		State: v.State, Error: v.Error, PullRequest: v.PullRequest, Merged: v.Merged, Stale: v.Stale,
+		State: v.State, Error: v.Error, Ahead: v.Ahead, PullRequest: v.PullRequest, Merged: v.Merged, Stale: v.Stale,
 		Joint: v.Joint, Lead: v.Lead,
 	}
 }
@@ -317,6 +356,17 @@ func (h featureHost) Repository(ctx context.Context, dir string) (feature.Reposi
 func (h featureHost) CheckTaskWorkflow(ctx context.Context, req feature.NewAgentTask) error {
 	if err := h.a.features.TaskWorkflowCheck(ctx, req); err != nil {
 		return fmt.Errorf("%s: %w", req.Dir, err)
+	}
+	return nil
+}
+
+// CheckJointTaskWorkflow is CheckTaskWorkflow for a joint group's requests.
+func (h featureHost) CheckJointTaskWorkflow(ctx context.Context, reqs []feature.NewAgentTask) error {
+	if len(reqs) == 0 {
+		return errors.New("no agent task to check")
+	}
+	if err := h.a.features.JointTaskWorkflowCheck(ctx, reqs); err != nil {
+		return fmt.Errorf("%s: %w", reqs[0].Dir, err)
 	}
 	return nil
 }

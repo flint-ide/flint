@@ -70,38 +70,52 @@ func (a *API) unsandboxedScripts(c checkedRun) bool {
 // (asked now for consentAsk). It holds no engine lock, and asks one
 // question at a time: a start that waited for another's answer reads it.
 func (a *API) scriptConsent(c checkedRun) error {
-	if !a.unsandboxedScripts(c) || a.unsandboxedOK(c.checkout) {
+	if !a.unsandboxedScripts(c) || len(a.unaccepted(c)) == 0 {
 		return nil
 	}
 	switch c.req.consent {
 	case consentAgent:
 		return fmt.Errorf("the workflow %q has script steps that would run without a sandbox in %s, and the user has not allowed that there: "+
-			"ask the user to run this workflow once themselves in Flint (or to switch the sandbox on in Settings ▸ Workflows), then try again", c.workflow.Name, c.checkout)
+			"ask the user to run this workflow once themselves in Flint (or to switch the sandbox on in Settings ▸ Workflows), then try again", c.workflow.Name, strings.Join(a.unaccepted(c), ", "))
 	case consentSchedule:
 		return errUnsandboxedSchedule
 	}
 	a.askMu.Lock()
 	defer a.askMu.Unlock()
-	if a.unsandboxedOK(c.checkout) {
+	if len(a.unaccepted(c)) == 0 {
 		return nil
 	}
 	if a.host.Choose(unsandboxedTitle, a.unsandboxedMessage(c), []string{unsandboxedButton}) != unsandboxedButton {
 		return errUnsandboxedDeclined
 	}
-	a.rememberUnsandboxed(c.checkout)
+	for _, co := range a.unaccepted(c) {
+		a.rememberUnsandboxed(co)
+	}
 	return nil
+}
+
+// unaccepted are the checkouts whose script steps c would run without a
+// sandbox and where the user has not allowed that yet.
+func (a *API) unaccepted(c checkedRun) []string {
+	var out []string
+	for _, co := range c.scriptCheckouts() {
+		if !a.unsandboxedOK(co) {
+			out = append(out, co)
+		}
+	}
+	return out
 }
 
 // unsandboxedMessage is the question's text: the folder, each script step
 // with what it runs (bounded, redacted), and why it matters.
 func (a *API) unsandboxedMessage(c checkedRun) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "The workflow %q runs these script steps in agent tasks of %s, without a sandbox:\n\n", c.workflow.Name, c.checkout)
+	fmt.Fprintf(&b, "The workflow %q runs these script steps in agent tasks of %s, without a sandbox:\n\n", c.workflow.Name, strings.Join(c.scriptCheckouts(), ", "))
 	for _, st := range c.steps {
 		if st.Kind != KindScript {
 			continue
 		}
-		line, problem := a.scriptCommand(c.checkout, st.Run)
+		line, problem := a.scriptCommand(c.stepCheckout(st), st.Run)
 		if problem != "" {
 			line = "cannot be resolved: " + problem
 		}

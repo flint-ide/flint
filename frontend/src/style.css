@@ -4323,6 +4323,17 @@ button.wf-node:focus-visible {
   gap: 14px;
 }
 
+/* The repositories of a run across several: one row each, the buttons under it. */
+.wf-repos {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
 /* The log: a compact timeline, one mark per kind of event joined by a thin line. */
 .wf-log {
   display: flex;
@@ -5823,4 +5834,16 @@ body.file-drop-target-active::after {
   border-radius: 0;
   font-size: 11px;
   white-space: pre-wrap;
+}
+.settings-details > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted, inherit);
+  margin: 6px 0;
+}
+
+/* The card of an extension a suggestion asked for in Settings ▸ Extensions. */
+.extension-focused > .extension-card {
+  outline: 2px solid var(--accent, currentColor);
+  outline-offset: 2px;
 }

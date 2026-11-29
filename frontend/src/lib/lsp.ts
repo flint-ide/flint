@@ -8,6 +8,7 @@ import type { lsp } from '../wails/models'
 import { onDiagnostics, currentDiagnostics } from '../store/lsp'
 import { agentActions, fixFileProblemsWithAgent } from './lspAgent'
 import { modKey } from './platform'
+import { fileTypeFor } from './fileTypes'
 import { extensionQuickFixes } from './editorDecorations'
 import { editsToChanges, fromLsp, signatureParts, sortCodeActions, toLsp, type DocChange } from './lspText'
 
@@ -15,14 +16,12 @@ export { fromLsp, toLsp }
 
 export type Location = lsp.Location
 
-const LSP_EXTENSIONS = new Set(['go', 'ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs', 'py', 'pyi', 'rs'])
 const CHANGE_DEBOUNCE_MS = 200
 const MENU_KINDS = ['quickfix', 'refactor', 'source.organizeImports', 'source.fixAll']
 
 /** Whether Flint has a language server for this file type. */
 export function lspSupported(path: string): boolean {
-  const ext = path.split('.').pop()?.toLowerCase() ?? ''
-  return LSP_EXTENSIONS.has(ext)
+  return fileTypeFor(path)?.server === true
 }
 
 export interface LspHooks {

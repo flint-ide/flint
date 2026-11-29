@@ -173,22 +173,25 @@ func TestPrepare(t *testing.T) {
 	if _, err := c.List(ctx); err != nil {
 		t.Fatal(err)
 	}
-	dir, release, err := c.Prepare(ctx, "theme")
+	dir, entry, release, err := c.Prepare(ctx, "theme")
 	if err != nil || filepath.Base(dir) != "theme" {
 		t.Fatalf("theme: %q, %v", dir, err)
 	}
+	if entry.ID != "acme.theme" || entry.Version != "1.0.0" || entry.Folder != "theme" {
+		t.Errorf("prepared entry = %+v", entry)
+	}
 	release()
 	release() // twice is harmless
-	if _, _, err := c.Prepare(ctx, "nope"); !errors.Is(err, ErrUnknown) {
+	if _, _, _, err := c.Prepare(ctx, "nope"); !errors.Is(err, ErrUnknown) {
 		t.Fatalf("unknown folder: %v", err)
 	}
-	if _, _, err := c.Prepare(ctx, "broken"); err == nil || !strings.Contains(err.Error(), "Refresh Repository") {
+	if _, _, _, err := c.Prepare(ctx, "broken"); err == nil || !strings.Contains(err.Error(), "Refresh Repository") {
 		t.Fatalf("broken manifest: %v", err)
 	}
 	if _, err := findGo("Acme Tool"); err != nil {
 		t.Skip("go not installed")
 	}
-	dir, release, err = c.Prepare(ctx, "tool")
+	dir, _, release, err = c.Prepare(ctx, "tool")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +208,7 @@ func TestRefreshWaitsForAnInstall(t *testing.T) {
 	if _, err := c.List(ctx); err != nil {
 		t.Fatal(err)
 	}
-	_, release, err := c.Prepare(ctx, "theme")
+	_, _, release, err := c.Prepare(ctx, "theme")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,5 +280,31 @@ func TestNewPicksURL(t *testing.T) {
 	}
 	if c := New(Options{URL: "x"}); c.o.URL != "x" {
 		t.Errorf("explicit URL = %q", c.o.URL)
+	}
+}
+
+func TestMaxEntries(t *testing.T) {
+	repo := newRepo(t)
+	cases := map[string]struct {
+		max       int
+		entries   int
+		truncated bool
+	}{
+		"default":   {0, 3, false},
+		"exact":     {4, 3, false}, // folders: broken, docs, theme, tool
+		"too small": {3, 2, true},
+		"one":       {1, 1, true},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			cat := New(Options{Dir: filepath.Join(t.TempDir(), "repo"), URL: repo, MaxEntries: c.max})
+			l, err := cat.List(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(l.Entries) != c.entries || l.Truncated != c.truncated {
+				t.Errorf("entries = %d truncated = %v, want %d, %v", len(l.Entries), l.Truncated, c.entries, c.truncated)
+			}
+		})
 	}
 }

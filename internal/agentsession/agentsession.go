@@ -21,6 +21,7 @@ const (
 	KindPermissionSettled = "permission_settled" // a pending request was answered or withdrawn
 	KindTurnEnd           = "turn_end"           // the prompt turn finished
 	KindError             = "error"              // non-fatal problem worth showing
+	KindNotice            = "notice"             // a note from Flint shown in the chat (a refused connection); never counts as the agent failing
 	KindUsage             = "usage"              // token / cost accounting, if the agent reports it
 	KindUsageCall         = "usage_call"         // tokens of one model call as it streams, an increment (Usage.CostUSD is 0); counted, never shown
 )

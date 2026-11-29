@@ -73,7 +73,7 @@ Elsewhere:
 - secrets are redacted before anything reaches an agent;
 - database passwords and API keys live in the system keyring (the macOS Keychain, or the Secret Service on Linux);
 - there is no telemetry;
-- the scripts of a workflow run in the operating system's sandbox, which stops them reading your keys or writing outside their worktree, and agent tasks' agents (workflow agent and review steps included) can run in it too, an opt-in setting; the network stays open for the agent's model provider.
+- the scripts of a workflow run in the operating system's sandbox, which stops them reading your keys or writing outside their worktree, and agent tasks' agents (workflow agent and review steps included) can run in it too, an opt-in setting. The network stays open for the agent's model provider unless you limit it to a list of hosts (also opt-in, and on Linux it needs unprivileged user namespaces).
 
 ### Open and simple
 
@@ -93,11 +93,11 @@ A rough guide, from Flint's point of view. Every tool here is good at what it wa
 
 ## When Flint isn't the right choice (yet)
 
-- **You rely on a particular extension.** Flint has no extension marketplace: its [extensions](guides/extensions.md) come from one repository, [flint-ide/extensions](https://github.com/flint-ide/extensions), or from a folder, and there are only a few of them so far.
+- **You rely on a particular extension.** Flint has no extension marketplace: its [extensions](guides/extensions.md) come from the [flint-ide/extensions](https://github.com/flint-ide/extensions) repository, from catalogs you add yourself (a GitHub repository or a signed index, for example your company's: [write an extension](extensions/write-an-extension.md) and publish it in your own), or from a folder, and there are only a few of them so far.
 - **You work on Windows.** Flint runs on macOS and Linux (x86_64 and arm64, with GTK 4 and WebKitGTK 6.0); Windows is planned.
-- **Your language isn't Go, TypeScript/JavaScript, Python or Rust.** Other languages get editing and search, but no language server out of the box.
-- **You need workflows that run across several repositories.** A run works in one repository. Checks and reviews can run at the same time, steps can be asked for files and run only when needed, but one run across repositories is not there yet; a [project item](guides/projects.md) can start one run per repository.
-- **You need every agent confined, or its network limited.** The [sandbox for agent tasks](guides/ai-agents.md#the-sandbox-for-agent-tasks) is opt-in and covers agents working in an agent task's worktree (workflow steps included), not chats in your workspace folders, and it leaves the network open: a confined agent can still send what it reads.
+- **Your language isn't Go, TypeScript/JavaScript, Python or Rust.** Flint's own language servers are those four. Every other language comes as an [extension](guides/extensions.md) from the catalog (C and C++, Java, Ruby, PHP and others, each with its grammar, server, test runner and debugger), and when you open a file Flint doesn't know, it suggests the extension that adds it. Any other server can be set in Settings ([a language Flint doesn't know](guides/editor-and-navigation.md#a-language-flint-doesnt-know)). Until one of these is set up, a language gets editing and search only.
+- **You need parallel agents in one workflow run, or runs started by a schedule across several repositories.** A [run can work in several repositories](guides/workflows.md#run-across-several-repositories) (one plan, one review and one approval, a branch and a pull request each), but its agent steps still run one at a time, a review reads one repository at a time, and a schedule or an agent's `start_workflow` starts a run in one folder.
+- **You need every agent confined, or its network closed by default.** The [sandbox for agent tasks](guides/ai-agents.md#the-sandbox-for-agent-tasks) is opt-in and covers agents working in an agent task's worktree (workflow steps included), not chats in your workspace folders. Its network is open unless you choose **Only listed hosts** (Linux only, not on macOS), which lets a confined agent reach only its model provider and the hosts you list, through a proxy Flint runs. That is not data-loss prevention: every host you allow, the model provider included, still receives what the agent sends it, and without that choice a confined agent can still send what it reads.
 - **You want AI completion as you type, above all.** Flint has optional ghost-text completion from a local model, but its focus is agents, not completion.
 - **You develop on a remote machine over SSH, or edit together in real time.** Neither is supported yet. On a server, the [headless build](how-to/run-flint-headless.md) runs workflows and agent tasks from the command line, but there is no remote editing.
 

@@ -167,6 +167,7 @@ export function applyEvent(state: ChatState, e: AgentEvent): ChatState {
       }
     case 'usage':
       return e.usage ? { ...state, usage: e.usage, totals: addUsage(state.totals, e.usage) } : state
+    case 'notice':
     case 'error':
       return { ...state, items: [...state.items, { type: 'error', text: e.text ?? 'Unknown error' }] }
     case 'turn_end': {

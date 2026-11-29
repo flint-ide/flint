@@ -148,6 +148,10 @@ type Run struct {
 	Task  string `json:"task"`
 	Dir   string `json:"dir"`
 	Agent string `json:"agent"`
+	// Repos are the repositories of a run across several, the first the
+	// joint group's lead (Task and Dir are its task and checkout); empty
+	// for a run in one repository (runrepos.go).
+	Repos []RunRepo `json:"repos,omitempty"`
 	// Steps is the frozen, resolved copy of the workflow's steps.
 	Steps []Step `json:"steps"`
 	// Records has one entry per step.

@@ -21,7 +21,8 @@ const (
 	// maxListenOutput bounds what is read from the server's stdout while
 	// waiting for the line that says where it listens.
 	maxListenOutput = 64 << 10
-	// maxChildren bounds the child sessions (debugged processes) of a session.
+	// maxChildren bounds the live child sessions (debugged processes) of a
+	// session; an ended child frees its slot.
 	maxChildren = 16
 	dialTimeout = 5 * time.Second
 )
@@ -178,9 +179,9 @@ func (s *Session) startDebugging(command string, raw json.RawMessage) error {
 	}
 	s.childMu.Lock()
 	dial := s.dial
-	full := s.started >= maxChildren
+	full := s.live >= maxChildren
 	if dial != nil && !full {
-		s.started++
+		s.live++ // the slot is given back when the child's connection ends
 	}
 	bps := make(map[string][]SourceBreakpoint, len(s.bps))
 	for path, list := range s.bps {
@@ -191,18 +192,20 @@ func (s *Session) startDebugging(command string, raw json.RawMessage) error {
 		return errors.New("the session is ending")
 	}
 	if full {
-		body, _ := json.Marshal(OutputEvent{Category: "console", Output: fmt.Sprintf("Flint debugs at most %d processes of one session: a further one runs without the debugger.\n", maxChildren)})
+		body, _ := json.Marshal(OutputEvent{Category: "console", Output: fmt.Sprintf("Flint debugs at most %d processes of one session at a time: a further one runs without the debugger.\n", maxChildren)})
 		s.emit(Event{Name: "output", Body: body})
 		return fmt.Errorf("at most %d child sessions", maxChildren)
 	}
 	nc, err := dial()
 	if err != nil {
+		s.release()
 		return err
 	}
 	ch := &child{nc: nc, initialized: make(chan struct{})}
 	ch.conn = newConn(nc, nc, func(name string, body json.RawMessage) { s.childEvent(ch, name, body) }, s.startDebugging)
 	s.childMu.Lock()
 	if s.dial == nil { // Stop began meanwhile
+		s.live--
 		s.childMu.Unlock()
 		_ = nc.Close()
 		return errors.New("the session is ending")
@@ -244,10 +247,20 @@ func (s *Session) childEvent(ch *child, name string, body json.RawMessage) {
 	s.emit(Event{Name: name, Body: body})
 }
 
-// dropChild forgets a child whose connection ended.
+// release gives back a child slot reserved by startDebugging.
+func (s *Session) release() {
+	s.childMu.Lock()
+	s.live--
+	s.childMu.Unlock()
+}
+
+// dropChild forgets a child whose connection ended and gives its slot back:
+// the bound is on live children, so test runners that start and end workers
+// (jest, vitest) keep the debugger on new ones.
 func (s *Session) dropChild(ch *child) {
 	s.childMu.Lock()
 	defer s.childMu.Unlock()
+	s.live--
 	s.children = slices.DeleteFunc(s.children, func(c *child) bool { return c == ch })
 	if s.focus == ch {
 		s.focus = nil

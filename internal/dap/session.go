@@ -72,7 +72,7 @@ type Session struct {
 	dial     func() (net.Conn, error)
 	children []*child
 	focus    *child
-	started  int // children ever started, bounded by maxChildren
+	live     int // children started and not yet ended, bounded by maxChildren
 	bps      map[string][]SourceBreakpoint
 }
 

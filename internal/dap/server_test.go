@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -66,6 +67,7 @@ func fakeServerConn(c net.Conn, root bool, mode string) {
 	}
 	var respMu sync.Mutex
 	waiting := map[int]chan bool{}
+	launched := false // js-debug sends initialized at once: launch must still come first
 	r := bufio.NewReader(c)
 	for {
 		body, err := readMessage(r)
@@ -82,6 +84,14 @@ func fakeServerConn(c net.Conn, root bool, mode string) {
 				ch <- m.Success != nil && *m.Success
 			}
 			continue
+		}
+		switch m.Command {
+		case "launch":
+			launched = true
+		case "setBreakpoints", "setExceptionBreakpoints", "configurationDone":
+			if !launched {
+				logf("%s before launch on %s", m.Command, role)
+			}
 		}
 		switch m.Command {
 		case "initialize":
@@ -222,6 +232,14 @@ func TestStartServerHandsTheProgramToAChildSession(t *testing.T) {
 		t.Fatal("the child's end ended the session")
 	default:
 	}
+	// The root logs startDebugging's answer on its own goroutine; let it
+	// before disconnect makes it exit.
+	for !strings.Contains(s.stderrTail(), "startDebugging t1 ") {
+		if time.Now().After(deadline) {
+			t.Fatalf("startDebugging was not answered:\n%s", s.stderrTail())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 
 	s.Stop()
 	<-s.Done()
@@ -242,6 +260,9 @@ func TestStartServerHandsTheProgramToAChildSession(t *testing.T) {
 	}
 	if strings.Contains(log, "main.go") {
 		t.Errorf("a Go file's breakpoints reached js-debug:\n%s", log)
+	}
+	if strings.Contains(log, "before launch") {
+		t.Errorf("configuration was sent before launch:\n%s", log)
 	}
 }
 
@@ -268,6 +289,9 @@ func TestStartServerBoundsChildrenAndStopsThemFirst(t *testing.T) {
 	log := s.stderrTail()
 	if n := strings.Count(log, "ok\n"); n != maxChildren {
 		t.Errorf("%d children started, want %d:\n%s", n, maxChildren, log)
+	}
+	if strings.Contains(log, "before launch") {
+		t.Errorf("configuration was sent before launch:\n%s", log)
 	}
 	if !strings.Contains(log, fmt.Sprintf("startDebugging t%d failed", maxChildren+1)) {
 		t.Errorf("the child over the bound was not refused:\n%s", log)
@@ -315,5 +339,60 @@ func TestLoopbackAddress(t *testing.T) {
 		if (err == nil) != tc.ok || got != tc.want {
 			t.Errorf("loopbackAddress(%q) = %q, %v", tc.in, got, err)
 		}
+	}
+}
+
+// The bound is on live children: one that ended frees its slot, so test
+// runners starting a worker per file keep the debugger.
+func TestStartDebuggingBoundsLiveChildren(t *testing.T) {
+	s := newSession()
+	var mu sync.Mutex
+	var adapters []net.Conn
+	s.dial = func() (net.Conn, error) {
+		client, server := net.Pipe()
+		mu.Lock()
+		adapters = append(adapters, server)
+		mu.Unlock()
+		go fakeServerConn(server, false, "quiet")
+		return client, nil
+	}
+	req := json.RawMessage(`{"request":"launch","configuration":{}}`)
+	for i := 0; i < maxChildren; i++ {
+		if err := s.startDebugging("startDebugging", req); err != nil {
+			t.Fatalf("child %d: %v", i+1, err)
+		}
+	}
+	if err := s.startDebugging("startDebugging", req); err == nil {
+		t.Fatal("a child over the bound was started")
+	}
+	mu.Lock()
+	_ = adapters[0].Close() // the first worker ends
+	mu.Unlock()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		s.childMu.Lock()
+		n, live := len(s.children), s.live
+		s.childMu.Unlock()
+		if n == maxChildren-1 && live == maxChildren-1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("children = %d, live = %d after one ended", n, live)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if err := s.startDebugging("startDebugging", req); err != nil {
+		t.Fatalf("a new child after one ended: %v", err)
+	}
+	s.childMu.Lock()
+	live := s.live
+	children := slices.Clone(s.children)
+	s.dial = nil
+	s.childMu.Unlock()
+	if live != maxChildren {
+		t.Errorf("live = %d, want %d", live, maxChildren)
+	}
+	for _, ch := range children {
+		_ = ch.nc.Close()
 	}
 }

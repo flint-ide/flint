@@ -6,11 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"sync"
 	"time"
-
-	"github.com/creack/pty"
 
 	"flint/internal/shellenv"
 )
@@ -34,7 +31,8 @@ type Options struct {
 	Cwd  string
 	Cols int
 	Rows int
-	// Shell and Args default to the user's login shell ($SHELL -l).
+	// Shell and Args default to the terminal shell (the manager's setting,
+	// else the system's default: $SHELL -l, PowerShell on Windows).
 	Shell string
 	Args  []string
 	// Env adds variables ("AWS_PROFILE=prod") on top of Environ.
@@ -42,8 +40,7 @@ type Options struct {
 }
 
 type session struct {
-	cmd *exec.Cmd
-	pty *os.File
+	con console
 
 	titleMu    sync.Mutex
 	titleTimer *time.Timer
@@ -63,6 +60,7 @@ type Manager struct {
 	events Events
 
 	mu        sync.Mutex
+	shell     shellenv.Shell // the terminal.shell setting; zero: the system's default
 	sessions  map[string]*session
 	streams   map[string]*streamSession
 	killGrace time.Duration
@@ -81,16 +79,26 @@ func (m *Manager) SetKillGrace(d time.Duration) {
 	m.mu.Unlock()
 }
 
-// ErrUnsupported is returned by Start where Flint has no pseudo-terminal yet.
-var ErrUnsupported = errors.New("terminals are not supported on Windows yet")
+// SetShell sets the shell new terminals start (the terminal.shell setting);
+// the zero value means the system's default.
+func (m *Manager) SetShell(sh shellenv.Shell) {
+	m.mu.Lock()
+	m.shell = sh
+	m.mu.Unlock()
+}
+
+// ErrUnsupported is returned by Start where the system has no pseudo-terminal
+// (Windows before 10 1809).
+var ErrUnsupported = errors.New("terminals need Windows 10 1809 or later")
 
 // Start launches a shell in a new PTY under the given id.
 func (m *Manager) Start(id string, opts Options) error {
-	if !ptySupported {
+	if !ptySupported() {
 		return ErrUnsupported
 	}
 	m.mu.Lock()
 	_, exists := m.sessions[id]
+	setting := m.shell
 	m.mu.Unlock()
 	if exists {
 		return fmt.Errorf("terminal %q already running", id)
@@ -98,17 +106,17 @@ func (m *Manager) Start(id string, opts Options) error {
 
 	shell, args := opts.Shell, opts.Args
 	if shell == "" {
-		shell, args = loginShell()
+		sh, err := shellenv.TerminalShell(setting)
+		if err != nil {
+			return err
+		}
+		shell, args = sh.Path, sh.Args
 	}
-	cmd := exec.Command(shell, args...)
-	cmd.Dir = opts.Cwd
-	cmd.Env = append(Environ(), opts.Env...)
-
-	ptmx, err := pty.StartWithSize(cmd, winsize(opts.Cols, opts.Rows))
+	con, err := startConsole(shell, args, opts.Cwd, append(Environ(), opts.Env...), opts.Cols, opts.Rows)
 	if err != nil {
 		return fmt.Errorf("start shell %s: %w", shell, err)
 	}
-	s := &session{cmd: cmd, pty: ptmx, gone: make(chan struct{})}
+	s := &session{con: con, gone: make(chan struct{})}
 
 	m.mu.Lock()
 	m.sessions[id] = s
@@ -131,7 +139,7 @@ func (m *Manager) Write(id string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.pty.Write(data)
+	_, err = s.con.Write(data)
 	return err
 }
 
@@ -147,7 +155,7 @@ func (m *Manager) Resize(id string, cols, rows int) error {
 	if err != nil {
 		return err
 	}
-	return pty.Setsize(s.pty, winsize(cols, rows))
+	return s.con.Resize(cols, rows)
 }
 
 // Cwd returns the shell's current directory (it follows `cd`), so a restarted
@@ -157,7 +165,7 @@ func (m *Manager) Cwd(id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return processCwd(s.cmd.Process.Pid)
+	return processCwd(s.con.Pid())
 }
 
 // Close hangs up the shell and its children.
@@ -178,7 +186,7 @@ func (m *Manager) Close(id string) {
 	grace := m.killGrace
 	m.mu.Unlock()
 	if s != nil {
-		hangUp(s, grace)
+		s.con.HangUp(s.gone, grace)
 	}
 }
 
@@ -192,7 +200,7 @@ func (m *Manager) CloseAll() {
 	grace := m.killGrace
 	m.mu.Unlock()
 	for _, s := range all {
-		hangUp(s, grace)
+		s.con.HangUp(s.gone, grace)
 	}
 	for _, st := range streams {
 		if st.Close != nil {
@@ -220,7 +228,7 @@ func (m *Manager) pump(id string, s *session) {
 		defer close(chunks)
 		buf := make([]byte, 32*1024)
 		for {
-			n, err := s.pty.Read(buf)
+			n, err := s.con.Read(buf)
 			if n > 0 {
 				chunks <- append([]byte(nil), buf[:n]...)
 			}
@@ -237,16 +245,11 @@ func (m *Manager) pump(id string, s *session) {
 	})
 	s.stopTitle()
 
-	code := 0
-	if err := s.cmd.Wait(); err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			code = exitErr.ExitCode()
-		} else {
-			code = -1
-		}
+	code, err := s.con.Wait()
+	if err != nil {
+		code = -1
 	}
-	_ = s.pty.Close()
+	_ = s.con.Close()
 	close(s.gone)
 
 	m.mu.Lock()
@@ -277,23 +280,6 @@ func Coalesce(chunks <-chan []byte, emit func([]byte)) {
 		}
 		emit(pending)
 	}
-}
-
-func winsize(cols, rows int) *pty.Winsize {
-	if cols <= 0 {
-		cols = 80
-	}
-	if rows <= 0 {
-		rows = 24
-	}
-	return &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)}
-}
-
-// loginShell returns the user's shell started as a login shell, so PATH and tools
-// (claude, codex, brew, nvm...) match what a regular terminal sees — GUI apps on macOS
-// otherwise inherit a minimal launchd environment.
-func loginShell() (string, []string) {
-	return shellenv.UserShell(), []string{"-l"}
 }
 
 // Environ is the process environment plus what terminal programs expect (TERM,

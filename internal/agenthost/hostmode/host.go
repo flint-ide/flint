@@ -34,6 +34,7 @@ import (
 	"flint/internal/config"
 	"flint/internal/sessions"
 	"flint/internal/settings"
+	"flint/internal/shellenv"
 	"flint/internal/terminal"
 )
 
@@ -140,7 +141,7 @@ func parseArgs(args []string) (isHost bool, a hostArgs, err error) {
 			return true, hostArgs{}, fmt.Errorf("unknown argument %q", arg)
 		}
 		fd, convErr := strconv.Atoi(v)
-		if convErr != nil || fd < 3 || fd > 1<<16 { // 0-2 are stdio
+		if convErr != nil || fd < 3 || fd > 1<<24 { // 0-2 are stdio; on Windows a handle value
 			return true, hostArgs{}, fmt.Errorf("bad %s%q", readyFDFlag, v)
 		}
 		a.readyFD = fd
@@ -222,11 +223,11 @@ func run(ctx context.Context, cfg runConfig) (err error) {
 	}
 	defer func() { _ = os.Remove(paths.Token) }()
 
-	ln, err := listen(paths.Sock)
+	ln, err := listenAddr(paths.Sock)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove(paths.Sock) }() // Close unlinks it too; this covers a failed Close
+	defer removeSocket(paths.Sock) // Close unlinks it too; this covers a failed Close
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -252,9 +253,15 @@ func run(ctx context.Context, cfg runConfig) (err error) {
 		ReplayKiB: hostReplayKiB(cfg.ConfigDir),
 		// srv is assigned before the accept loop starts, the first moment a
 		// client can ask.
-		OnSettingsChanged: func() { srv.SetReplayKiB(hostReplayKiB(cfg.ConfigDir)) },
+		OnSettingsChanged: func() {
+			srv.SetReplayKiB(hostReplayKiB(cfg.ConfigDir))
+			if terms != nil {
+				terms.SetShell(hostShell(cfg.ConfigDir))
+			}
+		},
 		Terminals: func(ev terminal.Events) sessions.Terminals {
 			terms = terminal.NewManager(ev)
+			terms.SetShell(hostShell(cfg.ConfigDir))
 			return terms
 		},
 		Agents: agentsFactory,
@@ -278,7 +285,7 @@ func run(ctx context.Context, cfg runConfig) (err error) {
 	loopDone := make(chan struct{})
 	go func() {
 		defer close(loopDone)
-		acceptLoop(ln, uint32(os.Getuid()), maxConns, func(c net.Conn) { _ = srv.Serve(c) })
+		acceptLoop(ln, maxConns, func(c net.Conn) { _ = srv.Serve(c) })
 	}()
 
 	slog.Info("agent host listening", "dir", paths.Dir, "pid", os.Getpid())
@@ -312,6 +319,16 @@ func hostReplayKiB(configDir string) int {
 		slog.Warn("agent host: settings", "error", err)
 	}
 	return s.Sessions.ReplayKiB
+}
+
+// hostShell reads terminal.shell from settings.json: the host never takes a
+// shell from the wire, it reads the user's own file as the window does.
+func hostShell(configDir string) shellenv.Shell {
+	s, err := settings.Load(settings.Path(configDir))
+	if err != nil {
+		slog.Warn("agent host: settings", "error", err)
+	}
+	return shellenv.Shell{Path: s.Terminal.Shell, Args: s.Terminal.ShellArgs}
 }
 
 // closeSessions hangs up the terminals and stops the chats, for at most

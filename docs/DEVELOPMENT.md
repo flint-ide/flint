@@ -194,12 +194,19 @@ Windows is a preview ([design/windows.md](design/windows.md)). You need Go, Node
 
 ```bash
 cd frontend && npm ci --ignore-scripts && cd ..
-wails3 task package:windows    # build\bin\flint.exe: icon and manifest, -H windowsgui, unsigned
+wails3 task package:windows    # build\bin\flint.exe (icon, manifest, -H windowsgui, unsigned) and flint.com (the command for terminals)
 ```
 
 `go vet ./...` and `go build -tags production .` work there like anywhere. From macOS or Linux, `make vet-windows` cross-compiles (`GOOS=windows`, amd64 and arm64) so a Unix-only call in an untagged file is found without a Windows machine; the Linux CI job runs it too. Run it after `go run ../cmd/webbuild` in `frontend/`: the root package embeds `frontend/dist`.
 
 CI's Windows job tests only the packages marked `test` in `.github/windows-packages.txt`; every other package is `skip` with a stage and a reason, as a whole package, never a single test. `scripts/windows-packages.sh check` fails when a package is missing from the file or gone, so **a new package must be classified in the pull request that adds it**: `test` if its tests are pure Go (no `sh` fakes, PTYs, Unix sockets, signals or Unix file modes), otherwise `skip <package> <stage a-d or -> <why>`. A Unix-only test goes in a `_unix_test.go` file (or `//go:build unix`); code that needs `syscall` goes behind `internal/osfile` or `internal/proctree` rather than into feature code.
+
+### Testing terminals, pipes and shells on Windows
+
+Code that talks to the system (`internal/conpty`, `internal/winpipe`, the Windows halves of `terminal` and `hostmode`) is tested on `windows-latest` only; its pure parts (the environment block, the pipe's descriptor string, the peer check, shell detection and quoting, program names, the foreground rule, the pipe-name hash) build everywhere and have table tests that run on every system, with the system as a parameter (`defaultShell(sys)`, `programNameFor(goos, args)`, `sockAddr(goos, …)`, `checkDescriptor`). Two patterns to follow:
+
+- **Helper mode.** A test that needs a program in a console re-runs its own test binary: `TestMain` looks at an environment variable (`FLINT_CONPTY_HELPER=echo`, `…=closemarker`, `…=tree`) and plays that program instead of running the tests, so no `.cmd` file, PowerShell script or installed tool is needed (see `internal/conpty/conpty_windows_test.go`).
+- **A per-system shell for tests.** A test about Flint's logic, not about Unix, takes its shell from a small file per system (`shell_unix_test.go` / `shell_windows_test.go`: `/bin/sh -c` or `cmd.exe /d /c`), and a test that is about Unix (it signals a group, asserts mode bits, opens `/dev/ptmx`) lives in a `_unix_test.go` file.
 
 ### Platform code
 

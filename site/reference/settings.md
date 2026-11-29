@@ -109,7 +109,7 @@ The file is readable only by your user. It never contains secrets: database pass
 | `version` | number | `1` | Schema version. Written by Flint; you don't need to change it. |
 | `theme` | string | `"dark"` | `"dark"`, `"light"`, `"system"` (follows the macOS appearance) or `"custom"` (uses `customTheme`). |
 | `editor` | object | see below | Font for all editors (files, diffs and scratchpads), `vimMode`: Vim key bindings in every editor (default `false`), and `formatOnSave` / `organizeImportsOnSave` (default `false`). |
-| `terminal` | object | see below | Font for terminals and run consoles. |
+| `terminal` | object | see below | Font for terminals and run consoles, and the shell new terminals start (see [terminal shell](#terminal-shell)). |
 | `customTheme` | object | see below | The palette of the `"custom"` theme, usually imported from VS Code. See [customTheme](#customtheme). |
 | `defaultAgent` | string | `""` | Agent for new chats, commit messages and conflict resolution: `"claude"`, `"codex"`, the `id` of a custom agent or the name of a [defined agent](../guides/ai-agents.md#defined-agents). Empty means the first installed agent. A name that isn't available (no such file, an untrusted folder, a program that isn't installed) falls back to the first installed agent. Conflict resolution always uses Claude Code or Codex: for a defined agent, the one it runs on. |
 | `autoSave` | boolean | `false` | Save modified files when the Flint window loses focus. |
@@ -151,6 +151,17 @@ The file is readable only by your user. It never contains secrets: database pass
 `editor` also has `vimMode` (boolean, default `false`): Vim key bindings in every editor. See [Use Vim key bindings](../how-to/customize-flint.md#use-vim-key-bindings).
 
 `editor.formatOnSave` and `editor.organizeImportsOnSave` (booleans, default `false`) make the file's language server format it, or put its imports in order, before every save. Files whose server has no formatter are saved as they are, and a save never waits more than 3 seconds for the server. See [Language servers](../guides/editor-and-navigation.md#language-servers).
+
+### terminal shell
+
+`terminal.shell` and `terminal.shellArgs` choose the program new terminals start. Edited in **Settings ▸ Terminal**; they apply to terminals opened from then on, also in the background host.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `shell` | string | `""` | An absolute path (`/usr/bin/fish`, `C:\Program Files\Git\bin\bash.exe`) or a program name looked up on `PATH` (`pwsh`), at most 1,024 bytes. Empty: your login shell (`$SHELL -l`) on macOS and Linux; on Windows PowerShell 7 (`pwsh.exe`), else Windows PowerShell, else `cmd.exe`. |
+| `shellArgs` | array of strings | `[]` | Its arguments: at most 16 words of 256 bytes, single-line. Empty: the usual ones for that shell (`-l` for `bash`, `zsh`, `fish` and other POSIX shells, `-NoLogo` for PowerShell, none for `cmd.exe`). Needs `shell`. |
+
+A value that is not valid is reported like any settings problem and the default is used. A program that is not there is an error in the terminal's tab. The setting does not apply to run configurations or tests: on Windows they run with `cmd.exe /d /s /c`, as `npm` runs scripts there, and on macOS and Linux with `$SHELL -c`.
 
 ### customTheme
 

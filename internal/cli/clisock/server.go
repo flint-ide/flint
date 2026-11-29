@@ -54,7 +54,7 @@ type Paths struct {
 
 // PathsIn are the files in the run directory dir.
 func PathsIn(dir string) Paths {
-	return Paths{Dir: dir, Sock: filepath.Join(dir, SockName), Token: filepath.Join(dir, TokenName), Lock: filepath.Join(dir, LockName)}
+	return Paths{Dir: dir, Sock: hostmode.SockAddr(dir, "cli"), Token: filepath.Join(dir, TokenName), Lock: filepath.Join(dir, LockName)}
 }
 
 // PathsFor are the files of the Flint that uses configDir: its run directory
@@ -98,7 +98,7 @@ type Options struct {
 // Server serves the command line until Close.
 type Server struct {
 	o      Options
-	ln     *net.UnixListener
+	ln     net.Listener
 	token  string
 	unlock func()
 	ctx    context.Context
@@ -171,7 +171,7 @@ func (s *Server) Close() {
 	}
 	s.mu.Unlock()
 	s.wg.Wait()
-	_ = os.Remove(s.o.Paths.Sock)
+	hostmode.RemoveSocket(s.o.Paths.Sock)
 	_ = os.Remove(s.o.Paths.Token)
 	s.unlock()
 }
@@ -180,7 +180,7 @@ func (s *Server) accept() {
 	defer s.wg.Done()
 	backoff := 5 * time.Millisecond
 	for {
-		c, err := s.ln.AcceptUnix()
+		c, err := s.ln.Accept()
 		if err != nil {
 			if errors.Is(err, net.ErrClosed) || s.ctx.Err() != nil {
 				return
@@ -195,8 +195,8 @@ func (s *Server) accept() {
 			continue
 		}
 		backoff = 5 * time.Millisecond
-		if uid, err := hostmode.PeerUID(c); err != nil || uid != uint32(os.Getuid()) {
-			slog.Warn("cli: refused a connection", "peerUid", uid, "error", err)
+		if err := hostmode.CheckPeer(c); err != nil {
+			slog.Warn("cli: refused a connection", "error", err)
 			_ = c.Close()
 			continue
 		}
@@ -239,8 +239,8 @@ func (s *Server) untrack(c net.Conn) {
 // session when the first line is the bridge's remote.open. The connection
 // stays read while the command runs, so a client that goes away (Ctrl-C) ends
 // the command's context: a wait stops.
-func (s *Server) serve(c *net.UnixConn) {
-	pid, perr := peerPID(c)
+func (s *Server) serve(c net.Conn) {
+	pid, perr := hostmode.PeerPID(c)
 	_ = c.SetReadDeadline(time.Now().Add(requestWait))
 	var served, opened atomic.Bool
 	var session atomic.Pointer[RemoteSession]

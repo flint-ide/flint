@@ -41,7 +41,7 @@ func TestLoadFillsMissingKeysAndIgnoresUnknown(t *testing.T) {
 	if got.Editor.FontSize != 15 || got.Editor.FontFamily != def.Editor.FontFamily || got.Editor.LineHeight != def.Editor.LineHeight {
 		t.Errorf("Editor = %+v, want size 15 with default family and line height", got.Editor)
 	}
-	if got.Terminal != def.Terminal {
+	if !reflect.DeepEqual(got.Terminal, def.Terminal) {
 		t.Errorf("Terminal = %+v, want defaults", got.Terminal)
 	}
 	if got.Keymap["git.push"] != "Mod+Alt+P" {

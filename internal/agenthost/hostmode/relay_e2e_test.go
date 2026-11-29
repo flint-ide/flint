@@ -1,18 +1,14 @@
-//go:build unix
-
 package hostmode_test
 
 import (
 	"context"
 	"io"
 	"os"
-	"syscall"
 	"testing"
 	"time"
 
 	"flint/internal/agenthost/client"
 	"flint/internal/agenthost/hostmode"
-	"flint/internal/terminal"
 )
 
 type pipeConn struct {
@@ -45,11 +41,7 @@ func runRelay(ctx context.Context, cfg string) (conn pipeConn, done <-chan error
 // With no host running, the relay starts one (the test binary as the host,
 // as in TestHostEndToEnd); the host outlives the relay.
 func TestRelayStartsTheHostWhenNoneRuns(t *testing.T) {
-	cfg, err := os.MkdirTemp("/tmp", "fh")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(cfg) })
+	cfg := tempCfg(t)
 	t.Setenv("FLINT_CONFIG_DIR", cfg)
 	t.Setenv("XDG_RUNTIME_DIR", cfg)
 	t.Setenv("FLINT_TEST_AGENT_HOST", "1")
@@ -66,8 +58,8 @@ func TestRelayStartsTheHostWhenNoneRuns(t *testing.T) {
 	if pid == 0 || pid == os.Getpid() {
 		t.Fatalf("host pid = %d", pid)
 	}
-	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
-	if err := c.Terminals().Start("r1", terminal.Options{Cwd: cfg, Shell: "/bin/sh", Args: []string{"-c", "echo via-relay; sleep 60"}}); err != nil {
+	t.Cleanup(func() { killPID(pid) })
+	if err := c.Terminals().Start("r1", sayOptions(cfg, "via-relay", true)); err != nil {
 		t.Fatal(err)
 	}
 	out.waitFor(t, "r1", "via-relay")
@@ -107,11 +99,7 @@ func TestRelayStartsTheHostWhenNoneRuns(t *testing.T) {
 // FLINT_TEST_AGENT_HOST the spawned test binary rejects --agent-host as an
 // unknown test flag and exits at once.
 func TestRelayReportsAHostThatCannotStart(t *testing.T) {
-	cfg, err := os.MkdirTemp("/tmp", "fh")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(cfg) })
+	cfg := tempCfg(t)
 	t.Setenv("FLINT_CONFIG_DIR", cfg)
 	t.Setenv("XDG_RUNTIME_DIR", cfg)
 	t.Setenv("FLINT_TEST_AGENT_HOST", "")

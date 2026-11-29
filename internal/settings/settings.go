@@ -75,10 +75,10 @@ type EditorSettings struct {
 
 // Settings is the whole settings.json document.
 type Settings struct {
-	Version  int            `json:"version"`
-	Theme    string         `json:"theme"`
-	Editor   EditorSettings `json:"editor"`
-	Terminal Font           `json:"terminal"`
+	Version  int              `json:"version"`
+	Theme    string           `json:"theme"`
+	Editor   EditorSettings   `json:"editor"`
+	Terminal TerminalSettings `json:"terminal"`
 	// CustomTheme is the palette used when Theme is "custom".
 	CustomTheme CustomTheme `json:"customTheme"`
 	// DefaultAgent starts new agent chats ("claude", "codex", a custom
@@ -154,11 +154,11 @@ func Default() Settings {
 			FontSize:   13,
 			LineHeight: 1.55,
 		}},
-		Terminal: Font{
+		Terminal: TerminalSettings{Font: Font{
 			FontFamily: `"JetBrains Mono", "SF Mono", Menlo, monospace`,
 			FontSize:   13,
 			LineHeight: 1.2,
-		},
+		}, ShellArgs: []string{}},
 		NotifyInBackground:    true,
 		NotifyOnApproval:      true,
 		Keymap:                map[string]string{},
@@ -227,7 +227,7 @@ func Normalize(s Settings) Settings {
 	}
 	out.Editor.Font = normalizeFont(s.Editor.Font, def.Editor.Font)
 	out.CustomTheme = normalizeCustomTheme(s.CustomTheme)
-	out.Terminal = normalizeFont(s.Terminal, def.Terminal)
+	out.Terminal = normalizeTerminal(s.Terminal, def.Terminal)
 	out.CustomAgents = normalizeCustomAgents(s.CustomAgents)
 	if !validAgent(s.DefaultAgent, out.CustomAgents) {
 		out.DefaultAgent = ""
@@ -313,7 +313,12 @@ var checks = []struct {
 		return nil
 	}},
 	{"editor", func(s Settings) error { return validateFont(s.Editor.Font) }},
-	{"terminal", func(s Settings) error { return validateFont(s.Terminal) }},
+	{"terminal", func(s Settings) error {
+		if err := validateFont(s.Terminal.Font); err != nil {
+			return err
+		}
+		return validateTerminalShell(s.Terminal)
+	}},
 	{"customTheme", func(s Settings) error { return validateCustomTheme(s.CustomTheme) }},
 	{"customAgents", func(s Settings) error { return validateCustomAgents(s.CustomAgents) }},
 	{"defaultAgent", func(s Settings) error {
@@ -472,6 +477,7 @@ func SaveRev(path string, s Settings) (Settings, string, error) {
 	out.Version = Version
 	out.Editor.FontFamily, _ = cleanFontFamily(s.Editor.FontFamily)
 	out.Terminal.FontFamily, _ = cleanFontFamily(s.Terminal.FontFamily)
+	out.Terminal.ShellArgs = cloneArgs(s.Terminal.ShellArgs)
 	data, err := json.MarshalIndent(out, "", "  ")
 	if err != nil {
 		return Settings{}, "", fmt.Errorf("encode %s: %w", path, err)

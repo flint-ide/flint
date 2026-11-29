@@ -40,12 +40,7 @@ func prepareDir(dir string) error {
 	if err != nil {
 		return err
 	}
-	if fi.Mode().Perm() != 0o700 {
-		if err := os.Chmod(dir, 0o700); err != nil {
-			return fmt.Errorf("make the run directory private: %w", err)
-		}
-	}
-	return nil
+	return repairPrivateDir(dir, fi)
 }
 
 // checkRunDir returns the run directory's info after checking that it is a
@@ -62,11 +57,15 @@ func checkRunDir(dir string) (fs.FileInfo, error) {
 	if !fi.IsDir() {
 		return nil, fmt.Errorf("%s is not a directory", dir)
 	}
-	if uid, ok := ownerUID(fi); ok && uid != uint32(os.Getuid()) {
-		return nil, fmt.Errorf("%s belongs to user %d, not to us", dir, uid)
+	if err := checkOwner(dir, fi); err != nil {
+		return nil, err
 	}
 	return fi, nil
 }
+
+// checkRunDir, checkPrivate and repairPrivateDir are written per system
+// (files_unix.go, files_windows.go): mode bits and uids on Unix, the owner and
+// the access control list on Windows, where Go reports 0777 for everything.
 
 // writeToken creates host.token with a fresh random token, mode 0600, and
 // returns the token. The caller holds the lock, so a file already there is a
@@ -114,13 +113,14 @@ func readToken(path string) (string, error) {
 	switch {
 	case !fi.Mode().IsRegular():
 		return "", fmt.Errorf("%s is not a regular file", path)
-	case fi.Mode().Perm()&0o077 != 0:
-		return "", fmt.Errorf("%s is accessible to others (mode %v)", path, fi.Mode().Perm())
 	case fi.Size() > maxTokenFile:
 		return "", fmt.Errorf("%s is %d bytes, over %d", path, fi.Size(), maxTokenFile)
 	}
-	if uid, ok := ownerUID(fi); ok && uid != uint32(os.Getuid()) {
-		return "", fmt.Errorf("%s belongs to user %d, not to us", path, uid)
+	if err := checkPrivate(path, fi, false); err != nil {
+		return "", err
+	}
+	if err := checkOwner(path, fi); err != nil {
+		return "", err
 	}
 	f, err := os.Open(path)
 	if err != nil {

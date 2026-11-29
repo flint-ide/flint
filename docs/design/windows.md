@@ -1,6 +1,6 @@
-# Windows: a staged port, stage (a): Flint builds for Windows and CI tests it
+# Windows: a staged port
 
-Status: stage (a) is implemented; stages (b) to (d) are designed here only in outline. This document is the contract for the implementation; where the code and this text disagree, fix one of them in the same pull request. Later stages get their own section here when they are designed.
+Status: stage (a), Flint builds for Windows and CI tests it, is implemented (the sections up to [Not yet](#not-yet)). Stage (b), terminals on ConPTY, shells and named pipes, is implemented ([Stage (b)](#stage-b-terminals-shells-and-the-command-line); [what was decided while building it](#implementation-notes-stage-b) and [what is left](#not-yet-stage-b)); it was written without a Windows machine and is verified by the Windows CI job, so its manual smoke test below is still to be run by a person. Stages (c) and (d) are designed here only in outline. This document is the contract for the implementation; where the code and this text disagree, fix one of them in the same pull request. Later stages get their own section here when they are designed.
 
 ## Problem
 
@@ -13,11 +13,11 @@ A port in one step would be large and half-done. Flint gets Windows in four stag
 | Stage | What it adds | What stays refused on Windows |
 |---|---|---|
 | **(a) Builds and is tested** (this design) | `GOOS=windows` builds and `go vet` for amd64 and arm64; Unix calls behind build tags with Windows implementations where they are simple and correct; a Windows CI job that tests the portable packages and builds the app unsigned; documentation of the preview | Terminals, the background session host, the command-line socket, agents, workflows, extension programs, the OS sandbox |
-| **(b) Terminals and the command line** | Terminals on ConPTY, a Windows shell default (PowerShell, `cmd.exe`, Git Bash), the login-shell `PATH` import replaced by the registry's environment, named pipes instead of Unix sockets for the background host and the `flint` command line (with the caller identified by the pipe's client process and token) | Agents, workflows, extension programs, the OS sandbox |
+| **(b) Terminals and the command line** (implemented) | Terminals on ConPTY, a Windows shell default (PowerShell, `cmd.exe`, Git Bash), the login-shell `PATH` import replaced by the registry's environment, named pipes instead of Unix sockets for the background host and the `flint` command line (with the caller identified by the pipe's client process and token) | Agents, workflows, extension programs, the OS sandbox |
 | **(c) Agents and workflows unconfined, with a warning** | Agent chats, agent tasks, workflows and extension programs run without a sandbox after the user acknowledged a clear warning; every setting that asks for a sandbox still fails closed | The OS sandbox |
 | **(d) A Windows sandbox** | An implementation of `internal/extensions/sandbox` for Windows (AppContainer or a restricted token with a job object; to be designed) | |
 
-Stage (a) is what this document designs in full. It deliberately adds no Windows feature a user would notice beyond "it builds and opens": its value is that the code stops drifting away from Windows, and that stages (b) to (d) each fill a seam this stage leaves, instead of reworking feature code.
+Stage (a) is what the first half of this document designs in full. It deliberately adds no Windows feature a user would notice beyond "it builds and opens": its value is that the code stops drifting away from Windows, and that stages (b) to (d) each fill a seam this stage leaves, instead of reworking feature code.
 
 ## What the user sees
 
@@ -258,13 +258,286 @@ No new UI. Errors appear where the action failed (the terminal tab, the chat's s
 
 Deliberately left out of stage (a), most of it planned for a later stage:
 
-- **Terminals** on ConPTY, a Windows shell default, the `PATH` from the registry instead of a login shell, background terminals, the background host and the `flint` command line on named pipes: stage (b).
+- ~~**Terminals** on ConPTY, a Windows shell default, the `PATH` from the registry instead of a login shell, background terminals, the background host and the `flint` command line on named pipes~~: done in stage (b), see [Stage (b)](#stage-b-terminals-shells-and-the-command-line).
 - **Agents, workflows and extension programs** without a sandbox, after a warning the user acknowledges: stage (c). **A Windows sandbox**: stage (d), including a job object for confined trees in `proctree`.
 - **File watching** (`ReadDirectoryChangesW`), **Move to Trash** (the Recycle Bin, `SHFileOperation` or `IFileOperation`), **Reveal in File Explorer** (`explorer /select,`), the colour scheme from the registry: small, independent follow-ups through the existing `_other.go` seams; not needed to build or test.
-- **Console windows of children not started through `proctree`**: `git` and other CLIs started with plain `exec.Command` may flash a console window in the GUI build. Fixing it means one exec helper with `CREATE_NO_WINDOW` for every child; it comes with stage (b), which touches process start-up anyway.
+- **Console windows of children not started through `proctree`**: `git` and other CLIs started with plain `exec.Command` may flash a console window in the GUI build. Fixing it means one exec helper with `CREATE_NO_WINDOW` for every child; stage (b) left it out too (terminals, the host and `proctree`'s children already open none), see [Not yet (stage b)](#not-yet-stage-b).
 - **Release builds**: no Windows artifact in the release workflow, no installer (NSIS files exist in `build/windows/installer`), no code signing, no `winget` or Scoop, no auto-update, no arm64 binary built on a runner.
 - **A `-race` Windows test run, and the root package's and skipped packages' tests on Windows.**
 - **Case-insensitive path comparison**: trust and the sandbox `within` helpers compare paths case-sensitively. On Windows they must become case-insensitive before stages (c) and (d) rely on deny-lists, or a differently cased path walks past one.
 - **Reparse points**: `osfile.OpenRegular` refuses every reparse point, OneDrive placeholders included, for now.
 - **The headless build and `flint-host` (remote machines) for Windows.**
 - **Windows remote machines** (already out of scope in [FEATURES.md](../FEATURES.md)).
+
+## Stage (b): terminals, shells and the command line
+
+Status: implemented. Stage (a) left four refusals that this stage removes on Windows: terminals (`terminal.ErrUnsupported`), the background session host and the command-line socket (`hostmode.peerCredSupported` false), and the shell default (`shellenv.UserShell` has no Windows answer). It fills them through the seams stage (a) left, with no new module: everything Windows-specific is `golang.org/x/sys/windows` (and its `registry` package), already a dependency. Agents, workflows and extension programs stay refused (`sandbox.CheckUnconfined`, stage c), and nothing that a sandbox confines on macOS or Linux runs on Windows.
+
+### What the user sees
+
+- **Terminals work.** New Terminal opens the user's shell in a pseudo-console (ConPTY, Windows 10 1809 or later): colours, full-screen programs, resizing, Ctrl+C, input. Closing a tab hangs the shell up and, after the same grace as on Unix (`terminal.DefaultKillGrace`, 5 s), ends every process the tab started (a job object), so nothing it started outlives it. Tab titles follow the running command ("npm run dev"). Background terminals (`sessions.background`) keep running when the window closes, as on macOS and Linux.
+- **The shell.** By default PowerShell 7 (`pwsh.exe`) when it is installed, else Windows PowerShell, else `cmd.exe`. A new setting, `terminal.shell` (with `terminal.shellArgs`), picks another one on every system: Git Bash (`C:\Program Files\Git\bin\bash.exe`), a specific PowerShell, or on macOS and Linux a shell other than `$SHELL`. Empty, the default, keeps today's behaviour on macOS and Linux.
+- **`PATH`.** New terminals, Git, language servers and runs see the `PATH` the registry holds now (system and user), so a tool installed after Windows Explorer started is found without signing out.
+- **Run lines.** A run configuration's shell line (`command` without arguments, `before`) and the test runner's project scripts run with `cmd.exe /d /s /c` on Windows, as `npm` runs scripts there, with Flint's own words (test file paths) quoted for `cmd.exe`.
+- **The `flint` command line.** Typed in a Flint terminal tab, `flint workflow list`, `flint run approve …` and the other commands work, through a named pipe. `build\bin\flint.com` is the console program for it (a terminal finds `flint.com` before `flint.exe`); `flint <folder>` from a terminal opens the folder in the app. Commands that only read work from any terminal; commands that change something are accepted from Flint's own terminal tabs only (see [Classifying callers](#classifying-callers-on-windows)), and the refusal says so.
+- **Still refused on Windows**, unchanged from stage (a): agent chats, agent tasks, workflows, extension programs, and now also the two ways Flint itself would type an agent into a terminal: **New Claude Terminal** and **reopening the agent a terminal ran** after a restart. They name the reason (`sandbox.ErrNoWindowsSandbox`). An agent CLI the user types into a terminal tab themselves runs as it would in any terminal emulator, as it does on macOS and Linux, where terminals are not sandboxed either.
+- **Known differences from macOS and Linux**, in the docs: a tab's folder does not follow `cd` (the tab reopens where it started), agent CLIs in a tab show no working/waiting badge (Claude Code's hooks write to `/dev/tty`; stage c), and run configurations still run with pipes, not a terminal (no colours, no input).
+
+### How it is built
+
+#### Terminal sessions behind one small interface
+
+`internal/terminal` today holds an `*exec.Cmd` and the PTY's `*os.File` in `session`, and calls `creack/pty`, `syscall.Kill(-pid)` and `TIOCGPGRP` from `terminal.go`, `title.go`, `resume.go` and `hangup_unix.go`. ConPTY cannot be started through `os/exec` (there is no `SysProcAttr` for a pseudo-console), so the session gets a private interface with a file per system:
+
+```go
+// console is a shell running in a pseudo-terminal: creack/pty on Unix
+// (console_unix.go), ConPTY on Windows (console_windows.go, internal/conpty).
+type console interface {
+	io.ReadWriter          // output of the terminal / input to it
+	Resize(cols, rows int) error
+	Pid() int              // the shell's
+	// Foreground is the process the user is running in the terminal: the
+	// shell's pid (or 0) at the prompt, a command's while one runs.
+	Foreground() (int, error)
+	// HangUp is closing the terminal window: SIGHUP to the group on Unix,
+	// ClosePseudoConsole on Windows; after grace, unless gone is closed, the
+	// whole tree is killed.
+	HangUp(gone <-chan struct{}, grace time.Duration)
+	// Wait waits for the shell and returns its exit code. Read returns EOF
+	// once the shell has exited and its output is drained.
+	Wait() (int, error)
+	Close() error
+}
+
+func startConsole(shell string, args []string, dir string, env []string, cols, rows int) (console, error)
+```
+
+- **Unix (`console_unix.go`)** is the code that is there now, moved: `pty.StartWithSize`, `pty.Setsize`, `Foreground` through `SyscallConn().Control` and `foregroundGroup` (`fg_darwin.go`, `fg_linux.go`), `HangUp` is today's `hangUp`. `session` keeps `console` instead of `cmd` and `pty`; `inspect`, `Resume`, `Cwd`, `ShellPIDs` and `pump` call the interface. Behaviour on macOS and Linux does not change, and the existing PTY tests (moved into `_unix_test.go` files, see [CI](#ci-and-the-package-list)) are what proves it.
+- **Windows (`console_windows.go`)** adapts `internal/conpty` (below). `ptySupported` becomes true on Windows; `ErrUnsupported` stays for a Windows older than 1809 (`conpty.ErrUnavailable`: "terminals need Windows 10 1809 or later"). `creack/pty` is imported only from `console_unix.go`.
+- `Environ()` stays the same list (`TERM=xterm-256color`, `COLORTERM`, `TERM_PROGRAM=flint`, `LANG`): programs ported from Unix (Git's `less`, `vim`) read them, and Windows programs ignore them.
+
+#### `internal/conpty`
+
+A new package, Windows only (a `doc.go` without a tag so it lists everywhere; the code is `//go:build windows`), with what a terminal needs and nothing else:
+
+```go
+// Start runs argv[0] (an absolute path) with args in a new pseudo-console of
+// cols×rows, in dir, with env ("NAME=value"), inside a job object of its own.
+func Start(argv []string, dir string, env []string, cols, rows int) (*Console, error)
+
+func (c *Console) Read(p []byte) (int, error)  // the console's output (UTF-8, VT sequences)
+func (c *Console) Write(p []byte) (int, error) // input; "\x03" is Ctrl+C
+func (c *Console) Resize(cols, rows int) error // ResizePseudoConsole
+func (c *Console) Pid() int
+func (c *Console) Wait() (int, error)          // exit code, once the process ended
+func (c *Console) HangUp()                     // ClosePseudoConsole: CTRL_CLOSE_EVENT to its programs
+func (c *Console) Kill() error                 // TerminateJobObject: the whole tree
+func (c *Console) Processes() ([]Proc, error)  // the job's live processes (pid, parent pid, start time)
+func (c *Console) Close() error                // releases the handles; closing the job kills what is left
+```
+
+- **Start**, in this order: two anonymous pipes (`CreatePipe`); `CreatePseudoConsole` on their console ends, which are then closed in Flint; a job object (`CreateJobObject`, with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK`); a `ProcThreadAttributeList` with `PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE`; `CreateProcess` with `EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED`, `bInheritHandles` false, `STARTF_USESTDHANDLES` with null standard handles (so a Flint started from a console, `make dev`, does not hand its own to the shell); `AssignProcessToJobObject`; `ResumeThread`. Creating the process suspended is what stage (a)'s `proctree` could not do through `os/exec`: the shell is in the job before it runs a single instruction, so no child escapes it. Any failure undoes what was made, in reverse.
+- **The command line** is `windows.ComposeCommandLine(argv)` (the Microsoft C runtime's rules, which `pwsh`, `powershell`, `bash` and `cmd`'s own argument parsing accept for the shells' plain flags; no user text goes on it: the shell and its arguments come from settings or detection). `argv[0]` must be absolute (`exec.LookPath` runs in `shellenv`, never here), and is also passed as `lpApplicationName`, so `CreateProcess` does not search for it.
+- **The environment block** is built from `env`: names compared case-insensitively (`Path` and `PATH` are one variable on Windows; the last one wins, as `os/exec` does), sorted, UTF-16, double-NUL-terminated. Entries with a NUL are refused.
+- **Exit and EOF.** ConPTY keeps its output pipe open after the shell exits. A goroutine waits for the process handle (`WaitForSingleObject`), reads the exit code (`GetExitCodeProcess`), then calls `ClosePseudoConsole` while `Read` keeps draining (before Windows 11 24H2 `ClosePseudoConsole` blocks until the output is read), and `Read` then returns `io.EOF`. `pump` in `terminal.go` already reads to EOF before it waits, so the order there is unchanged.
+- **Hang-up and stop.** `HangUp` calls `ClosePseudoConsole` (once; the exit path above shares a `sync.Once`): the console host sends `CTRL_CLOSE_EVENT` to every process attached to the console, which is Windows' equivalent of `SIGHUP` from a closed terminal, and console programs end on it unless they handle it. `console_windows.go`'s `HangUp` does that, then waits for `gone` or the grace and calls `Kill` (`TerminateJobObject`, exit code 1), exactly the shape of the Unix version. `Close` closes the job handle last, and `KILL_ON_JOB_CLOSE` ends whatever is still in it (a GUI program started from the tab, a background `Start-Process`): when a tab is gone, so is everything it started, also when the shell exited by itself. A program that explicitly asks to leave (`CREATE_BREAKAWAY_FROM_JOB`) may, which `BREAKAWAY_OK` allows; that is the Windows version of `setsid`/`nohup`.
+- **A job inside a job.** When Flint itself runs inside a job (started from another IDE's terminal), Windows 8 and later nest jobs, so the terminal's job is created inside it; nothing to do.
+- **Processes** lists the job's processes (`QueryInformationJobObject(JobObjectBasicProcessIdList)`) joined with a `CreateToolhelp32Snapshot` for each one's parent pid, executable name and start time (`GetProcessTimes`). The foreground detection uses it.
+
+#### Foreground process, titles, folder and resume on Windows
+
+Windows has no foreground process group on a console. `Foreground` on Windows therefore picks, from `Processes`, the **newest live direct child of the shell** that is not the console host (`conhost.exe`, `OpenConsole.exe`); none means the prompt. That is right for the common case, a command typed at the prompt, and wrong for a background job of the shell (`Start-Job` and `&` in PowerShell 7 start a child process), which shows as the running command until it ends; the docs say so. It is a pure function over a `[]conpty.Proc` (`foregroundOf(shell int, procs []Proc) int`) with a table test.
+
+- **Command lines** (`processArgs` on Windows, also `terminal.ProcessArgs` for `clisock`): `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)`, `NtQueryInformationProcess(ProcessCommandLineInformation)` (Windows 8.1+; a `UNICODE_STRING`, bounded to 32 KiB, the system's own limit), split with `windows.DecomposeCommandLine`. A process of another user, or a protected one, cannot be opened: an error, as on Unix.
+- **Program names.** `programName` (tab titles, `ProgramName` for the caller check) learns Windows names, decided by a pure function with the system as a parameter so Linux tests cover both: on Windows the base name is taken with `\` and `/` as separators, compared case-insensitively, and loses `.exe`, `.cmd`, `.bat`, `.com` or `.ps1`; `cmd.exe /c <program> …` (and `/d /s /c`) is named after `<program>` (npm's `.cmd` shims run that way); an interpreter (`node`, `bun`, `python`, …) running an absolute script is named after the script as on Unix, and a script inside `node_modules\<package>\` or `node_modules\@scope\<package>\` is named after the package with a trailing `-code` or `-cli` dropped (`@anthropic-ai\claude-code\cli.js` is `claude`, `@google\gemini-cli\…` is `gemini`, `@openai\codex\bin\codex.js` is `codex`), because npm's PowerShell shims start `node.exe` with the script's real path. On macOS and Linux nothing changes.
+- **Folder.** Reading another process's current directory on Windows means reading its memory (the PEB), which is fragile across architectures and not worth it here: `processCwd` returns an error on Windows, `TerminalAPI.Cwd` returns "" (as for any terminal whose folder is unknown), the tab title keeps the folder it started in and a restarted Flint reopens it there. Shell integration sequences (OSC 7, Windows Terminal's OSC 9;9) are the better way and are [not in this stage](#not-yet-stage-b).
+- **Resume** works through the same `Foreground` and `processArgs`, but on Windows Flint does not type an agent back in (next section), so it is only reached by tests there.
+
+#### Agents Flint would start in a terminal
+
+With terminals working, two paths would start an agent CLI on Windows without a sandbox and without the warning stage (c) will add: **New Claude Terminal** (`TerminalAPI.ClaudeCommand` returns the line the UI types) and **session restore** (`TerminalAPI.Resume` tells the UI to type `claude --resume <id>` or `codex resume --last`). Both call `sandbox.CheckUnconfined` through a package variable (`var checkUnconfined = sandbox.CheckUnconfined`, as `agent` and the extension host do): `ClaudeCommand` returns its error, which the UI shows as it shows any start error; `Resume` returns the zero `Resume`, so the terminal reopens with no command typed. On macOS and Linux both are unchanged (`CheckUnconfined` is nil there). Stage (c) lifts them together with the other refusals, without touching these callers.
+
+#### Shells: detection, the setting, `PATH`, run lines and quoting
+
+All in `internal/shellenv`, as pure functions with a system parameter where they differ, so the tables run on Linux:
+
+**The terminal's shell.** A new type and one function decide it on every system:
+
+```go
+// Shell is a program to start in a terminal and its arguments.
+type Shell struct {
+	Path string
+	Args []string
+}
+
+// TerminalShell is the shell new terminal tabs start: the setting when it
+// names one (its arguments, or the default ones for its kind), else the
+// system's default with its default arguments.
+func TerminalShell(setting Shell) (Shell, error)
+```
+
+- **Default on Windows** (`defaultShell(goos, look)`, `look` being `exec.LookPath` after the `PATH` import): `pwsh.exe` on `PATH`, else `%ProgramFiles%\PowerShell\7\pwsh.exe` when it exists, else `<system directory>\WindowsPowerShell\v1.0\powershell.exe`, else `<system directory>\cmd.exe` (the system directory from `windows.GetSystemDirectory`, never `PATH` or `%ComSpec%`). `SHELL` is ignored on Windows: Git Bash and MSYS2 set it inside their own environment, and a stray user variable must not pick a Unix path. **On macOS and Linux** the default is today's `$SHELL`, else `/bin/zsh` or `/bin/bash` / `/bin/sh`, with `-l`.
+- **Default arguments by kind** (`shellKind(path)`, by base name without extension, case-insensitive on Windows): POSIX shells (`sh`, `bash`, `zsh`, `dash`, `ksh`, `fish`) get `-l`, as today; `pwsh` and `powershell` get `-NoLogo` (PowerShell's `-Login` exists only on Unix); `cmd` gets none; an unknown program gets `-l` on Unix, as today, and none on Windows.
+- **The setting.** `terminal.shell` (string, default "") and `terminal.shellArgs` (list, default empty) in `settings.json`. `settings.Terminal` becomes `TerminalSettings{Font; Shell string; ShellArgs []string}` with `Font` inlined, as `EditorSettings` does, so existing files read the same. Validation (`settings.validateTerminalShell`): `shell` is empty, an absolute path, or a bare program name (`^[A-Za-z0-9._+-]{1,64}$`, resolved with `exec.LookPath` when a terminal starts, never relative to a folder), at most 1,024 bytes; `shellArgs` at most 16 words of at most 256 bytes, no NUL, CR or LF; `shellArgs` without `shell` is a problem. An invalid value is reported like other settings problems and the default is used. A missing program is the terminal's start error, in its tab. The setting is the user's own file, so Restricted Mode does not apply, as for the font.
+- **Who reads it.** `terminal.Manager.SetShell(shellenv.Shell)` (default: the zero value, detection) is called by the window on startup and on every settings reload, and by the background host at start and in its `OnSettingsChanged` (`hostShell(configDir)`, next to `hostReplayKiB`). `Start` uses `Options.Shell` when the caller set one (tests, `AllowShell`), else `TerminalShell(manager's setting)`. The host still refuses a shell sent over the wire: it reads the setting from `settings.json` itself. A Settings ▸ Terminal field "Shell" (placeholder "Automatic") and "Arguments" edit the two keys; bindings are regenerated.
+
+**`PATH` from the registry.** Stage (a) made `Load` do nothing on Windows. Stage (b) replaces the login-shell probe there with a registry read (`importPath(goos)` returns `"login"` or `"registry"`): `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment\Path` then `HKCU\Environment\Path` (`golang.org/x/sys/windows/registry`, read-only; `REG_EXPAND_SZ` expanded with `ExpandEnvironmentStrings`, `REG_SZ` as is; anything else or a value over 32 KiB ignored), joined, then every entry of the current `PATH` that is not already there. `mergePaths` takes the separator (`os.PathListSeparator`) and a key function (case-insensitive and without a trailing `\` on Windows; unchanged on Unix). `fallbackDirs` is Unix-only (Windows installers write `PATH` into the registry). No login shell runs on Windows; `Wait` returns once the read is done (a few milliseconds). The rest of the environment is inherited as before.
+
+**Run lines.** `runconfig.Shell(line)` runs a line with `shellenv.UserShell() -c line` today, which on Windows is `/bin/sh`, which is not there. It becomes `shellenv.LineCommand(goos, line)`:
+
+- **macOS and Linux:** unchanged, `$SHELL -c line` (the terminal setting does not apply to runs, so nothing changes for anyone who sets it).
+- **Windows:** `<system directory>\cmd.exe` with the exact command line `cmd.exe /d /s /c "<line>"`. `cmd.exe` because exit codes are exact (PowerShell's `-Command` reports 1 for most failures), because `npm` runs `package.json` scripts with it on Windows, and because a project's `.flint/run.json` shared by a team must not run differently for people who picked different terminal shells. `/d` skips AutoRun from the registry; `/s` with the outer quotes passes the line through unchanged. Go's argument quoting would escape the line's own quotes with backslashes, which `cmd.exe` does not read, so `runconfig.Command` gets a `CmdLine string` field, set only here, that the runner puts in `SysProcAttr.CmdLine` (`cmdline_windows.go`; on Unix the field is never set and a file `cmdline_other.go` ignores it). The line is the user's own (their run configuration) or a project's script, exactly as on Unix; Flint does not make it up.
+
+**Quoting Flint's own words.** Where Flint adds words to a line that a shell will read, they are quoted for that shell (`shellenv.Quote(kind, word) (string, error)`):
+
+| Kind | Rule | Refused |
+|---|---|---|
+| POSIX | as today: plain words as they are, else `'…'` with `'` as `'\''` | — |
+| PowerShell | plain words as they are, else `'…'` with every single quote doubled, including the typographic ones PowerShell also treats as quotes (`‘ ’ ‚ ‛`) | NUL |
+| cmd | plain words (`[A-Za-z0-9_\-./:\\=,+@]`) as they are, else `"…"` (inside the quotes `&`, `<`, `>`, `^`, `(`, `)` and the pipe character are literal) | a word with `"`, `%`, `!`, CR, LF or NUL, with an error naming it: `%VAR%` expands even inside quotes, and a `"` cannot be escaped reliably |
+
+- **Callers in this stage:** `testrun`'s `quoteAll` (test file paths and reporter flags added to a project's script) uses the run line's kind (`cmd` on Windows, POSIX elsewhere, where it is today's `runconfig.Quote`); a refused word fails the test run with its error ("the file name … cannot be passed to cmd.exe") instead of running something else. `runconfig.Quote` (the label shown for a command) keeps POSIX quoting: it is a display string, not executed.
+- **Not callers yet:** `agent.InteractiveCommand` (typed into a terminal, refused on Windows until stage c, which will quote for the terminal's shell kind), "Copy as curl" (`httpfile`, a clipboard text for the user) and the frontend's `describeRunCommand` (a description in prompts) stay POSIX; see [Not yet](#not-yet-stage-b).
+
+#### Named pipes: `internal/winpipe`
+
+The background host and the command line need a local stream with a kernel-checked peer. On Windows that is a named pipe. A new package, Windows only like `conpty`, about 300 lines on `x/sys/windows`:
+
+```go
+// Listen creates the pipe name (\\.\pipe\…) as its first instance, so a name
+// someone else already holds is an error, not shared. Only the current user
+// and SYSTEM may open it, remote clients are rejected, and a client of a
+// lower integrity level than this process cannot write to it.
+func Listen(name string) (*Listener, error)
+func (l *Listener) Accept() (net.Conn, error) // *Conn; others are refused, see below
+func (l *Listener) Close() error
+func (l *Listener) Addr() net.Addr
+
+// Dial opens name as a client that allows the server to identify it but not
+// to impersonate it, and returns only after checking that the server process
+// runs as the current user.
+func Dial(ctx context.Context, name string) (*Conn, error)
+
+// Conn is a net.Conn with deadlines; PeerPID is the client's process id
+// (server side) or the server's (client side), as the kernel recorded it.
+func (c *Conn) PeerPID() int
+
+// CurrentUser is the SID this process runs as.
+func CurrentUser() (*windows.SID, error)
+```
+
+- **The security descriptor** is built from SDDL with the current user's SID: `O:<user>D:P(A;;GA;;;<user>)(A;;GA;;;SY)S:(ML;;NW;;;<own integrity>)`. `P` makes the DACL protected (nothing inherited); only the user and SYSTEM are allowed, so another user's open fails with access denied in the kernel, before Flint sees anything; and the mandatory label at Flint's own integrity level (read from its token, `TokenIntegrityLevel`; setting a label at or below one's own level needs no privilege) with no-write-up stops a lower-integrity process of the same user (a sandboxed browser renderer, an AppContainer, a low-integrity download) from writing to it, and above all stops a normal process from driving an **elevated** Flint (run as administrator), which would otherwise be an elevation of privilege.
+- **The pipe:** `CreateNamedPipe(name, PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED [| FILE_FLAG_FIRST_PIPE_INSTANCE on the first], PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, PIPE_UNLIMITED_INSTANCES, 64 KiB, 64 KiB, 0, &sa)`. Byte mode: both protocols are newline-delimited JSON-RPC on a stream (`internal/jsonrpc`), unchanged.
+- **Accept** keeps exactly one instance waiting. It issues `ConnectNamedPipe` with an `OVERLAPPED` whose event it owns, and waits for that event or the listener's close event (`WaitForMultipleObjects`; one OS thread per listener, which is two at most). `ERROR_PIPE_CONNECTED` is a client that came first; `ERROR_NO_DATA` one that already left (disconnect and retry). On close it cancels with `CancelIoEx` and closes the waiting instance. It creates the **next** instance before it hands over the connected one, so the name never has zero instances, which is the moment another process could create it. The connected handle is then wrapped with `os.NewFile`: since Go 1.25 a handle opened with `FILE_FLAG_OVERLAPPED` joins the runtime's I/O completion port, which gives non-blocking reads and writes, deadlines (`SetReadDeadline`, used by both servers) and a `Close` that ends a pending read. `ERROR_BROKEN_PIPE` and `ERROR_PIPE_NOT_CONNECTED` read as `io.EOF`. `Conn` is that `*os.File` with `LocalAddr`/`RemoteAddr` (the pipe name) to satisfy `net.Conn`.
+- **The peer, server side.** Before a byte is read, `Accept` gets the client's pid (`GetNamedPipeClientProcessId`), opens it (`PROCESS_QUERY_LIMITED_INFORMATION`), reads its token's user and integrity level (`OpenProcessToken(TOKEN_QUERY)`, `GetTokenUser`, `TokenIntegrityLevel`) and closes the connection unless the user is ours and the level at least ours (a pure function, `checkPeer(peerSID, peerLevel, ownSID, ownLevel) error`, with a table test). The DACL and label already make this unreachable for another user; it is the same defence in depth as the uid check after a `0600` socket on Unix, and the pid is what the command line's caller check needs. A client that cannot be opened (already gone) is refused. Impersonation (`ImpersonateNamedPipeClient`) would identify the connection rather than the pid, but needs a locked OS thread and a token level from the client; with the DACL in front, reading the pid's token is enough, and the pid-reuse window is the same as on Unix (documented there).
+- **The peer, client side.** `Dial` opens the pipe with `CreateFile(GENERIC_READ|GENERIC_WRITE, 0, nil, OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION)`, so a server can learn who the client is but cannot act as it, waits with `WaitNamedPipeW` (not in `x/sys/windows`; loaded with `windows.NewLazySystemDLL("kernel32.dll")`, which only loads from the system directory) while all instances are busy, in slices bounded by `ctx`, then checks the server's process (`GetNamedPipeServerProcessId`, same token check) **before writing anything**: a pipe squatted by another user, who could then read the token in `hello`, is refused. `ERROR_FILE_NOT_FOUND` is "nobody listens" (`ErrNotRunning` for the callers).
+- **Why not a library.** `github.com/Microsoft/go-winio` does this and more (its own completion port, message mode, security descriptor parsing, HVSock), with its dependencies; the part Flint needs is small, the Go runtime now integrates overlapped handles itself, and every call is in `x/sys/windows`. **Why not `AF_UNIX`**, which Windows 10 1803+ has and Go supports: its peer identity is only a pid ioctl (`SIO_AF_UNIX_GETPEERPID`), and how the socket file's ACL governs `connect` is not documented well enough to rest a security boundary on; a named pipe's DACL is checked by the kernel at open.
+
+#### The background host and the command-line socket on pipes
+
+`hostmode` and `clisock` keep their APIs and their protocol; what is system-specific moves behind the file-per-system functions that already exist (`sys_unix.go` / `sys_other.go`, `peercred_*.go`, `peer_*.go`), with Windows files:
+
+- **Addresses.** `Paths.Sock` stays the field callers use; on Windows it holds a pipe name instead of a path: `\\.\pipe\flint-<hash>-host` and `\\.\pipe\flint-<hash>-cli`, where `<hash>` is 16 hex digits of SHA-256 over the user's SID, a NUL and the run directory lower-cased (paths are case-insensitive on Windows, so two spellings of one `FLINT_CONFIG_DIR` meet one host; the SID keeps users apart in the machine-wide pipe namespace). A pure function `sockAddr(goos, dir, sid, name)` decides it, with table rows for all three systems. `runDir` gets a Windows case: always `<config dir>\run`, never the `/tmp` fallback (that exists for the Unix socket path length, which a pipe does not have).
+- **Transport functions** replace the Unix types in the shared helpers: `hostmode.Listen(addr) (net.Listener, error)`, `hostmode.Dial(ctx, addr) (net.Conn, error)`, `hostmode.CheckPeer(c net.Conn) error` (the uid check on Unix, done inside `winpipe.Accept` on Windows, so a no-op there) and `hostmode.PeerPID(c net.Conn) (int, error)` (`clisock`'s `peer_*.go` move here: `SO_PEERCRED`, `LOCAL_PEERPID`, `winpipe.Conn.PeerPID`). `acceptLoop`, `clisock.Server.accept`, `dialSocket` and `clisock`'s client use them instead of `*net.UnixConn`, `*net.UnixListener` and `"unix"`. `peerCredSupported` becomes true on Windows (`peercred_windows.go`); the stage-(a) message stays for other systems.
+- **The run directory and its files.** Unix checks mode bits (`0700`, `0600`, `&0o077`) that mean nothing on Windows (Go reports `0777` and `0666`). The checks become one function per system, `checkPrivate(path string, fi fs.FileInfo) error`: on Unix today's mode and owner checks, moved; on Windows the object's owner is the current user, its DACL is protected and allows no one but the user and SYSTEM (`GetNamedSecurityInfo`, `GetAce`), and it is not a reparse point. `prepareDir` on Windows creates the directory and applies that DACL (inheritable to files, `OICI`) with `SetNamedSecurityInfo` (as `os.Chmod(0700)` repairs it on Unix); a directory owned by someone else, or a junction, is refused. The token file is created with `O_EXCL` as before and inherits the directory's DACL; `readToken` calls `checkPrivate` instead of the mode test. This matters for a `FLINT_CONFIG_DIR` outside the profile: `%AppData%` is already private to the user, an arbitrary folder may not be.
+- **The lock** (`acquireLock`, `sys_windows.go`): `CreateFile(path, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ|FILE_SHARE_WRITE, nil, OPEN_ALWAYS, FILE_FLAG_OPEN_REPARSE_POINT)` (a planted link is opened as itself and refused), then `LockFileEx(LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY)`; `ERROR_LOCK_VIOLATION` is `ErrAlreadyRunning`. Windows releases the lock when the process dies, as `flock` does. `withUmask` stays a no-op there; `removeStaleSocket` is not needed (a pipe disappears with its last handle) and is a no-op for a pipe name.
+- **Spawning the host** (`spawnThen`). `ExtraFiles` is not supported on Windows. The readiness pipe's write end is passed in `SysProcAttr.AdditionalInheritedHandles` (Go's `os/exec` makes the listed handles inheritable itself, so Flint calls no `SetHandleInformation`; `TestSpawnReadinessThroughInheritedHandle` proves it with the test binary as host); the flag carries its handle value (`--ready-fd=<handle>`; `parseHostArgs` accepts the number on both systems, and `os.NewFile` takes it on both). `detach` on Windows sets `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB`, and retries without `CREATE_BREAKAWAY_FROM_JOB` when the window's job forbids breaking away (`ERROR_ACCESS_DENIED`): the host must outlive the window when it can. Standard handles are `NUL`, as on Unix.
+- **The host's terminals** live in the host's process, each in its job; when the host exits, closing the jobs ends their trees, as a dying host's PTYs hang up their shells on Unix.
+
+#### Classifying callers on Windows
+
+`clisock.Classify` (who runs a command that acts) walks ancestors with `proctree.Parent` and reads command lines with `terminal.ProcessArgs`. Both get Windows versions; `Classify` itself is unchanged except for one rule:
+
+- **`proctree.Parent` on Windows** (`parent_windows.go`): the parent pid from a `CreateToolhelp32Snapshot` entry; `UID` is `proctree.SameUser` (0) when the process's token user is ours and `proctree.OtherUser` (`MaxUint32`) otherwise or when it cannot be opened, and `clisock.ThisProcess` takes its `UID` from `proctree.CurrentUID()` (`os.Getuid` on Unix, `SameUser` on Windows) instead of `os.Getuid`, which is -1 on Windows. `SID` is 0 and `TTY` false: Windows has neither sessions of this kind nor controlling terminals. **Stale parents:** Windows does not re-parent orphans, so a parent pid may name a process that started later with a recycled number; when the parent's start time is after the child's (`GetProcessTimes`), `PPID` is reported as 0, the top of the tree (a pure function `parentOf(childStart, parentStart, ppid)`, table-tested).
+- **What follows, with `Classify` as it is:** a command typed in a **Flint terminal tab** walks `flint.com` → the tab's shell → Flint (or → the background host by its recorded pid), and is the user's unless an agent CLI is on the way, exactly as on Unix. A command from **outside Flint** (Windows Terminal, a console, a scheduled task) ends at the top of the tree or at a parent that cannot be read, and is detached or unknown: it may run read-only commands, and is refused those that act. Under the host, `fromTerminal` on Unix also requires the caller's session leader to be the tab's shell; on Windows there are no sessions, so the rule there is the chain's last process being a child of the host (a tab's shell), which `fromTerminal` gets as a `Facts.NoSessions` flag set by `ThisProcess` on Windows (pure, tested on Linux).
+- **The refusal says why on Windows:** "this command did not come from one of Flint's terminal tabs: on Windows Flint cannot tell a terminal outside Flint from a background process, so it changes nothing for it. Run it in a Flint terminal tab." (`cli.RefuseText` with a reason the classifier sets.) This is fail-closed and deliberate; recognising other terminals is [not in this stage](#not-yet-stage-b).
+- The agent-state rule (an agent CLI that reports working or waiting in a tab) never fires on Windows in this stage, because Claude Code's hooks cannot reach the terminal there (`/dev/tty`); program names are the only signal, which is why the Windows naming rules above recognise npm's shims.
+
+#### The `flint` command on Windows: `flint.com`
+
+`flint.exe` is built with `-H windowsgui`, so it has no console: run from a terminal, its output goes nowhere and the shell does not wait for it. A second, small program is the command line:
+
+- **`cmd/flint-console`** (package main, Windows and other systems alike so it vets everywhere): `clisock.Main()` for a command; anything else (`flint .`, `flint C:\src\app`) starts `flint.exe` from its own directory (`os.Executable`, an absolute path, never `PATH`) with the same arguments, detached (`proctree.Isolate` plus `DETACHED_PROCESS`), and exits 0, which is what `scripts/flint` does on macOS. It imports `internal/cli/clisock` and the packages it needs, not Wails.
+- **`wails3 task package:windows`** also builds it as `build\bin\flint.com` (console subsystem; `.com` is just a name for a PE file, and `PATHEXT` lists `.COM` before `.EXE`, so `flint` in `cmd`, PowerShell or Git Bash runs it when `build\bin` is on `PATH`). The CI artifact contains both files. `flint.exe` keeps calling `clisock.Main()`, so `flint.exe workflow list | more` works too, with output only when redirected.
+- Putting `build\bin` on `PATH` is the user's step in this preview (the installation guide says how); an installer is out of scope.
+
+#### Settings and stored files
+
+- **New settings:** `terminal.shell` (string, default "") and `terminal.shellArgs` (list of strings, default empty), on every system ([above](#shells-detection-the-setting-path-run-lines-and-quoting)); `site/reference/settings.md` and the settings reference data under `site/reference/_settings` document them.
+- **Stored files on Windows:** the run directory `%AppData%\flint\run\` (with a protected DACL) holds `host.lock`, `host.token`, `cli.lock` and `cli.token`; the pipes `\\.\pipe\flint-<hash>-host` and `-cli` exist while the host or the window listens. Nothing new on macOS or Linux. `docs/ARCHITECTURE.md` ("Where Flint stores data") and `site/reference/files-and-data.md` list them.
+
+#### UI
+
+The only new UI is the two fields in Settings ▸ Terminal. Errors appear where they do today: a terminal that did not start in its tab, New Claude Terminal's refusal where the command was given. No Windows-only component; `lib/platform.ts` already gives Ctrl+Shift+C / V to a focused terminal where Ctrl is the modifier.
+
+#### CI and the package list
+
+- **Moved to `test`** in `.github/windows-packages.txt`, each with tests that run on `windows-latest`: `internal/conpty` and `internal/winpipe` (new), `internal/terminal`, `internal/shellenv`, `internal/agenthost`, `internal/agenthost/client`, `internal/agenthost/hostmode`, `internal/cli`, `internal/cli/clisock`, `cmd/flint-console` (new; no tests, built). In each moved package, a test that is about Unix (it runs `/bin/sh`, signals a group, asserts mode bits, opens `/dev/ptmx`) moves unchanged into a `_unix_test.go` file; helpers that spawn a shell take the shell from a small per-system helper (`/bin/sh -c` or `cmd.exe /d /c`) where the test is about Flint's logic rather than Unix. The rule from stage (a) stays: a package is tested as a whole on Windows or skipped as a whole with its stage and reason. If one of the six packages above that are the substance of this stage (`conpty`, `winpipe`, `terminal`, `shellenv`, `hostmode`, `clisock`) cannot pass on `windows-latest`, stage (b) is not done; for the other three, the implementation may leave them on `skip` with a precise reason.
+- **Stay skipped:** `internal/runner` (now `- tests run sh programs; runs keep pipes on Windows`), the root package, `cmd/flint-host` (the headless host stays Linux-only), and everything of stages (c) and (d).
+- **The Windows job** runs the longer list unchanged (`go test $(scripts/windows-packages.sh test)`); `windows-latest` (Windows Server 2022/2025) has ConPTY, `cmd.exe`, Windows PowerShell and PowerShell 7. The package step builds `flint.com` and uploads it with `flint.exe`. The cross-compile check on Linux also builds `./cmd/flint-console` for both architectures.
+
+### Security
+
+- **Fail closed, as in stage (a).** Nothing that is confined on macOS or Linux runs unconfined on Windows: terminals are not sandboxed on any system, and agents, workflows and extension programs stay refused by `CheckUnconfined`; the two new ways Flint would itself start an agent in a terminal (New Claude Terminal, restoring a terminal's agent) are refused by the same check. Sandbox settings still fail closed (`sandbox_other.go`).
+- **A pipe only the user can open, checked twice.** The kernel enforces the protected DACL (user and SYSTEM) and the integrity label at open; Flint then checks the client's token user and integrity level from its pid before reading a byte, and refuses remote clients. The client checks the server's process user before sending the token, and opens with identification-only quality of service, so a squatting server can neither read a token from a check that failed nor impersonate the client. `FILE_FLAG_FIRST_PIPE_INSTANCE` and never letting the instance count drop to zero keep another process from owning or joining the name; a host or window that finds its name taken refuses to start (logged) rather than share it. The token (`hello`, the CLI request) is still required, from a file in a run directory with the same DACL, read only after `checkPrivate`.
+- **Elevation.** The label at the server's own integrity level means a Flint run as administrator cannot be driven by a non-elevated process of the same user, and a normal Flint cannot be driven by a low-integrity one.
+- **No user strings on command lines.** The terminal's shell and its arguments come from the user's settings (validated: absolute path or plain name, bounded single-line arguments) or detection by absolute system paths; `CreateProcess` gets the application name explicitly. `cmd.exe` and `taskkill.exe` are run from the system directory. Run lines are the user's run configurations and projects' scripts, as on Unix; the words Flint adds are quoted per shell, and a word `cmd.exe` cannot carry safely (`"`, `%`, `!`, line breaks) is refused, not escaped by guesswork.
+- **The job object** ends a closed tab's whole tree, including processes started in the gap between `CreateProcess` and the first instruction (the shell starts suspended inside the job).
+- **Environment.** Terminal variables from the UI or the wire are checked by `terminal.CheckEnvVar` as before; the environment block refuses NUL and merges names case-insensitively, so a `Path` cannot shadow `PATH` unnoticed. The registry `PATH` import reads only the two documented values, bounded, and only adds directories the user's own registry lists.
+- **Caller classification on Windows is weaker, and fails closed.** Without sessions and controlling terminals, Flint accepts commands that act only from its own terminal tabs (a walk through a tab's shell to Flint or its host); everything else may only read. Parent pids are checked against start times so a recycled pid does not link a process to Flint. The limits that remain on Unix (a renamed agent, a recycled client pid) remain here, and the human-decision dialog stays what protects decisions.
+- **Restricted Mode** is unchanged: terminals start only when the user opens one, and New Claude Terminal still needs a trusted folder (and is refused on Windows anyway).
+
+### Tests
+
+- **`internal/conpty`** (`windows`, on `windows-latest`), with a helper mode of the test binary (re-executed, chosen by an environment variable): **start and output** (`cmd.exe /d /c echo flint-ok` arrives on `Read`, then EOF, `Wait` returns 0); **exit code** (`cmd.exe /d /c exit 3` returns 3); **input** (the helper echoes a line written to the console); **resize** (the helper prints its console size from `GetConsoleScreenBufferInfo` on `CONOUT$`, the test resizes to 100×30, writes a line, and the helper prints `100x30`); **hang-up** (the helper installs a console control handler that writes a marker file on `CTRL_CLOSE_EVENT`; after `HangUp` the marker exists and the process has ended); **stop the tree** (the helper starts a grandchild and blocks; `Kill` ends both, checked with `OpenProcess`/`GetExitCodeProcess` as in `proctree`'s Windows test); **close kills leftovers** (a grandchild left after the shell exited is gone after `Close`); **environment block** (pure: case-insensitive merge, order, NUL refused).
+- **`internal/terminal`:** on Windows, `Manager.Start` with `cmd.exe`, `Write("echo hi\r")`, output and the `Exited` event; `Close` ends a tab whose shell ignores the close (the helper) after the grace and not before, the Windows twin of `TestCloseKillsAShellThatIgnoresHangUp`; a running helper child shows as the tab's `Title` command. Everywhere: `foregroundOf` table; `programName` tables for Unix and Windows names (`claude.exe`, `CLAUDE.CMD`, `cmd.exe /d /s /c "C:\…\claude.cmd" --resume`, `node.exe C:\…\node_modules\@anthropic-ai\claude-code\cli.js`, `@openai\codex\bin\codex.js`, and Unix's existing rows unchanged). The existing Unix tests, moved to `_unix_test.go`, prove macOS and Linux unchanged through the `console` refactor.
+- **`internal/winpipe`** (`windows`): **round trip** (Listen, Dial, a JSON line each way, deadlines, `Close` ends a pending read, EOF after the peer closes); **one owner** (a second `Listen` on the same name fails); **the descriptor** (read back with `GetSecurityInfo`: owner is us, DACL protected with exactly two allow entries, user and SYSTEM, label at our level); **another SID is refused by the kernel**: a test thread impersonates the anonymous token (`ImpersonateAnonymousToken`, loaded from `advapi32` in the test) and its open fails with access denied; **a lower integrity is refused**: the helper started with a duplicate of our token lowered to low integrity (`CreateProcessAsUser` with a restricted copy of one's own token needs no privilege) cannot write to the pipe; **`checkPeer` table** (other SID, lower level, equal, higher) on Linux and Windows alike as a pure function over SID strings and levels; **many clients** (17 dials against a 16-connection server: the accept loop never leaves the name without an instance).
+- **`internal/agenthost/hostmode`** and **`internal/cli/clisock`:** `sockAddr` and `runDir` tables with `windows` rows (case folding, SID in the hash, no `/tmp` fallback); on Windows, a host run (`run` with a test config) and a client `Dial` with `hello` over the pipe; `clisock.Start` and `RunIn` round trip; `checkPrivate` refuses a directory with an extra allow entry (`Everyone`) and one owned by another SID where the runner allows setting it (administrators may), else that case is a pure table on the parsed descriptor; the lock refuses a second holder; spawn readiness through an inherited handle (the test binary as host). The Unix tests stay as they are.
+- **`internal/shellenv`:** `defaultShell` table for `windows` (pwsh on `PATH`; pwsh only in Program Files; only Windows PowerShell; none, so `cmd.exe`; `SHELL` set and ignored) and the existing `darwin`/`linux` rows; `TerminalShell` (the setting wins, default arguments by kind, explicit arguments kept); `shellKind` table; `Quote` tables for POSIX, PowerShell (typographic quotes) and cmd (plain, spaces, `&`, refused `"`/`%`/`!`/newline); `mergePaths` with `;` and case-insensitive keys; `LineCommand` for each system (the exact `cmd.exe /d /s /c "…"` line); on Windows, the registry read returns a `PATH` that contains the system directory.
+- **`internal/settings`:** `terminal.shell` and `terminal.shellArgs` validation table; an old `terminal` object reads the same (`Font` inlined).
+- **`proctree`:** `parentOf` start-time table; on Windows, `Parent` of a started child is this process and its `UID` is `SameUser`.
+- **`clisock.Classify`** (fake tree, Linux): Windows-shaped trees: a command under a tab's shell under Flint is the user's; under the host's child with `NoSessions` is the user's; a walk to the top without Flint is detached with the Windows reason; `cmd.exe /c claude.cmd` and `node …\claude-code\cli.js` ancestors are agents.
+- **Package main (Linux):** with `checkUnconfined` failing, `ClaudeCommand` returns the error and writes no hooks file, and `Resume` returns the zero value; `runconfig` builds `CmdLine` only for Windows shell lines and the runner sets it (Windows file covered by vet).
+- **macOS and Linux unchanged:** the full existing suites, with `-race`, on the macOS and Linux jobs; the new settings default to the old behaviour, and a test asserts that an empty `terminal.shell` gives `$SHELL -l` on Unix.
+- **Not tested in CI:** the app's window with a terminal and the `flint.com` launcher in a real terminal. The pull request lists a manual smoke test on Windows 11 with its result: open a terminal (pwsh), run `vim` or `less`, resize, Ctrl+C a running command, close the tab with a running `ping -t` and see it end, set `terminal.shell` to Git Bash, turn on background terminals and reopen the window, `flint workflow list` and an acting command in a tab, the same acting command from Windows Terminal refused, New Claude Terminal refused.
+
+### Documentation
+
+- **`docs/design/windows.md`:** this section; the implementation sets its Status to implemented, updates the stage table and the stage-(a) "Not yet" items it closes.
+- **`site/installation.md`, "Windows (preview)":** terminals work (Windows 10 1809+), the shell default and `terminal.shell`, background terminals, the `flint` command (`flint.com`, putting `build\bin` on `PATH`, acting commands only from Flint's terminal tabs); still missing: agents, workflows, extension programs, New Claude Terminal, terminals for run configurations, a tab's folder following `cd`, Move to Trash, Reveal, file watching.
+- **`docs/FEATURES.md`:** the Windows entry (terminals, background terminals, the command line, what is still refused); the terminal entry (the shell setting, Windows behaviour); the settings list.
+- **`site/why-flint.md`** and **`site/reference/faq.md`:** Windows is a preview you build from source: the editor, Git, run and debug and terminals work; agents and workflows do not run there yet.
+- **`site/reference/cli.md`:** Installing (Windows: `flint.com`), the transport paragraph (a named pipe on Windows, its DACL), and the Windows rule for commands that act.
+- **`site/reference/settings.md`** (and `_settings` data): `terminal.shell`, `terminal.shellArgs`. **`site/reference/files-and-data.md`**, **`site/reference/privacy-and-security.md`:** the run directory and pipes on Windows.
+- **`docs/ARCHITECTURE.md`:** Platforms (a Terminals row: PTY / ConPTY with a job object; the shell default and `PATH` import per system; `internal/conpty` and `internal/winpipe` named next to `proctree` and `osfile`), "Background session host socket" and "Command-line socket" (the Windows transport and caller rule), "Where Flint stores data", and the Windows stage summary.
+- **`docs/DEVELOPMENT.md`:** testing terminals and pipes on Windows (the helper-mode pattern), the per-system shell helper for tests.
+
+### Not yet (stage b)
+
+Deliberately left out, so that this stage is finished, tested and documented:
+
+- **Agents, workflows, extension programs, New Claude Terminal and reopening a terminal's agent** on Windows: stage (c), behind the warning, and stage (d), sandboxed.
+- **Debugging JavaScript tests whose run goes through a project script** on Windows: such a run is a `cmd.exe /d /s /c "…"` command line (`runconfig.Command.CmdLine`) that js-debug cannot pass (it re-quotes the program and arguments for Node), so the debugger refuses with "their run goes through cmd.exe…" (`jsDebugStepError`, `debug_adapters.go`). Tests run directly under `node` still debug; running them (not debugging) works either way.
+- **Agent state in Windows terminal tabs** (the working/waiting badge): Claude Code's hooks write to `/dev/tty`; a Windows hook (writing to `CONOUT$`) comes with stage (c).
+- **Quoting for the terminal's shell** in `agent.InteractiveCommand` (stage c), "Copy as curl" and the frontend's command descriptions: they stay POSIX text.
+- **Run configurations in a terminal** on Windows: `internal/runner` keeps pipes; moving it onto `internal/conpty` is a small follow-up now that the package exists.
+- **A tab's folder following `cd`** on Windows: through shell integration sequences (OSC 7, OSC 9;9) rather than reading another process's memory.
+- **Commands that act from terminals outside Flint** on Windows (Windows Terminal, consoles, `ssh` into Windows): refused until there is a sound way to tell a terminal from a background process there.
+- **A better foreground guess** than the shell's newest child (PowerShell background jobs show as running commands).
+- **Re-reading the registry `PATH` for each new terminal**, as Windows Terminal does; this stage reads it once at startup.
+- **Git Bash, WSL and Cygwin detection**: they are one setting away (`terminal.shell`), not detected. **A setting for the run-line shell** on Windows (`cmd.exe` is fixed, as npm's default).
+- **A newer ConPTY** shipped with Flint (`conpty.dll` and `OpenConsole.exe` from the Windows Terminal project): the system's is used.
+- **Console windows of children started with plain `exec.Command`** (stage (a) planned it for this stage): one exec helper with `CREATE_NO_WINDOW` touches every package that starts a CLI and is better done on its own; terminals, the host and `proctree`'s children already open none.
+- **An installer that puts `flint.com` on `PATH`**, a signed build, and release artifacts: as in stage (a).
+- **Windows remote machines, the headless build and `flint-host` on Windows**: as in stage (a).
+
+### Implementation notes (stage b)
+
+Where the code differs from the design above, or decided what it left open (the code wins; this list is why):
+
+- **Names.** The transport functions are `hostmode.Listen(addr)`, `hostmode.DialAddr(ctx, addr)` (`Dial(ctx, configDir, cfg)` already exists), `hostmode.CheckPeer`, `hostmode.PeerPID` and `hostmode.RemoveSocket`; `SockAddr(dir, "host"|"cli")` is the address. `acceptLoop` takes no uid: it calls `checkPeer`. `terminal.ProgramNameOn(goos, args)` lets the classifier name programs by Windows rules in tests on any system, and `clisock.Facts.Windows` carries the one flag (instead of `NoSessions`) for both the naming and the session rule.
+- **Windows' ancestors that have ended.** Windows does not re-parent orphans, so the walk may meet a parent pid with no process. On Windows `Classify` treats that as the top of the tree (detached with the Windows reason), not as unknown; the result for an acting command is the same refusal, with a sentence that says what to do.
+- **The run directory's owner.** What an elevated process creates is owned by the Administrators group, not by the user, so `checkDescriptor` accepts the user, `BUILTIN\Administrators` and SYSTEM as owner of the run directory and its files, and still requires every access entry to be an allow entry for the user or SYSTEM (the directory's list protected).
+- **Readiness and `CREATE_NO_WINDOW`.** `--ready-fd` accepts handle values up to 2^24. `DETACHED_PROCESS` and `CREATE_NO_WINDOW` together mean the first (the second is ignored), which is harmless: the host is a GUI program.
+- **Settings.** `settings.Terminal` is `TerminalSettings` with `Font` inlined, `ShellArgs` is `[]string{}` by default (so the JSON stays `[]`), the frontend has the same shape (`lib/terminalShell.ts` for the checks) and the settings page has the two fields.
+- **Tests that could not be run here.** `internal/conpty`, `internal/winpipe` and the Windows files of `terminal`, `hostmode` and `proctree` were cross-compiled and vetted for amd64 and arm64 and their logic tested through the pure functions on Linux; the tests that run on `windows-latest` are the ones listed under Tests. `internal/agenthost/client` and `internal/cli` stay `skip` (their tests run `sh` scripts in terminals and assert Unix paths), `internal/runner` and `cmd/flint-host` stay `skip` as planned; every other package of the design's list is `test`.

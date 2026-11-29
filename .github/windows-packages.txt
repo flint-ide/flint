@@ -9,9 +9,10 @@
 skip flint - the app: end-to-end tests with Unix processes and sockets
 skip flint/cmd/docsite - tests not yet run on Windows (candidates for a later widening)
 test flint/cmd/fakegithub
+test flint/cmd/flint-console
 skip flint/cmd/flint-extcheck - tests not yet run on Windows (candidates for a later widening)
 skip flint/cmd/flint-extindex - tests not yet run on Windows (candidates for a later widening)
-skip flint/cmd/flint-host b the headless host is Unix only
+skip flint/cmd/flint-host b the headless host stays Linux only
 skip flint/cmd/flint-webview - tests not yet run on Windows (candidates for a later widening)
 test flint/cmd/nextversion
 skip flint/cmd/releasenotes - tests not yet run on Windows (candidates for a later widening)
@@ -27,9 +28,9 @@ test flint/internal/acp/acptest
 skip flint/internal/agent c agent CLIs are fakes written as sh scripts
 skip flint/internal/agentdefs - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/agenthooks c agents do not run on Windows yet
-skip flint/internal/agenthost b background host on Unix sockets
-skip flint/internal/agenthost/client b background host on Unix sockets
-skip flint/internal/agenthost/hostmode b background host on Unix sockets
+test flint/internal/agenthost
+skip flint/internal/agenthost/client b contract tests run sh scripts in real terminals
+test flint/internal/agenthost/hostmode
 skip flint/internal/agentsession c agents do not run on Windows yet
 skip flint/internal/agentsession/acpdriver c agents do not run on Windows yet
 skip flint/internal/agentsession/claude c agents do not run on Windows yet
@@ -37,10 +38,11 @@ skip flint/internal/agentsession/codex c agents do not run on Windows yet
 skip flint/internal/agentsession/confinetest c agents do not run on Windows yet
 skip flint/internal/agenttask c agent tasks do not run on Windows yet
 skip flint/internal/cilog - tests not yet run on Windows (candidates for a later widening)
-skip flint/internal/cli b the command line talks over a Unix socket
-skip flint/internal/cli/clisock b the command line talks over a Unix socket
+skip flint/internal/cli b tests assert Unix paths (/home/u/proj)
+test flint/internal/cli/clisock
 test flint/internal/clickhouse
 test flint/internal/completions
+test flint/internal/conpty
 skip flint/internal/config - tests assert Unix file modes and use HOME
 test flint/internal/console
 test flint/internal/daemon
@@ -90,14 +92,14 @@ skip flint/internal/restore - tests assert Unix file modes (0600)
 skip flint/internal/review - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/ripgrep - tests drive fake rg scripts written for sh
 skip flint/internal/runconfig - tests not yet run on Windows (candidates for a later widening)
-skip flint/internal/runner b tests run sh programs and terminals
+skip flint/internal/runner b tests run sh programs; runs keep pipes on Windows
 skip flint/internal/scratch - tests assert Unix file modes (0600)
 skip flint/internal/search - tests not yet run on Windows (candidates for a later widening)
 test flint/internal/seqring
 test flint/internal/sessions
 skip flint/internal/settings - tests assert Unix file modes and use HOME
-skip flint/internal/shellenv b tests run a sh login shell
-skip flint/internal/terminal b terminals need ConPTY
+test flint/internal/shellenv
+test flint/internal/terminal
 skip flint/internal/testrun - tests not yet run on Windows (candidates for a later widening)
 test flint/internal/textdiff
 test flint/internal/textsafe
@@ -107,4 +109,5 @@ test flint/internal/update
 skip flint/internal/usage - tests assert Unix file modes (0600) and chmod
 skip flint/internal/vscodeimport - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/watcher - a no-op on Windows; its tests wait for events
+test flint/internal/winpipe
 skip flint/internal/workspace - tests assume Unix paths and file modes

@@ -8,7 +8,7 @@ Flint is open source under the MIT license. The agent CLIs you use with it (Clau
 
 ### Does Flint run on Windows or Linux?
 
-Flint runs on macOS and Linux. Windows is a preview you build from source (unsigned, no installer): the editor, Git, run and debug work, but terminals, agents and workflows do not run there yet, see [Installation](../installation.md#windows-preview). On macOS it needs macOS 12 or later, and release builds run on both Apple silicon and Intel Macs. On Linux it needs x86_64 or arm64 with GTK 4 and WebKitGTK 6.0 (Ubuntu 24.04+, Debian 13+, Fedora 39+) and a Secret Service (GNOME Keyring or KWallet) for stored passwords. See [Installation](../installation.md#linux).
+Flint runs on macOS and Linux. Windows is a preview you build from source (unsigned, no installer): the editor, Git, run and debug and terminals work (PowerShell, `cmd.exe` or a shell you choose), but agents and workflows do not run there yet, see [Installation](../installation.md#windows-preview). On macOS it needs macOS 12 or later, and release builds run on both Apple silicon and Intel Macs. On Linux it needs x86_64 or arm64 with GTK 4 and WebKitGTK 6.0 (Ubuntu 24.04+, Debian 13+, Fedora 39+) and a Secret Service (GNOME Keyring or KWallet) for stored passwords. See [Installation](../installation.md#linux).
 
 ### Is Flint built on Electron?
 

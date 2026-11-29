@@ -219,3 +219,25 @@ func TestNotDebuggableConfiguration(t *testing.T) {
 	err := d.Start("1", root, runconfig.Config{ID: "m", Name: "Build", Type: runconfig.TypeMake}, Breakpoints{})
 	wantError(t, err, "Build can't be debugged: only Go, Python, npm and node configurations can.")
 }
+
+// On Windows a test run through a project script goes through cmd.exe with an
+// exact command line (CmdLine), which js-debug cannot pass: refused.
+func TestJSDebugStepError(t *testing.T) {
+	cases := []struct {
+		name string
+		step runconfig.Command
+		want string // substring of the error; "" for none
+	}{
+		{"node with arguments", runconfig.NewCommand("node", "--test", "a.test.js"), ""},
+		{"a project script through cmd.exe", runconfig.Command{Program: "cmd.exe", CmdLine: `cmd.exe /d /s /c "npm test"`}, "goes through cmd.exe"},
+	}
+	for _, tt := range cases {
+		err := jsDebugStepError(filepath.Join("pkg", "a.test.js"), tt.step)
+		switch {
+		case tt.want == "" && err != nil:
+			t.Errorf("%s: %v, want none", tt.name, err)
+		case tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want) || !strings.Contains(err.Error(), "a.test.js")):
+			t.Errorf("%s: %v, want %q naming the file", tt.name, err, tt.want)
+		}
+	}
+}

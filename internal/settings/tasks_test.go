@@ -10,7 +10,7 @@ import (
 
 func TestAgentTasksDefaults(t *testing.T) {
 	d := Default().AgentTasks
-	if d.WorktreeDir != "" || d.BranchPrefix != "agent/" || d.MaxParallel != 3 || d.Sandbox != SandboxOff || d.Confined() || d.SandboxWritable == nil || d.SandboxLocalSockets {
+	if d.WorktreeDir != "" || d.BranchPrefix != "agent/" || d.MaxParallel != 3 || d.Sandbox != SandboxDefault || d.SandboxWritable == nil || d.SandboxLocalSockets {
 		t.Errorf("defaults = %+v", d)
 	}
 	if err := Validate(Default()); err != nil {
@@ -95,13 +95,17 @@ func TestAgentTasksSandbox(t *testing.T) {
 		sandbox  string
 		writable []string
 	}{
-		{`{}`, SandboxOff, []string{}},
+		// a missing value is this installation's default, which the App
+		// reads (docs/design/agent-sandbox-defaults.md)
+		{`{}`, SandboxDefault, []string{}},
 		{`{"agentTasks":{"sandbox":"on"}}`, SandboxOn, []string{}},
-		{`{"agentTasks":{"sandbox":"off"}}`, SandboxOff, []string{}},
-		{`{"agentTasks":{"sandbox":""}}`, SandboxOff, []string{}},
+		{`{"agentTasks":{"sandbox":"auto"}}`, SandboxAuto, []string{}},
+		// a version 1 file wrote "off" on every save: it stays off
+		{`{"version":1,"agentTasks":{"sandbox":"off"}}`, SandboxOff, []string{}},
+		{`{"agentTasks":{"sandbox":""}}`, SandboxDefault, []string{}},
 		// a newer Flint's value asked for confinement: read as on
 		{`{"agentTasks":{"sandbox":"strict"}}`, SandboxOn, []string{}},
-		{`{"agentTasks":{"sandboxWritable":["~/.cache/go-build","relative","/a/../b","/x","/x"]}}`, SandboxOff, []string{"~/.cache/go-build", "/x"}},
+		{`{"agentTasks":{"sandboxWritable":["~/.cache/go-build","relative","/a/../b","/x","/x"]}}`, SandboxDefault, []string{"~/.cache/go-build", "/x"}},
 	}
 	for _, tt := range tests {
 		s, err := decode([]byte(tt.json))
@@ -181,5 +185,51 @@ func TestAgentTasksNetwork(t *testing.T) {
 	}
 	if CheckAgentTasks(AgentTasks{SandboxAllowedHosts: make([]string, 51)}) == nil {
 		t.Error("more than 50 hosts must be refused")
+	}
+}
+
+func TestAgentTasksSandboxDefaults(t *testing.T) {
+	d := Default().AgentTasks
+	if d.Sandbox != SandboxDefault || d.SandboxCaches != CachesSeparate || d.SandboxWorkspaceChats != SandboxOff {
+		t.Errorf("defaults = %q %q %q", d.Sandbox, d.SandboxCaches, d.SandboxWorkspaceChats)
+	}
+	tests := []struct {
+		json                       string
+		sandbox, caches, workspace string
+	}{
+		{`{}`, "", "separate", "off"},
+		{`{"agentTasks":{"sandbox":"auto","sandboxCaches":"yours","sandboxWorkspaceChats":"on"}}`, "auto", "yours", "on"},
+		// unknown values: confinement asked for reads as on, caches as the grant that is smaller
+		{`{"agentTasks":{"sandbox":"x","sandboxCaches":"all","sandboxWorkspaceChats":"x"}}`, "on", "separate", "on"},
+	}
+	for _, tt := range tests {
+		s, err := decode([]byte(tt.json))
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := s.AgentTasks
+		if a.Sandbox != tt.sandbox || a.SandboxCaches != tt.caches || a.SandboxWorkspaceChats != tt.workspace {
+			t.Errorf("%s: %+v", tt.json, a)
+		}
+	}
+	for name, a := range map[string]AgentTasks{
+		"sandbox":   {Sandbox: "x"},
+		"caches":    {SandboxCaches: "all"},
+		"workspace": {SandboxWorkspaceChats: "auto"},
+	} {
+		if CheckAgentTasks(a) == nil {
+			t.Errorf("an unknown %s value can be saved", name)
+		}
+	}
+	for _, ok := range []AgentTasks{{Sandbox: "auto"}, {SandboxCaches: "yours"}, {SandboxWorkspaceChats: "on"}} {
+		if err := CheckAgentTasks(ok); err != nil {
+			t.Errorf("%+v: %v", ok, err)
+		}
+	}
+	if !(AgentTasks{SandboxWorkspaceChats: "on"}).WorkspaceConfined() || (AgentTasks{}).WorkspaceConfined() {
+		t.Error("WorkspaceConfined")
+	}
+	if !(AgentTasks{SandboxCaches: "yours"}).YourCaches() || (AgentTasks{}).YourCaches() {
+		t.Error("YourCaches")
 	}
 }

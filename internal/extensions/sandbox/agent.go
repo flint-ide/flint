@@ -223,16 +223,7 @@ func BuildAgent(r AgentRequest) (Policy, AgentWhat, error) {
 			p.Notes = append(p.Notes, fmt.Sprintf("%s %s is not granted: it is not an absolute path", shown, dir))
 			return
 		}
-		real, err := r.Resolve(path.Clean(dir))
-		var why string
-		switch {
-		case err != nil:
-			why = "it doesn't exist"
-		case check(real) != "":
-			why = check(real)
-		case kind == "user" || kind == "cache":
-			why = configPlace(dir, config, r.Resolve, r.Home)
-		}
+		real, why := r.grantProblem(denied, config, dir, kind)
 		if why != "" {
 			p.Notes = append(p.Notes, fmt.Sprintf("%s %s is not granted: %s", shown, tilde(dir, r.Home), why))
 			return
@@ -259,6 +250,37 @@ func BuildAgent(r AgentRequest) (Policy, AgentWhat, error) {
 		p.Read = slices.DeleteFunc(p.Read, func(s string) bool { return containsPath(p.Write, s) })
 	}
 	return p, what, nil
+}
+
+// grantProblem resolves an absolute dir the user or Flint asks to grant and
+// says why it may not be ("" when it may): it doesn't exist, it is, holds or
+// sits inside a protected place, and, for a "user" or "cache" folder, a
+// configuration place or an engine's folder (config).
+func (r AgentRequest) grantProblem(denied, config []string, dir, kind string) (real, why string) {
+	real, err := r.Resolve(path.Clean(dir))
+	switch {
+	case err != nil:
+		return "", "it doesn't exist"
+	case refuseWrite(real, r.Home, denied, "an agent") != "":
+		return "", refuseWrite(real, r.Home, denied, "an agent")
+	case kind == "user" || kind == "cache":
+		return real, configPlace(dir, config, r.Resolve, r.Home)
+	}
+	return real, ""
+}
+
+// CacheProblem says why a build cache folder dir (absolute) would not be
+// granted by BuildAgent under r (its GOOS, Home, ConfigDir, RunDir,
+// EngineRoots and Resolve), "" when it would, for Settings to show beside
+// each folder of the list.
+func CacheProblem(r AgentRequest, dir string) string {
+	if !path.IsAbs(dir) {
+		return "it is not an absolute path"
+	}
+	denied := protectedList(r.GOOS, r.Home, r.ConfigDir, r.RunDir, r.Resolve)
+	config := append(ConfigPlaces(r.GOOS, r.Home), r.EngineRoots...)
+	_, why := r.grantProblem(denied, config, dir, "cache")
+	return why
 }
 
 // ConfigPlaces are where the user's agents and tools keep configuration

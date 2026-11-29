@@ -229,4 +229,13 @@ type SandboxView struct {
 	Network   string   `json:"network"`
 	Hosts     []string `json:"hosts,omitempty"`
 	Forwarded []string `json:"forwarded,omitempty"`
+	// GitReadOnly: the chat is in a workspace folder, whose .git the agent
+	// may read but not write: it edits files and the user commits.
+	GitReadOnly bool `json:"gitReadOnly,omitempty"`
+	// Caches is where the agent's build tools keep their caches
+	// ("separate" or "yours", agentTasks.sandboxCaches).
+	Caches string `json:"caches,omitempty"`
+	// UnsignedCommits: commits the agent makes are not signed (a task's
+	// branch: signing needs keys the sandbox closes).
+	UnsignedCommits bool `json:"unsignedCommits,omitempty"`
 }

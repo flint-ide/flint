@@ -83,6 +83,7 @@ The file is readable only by your user. It never contains secrets: database pass
   },
   "inlineEdit": { "contextLines": 60 },
   "agentTasks": { "worktreeDir": "~/worktrees", "branchPrefix": "agent/", "maxParallel": 3, "sandbox": "auto", "sandboxCaches": "separate", "sandboxWorkspaceChats": "off", "sandboxWritable": ["~/data/agent-output"], "sandboxLocalSockets": false, "sandboxNetwork": "open", "sandboxAllowedHosts": [] },
+  "windows": { "allowUnconfined": { "agents": false, "scriptSteps": false, "extensions": false } },
   "orchestration": { "enabled": false, "maxChildren": 4, "maxDepth": 2, "maxWaitSeconds": 600, "notifyParent": true, "outputLines": 200, "maxAutoTurns": 40 },
   "usage": {
     "retentionDays": 90,
@@ -124,6 +125,7 @@ The file is readable only by your user. It never contains secrets: database pass
 | `completions` | object | see below | Inline suggestions from a code model (off by default). See [completions](#completions). |
 | `inlineEdit` | object | see below | Edit with Agent (`⌘I`). See [inlineEdit](#inlineedit). |
 | `agentTasks` | object | see below | Where agent task worktrees go, how their branches are named and how many tasks work at the same time. See [agentTasks](#agenttasks). |
+| `windows` | object | see below | Windows only: whether agents, workflow script steps and extension programs may run without a sandbox. See [windows](#windows). |
 | `orchestration` | object | see below | Agents that start and direct other agents (off by default). See [orchestration](#orchestration). |
 | `usage` | object | see below | How long agent usage is kept, budgets, and prices for estimates. See [usage](#usage). |
 | `prompts` | object | see below | The prompt library of the agent chat (`/`). See [prompts](#prompts). |
@@ -345,6 +347,18 @@ Used by [agent tasks](../guides/ai-agents.md#agent-tasks-agents-in-parallel).
 | `sandboxAllowedHosts` | string[] | `[]` | With `"allowlist"`, the hosts a confined agent may reach besides its engine's: `host`, `*.suffix` (every host below it, not the suffix itself) or either with `:port` (443 without), at most 50. IP addresses, `localhost`, `*.com` and non-ASCII names are refused (write `xn--…`), and a listed name that resolves to a loopback, private, link-local or cloud metadata address is not connected. Each one can receive what the agent reads. |
 
 Slashes in a branch name become dashes in the folder name. The tasks themselves are kept in `state.json`.
+
+### windows
+
+Flint has no sandbox for Windows. These switches say, per kind of process, that you want it to run without one there. The object is read and kept on every system, so one `settings.json` can be shared between machines, and is honoured on Windows only. Use **Settings ▸ Windows ▸ Run without a sandbox** to change them: turning one on asks you in a dialog of Flint's own and records your answer on this computer (`unconfined.json`, see [Files and data](files-and-data.md)). A `true` written into the file or saved by anything else does nothing until you confirm it there; a `false` takes effect at once.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `allowUnconfined.agents` | boolean | `false` | Agent chats, agent tasks, Delegate, reviewers, defined and custom agents, headless agents (commit messages, inline edits, PR review) and the agent and review steps of workflows run with all your rights. While on, `agentTasks.sandbox` "on", `sandboxWorkspaceChats` "on" and `sandboxNetwork` "allowlist" are not enforced on this computer. |
+| `allowUnconfined.scriptSteps` | boolean | `false` | Workflow script steps that other systems run in the sandbox (`workflows.sandbox` "on", the default) run without one, after the once-per-checkout question. |
+| `allowUnconfined.extensions` | boolean | `false` | Extension programs start without a sandbox, whatever their manifest asks for and even with `extensions.requireSandbox` on. Declarative extensions load either way. |
+
+With a switch off, the feature refuses to start and says which switch to turn on.
 
 ### orchestration
 

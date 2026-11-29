@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -35,8 +36,11 @@ type DaemonLink struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 
-	statusMu  sync.Mutex // orders OnStatus calls
-	confirmMu sync.Mutex // one native question at a time
+	statusMu sync.Mutex // orders OnStatus calls
+	// asking is the link's one remote question: taken before a question is
+	// shown and given back only when its dialog has closed, also when the
+	// question was cancelled meanwhile.
+	asking chan struct{}
 
 	mu          sync.Mutex
 	state       State
@@ -51,7 +55,6 @@ type DaemonLink struct {
 	dialing     bool
 	kick        chan struct{} // cuts a backoff wait short
 	closed      bool
-	calls       int
 
 	// slots bounds the calls in flight to what the daemon serves per session
 	// (remoteproto.MaxInFlight); interactive bounds the ones that can wait on
@@ -72,7 +75,11 @@ type DaemonConfig struct {
 	OnChanged func(remoteproto.Changed)
 	// Confirm shows the remote's question in the desktop's native dialog and
 	// reports a yes. It must not be answerable by the web view; nil answers no.
-	// ctx ends when the link drops.
+	// ctx ends when the interactive call the question belongs to ends, when
+	// the remote cancels the question or when the link drops: a question
+	// whose ctx ended before it is shown must not be shown. Confirm returns
+	// only when its dialog has closed (or was never shown); the link shows
+	// no other question meanwhile, even after it answered a cancelled one no.
 	Confirm func(ctx context.Context, q remoteproto.ConfirmParams) bool
 	// Clock, Jitter and HelloTimeout are for tests (see Config).
 	Clock        Clock
@@ -95,6 +102,46 @@ type daemonConn struct {
 	proc    *sshProc
 	since   time.Time
 	refused *refusal
+
+	mu   sync.Mutex
+	asks []*interactiveCall // the interactive calls in flight, oldest first
+}
+
+// interactiveCall is an interactive call in flight (remoteproto.Interactive):
+// the only kind a ui.confirm may belong to, and only one each. ctx ends when
+// the call returns.
+type interactiveCall struct {
+	ctx   context.Context
+	asked bool
+}
+
+// begin registers an interactive call; the returned func ends it.
+func (dc *daemonConn) begin(ctx context.Context) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	c := &interactiveCall{ctx: ctx}
+	dc.mu.Lock()
+	dc.asks = append(dc.asks, c)
+	dc.mu.Unlock()
+	return ctx, func() {
+		cancel()
+		dc.mu.Lock()
+		dc.asks = slices.DeleteFunc(dc.asks, func(x *interactiveCall) bool { return x == c })
+		dc.mu.Unlock()
+	}
+}
+
+// claim ties a question to the oldest interactive call in flight that has
+// not asked one yet, and returns that call's context; nil when there is none.
+func (dc *daemonConn) claim() context.Context {
+	dc.mu.Lock()
+	defer dc.mu.Unlock()
+	for _, c := range dc.asks {
+		if !c.asked && c.ctx.Err() == nil {
+			c.asked = true
+			return c.ctx
+		}
+	}
+	return nil
 }
 
 // refusal keeps the reason of a remote.refused.
@@ -170,8 +217,10 @@ func NewDaemonLink(cfg DaemonConfig) (*DaemonLink, error) {
 		cfg.HelloTimeout = defaultHelloTimeout
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &DaemonLink{cfg: cfg, ctx: ctx, cancel: cancel, state: StateIdle, tail: &tail{}, kick: make(chan struct{}, 1),
-		slots: make(chan struct{}, remoteproto.MaxInFlight), interactive: make(chan struct{}, remoteproto.MaxInFlight-2)}, nil
+	l := &DaemonLink{cfg: cfg, ctx: ctx, cancel: cancel, state: StateIdle, tail: &tail{}, kick: make(chan struct{}, 1),
+		slots: make(chan struct{}, remoteproto.MaxInFlight), interactive: make(chan struct{}, remoteproto.MaxInFlight-2),
+		asking: make(chan struct{}, 1)}
+	return l, nil
 }
 
 // Status is the current state.
@@ -266,19 +315,17 @@ func (l *DaemonLink) Call(ctx context.Context, folder string, args []string, fil
 	}
 	dc := l.cur
 	l.mu.Unlock()
-	release, err := l.acquire(ctx, dc, remoteproto.Interactive(args))
+	interactive := remoteproto.Interactive(args)
+	release, err := l.acquire(ctx, dc, interactive)
 	if err != nil {
 		return remoteproto.CLIResult{}, err
 	}
 	defer release()
-	l.mu.Lock()
-	l.calls++
-	l.mu.Unlock()
-	defer func() {
-		l.mu.Lock()
-		l.calls--
-		l.mu.Unlock()
-	}()
+	if interactive {
+		var end func()
+		ctx, end = dc.begin(ctx)
+		defer end()
+	}
 	var res remoteproto.CLIResult
 	err = dc.rpc.Call(ctx, remoteproto.MethodCLI, remoteproto.CLIParams{Folder: folder, Args: args, Files: files}, &res)
 	if err != nil {
@@ -364,8 +411,10 @@ func (l *DaemonLink) connectOnce(show State, fromSupervisor bool) error {
 	dc.rpc = jsonrpc.New(p, jsonrpc.Options{
 		MaxMessage:    remoteproto.MaxMessage,
 		MaxConcurrent: remoteproto.MaxInFlight,
-		OnRequest:     l.onRequest,
-		OnNotify:      func(method string, params json.RawMessage) { l.onNotify(refused, method, params) },
+		OnRequest: func(ctx context.Context, method string, params json.RawMessage) (any, error) {
+			return l.onRequest(ctx, dc, method, params)
+		},
+		OnNotify: func(method string, params json.RawMessage) { l.onNotify(refused, method, params) },
 	})
 	go func() { _ = dc.rpc.Serve(p) }()
 
@@ -499,19 +548,15 @@ func (l *DaemonLink) fail(de *DaemonError, supervised bool) error {
 	return de
 }
 
-// onRequest answers the daemon's one request, ui.confirm: only while a call
-// of this link is in flight, with the remote's text cleaned and bounded,
-// in the desktop's native dialog.
-func (l *DaemonLink) onRequest(ctx context.Context, method string, params json.RawMessage) (any, error) {
+// onRequest answers the daemon's one request, ui.confirm: only as part of an
+// interactive call of this connection in flight (run approve, chat allow),
+// one question per call, with the remote's text cleaned and bounded, in the
+// desktop's native dialog, one at a time. Anything else is answered no
+// without asking anyone. The question ends with its call: one still waiting
+// for the dialog when the call returns is never shown.
+func (l *DaemonLink) onRequest(ctx context.Context, dc *daemonConn, method string, params json.RawMessage) (any, error) {
 	if method != remoteproto.MethodConfirm {
 		return nil, jsonrpc.Errorf(jsonrpc.CodeMethodNotFound, "method not found: %s", method)
-	}
-	l.mu.Lock()
-	inCall := l.calls > 0
-	l.mu.Unlock()
-	if !inCall {
-		slog.Warn("remote question with no command in flight: refused", "machine", l.cfg.Machine.ID)
-		return remoteproto.ConfirmResult{}, nil
 	}
 	var p remoteproto.ConfirmParams
 	if err := json.Unmarshal(params, &p); err != nil {
@@ -523,13 +568,37 @@ func (l *DaemonLink) onRequest(ctx context.Context, method string, params json.R
 	if l.cfg.Confirm == nil {
 		return remoteproto.ConfirmResult{}, nil
 	}
-	l.confirmMu.Lock()
-	defer l.confirmMu.Unlock()
-	if ctx.Err() != nil {
+	call := dc.claim()
+	if call == nil {
+		slog.Warn("remote question outside an approval in flight: refused", "machine", l.cfg.Machine.ID)
 		return remoteproto.ConfirmResult{}, nil
 	}
-	yes := l.cfg.Confirm(ctx, p)
-	return remoteproto.ConfirmResult{Yes: yes && ctx.Err() == nil}, nil
+	qctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(call, cancel)()
+	select {
+	case l.asking <- struct{}{}:
+	case <-qctx.Done():
+		return remoteproto.ConfirmResult{}, nil
+	}
+	// The dialog may outlive the question (a native dialog cannot be taken
+	// back): this goroutine keeps the link's question until it closes, so a
+	// remote that cancels and asks again only waits behind it.
+	answer := make(chan bool, 1)
+	go func() {
+		defer func() { <-l.asking }()
+		if qctx.Err() != nil { // its call ended while it waited: never shown
+			answer <- false
+			return
+		}
+		answer <- l.cfg.Confirm(qctx, p)
+	}()
+	select {
+	case yes := <-answer:
+		return remoteproto.ConfirmResult{Yes: yes && qctx.Err() == nil}, nil
+	case <-qctx.Done():
+		return remoteproto.ConfirmResult{}, nil
+	}
 }
 
 func (l *DaemonLink) onNotify(refused *refusal, method string, params json.RawMessage) {

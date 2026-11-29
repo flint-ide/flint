@@ -69,6 +69,20 @@ func fakeDaemonMain() {
 func fakeCommand(ctx context.Context, rpc *jsonrpc.Conn, p remoteproto.CLIParams) remoteproto.CLIResult {
 	switch strings.Join(p.Args[:2], " ") {
 	case "run approve":
+		if p.Args[2] == "again" { // asks, cancels its question, and asks again
+			ask := func(wait time.Duration) string {
+				actx, cancel := context.WithTimeout(ctx, wait)
+				defer cancel()
+				var res remoteproto.ConfirmResult
+				if err := rpc.Call(actx, remoteproto.MethodConfirm, remoteproto.ConfirmParams{Title: "Approve?", OK: "Approve"}, &res); err != nil {
+					return "cancelled"
+				}
+				return strconv.FormatBool(res.Yes)
+			}
+			first := ask(100 * time.Millisecond)
+			second := ask(5 * time.Second)
+			return remoteproto.CLIResult{Stdout: "first=" + first + " second=" + second + "\n"}
+		}
 		var res remoteproto.ConfirmResult
 		err := rpc.Call(ctx, remoteproto.MethodConfirm, remoteproto.ConfirmParams{
 			Title: "Approve this step?\x1b[31m", Message: "Run " + p.Args[2] + "‮ in " + p.Folder, OK: "Approve",
@@ -85,6 +99,13 @@ func fakeCommand(ctx context.Context, rpc *jsonrpc.Conn, p remoteproto.CLIParams
 			time.Sleep(5 * time.Millisecond)
 		}
 		return remoteproto.CLIResult{Stdout: "log\n"}
+	case "run show": // a read that asks a question
+		var res remoteproto.ConfirmResult
+		answer := "error"
+		if err := rpc.Call(ctx, remoteproto.MethodConfirm, remoteproto.ConfirmParams{Title: "read", OK: "ok"}, &res); err == nil {
+			answer = strconv.FormatBool(res.Yes)
+		}
+		return remoteproto.CLIResult{Stdout: "answer=" + answer + "\n"}
 	case "workflow run":
 		return remoteproto.CLIResult{Stdout: "started with " + p.Files["task"] + " in " + p.Folder + "\n"}
 	case "chat list":

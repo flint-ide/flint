@@ -100,7 +100,13 @@ func (a *App) workspaceHubConfig(cfg *remote.HubConfig) {
 // askRemote shows a question of a machine's daemon in the native dialog the
 // web view cannot answer (Cancel the default): the title names the machine,
 // the message says Flint on that machine asks, and the button is the
-// remote's. It gives up when the link drops; a late answer is ignored.
+// remote's. It takes its turn with every other confirmation of the app
+// (askUserCtx, a.confirmMu), so a remote question never overlaps a local
+// one or another machine's. A question whose ctx ended while it waited for
+// its turn is never shown. A dialog on screen cannot be taken back: askRemote
+// returns when it closes, and then answers no if ctx ended meanwhile
+// (remote.DaemonConfig.Confirm keeps the link's next question waiting until
+// then).
 func (a *App) askRemote(ctx context.Context, m settings.Machine, q remoteproto.ConfirmParams) bool {
 	name := m.Name
 	if name == "" {
@@ -108,14 +114,8 @@ func (a *App) askRemote(ctx context.Context, m settings.Machine, q remoteproto.C
 	}
 	title := "On " + cli.Clean(name) + ": " + q.Title
 	message := "Flint on " + cli.Clean(name) + " asks:\n\n" + q.Message
-	answer := make(chan bool, 1)
-	go func() { answer <- a.askNow(title, message, q.OK) }()
-	select {
-	case yes := <-answer:
-		return yes && ctx.Err() == nil
-	case <-ctx.Done():
-		return false
-	}
+	yes, _ := a.askUserCtx(ctx, title, message, q.OK)
+	return yes && ctx.Err() == nil
 }
 
 // link is the machine's connected link, after the machine id is checked

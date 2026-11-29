@@ -13,8 +13,10 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 
 	"flint/internal/config"
@@ -374,7 +376,13 @@ func validateCwd(cwd string) error {
 	return nil
 }
 
-func escapes(rel string) bool {
-	clean := filepath.Clean(rel)
-	return pathcmp.Escapes(clean)
+func escapes(rel string) bool { return escapesFor(runtime.GOOS, rel) }
+
+// escapesFor is escapes for the system goos: on Windows both separators count
+// and `..\x` leaves the folder.
+func escapesFor(goos, rel string) bool {
+	if goos == "windows" {
+		return pathcmp.EscapesFor(goos, path.Clean(strings.ReplaceAll(rel, `\`, "/")))
+	}
+	return pathcmp.EscapesFor(goos, filepath.Clean(rel))
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"unicode"
@@ -159,14 +160,17 @@ func promptVars(prompt prompts.Prompt, in PromptInput, root string) (map[string]
 
 // displayPath is file relative to root when inside it, as the agent (running
 // in root) sees it.
-func displayPath(file, root string) string {
+func displayPath(file, root string) string { return displayPathFor(runtime.GOOS, file, root) }
+
+// displayPathFor is displayPath for the system goos.
+func displayPathFor(goos, file, root string) string {
 	if file == "" {
 		return "(no file open)"
 	}
 	file = filepath.Clean(file)
 	if root != "" {
-		if rel, err := filepath.Rel(root, file); err == nil && !pathcmp.Escapes(rel) {
-			return filepath.ToSlash(rel)
+		if rel, ok := pathcmp.RelFor(goos, root, file); ok {
+			return rel
 		}
 	}
 	return file

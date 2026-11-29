@@ -26,6 +26,40 @@ func Within(root, p string) bool { return within(runtime.GOOS, root, p) }
 // "..<sep>…", or an absolute path.
 func Escapes(rel string) bool { return escapes(runtime.GOOS, rel) }
 
+// WithinFor, EscapesFor and RelFor are Within, Escapes and Rel for the system
+// goos, so a caller's check can be tested for Windows paths on any system.
+func WithinFor(goos, root, p string) bool { return within(goos, root, p) }
+
+// EscapesFor is Escapes for the system goos.
+func EscapesFor(goos, rel string) bool { return escapes(goos, rel) }
+
+// RelFor is Rel for the system goos.
+func RelFor(goos, root, p string) (string, bool) { return relInside(goos, root, p) }
+
+// Rel returns p relative to root, with "/" separators ("." for root itself),
+// when p is root or inside it; otherwise ok is false. It replaces
+// filepath.Rel followed by a "../" check, which on Windows sees `..\x`.
+func Rel(root, p string) (rel string, ok bool) { return relInside(runtime.GOOS, root, p) }
+
+func relInside(goos, root, p string) (string, bool) {
+	if goos != "windows" {
+		rel, err := filepath.Rel(root, p)
+		if err != nil || escapes(goos, rel) {
+			return "", false
+		}
+		return filepath.ToSlash(rel), true
+	}
+	vr, cr, okr := winSplit(root)
+	vp, cp, okp := winSplit(p)
+	if !okr || !okp || !strings.EqualFold(vr, vp) || len(cp) < len(cr) || !equalFoldSlices(cr, cp[:len(cr)]) {
+		return "", false
+	}
+	if len(cp) == len(cr) {
+		return ".", true
+	}
+	return strings.Join(cp[len(cr):], "/"), true
+}
+
 func same(goos, a, b string) bool {
 	if goos != "windows" {
 		return a != "" && b != "" && filepath.Clean(a) == filepath.Clean(b)

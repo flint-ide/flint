@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -213,13 +214,10 @@ func (r *Repo) Rel(path string) (string, error) {
 	return "", fmt.Errorf("%s is outside the repository %s", path, r.Root)
 }
 
-func relInside(root, path string) (string, bool) {
-	rel, err := filepath.Rel(root, path)
-	if err != nil || pathcmp.Escapes(rel) {
-		return "", false
-	}
-	return filepath.ToSlash(rel), true
-}
+func relInside(root, path string) (string, bool) { return relInsideFor(runtime.GOOS, root, path) }
+
+// relInsideFor is relInside for the system goos.
+func relInsideFor(goos, root, path string) (string, bool) { return pathcmp.RelFor(goos, root, path) }
 
 // splitNUL splits -z output, dropping the trailing empty element.
 func splitNUL(b []byte) []string {

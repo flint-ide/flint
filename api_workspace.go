@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"time"
 
@@ -288,7 +289,7 @@ func (w *WorkspaceAPI) watchFolder(root string) (*watcher.Watcher, error) {
 	})
 }
 
-func within(path, dir string) bool {
-	rel, err := filepath.Rel(dir, path)
-	return err == nil && !pathcmp.Escapes(rel)
-}
+func within(path, dir string) bool { return withinFor(runtime.GOOS, path, dir) }
+
+// withinFor is within for the system goos (`..\x` escapes on Windows).
+func withinFor(goos, path, dir string) bool { return pathcmp.WithinFor(goos, dir, path) }

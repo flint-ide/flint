@@ -7,7 +7,7 @@ This page covers downloading Flint, opening it for the first time, the `flint` c
 - macOS 12 (Monterey) or later.
 - An Apple silicon or Intel Mac. Release builds are universal, so the same download runs on both.
 
-Flint also runs on Linux (x86_64 and arm64); see [Linux](#linux) below. For servers, CI and containers there is a [headless build](#headless-servers-ci-containers) without a window.
+Flint also runs on Linux (x86_64 and arm64); see [Linux](#linux) below. On Windows 10 or 11 there is a [preview you build from source](#windows-preview). For servers, CI and containers there is a [headless build](#headless-servers-ci-containers) without a window.
 
 ## Download
 
@@ -81,6 +81,34 @@ This installs the `flint` command in `~/.local/bin`, a Flint launcher in your de
 ### Uninstall on Linux
 
 Delete `~/.local/bin/flint`, `~/.local/share/applications/io.github.flint_ide.flint.desktop`, `~/.local/share/icons/hicolor/512x512/apps/io.github.flint_ide.flint.png`, and, to remove your data, `~/.config/flint` and `~/.local/state/flint`. Stored passwords are `flint-db` items in your keyring (Seahorse, KWalletManager); delete the connections in Flint first to remove them.
+
+## Windows (preview)
+
+Windows is a preview: you build it from source, it is not signed, and parts of Flint are missing. There is no installer and no release download yet.
+
+**Requirements:** Windows 10 (1809 or later) or Windows 11 on x86_64 or arm64, the WebView2 runtime (Windows ships it), [Git for Windows](https://git-scm.com/download/win), and to build: Go, Node (for the frontend build only) and the Wails v3 CLI. No C compiler is needed.
+
+**Build it** in a Git Bash or PowerShell window:
+
+```bash
+git clone https://github.com/flint-ide/flint.git
+cd flint
+cd frontend && npm ci --ignore-scripts && cd ..
+go install github.com/wailsapp/wails/v3/cmd/wails3
+wails3 task package:windows
+```
+
+This writes `build\bin\flint.exe`. Every CI run also uploads an unsigned `flint-windows-amd64-unsigned` build as an artifact of the run on GitHub (kept for 14 days); it is for testers, and you should trust it only as far as you trust a source build. Windows SmartScreen warns on the first launch because the file is not signed: choose **More info ▸ Run anyway** if you built it yourself or got it from your own CI run.
+
+**What works:** the window, opening folders, the editor, search, Git (through Git for Windows), language servers, run configurations, tests and the debugger (their output is plain text without colours and takes no input, because there are no terminals yet), databases, the HTTP client, the project board and settings. Stored passwords are kept in the Windows Credential Manager, settings in `%AppData%\flint` and the log in `%LocalAppData%\Flint\Logs`. Most of this is the code that runs on macOS and Linux and is tested there; on Windows only the build and part of the tests run in CI, so expect rough edges.
+
+**What is missing, and comes in later versions:**
+
+- **Terminals**, including background terminals and Claude or Codex in a terminal tab: Flint says "Terminals are not supported on Windows yet."
+- **The `flint` command** (it talks to the running window through a Unix socket).
+- **Agents, workflows and extension programs.** Flint has no sandbox for Windows, so it does not start them: you get a message saying so. A later version will let you run them without a sandbox after you agree to a warning; a Windows sandbox comes after that. Themes, grammars and other extensions without a program still load.
+- **Move to Trash**, **Reveal in File Explorer** and **file watching** (the file tree refreshes when you ask it to).
+- Installer, code signing, automatic updates and `winget`.
 
 ## Headless (servers, CI, containers)
 
@@ -170,7 +198,7 @@ Files such as `.flint/run.json` and `.http` environment files stay in your repos
 
 ## Building from source
 
-You need Go, Node, the Xcode Command Line Tools and the Wails v3 CLI. Then:
+On Windows, see [Windows (preview)](#windows-preview). On macOS you need Go, Node, the Xcode Command Line Tools and the Wails v3 CLI. Then:
 
 ```bash
 git clone https://github.com/flint-ide/flint.git

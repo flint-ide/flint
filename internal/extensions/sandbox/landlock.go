@@ -56,6 +56,11 @@ type LinuxRules struct {
 	// connect by port, never by address, and see neither UDP nor Unix
 	// sockets.
 	PrivateNetwork bool `json:"privateNetwork,omitempty"`
+	// PrivateTerminals gives the program a devpts instance of its own, in
+	// a user and mount namespace of its own: the terminals it opens under
+	// /dev/pts are its own, the user's other terminals are not there
+	// (Support.PrivateTerminals, set by wrap).
+	PrivateTerminals bool `json:"privateTerminals,omitempty"`
 }
 
 // Address families the socket filter can leave open (linux/socket.h).
@@ -145,10 +150,13 @@ func (p Policy) LinuxRules(abi int, seccomp bool) LinuxRules {
 		}
 	}
 	if abi >= 6 {
-		r.Scoped = scopeSignal
-		if !p.LocalSockets {
-			r.Scoped |= scopeAbstractUnix
-		}
+		// Abstract Unix sockets stay scoped even with LocalSockets: the
+		// program reaches those it (or its children) created, never the
+		// host's (X11's @/tmp/.X11-unix/X0, some D-Bus buses), which no
+		// file rule could close. Pathname sockets (Docker's, the session
+		// bus under /run/user) are files: LocalSockets opens them to
+		// whatever the file rules let it reach.
+		r.Scoped = scopeSignal | scopeAbstractUnix
 	}
 	var anyExec uint64
 	if p.ExecAny {

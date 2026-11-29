@@ -145,12 +145,12 @@ func TestLinuxRulesNetworkLevels(t *testing.T) {
 		scoped   uint64
 	}{
 		{"off", nil, 7, false, tcp, true, nil, scopeSignal | scopeAbstractUnix},
-		{"off with Unix sockets", func(p *Policy) { p.LocalSockets = true }, 7, false, tcp, true, []uint32{afUnix}, scopeSignal},
+		{"off with Unix sockets", func(p *Policy) { p.LocalSockets = true }, 7, false, tcp, true, []uint32{afUnix}, scopeSignal | scopeAbstractUnix},
 		{"loopback", func(p *Policy) { p.Loopback = true }, 7, true, 0, true, inet, scopeSignal | scopeAbstractUnix},
-		{"loopback with Unix sockets", func(p *Policy) { p.Loopback, p.LocalSockets = true, true }, 7, true, 0, true, append(slices.Clone(inet), afUnix), scopeSignal},
+		{"loopback with Unix sockets", func(p *Policy) { p.Loopback, p.LocalSockets = true, true }, 7, true, 0, true, append(slices.Clone(inet), afUnix), scopeSignal | scopeAbstractUnix},
 		{"loopback on an old kernel", func(p *Policy) { p.Loopback = true }, 3, true, 0, true, inet, 0},
-		{"on", func(p *Policy) { p.Network, p.LocalSockets = true, true }, 7, false, 0, false, nil, scopeSignal},
-		{"on wins over loopback", func(p *Policy) { p.Network, p.LocalSockets, p.Loopback = true, true, true }, 7, false, 0, false, nil, scopeSignal},
+		{"on", func(p *Policy) { p.Network, p.LocalSockets = true, true }, 7, false, 0, false, nil, scopeSignal | scopeAbstractUnix},
+		{"on wins over loopback", func(p *Policy) { p.Network, p.LocalSockets, p.Loopback = true, true, true }, 7, false, 0, false, nil, scopeSignal | scopeAbstractUnix},
 	}
 	for _, tt := range tests {
 		p := base
@@ -201,7 +201,8 @@ func TestDarwinProfileLevels(t *testing.T) {
 		{"loopback with Unix sockets", func(p *Policy) { p.Loopback, p.LocalSockets = true, true },
 			[]string{darwinLoopback + darwinLocalSockets}, nil},
 		{"on", func(p *Policy) { p.Network, p.LocalSockets = true, true }, nil, []string{"(deny network*)", "localhost"}},
-		{"Unix sockets alone open the network, as before", func(p *Policy) { p.LocalSockets = true }, nil, []string{"(deny network*)"}},
+		{"off with Unix sockets: no network, Unix sockets allowed", func(p *Policy) { p.LocalSockets = true },
+			[]string{"(deny network*)\n" + darwinLocalSockets}, []string{"localhost"}},
 		{"terminals", func(p *Policy) { p.Terminals = true }, []string{darwinTerminals, "(deny network*)"}, nil},
 	}
 	for _, tt := range tests {

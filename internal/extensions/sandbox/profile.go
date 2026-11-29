@@ -18,9 +18,9 @@ import (
 //     temporary folders can't be read, except the extension's folder and the
 //     policy's paths (file names and attributes stay visible, so path
 //     lookups work); the system itself stays readable;
-//   - no socket unless the policy allows the network or local sockets (the
-//     two are not told apart here: Support.Gaps says so), or with Loopback
-//     only the computer's localhost (and Unix sockets with LocalSockets);
+//   - no network unless the policy allows it, which opens local sockets too
+//     (Support.Gaps says so), or with Loopback only the computer's
+//     localhost; LocalSockets alone adds Unix sockets to a denied network;
 //   - with Terminals, the pseudo-terminal devices may be written;
 //   - only the extension's own files (and its interpreters) can be run,
 //     unless the policy allows other programs;
@@ -64,15 +64,17 @@ func (p Policy) DarwinProfile() (string, error) {
 	if p.Terminals {
 		b.WriteString(darwinTerminals)
 	}
+	// Without the network, Unix sockets are an exception to the denial,
+	// never a reason to leave it out.
 	switch {
 	case p.Network:
 	case p.Loopback:
 		b.WriteString(darwinLoopback)
-		if p.LocalSockets {
-			b.WriteString(darwinLocalSockets)
-		}
-	case !p.LocalSockets:
+	default:
 		b.WriteString("(deny network*)\n")
+	}
+	if !p.Network && p.LocalSockets {
+		b.WriteString(darwinLocalSockets)
 	}
 	if !p.ExecAny {
 		b.WriteString("(deny process-exec*)\n")

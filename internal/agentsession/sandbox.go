@@ -229,4 +229,8 @@ type SandboxView struct {
 	Network   string   `json:"network"`
 	Hosts     []string `json:"hosts,omitempty"`
 	Forwarded []string `json:"forwarded,omitempty"`
+	// LocalhostBlocked: with the allowlist, the agent cannot reach any
+	// localhost port but the forwarded ones, its own test servers included
+	// (macOS, which has no private loopback).
+	LocalhostBlocked bool `json:"localhostBlocked,omitempty"`
 }

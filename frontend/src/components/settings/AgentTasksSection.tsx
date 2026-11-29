@@ -6,11 +6,15 @@ import { MAX_PARALLEL_LIMIT, validBranchPrefix, validWorktreeDir, type AgentTask
 import {
   AGENT_SANDBOX_TEXT,
   MAX_AGENT_WRITABLE,
+  MAX_ALLOWED_HOSTS,
+  allowedHostsProblem,
+  allowlistLine,
   parseFolderLines,
   supportLine,
   writableFoldersProblem,
   type AgentSandboxSupport,
 } from '../../lib/agentSandbox'
+import { Select } from '../ui/Select'
 import { NumberField, Row, TextField } from './fields'
 
 /** Settings ▸ Agents ▸ Agent tasks: where worktrees go, how branches are named, how many work at once, and the sandbox. */
@@ -56,6 +60,25 @@ export function AgentTasksSection() {
       <Row label={AGENT_SANDBOX_TEXT.writableLabel} hint={AGENT_SANDBOX_TEXT.writableHint(MAX_AGENT_WRITABLE)}>
         <FolderLines disabled={off} saved={tasks.sandboxWritable} onCommit={(sandboxWritable) => set({ sandboxWritable })} />
       </Row>
+      <Row label={AGENT_SANDBOX_TEXT.networkLabel} hint={AGENT_SANDBOX_TEXT.networkHint}>
+        <div className="settings-control settings-control-stack">
+          <Select
+            disabled={off}
+            value={tasks.sandboxNetwork}
+            options={[
+              { value: 'open', label: AGENT_SANDBOX_TEXT.networkOpen },
+              { value: 'allowlist', label: AGENT_SANDBOX_TEXT.networkAllowlist },
+            ]}
+            onChange={(v) => set({ sandboxNetwork: v === 'allowlist' ? 'allowlist' : 'open' })}
+          />
+          {support && allowlistLine(support) && <span className={support.allowlist === false ? 'warn' : 'muted'}>{allowlistLine(support)}</span>}
+        </div>
+      </Row>
+      {tasks.sandboxNetwork === 'allowlist' && (
+        <Row label={AGENT_SANDBOX_TEXT.hostsLabel} hint={AGENT_SANDBOX_TEXT.hostsHint(MAX_ALLOWED_HOSTS)}>
+          <HostLines disabled={off} saved={tasks.sandboxAllowedHosts} onCommit={(sandboxAllowedHosts) => set({ sandboxAllowedHosts })} />
+        </Row>
+      )}
       {support?.localSocketsAlwaysOpen ? (
         <p className="muted settings-note">{AGENT_SANDBOX_TEXT.socketsMac}</p>
       ) : (
@@ -86,6 +109,33 @@ function FolderLines({ saved, disabled, onCommit }: { saved: readonly string[]; 
         value={draft}
         spellCheck={false}
         placeholder="~/.cache/go-build"
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+      />
+      {problem && <span className="error">{problem}</span>}
+    </div>
+  )
+}
+
+/** Hosts as a text field, one per line; saved on blur when valid, the reason shown under the field. */
+function HostLines({ saved, disabled, onCommit }: { saved: readonly string[]; disabled: boolean; onCommit: (hosts: string[]) => void }) {
+  const text = saved.join('\n')
+  const [draft, setDraft] = useState(text)
+  useEffect(() => setDraft(text), [text])
+  const hosts = parseFolderLines(draft) // one per line, blanks dropped
+  const problem = allowedHostsProblem(hosts)
+  const commit = () => {
+    if (!problem && hosts.join('\n') !== text) onCommit(hosts)
+  }
+  return (
+    <div className="settings-control settings-control-stack">
+      <Textarea
+        className="wide-field"
+        disabled={disabled}
+        aria-invalid={problem ? true : undefined}
+        value={draft}
+        spellCheck={false}
+        placeholder="registry.npmjs.org"
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
       />

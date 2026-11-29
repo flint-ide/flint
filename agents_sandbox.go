@@ -259,6 +259,7 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 	sb.view.Network = settings.NetworkOpen
 	if proxy != nil {
 		sb.view.Network, sb.view.Hosts, sb.view.Forwarded = settings.NetworkAllowlist, hosts, forwarded
+		sb.view.LocalhostBlocked = runtime.GOOS == "darwin"
 	}
 	return sb, nil
 }

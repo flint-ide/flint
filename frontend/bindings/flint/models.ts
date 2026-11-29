@@ -171,6 +171,13 @@ export class AgentSandboxSupport {
      */
     "localSocketsAlwaysOpen": boolean;
 
+    /**
+     * Allowlist: "Only listed hosts" can be enforced here; AllowlistReason
+     * says why not (agentTasks.sandboxNetwork).
+     */
+    "allowlist": boolean;
+    "allowlistReason": string;
+
     /** Creates a new AgentSandboxSupport instance. */
     constructor($$source: Partial<AgentSandboxSupport> = {}) {
         if (!("available" in $$source)) {
@@ -187,6 +194,12 @@ export class AgentSandboxSupport {
         }
         if (!("localSocketsAlwaysOpen" in $$source)) {
             this["localSocketsAlwaysOpen"] = false;
+        }
+        if (!("allowlist" in $$source)) {
+            this["allowlist"] = false;
+        }
+        if (!("allowlistReason" in $$source)) {
+            this["allowlistReason"] = "";
         }
 
         Object.assign(this, $$source);

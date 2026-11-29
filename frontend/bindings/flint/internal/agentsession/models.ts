@@ -362,6 +362,22 @@ export class SandboxView {
     "gaps"?: string[];
     "notes"?: string[];
 
+    /**
+     * Network is "open" or "allowlist" (agentTasks.sandboxNetwork). With
+     * the allowlist, Hosts is the effective list, the engine's first, and
+     * Forwarded what stays reachable on this computer ("Flint's MCP server").
+     */
+    "network": string;
+    "hosts"?: string[];
+    "forwarded"?: string[];
+
+    /**
+     * LocalhostBlocked: with the allowlist, the agent cannot reach any
+     * localhost port but the forwarded ones, its own test servers included
+     * (macOS, which has no private loopback).
+     */
+    "localhostBlocked"?: boolean;
+
     /** Creates a new SandboxView instance. */
     constructor($$source: Partial<SandboxView> = {}) {
         if (!("mechanism" in $$source)) {
@@ -372,6 +388,9 @@ export class SandboxView {
         }
         if (!("localSockets" in $$source)) {
             this["localSockets"] = false;
+        }
+        if (!("network" in $$source)) {
+            this["network"] = "";
         }
 
         Object.assign(this, $$source);
@@ -384,6 +403,8 @@ export class SandboxView {
         const $$createField1_0 = $$createType3;
         const $$createField3_0 = $$createType3;
         const $$createField4_0 = $$createType3;
+        const $$createField6_0 = $$createType3;
+        const $$createField7_0 = $$createType3;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("writes" in $$parsedSource) {
             $$parsedSource["writes"] = $$createField1_0($$parsedSource["writes"]);
@@ -393,6 +414,12 @@ export class SandboxView {
         }
         if ("notes" in $$parsedSource) {
             $$parsedSource["notes"] = $$createField4_0($$parsedSource["notes"]);
+        }
+        if ("hosts" in $$parsedSource) {
+            $$parsedSource["hosts"] = $$createField6_0($$parsedSource["hosts"]);
+        }
+        if ("forwarded" in $$parsedSource) {
+            $$parsedSource["forwarded"] = $$createField7_0($$parsedSource["forwarded"]);
         }
         return new SandboxView($$parsedSource as Partial<SandboxView>);
     }

@@ -5,17 +5,32 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/netip"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
 
-// MaxTunnels is how many tunnels one proxy carries at once.
-const MaxTunnels = 64
+// Bounds of one proxy, security constants rather than settings: a confined
+// agent may not use its proxy to exhaust Flint's descriptors or memory.
+const (
+	// MaxTunnels is how many tunnels one proxy carries at once.
+	MaxTunnels = 64
+	// MaxConns is how many connections one proxy holds at once, tunnels
+	// included; the next ones wait in the kernel's backlog, unaccepted.
+	MaxConns = 2 * MaxTunnels
+	// HeaderTimeout bounds reading a request's headers.
+	HeaderTimeout = 10 * time.Second
+	// IdleTimeout closes a kept-alive connection that sends no new request.
+	IdleTimeout = 30 * time.Second
+	// TunnelIdle closes a tunnel through which nothing moved either way.
+	TunnelIdle = 5 * time.Minute
+)
 
 // Refusal is one connection the proxy did not allow.
 type Refusal struct {
@@ -45,6 +60,12 @@ type Options struct {
 	// AllowAddr says whether an address may be dialled; the default refuses
 	// loopback, unspecified, link-local and multicast ones.
 	AllowAddr func(netip.Addr) bool
+	// MaxConns, HeaderTimeout, IdleTimeout and TunnelIdle replace the
+	// constants of the same names when set (tests).
+	MaxConns      int
+	HeaderTimeout time.Duration
+	IdleTimeout   time.Duration
+	TunnelIdle    time.Duration
 }
 
 // DefaultAllowAddr refuses the addresses a name must not lead to: the
@@ -74,6 +95,18 @@ func New(o Options) *Proxy {
 	if o.AllowAddr == nil {
 		o.AllowAddr = DefaultAllowAddr
 	}
+	if o.MaxConns <= 0 {
+		o.MaxConns = MaxConns
+	}
+	if o.HeaderTimeout <= 0 {
+		o.HeaderTimeout = HeaderTimeout
+	}
+	if o.IdleTimeout <= 0 {
+		o.IdleTimeout = IdleTimeout
+	}
+	if o.TunnelIdle <= 0 {
+		o.TunnelIdle = TunnelIdle
+	}
 	if o.Dial == nil {
 		d := &net.Dialer{Timeout: 10 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
 			ap, err := netip.ParseAddrPort(address)
@@ -89,16 +122,31 @@ func New(o Options) *Proxy {
 
 // Listen starts serving on addr (127.0.0.1:0) and returns the port.
 func (p *Proxy) Listen(addr string) (int, error) {
-	ln, err := net.Listen("tcp", addr)
+	inner, err := net.Listen("tcp", addr)
 	if err != nil {
 		return 0, err
 	}
-	srv := &http.Server{Handler: http.HandlerFunc(p.serve), ReadHeaderTimeout: 10 * time.Second, MaxHeaderBytes: 8 << 10}
+	ln := newLimitListener(inner, p.opt.MaxConns)
+	srv := &http.Server{
+		Handler:           http.HandlerFunc(p.serve),
+		ReadHeaderTimeout: p.opt.HeaderTimeout,
+		IdleTimeout:       p.opt.IdleTimeout,
+		MaxHeaderBytes:    8 << 10,
+		ErrorLog:          log.New(io.Discard, "", 0),
+	}
 	p.mu.Lock()
 	p.ln, p.srv = ln, srv
 	p.mu.Unlock()
 	go func() { _ = srv.Serve(ln) }()
-	return ln.Addr().(*net.TCPAddr).Port, nil
+	return inner.Addr().(*net.TCPAddr).Port, nil
+}
+
+// listener is the limit listener Listen serves (tests).
+func (p *Proxy) listener() *limitListener {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	l, _ := p.ln.(*limitListener)
+	return l
 }
 
 // Close stops the listener and ends every tunnel.
@@ -187,7 +235,7 @@ func (p *Proxy) serve(w http.ResponseWriter, req *http.Request) {
 		b, _ := buf.Reader.Peek(n)
 		_, _ = up.Write(b)
 	}
-	pipe(c, up)
+	pipe(c, up, p.opt.TunnelIdle)
 }
 
 // reserve takes one of the MaxTunnels places (before the dial).
@@ -229,13 +277,39 @@ func (p *Proxy) untrack(conns ...net.Conn) {
 	p.mu.Unlock()
 }
 
-// pipe copies both ways until either side ends.
-func pipe(a, b net.Conn) {
+// pipe copies both ways until either side ends, or until nothing moved
+// either way for idle: then it closes both.
+func pipe(a, b net.Conn, idle time.Duration) {
+	var last atomic.Int64 // when bytes last moved, either way
+	last.Store(time.Now().UnixNano())
 	var wg sync.WaitGroup
 	wg.Add(2)
 	cp := func(dst, src net.Conn) {
 		defer wg.Done()
-		_, _ = io.Copy(dst, src)
+		buf := make([]byte, 32<<10)
+		for {
+			_ = src.SetReadDeadline(time.Now().Add(idle))
+			n, err := src.Read(buf)
+			if n > 0 {
+				last.Store(time.Now().UnixNano())
+				_ = dst.SetWriteDeadline(time.Now().Add(idle))
+				if _, werr := dst.Write(buf[:n]); werr != nil {
+					break
+				}
+			}
+			if err == nil {
+				continue
+			}
+			var ne net.Error
+			if errors.As(err, &ne) && ne.Timeout() {
+				if time.Since(time.Unix(0, last.Load())) < idle {
+					continue // the other way is busy
+				}
+				_ = a.Close() // idle both ways: end the tunnel
+				_ = b.Close()
+			}
+			break
+		}
 		if t, ok := dst.(interface{ CloseWrite() error }); ok {
 			_ = t.CloseWrite()
 		} else {
@@ -245,4 +319,59 @@ func pipe(a, b net.Conn) {
 	go cp(a, b)
 	go cp(b, a)
 	wg.Wait()
+}
+
+// limitListener accepts at most n connections at once (as
+// golang.org/x/net/netutil.LimitListener, standard library only): Accept
+// waits for a place before it takes the next connection from the kernel,
+// so the ones over the cap hold no descriptor in Flint.
+type limitListener struct {
+	net.Listener
+	sem  chan struct{}
+	done chan struct{}
+	once sync.Once
+}
+
+func newLimitListener(l net.Listener, n int) *limitListener {
+	return &limitListener{Listener: l, sem: make(chan struct{}, n), done: make(chan struct{})}
+}
+
+func (l *limitListener) Accept() (net.Conn, error) {
+	select {
+	case l.sem <- struct{}{}:
+	case <-l.done:
+		return nil, net.ErrClosed
+	}
+	c, err := l.Listener.Accept()
+	if err != nil {
+		<-l.sem
+		return nil, err
+	}
+	return &limitConn{Conn: c, release: func() { <-l.sem }}, nil
+}
+
+func (l *limitListener) Close() error {
+	l.once.Do(func() { close(l.done) })
+	return l.Listener.Close()
+}
+
+// limitConn gives its place back once, when it is closed.
+type limitConn struct {
+	net.Conn
+	once    sync.Once
+	release func()
+}
+
+func (c *limitConn) Close() error {
+	err := c.Conn.Close()
+	c.once.Do(c.release)
+	return err
+}
+
+// CloseWrite half-closes the connection under it (a tunnel's end).
+func (c *limitConn) CloseWrite() error {
+	if t, ok := c.Conn.(interface{ CloseWrite() error }); ok {
+		return t.CloseWrite()
+	}
+	return c.Conn.Close()
 }

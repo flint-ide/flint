@@ -3,8 +3,11 @@ package egress
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -235,5 +238,158 @@ func TestProxyCloseEndsTunnels(t *testing.T) {
 			}
 			return
 		}
+	}
+}
+
+// readUntilClosed reads c until it ends: false when a read times out after
+// within, so c stayed open.
+func readUntilClosed(c net.Conn, r *bufio.Reader, within time.Duration) (closed bool) {
+	_ = c.SetReadDeadline(time.Now().Add(within))
+	for {
+		if _, err := r.ReadByte(); err != nil {
+			var ne net.Error
+			return !(errors.As(err, &ne) && ne.Timeout())
+		}
+	}
+}
+
+// plainReq is refused with the connection kept alive (a refused CONNECT
+// closes it).
+const plainReq = "GET http://example.com/ HTTP/1.1\r\nHost: example.com\r\n\r\n"
+
+func TestProxyClosesIdleConnections(t *testing.T) {
+	tests := []struct {
+		name   string
+		req    string
+		within time.Duration
+	}{
+		{"kept alive after a refusal", plainReq, 3 * time.Second},
+		{"no request at all", "", 3 * time.Second}, // the header timeout
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t, []string{"allowed.test"}, echoServer(t), Options{IdleTimeout: 200 * time.Millisecond, HeaderTimeout: 200 * time.Millisecond})
+			c, err := net.Dial("tcp", f.addr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			r := bufio.NewReader(c)
+			if tt.req != "" {
+				fmt.Fprint(c, tt.req)
+				resp, err := http.ReadResponse(r, nil)
+				if err != nil || resp.StatusCode != http.StatusForbidden || resp.Close {
+					t.Fatalf("response %+v, %v", resp, err)
+				}
+				_, _ = io.Copy(io.Discard, resp.Body)
+			}
+			if !readUntilClosed(c, r, tt.within) {
+				t.Fatal("an idle connection stays open")
+			}
+		})
+	}
+}
+
+func TestProxyClosesIdleTunnels(t *testing.T) {
+	f := newFixture(t, []string{"allowed.test"}, echoServer(t), Options{TunnelIdle: 300 * time.Millisecond})
+	c, r, status := f.connect(t, connectReq("allowed.test:443"))
+	if !strings.Contains(status, "200") {
+		t.Fatal(status)
+	}
+	if l, _ := r.ReadString('\n'); strings.TrimSpace(l) != "" {
+		t.Fatalf("header %q", l)
+	}
+	// Traffic keeps it open past the idle time.
+	var lastPing time.Time
+	for i := 0; i < 6; i++ {
+		_ = c.SetDeadline(time.Now().Add(2 * time.Second))
+		fmt.Fprintf(c, "ping %d\n", i)
+		if got, err := r.ReadString('\n'); err != nil || got != fmt.Sprintf("echo: ping %d\n", i) {
+			t.Fatalf("round %d: %q, %v", i, got, err)
+		}
+		lastPing = time.Now()
+		time.Sleep(100 * time.Millisecond)
+	}
+	// Then silence closes it.
+	if !readUntilClosed(c, r, 3*time.Second) {
+		t.Fatal("an idle tunnel stays open")
+	}
+	if d := time.Since(lastPing); d < 250*time.Millisecond {
+		t.Errorf("closed after %v, before it was idle", d)
+	}
+}
+
+// The tunnel's idle time counts both ways: a download the client does not
+// answer is not idle.
+func TestProxyTunnelOneWayIsNotIdle(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		for i := 0; i < 8; i++ {
+			fmt.Fprintf(c, "tick %d\n", i)
+			time.Sleep(100 * time.Millisecond)
+		}
+	}()
+	f := newFixture(t, []string{"allowed.test"}, ln.Addr().String(), Options{TunnelIdle: 300 * time.Millisecond})
+	c, r, status := f.connect(t, connectReq("allowed.test:443"))
+	if !strings.Contains(status, "200") {
+		t.Fatal(status)
+	}
+	_, _ = r.ReadString('\n')
+	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+	for i := 0; i < 8; i++ {
+		if got, err := r.ReadString('\n'); err != nil || got != fmt.Sprintf("tick %d\n", i) {
+			t.Fatalf("tick %d: %q, %v", i, got, err)
+		}
+	}
+}
+
+func TestProxyConnectionCap(t *testing.T) {
+	f := newFixture(t, []string{"allowed.test"}, echoServer(t), Options{MaxConns: 2})
+	var held []net.Conn
+	for i := 0; i < 2; i++ {
+		c, err := net.Dial("tcp", f.addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		held = append(held, c)
+	}
+	// Each held connection is served, and kept alive...
+	for i, c := range held {
+		fmt.Fprint(c, plainReq)
+		_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
+		if resp, err := http.ReadResponse(bufio.NewReader(c), nil); err != nil || resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("held %d: %v", i, err)
+		}
+	}
+	// ...the third waits unaccepted, holding no descriptor in the proxy...
+	extra, err := net.Dial("tcp", f.addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer extra.Close()
+	fmt.Fprint(extra, connectReq("evil.test:443"))
+	er := bufio.NewReader(extra)
+	_ = extra.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+	if _, err := er.ReadByte(); err == nil {
+		t.Fatal("a connection over the cap was served")
+	}
+	if n := len(f.proxy.listener().sem); n != 2 {
+		t.Errorf("%d connections accepted, want 2", n)
+	}
+	// ...until a place is free.
+	held[0].Close()
+	_ = extra.SetReadDeadline(time.Now().Add(3 * time.Second))
+	if resp, err := http.ReadResponse(er, nil); err != nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("after a place was freed: %v", err)
 	}
 }

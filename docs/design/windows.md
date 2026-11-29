@@ -517,6 +517,7 @@ The only new UI is the two fields in Settings ▸ Terminal. Errors appear where 
 Deliberately left out, so that this stage is finished, tested and documented:
 
 - **Agents, workflows, extension programs, New Claude Terminal and reopening a terminal's agent** on Windows: stage (c), behind the warning, and stage (d), sandboxed.
+- **Debugging JavaScript tests whose run goes through a project script** on Windows: such a run is a `cmd.exe /d /s /c "…"` command line (`runconfig.Command.CmdLine`) that js-debug cannot pass (it re-quotes the program and arguments for Node), so the debugger refuses with "their run goes through cmd.exe…" (`jsDebugStepError`, `debug_adapters.go`). Tests run directly under `node` still debug; running them (not debugging) works either way.
 - **Agent state in Windows terminal tabs** (the working/waiting badge): Claude Code's hooks write to `/dev/tty`; a Windows hook (writing to `CONOUT$`) comes with stage (c).
 - **Quoting for the terminal's shell** in `agent.InteractiveCommand` (stage c), "Copy as curl" and the frontend's command descriptions: they stay POSIX text.
 - **Run configurations in a terminal** on Windows: `internal/runner` keeps pipes; moving it onto `internal/conpty` is a small follow-up now that the package exists.

@@ -453,3 +453,25 @@ describe('chatAtLevel', () => {
     assert.notEqual(chatAtLevel(small, 2), small)
   })
 })
+
+describe('remote files in a session', () => {
+  const snap = (tabs: unknown[]) => JSON.stringify({ version: 1, active: 0, tabs })
+
+  it('keeps a remote file by its address only', () => {
+    const good = { kind: 'remote-file', machine: 'box', folder: '/srv/app', path: 'src/main.go' }
+    const parsed = parseSnapshot(snap([good]))
+    assert.deepEqual(parsed?.tabs, [good])
+  })
+
+  it('drops a remote file whose address is not valid', () => {
+    const bad = [
+      { kind: 'remote-file', machine: 'box', folder: '/srv/app', path: '../etc/passwd' },
+      { kind: 'remote-file', machine: 'box', folder: '/srv/app', path: '.git/config' },
+      { kind: 'remote-file', machine: 'bad machine', folder: '/srv/app', path: 'a' },
+      { kind: 'remote-file', machine: 'box', folder: 'relative', path: 'a' },
+      { kind: 'remote-file', machine: 'box', folder: '/srv/app' },
+      { kind: 'remote-file', machine: 'box', folder: '/srv/app', path: 'C:\\x' },
+    ]
+    assert.deepEqual(parseSnapshot(snap(bad))?.tabs, [])
+  })
+})

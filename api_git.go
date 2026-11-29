@@ -47,6 +47,9 @@ type GitAPI struct {
 const maxCachedRepos = 256
 
 func (g *GitAPI) repo(ctx context.Context, dir string) (*git.Repo, error) {
+	if err := localPath(dir); err != nil {
+		return nil, err
+	}
 	g.mu.Lock()
 	r, ok := g.repos[dir]
 	g.mu.Unlock()

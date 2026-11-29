@@ -4,6 +4,7 @@ package remote
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -52,10 +53,17 @@ func fakeDaemonMain() {
 		OnRequest: func(ctx context.Context, method string, params json.RawMessage) (any, error) {
 			switch method {
 			case remoteproto.MethodHello:
-				return remoteproto.HelloResult{
+				h := remoteproto.HelloResult{
 					Protocol: proto, Version: "remote-9", Console: true, Commands: remoteproto.Commands,
 					Folders: []remoteproto.Folder{{Path: "/srv/a", Trusted: true}, {Path: "/srv/b"}},
-				}, nil
+				}
+				if os.Getenv("FAKE_DAEMON_NOFILES") == "" {
+					h.Methods = remoteproto.Methods
+				}
+				return h, nil
+			case remoteproto.MethodList, remoteproto.MethodStat, remoteproto.MethodRead, remoteproto.MethodWrite, remoteproto.MethodGitStatus,
+				remoteproto.MethodGitShow, remoteproto.MethodGitCommit, remoteproto.MethodSearch:
+				return fakeFiles(ctx, rpc, method, params)
 			case remoteproto.MethodCLI:
 				var p remoteproto.CLIParams
 				_ = json.Unmarshal(params, &p)
@@ -154,4 +162,67 @@ func testMachineWith(target string) settings.Machine {
 	m := testMachine()
 	m.Target = target
 	return m
+}
+
+// fakeFiles answers the stage (b) methods the tests need.
+func fakeFiles(ctx context.Context, rpc *jsonrpc.Conn, method string, params json.RawMessage) (any, error) {
+	ver := remoteproto.Version{Version: "sha256:" + strings.Repeat("c", 64), Size: 4}
+	switch method {
+	case remoteproto.MethodRead:
+		var p remoteproto.Target
+		_ = json.Unmarshal(params, &p)
+		if p.Path == "asks" { // a read that asks a question: it is answered no, never shown
+			var res remoteproto.ConfirmResult
+			answer := "error"
+			if err := rpc.Call(ctx, remoteproto.MethodConfirm, remoteproto.ConfirmParams{Title: "read", OK: "ok"}, &res); err == nil {
+				answer = strconv.FormatBool(res.Yes)
+			}
+			return remoteproto.ReadResult{Data: base64.StdEncoding.EncodeToString([]byte(answer)), Size: int64(len(answer))}, nil
+		}
+		return remoteproto.ReadResult{Data: base64.StdEncoding.EncodeToString([]byte("text")), Size: 4, Version: ver.Version}, nil
+	case remoteproto.MethodWrite:
+		var p remoteproto.WriteParams
+		_ = json.Unmarshal(params, &p)
+		switch p.Path {
+		case "conflict":
+			b, _ := json.Marshal(ver)
+			return nil, &jsonrpc.Error{Code: remoteproto.CodeConflict, Message: "the file changed", Data: b}
+		case "refused":
+			return nil, &jsonrpc.Error{Code: remoteproto.CodeRefused, Message: "outside \x1b[31mthe folder"}
+		case "large":
+			return nil, &jsonrpc.Error{Code: remoteproto.CodeTooLarge, Message: "too large"}
+		}
+		return ver, nil
+	case remoteproto.MethodList:
+		return remoteproto.ListResult{Entries: []remoteproto.Entry{{Name: "a.txt", Kind: "file", Size: 4}, {Name: "..", Kind: "dir"}}}, nil
+	case remoteproto.MethodSearch:
+		var p remoteproto.SearchParams
+		_ = json.Unmarshal(params, &p)
+		note := func(token string, n int, text string) {
+			ms := make([]remoteproto.Match, n)
+			for i := range ms {
+				ms[i] = remoteproto.Match{Path: "f.txt", Line: i + 1, Text: text, Ranges: []remoteproto.Range{{Start: 0, End: 1}}}
+			}
+			_ = rpc.Notify(remoteproto.NotifySearchBatch, remoteproto.SearchBatch{Token: token, Matches: ms})
+		}
+		switch p.Query {
+		case "flood": // far past the bounds
+			for range 40 {
+				if ctx.Err() != nil {
+					break
+				}
+				note(p.Token, remoteproto.MaxBatchMatches, "x")
+			}
+			<-ctx.Done()
+			return nil, &jsonrpc.Error{Code: jsonrpc.CodeCancelled, Message: "cancelled"}
+		case "hold":
+			<-ctx.Done()
+			return nil, &jsonrpc.Error{Code: jsonrpc.CodeCancelled, Message: "cancelled"}
+		}
+		note(p.Token, 2, "x")
+		note("ffffffffffffffff", 2, "x") // another token
+		note(p.Token, 1, "bad\x1bcontrol")
+		return remoteproto.SearchSummary{Matches: 4, Files: 1, Engine: "fake"}, nil
+	}
+	return nil, jsonrpc.Errorf(jsonrpc.CodeMethodNotFound, "no")
 }

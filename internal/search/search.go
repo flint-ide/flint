@@ -33,6 +33,10 @@ type Options struct {
 	// ReplaceOn: matches carry what Replace turns them into (see Replacer).
 	ReplaceOn bool   `json:"replaceOn"`
 	Replace   string `json:"replace"`
+	// NoLinks: the searched folder is not trusted to hold only its own files
+	// (a remote workspace's): symbolic links are never followed, whatever
+	// the engine.
+	NoLinks bool `json:"-"`
 }
 
 // Range is a match span in UTF-16 code units, matching JS string / CodeMirror offsets.

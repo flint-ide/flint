@@ -61,12 +61,14 @@ type RemoteFolder struct {
 // RemoteWorkspaceInfo is what opening a machine shows: the daemon's folders,
 // each trusted or in Restricted Mode on the machine, and its Flint's version.
 type RemoteWorkspaceInfo struct {
-	Machine string                 `json:"machine"`
-	Name    string                 `json:"name"`
-	Version string                 `json:"version"`
-	Folders []RemoteFolder         `json:"folders"`
-	Console bool                   `json:"console"`
-	Status  remote.WorkspaceStatus `json:"status"`
+	Machine string         `json:"machine"`
+	Name    string         `json:"name"`
+	Version string         `json:"version"`
+	Folders []RemoteFolder `json:"folders"`
+	Console bool           `json:"console"`
+	// Files: the daemon serves the folders' files, search and git (stage (b)).
+	Files  bool                   `json:"files"`
+	Status remote.WorkspaceStatus `json:"status"`
 }
 
 // Timeouts of a remote action. A human decision waits for the native dialog,
@@ -201,6 +203,7 @@ func (w *RemoteWorkspaceAPI) info(m settings.Machine, l *remote.DaemonLink) Remo
 	}
 	if h, ok := l.Hello(); ok {
 		out.Console = h.Console
+		out.Files = h.HasFiles()
 		for _, f := range h.Folders {
 			out.Folders = append(out.Folders, RemoteFolder{Path: f.Path, Name: filepath.Base(f.Path), Trusted: f.Trusted})
 		}

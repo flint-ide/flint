@@ -2,6 +2,7 @@
 import { parseBreakpoints, type BreakpointMap } from './breakpoints'
 import type { ChatItem, ChatState, ToolCall } from './agentReducer'
 import type { TerminalResume } from './terminalResume'
+import { remoteUri, toAddress } from './remoteUri'
 
 export const SNAPSHOT_VERSION = 1
 const CHAT_ITEMS = 200
@@ -30,6 +31,8 @@ export interface SavedChat {
 
 export type SavedTab =
   | { kind: 'file'; path: string; line?: number; col?: number }
+  /** A remote file: its address only. Nothing of the machine's file is ever saved. */
+  | { kind: 'remote-file'; machine: string; folder: string; path: string }
   | { kind: 'scratch'; scratchId: string; scratchKind: 'sql' | 'markdown' | 'text'; title: string }
   | {
       kind: 'diff'
@@ -130,13 +133,17 @@ function parseRunConfigs(raw: unknown): Record<string, string> {
   )
 }
 
-const KINDS = new Set(['file', 'scratch', 'diff', 'history', 'terminal', 'chat', 'contrib'])
+const KINDS = new Set(['file', 'remote-file', 'scratch', 'diff', 'history', 'terminal', 'chat', 'contrib'])
 /** Saved data of a contributed tab is at most this much JSON. */
 export const MAX_TAB_DATA = 64 << 10
 const isContrib = (t: Record<string, unknown>) =>
   typeof t.view === 'string' && /^[a-z0-9][a-z0-9.-]*\.[a-zA-Z0-9._-]+$/.test(t.view) && typeof t.key === 'string' && t.key !== '' && t.key.length <= 256 && typeof t.title === 'string'
+const isRemoteFile = (t: Record<string, unknown>) =>
+  typeof t.machine === 'string' && typeof t.folder === 'string' && typeof t.path === 'string' && toAddress(remoteUri({ machine: t.machine, folder: t.folder, path: t.path }) ?? '') !== null
 const isTab = (t: unknown): t is SavedTab =>
-  typeof t === 'object' && t !== null && KINDS.has((t as SavedTab).kind) && ((t as SavedTab).kind !== 'contrib' || isContrib(t as Record<string, unknown>))
+  typeof t === 'object' && t !== null && KINDS.has((t as SavedTab).kind) &&
+  ((t as SavedTab).kind !== 'contrib' || isContrib(t as Record<string, unknown>)) &&
+  ((t as SavedTab).kind !== 'remote-file' || isRemoteFile(t as Record<string, unknown>))
 
 /** The parts of a chat session autosave looks at. */
 export interface AutosavedChat {

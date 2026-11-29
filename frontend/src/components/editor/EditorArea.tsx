@@ -2,7 +2,7 @@ import { Suspense, memo, useLayoutEffect, type MouseEvent } from 'react'
 import { Alert, Badge, EditorTabs, IconButton, Spinner } from '@flint-ide/ui'
 import { Plus } from '@flint-ide/ui/icons'
 import { lazyPreload } from '../../lib/lazyPreload'
-import { useEditor, type ContributedTab, type FileTab, type Tab } from '../../store/editor'
+import { useEditor, type ContributedTab, type FileTab, type RemoteFileTab, type Tab } from '../../store/editor'
 import { useContributions } from '../../lib/contributions'
 import { Icon } from '../ui/Icon'
 import { usePreview } from '../../store/preview'
@@ -36,6 +36,7 @@ import { useSettings } from '../../store/settings'
 // CodeMirror, the SQL console and the agent chat load on first use, keeping startup
 // to the layout plus the terminal.
 const FileView = lazyPreload(() => import('./FileView').then((m) => ({ default: m.FileView })), { early: true })
+const RemoteFileView = lazyPreload(() => import('./RemoteFileView').then((m) => ({ default: m.RemoteFileView })))
 const ImageView = lazyPreload(() => import('../preview/ImageView').then((m) => ({ default: m.ImageView })))
 const ScratchView = lazyPreload(() => import('./ScratchView').then((m) => ({ default: m.ScratchView })))
 const DiffView = lazyPreload(() => import('./DiffView').then((m) => ({ default: m.DiffView })))
@@ -57,6 +58,7 @@ const TerminalView = lazyPreload(() => import('../terminal/TerminalView').then((
 export async function requestCloseTab(tab: Tab): Promise<void> {
   switch (tab.kind) {
     case 'file':
+    case 'remote-file':
     case 'merge':
       // Scratchpads autosave, so only file and merge tabs can lose unsaved edits.
       if (tab.dirty && !(await confirmAction(`Discard unsaved changes in ${tab.title}?`, 'Discard'))) return
@@ -150,7 +152,7 @@ export function EditorArea() {
             title: tab.title,
             icon: <TabIcon tab={tab} debugActive={debugActive} />,
             dirty: tab.dirty,
-            tip: tab.kind === 'file' ? tab.path : tab.title,
+            tip: tab.kind === 'file' ? tab.path : tab.kind === 'remote-file' ? remoteTip(tab) : tab.title,
             extra: <TabBadges tab={tab} />,
             className: tab.kind === 'terminal' && exited.split('\n').includes(tab.termId) ? 'exited' : undefined,
           }))}
@@ -180,6 +182,7 @@ const TabPanel = memo(function TabPanel({ tab, active }: { tab: Tab; active: boo
       <ErrorBoundary label={tab.title}>
         <Suspense fallback={null}>
           {tab.kind === 'file' && <FileOrImage tab={tab} active={active} />}
+          {tab.kind === 'remote-file' && <RemoteFileView tab={tab} active={active} />}
           {tab.kind === 'scratch' && <ScratchView tab={tab} active={active} />}
           {tab.kind === 'diff' && <DiffView tab={tab} />}
           {tab.kind === 'merge' && <MergeView tab={tab} active={active} />}
@@ -251,6 +254,7 @@ function ChatTabView({ sessionId, active }: { sessionId: string; active: boolean
 function TabIcon({ tab, debugActive }: { tab: Tab; debugActive: boolean }) {
   switch (tab.kind) {
     case 'file':
+    case 'remote-file':
       return <FileIcon name={tab.title} />
     case 'scratch':
       return <TabKindIcon kind={tab.scratchKind} />
@@ -285,7 +289,24 @@ function TabBadges({ tab }: { tab: Tab }) {
       </>
     )
   }
+  if (tab.kind === 'remote-file') return <RemoteMachineBadge machine={tab.machine} />
   return tab.kind === 'chat' ? <ChatWaitingBadge sessionId={tab.sessionId} /> : null
+}
+
+/** The machine a remote file is on, small, after its title. */
+function RemoteMachineBadge({ machine }: { machine: string }) {
+  const name = useSettings((s) => s.settings.machines.find((m) => m.id === machine)?.name || machine)
+  return (
+    <Badge size="sm" badgeStyle="border_grey" title={`On ${name}`}>
+      {machineBadge(name)}
+    </Badge>
+  )
+}
+
+/** `<machine> ▸ <folder>/<path>`: the tooltip of a remote file tab. */
+function remoteTip(tab: RemoteFileTab): string {
+  const name = useSettings.getState().settings.machines.find((m) => m.id === tab.machine)?.name || tab.machine
+  return `${name} ▸ ${tab.folder}/${tab.path}`
 }
 
 /** The machine a terminal runs on, small, before its agent badge; nothing for a local shell. */

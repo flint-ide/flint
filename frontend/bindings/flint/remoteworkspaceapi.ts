@@ -42,6 +42,13 @@ export function Approve(machine: string, folder: string, run: string): $Cancella
 }
 
 /**
+ * CancelSearch ends the machine's running search.
+ */
+export function CancelSearch(machine: string): $CancellablePromise<void> {
+    return $Call.ByID(3445341393, machine);
+}
+
+/**
  * ChatEvents returns a chat's events after a number: what the chat view
  * shows, from the transcript the daemon keeps. Reset says the events are all
  * that is kept; Earlier says nothing from before the daemon started exists.
@@ -77,12 +84,38 @@ export function Disconnect(machine: string): $CancellablePromise<void> {
 }
 
 /**
+ * GitCommit commits the paths of the folder with message. The machine
+ * refuses it in a folder in Restricted Mode there, as a commit runs hooks.
+ */
+export function GitCommit(machine: string, folder: string, message: string, paths: string[]): $CancellablePromise<string> {
+    return $Call.ByID(2400281488, machine, folder, message, paths);
+}
+
+/**
+ * GitShow is a file's text at HEAD (the left side of a diff).
+ */
+export function GitShow(machine: string, folder: string, path: string): $CancellablePromise<$models.RemoteFile> {
+    return $Call.ByID(755474800, machine, folder, path).then(($result: any) => {
+        return $$createType4($result);
+    });
+}
+
+/**
+ * GitStatus is the folder's `git status` on the machine.
+ */
+export function GitStatus(machine: string, folder: string): $CancellablePromise<remoteproto$0.GitStatus> {
+    return $Call.ByID(1538425803, machine, folder).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
+/**
  * Info is the machine's workspace without connecting: its folders while the
  * link is up, its status always.
  */
 export function Info(machine: string): $CancellablePromise<$models.RemoteWorkspaceInfo> {
     return $Call.ByID(1947008703, machine).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType6($result);
     });
 }
 
@@ -92,7 +125,16 @@ export function Info(machine: string): $CancellablePromise<$models.RemoteWorkspa
  */
 export function InstallSteps(): $CancellablePromise<remote$0.InstallInstructions> {
     return $Call.ByID(3470356017).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
+    });
+}
+
+/**
+ * ListDir lists one directory of the folder ("" is the folder itself).
+ */
+export function ListDir(machine: string, folder: string, path: string): $CancellablePromise<$models.RemoteListing> {
+    return $Call.ByID(2666589122, machine, folder, path).then(($result: any) => {
+        return $$createType8($result);
     });
 }
 
@@ -102,7 +144,7 @@ export function InstallSteps(): $CancellablePromise<remote$0.InstallInstructions
  */
 export function NewTask(machine: string, folder: string, description: string, agent: string): $CancellablePromise<remoteproto$0.Task> {
     return $Call.ByID(878127386, machine, folder, description, agent).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType9($result);
     });
 }
 
@@ -113,7 +155,7 @@ export function NewTask(machine: string, folder: string, description: string, ag
  */
 export function Open(machine: string): $CancellablePromise<$models.RemoteWorkspaceInfo> {
     return $Call.ByID(640511431, machine).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType6($result);
     });
 }
 
@@ -124,7 +166,17 @@ export function Open(machine: string): $CancellablePromise<$models.RemoteWorkspa
  */
 export function Questions(machine: string, folder: string): $CancellablePromise<remoteproto$0.Question[]> {
     return $Call.ByID(2115848260, machine, folder).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType11($result);
+    });
+}
+
+/**
+ * ReadFile reads a regular file of the folder: at most 512 KiB, shown
+ * read-only when the file is bigger.
+ */
+export function ReadFile(machine: string, folder: string, path: string): $CancellablePromise<$models.RemoteFile> {
+    return $Call.ByID(3001474241, machine, folder, path).then(($result: any) => {
+        return $$createType4($result);
     });
 }
 
@@ -152,7 +204,7 @@ export function Run(machine: string, folder: string, run: string): $CancellableP
  */
 export function RunLog(machine: string, folder: string, run: string, step: string, attempt: number): $CancellablePromise<remoteproto$0.StepOutput> {
     return $Call.ByID(1222388030, machine, folder, run, step, attempt).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType12($result);
     });
 }
 
@@ -161,7 +213,7 @@ export function RunLog(machine: string, folder: string, run: string, step: strin
  */
 export function Runs(machine: string, folder: string): $CancellablePromise<remoteproto$0.Run[]> {
     return $Call.ByID(2015502109, machine, folder).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType13($result);
     });
 }
 
@@ -193,11 +245,29 @@ export function StartRun(machine: string, folder: string, workflow: string, task
 }
 
 /**
+ * StartSearch starts a search of the folder, ending the machine's running
+ * one. Matches arrive as remote:search events with id, and remote:search-done
+ * ends it (also when it was cancelled).
+ */
+export function StartSearch(machine: string, folder: string, id: string, opts: $models.RemoteSearchOptions): $CancellablePromise<void> {
+    return $Call.ByID(1420381349, machine, folder, id, opts);
+}
+
+/**
+ * StatFile describes a path of the folder.
+ */
+export function StatFile(machine: string, folder: string, path: string): $CancellablePromise<$models.RemoteStat> {
+    return $Call.ByID(3399645879, machine, folder, path).then(($result: any) => {
+        return $$createType14($result);
+    });
+}
+
+/**
  * Status is the machine's workspace link state.
  */
 export function Status(machine: string): $CancellablePromise<remote$0.WorkspaceStatus> {
     return $Call.ByID(1391314957, machine).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType15($result);
     });
 }
 
@@ -229,7 +299,7 @@ export function StopTask(machine: string, folder: string, task: string): $Cancel
  */
 export function Tasks(machine: string, folder: string): $CancellablePromise<remoteproto$0.Task[]> {
     return $Call.ByID(3642547803, machine, folder).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType16($result);
     });
 }
 
@@ -238,7 +308,17 @@ export function Tasks(machine: string, folder: string): $CancellablePromise<remo
  */
 export function Workflows(machine: string, folder: string): $CancellablePromise<remoteproto$0.WorkflowList> {
     return $Call.ByID(2868987523, machine, folder).then(($result: any) => {
-        return $$createType13($result);
+        return $$createType17($result);
+    });
+}
+
+/**
+ * WriteFile saves a file of the folder, when it is still at version expect on
+ * the machine; a changed file is the error "remote-changed: <version>".
+ */
+export function WriteFile(machine: string, folder: string, path: string, content: string, expect: string): $CancellablePromise<$models.RemoteSaved> {
+    return $Call.ByID(2293568328, machine, folder, path, content, expect).then(($result: any) => {
+        return $$createType18($result);
     });
 }
 
@@ -247,13 +327,18 @@ const $$createType0 = remoteproto$0.Run.createFrom;
 const $$createType1 = remoteproto$0.ChatEvents.createFrom;
 const $$createType2 = remoteproto$0.Chat.createFrom;
 const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = $models.RemoteWorkspaceInfo.createFrom;
-const $$createType5 = remote$0.InstallInstructions.createFrom;
-const $$createType6 = remoteproto$0.Task.createFrom;
-const $$createType7 = remoteproto$0.Question.createFrom;
-const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = remoteproto$0.StepOutput.createFrom;
-const $$createType10 = $Create.Array($$createType0);
-const $$createType11 = remote$0.WorkspaceStatus.createFrom;
-const $$createType12 = $Create.Array($$createType6);
-const $$createType13 = remoteproto$0.WorkflowList.createFrom;
+const $$createType4 = $models.RemoteFile.createFrom;
+const $$createType5 = remoteproto$0.GitStatus.createFrom;
+const $$createType6 = $models.RemoteWorkspaceInfo.createFrom;
+const $$createType7 = remote$0.InstallInstructions.createFrom;
+const $$createType8 = $models.RemoteListing.createFrom;
+const $$createType9 = remoteproto$0.Task.createFrom;
+const $$createType10 = remoteproto$0.Question.createFrom;
+const $$createType11 = $Create.Array($$createType10);
+const $$createType12 = remoteproto$0.StepOutput.createFrom;
+const $$createType13 = $Create.Array($$createType0);
+const $$createType14 = $models.RemoteStat.createFrom;
+const $$createType15 = remote$0.WorkspaceStatus.createFrom;
+const $$createType16 = $Create.Array($$createType9);
+const $$createType17 = remoteproto$0.WorkflowList.createFrom;
+const $$createType18 = $models.RemoteSaved.createFrom;

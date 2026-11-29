@@ -97,6 +97,9 @@ type HelloResult struct {
 	Console bool `json:"console"`
 	// Commands are the command paths the daemon serves to remote sessions.
 	Commands []string `json:"commands"`
+	// Methods are the stage (b) methods (Methods) the daemon serves; an
+	// older daemon omits it.
+	Methods []string `json:"methods,omitempty"`
 }
 
 // CLIParams is one command line for a folder.
@@ -246,5 +249,5 @@ func (h HelloResult) Check() error {
 	if len(h.Commands) > 256 {
 		return fmt.Errorf("the daemon listed too many commands")
 	}
-	return nil
+	return checkMethods(h)
 }

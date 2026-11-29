@@ -88,6 +88,25 @@ func TestFileAtLargeFileIsBinary(t *testing.T) {
 	}
 }
 
+// A blob is read through a bound: no more than the limit is kept, and the
+// cut is reported.
+func TestGitLimitedKeepsAtMostTheLimit(t *testing.T) {
+	r := newRepo(t)
+	commitFile(t, r.Root, "big.txt", strings.Repeat("a", 1<<20), "big")
+	ctx := context.Background()
+	out, over, err := r.gitLimited(ctx, 4096, "cat-file", "blob", "HEAD:big.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out) != 4096 || !over {
+		t.Errorf("kept %d bytes, over %v; want 4096 and true", len(out), over)
+	}
+	out, over, err = r.gitLimited(ctx, 1<<20, "cat-file", "blob", "HEAD:big.txt")
+	if err != nil || len(out) != 1<<20 || over {
+		t.Errorf("at the limit: kept %d bytes, over %v, %v", len(out), over, err)
+	}
+}
+
 func TestIsBinary(t *testing.T) {
 	tests := []struct {
 		in   []byte
@@ -298,5 +317,43 @@ func TestLastCommitMessageEmptyRepo(t *testing.T) {
 	r := newEmptyRepo(t)
 	if _, err := r.LastCommitMessage(context.Background()); err == nil {
 		t.Error("expected an error without commits")
+	}
+}
+
+// Commit and Rollback paths are file names, not pathspecs: "*", "?.txt" or
+// ":(glob)…" name that one file, never every file they would match.
+func TestCommitAndRollbackPathsAreLiteral(t *testing.T) {
+	ctx := context.Background()
+	for _, name := range []string{"*", "?.txt", "[ab].txt", ":(glob)*.txt"} {
+		t.Run(name, func(t *testing.T) {
+			r := newRepo(t)
+			commitFile(t, r.Root, "a.txt", "a\n", "a")
+			writeFile(t, r.Root, "a.txt", "changed\n")
+			writeFile(t, r.Root, "b.txt", "untracked\n")
+			writeFile(t, r.Root, name, "star\n")
+			if _, err := r.Commit(ctx, "only "+name, []string{name}, false); err != nil {
+				t.Fatal(err)
+			}
+			if got := mustGit(t, r.Root, "-c", "core.quotePath=false", "show", "--name-only", "--format=", "HEAD"); got != name {
+				t.Fatalf("committed %q, want only %q", got, name)
+			}
+			writeFile(t, r.Root, name, "star changed\n")
+			if err := r.Rollback(ctx, []string{name}); err != nil {
+				t.Fatal(err)
+			}
+			if readFile(t, r.Root, name) != "star\n" {
+				t.Errorf("%s not rolled back", name)
+			}
+			if readFile(t, r.Root, "a.txt") != "changed\n" || !fileExists(r.Root, "b.txt") {
+				t.Error("rollback touched other files")
+			}
+			st, err := r.Status(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(st.Files) != 2 {
+				t.Errorf("status = %+v, want a.txt and b.txt still changed", st.Files)
+			}
+		})
 	}
 }

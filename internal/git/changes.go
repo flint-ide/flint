@@ -26,7 +26,9 @@ func (r *Repo) FileAt(ctx context.Context, rev, rel string) (Revision, error) {
 	if rev == ":" {
 		spec = ":" + rel
 	}
-	out, err := r.git(ctx, "cat-file", "blob", spec)
+	// At most maxRevisionFile+1 bytes are kept: a bigger file is shown as
+	// binary, and a huge blob never fills memory.
+	out, over, err := r.gitLimited(ctx, maxRevisionFile+1, "cat-file", "blob", spec)
 	if err != nil {
 		var gerr *Error
 		// Missing at that revision (new file, or no commits yet) is a normal answer.
@@ -35,7 +37,7 @@ func (r *Repo) FileAt(ctx context.Context, rev, rel string) (Revision, error) {
 		}
 		return Revision{}, err
 	}
-	if len(out) > maxRevisionFile || isBinary(out) {
+	if over || len(out) > maxRevisionFile || isBinary(out) {
 		return Revision{Exists: true, Binary: true}, nil
 	}
 	return Revision{Exists: true, Content: string(out)}, nil
@@ -85,7 +87,7 @@ func (r *Repo) Commit(ctx context.Context, message string, paths []string, amend
 			return "", err
 		}
 		if len(stage) > 0 {
-			if _, err := r.git(ctx, append([]string{"add", "-A", "--"}, stage...)...); err != nil {
+			if _, err := r.git(ctx, append([]string{"add", "-A", "--"}, literals(stage)...)...); err != nil {
 				return "", err
 			}
 		}
@@ -100,7 +102,7 @@ func (r *Repo) Commit(ctx context.Context, message string, paths []string, amend
 	if r.operation() != "merging" {
 		args = append(args, "--only")
 		if len(paths) > 0 {
-			args = append(append(args, "--"), paths...)
+			args = append(append(args, "--"), literals(paths)...)
 		}
 	}
 	if _, err := r.gitInput(ctx, []byte(message), args...); err != nil {
@@ -116,7 +118,7 @@ func (r *Repo) Commit(ctx context.Context, message string, paths []string, amend
 // stageable drops paths `git add` would reject: already-staged deletions (and the
 // source of a staged rename) exist neither on disk nor in the index.
 func (r *Repo) stageable(ctx context.Context, paths []string) ([]string, error) {
-	out, err := r.git(ctx, append([]string{"ls-files", "-z", "--"}, paths...)...)
+	out, err := r.git(ctx, append([]string{"ls-files", "-z", "--"}, literals(paths)...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -167,13 +169,13 @@ func (r *Repo) Rollback(ctx context.Context, paths []string) error {
 		}
 	}
 	if len(restore) > 0 {
-		args := append([]string{"restore", "--source=HEAD", "--staged", "--worktree", "--"}, restore...)
+		args := append([]string{"restore", "--source=HEAD", "--staged", "--worktree", "--"}, literals(restore)...)
 		if _, err := r.git(ctx, args...); err != nil {
 			return err
 		}
 	}
 	if len(remove) > 0 {
-		args := append([]string{"rm", "--cached", "--ignore-unmatch", "-q", "--"}, remove...)
+		args := append([]string{"rm", "--cached", "--ignore-unmatch", "-q", "--"}, literals(remove)...)
 		if _, err := r.git(ctx, args...); err != nil {
 			return err
 		}
@@ -188,7 +190,7 @@ func (r *Repo) Rollback(ctx context.Context, paths []string) error {
 
 func (r *Repo) pathsInHead(ctx context.Context, paths []string) (map[string]bool, error) {
 	found := map[string]bool{}
-	out, err := r.git(ctx, append([]string{"ls-tree", "-r", "-z", "--name-only", "HEAD", "--"}, paths...)...)
+	out, err := r.git(ctx, append([]string{"ls-tree", "-r", "-z", "--name-only", "HEAD", "--"}, literals(paths)...)...)
 	if err != nil {
 		var gerr *Error
 		if errors.As(err, &gerr) && strings.Contains(gerr.Msg, "Not a valid object name") {
@@ -200,6 +202,16 @@ func (r *Repo) pathsInHead(ctx context.Context, paths []string) (map[string]bool
 		found[p] = true
 	}
 	return found, nil
+}
+
+// literals makes each path a literal pathspec: a file named "*", "a?" or
+// ":(glob)x" names that file only, never every file it would match.
+func literals(paths []string) []string {
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		out[i] = literal(p)
+	}
+	return out
 }
 
 func exists(path string) bool {

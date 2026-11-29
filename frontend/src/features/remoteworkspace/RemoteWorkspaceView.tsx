@@ -11,6 +11,7 @@ import {
 import { errorMessage } from '../../api/backend'
 import { showToast } from '../../store/dialog'
 import { useSettings } from '../../store/settings'
+import { useWorkspace } from '../../store/workspace'
 import { machineLabel } from '../../lib/machines'
 import { RemoteWorkspaceAPI, connectMachine, disconnectMachine, machineName, onRemoteChanged, openRemoteFolder, refreshStatus, useRemote } from './store'
 
@@ -89,8 +90,8 @@ function MachineList() {
       <h1>Open Remote Workspace</h1>
       <p className="muted">
         Drive Flint on another computer over your own ssh: its workflow runs, agent tasks and agent chats, with gates approved here. Start
-        its daemon first: <code>flint daemon --allow-desktop --trust &lt;folder&gt;</code>. Files, search, git and language servers there are
-        not in this window yet.
+        its daemon first: <code>flint daemon --allow-desktop --trust &lt;folder&gt;</code>. Its files, search and git are in the Remote panel; language servers
+        and debugging there are not in this window yet.
       </p>
       {machines.length === 0 && <p className="muted">No machines yet. Add one under Settings ▸ Machines.</p>}
       {error && <Alert size="inline" variant="negative">{error}</Alert>}
@@ -236,7 +237,8 @@ function Workspace({ machine, folder }: { machine: string; folder: string }) {
   return (
     <div className="rw-page rw-workspace">
       <h1>
-        {name} ▸ <span className="selectable" title={folder}>{folder}</span>
+        {name} ▸ <span className="selectable" title={folder}>{folder}</span>{' '}
+        <Button size="sm" variant="plain" onClick={() => useWorkspace.getState().setSidebar('remote')} title="Files, search and changes of this folder">Files</Button>
       </h1>
       <ConnectionBanner machine={machine} status={status} onConnect={() => void connect()} />
       {error && <Alert size="inline" variant="negative">{error}</Alert>}

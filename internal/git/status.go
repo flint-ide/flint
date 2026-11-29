@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -30,6 +31,12 @@ type FileChange struct {
 	Conflicts int `json:"conflicts,omitempty"`
 }
 
+// maxStatusOutput bounds the output of git status kept in memory.
+var maxStatusOutput = 32 << 20 // a variable for tests
+
+// ErrStatusTooLarge refuses a status past maxStatusOutput.
+var ErrStatusTooLarge = errors.New("git status lists too many changed and untracked files to show (over 32 MiB): commit, ignore or remove some")
+
 // Status summarises the work tree.
 type Status struct {
 	Branch   string       `json:"branch"`   // "" when detached
@@ -42,11 +49,16 @@ type Status struct {
 	Operation string `json:"operation"`
 }
 
-// Status runs `git status --porcelain=v2`.
+// Status runs `git status --porcelain=v2`. run adds --ignore-submodules
+// (submoduleCommands): status never recurses into a submodule, so the
+// submodule's own config runs nothing.
 func (r *Repo) Status(ctx context.Context) (Status, error) {
-	out, err := r.git(ctx, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all")
+	out, over, err := r.gitLimited(ctx, maxStatusOutput, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all")
 	if err != nil {
 		return Status{}, err
+	}
+	if over {
+		return Status{}, ErrStatusTooLarge
 	}
 	st, err := parseStatus(out)
 	if err != nil {

@@ -65,6 +65,18 @@ export function CoordinatePrompt(dir: string, goal: string): $CancellablePromise
 }
 
 /**
+ * CreatePullRequests opens one pull request for each repository of the run
+ * whose branch has commits beyond its base and none yet, after one native
+ * question, each linking the others (feature.Host.CreatePullRequests). The
+ * run must be across several repositories and not taking a step.
+ */
+export function CreatePullRequests(id: string): $CancellablePromise<$models.PullRequestResult[]> {
+    return $Call.ByID(4251292608, id).then(($result: any) => {
+        return $$createType3($result);
+    });
+}
+
+/**
  * ForgetUnsandboxed takes back the user's OK to run script steps without a
  * sandbox for the checkout of dir (a workspace folder, a folder in one, or
  * a checkout that was accepted). The next start there asks again.
@@ -80,7 +92,7 @@ export function ForgetUnsandboxed(dir: string): $CancellablePromise<void> {
  */
 export function List(dir: string): $CancellablePromise<$models.Listing> {
     return $Call.ByID(2746286025, dir).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType4($result);
     });
 }
 
@@ -131,12 +143,24 @@ export function Retry(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * RunChanges reads, for each repository of a run across several, how many
+ * files changed (the read conditions use, bounded by 20,000 paths). It runs
+ * git in each worktree, so the run tab asks when it is shown and when the
+ * run changed, not with every list.
+ */
+export function RunChanges(id: string): $CancellablePromise<$models.RepoChange[]> {
+    return $Call.ByID(1608407151, id).then(($result: any) => {
+        return $$createType6($result);
+    });
+}
+
+/**
  * RunCost is what the run cost, from the usage rows of its task; the task
  * may be gone, the rows stay. Nothing of it goes to an agent.
  */
 export function RunCost(id: string): $CancellablePromise<$models.RunCost> {
     return $Call.ByID(4243346515, id).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType7($result);
     });
 }
 
@@ -148,7 +172,7 @@ export function RunCost(id: string): $CancellablePromise<$models.RunCost> {
  */
 export function Runs(): $CancellablePromise<$models.RunView[]> {
     return $Call.ByID(2908292947).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType9($result);
     });
 }
 
@@ -158,7 +182,7 @@ export function Runs(): $CancellablePromise<$models.RunView[]> {
  */
 export function Schedules(): $CancellablePromise<$models.ScheduleView[]> {
     return $Call.ByID(2795378117).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType11($result);
     });
 }
 
@@ -183,7 +207,7 @@ export function Skip(id: string): $CancellablePromise<void> {
  */
 export function Start(req: $models.StartRequest): $CancellablePromise<$models.RunView> {
     return $Call.ByID(3483592183, req).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType8($result);
     });
 }
 
@@ -194,7 +218,7 @@ export function Start(req: $models.StartRequest): $CancellablePromise<$models.Ru
  */
 export function StepModels(dir: string, workflow: string, runAgent: string): $CancellablePromise<$models.StepModelView[]> {
     return $Call.ByID(717221, dir, workflow, runAgent).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType13($result);
     });
 }
 
@@ -205,7 +229,7 @@ export function StepModels(dir: string, workflow: string, runAgent: string): $Ca
  */
 export function StepOutput(id: string, step: string, n: number): $CancellablePromise<$models.OutputContent> {
     return $Call.ByID(1975332410, id, step, n).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType14($result);
     });
 }
 
@@ -220,12 +244,16 @@ export function Stop(id: string): $CancellablePromise<void> {
 // Private type creation functions
 const $$createType0 = $models.ArtifactContent.createFrom;
 const $$createType1 = $models.CoordinatePrompt.createFrom;
-const $$createType2 = $models.Listing.createFrom;
-const $$createType3 = $models.RunCost.createFrom;
-const $$createType4 = $models.RunView.createFrom;
-const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = $models.ScheduleView.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = $models.StepModelView.createFrom;
+const $$createType2 = $models.PullRequestResult.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = $models.Listing.createFrom;
+const $$createType5 = $models.RepoChange.createFrom;
+const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = $models.RunCost.createFrom;
+const $$createType8 = $models.RunView.createFrom;
 const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = $models.OutputContent.createFrom;
+const $$createType10 = $models.ScheduleView.createFrom;
+const $$createType11 = $Create.Array($$createType10);
+const $$createType12 = $models.StepModelView.createFrom;
+const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = $models.OutputContent.createFrom;

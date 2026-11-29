@@ -17,6 +17,7 @@ import {
   outputRows,
   questionButtons,
   sizeText,
+  stepReposLabel,
   stepWho,
   type OutputContent,
   type QuestionInfo,
@@ -82,6 +83,7 @@ export function StepDetail({ step, index, steps, defaultAgent, look, actions, fi
             <KindLabel kind={step.kind} />
             <span className={step.kind === 'script' && step.command ? 'fui-mono' : undefined}>{who}</span>
             {step.takenBy && step.agent && <span title="This agent reached its usage limit">instead of {step.agent}</span>}
+            {stepReposLabel(step) && <span title="The repositories this step works in">{stepReposLabel(step)}</span>}
             {attempts && <span>{attempts}</span>}
             {model && <span title={modelTitle ?? 'The model this step runs on'}>{model}</span>}
             {spent && <span title={costTitle(cost)}>{spent}</span>}

@@ -12,7 +12,7 @@ import { KindSummary } from './KindSummary'
 import { StateBadge } from './StepParts'
 import { runProgress, stepLook } from './stepLook'
 import {
-  groupRuns, HISTORY_RUNS, originText, restrictedNote, runStateLabel, runStatus, runTone, runTooltip, sourceLabel, stepCount, usable, primaryAction, actionHint, workflowHistory,
+  groupRuns, HISTORY_RUNS, originText, runReposLabel, restrictedNote, runStateLabel, runStatus, runTone, runTooltip, sourceLabel, stepCount, usable, primaryAction, actionHint, workflowHistory,
   type RunInfo, type WorkflowInfo,
 } from './workflows'
 import {
@@ -126,7 +126,7 @@ function RunRow({ run }: { run: RunInfo }) {
       tooltip={runTooltip(run)}
       status={<StateBadge tone={runTone(run)}>{runStateLabel(run)}</StateBadge>}
       label={run.title || run.workflow}
-      meta={[<StepDots key="d" run={run} />, run.workflow, originText(run.origin) || false]}
+      meta={[<StepDots key="d" run={run} />, run.workflow, runReposLabel(run) || false, originText(run.origin) || false]}
       notes={[{ text: runStatus(run), truncate: true, title: runStatus(run) }]}
       onOpen={() => openRun(run.id)}
       actions={

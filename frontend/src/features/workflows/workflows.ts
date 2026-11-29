@@ -56,6 +56,8 @@ export interface StepInfo {
   model?: string
   modelUsed?: string
   modelFrom?: string
+  /** The repositories the step works in, by name (empty or absent: all of the run's, or its only one). */
+  repos?: string[]
 }
 
 /** The permission question a running step's chat waits on (Go: QuestionView); answered through the chat (AgentChatAPI.Respond). */
@@ -102,6 +104,36 @@ export interface LogInfo {
   text: string
 }
 
+/** One repository of a run across several: its agent task's branch and state, and its pull request once there is one. */
+export interface RepoInfo {
+  name: string
+  dir: string
+  task: string
+  branch: string
+  base: string
+  worktree: string
+  taskState: string
+  ahead: number
+  pullRequest: string
+  merged: boolean
+}
+
+/** What Go says about one repository's changes (API.RunChanges). */
+export interface RepoChangeInfo {
+  repo: string
+  files: number
+  ahead: number
+  note: string
+}
+
+/** What Create pull requests… did for one repository (API.CreatePullRequests). */
+export interface PullRequestInfo {
+  repo: string
+  url: string
+  skipped: boolean
+  error: string
+}
+
 export interface RunInfo {
   id: string
   workflow: string
@@ -122,6 +154,8 @@ export interface RunInfo {
   needsUser: boolean
   hold: HoldInfo | null
   actions: string[]
+  /** The repositories of a run across several (absent or empty for a run in one), the lead first. */
+  repos?: RepoInfo[]
   steps: StepInfo[]
   log: LogInfo[]
   created: number
@@ -531,6 +565,10 @@ const ACTIONS: Record<string, ActionInfo> = {
     name: 'skip', label: 'Continue anyway', tone: 'default', hint: 'Count the failed step as passed and go on',
     confirm: 'Continue although this step failed?\n\nThe step counts as passed and the run goes on with the next one.', confirmLabel: 'Continue Anyway',
   },
+  pullRequests: {
+    name: 'pullRequests', label: 'Create pull requests…', tone: 'default',
+    hint: 'Open one pull request for each repository that has commits, each linking the others. Flint asks first.', confirm: '', confirmLabel: '',
+  },
   pause: { name: 'pause', label: 'Pause', tone: 'default', hint: 'Pause the run before its next step; the running step ends first', confirm: '', confirmLabel: '' },
   stop: {
     name: 'stop', label: 'Stop', tone: 'danger', hint: 'End the run. The agent task and its files stay',
@@ -553,7 +591,7 @@ export function actionHint(action: ActionInfo, run: Pick<RunInfo, 'steps' | 'cur
 }
 
 /** The fixed order of the buttons: what moves the run first, what ends it last. */
-const ACTION_ORDER = ['approve', 'resume', 'recheck', 'retry', 'sendBack', 'skip', 'pause', 'stop', 'remove']
+const ACTION_ORDER = ['approve', 'resume', 'recheck', 'retry', 'sendBack', 'skip', 'pullRequests', 'pause', 'stop', 'remove']
 
 /**
  * The actions Go offers, in the fixed order. Names Go may add later and this file does not know are left out.
@@ -953,4 +991,41 @@ export function costNotes(c: Pick<RunCostInfo, 'estimated' | 'unpriced' | 'parti
   if (c.unpriced) notes.push('Some tokens have no price (Settings ▸ Usage), so the cost is more than shown.')
   if (c.partial) notes.push('Partial: the run forgot its oldest chats, so a step may have cost more.')
   return notes
+}
+
+// ---- runs across several repositories
+
+/** The other workspace folders a run may also work in: every open folder but the one it starts in. Go checks each one (trusted, a git repository, another repository). */
+export function otherFolders(roots: readonly string[], dir: string): string[] {
+  const clean = (p: string) => p.replace(/\/+$/, '')
+  return roots.filter((r) => clean(r) !== clean(dir) && clean(r) !== '')
+}
+
+/** "api + web": the repositories of a run on the panel's row ('' for a run in one). */
+export function runReposLabel(run: { repos?: readonly Pick<RepoInfo, 'name'>[] }): string {
+  return (run.repos ?? []).map((r) => r.name).join(' + ')
+}
+
+/** Where a step works: "in api", "in web, api"; '' when it works in all of the run's repositories (or in its only one). */
+export function stepReposLabel(step: { repos?: readonly string[] }): string {
+  const repos = step.repos ?? []
+  return repos.length > 0 ? `in ${repos.join(', ')}` : ''
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+/** A repository of a run in a line: its branch from its base, the commits beyond it, the files changed when known. */
+export function repoLine(repo: Pick<RepoInfo, 'branch' | 'base' | 'ahead' | 'taskState'>, change?: Pick<RepoChangeInfo, 'files' | 'note'> | null): string {
+  const parts = [repo.branch ? `${repo.branch} ← ${repo.base || '?'}` : 'no branch']
+  if (repo.ahead > 0) parts.push(plural(repo.ahead, 'commit', 'commits'))
+  if (change && !change.note) parts.push(change.files === 0 ? 'no files changed' : plural(change.files, 'file', 'files') + ' changed')
+  if (repo.taskState) parts.push(repo.taskState)
+  return parts.join(' · ')
+}
+
+/** What the toast says after Create pull requests…: one line per repository. */
+export function pullRequestsSummary(results: readonly PullRequestInfo[]): string {
+  return results
+    .map((p) => (p.url ? `${p.repo}: ${p.url}` : p.skipped ? `${p.repo}: left out (${p.error})` : `${p.repo}: failed (${p.error})`))
+    .join('\n')
 }

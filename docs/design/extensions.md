@@ -1,13 +1,13 @@
 # Extensions: feature modules (level 1) and external extensions (level 2)
 
-Status: level 1 implemented (Docker, TODO list and the release check migrated; Docker, Kubernetes and AWS Profiles have since moved on to level-2 extensions, see [Separate packages](#separate-packages-database-kubernetes-docker-aws)). Level 2 implemented in its first version (contract 1), color themes included: see [what is implemented and the decisions taken](#level-2-implemented-v1). Editor decorations and quick fixes are implemented ([decisions](#editor-decorations-implemented)). Of the component catalog, `table`, `form` and `chart` are implemented, for panels and tab views ([decisions](#table-form-and-chart-implemented)); Extension processes that declare a sandbox are confined by the operating system ([Sandbox](#sandbox)). `markdown`, `cards`, `stack`, the file menu and file icons are designed, not implemented ([plan](#implementation-plan-level-2)).
+Status: level 1 implemented (Docker, TODO list and the release check migrated; Docker, Kubernetes and AWS Profiles have since moved on to level-2 extensions, see [Separate packages](#separate-packages-database-kubernetes-docker-aws)). Level 2 implemented in its first version (contract 1), color themes included: see [what is implemented and the decisions taken](#level-2-implemented-v1). Editor decorations and quick fixes are implemented ([decisions](#editor-decorations-implemented)). Of the component catalog, `table`, `form` and `chart` are implemented, for panels and tab views ([decisions](#table-form-and-chart-implemented)); Extension processes that declare a sandbox are confined by the operating system ([Sandbox](#sandbox)). `markdown`, `cards`, `stack`, the file menu and file icons are designed, not implemented ([plan](#implementation-plan-level-2)). Extension [sources](#sources-catalogs-beyond-the-default) (catalogs next to the default one) are implemented ([as built](#sources-as-built)).
 
 Flint should be easy to extend through an explicit contract. Two levels:
 
 1. **Feature modules** (level 1): features inside Flint's repository. A feature is one Go package plus one frontend directory, listed once on each side. No edits to `settings.go`, `settings.ts`, `SettingsView`, `main.go`'s service list, the tool table or the panel list.
 2. **External extensions** (level 2): separate processes in any language, installed explicitly by the user, talking JSON-RPC 2.0 over stdio and described by a manifest. Flint renders their UI from data (no extension JavaScript or HTML in the WebView). Level 2 is built on level 1: an extension's contributions land in the same registries as a feature module's.
 
-Contents: [Goals](#goals) · [Level 1](#level-1-feature-modules) · [Level 2](#level-2-external-extensions) ([themes](#themes-and-file-icons) · [components](#component-catalog) ([implemented](#table-form-and-chart-implemented)) · [tab views](#tab-views) · [editor decorations](#editor-decorations) · [sandbox](#sandbox) · [implemented](#level-2-implemented-v1)) · [Remaining migration](#what-remains-to-migrate) · [Open questions](#open-questions)
+Contents: [Goals](#goals) · [Level 1](#level-1-feature-modules) · [Level 2](#level-2-external-extensions) ([themes](#themes-and-file-icons) · [components](#component-catalog) ([implemented](#table-form-and-chart-implemented)) · [tab views](#tab-views) · [editor decorations](#editor-decorations) · [distribution](#distribution-the-signed-index) · [sources](#sources-catalogs-beyond-the-default) · [sandbox](#sandbox) · [implemented](#level-2-implemented-v1)) · [Remaining migration](#what-remains-to-migrate) · [Open questions](#open-questions)
 
 ## Goals
 
@@ -17,7 +17,7 @@ Contents: [Goals](#goals) · [Level 1](#level-1-feature-modules) · [Level 2](#l
 - **No startup cost.** Registration is in-memory work before the first window, a few microseconds. Nothing new runs before launch: no I/O, goroutines or backend calls. Panels, Settings pages and tab views stay lazy components.
 - **Ready for level 2.** Every contribution point takes data with ids and orders (not positions in a hand-written list) and remembers who contributed it, so a contribution can come from a module or from an extension, and an extension's can be withdrawn as a whole.
 
-Non-goals: a marketplace; running extension code inside the WebView; changing how existing, non-migrated features work.
+Non-goals: a marketplace (catalogs beyond the default are plain repositories or signed index files the user adds: [Sources](#sources-catalogs-beyond-the-default)); running extension code inside the WebView; changing how existing, non-migrated features work.
 
 ---
 
@@ -652,6 +652,200 @@ Open question 3, decided. "Install from Folder…" left building, integrity and 
 - **Tooling.** `cmd/flint-extindex`: `keygen`, `build` (packs built folders or takes archives, checks manifests with the manifest package and each platform's program, writes reproducible archives and `index.json`), `sign` (secret key from an environment variable or a file, never an argument; refuses without a key and refuses an index Flint would refuse), `verify` (signature, content and, with `-archives`, the files). The release workflow of flint-ide/extensions runs it from a Flint checkout, as its `contract` job runs `flint-extcheck`.
 - **What this does not do.** It does not make an extension safe: a signature says the index came from the key's holder, not that a program is harmless, and the install confirmation stays the trust decision. There is no revocation list beyond publishing a new index (Flint only ever uses the last one fetched), no key rotation scheme (a new key ships with a new Flint, or goes into settings), no rollback protection against a server replaying an older signed index, and no ratings, search or accounts.
 
+### Sources: catalogs beyond the default
+
+Status: implemented; [as built](#sources-as-built) lists where the code differs from this design.
+
+Today Settings ▸ Extensions offers two **default catalogs**: the *repository* (`internal/extensions/catalog`: a shallow git clone of `flint-ide/extensions`, or `FLINT_EXTENSIONS_REPO`, whose Go programs are built on the user's machine) and the *extension index* (the signed index above, `extensions.indexUrl`). Anything else is a folder. A team that publishes its own extensions has to hand out folders, or replace the default index with theirs (`indexUrl`), which hides Flint's own. **Sources** add catalogs *next to* the defaults, without a marketplace service: a source is either a GitHub repository in the same layout as `flint-ide/extensions` or the address of an index that `flint-extindex` built and signed. Flint reads them with the code that reads the defaults, so the same manifest rules, checksums, signatures and install confirmation apply. Nothing about the protocol or the manifest changes.
+
+#### The setting
+
+```json
+"extensions": {
+  "sources": [
+    { "repo": "acme/flint-extensions", "name": "Acme" },
+    { "index": "https://extensions.acme.dev/v3/index.json", "publicKey": "3q2+7w…=", "name": "Acme (prebuilt)" }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `repo` | `owner/repo` on github.com. Flint clones `https://github.com/<owner>/<repo>.git` with `git` and the user's own credentials, exactly as it clones the default repository, and reads one extension per top-level folder |
+| `index` | the `https` address of an `index.json` built with `flint-extindex build` and signed with `flint-extindex sign`; the signature is `<index>.sig` |
+| `publicKey` | the Ed25519 public key (base64, 32 bytes) the index must be signed with. Required with `index`, not allowed with `repo` |
+| `name` | what Flint calls the source in Settings, on cards and in confirmations; at most 60 characters of plain text. Empty: `owner/repo`, or the index's host |
+
+Exactly one of `repo` and `index`. Rules, checked in Go by the section's `Check` (a source that fails them can't be saved, and the reason names the entry) and again by `Normalize` on load (a bad entry is dropped, the others kept):
+
+- **`repo`**: `owner` is 1–39 characters of letters, digits and single dashes, not starting or ending with a dash (GitHub's rule); `repo` is 1–100 characters of letters, digits, `.`, `_` and `-`, not `.` or `..`; a trailing `.git` is removed. Nothing else is accepted: no URL, no other host, no path, no `git@` form. The clone address is built by Flint, never taken from the setting, and passed to `git clone` after `--`.
+- **`index`**: parsed with `net/url`; the scheme must be `https` (not `http`, not even for loopback: tests use `httptest.NewTLSServer` and its client's transport); no user name or password; **no query string and no fragment** (a token in `?token=` is a credential too, and `<index>.sig` must be a plain address); a host is required; at most 2,048 bytes. Redirects follow the index client's existing rules (https only, at most 5).
+- **`publicKey`**: `index.ParsePublicKey`, as for `indexPublicKey`.
+- **`name`**: no control characters, trimmed, at most 60 characters.
+- **At most 20 sources**, and no two with the same identity (below). A source equal to a default catalog (`flint-ide/extensions`, the address in `FLINT_EXTENSIONS_REPO` when it is a GitHub repository, or the effective `indexUrl`) is refused as a duplicate.
+
+Each source has an **identity**, the string Go and the frontend use to name it: `repo:<owner>/<repo>` in lower case (GitHub names are case-insensitive), or `index:<url>` with the scheme and host in lower case. The bindings take this identity and look it up in the current settings; no binding takes a URL or a repository name from the web view.
+
+`sources` is a user setting in `settings.json`, like `indexUrl`: Flint has no project settings, so a repository can't add a source. The web view can write settings, though, so the setting alone grants nothing: what lets a source install is the user's *trust*, which only Go records, after a native dialog (below).
+
+#### Package and types
+
+New package `internal/extensions/sources`, pure (no I/O beyond what its callers pass in), so it is table-tested:
+
+```go
+type Kind string // "repo" | "index"
+
+type Source struct {
+	Repo      string `json:"repo,omitempty"`      // "owner/repo"
+	Index     string `json:"index,omitempty"`     // https address of index.json
+	PublicKey string `json:"publicKey,omitempty"` // with Index
+	Name      string `json:"name,omitempty"`
+}
+
+func (s Source) Check() error       // the rules above, one entry
+func Check(list []Source) error     // every entry, at most 20, no duplicates, no default
+func (s Source) Kind() Kind
+func (s Source) ID() string         // "repo:acme/flint-extensions" | "index:https://…"
+func (s Source) TrustKey() string   // ID, plus "\n"+PublicKey for an index: a new key means a new trust question
+func (s Source) Label() string      // Name, else owner/repo, else the index's host
+func (s Source) CloneURL() string   // "https://github.com/<owner>/<repo>.git" (repo only)
+
+// Merging listings for display and for the install check.
+type Offer struct{ Source, ID, Name, Version string } // one entry of one source
+type Verdict struct {
+	Offer
+	Refused string // "" when installable from this source; else why not, for the card
+}
+func Merge(defaultIDs map[string]bool, offers []Offer, order []string) []Verdict
+
+// Trust, stored by the caller in state.json.
+type Trust map[string]time.Time // TrustKey → when the user said yes
+func (t Trust) Has(s Source) bool
+func (t Trust) Prune(list []Source) Trust // drops sources no longer configured
+```
+
+`internal/features/extensions` wires it:
+
+- `Settings.Sources []sources.Source` (JSON `sources`; written only when non-empty), checked in `check` with `sources.Check` and the default addresses, cloned in `cloneSettings`.
+- `sources.go`: a `sourceSet` that keeps, per configured source identity, either a `*catalog.Catalog` (repo; `Dir` `<cache>/Flint/extension-sources/<hash>`, where `<hash>` is the first 16 hex digits of the SHA-256 of the identity, so the setting never becomes a path) or an `indexStore` (index; cache `<config>/extension-sources/<hash>/`). Both are created on first use and dropped, with their folders, when the source leaves the setting (`SettingsChanged`). `indexStore` is generalized to take its address and key from a function instead of reading `indexSource()` itself; the default index is one more instance of it.
+- `catalog.Catalog` gains `Options.MaxEntries` (default 500 folders read; the rest are ignored and the listing says so) and `Prepare` returns the `Entry` it prepared, so the install can pass `host.Expected{ID, Version}` and the id that was checked is the id that is installed.
+- The module declares the `state.json` key `extensionSources`: `{ "trusted": { "<trust key>": "<RFC 3339 time>" }, "origins": { "<extension id>": "<source identity>" } }`. Only Go writes it. Bounded: 100 trusted entries, 500 origins.
+
+#### Conflicting ids: refused, not namespaced
+
+An extension's id is its folder name (`<config>/extensions/<id>/`), the prefix of every id it contributes, the key of its settings object and its keyring account. Namespacing by source would change all of those and make the same extension two extensions depending on where it came from. So **a source never gets an id another catalog has; a conflict is refused, visibly**:
+
+1. **Reserved publisher.** An entry of a source whose id starts with `flint.` is refused: that publisher is Flint's own catalog's. This holds even when the default catalog was never fetched.
+2. **The default catalogs win.** An entry whose id is in the default repository's listing or in the default index (whatever of the two is cached on disk; no request is made for the check) is refused: "acme.jira is also in Flint's catalog; Flint installs it only from there".
+3. **The first source wins.** When two sources offer one id, the one listed first in `extensions.sources` offers it; the later one shows "also offered by Acme, listed above; Flint installs it from there".
+4. **Installed extensions keep their origin.** Flint records where each install came from (`origins`: the source identity; no entry means a default catalog, a folder, or an install from before this change). An install from a source replaces an installed extension only when that one came from **the same source**; otherwise it is refused before anything is downloaded or built: "acme.jira is installed from Flint's catalog. Uninstall it first to install the one from Acme." The reverse holds too: **Install** or **Update** from a default catalog doesn't replace an extension installed from a source. **Install from Folder…** stays the user's explicit override: it may replace anything, and its confirmation says what it replaces ("replaces Jira 0.3.0 installed from Acme"); afterwards the origin is cleared. Uninstalling clears it as well.
+
+Rules 1–3 are `sources.Merge`, used for the cards and again in Go at install time; rule 4 is checked in Go at install time against `origins`. Refused entries are listed with the reason and no Install button, never hidden, so the user sees the attempt.
+
+#### Trust: asked once per source
+
+Installing from a source the user hasn't trusted first asks, in a native dialog (`Host.Confirm`, like the GitHub CLI token import and other first-use confirmations), before anything is downloaded or built:
+
+> **Trust extensions from Acme?**
+> Acme (github.com/acme/flint-extensions) is a source you added in Settings ▸ Extensions. Flint checks its extensions' manifests (and, for an index, its signature and every download's SHA-256), but nobody at Flint has reviewed them, and an extension you install runs as a program on your computer. You'll still confirm each install. — **Trust Acme** / Cancel
+
+- *Yes* records the source's trust key in `state.json` and continues with the usual install (download or build, then the install confirmation). *Cancel* records nothing and installs nothing; the next install asks again.
+- **Once per source**: later installs and updates from it skip this dialog, never the install confirmation. An index source whose `publicKey` changed is a new trust key, so it asks again. A source removed from the setting loses its trust (`Trust.Prune` on the next settings change), so adding it again asks again.
+- **Forget Trust** on the source in Settings drops it (a binding that can only take trust away). There is no binding that grants trust: the dialog is the only way, and in the dev-only server build it answers yes like every native confirmation there.
+- Listing a source (cloning it, downloading its index) needs no trust: it runs nothing, it's a user action, and what it shows is plain text from manifests or the verified index, with their limits.
+
+#### Fetching and installing
+
+- **Only on a user action**, like the default index: **Refresh** on a source, or **Refresh Sources**, in Settings ▸ Extensions. Nothing at startup, no timer. What was fetched before is shown from the clone or the verified index cache.
+- **repo**: `catalog.Catalog` with the source's clone address, the same `git` flags (`GIT_TERMINAL_PROMPT=0`, `--depth 1`, `--no-tags`, no submodules), the same `go build -trimpath` with `CGO_ENABLED=0` inside the folder, the same `buildTarget` link checks. The build runs only after the trust question.
+- **index**: `index.Client.Fetch` with the source's key (signature verified before parsing), `Download` (exact size, SHA-256), `Extract` (the archive rules), then `host.InstallExpected` with the entry's id and version. Same limits.
+- **The confirmation is marked.** `host.Expected.Note` opens the native install confirmation with "From Acme (github.com/acme/flint-extensions), a source you added." for a repo, and "From Acme (extensions.acme.dev): the index's signature and this download's SHA-256 were checked." for an index, followed by the usual manifest, program, permissions, sandbox and what an update adds. Permissions are therefore shown before install exactly as for the defaults.
+- After a successful install Go records `origins[id] = source identity`.
+
+#### UI
+
+Settings ▸ Extensions gets a **Sources** section after the repository and the index (`SourcesSection.tsx`, with `sourcesModel.ts` for the pure parts):
+
+- One block per source, in setting order: its name, where it is (`github.com/acme/flint-extensions` or the index's host), **Trusted** or **Not trusted yet**, when it was last fetched, and **Refresh**, **Forget Trust** (when trusted) and **Remove**. Below, its entries as the repository's and index's cards are drawn (they are reused with a `source` prop): name, version, publisher, permissions, status (*Not installed*, *Installed*, *Update available*, *Refused* with its reason) and **Install…** / **Update…**.
+- **Add Source…** opens a small form: GitHub repository *or* index address and public key, and an optional name. Saving goes through the settings save, so Go's checks decide, and their message is shown under the form.
+- **Installed** cards of extensions with a source origin show "From Acme" next to the version. Default-catalog and folder installs show nothing new.
+- Palette: **Refresh Extension Sources**.
+
+New bindings on `ExtensionsAPI` (each takes a source identity, checks it against the current setting in Go, and refuses anything else):
+
+```go
+func (a *API) Sources() []SourceStatus                          // configured sources, trust, cached entries with verdicts, origins; no request
+func (a *API) RefreshSource(id string) (SourceStatus, error)    // clone/fetch or download+verify
+func (a *API) InstallFromSource(id, entry string) (*host.Info, error) // entry: folder (repo) or extension id (index); trust dialog, checks, install confirmation; nil when cancelled
+func (a *API) ForgetSourceTrust(id string) error
+```
+
+`API.Install` (folder) and `InstallFromCatalog` / `InstallFromIndex` (defaults) apply rule 4 and update `origins`; `Uninstall` clears it.
+
+#### Security
+
+- **A source is untrusted input.** Its folder names, manifests and index are read with the existing parsers and bounds (manifest 1 MiB and its rules, index 4 MiB, 500 folders per clone); the source's own text never names the source (the name is the user's setting), so a source can't call itself "Flint".
+- **No silent override**: the four rules above; conflicts are refused, listed and explained.
+- **Addresses**: GitHub repos are reduced to two validated names and the address is built by Flint; index addresses are https-only, without credentials, query or fragment; redirects follow the index client's https-only rule.
+- **Trust lives outside the web view's reach**: `settings.json` can be written by the frontend, `state.json`'s `extensionSources` only by Go after a native dialog; no binding grants trust.
+- **The install confirmation stays the decision for each install**, with the source in its first line. Trusting a source skips only the source question.
+- **Agents**: an agent that edits `settings.json` can add a source, but can't trust it or install from it: the dialogs are the user's (principle 4: a human decision is never taken by an agent).
+- **No new dependency**: `net/url`, `crypto/sha256`, `git`, `go` and the existing index and catalog code.
+- **Privacy**: site/reference/privacy-and-security.md lists the new requests (a clone or fetch of a source repository with the user's git credentials; anonymous GETs of a source index, its signature and a chosen archive), only on **Refresh** or **Install**.
+
+#### Tests
+
+- `internal/extensions/sources`, table-driven:
+  - *parsing and validating*: valid repos and indexes; `owner/repo.git` trimmed; rejected: empty, both or neither of `repo` and `index`, a URL or `git@` form in `repo`, bad owner and repo names (leading dash, `..`, too long, spaces, `/` in a name), `http://` (also loopback), `file:`, `ftp:`, user info, query, fragment, no host, an over-long address, a missing or malformed key, a key with `repo`, control characters and over-long names, more than 20 entries, duplicates by identity (case and `.git` variants), a source equal to the default repository or index; `ID`, `TrustKey` and `Label` for each kind.
+  - *merging*: a `flint.` id refused; an id in the default ids refused; two sources with one id (the first wins, the second refused naming it); a source with no conflicts; empty default ids (offline); duplicate ids inside one repo source (both listed, as today).
+  - *trust*: `Has` per trust key; a changed public key is untrusted; `Prune` drops removed sources and keeps the rest.
+- `internal/features/extensions/sources_test.go`, with `featuretest`'s host (a counting `Confirm`), a local bare git repository as a repo source (the catalog tests' fixture, with the clone address overridable in tests only) and an `httptest.NewTLSServer` index signed with a test key:
+  - the trust prompt is shown on the first install from a source and not on the second; declining installs nothing and asks again next time; a second source asks on its own; a changed key asks again; **Forget Trust** asks again; removing and re-adding the source asks again;
+  - the trust prompt comes before any download or build (the server sees no archive request, `go` is not run);
+  - rule 4: an install from a source over a default-catalog or another source's install is refused before the trust prompt; an update from the same source is allowed; a folder install over a source install is allowed and clears the origin; uninstall clears it;
+  - an index source with a bad signature or a wrong SHA-256 installs nothing; a repo source whose prepared manifest id differs from the listed one is refused by `InstallExpected`;
+  - settings: `sources` round-trips through JSON; `Check` refuses each bad entry with its index in the message; `Normalize` drops bad entries on load.
+- `catalog`: `MaxEntries`; `Prepare` returns the entry.
+- Frontend: `sourcesModel.test.ts` (rows per source, labels, refused reasons, "From …" on installed cards), `settings.test.ts` (coercing `sources` like Go).
+- `examples/extensions/hello` (below) gets a conformance test like the other examples and is packed and verified by a `flint-extindex` test (`build`, `sign`, `verify`), so the guide's commands are exercised.
+
+#### Guide and documentation
+
+- **`examples/extensions/hello`**: the smallest useful extension, in Go with the standard library: one `list` panel, one command that shows a message, `"sandbox": {}`. The guide quotes it, and its conformance test keeps it working.
+- **site/extensions/write-an-extension.md** ("Write an extension") gains, in order: *Start from the example* (copy `examples/extensions/hello`, build it), *Test it from a folder* (**Install from Folder…**, `flint --install-extension`, **Reload** after rebuilding, **Show Log**, `go run ./cmd/flint-extcheck`), and *Publish it* replacing "Getting into the extension index": in flint-ide/extensions (as today); in **your own catalog**, either a GitHub repository with one folder per extension (the default repository's layout; users need `git`, and Go for Go programs) or a signed index (`flint-extindex keygen`, `build`, `sign`, `verify`, and serving `dist/` over https); and *How users add your catalog* (Settings ▸ Extensions ▸ Sources ▸ Add Source…, or the `sources` JSON, and the one-time trust question).
+- site/guides/extensions.md: a section *From another source*; site/extensions/index-format.md's *Your own index* points to sources (next to the default) as well as `indexUrl` (instead of it); site/reference/_settings/extensions.md documents `sources`; site/reference/privacy-and-security.md the requests.
+- site/why-flint.md: "Flint has no extension marketplace: its extensions come from the flint-ide/extensions repository, from catalogs you add (a GitHub repository or a signed index, for example your company's), or from a folder, and there are only a few of them so far."
+- docs/FEATURES.md (Extensions: a **Sources** item), docs/ARCHITECTURE.md (the new cache folders and the `extensionSources` key in *Where Flint stores data*), and this section's status.
+
+#### Not yet
+
+- **A marketplace service**, search across sources, ratings, accounts or uploads.
+- **Other git hosts and generic git URLs** (GitLab, self-hosted, `git@…`): only github.com repositories, so the address is built from two validated names. `FLINT_EXTENSIONS_REPO` remains the escape hatch for the default repository.
+- **Unsigned indexes** or trust on first use of a key: an index source needs its public key in the setting.
+- **Namespacing ids by source**: conflicts are refused instead (above).
+- **Sources from a project** (`.flint/`), or pushed by an organization: sources are the user's setting only.
+- **Automatic refresh or update checks** for sources; installs and updates stay one at a time, on request.
+- **Command line**: `flint` gets no `--install-extension-from <source>` yet; installing from a source needs its two native dialogs, which the CLI path hands to the window like `--install-extension`. Adding it is a follow-up through the same `InstallFromSource`.
+- **Key rotation and rollback protection** for source indexes: as for the default index (open question 3).
+- **Moving an installed extension between sources** without uninstalling.
+
+#### Sources as built
+
+Code: `internal/extensions/sources` (pure: `Source`, `Check`, `Normalize`, `Merge`, `Trust`), `internal/features/extensions/sources.go` (`sourceSet`, the API), `catalog.Options.MaxEntries` and `Prepare` returning the prepared entry, `indexStore` taking an address, a label and a gate. Frontend: `SourcesSection.tsx`, `sourcesModel.ts`, `sourcesStore.ts`, `settings.ts` (`sourcesOf`, `sourceProblem`). Guide: site/extensions/write-an-extension.md and site/guides/extensions.md; example `examples/extensions/hello`.
+
+Decisions kept as designed: refuse, not namespace; the four id rules; trust asked once per source before any download or build and stored by Go only; strict addresses; origins in `state.json`; requests only on Refresh and Install.
+
+Differences and details:
+
+- `sources.Check(list, defaults)` takes the identities of the default catalogs; they come from `Settings.defaultSources` (the default repository, `FLINT_EXTENSIONS_REPO` when it is a github.com address, the effective `indexUrl`). `Normalize` runs on load.
+- `Offer` carries the source's label too, so a refusal can say "also offered by Acme, listed above".
+- `API` has `Sources`, `RefreshSource`, `InstallFromSource`, `ForgetSourceTrust` as designed, plus `SourceOrigins` (extension id → source name) for the "From Acme" marker. A source entry has a `key` (the folder of a repository, the id of an index) that `InstallFromSource` takes.
+- A catalog's `MaxEntries` counts folders read (500 by default); `Listing.Truncated` says when the rest was ignored.
+- Rule 4 is `sourceSet.checkOrigin`, called before the trust dialog for a source install, and before the install for the default repository (after its build, which `Prepare` does first) and the default index (before its download). The folder install is unchanged except that it clears the origin; its confirmation does not yet say "installed from Acme" (the host's *Replace x with y* title names what is replaced).
+- The Sources section shows each source as a card with its entries inside; the default catalogs' cards are not reused with a `source` prop, `SourcesSection.tsx` draws its own, with the same classes.
+- The dev-only server build answers the trust dialog yes, like every native confirmation there.
+- Not done: the command line (`--install-extension-from`). Tests replace the clone address with a local repository through `sourceSet.cloneURL`, which no setting can reach.
+
 ### Sandbox
 
 Code: `internal/extensions/sandbox` (the policy, the Linux rules, the macOS profile, the launcher), `internal/extensions/manifest/sandbox.go` (the manifest section), `internal/extensions/host/sandbox.go` (from a manifest to a confined process, and the words shown to the user).
@@ -781,7 +975,8 @@ Each step is one pull request that leaves Flint shippable.
 6. **Done.** Editor decorations: the `decorationSets` point and `lib/editorDecorations.ts`, the `editor/*` notifications, quick-fix actions, per-set toggles ([implemented](#editor-decorations-implemented)).
 7. **Done:** `flint --install-extension <dir>` and the signed index ([Distribution](#distribution-the-signed-index)).
 8. **Done.** The [sandbox](#sandbox) for extension processes (`run.sandbox`, Landlock and seccomp on Linux, `sandbox-exec` on macOS, `extensions.requireSandbox`).
-9. Later: project extensions (the sandbox exists; [what is still missing](#sandbox)), a protocol reference generated from the Go types.
+9. **Sources**: extra catalogs (`extensions.sources`: GitHub repositories and signed indexes) next to the default ones, trusted once per source, conflicting ids refused ([Sources](#sources-catalogs-beyond-the-default)), with `examples/extensions/hello` and the guide to publish a catalog.
+10. Later: project extensions (the sandbox exists; [what is still missing](#sandbox)), a protocol reference generated from the Go types.
 
 ### Level 2: implemented (v1)
 

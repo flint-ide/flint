@@ -108,3 +108,5 @@ go run ./cmd/flint-extindex verify -key <public key> -archives dist dist/index.j
 2. In **Settings ▸ Extensions ▸ Extension index**, set **Index address** to your `index.json` and **Index public key** to your public key (`extensions.indexUrl` and `extensions.indexPublicKey` in [settings.json](../reference/settings.md#extensions)).
 
 Both are your own settings in Flint's `settings.json`. A repository can't set them.
+
+This **replaces** Flint's own index. To offer your index **next to** Flint's, so users keep both, add it as a [source](../guides/extensions.md#from-another-source) instead (`extensions.sources`, with the same address and public key): Flint then marks your extensions with the source's name, refuses ids that Flint's catalog already has, and asks the user once whether to trust it.

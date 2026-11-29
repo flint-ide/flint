@@ -98,6 +98,11 @@ export class Listing {
     "revision": string;
     "entries": Entry[];
 
+    /**
+     * Truncated: the repository has more folders than were read.
+     */
+    "truncated": boolean;
+
     /** Creates a new Listing instance. */
     constructor($$source: Partial<Listing> = {}) {
         if (!("source" in $$source)) {
@@ -108,6 +113,9 @@ export class Listing {
         }
         if (!("entries" in $$source)) {
             this["entries"] = [];
+        }
+        if (!("truncated" in $$source)) {
+            this["truncated"] = false;
         }
 
         Object.assign(this, $$source);

@@ -93,7 +93,7 @@ A rough guide, from Flint's point of view. Every tool here is good at what it wa
 
 ## When Flint isn't the right choice (yet)
 
-- **You rely on a particular extension.** Flint has no extension marketplace: its [extensions](guides/extensions.md) come from one repository, [flint-ide/extensions](https://github.com/flint-ide/extensions), or from a folder, and there are only a few of them so far.
+- **You rely on a particular extension.** Flint has no extension marketplace: its [extensions](guides/extensions.md) come from the [flint-ide/extensions](https://github.com/flint-ide/extensions) repository, from catalogs you add yourself (a GitHub repository or a signed index, for example your company's: [write an extension](extensions/write-an-extension.md) and publish it in your own), or from a folder, and there are only a few of them so far.
 - **You work on Windows.** Flint runs on macOS and Linux (x86_64 and arm64, with GTK 4 and WebKitGTK 6.0); Windows is planned.
 - **Your language isn't Go, TypeScript/JavaScript, Python or Rust.** Other languages get editing and search, but no language server out of the box.
 - **You need workflows that run across several repositories.** A run works in one repository. Checks and reviews can run at the same time, steps can be asked for files and run only when needed, but one run across repositories is not there yet; a [project item](guides/projects.md) can start one run per repository.

@@ -21,6 +21,7 @@ type API struct {
 	catalog *catalog.Catalog
 	langs   *languageSync
 	index   *indexStore
+	sources *sourceSet
 	fh      feature.Host
 	started sync.Once
 
@@ -64,6 +65,7 @@ func (a *API) Install(dir string) (*host.Info, error) {
 	if err != nil {
 		return nil, err
 	}
+	a.sources.setOrigin(info.ID, "") // the user's explicit override: it came from a folder now
 	return &info, nil
 }
 
@@ -94,11 +96,14 @@ func (a *API) RefreshCatalog() (catalog.Listing, error) { return a.catalog.Refre
 // when the user cancelled. The repository isn't refreshed meanwhile, so what
 // is copied is what was built and confirmed.
 func (a *API) InstallFromCatalog(folder string) (*host.Info, error) {
-	dir, release, err := a.catalog.Prepare(a.ctx(), folder)
+	dir, entry, release, err := a.catalog.Prepare(a.ctx(), folder)
 	if err != nil {
 		return nil, err
 	}
 	defer release()
+	if err := a.sources.checkOrigin("", entry.ID); err != nil {
+		return nil, err
+	}
 	return a.Install(dir)
 }
 
@@ -108,6 +113,9 @@ func (a *API) Uninstall(id string) (bool, error) {
 	err := a.host.Uninstall(id)
 	if errors.Is(err, host.ErrCancelled) {
 		return false, nil
+	}
+	if err == nil {
+		a.sources.setOrigin(id, "")
 	}
 	return err == nil, err
 }

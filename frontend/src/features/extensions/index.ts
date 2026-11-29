@@ -12,6 +12,7 @@ import { showExtensionQuickFixes, toggleDecorationsHidden } from '../../lib/edit
 import { extensionsSettings, featureToggleSettings } from './settings'
 import { installFromFolder, subscribeExtensions } from './store'
 import { checkForExtensionUpdates, fetchIndex } from './indexStore'
+import { refreshAllSources } from './sourcesStore'
 
 /** The editor of the active tab, if it is a file. */
 const activeView = () => viewFor(useEditor.getState().activeId ?? '')
@@ -76,6 +77,13 @@ export default defineFeature({
       category: 'Extensions',
       keywords: 'extension plugin index update upgrade new version',
       run: () => checkForExtensionUpdates(),
+    },
+    {
+      id: 'extensions.refreshSources',
+      title: 'Refresh Extension Sources',
+      category: 'Extensions',
+      keywords: 'extension plugin source catalog repository index fetch refresh',
+      run: () => refreshAllSources(),
     },
   ],
   settingsPages: [{ id: 'extensions', label: 'Extensions', order: 155, component: ExtensionsSection }],

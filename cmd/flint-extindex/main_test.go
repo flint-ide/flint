@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -154,5 +155,51 @@ func TestUsage(t *testing.T) {
 		if _, err := cmd(nil, args...); !errors.Is(err, errUsage) {
 			t.Errorf("%v: %v, want usage", args, err)
 		}
+	}
+}
+
+// The commands of the guide "Write an extension" (site/extensions/write-an-extension.md),
+// on the guide's example: build it, pack it for this platform, sign, verify.
+func TestGuideCommandsOnTheHelloExample(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go is not installed")
+	}
+	src, err := filepath.Abs("../../examples/extensions/hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	built := t.TempDir()
+	build := exec.Command("go", "build", "-trimpath", "-o", filepath.Join(built, "hello"), ".")
+	build.Dir = src
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	manifest, err := os.ReadFile(filepath.Join(src, "flint-extension.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, built, "flint-extension.json", string(manifest), 0o644)
+
+	out, err := cmd(nil, "keygen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`public key: (\S+)\nsecret key: (\S+)\n`).FindStringSubmatch(out)
+	if m == nil {
+		t.Fatalf("keygen printed:\n%s", out)
+	}
+	public, secret := m[1], m[2]
+	dist := filepath.Join(t.TempDir(), "dist")
+	platform := index.Platform()
+	if out, err := cmd(nil, "build", "-out", dist, "-base-url", "https://extensions.example.com/v1", platform+"="+built); err != nil || !strings.Contains(out, "example.hello 0.1.0 (program): "+platform) {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	indexPath := filepath.Join(dist, "index.json")
+	if _, err := cmd(map[string]string{DefaultKeyEnv: secret}, "sign", indexPath); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := cmd(nil, "verify", "-key", public, "-archives", dist, indexPath); err != nil || !strings.Contains(out, "extensions listed: 1") {
+		t.Errorf("verify: %v\n%s", err, out)
 	}
 }

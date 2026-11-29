@@ -108,7 +108,9 @@ func cmdLaunch(sysDir, path string, args []string) (Launch, error) {
 	if _, err := shellenv.Quote(shellenv.KindCmd, path); err != nil {
 		return Launch{}, fmt.Errorf("%s cannot be run through cmd.exe: %v: set the agent's path to its .exe (Settings ▸ Agents)", name, err)
 	}
-	line := `"` + path + `"`
+	// Quote refused a path with a double quote; removing them again changes
+	// nothing and makes the quoting below visibly safe (CodeQL).
+	line := `"` + strings.ReplaceAll(path, `"`, "") + `"`
 	for _, a := range args {
 		q, err := shellenv.Quote(shellenv.KindCmd, a)
 		if err != nil {

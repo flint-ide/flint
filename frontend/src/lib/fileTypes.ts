@@ -15,16 +15,12 @@ export interface FileType {
   readonly server: boolean
   /** One of Flint's own languages, which win over the others. */
   readonly builtin?: boolean
-  /** Extension or file name to the id extension tools know it by, where that isn't `language`. */
-  readonly toolLanguages?: { readonly [key: string]: string | undefined } | null
 }
 
 export interface FileKind {
   readonly language: string
   readonly label: string
   readonly server: boolean
-  /** The id an extension's debugger, test runner and decorations use ("c" for C files in "cpp"). */
-  readonly toolLanguage: string
 }
 
 let table: readonly FileType[] = []
@@ -61,6 +57,5 @@ export function fileTypeFor(path: string): FileKind | undefined {
   const hit =
     find(table.filter((t) => t.builtin), base, ext) ?? find(table.filter((t) => !t.builtin), base, ext)
   if (!hit) return undefined
-  const tool = hit.toolLanguages?.[base] ?? hit.toolLanguages?.[ext]
-  return { language: hit.language, label: hit.label, server: hit.server, toolLanguage: tool ?? hit.language }
+  return { language: hit.language, label: hit.label, server: hit.server }
 }

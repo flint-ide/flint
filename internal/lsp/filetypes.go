@@ -22,9 +22,6 @@ type FileType struct {
 	Server bool `json:"server"`
 	// Builtin: one of Flint's own languages, which win over the others.
 	Builtin bool `json:"builtin"`
-	// ToolLanguages maps an extension or file name to the id extension tools
-	// know it by, where that is not Language ("c" for .c in "cpp").
-	ToolLanguages map[string]string `json:"toolLanguages,omitempty"`
 }
 
 // FileTypes lists the effective file types: Flint's own languages first,
@@ -35,17 +32,7 @@ func FileTypes() []FileType {
 	for _, s := range specs {
 		ft := FileType{
 			Language: s.Language, Label: s.Label, Server: true, Builtin: true,
-			Extensions: slices.Sorted(maps.Keys(s.Extensions)), Filenames: slices.Sorted(maps.Keys(s.Filenames)),
-		}
-		if s.ToolByID {
-			ft.ToolLanguages = map[string]string{}
-			for _, m := range []map[string]string{s.Extensions, s.Filenames} {
-				for k, id := range m {
-					if id != s.Language {
-						ft.ToolLanguages[k] = id
-					}
-				}
-			}
+			Extensions: slices.Sorted(maps.Keys(s.Extensions)), Filenames: []string{},
 		}
 		out = append(out, ft)
 	}

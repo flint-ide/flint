@@ -113,13 +113,13 @@ func (a *AgentAPI) headless(ctx context.Context, v agentView, name, dir, prompt,
 		if !withInstructions {
 			run.instructions = ""
 		}
-		return agent.Headless(ctx, run.kind, run.cfg, dir, prompt, input, run.instructions, a.app.untrustedRun(dir))
+		return agent.Headless(ctx, run.kind, run.cfg, dir, prompt, input, run.instructions, a.app.untrustedAgentRun(dir))
 	}
 	c, ok := v.settings.CustomAgent(name)
 	if !ok {
 		return "", fmt.Errorf("unknown agent %q", name)
 	}
-	return acpdriver.Headless(ctx, customAgentOptions(c, a.app.untrustedRun), dir, prompt+"\n\n"+input)
+	return acpdriver.Headless(ctx, customAgentOptions(c, a.app.untrustedAgentRun), dir, prompt+"\n\n"+input)
 }
 
 // ResolveConflictsCommand returns the shell command that starts an interactive agent
@@ -133,7 +133,7 @@ func (a *AgentAPI) ResolveConflictsCommand(root, operation string, files []strin
 		return "", errors.New("resolving conflicts runs Claude Code (claude) or Codex CLI (codex) in a terminal; install one of them")
 	}
 	kind := agent.Kind(name) // Info.ConflictAgent is always a native agent
-	return agent.InteractiveCommand(kind, a.app.agentConfig(kind), agent.ConflictPrompt(operation, files), a.app.untrustedRun(root))
+	return agent.InteractiveCommand(kind, a.app.agentConfig(kind), agent.ConflictPrompt(operation, files), a.app.untrustedAgentRun(root))
 }
 
 // preferred is the agent headless runs use, from what v read.

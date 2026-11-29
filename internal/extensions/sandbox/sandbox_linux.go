@@ -85,6 +85,13 @@ func seccompAvailable() bool {
 func wrap(p Policy, s Support, argv []string) (launchSpec, error) {
 	rules := p.LinuxRules(s.landlockABI, s.SocketFilter)
 	rules.PrivateTerminals = p.Terminals && s.PrivateTerminals
+	if len(rules.ReadOnly) > 0 && !s.ReadOnly {
+		why := s.ReadOnlyReason
+		if why == "" {
+			why = "not checked"
+		}
+		return launchSpec{}, fmt.Errorf("sandbox: read-only paths are not available here (%s)", why)
+	}
 	if rules.PrivateNetwork && !s.Loopback {
 		why := s.LoopbackReason
 		if why == "" {
@@ -116,7 +123,7 @@ func launch(spec launchSpec, env []string) error {
 	if err := setLimits(spec.OpenFiles); err != nil {
 		return fmt.Errorf("resource limits: %w", err)
 	}
-	private := spec.Linux.PrivateNetwork || spec.Linux.PrivateTerminals
+	private := spec.Linux.PrivateNetwork || spec.Linux.PrivateTerminals || len(spec.Linux.ReadOnly) > 0
 	switch {
 	case private && spec.Stage != 2:
 		return namespaceStage(spec, env)
@@ -134,6 +141,11 @@ func launch(spec launchSpec, env []string) error {
 		if spec.Linux.PrivateTerminals {
 			if err := privateTerminals(); err != nil {
 				return fmt.Errorf("%s: %w", terminalsFailure, err)
+			}
+		}
+		if len(spec.Linux.ReadOnly) > 0 {
+			if err := readOnlyMounts(spec.Linux.ReadOnly); err != nil {
+				return fmt.Errorf("%s: %w", readOnlyFailure, err)
 			}
 		}
 		if err := dropCapabilities(); err != nil {

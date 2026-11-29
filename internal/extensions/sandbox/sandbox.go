@@ -67,6 +67,13 @@ type Support struct {
 	// Without it a policy that closes local sockets leaves them open, and
 	// an agent's network allowlist is refused (AgentAllowlist).
 	SocketFilter bool
+	// ReadOnly: a policy with ReadOnly can be enforced here (a read-only
+	// bind mount in a mount namespace of its own on Linux, where
+	// unprivileged user namespaces are allowed; always on macOS);
+	// ReadOnlyReason says why not. Probe leaves both unset: ProbeReadOnly
+	// fills them, since finding out on Linux starts a process.
+	ReadOnly       bool
+	ReadOnlyReason string
 
 	// landlockABI is what the Linux launcher may use.
 	landlockABI int

@@ -27,11 +27,25 @@ type AgentTasks struct {
 	MaxParallel int `json:"maxParallel"`
 	// Sandbox is "on" to start the agent of every chat in an agent task's
 	// worktree inside the operating system's sandbox
-	// (docs/design/agent-sandbox.md); "off" (the default, also for a
-	// missing value) runs it with the user's rights. An unknown value (a
-	// newer Flint's) reads as on, the safe reading of a request for
-	// confinement; saving one is refused.
+	// (docs/design/agent-sandbox.md); "off" runs it with the user's rights;
+	// "auto" is on where this system can do it properly (Linux with
+	// Landlock and seccomp). "" (or a missing value) is this installation's
+	// default, recorded in state.json: "auto" for a new installation, "off"
+	// for an existing one (docs/design/agent-sandbox-defaults.md). An
+	// unknown value (a newer Flint's) reads as on, the safe reading of a
+	// request for confinement; saving one is refused.
 	Sandbox string `json:"sandbox"`
+	// SandboxCaches is where a confined agent's build tools keep their
+	// caches: "separate" (the default) folders only confined agents use, or
+	// "yours", the user's own cache folders from a fixed list
+	// (sandbox.BuildCaches). An unknown value reads as "separate", which
+	// grants less; saving one is refused.
+	SandboxCaches string `json:"sandboxCaches"`
+	// SandboxWorkspaceChats is "on" to confine the agent of every chat in a
+	// workspace folder (not in a task's worktree) too: its folder is
+	// writable and its .git is not. "off" is the default. An unknown value
+	// reads as on; saving one is refused.
+	SandboxWorkspaceChats string `json:"sandboxWorkspaceChats"`
 	// SandboxWritable are more folders a confined agent may write (a build
 	// cache, a custom agent's data folder): absolute or ~/…, at most
 	// MaxSandboxWritable.
@@ -67,12 +81,27 @@ func (a AgentTasks) Allowlist() bool { return a.SandboxNetwork == NetworkAllowli
 
 // The values of AgentTasks.Sandbox.
 const (
-	SandboxOff = "off"
-	SandboxOn  = "on"
+	// SandboxDefault ("") is this installation's default.
+	SandboxDefault = ""
+	SandboxAuto    = "auto"
+	SandboxOff     = "off"
+	SandboxOn      = "on"
 )
 
-// Confined reports whether agent tasks' agents run in the sandbox.
-func (a AgentTasks) Confined() bool { return a.Sandbox == SandboxOn }
+// The values of AgentTasks.SandboxCaches.
+const (
+	CachesSeparate = "separate"
+	CachesYours    = "yours"
+)
+
+// WorkspaceConfined reports whether chats in workspace folders are confined.
+// The task setting has no such method on purpose: whether tasks are confined
+// depends on the installation and the system, and the App decides it
+// (sandboxMode), so no caller can read the raw value by mistake.
+func (a AgentTasks) WorkspaceConfined() bool { return a.SandboxWorkspaceChats == SandboxOn }
+
+// YourCaches reports whether a confined agent gets the user's own caches.
+func (a AgentTasks) YourCaches() bool { return a.SandboxCaches == CachesYours }
 
 const (
 	maxWorktreeDirLen   = 1024
@@ -85,7 +114,7 @@ const (
 )
 
 func defaultAgentTasks() AgentTasks {
-	return AgentTasks{BranchPrefix: defaultBranchPrefix, MaxParallel: defaultMaxParallel, Sandbox: SandboxOff, SandboxWritable: []string{}, SandboxNetwork: NetworkOpen, SandboxAllowedHosts: []string{}}
+	return AgentTasks{BranchPrefix: defaultBranchPrefix, MaxParallel: defaultMaxParallel, Sandbox: SandboxDefault, SandboxCaches: CachesSeparate, SandboxWorkspaceChats: SandboxOff, SandboxWritable: []string{}, SandboxNetwork: NetworkOpen, SandboxAllowedHosts: []string{}}
 }
 
 // prefixChars are the characters a prefix may use; git allows more, but these
@@ -103,8 +132,20 @@ func CheckAgentTasks(a AgentTasks) error {
 	if err := checkMaxParallel(a.MaxParallel); err != nil {
 		return err
 	}
-	if a.Sandbox != "" && a.Sandbox != SandboxOff && a.Sandbox != SandboxOn {
-		return fmt.Errorf("agentTasks.sandbox must be %q or %q", SandboxOff, SandboxOn)
+	switch a.Sandbox {
+	case SandboxDefault, SandboxAuto, SandboxOff, SandboxOn:
+	default:
+		return fmt.Errorf("agentTasks.sandbox must be %q, %q or %q", SandboxAuto, SandboxOn, SandboxOff)
+	}
+	switch a.SandboxCaches {
+	case "", CachesSeparate, CachesYours:
+	default:
+		return fmt.Errorf("agentTasks.sandboxCaches must be %q or %q", CachesSeparate, CachesYours)
+	}
+	switch a.SandboxWorkspaceChats {
+	case "", SandboxOff, SandboxOn:
+	default:
+		return fmt.Errorf("agentTasks.sandboxWorkspaceChats must be %q or %q", SandboxOff, SandboxOn)
 	}
 	switch a.SandboxNetwork {
 	case "", NetworkOpen, NetworkAllowlist:
@@ -197,10 +238,22 @@ func normalizeAgentTasks(a AgentTasks) AgentTasks {
 		a.MaxParallel = def.MaxParallel
 	}
 	switch a.Sandbox {
-	case "", SandboxOff:
-		a.Sandbox = SandboxOff
+	case SandboxDefault, SandboxAuto, SandboxOff, SandboxOn:
 	default:
 		a.Sandbox = SandboxOn // a newer Flint's value asked for confinement
+	}
+	switch a.SandboxCaches {
+	case "", CachesSeparate:
+		a.SandboxCaches = CachesSeparate
+	case CachesYours:
+	default:
+		a.SandboxCaches = CachesSeparate // a newer Flint's value: the one that grants less
+	}
+	switch a.SandboxWorkspaceChats {
+	case "", SandboxOff:
+		a.SandboxWorkspaceChats = SandboxOff
+	default:
+		a.SandboxWorkspaceChats = SandboxOn // a newer Flint's value asked for confinement
 	}
 	switch a.SandboxNetwork {
 	case "", NetworkOpen:

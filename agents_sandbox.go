@@ -16,6 +16,7 @@ import (
 	"flint/internal/agenthost/hostmode"
 	as "flint/internal/agentsession"
 	"flint/internal/agenttask"
+	"flint/internal/config"
 	"flint/internal/egress"
 	"flint/internal/extensions/sandbox"
 	"flint/internal/git"
@@ -43,6 +44,9 @@ type chatSandbox struct {
 	// egress is the chat's network proxy with agentTasks.sandboxNetwork
 	// "allowlist" (agents_egress.go); nil otherwise.
 	egress *chatEgress
+	// folder is the workspace folder of a workspace chat (real path), ""
+	// for a task chat.
+	folder string
 }
 
 // close ends what the sandbox holds (the proxy): a chat that did not start.
@@ -50,6 +54,15 @@ func (sb *chatSandbox) close() {
 	if sb != nil {
 		sb.egress.close()
 	}
+}
+
+// release ends the sandbox of a chat that has ended or was replaced: its
+// proxy, and its place among the confined workspace folders.
+func (sb *chatSandbox) release(folders *confinedFolders) {
+	if sb.folder != "" {
+		folders.remove(sb.folder)
+	}
+	sb.close()
 }
 
 // definition is the defined agent name is in loaded (nil for any other
@@ -84,12 +97,23 @@ func (a *App) confined(info *as.SessionInfo, sb *chatSandbox) {
 }
 
 // chatSandboxes are the running confined chats' sandboxes, by chat id.
-type chatSandboxes struct{ m sync.Map }
+type chatSandboxes struct {
+	m sync.Map
+	// folders are the workspace folders confined chats run in.
+	folders confinedFolders
+}
 
 func (c *chatSandboxes) set(id string, sb *chatSandbox) {
 	if sb != nil {
-		if old, ok := c.m.Swap(id, sb); ok && old != sb {
-			old.(*chatSandbox).close()
+		old, had := c.m.Swap(id, sb)
+		if had && old == sb {
+			return
+		}
+		if had {
+			old.(*chatSandbox).release(&c.folders)
+		}
+		if sb.folder != "" {
+			c.folders.add(sb.folder)
 		}
 	}
 }
@@ -110,7 +134,7 @@ func (c *chatSandboxes) sandbox(id string) *chatSandbox {
 // drop forgets a chat's sandbox and closes its proxy.
 func (c *chatSandboxes) drop(id string) {
 	if v, ok := c.m.LoadAndDelete(id); ok {
-		v.(*chatSandbox).close()
+		v.(*chatSandbox).release(&c.folders)
 	}
 }
 
@@ -125,23 +149,63 @@ func (c *chatSandboxes) networkRefused(id string) []string {
 
 // agentSandbox returns the sandbox a chat of engine in cwd starts in, with
 // the additional folders of ctx (a joint group's worktrees): nil when the
-// setting is off or cwd is in no agent task's worktree, an error when it must
-// be confined and cannot be. Before it returns a sandbox, the tasks are
-// marked (persisted) as worked in by a confined agent: from then on Flint
-// guards its git there and runs none of the worktree's code unconfined
-// (sandboxedWorktree). def is the defined agent the chat starts as (nil
-// otherwise); this version ignores it: per-agent sandbox settings plug in
-// here.
-func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentdefs.Definition) (sb *chatSandbox, retErr error) {
+// chat is not to be confined, an error when it must be and cannot be.
+//
+// A chat in an agent task's worktree is confined when the task setting is on
+// (tasksConfined: an explicit "on", or "auto"/the installation's default on
+// a system that has what it needs). A chat in any other folder is confined
+// only with agentTasks.sandboxWorkspaceChats "on" (agents_sandbox_workspace.go).
+// Before a task's sandbox is returned, the tasks are marked (persisted) as
+// worked in by a confined agent: from then on Flint guards its git there and
+// runs none of the worktree's code unconfined (sandboxedWorktree). def is
+// the defined agent the chat starts as (nil otherwise); this version
+// ignores it: per-agent sandbox settings plug in here.
+func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentdefs.Definition) (*chatSandbox, error) {
 	_ = def
 	cfg := a.currentSettings().AgentTasks
-	if !cfg.Confined() {
-		return nil, nil
-	}
 	store := a.taskStore()
 	if _, ok := taskContaining(store, cleanFolder(cwd)); !ok {
+		if !cfg.WorkspaceConfined() {
+			return nil, nil
+		}
+		return a.workspaceSandbox(cfg, cwd, engine)
+	}
+	if on, _ := a.tasksConfined(); !on {
 		return nil, nil
 	}
+	return a.taskSandbox(ctx, cfg, store, cwd, engine)
+}
+
+// sandboxSpec is what taskSandbox and workspaceSandbox decide and
+// startSandbox builds a chat's sandbox from.
+type sandboxSpec struct {
+	cfg         settings.AgentTasks
+	s           sandbox.Support
+	cwd, engine string
+	home        string
+	worktrees   []sandbox.AgentWorktree
+	// readOnly are paths inside a worktree the agent may not change (a
+	// workspace chat's .git).
+	readOnly []string
+	// privateBase holds the engine's private folder ("<base>/<engine>").
+	privateBase string
+	// privateIsGranted: privateBase lies in a folder the policy grants
+	// anyway (a task's git folder); otherwise it is granted by itself.
+	privateIsGranted bool
+	// refs are the branch folders a task chat may write.
+	refs []string
+	// workspace: the chat is in a workspace folder, not in a task's worktree.
+	workspace bool
+	folder    string
+	// off ends the errors: the setting that turns this confinement off.
+	off string
+	// before runs once the policy is built, before the chat may start (a
+	// task chat's tasks are marked).
+	before func() error
+}
+
+// taskSandbox is the sandbox of a chat in an agent task's worktree.
+func (a *App) taskSandbox(ctx context.Context, cfg settings.AgentTasks, store agenttask.Store, cwd, engine string) (*chatSandbox, error) {
 	s := probeSandbox()
 	if !s.Available {
 		return nil, fmt.Errorf("the sandbox is not available here (%s): %s", s.Reason, agentSandboxOff)
@@ -175,12 +239,36 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 	}
 	// The engine's private folder, in the worktree's own git folder (which
 	// the agent writes, and git removes with the worktree).
+	return a.startSandbox(sandboxSpec{
+		cfg: cfg, s: s, cwd: cwd, engine: engine, home: home, worktrees: worktrees, refs: refs, off: agentSandboxOff,
+		privateBase: filepath.Join(worktrees[0].GitWrite[0], "flint-agent"), privateIsGranted: true,
+		before: func() error {
+			if err := a.markSandboxed(common); err != nil {
+				return fmt.Errorf("cannot remember the task as sandboxed: %w", err)
+			}
+			return nil
+		},
+	})
+}
+
+// startSandbox builds the sandbox of spec: the engine's private folder, the
+// network allowlist and its proxy, the build caches, the policy and the
+// confiner that wraps the agent's command.
+func (a *App) startSandbox(spec sandboxSpec) (sb *chatSandbox, retErr error) {
+	cfg, s, home, engine := spec.cfg, spec.s, spec.home, spec.engine
+	fail := func(err error) (*chatSandbox, error) {
+		return nil, fmt.Errorf("the sandbox cannot start this agent: %w (or %s)", err, spec.off)
+	}
 	var envKey, envValue, userRoot string
 	var login []string
+	var err error
 	if h, ok := a.engineHome(engine, home); ok {
-		private := filepath.Join(worktrees[0].GitWrite[0], "flint-agent", h.Name)
+		private := filepath.Join(spec.privateBase, h.Name)
 		if login, err = as.PrivateHome(h, private); err != nil {
 			return fail(err)
+		}
+		if !spec.privateIsGranted {
+			login = append(login, private)
 		}
 		envKey, envValue, userRoot = h.Env, private, h.Root
 	}
@@ -189,7 +277,7 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 	var forward []int
 	if cfg.Allowlist() {
 		if ok, why := allowlistSupport(s, cfg.SandboxLocalSockets); !ok {
-			return nil, fmt.Errorf("the sandbox cannot limit this agent's network to Flint's proxy here (%s): set “Network for confined agents” (agentTasks.sandboxNetwork) to Open in Settings ▸ Agents ▸ Agent tasks (or %s)", why, agentSandboxOff)
+			return nil, fmt.Errorf("the sandbox cannot limit this agent's network to Flint's proxy here (%s): set “Network for confined agents” (agentTasks.sandboxNetwork) to Open in Settings ▸ Agents ▸ Agent tasks (or %s)", why, spec.off)
 		}
 		s.Loopback, s.LoopbackReason = true, ""
 		var rules egress.Rules
@@ -205,7 +293,7 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 			}
 		}()
 		forward = []int{proxy.port}
-		if a.mcp != nil && a.allowMCP(cwd) {
+		if a.mcp != nil && a.allowMCP(spec.cwd) {
 			if port, err := a.mcp.Port(); err == nil && port != proxy.port {
 				forward = append(forward, port)
 				forwarded = append(forwarded, "Flint's MCP server")
@@ -217,10 +305,15 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 			}
 		}
 	}
+	caches, err := a.buildCaches(cfg, home)
+	if err != nil {
+		return fail(err)
+	}
 	policy, what, err := sandbox.BuildAgent(sandbox.AgentRequest{
 		Allowlist: cfg.Allowlist(), Forward: forward,
 		GOOS: runtime.GOOS, Home: home, ConfigDir: realPath(a.configDir), RunDir: hostmode.RunDir(a.configDir),
-		Worktrees: worktrees, TempDirs: scriptTempDirs(), State: login,
+		Worktrees: spec.worktrees, ReadOnly: spec.readOnly, TempDirs: scriptTempDirs(), State: login,
+		Caches:       caches.folders,
 		Writable:     expandAll(cfg.SandboxWritable, home),
 		EngineRoots:  a.engineRoots(home),
 		LocalSockets: cfg.SandboxLocalSockets,
@@ -233,10 +326,12 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 	if err != nil {
 		return fail(err)
 	}
-	if err := a.markSandboxed(common); err != nil {
-		return fail(fmt.Errorf("cannot remember the task as sandboxed: %w", err))
+	if spec.before != nil {
+		if err := spec.before(); err != nil {
+			return fail(err)
+		}
 	}
-	sb = &chatSandbox{}
+	sb = &chatSandbox{folder: spec.folder}
 	sb.egress = proxy
 	sb.confiner = func(argv, env []string) ([]string, []string, error) {
 		if !filepath.IsAbs(argv[0]) {
@@ -248,14 +343,24 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 		if proxy != nil {
 			env = proxyEnvironment(env, proxy.port, netEnv)
 		}
+		for _, kv := range caches.vars {
+			k, v, _ := strings.Cut(kv, "=")
+			env = as.SetEnv(env, k, v)
+		}
+		if !spec.workspace {
+			env = withoutGitSigning(env)
+		}
 		args, extra, err := sandbox.Command(launcher, policy, s, argv)
 		if err != nil {
 			return nil, nil, err
 		}
 		return args, append(env, extra...), nil
 	}
-	sb.view = sandboxView(s, policy, what, home, userRoot, refs)
+	sb.view = sandboxView(s, policy, what, home, userRoot, spec.refs, envValue)
 	sb.view.Network = settings.NetworkOpen
+	sb.view.GitReadOnly = spec.workspace
+	sb.view.Caches = caches.mode
+	sb.view.UnsignedCommits = !spec.workspace
 	if proxy != nil {
 		sb.view.Network, sb.view.Hosts, sb.view.Forwarded = settings.NetworkAllowlist, hosts, forwarded
 		sb.view.Notes = append(sb.view.Notes, netNotes...)
@@ -364,7 +469,7 @@ func expandAll(dirs []string, home string) []string {
 // system's gaps and what was not granted. userRoot is the engine's
 // configuration folder the chat has a private copy of, refs the branch
 // folders it may write.
-func sandboxView(s sandbox.Support, p sandbox.Policy, what sandbox.AgentWhat, home, userRoot string, refs []string) *as.SandboxView {
+func sandboxView(s sandbox.Support, p sandbox.Policy, what sandbox.AgentWhat, home, userRoot string, refs []string, private string) *as.SandboxView {
 	v := &as.SandboxView{Mechanism: s.Mechanism, LocalSockets: p.LocalSockets || runtime.GOOS == "darwin" && p.Network, Notes: slices.Clone(p.Notes)}
 	if runtime.GOOS == "linux" {
 		v.Gaps = slices.Clone(s.Gaps)
@@ -389,7 +494,11 @@ func sandboxView(s sandbox.Support, p sandbox.Policy, what sandbox.AgentWhat, ho
 		case "git":
 			add("git's objects and the branches " + strings.Join(refs, ", "))
 		case "state":
-			add("its login " + tildePath(w, home))
+			if w != private {
+				add("its login " + tildePath(w, home))
+			}
+		case "cache":
+			add("build cache " + tildePath(w, home))
 		case "device":
 		default:
 			add(tildePath(w, home))
@@ -443,7 +552,7 @@ func (a *App) sandboxedWorktree(dir string) bool {
 		return false
 	}
 	dir = cleanFolder(dir)
-	on := a.currentSettings().AgentTasks.Confined()
+	on, _ := a.tasksConfined()
 	for _, tasks := range a.taskStore() {
 		for _, t := range tasks {
 			if t.Worktree != "" && (t.Sandboxed || on) && inFolder(t.Worktree, dir) {
@@ -480,6 +589,9 @@ func (a *App) runTrusted(dir string) bool {
 // what git made (sandbox.GitLinks).
 func (a *App) gitGuard(dir string, args []string) error {
 	dir = cleanFolder(dir)
+	if sub := a.plantedRepository(dir); sub != "" {
+		return fmt.Errorf("the agent made a repository in %s: Flint will not run git there", sub)
+	}
 	for _, tasks := range a.taskStore() {
 		for _, t := range tasks {
 			if !t.Sandboxed || t.Worktree == "" || t.GitCommon == "" {
@@ -519,6 +631,20 @@ type AgentSandboxSupport struct {
 	// says why not (agentTasks.sandboxNetwork).
 	Allowlist       bool   `json:"allowlist"`
 	AllowlistReason string `json:"allowlistReason"`
+	// TasksOn is whether agent tasks are confined now (the setting, this
+	// installation's default and the system together). DefaultOn: what the
+	// unset setting means here; DefaultReason says why it is off on this
+	// system when the setting is "auto" or the default is "auto".
+	TasksOn   bool `json:"tasksOn"`
+	DefaultOn bool `json:"defaultOn"`
+	// AutoOn is what "auto" gives here; AutoReason says why it is off.
+	AutoOn        bool   `json:"autoOn"`
+	AutoReason    string `json:"autoReason"`
+	DefaultReason string `json:"defaultReason"`
+	// Workspace: chats in workspace folders can be confined here (the
+	// sandbox with a read-only .git); WorkspaceReason says why not.
+	Workspace       bool   `json:"workspace"`
+	WorkspaceReason string `json:"workspaceReason"`
 }
 
 // AgentSandboxSupport reports what Settings shows next to "Run agent tasks
@@ -530,12 +656,112 @@ func (s *SettingsAPI) AgentSandboxSupport() AgentSandboxSupport {
 		gaps = []string{}
 	}
 	out := AgentSandboxSupport{Available: p.Available, Mechanism: p.Mechanism, Reason: p.Reason, Gaps: gaps, LocalSocketsAlwaysOpen: runtime.GOOS == "darwin"}
+	out.TasksOn, _ = s.app.tasksConfined()
+	s.app.stateMu.Lock()
+	def := s.app.state.AgentSandboxDefault
+	s.app.stateMu.Unlock()
+	out.DefaultOn, _ = sandboxMode(settings.SandboxDefault, def, sandboxGOOS, p)
+	out.AutoOn, out.AutoReason = sandboxAuto(sandboxGOOS, p)
+	if def == settings.SandboxAuto && !out.DefaultOn {
+		// A new installation whose system cannot do it: why it stays off.
+		_, out.DefaultReason = sandboxAuto(sandboxGOOS, p)
+	}
+	switch {
+	case !p.Available:
+		out.WorkspaceReason = p.Reason
+	default:
+		out.Workspace = true
+		if sandboxGOOS == "darwin" {
+			out.Workspace, out.WorkspaceReason = false, workspaceDarwinReason
+		} else if sandboxGOOS == "linux" {
+			out.Workspace, out.WorkspaceReason = probeReadOnly()
+		}
+	}
 	if p.Available {
 		// Without local sockets: Settings says apart that the two settings
 		// cannot be combined (agentTasks.sandboxLocalSockets).
 		out.Allowlist, out.AllowlistReason = allowlistSupport(p, false)
 	}
 	return out
+}
+
+// workspaceDarwinReason is why confined workspace chats are refused on macOS.
+const workspaceDarwinReason = "on macOS .git is only a rule of the sandbox profile, and a hard link to a file in it has not been checked to be refused there"
+
+// CacheView is one folder of the "your own caches" list, for Settings.
+type CacheView struct {
+	Tool string `json:"tool"`
+	Path string `json:"path"`
+	// State is "granted", "missing" (not installed or never used) or
+	// "refused", with Reason.
+	State  string `json:"state"`
+	Reason string `json:"reason"`
+}
+
+// AgentSandboxCaches lists the build caches "Your own caches" would grant a
+// confined agent on this system, each with whether it would be granted
+// (sandbox.BuildCaches, checked as sandbox.BuildAgent checks them): only
+// cache folders, never configuration or credentials.
+func (s *SettingsAPI) AgentSandboxCaches() []CacheView {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return []CacheView{}
+	}
+	home = realPath(home)
+	req := sandbox.AgentRequest{GOOS: runtime.GOOS, Home: home, ConfigDir: realPath(s.app.configDir), RunDir: hostmode.RunDir(s.app.configDir),
+		EngineRoots: s.app.engineRoots(home), Resolve: filepath.EvalSymlinks}
+	out := []CacheView{}
+	for _, f := range sandbox.BuildCaches(runtime.GOOS, home, os.Getenv) {
+		v := CacheView{Tool: f.Tool, Path: tildePath(f.Path, home), State: "granted"}
+		switch why := sandbox.CacheProblem(req, f.Path); {
+		case why == "it doesn't exist":
+			v.State, v.Reason = "missing", why
+		case why != "":
+			v.State, v.Reason = "refused", why
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// AgentSandboxNotice reports whether to offer, once, to turn the sandbox on:
+// this is an existing installation (the sandbox stays off for it), the offer
+// was not answered yet, the sandbox is off and this system can do it
+// properly.
+func (s *SettingsAPI) AgentSandboxNotice() bool {
+	s.app.stateMu.Lock()
+	pending := s.app.state.AgentSandboxNotice == noticePending
+	s.app.stateMu.Unlock()
+	if !pending {
+		return false
+	}
+	if on, _ := s.app.tasksConfined(); on {
+		return false
+	}
+	ok, _ := sandboxAuto(sandboxGOOS, probeSandbox())
+	return ok
+}
+
+// AnswerAgentSandboxNotice records the answer to the offer: turnOn saves
+// agentTasks.sandbox "on". Either way it is not asked again.
+func (s *SettingsAPI) AnswerAgentSandboxNotice(turnOn bool) error {
+	if turnOn {
+		if _, err := s.app.updateSettings(func(cur settings.Settings) settings.Settings {
+			cur.AgentTasks.Sandbox = settings.SandboxOn
+			return cur
+		}); err != nil {
+			return err
+		}
+	}
+	s.app.stateMu.Lock()
+	defer s.app.stateMu.Unlock()
+	next := s.app.state
+	next.AgentSandboxNotice = noticeDone
+	if err := config.SaveJSON(s.app.statePath(), next); err != nil {
+		return err
+	}
+	s.app.state = next
+	return nil
 }
 
 // allowlistSupport says whether agentTasks.sandboxNetwork "allowlist" can be

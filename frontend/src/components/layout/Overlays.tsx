@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Button, FormActions, IconButton } from '@flint-ide/ui'
 import { X } from '@flint-ide/ui/icons'
 import { useGit } from '../../store/git'
@@ -12,6 +13,8 @@ import { useEditor } from '../../store/editor'
 import { inAppNotice } from '../../lib/attention'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Toasts } from './Toasts'
+import * as SettingsAPI from '../../../bindings/flint/settingsapi'
+import { AGENT_SANDBOX_TEXT } from '../../lib/agentSandbox'
 
 /** Global confirm dialog, Sign in with GitHub, the Update Repository picker, context menu, toasts and the agent attention notice. */
 export function Overlays() {
@@ -35,6 +38,7 @@ export function Overlays() {
       <Toasts />
       <div className="toast-stack">
         <AttentionNotice />
+        <SandboxNotice />
       </div>
     </>
   )
@@ -65,6 +69,38 @@ function AttentionNotice() {
       >
         <X />
       </IconButton>
+    </div>
+  )
+}
+
+/**
+ * The one-time offer to turn on the agent sandbox, for an installation from before it was on by default and a system
+ * that can do it properly. Either answer is remembered by Flint, so it never comes back.
+ */
+function SandboxNotice() {
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    let live = true
+    SettingsAPI.AgentSandboxNotice()
+      .then((v) => live && setShown(v))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
+  if (!shown) return null
+  const answer = (turnOn: boolean) => {
+    setShown(false)
+    SettingsAPI.AnswerAgentSandboxNotice(turnOn).catch(() => {})
+  }
+  return (
+    <div className="toast attention" role="alert">
+      <span>
+        <strong>{AGENT_SANDBOX_TEXT.noticeTitle}</strong> {AGENT_SANDBOX_TEXT.noticeBody}
+      </span>
+      <span className="spacer" />
+      <Button variant="primary" size="sm" onClick={() => answer(true)}>{AGENT_SANDBOX_TEXT.noticeTurnOn}</Button>
+      <Button variant="plain" size="sm" onClick={() => answer(false)}>{AGENT_SANDBOX_TEXT.noticeNotNow}</Button>
     </div>
   )
 }

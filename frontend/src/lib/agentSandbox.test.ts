@@ -18,6 +18,13 @@ import {
   coerceSandboxNetwork,
   networkLines,
   normalizeAllowedHost,
+  cacheLine,
+  coerceSandboxCaches,
+  coerceWorkspaceChats,
+  defaultSandboxLine,
+  tasksConfined,
+  workspaceLine,
+  type AgentSandboxSupport,
 } from './agentSandbox'
 
 describe('sandboxLines', () => {
@@ -83,12 +90,79 @@ describe('writable folders', () => {
 })
 
 describe('coerceSandboxMode', () => {
-  it('reads missing as off and an unknown value as on, like Go', () => {
-    assert.equal(coerceSandboxMode(undefined), 'off')
-    assert.equal(coerceSandboxMode(''), 'off')
+  it("keeps missing as the installation's default, reads an unknown value as on, like Go", () => {
+    assert.equal(coerceSandboxMode(undefined), '')
+    assert.equal(coerceSandboxMode(''), '')
+    assert.equal(coerceSandboxMode('auto'), 'auto')
     assert.equal(coerceSandboxMode('off'), 'off')
     assert.equal(coerceSandboxMode('on'), 'on')
     assert.equal(coerceSandboxMode('strict'), 'on')
+  })
+  it('reads the caches and the workspace setting like Go', () => {
+    assert.equal(coerceSandboxCaches(undefined), 'separate')
+    assert.equal(coerceSandboxCaches('yours'), 'yours')
+    assert.equal(coerceSandboxCaches('all'), 'separate')
+    assert.equal(coerceWorkspaceChats(undefined), 'off')
+    assert.equal(coerceWorkspaceChats('on'), 'on')
+    assert.equal(coerceWorkspaceChats('x'), 'on')
+  })
+})
+
+const linux: AgentSandboxSupport = {
+  available: true, mechanism: 'Landlock (ABI 6) and seccomp', reason: '', gaps: [], localSocketsAlwaysOpen: false,
+  defaultOn: true, autoOn: true, workspace: true,
+}
+
+describe('what the switches show', () => {
+  it('follows the saved value, the installation default and the system', () => {
+    assert.equal(tasksConfined('on', null), true)
+    assert.equal(tasksConfined('off', linux), false)
+    assert.equal(tasksConfined('', linux), true)
+    assert.equal(tasksConfined('', { ...linux, defaultOn: false }), false)
+    assert.equal(tasksConfined('', null), false)
+    assert.equal(tasksConfined('auto', { ...linux, autoOn: false }), false)
+    assert.equal(tasksConfined('auto', linux), true)
+  })
+  it('says why it is off by default here', () => {
+    assert.equal(defaultSandboxLine('', linux), 'On by default on this system.')
+    assert.equal(defaultSandboxLine('on', linux), '')
+    assert.equal(defaultSandboxLine('', null), '')
+    assert.equal(defaultSandboxLine('', { ...linux, defaultOn: false, defaultReason: 'off by default on macOS: the Keychain' }), 'Off by default here: off by default on macOS: the Keychain.')
+    assert.match(defaultSandboxLine('', { ...linux, defaultOn: false }), /set up before the sandbox was on by default/)
+    assert.equal(defaultSandboxLine('', { ...linux, available: false, reason: 'no Landlock' }), '')
+  })
+  it('gives the workspace line only where it is unavailable', () => {
+    assert.equal(workspaceLine(linux), '')
+    assert.equal(workspaceLine(null), '')
+    assert.match(workspaceLine({ ...linux, workspace: false, workspaceReason: 'user namespaces are not allowed' }), /Not available here: user namespaces are not allowed\./)
+    assert.match(workspaceLine({ ...linux, available: false, reason: 'no Landlock' }), /Not available here: no Landlock\./)
+  })
+  it('lists the caches with their state', () => {
+    assert.equal(cacheLine({ tool: 'go-build', path: '~/.cache/go-build', state: 'granted', reason: '' }), '~/.cache/go-build (granted)')
+    assert.equal(cacheLine({ tool: 'yarn', path: '~/.cache/yarn', state: 'missing', reason: "it doesn't exist" }), '~/.cache/yarn (not there yet)')
+    assert.equal(cacheLine({ tool: 'pip', path: '~/.ssh', state: 'refused', reason: 'it is inside ~/.ssh' }), '~/.ssh (refused: it is inside ~/.ssh)')
+  })
+  it('warns about your own caches and about signing', () => {
+    assert.match(AGENT_SANDBOX_TEXT.cachesWarning, /can then change what your own builds load/)
+    assert.match(AGENT_SANDBOX_TEXT.cachesWarning, /never configuration or credentials/)
+    assert.match(AGENT_SANDBOX_TEXT.commitsHint, /not signed/)
+    const hint = AGENT_SANDBOX_TEXT.writableHint(10)
+    assert.match(hint, /Build caches/)
+    assert.ok(!/~\/\.npm|go-build/.test(hint))
+  })
+})
+
+describe('the chip of a workspace chat', () => {
+  it('says .git is read-only, the caches and unsigned commits', () => {
+    const base = { mechanism: 'Landlock (ABI 6) and seccomp', writes: ['the worktree'], localSockets: false }
+    const ws = sandboxLines({ ...base, gitReadOnly: true, caches: 'separate' }).join('\n')
+    assert.match(ws, /Git: \.git is read-only here\. The agent edits files and you commit/)
+    assert.match(ws, /Build caches: separate folders/)
+    assert.ok(!/not signed/.test(ws))
+    const task = sandboxLines({ ...base, caches: 'yours', unsignedCommits: true }).join('\n')
+    assert.match(task, /Build caches: your own/)
+    assert.match(task, /not signed/)
+    assert.ok(!/Git: \.git/.test(task))
   })
 })
 

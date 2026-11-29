@@ -22,13 +22,43 @@ import * as settings$0 from "./internal/settings/models.js";
 import * as $models from "./models.js";
 
 /**
+ * AgentSandboxCaches lists the build caches "Your own caches" would grant a
+ * confined agent on this system, each with whether it would be granted
+ * (sandbox.BuildCaches, checked as sandbox.BuildAgent checks them): only
+ * cache folders, never configuration or credentials.
+ */
+export function AgentSandboxCaches(): $CancellablePromise<$models.CacheView[]> {
+    return $Call.ByID(2219685946).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
+ * AgentSandboxNotice reports whether to offer, once, to turn the sandbox on:
+ * this is an existing installation (the sandbox stays off for it), the offer
+ * was not answered yet, the sandbox is off and this system can do it
+ * properly.
+ */
+export function AgentSandboxNotice(): $CancellablePromise<boolean> {
+    return $Call.ByID(671034345);
+}
+
+/**
  * AgentSandboxSupport reports what Settings shows next to "Run agent tasks
  * in a sandbox".
  */
 export function AgentSandboxSupport(): $CancellablePromise<$models.AgentSandboxSupport> {
     return $Call.ByID(513391984).then(($result: any) => {
-        return $$createType0($result);
+        return $$createType2($result);
     });
+}
+
+/**
+ * AnswerAgentSandboxNotice records the answer to the offer: turnOn saves
+ * agentTasks.sandbox "on". Either way it is not asked again.
+ */
+export function AnswerAgentSandboxNotice(turnOn: boolean): $CancellablePromise<void> {
+    return $Call.ByID(988791519, turnOn);
 }
 
 /**
@@ -54,7 +84,7 @@ export function CheckCustomAgents(list: settings$0.CustomAgent[]): $CancellableP
  */
 export function CheckCustomLanguageServers(list: settings$0.CustomLanguageServer[]): $CancellablePromise<settings$0.CustomLanguageCheck[]> {
     return $Call.ByID(2606570930, list).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType4($result);
     });
 }
 
@@ -93,7 +123,7 @@ export function Get(): $CancellablePromise<settings$0.Settings> {
  */
 export function Load(): $CancellablePromise<$models.SettingsView> {
     return $Call.ByID(912481589).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType5($result);
     });
 }
 
@@ -108,7 +138,7 @@ export function Load(): $CancellablePromise<$models.SettingsView> {
  */
 export function ProbeCustomAgent(id: string): $CancellablePromise<acpdriver$0.AgentInfo> {
     return $Call.ByID(3601295811, id).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType6($result);
     });
 }
 
@@ -128,13 +158,15 @@ export function ProbeCustomAgent(id: string): $CancellablePromise<acpdriver$0.Ag
  */
 export function Save(next: settings$0.Settings, base: string): $CancellablePromise<$models.SettingsView> {
     return $Call.ByID(2801417772, next, base).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType5($result);
     });
 }
 
 // Private type creation functions
-const $$createType0 = $models.AgentSandboxSupport.createFrom;
-const $$createType1 = settings$0.CustomLanguageCheck.createFrom;
-const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = $models.SettingsView.createFrom;
-const $$createType4 = acpdriver$0.AgentInfo.createFrom;
+const $$createType0 = $models.CacheView.createFrom;
+const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = $models.AgentSandboxSupport.createFrom;
+const $$createType3 = settings$0.CustomLanguageCheck.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = $models.SettingsView.createFrom;
+const $$createType6 = acpdriver$0.AgentInfo.createFrom;

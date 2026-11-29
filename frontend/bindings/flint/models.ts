@@ -178,6 +178,29 @@ export class AgentSandboxSupport {
     "allowlist": boolean;
     "allowlistReason": string;
 
+    /**
+     * TasksOn is whether agent tasks are confined now (the setting, this
+     * installation's default and the system together). DefaultOn: what the
+     * unset setting means here; DefaultReason says why it is off on this
+     * system when the setting is "auto" or the default is "auto".
+     */
+    "tasksOn": boolean;
+    "defaultOn": boolean;
+
+    /**
+     * AutoOn is what "auto" gives here; AutoReason says why it is off.
+     */
+    "autoOn": boolean;
+    "autoReason": string;
+    "defaultReason": string;
+
+    /**
+     * Workspace: chats in workspace folders can be confined here (the
+     * sandbox with a read-only .git); WorkspaceReason says why not.
+     */
+    "workspace": boolean;
+    "workspaceReason": string;
+
     /** Creates a new AgentSandboxSupport instance. */
     constructor($$source: Partial<AgentSandboxSupport> = {}) {
         if (!("available" in $$source)) {
@@ -200,6 +223,27 @@ export class AgentSandboxSupport {
         }
         if (!("allowlistReason" in $$source)) {
             this["allowlistReason"] = "";
+        }
+        if (!("tasksOn" in $$source)) {
+            this["tasksOn"] = false;
+        }
+        if (!("defaultOn" in $$source)) {
+            this["defaultOn"] = false;
+        }
+        if (!("autoOn" in $$source)) {
+            this["autoOn"] = false;
+        }
+        if (!("autoReason" in $$source)) {
+            this["autoReason"] = "";
+        }
+        if (!("defaultReason" in $$source)) {
+            this["defaultReason"] = "";
+        }
+        if (!("workspace" in $$source)) {
+            this["workspace"] = false;
+        }
+        if (!("workspaceReason" in $$source)) {
+            this["workspaceReason"] = "";
         }
 
         Object.assign(this, $$source);
@@ -532,6 +576,47 @@ export class CIReport {
             $$parsedSource["jobs"] = $$createField8_0($$parsedSource["jobs"]);
         }
         return new CIReport($$parsedSource as Partial<CIReport>);
+    }
+}
+
+/**
+ * CacheView is one folder of the "your own caches" list, for Settings.
+ */
+export class CacheView {
+    "tool": string;
+    "path": string;
+
+    /**
+     * State is "granted", "missing" (not installed or never used) or
+     * "refused", with Reason.
+     */
+    "state": string;
+    "reason": string;
+
+    /** Creates a new CacheView instance. */
+    constructor($$source: Partial<CacheView> = {}) {
+        if (!("tool" in $$source)) {
+            this["tool"] = "";
+        }
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("state" in $$source)) {
+            this["state"] = "";
+        }
+        if (!("reason" in $$source)) {
+            this["reason"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CacheView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CacheView {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CacheView($$parsedSource as Partial<CacheView>);
     }
 }
 

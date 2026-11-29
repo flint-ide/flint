@@ -90,6 +90,14 @@ type Policy struct {
 	// any letter case. Only the macOS profile can enforce it: Landlock has
 	// no "except" (the fingerprint of TakeFingerprint covers both).
 	DenyWrite []string
+	// ReadOnly are paths inside Write that the process may read but not
+	// change, create, rename or remove (a workspace chat's .git). macOS
+	// denies them in the profile, in any letter case. On Linux Landlock
+	// cannot deny inside a folder it allows, so the launcher bind-mounts
+	// each over itself, read-only, in a mount namespace of its own before
+	// it applies Landlock (Support.ReadOnly says this system can). Only
+	// BuildAgent sets it.
+	ReadOnly []string
 	// Notes say what was asked for but not granted, and why.
 	Notes []string
 }

@@ -79,6 +79,9 @@ func launcherPath() (string, error) { return os.Executable() }
 // computer's own: macOS has no private one for an unprivileged process).
 func ProbeLoopback() (ok bool, reason string) { return true, "" }
 
+// ProbeReadOnly: the profile denies writing the paths (Policy.ReadOnly).
+func ProbeReadOnly() (ok bool, reason string) { return true, "" }
+
 // ProbeTerminals: macOS has no private pseudo-terminal instance; a step
 // with Terminals can open the computer's /dev/ttys*.
 func ProbeTerminals() (ok bool, reason string) {

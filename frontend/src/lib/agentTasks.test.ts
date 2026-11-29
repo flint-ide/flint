@@ -203,11 +203,13 @@ describe('agent task settings', () => {
   it('coerces untrusted JSON', () => {
     assert.deepEqual(coerceAgentTasks(undefined), DEFAULT_AGENT_TASKS)
     assert.deepEqual(coerceAgentTasks({ worktreeDir: 'rel', branchPrefix: 'me/' }), {
-      worktreeDir: '', branchPrefix: 'me/', maxParallel: 3, sandbox: 'off', sandboxWritable: [], sandboxLocalSockets: false, sandboxNetwork: 'open', sandboxAllowedHosts: [],
+      worktreeDir: '', branchPrefix: 'me/', maxParallel: 3, sandbox: '', sandboxWritable: [], sandboxCaches: 'separate', sandboxWorkspaceChats: 'off', sandboxLocalSockets: false, sandboxNetwork: 'open', sandboxAllowedHosts: [],
     })
     assert.deepEqual(coerceAgentTasks({ sandbox: 'strict', sandboxWritable: ['~/.npm', 'rel'], sandboxLocalSockets: 'yes' }), {
-      worktreeDir: '', branchPrefix: 'agent/', maxParallel: 3, sandbox: 'on', sandboxWritable: ['~/.npm'], sandboxLocalSockets: false, sandboxNetwork: 'open', sandboxAllowedHosts: [],
+      worktreeDir: '', branchPrefix: 'agent/', maxParallel: 3, sandbox: 'on', sandboxWritable: ['~/.npm'], sandboxCaches: 'separate', sandboxWorkspaceChats: 'off', sandboxLocalSockets: false, sandboxNetwork: 'open', sandboxAllowedHosts: [],
     })
+    const ws = coerceAgentTasks({ sandbox: 'auto', sandboxCaches: 'yours', sandboxWorkspaceChats: 'on' })
+    assert.deepEqual([ws.sandbox, ws.sandboxCaches, ws.sandboxWorkspaceChats], ['auto', 'yours', 'on'])
     const net = coerceAgentTasks({ sandboxNetwork: 'strict', sandboxAllowedHosts: ['Registry.NPMJS.org.', '1.2.3.4', '*.com'] })
     assert.equal(net.sandboxNetwork, 'allowlist')
     assert.deepEqual(net.sandboxAllowedHosts, ['registry.npmjs.org'])

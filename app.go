@@ -54,6 +54,13 @@ type appState struct {
 	TrustedFolders []string `json:"trustedFolders,omitempty"`
 	// ToolCheckShown: the tool check has opened on its own once (first launch).
 	ToolCheckShown bool `json:"toolCheckShown,omitempty"`
+	// AgentSandboxDefault is what agentTasks.sandbox "" means on this
+	// installation: "auto" for one that began with this feature, "off" for
+	// an existing one. Recorded once, at the first start (sandboxInstallDefault).
+	AgentSandboxDefault string `json:"agentSandboxDefault,omitempty"`
+	// AgentSandboxNotice is "pending" until the user answered the one-time
+	// offer to turn the sandbox on, then "done".
+	AgentSandboxNotice string `json:"agentSandboxNotice,omitempty"`
 	// AgentTasks are the agent tasks per repository (tasks_state.go).
 	AgentTasks agenttask.Store `json:"agentTasks,omitempty"`
 	// Accounts are the signed-in accounts (api_accounts.go): login, avatar,
@@ -226,19 +233,26 @@ func NewApp() (*App, error) {
 	a.lsp = lsp.NewManager()
 	a.lsp.Trusted = a.runTrusted // not a confined agent's worktree
 	a.lsp.Config = func(language string) lsp.ServerConfig { return a.currentSettings().ServerConfig(language) }
-	git.Untrusted = func(dir string) bool { return !a.runTrusted(dir) }
+	git.Untrusted = a.gitUntrusted
 	git.Guard = a.gitGuard // a confined agent's worktree (agents_sandbox.go)
 	a.profiles = newProfiles()
 	// Before anything reads settings or state: their sections and keys.
 	if err := registerFeatures(); err != nil {
 		return nil, err
 	}
+	_, stateErr := os.Stat(a.statePath())
+	_, settingsErr := os.Stat(settings.Path(dir))
 	if err := config.LoadJSON(a.statePath(), &a.state); err != nil {
 		return nil, err
 	}
 	// A broken settings file must not keep Flint from starting: what can be
 	// read is used, and the file is left alone until the user fixes it.
 	a.loadStartupSettings()
+	// Before anything else writes state.json: whether this installation is
+	// new decides the sandbox default (agents_sandbox_workspace.go).
+	if err := a.recordSandboxDefault(stateErr == nil, settingsErr == nil); err != nil {
+		a.logf("cannot record the sandbox default: %v", err)
+	}
 	lsp.SetCustomLanguages(a.settings.CustomLanguages())       // no server runs yet, so nothing restarts
 	a.wireTerminals(newTerminalEvents(a), dialHost, spawnHost) // after settings: sessions.background picks
 	a.openUsage()

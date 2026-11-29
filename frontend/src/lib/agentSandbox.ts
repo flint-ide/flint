@@ -15,6 +15,12 @@ export interface SandboxView {
   hosts?: string[] | null
   /** With the allowlist: what stays reachable on this computer ("Flint's MCP server"). */
   forwarded?: string[] | null
+  /** A workspace chat: its .git is read-only, the agent edits files and you commit. */
+  gitReadOnly?: boolean
+  /** Where its build tools keep their caches: 'separate' (folders only confined agents use) or 'yours'. */
+  caches?: string
+  /** Commits it makes on a task's branch are not signed. */
+  unsignedCommits?: boolean
 }
 
 /** Mirrors Go's AgentSandboxSupport (SettingsAPI.AgentSandboxSupport). */
@@ -27,6 +33,25 @@ export interface AgentSandboxSupport {
   /** "Only listed hosts" can be enforced here; allowlistReason says why not. */
   allowlist?: boolean
   allowlistReason?: string
+  /** Agent tasks are confined now (the setting, this installation's default and the system together). */
+  tasksOn?: boolean
+  /** What the unset setting means here; defaultReason says why it is off on a new installation. */
+  defaultOn?: boolean
+  defaultReason?: string
+  /** What "auto" gives here, and why it is off. */
+  autoOn?: boolean
+  autoReason?: string
+  /** Chats in workspace folders can be confined here; workspaceReason says why not. */
+  workspace?: boolean
+  workspaceReason?: string
+}
+
+/** Mirrors Go's CacheView (SettingsAPI.AgentSandboxCaches): one folder of "Your own caches". */
+export interface CacheView {
+  tool: string
+  path: string
+  state: 'granted' | 'missing' | 'refused' | string
+  reason: string
 }
 
 /** The label of the chip; no chip means the agent is not confined. */
@@ -38,6 +63,10 @@ export function sandboxLines(v: SandboxView): string[] {
   return [
     `The agent runs in the operating system's sandbox (${v.mechanism || 'sandbox'}).`,
     `Writes only to: ${writes}.`,
+    ...(v.gitReadOnly ? ["Git: .git is read-only here. The agent edits files and you commit (Flint's Git panel or your terminal)."] : []),
+    ...(v.caches === 'yours' ? ['Build caches: your own (Go, npm, pnpm, yarn, pip, cargo caches). It can change what your own builds load from them.'] : []),
+    ...(v.caches === 'separate' ? ["Build caches: separate folders that only confined agents use, so the first build is cold and none of your own builds load from them."] : []),
+    ...(v.unsignedCommits ? ["Commits it makes on the task's branch are not signed (signing needs keys the sandbox closes). Sign when you merge."] : []),
     "Cannot read: keys, credentials, shell history, keychains, browser profiles, Flint's folder.",
     'Can still read: your environment variables (a token exported in your shell profile), its own login (~/.claude/.credentials.json, ~/.codex/auth.json) and your other files.',
     ...networkLines(v),
@@ -66,15 +95,31 @@ export const sandboxTitle = (v: SandboxView): string => sandboxLines(v).join('\n
 export const AGENT_SANDBOX_TEXT = Object.freeze({
   label: 'Run agent tasks in a sandbox',
   hint:
-    'Off by default. The agent of every chat in an agent task’s worktree (New Agent Task, Delegate, workflow agent and review steps) runs in the operating system’s sandbox: ' +
+    'The agent of every chat in an agent task’s worktree (New Agent Task, Delegate, workflow agent and review steps) runs in the operating system’s sandbox: ' +
     'it writes only its worktree, git’s objects and its task’s branches, temp folders, its login file, a private copy of ~/.claude or ~/.codex for the task and the folders below, ' +
     'and cannot read keys, credentials, shell history, keychains, browser profiles or Flint’s folder. It can still read your environment variables and its own login, and the network ' +
     'stays on for the model provider, so it can send what it reads. Flint runs none of the worktree’s code outside the sandbox (language servers, terminals, run configurations). ' +
     'A chat that cannot be confined does not start. ' +
     'Applies to chats started or resumed after the change; confined chats end when you close the window.',
+  groupLabel: 'Sandbox',
+  workspaceLabel: 'Confine chats in workspace folders',
+  workspaceHint:
+    'Also runs the agent of every chat in a workspace folder (not in an agent task’s worktree) in the sandbox. Its folder is writable and its .git is not: the agent reads git and edits files, and you commit from the Git panel or the terminal. ' +
+    'It works only where the chat’s folder is the top of a git working tree (not a subfolder, not a folder without git). Flint’s own language servers, terminals and run configurations there still run what the agent wrote, with your rights, when you start them. ' +
+    'A chat that cannot be confined does not start. Applies to chats started or resumed after the change.',
+  workspaceUnavailable: (reason: string) => `Not available here: ${reason}. With the switch on, workspace chats do not start; switch it off to run them without the sandbox.`,
+  cachesLabel: 'Build caches',
+  cachesHint:
+    'Go, npm, pnpm, yarn, pip and cargo keep downloaded and compiled code in caches that later builds load without checking it again. By default a confined agent gets cache folders of its own, which only confined agents use: builds work, the first one is cold and nothing you run unconfined reads them. ' +
+    'Your own caches grants the folders below instead: faster, but less safe.',
+  cachesSeparate: 'Separate for confined agents',
+  cachesYours: 'Your own caches',
+  cachesWarning:
+    'A confined agent can then change what your own builds load from these caches (compiled Go packages, downloaded sources, built wheels): choose it only if you would run the agent’s builds anyway. Only cache folders are granted, never configuration or credentials.',
+  commitsHint: 'Commits a confined agent makes on its task’s branch are not signed (signing needs ~/.gnupg, ~/.ssh or an agent’s socket, which the sandbox closes). Sign when you merge or squash.',
   writableLabel: 'Extra folders an agent may write',
   writableHint: (max: number) =>
-    `One folder per line (an absolute folder, or one under ~/), at most ${max}: a build cache (~/.cache/go-build, ~/.npm) or a custom agent’s data folder. Only what the agent needs: programs later run from here run unconfined. Agents’ and tools’ configuration (~/.claude, ~/.codex, ~/.config, ~/.local/bin) is never granted.`,
+    `One folder per line (an absolute folder, or one under ~/), at most ${max}: a custom agent’s data folder (build caches have their own “Build caches” option). Only what the agent needs: programs later run from here run unconfined. Agents’ and tools’ configuration (~/.claude, ~/.codex, ~/.config, ~/.local/bin) is never granted.`,
   socketsLabel: 'Allow local sockets',
   socketsHint:
     'Lets a confined agent open Unix sockets: the Docker socket, ssh-agent, gpg-agent. Off keeps them closed. Cannot be combined with Only listed hosts: a local socket (the session bus, the Docker socket) can start programs outside the sandbox.',
@@ -93,6 +138,11 @@ export const AGENT_SANDBOX_TEXT = Object.freeze({
     `Only listed hosts is not available here: ${reason}. A chat with it selected does not start; select Open to run agents on this system.`,
   allowlistWithSockets:
     'Only listed hosts cannot be combined with Allow local sockets: a local socket (the session bus, the Docker socket) lets the agent start programs outside the sandbox. A chat with both does not start; switch one of them off.',
+  noticeTitle: 'Run agent tasks in a sandbox?',
+  noticeBody:
+    'Flint can run the agent of every agent task in the operating system’s sandbox: it writes only its worktree and cannot read your keys and credentials. It is off for you so nothing changes on its own; each agent gets build caches of its own, so builds keep working (Settings ▸ Agents ▸ Agent tasks ▸ Sandbox). See “The sandbox for agent tasks” in the AI agents guide.',
+  noticeTurnOn: 'Turn on',
+  noticeNotNow: 'Not now',
   unavailable: (reason: string) =>
     `Not available here: ${reason}. With the switch on, agent tasks’ chats do not start; switch it off to run agents without the sandbox.`,
 })
@@ -216,7 +266,65 @@ export const parseFolderLines = (draft: string): string[] =>
     .map((l) => l.trim())
     .filter(Boolean)
 
-/** agentTasks.sandbox as Go reads it: missing or '' is off, an unknown value (a newer Flint's) is on. */
-export function coerceSandboxMode(v: unknown): 'on' | 'off' {
+/**
+ * agentTasks.sandbox as Go reads it: missing or '' is this installation's default (the App decides it), 'auto' is on
+ * where the system can do it properly, 'off' is off, an unknown value (a newer Flint's) is on.
+ */
+export function coerceSandboxMode(v: unknown): '' | 'auto' | 'on' | 'off' {
+  if (v === undefined || v === null || v === '') return ''
+  return v === 'off' || v === 'auto' ? v : 'on'
+}
+
+/** agentTasks.sandboxCaches as Go reads it: an unknown value is 'separate', which grants less. */
+export function coerceSandboxCaches(v: unknown): 'separate' | 'yours' {
+  return v === 'yours' ? 'yours' : 'separate'
+}
+
+/** agentTasks.sandboxWorkspaceChats as Go reads it: missing or '' is off, an unknown value is on. */
+export function coerceWorkspaceChats(v: unknown): 'on' | 'off' {
   return v === undefined || v === null || v === '' || v === 'off' ? 'off' : 'on'
+}
+
+/** Whether agent tasks are confined with this saved value on this system (the switch shows it). */
+export function tasksConfined(value: string, s: AgentSandboxSupport | null): boolean {
+  switch (value) {
+    case 'off':
+      return false
+    case '':
+      return s?.defaultOn === true
+    case 'auto':
+      return s?.autoOn === true
+    default:
+      return true
+  }
+}
+
+/** The line under the agent tasks switch: what it is by default here, or why it is off. */
+export function defaultSandboxLine(value: string, s: AgentSandboxSupport | null): string {
+  if (!s) return ''
+  if (!s.available) return ''
+  if (value === 'on' || value === 'off') return ''
+  if (tasksConfined(value, s)) return 'On by default on this system.'
+  const reason = value === 'auto' ? s.autoReason : s.defaultReason
+  return reason ? `Off by default here: ${reason}.` : 'Off: this installation was set up before the sandbox was on by default. Turn it on to confine agent tasks.'
+}
+
+/** The line under the workspace switch: why it is unavailable here ('' when it is available). */
+export function workspaceLine(s: AgentSandboxSupport | null): string {
+  if (!s) return ''
+  if (!s.available) return AGENT_SANDBOX_TEXT.workspaceUnavailable(s.reason || 'no sandbox on this system')
+  if (s.workspace === false) return AGENT_SANDBOX_TEXT.workspaceUnavailable(s.workspaceReason || 'this system cannot keep .git read-only')
+  return ''
+}
+
+/** One folder of the "Your own caches" list, as Settings shows it. */
+export function cacheLine(c: CacheView): string {
+  switch (c.state) {
+    case 'granted':
+      return `${c.path} (granted)`
+    case 'missing':
+      return `${c.path} (not there yet)`
+    default:
+      return `${c.path} (refused: ${c.reason})`
+  }
 }

@@ -397,6 +397,34 @@ func TestWorkspaceChatRefusals(t *testing.T) {
 			}
 		})
 	}
+	for name, commondir := range map[string]string{"a git folder inside": "", "a common dir inside": "common"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			inner := filepath.Join(dir, ".repo")
+			target := inner
+			if commondir != "" {
+				// gitdir outside, commondir back inside the folder
+				target = t.TempDir()
+				if err := os.WriteFile(filepath.Join(target, "commondir"), []byte(inner+"\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.MkdirAll(inner, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: "+target+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			before := f.drv.count()
+			_, err := f.open(dir)
+			if err == nil || !strings.Contains(err.Error(), "lies inside") || !strings.Contains(err.Error(), agentSandboxWorkspaceOff) {
+				t.Fatalf("err = %v", err)
+			}
+			if f.drv.count() != before {
+				t.Error("an agent started")
+			}
+		})
+	}
 	t.Run("a .git file (a linked worktree) starts", func(t *testing.T) {
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: "+filepath.Join(f.repo, ".git")+"\n"), 0o644); err != nil {

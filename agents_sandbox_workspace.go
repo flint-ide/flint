@@ -242,6 +242,13 @@ func (a *App) workspaceSandbox(cfg settings.AgentTasks, cwd, engine string) (*ch
 	case !info.IsDir() && !info.Mode().IsRegular():
 		return fail(fmt.Errorf("%s/.git is neither a folder nor a file", folder))
 	}
+	if info.Mode().IsRegular() {
+		if dir, err := gitDirInside(folder); err != nil {
+			return fail(err)
+		} else if dir != "" {
+			return fail(fmt.Errorf("the git folder %s of this working tree lies inside %s, where the agent could write its hooks and config", dir, folder))
+		}
+	}
 	root, err := agentCacheRoot()
 	if err != nil {
 		return fail(fmt.Errorf("Flint's cache folder: %w", err))
@@ -259,6 +266,43 @@ func (a *App) workspaceSandbox(cfg settings.AgentTasks, cwd, engine string) (*ch
 	}
 	sb.hooksInside = inside
 	return sb, nil
+}
+
+// gitDirInside reads folder's .git file ("gitdir: <path>", relative to the
+// folder) and the git folder's commondir, and returns the one that lies
+// inside folder ("" when neither does). The agent can write everything
+// inside the folder except <folder>/.git, so a git folder there (git init
+// --separate-git-dir) would let it plant hooks and config. A .git file that
+// cannot be read or understood is an error: the chat fails closed.
+func gitDirInside(folder string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(folder, ".git"))
+	if err != nil {
+		return "", fmt.Errorf("%s/.git cannot be read: %w", folder, err)
+	}
+	line, _, _ := strings.Cut(string(data), "\n")
+	target, ok := strings.CutPrefix(strings.TrimSpace(line), "gitdir:")
+	target = strings.TrimSpace(target)
+	if !ok || target == "" {
+		return "", fmt.Errorf("%s/.git is a file without a gitdir line", folder)
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(folder, target)
+	}
+	dirs := []string{realPath(target)}
+	if c, err := os.ReadFile(filepath.Join(target, "commondir")); err == nil {
+		common := strings.TrimSpace(string(c))
+		if !filepath.IsAbs(common) {
+			common = filepath.Join(target, common)
+		}
+		dirs = append(dirs, realPath(common))
+	}
+	top := filepath.Join(realPath(folder), ".git")
+	for _, d := range dirs {
+		if inFolder(realPath(folder), d) && d != top {
+			return d, nil
+		}
+	}
+	return "", nil
 }
 
 // hooksPathInside: git runs folder's hooks from a folder inside the working

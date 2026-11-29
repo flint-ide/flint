@@ -6,7 +6,7 @@ Remote development comes in three stages, and each one can ship on its own:
 
 - **(a) this document.** From the desktop app, a folder on another machine is opened as a *remote workspace*. Its workflow runs, agent tasks and agent chats run there, in the remote machine's headless Flint daemon, and the desktop app shows and steers them.
 - **(b)** A remote file tree, editor, search and git for the same remote workspace: built, in [remote-workspaces-files.md](remote-workspaces-files.md).
-- **(c)** Remote language servers and debugging.
+- **(c)** Remote language servers and debugging: designed in [remote-workspaces-code.md](remote-workspaces-code.md).
 
 Stage (a) builds the channel, the addressing and the trust rules that (b) and (c) add methods to. [What (b) and (c) add](#what-b-and-c-add) says how they fit without rework.
 

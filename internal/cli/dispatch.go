@@ -36,7 +36,16 @@ type Caller struct {
 	// through Flint's tools only: the command line refuses it every command
 	// that acts, with no dialog.
 	InFlint bool
+	// Remote: the caller is Flint's desktop app on another computer, over
+	// ssh (docs/design/remote-workspaces.md): a person's session, treated
+	// like one in a terminal for commands that act. It is never an agent's:
+	// a remote caller that is also Agent, Detached or Unknown is refused.
+	Remote bool
 }
+
+// RemoteBy says who a remote session's caller is, for the log of a run and
+// for Flint's question.
+const RemoteBy = "from Flint's desktop app over ssh"
 
 // agentLabel names the agent c runs under for a sentence.
 func agentLabel(c Caller) string {
@@ -168,6 +177,8 @@ func DispatchWith(ctx context.Context, r *Registry, req Request, env Env) Respon
 			caller = env.Who()
 		}
 		switch {
+		case caller.Remote && (caller.Agent || caller.Unknown || caller.Detached):
+			return refuse("flint: a remote session cannot be an agent's or an unknown caller's")
 		case caller.Unknown || caller.Detached:
 			return refuse(RefuseText(caller))
 		case caller.Agent:
@@ -280,6 +291,9 @@ func decide(ctx context.Context, c Command, call *Call, caller Caller, confirm f
 	}
 	asked := q
 	asked.Message = strings.TrimRight(q.Message, "\n") + fmt.Sprintf("\n\nAsked from the command line (pid %d, %s).", caller.PID, program)
+	if caller.Remote {
+		asked.Message = strings.TrimRight(q.Message, "\n") + "\n\nAsked by " + caller.What + "."
+	}
 	cctx := ctx
 	if q.Done != nil {
 		var cancel context.CancelFunc

@@ -65,6 +65,11 @@ type Manager struct {
 	// Config returns the user's settings for a language's server; it is read
 	// on every start, and Reconfigure applies a change. Nil uses the defaults.
 	Config func(language string) ServerConfig
+	// PreviewAllowed, when set, says which files a location's preview may be
+	// read from; a location in another file gets no preview and its file is
+	// not opened. A remote workspace's daemon uses it so that no line of a
+	// file outside the session's folder is read for a hostile server's URI.
+	PreviewAllowed func(path string) bool
 
 	lookPath func(string) (string, error)
 
@@ -251,6 +256,45 @@ func (m *Manager) Shutdown() {
 	}
 	wg.Wait()
 	m.stopping.Wait()
+}
+
+// StopUnused stops the servers that have no open document and returns how
+// many it stopped; it waits until they have exited. A document opened for a
+// server that is being stopped starts a new one.
+func (m *Manager) StopUnused() int {
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return 0
+	}
+	used := map[key]bool{}
+	for _, d := range m.docs {
+		used[d.key] = true
+	}
+	var stop []*server
+	for k, e := range m.servers {
+		if used[k] {
+			continue
+		}
+		delete(m.servers, k)
+		delete(m.restarts, k)
+		select {
+		case <-e.ready:
+			if e.srv != nil {
+				stop = append(stop, e.srv)
+			}
+		default:
+			// Still starting: start() sees the entry was replaced and stops it.
+		}
+	}
+	m.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, s := range stop {
+		wg.Add(1)
+		go func() { defer wg.Done(); s.shutdown() }()
+	}
+	wg.Wait()
+	return len(stop)
 }
 
 // request waits for the document's server and performs a call.
@@ -507,6 +551,9 @@ func (m *Manager) withPreviews(locs []Location) []Location {
 	}
 	cache := map[string][]string{}
 	for i := range locs {
+		if m.PreviewAllowed != nil && !m.PreviewAllowed(locs[i].Path) {
+			continue
+		}
 		lines, ok := cache[locs[i].Path]
 		if !ok {
 			lines = m.fileLines(locs[i].Path)

@@ -89,7 +89,7 @@ func (a *App) startChat(ctx context.Context, drv as.Driver, name, cwd string) (a
 	// The in-process manager reads what the context carries (additional
 	// folders, a reviewer's mark, a confiner), which another process would
 	// not get: a confined chat does not survive closing the window.
-	if drv != nil || len(as.Folders(ctx)) > 0 || as.Reviewer(ctx) || as.Confined(ctx) {
+	if drv != nil || len(as.Folders(ctx)) > 0 || as.Reviewer(ctx) || as.Confined(ctx) || as.Model(ctx) != "" {
 		if a.agentMgr == nil {
 			return as.SessionInfo{}, errors.New("agent sessions are not available")
 		}
@@ -116,7 +116,7 @@ func (a *App) resumeChatWith(ctx context.Context, loaded loadedAgents, name, cwd
 		return as.SessionInfo{}, err
 	}
 	var info as.SessionInfo
-	if drv != nil || len(as.Folders(ctx)) > 0 || as.Confined(ctx) { // as startChat
+	if drv != nil || len(as.Folders(ctx)) > 0 || as.Reviewer(ctx) || as.Confined(ctx) { // as startChat
 		if a.agentMgr == nil {
 			return as.SessionInfo{}, errors.New("agent sessions are not available")
 		}

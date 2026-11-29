@@ -123,7 +123,9 @@ func (e *engine) reserveKept(id string, m int, size int64) bool {
 	if i := e.index(id); i >= 0 {
 		for k, rec := range e.runs[i].Records {
 			if k != m {
-				used += keptBytes(rec.Artifacts)
+				used += recordBytes(rec)
+			} else {
+				used += outputBytes(rec.Outputs)
 			}
 		}
 	}
@@ -169,7 +171,9 @@ func (r Run) withKept(m int, files []Artifact) Run {
 	used := int64(0)
 	for k, rec := range r.Records {
 		if k != m {
-			used += keptBytes(rec.Artifacts)
+			used += recordBytes(rec)
+		} else {
+			used += outputBytes(rec.Outputs)
 		}
 	}
 	files = slices.Clone(files)
@@ -187,12 +191,28 @@ func (r Run) withKept(m int, files []Artifact) Run {
 	return r
 }
 
-// boundKept marks the copies past the run's bound not kept, in step order
-// (a run stored by an engine that let them through), and reports whether
-// it changed any.
+// boundKept marks the copies and outputs past the run's bound not kept, in
+// step order (a run stored by an engine that let them through), and reports
+// whether it changed any.
 func boundKept(r Run) (Run, bool) {
 	used, changed := int64(0), false
 	for i := range r.Records {
+		outs := r.Records[i].Outputs
+		for k, o := range outs {
+			if !o.Kept {
+				continue
+			}
+			if o.Size <= maxRunArtifacts-used {
+				used += o.Size
+				continue
+			}
+			if !changed {
+				r, changed = r.clone(), true
+			}
+			outs = slices.Clone(outs) // never changed in place (clone)
+			outs[k].Kept = false
+			r.Records[i].Outputs = outs
+		}
 		files := r.Records[i].Artifacts
 		for k, a := range files {
 			if !a.Kept {

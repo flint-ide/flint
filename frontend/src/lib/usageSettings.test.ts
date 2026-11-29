@@ -23,3 +23,13 @@ test('prices parse from "model in out" lines and format back', () => {
   assert.equal(coerceUsage({ countCacheReads: true }).countCacheReads, true)
   assert.equal(DEFAULT_USAGE.countCacheReads, false)
 })
+
+test('prices take a cache-write price as the fifth number', () => {
+  const { prices, invalid } = parsePrices('claude-x 4 20 0.2 8\nclaude-y 4 20 0 8\nclaude-z 1 2 3 4 5\nbad 1 2 3 -1')
+  assert.deepEqual(prices, { 'claude-x': { in: 4, out: 20, cacheRead: 0.2, cacheWrite: 8 }, 'claude-y': { in: 4, out: 20, cacheWrite: 8 } })
+  assert.deepEqual(invalid, ['claude-z 1 2 3 4 5', 'bad 1 2 3 -1'])
+  assert.equal(formatPrices(prices), 'claude-x 4 20 0.2 8\nclaude-y 4 20 0 8')
+  assert.deepEqual(parsePrices(formatPrices(prices)).prices, prices)
+  assert.deepEqual(coerceUsage({ prices: { m: { in: 1, out: 2, cacheWrite: 3 } } }).prices, { m: { in: 1, out: 2, cacheWrite: 3 } })
+  assert.deepEqual(coerceUsage({ prices: { m: { in: 1, out: 2, cacheWrite: -3 } } }).prices, {})
+})

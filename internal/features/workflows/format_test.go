@@ -135,7 +135,7 @@ func TestParseErrors(t *testing.T) {
 		{"bad file name", "Bad Name", "## A\n\nx\n", "file name"},
 		{"not utf-8", "w", "## A\n\n\xff\n", "UTF-8"},
 		{"no steps", "w", "just text\n", "no steps"},
-		{"unknown key", "w", "## A\nmodel: x\n\ndo\n", `unknown key "model"`},
+		{"unknown key", "w", "## A\nspeed: x\n\ndo\n", `unknown key "speed"`},
 		{"unknown type", "w", "## A\ntype: magic\n", "magic"},
 		{"duplicate titles", "w", "## Go\n\na\n\n## go\n\nb\n", "two steps are named"},
 		{"duplicate by slug", "w", "## Fix it\n\na\n\n## Fix-it\n\nb\n", "two steps are named"},
@@ -388,5 +388,55 @@ func TestAgentNameIsTheDefinedAgentsRule(t *testing.T) {
 		if got := agentdefs.ValidName(name); got != want {
 			t.Errorf("agent %q = %v, want %v", name, got, want)
 		}
+	}
+}
+
+func TestParseModel(t *testing.T) {
+	for _, tc := range []struct {
+		name, src, want, err string
+	}{
+		{"tier", "## A\nmodel: strong\n\ndo\n", "strong", ""},
+		{"tier on review", "## A\ntype: review\nmodel: fast\n\ndo\n", "fast", ""},
+		{"name with agent", "## A\nagent: claude\nmodel: claude-haiku-4-5\n\ndo\n", "claude-haiku-4-5", ""},
+		{"none", "## A\n\ndo\n", "", ""},
+		{"name without agent", "## A\nmodel: claude-haiku-4-5\n\ndo\n", "", "needs agent"},
+		{"flag", "## A\nagent: claude\nmodel: --yolo\n\ndo\n", "", "invalid model"},
+		{"space", "## A\nagent: claude\nmodel: a b\n\ndo\n", "", "invalid model"},
+		{"empty", "## A\nmodel:\n\ndo\n", "", "needs a tier"},
+		{"too long", "## A\nmodel: strong" + strings.Repeat("x", 130) + "\n\ndo\n", "", "invalid model"},
+		{"on script", "## A\n\ndo\n\n## B\ntype: script\nrun: t\nmodel: fast\n", "", "script step has no model"},
+		{"on gate", "## A\n\ndo\n\n## B\ntype: gate\nmodel: fast\n\ncheck\n", "", "gate step has no model"},
+		{"on workflow", "## A\n\ndo\n\n## B\ntype: workflow\nworkflow: x\nmodel: fast\n", "", "workflow step has no model"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w, err := Parse("w", []byte(tc.src))
+			if tc.err != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.err) {
+					t.Fatalf("err = %v, want %q", err, tc.err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := w.Steps[0].Model; got != tc.want {
+				t.Errorf("model = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestResolveKeepsModels(t *testing.T) {
+	sub, err := Parse("sub", []byte("## Inner\nmodel: fast\n\ndo\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	top, err := Parse("top", []byte("## First\n\ndo\n\n## Put\ntype: workflow\nworkflow: sub\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps, err := Resolve(top, func(string) (Workflow, bool) { return sub, true })
+	if err != nil || len(steps) != 2 || steps[1].Model != "fast" {
+		t.Fatalf("steps = %+v, err = %v", steps, err)
 	}
 }

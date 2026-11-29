@@ -4,6 +4,7 @@
 package featuretest
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"flint/internal/feature"
 	"flint/internal/settings"
 	"flint/internal/terminal"
+	"flint/internal/usage"
 )
 
 var _ feature.Host = (*Host)(nil)
@@ -72,21 +74,32 @@ type Host struct {
 	// The workflow steps part: the StartStepChat calls, the scripted chat
 	// results and outputs, the tasks' latest chats, the stopped chats, and
 	// the scripted and recorded RunConfiguration calls.
-	stepChats   []StepChat
+	stepChats []StepChat
+	stepErr   error
+	// stepPrompts are the PromptStepChat calls; promptErr scripts a refusal.
 	stepPrompts []StepPrompt
 	promptErr   error
-	stepErr     error
-	results     map[string]feature.ChatResult
-	finished    map[string]chan struct{} // closed by FinishChat
-	outputs     map[string]string
-	taskChats   map[string]string
-	stopped     []string
-	runResults  map[string]runScript
-	runs        []RunCall
+	// continued are the ContinueStepChat calls; continueErr and
+	// continueChat script their answer (SetContinueError, SetContinueChat).
+	continued    []StepChat
+	continueErr  error
+	continueChat string
+	results      map[string]feature.ChatResult
+	finished     map[string]chan struct{} // closed by FinishChat
+	outputs      map[string]string
+	questions    map[string][]feature.ChatQuestion
+	taskChats    map[string]string
+	stopped      []string
+	runResults   map[string]runScript
+	runs         []RunCall
 	// launches answer RunLaunch, by checkout and name; sandbox answers
 	// ScriptSandbox.
 	launches map[string]feature.RunLaunch
 	sandbox  feature.SandboxSupport
+	// chatModel answers ChatModel (SetChatModel); taskUsage answers TaskUsage
+	// (SetTaskUsage).
+	chatModel func(agent, stepAgent, model string) (feature.ModelChoice, error)
+	taskUsage map[string]usage.TaskUsage
 	// budget is BudgetPause's answer.
 	budget error
 	// issues is GitHubIssues' answer (SetGitHubIssues).
@@ -103,8 +116,11 @@ type StepPrompt struct {
 type StepChat struct {
 	Task, Agent, Prompt string
 	Chat                string
-	// Reviewer is the call's StepChatOptions.Reviewer.
-	Reviewer bool
+	// Reviewer, ReviewerAsks and CodexReview are the call's
+	// StepChatOptions.
+	Reviewer, ReviewerAsks, CodexReview bool
+	// Model and Engine are the call's StepChatOptions'.
+	Model, Engine string
 }
 
 // RunCall is one RunConfiguration call; Sandbox is its options' (a copy).
@@ -132,7 +148,7 @@ func New(ctx context.Context) *Host {
 		tasks: map[string]feature.AgentTask{}, repos: map[string]feature.Repository{},
 		origins: map[string]string{}, chats: map[string]string{},
 		results: map[string]feature.ChatResult{}, finished: map[string]chan struct{}{},
-		outputs: map[string]string{}, taskChats: map[string]string{}, runResults: map[string]runScript{},
+		outputs: map[string]string{}, questions: map[string][]feature.ChatQuestion{}, taskChats: map[string]string{}, runResults: map[string]runScript{},
 		launches: map[string]feature.RunLaunch{}, sandbox: feature.SandboxSupport{Available: true, Mechanism: "fake"},
 	}
 }
@@ -704,7 +720,7 @@ func (h *Host) SetAgents(def string, available ...string) {
 func (h *Host) StartStepChat(ctx context.Context, taskID, agent, prompt string, opts feature.StepChatOptions) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	call := StepChat{Task: taskID, Agent: agent, Prompt: prompt, Reviewer: opts.Reviewer}
+	call := StepChat{Task: taskID, Agent: agent, Prompt: prompt, Reviewer: opts.Reviewer, ReviewerAsks: opts.ReviewerAsks, CodexReview: opts.CodexReview, Model: opts.Model, Engine: opts.Engine}
 	err := h.stepErr
 	switch {
 	case err != nil:
@@ -727,6 +743,60 @@ func (h *Host) StartStepChat(ctx context.Context, taskID, agent, prompt string, 
 	h.taskChats[taskID] = call.Chat
 	h.finished[call.Chat] = make(chan struct{})
 	return call.Chat, nil
+}
+
+// ContinueStepChat records the call (StepChat.Chat is the chat asked for)
+// and opens the chat again under the same id, or SetContinueChat's (a
+// fork), bound to the task, with a new turn that WaitChat waits for; with
+// SetContinueError it opens none. The task must exist.
+func (h *Host) ContinueStepChat(ctx context.Context, taskID, agent, chat, prompt string, opts feature.StepChatOptions) (string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.continued = append(h.continued, StepChat{Task: taskID, Agent: agent, Prompt: prompt, Chat: chat, Reviewer: opts.Reviewer})
+	err := h.continueErr
+	switch {
+	case err != nil:
+	case ctx.Err() != nil:
+		err = ctx.Err()
+	case chat == "" || strings.TrimSpace(prompt) == "":
+		err = errors.New("a step's chat to continue needs its id and a message")
+	default:
+		if _, ok := h.tasks[taskID]; !ok {
+			err = fmt.Errorf("no agent task %s (it was removed)", taskID)
+		}
+	}
+	if err != nil {
+		return "", err
+	}
+	// The message starts a new turn: an earlier FinishChat is over.
+	id := cmp.Or(h.continueChat, chat)
+	h.chats[id] = taskID
+	h.taskChats[taskID] = id
+	h.finished[id] = make(chan struct{})
+	delete(h.results, id)
+	return id, nil
+}
+
+// SetContinueError makes ContinueStepChat fail with err (nil: succeed).
+func (h *Host) SetContinueError(err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.continueErr = err
+}
+
+// SetContinueChat makes ContinueStepChat return chat as the continued
+// chat's id (a fork; "": the id asked for).
+func (h *Host) SetContinueChat(chat string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.continueChat = chat
+}
+
+// ContinuedChats returns the ContinueStepChat calls, in order.
+func (h *Host) ContinuedChats() []StepChat {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.continued)
 }
 
 // PromptStepChat records the call and starts a new turn of the chat: its
@@ -874,6 +944,20 @@ func (h *Host) SetChatOutput(chat, output string) {
 	h.outputs[chat] = output
 }
 
+// ChatQuestions is what SetChatQuestions set for the chat.
+func (h *Host) ChatQuestions(chat string) []feature.ChatQuestion {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.questions[chat])
+}
+
+// SetChatQuestions sets what ChatQuestions returns for the chat.
+func (h *Host) SetChatQuestions(chat string, qs []feature.ChatQuestion) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.questions[chat] = slices.Clone(qs)
+}
+
 // StopChat records the chat and ends its waits with "closed" (an unknown
 // or empty id is a no-op, as in the app).
 func (h *Host) StopChat(chat string) error {
@@ -1001,4 +1085,52 @@ func (h *Host) SetScriptSandbox(s feature.SandboxSupport) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.sandbox = s
+}
+
+// SetChatModel sets ChatModel's answer (nil: a tier maps to its own name on
+// the agent's name as an engine, a model name belongs to the step's agent,
+// every agent runs on one engine).
+func (h *Host) SetChatModel(f func(agent, stepAgent, model string) (feature.ModelChoice, error)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.chatModel = f
+}
+
+// ChatModel returns what SetChatModel set; by default the model is the
+// step's, with "step" as its source, on the engine named like the agent
+// ("claude" for no agent).
+func (h *Host) ChatModel(agent, stepAgent, model string) (feature.ModelChoice, error) {
+	h.mu.Lock()
+	f := h.chatModel
+	h.mu.Unlock()
+	if f != nil {
+		return f(agent, stepAgent, model)
+	}
+	if agent == "" {
+		agent = "claude"
+	}
+	if model == "" {
+		return feature.ModelChoice{Agent: agent, Engine: agent, From: "cli"}, nil
+	}
+	return feature.ModelChoice{Agent: agent, Engine: agent, Model: model, From: "step"}, nil
+}
+
+// SetTaskUsage sets what TaskUsage reports for a task.
+func (h *Host) SetTaskUsage(taskID string, u usage.TaskUsage) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.taskUsage == nil {
+		h.taskUsage = map[string]usage.TaskUsage{}
+	}
+	h.taskUsage[taskID] = u
+}
+
+// TaskUsage returns what SetTaskUsage set (empty by default).
+func (h *Host) TaskUsage(taskID string) usage.TaskUsage {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if u, ok := h.taskUsage[taskID]; ok {
+		return u
+	}
+	return usage.TaskUsage{Chats: map[string]usage.Totals{}, ChatModels: map[string][]string{}}
 }

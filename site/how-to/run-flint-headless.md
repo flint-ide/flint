@@ -62,6 +62,8 @@ In the app, when an agent asks before running a tool and your [approval policy](
 
 To let agents do more unattended, allow it in the agent CLI's own configuration (Claude Code's `permissions.allow`, Codex's approval mode); Flint does not override it.
 
+You can also answer from another terminal: `flint chat questions` lists what agents wait on, `flint chat deny <chat> <request>` refuses one, and `flint chat allow <chat> <request>` allows it once after you confirm on the daemon's console. A question answered one way disappears from the console. A workflow's `review` step needs none of this: Flint answers a reviewer's tool calls itself (reads and Flint's own read-only git tools allowed, every command and everything else refused), see [Let reviews run by themselves](../guides/workflows.md#let-reviews-run-by-themselves).
+
 ## CI
 
 ```sh

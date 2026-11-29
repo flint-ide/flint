@@ -57,6 +57,12 @@ func TestSettings(t *testing.T) {
 		{base(func(s *Settings) { s.ArtifactMaxKiB = 16384 }), base(func(s *Settings) { s.ArtifactMaxKiB = 16384 }), false},
 		{base(func(s *Settings) { s.ArtifactMaxKiB = 0 }), base(nil), true},
 		{base(func(s *Settings) { s.ArtifactMaxKiB = 16385 }), base(nil), true},
+		// reviewerAsks: off by default, kept when on.
+		{base(func(s *Settings) { s.ReviewerAsks = true }), base(func(s *Settings) { s.ReviewerAsks = true }), false},
+		// codexReview: refused ("") by default, "allow" kept, anything else refused.
+		{base(func(s *Settings) { s.CodexReview = CodexReviewAllow }), base(func(s *Settings) { s.CodexReview = CodexReviewAllow }), false},
+		{base(func(s *Settings) { s.CodexReview = "yes" }), base(nil), true},
+		{base(func(s *Settings) { s.CodexReview = "Allow" }), base(nil), true},
 		// Nil lists (an old file, JSON null) become empty ones.
 		{base(func(s *Settings) { s.SandboxWritable, s.Schedules = nil, nil }), base(nil), false},
 	}
@@ -68,7 +74,7 @@ func TestSettings(t *testing.T) {
 			t.Errorf("check(%+v) = %v", c.in, err)
 		}
 	}
-	if d := Section.Default(); !reflect.DeepEqual(d, Settings{MaxAttempts: 3, Nudges: 2, Sandbox: "on", SandboxNetwork: "loopback", SandboxWritable: []string{}, Schedules: []Schedule{}, ArtifactMaxKiB: 1024}) {
+	if d := Section.Default(); !reflect.DeepEqual(d, Settings{MaxAttempts: 3, Nudges: 2, ResumeInterrupted: true, Sandbox: "on", SandboxNetwork: "loopback", SandboxWritable: []string{}, Schedules: []Schedule{}, ArtifactMaxKiB: 1024, UseStepModels: true}) {
 		t.Errorf("default %+v", d)
 	}
 }
@@ -102,6 +108,39 @@ func TestSettingsSandboxFromFile(t *testing.T) {
 		}
 		if got := Section.Get(settings.Normalize(s)).Sandbox; got != c.want {
 			t.Errorf("%s: sandbox %q, want %q", c.json, got, c.want)
+		}
+	}
+}
+
+// resumeInterrupted is on by default and when the key is missing; false
+// turns it off. A value of another type leaves the section unreadable, as
+// for the other booleans: the defaults apply.
+func TestSettingsResumeInterruptedFromFile(t *testing.T) {
+	settings.Register(Section)
+	cases := []struct {
+		json string
+		want bool
+	}{
+		{`{}`, true},
+		{`{"workflows": {}}`, true},
+		{`{"workflows": {"maxAttempts": 2}}`, true},
+		{`{"workflows": {"resumeInterrupted": true}}`, true},
+		{`{"workflows": {"resumeInterrupted": false}}`, false},
+		{`{"workflows": {"resumeInterrupted": null}}`, true},
+	}
+	for _, c := range cases {
+		var s settings.Settings
+		if err := json.Unmarshal([]byte(c.json), &s); err != nil {
+			t.Fatal(err)
+		}
+		if got := Section.Get(settings.Normalize(s)).ResumeInterrupted; got != c.want {
+			t.Errorf("%s: resumeInterrupted %v, want %v", c.json, got, c.want)
+		}
+	}
+	for _, raw := range []string{`{"resumeInterrupted": "no"}`, `{"resumeInterrupted": 0}`} {
+		s := defaultSettings()
+		if err := json.Unmarshal([]byte(raw), &s); err == nil {
+			t.Errorf("%s read without an error", raw)
 		}
 	}
 }
@@ -196,5 +235,28 @@ func TestSandboxNetworkFromFile(t *testing.T) {
 	out, err := json.Marshal(base(nil))
 	if err != nil || !strings.Contains(string(out), `"sandboxNetwork":"loopback"`) {
 		t.Errorf("saved as %s (%v)", out, err)
+	}
+}
+
+func TestSettingsUseStepModels(t *testing.T) {
+	settings.Register(Section)
+	for _, c := range []struct {
+		name, json string
+		want       bool
+	}{
+		{"missing section", `{}`, true},
+		{"missing key", `{"workflows": {"maxAttempts": 2}}`, true},
+		{"on", `{"workflows": {"useStepModels": true}}`, true},
+		{"off", `{"workflows": {"useStepModels": false}}`, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var s settings.Settings
+			if err := json.Unmarshal([]byte(c.json), &s); err != nil {
+				t.Fatal(err)
+			}
+			if got := Section.Get(settings.Normalize(s)).UseStepModels; got != c.want {
+				t.Errorf("useStepModels = %v, want %v", got, c.want)
+			}
+		})
 	}
 }

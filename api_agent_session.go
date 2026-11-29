@@ -28,6 +28,7 @@ type AgentChatAPI struct {
 func newAgentManager(a *App) *as.Manager {
 	m := as.NewManager(a.agentEvent)
 	m.SetActionGate(a.actionGate()) // Flint's tools that act always ask (api_mcp_actions.go)
+	m.SetQuestionsHook(func() { a.emit(eventChatQuestions) })
 	registerDrivers(m, a.untrusted, a.agentConfig, a.offerMCP)
 	syncCustomAgents(m, nil, a.currentSettings().CustomAgents, a.untrusted, a.offerMCP)
 	if p, ok := a.agentPolicy(); ok {
@@ -44,6 +45,9 @@ func (a *App) agentEvent(e as.Event) {
 	// turn once they see a turn_end; counting it later let a defined agent's
 	// max-turns be passed by one.
 	a.observeUsage(e)
+	if e.Kind == as.KindUsageCall {
+		return // only counted: nothing else needs it, and a transcript stays as it is
+	}
 	a.emit(eventAgentEvent, e)
 	a.observeTaskStart(e) // before the tracker moves the queue (tasks_queue.go)
 	a.tasks.Observe(e)    // agent tasks follow their chats (tasks_state.go)
@@ -77,15 +81,7 @@ func (c *AgentChatAPI) Resume(agent, cwd, sessionID, engine string) (as.SessionI
 	}
 	ctx, cancel := context.WithTimeout(c.app.ctx, agentStartTimeout)
 	defer cancel()
-	// A definition added, changed or removed since: read now, and resumed on
-	// exactly what this read found.
-	info, err := c.app.resumeChatWith(ctx, c.app.loadDefinedAgents(), agent, cwd, sessionID, engine)
-	if err == nil {
-		c.app.bindTaskChat(info, cwd, true, sessionID)
-		c.app.usageChats.bind(info.ID, usageChat{chat: sessionID, agent: info.Agent, cwd: cwd, model: info.Model, profile: info.Profile, turnsBefore: c.app.usage.Turns(sessionID)})
-		c.app.adoptChat(info, cwd)
-	}
-	return info, err
+	return c.app.resumeChat(ctx, agent, cwd, sessionID, engine)
 }
 
 // Prompt sends a message; the reply streams as "agent:event" events.

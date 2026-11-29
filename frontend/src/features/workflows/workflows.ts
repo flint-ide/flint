@@ -5,6 +5,7 @@
 
 import type { ScheduleView } from '../../../bindings/flint/internal/features/workflows/models'
 import { RUN_VIEW, runStateText, runStateTone, type RunTone } from '../../lib/workflowRuns'
+import { formatCost, formatTokens } from '../../lib/usage'
 
 /** The run tab's view id (a TabKind). */
 export { RUN_VIEW }
@@ -46,6 +47,45 @@ export interface StepInfo {
   /** In a run: its condition did not hold (output says why); the files its latest attempt left. */
   notRun?: boolean
   kept?: ArtifactInfo[]
+  /** A running step whose chat waits for the user's answer to a permission question (null or absent for none). */
+  question?: QuestionInfo | null
+  /** A script step in a run: what Flint recognised as failing in its output ('' none); the attempts whose whole output is kept. */
+  failures?: string
+  outputs?: OutputInfo[]
+  /** The step's model: key ('' none); in a run the model its latest attempt was asked to run on and the layer that chose it. */
+  model?: string
+  modelUsed?: string
+  modelFrom?: string
+}
+
+/** The permission question a running step's chat waits on (Go: QuestionView); answered through the chat (AgentChatAPI.Respond). */
+export interface QuestionInfo {
+  chat: string
+  request: string
+  title: string
+  kind: string
+  input: string
+  since: number
+  options: { id: string; name: string; kind: string }[]
+}
+
+/** The kept output of one attempt of a script step. */
+export interface OutputInfo {
+  attempt: number
+  size: number
+  /** Its middle was left out (longer than Flint keeps). */
+  cut: boolean
+  /** False when it did not fit the run's 32 MiB. */
+  kept: boolean
+}
+
+/** A kept output as the run tab reads it (API.StepOutput). */
+export interface OutputContent {
+  step: string
+  attempt: number
+  size: number
+  cut: boolean
+  text: string
 }
 
 export interface ArtifactInfo {
@@ -203,9 +243,9 @@ export interface RunGroup {
 export function groupRuns(runs: readonly RunInfo[]): RunGroup[] {
   const newest = (a: RunInfo, b: RunInfo) => b.updated - a.updated
   const groups: RunGroup[] = [
-    { id: 'needs', title: 'Needs you', runs: runs.filter((r) => r.needsUser).sort(newest) },
-    { id: 'running', title: 'Running', runs: runs.filter((r) => !r.needsUser && !isFinished(r)).sort(newest) },
-    { id: 'finished', title: 'Finished', runs: runs.filter((r) => !r.needsUser && isFinished(r)).sort(newest) },
+    { id: 'needs', title: 'Needs you', runs: runs.filter(needsYou).sort(newest) },
+    { id: 'running', title: 'Running', runs: runs.filter((r) => !needsYou(r) && !isFinished(r)).sort(newest) },
+    { id: 'finished', title: 'Finished', runs: runs.filter((r) => !needsYou(r) && isFinished(r)).sort(newest) },
   ]
   return groups.filter((g) => g.runs.length > 0)
 }
@@ -217,11 +257,11 @@ export interface HistoryItem {
   title: string
 }
 
-function historyState(run: Pick<RunInfo, 'state' | 'needsUser'>): HistoryItem['state'] {
+function historyState(run: Pick<RunInfo, 'state' | 'needsUser'> & Partial<Pick<RunInfo, 'steps'>>): HistoryItem['state'] {
   if (run.state === 'done') return 'ok'
   if (run.state === 'failed') return 'failed'
   if (run.state === 'stopped') return 'skipped'
-  return run.needsUser || run.state === 'waiting' || run.state === 'paused' ? 'warn' : 'running'
+  return needsYou(run) || run.state === 'waiting' || run.state === 'paused' ? 'warn' : 'running'
 }
 
 /** How many runs a workflow's history strip shows. */
@@ -237,8 +277,31 @@ export function workflowHistory(runs: readonly RunInfo[], dir: string, workflow:
     .map((r) => ({ id: r.id, state: historyState(r), title: `${r.title || r.workflow}: ${runStateLabel(r)}` }))
 }
 
+/**
+ * Whether a run waits for the user: Go says so (a gate, a failure, a hold), or one of its steps' chats waits for
+ * the answer to a permission question.
+ */
+export const needsYou = (run: Pick<RunInfo, 'needsUser'> & Partial<Pick<RunInfo, 'steps'>>): boolean =>
+  run.needsUser || (run.steps ?? []).some((s) => !!s.question)
+
+/** The question a run waits on, with its step, or null. */
+export function waitingQuestion(run: Pick<RunInfo, 'steps'>): { step: StepInfo; question: QuestionInfo } | null {
+  const step = run.steps.find((s) => !!s.question)
+  return step?.question ? { step, question: step.question } : null
+}
+
+/**
+ * The buttons of a step's question in the run tab: its options in Go's order, labelled by name (or kind), the
+ * one-time allow as the primary one. "Always allow" is left to the chat itself.
+ */
+export function questionButtons(q: Pick<QuestionInfo, 'options'>): { id: string; name: string; primary: boolean }[] {
+  return q.options
+    .filter((o) => o.kind !== 'allow_always')
+    .map((o) => ({ id: o.id, name: o.name || o.kind, primary: o.kind === 'allow_once' }))
+}
+
 /** How many runs wait for the user: the badge of the activity bar and the status bar item. */
-export const needsYouCount = (runs: readonly Pick<RunInfo, 'needsUser'>[]): number => runs.filter((r) => r.needsUser).length
+export const needsYouCount = (runs: readonly (Pick<RunInfo, 'needsUser'> & Partial<Pick<RunInfo, 'steps'>>)[]): number => runs.filter(needsYou).length
 
 /** "Workflows: 2 need you" (the status bar item). */
 export const needsYouText = (n: number): string => `Workflows: ${n} ${n === 1 ? 'needs' : 'need'} you`
@@ -376,6 +439,17 @@ export function artifactRows(step: Pick<StepInfo, 'artifacts' | 'kept'>): { path
   return (step.artifacts ?? []).map((path) => ({ path, left: step.kept?.find((k) => k.path === path) ?? null }))
 }
 
+/** The attempts of a step whose whole output can be shown, latest first. */
+export function outputRows(step: Pick<StepInfo, 'outputs'>): OutputInfo[] {
+  return (step.outputs ?? []).filter((o) => o.kept).reverse()
+}
+
+/** The note above a kept output: which attempt, and that its middle was left out when it was. */
+export function outputNote(c: Pick<OutputContent, 'attempt' | 'size' | 'cut'>): string {
+  const what = `The whole output of attempt ${c.attempt} (${sizeText(c.size)}).`
+  return c.cut ? `${what} It was longer than Flint keeps: its middle was left out.` : what
+}
+
 /** The titles of the failed steps of the group the run is at (Continue anyway passes them all). */
 export function failedInGroup(run: Pick<RunInfo, 'steps' | 'current'>): string[] {
   const at = run.steps[run.current]
@@ -393,6 +467,9 @@ export const stepCount = (n: number): string => `${n} ${n === 1 ? 'step' : 'step
 
 /** The step to show first in a run: the one it is at, else the last. */
 export function initialStep(run: Pick<RunInfo, 'steps' | 'current'>): number {
+  // A step whose chat waits for the user's answer is what the user came for.
+  const asking = run.steps.findIndex((s) => !!s.question)
+  if (asking >= 0) return asking
   return Math.max(0, Math.min(run.current, run.steps.length - 1))
 }
 
@@ -785,4 +862,95 @@ export function noTextNote(kind: string): string {
   if (kind === 'script') return 'A script step has no text: it runs the command shown on its card.'
   if (kind === 'gate') return 'An approval step has no text: the run waits here until you approve.'
   return 'This step has no text of its own: the task is what the agent gets.'
+}
+
+// ---- models and cost (Go: models.go, cost.go)
+
+/** The model a step would run on now (API.StepModels). */
+export interface StepModelInfo {
+  step: string
+  agent: string
+  engine: string
+  /** '' = the agent's own default. */
+  model: string
+  /** The layer that chose it: step, agent, settings or cli. */
+  from: string
+  note: string
+  /** Per-step models are off (workflows.useStepModels): the step's own model is left out. */
+  off: boolean
+}
+
+/** The usage totals the cost view needs (the Go usage.Totals). */
+export interface CostTotals {
+  inputTokens: number
+  outputTokens: number
+  costUsd: number
+  estimatedUsd?: number
+  turns: number
+}
+
+export interface StepCostInfo {
+  step: string
+  totals: CostTotals
+  chats: number
+  models: string[]
+  estimated: boolean
+}
+
+export interface RunCostInfo {
+  steps: StepCostInfo[]
+  other: CostTotals
+  total: CostTotals
+  estimated: boolean
+  unpriced: boolean
+  partial: boolean
+}
+
+/** What a step's model is as the file says it, for the diagram: "model: strong" ('' without one). */
+export const modelKey = (step: Pick<StepInfo, 'model'>): string => (step.model ? `model: ${step.model}` : '')
+
+/**
+ * The model of a step in a run: the model its latest attempt was asked to run on, else the file's key
+ * ('' when the step names none: it runs on its agent's own).
+ */
+export const modelLabel = (step: Pick<StepInfo, 'model' | 'modelUsed'>): string => step.modelUsed || step.model || ''
+
+/**
+ * What a step will run on, for Run Workflow…: the tier (or name) it asked for and the model that gives on the
+ * agent: "strong · opus", "balanced · sonnet", "gpt-5-codex" (the agent's own), "the agent's default".
+ */
+export function previewModel(m: StepModelInfo, stepModel: string): string {
+  if (m.engine === '' && m.from === 'cli') return stepModel ? "the agent's own model" : ''
+  if (m.off || !stepModel) return m.model ? `the agent's model · ${m.model}` : "the agent's default"
+  const asked = stepModel === m.model ? '' : `${stepModel} · `
+  if (m.from === 'step') return `${asked}${m.model}`
+  return m.model ? `the agent's model · ${m.model}` : "the agent's default"
+}
+
+/** The tooltip of a preview: why the step's model did not apply, or that per-step models are off. */
+export const previewNote = (m: StepModelInfo): string =>
+  m.off ? 'Per-step models are off (Settings ▸ Workflows): this step runs on the agent\'s model.' : m.note
+
+/** "412k tokens · $3.10"; "≈$3.10" when some money is an estimate; '' for nothing spent. */
+export function costLabel(t: CostTotals, estimated: boolean): string {
+  const tokens = t.inputTokens + t.outputTokens
+  if (tokens === 0 && t.costUsd === 0 && !t.estimatedUsd) return ''
+  const spent = t.costUsd + (t.estimatedUsd ?? 0)
+  const money = spent > 0 ? `${estimated ? '≈' : ''}${formatCost(spent)}` : ''
+  return [tokens > 0 ? `${formatTokens(tokens)} tokens` : '', money].filter(Boolean).join(' · ')
+}
+
+/** The cost of one step in a run ('' when it has none). */
+export function stepCostLabel(cost: RunCostInfo | null | undefined, id: string): string {
+  const c = cost?.steps.find((s) => s.step === id)
+  return c ? costLabel(c.totals, c.estimated) : ''
+}
+
+/** What to say, in words, about the cost's quality: partial, estimated, unpriced. */
+export function costNotes(c: Pick<RunCostInfo, 'estimated' | 'unpriced' | 'partial'>): string[] {
+  const notes: string[] = []
+  if (c.estimated) notes.push('≈ marks an estimate from the prices in Settings ▸ Usage: the agent reported no cost.')
+  if (c.unpriced) notes.push('Some tokens have no price (Settings ▸ Usage), so the cost is more than shown.')
+  if (c.partial) notes.push('Partial: the run forgot its oldest chats, so a step may have cost more.')
+  return notes
 }

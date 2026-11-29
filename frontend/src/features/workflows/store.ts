@@ -10,14 +10,15 @@ import { errorMessage } from '../../api/backend'
 import { confirmAction, showToast } from '../../store/dialog'
 import { useEditor } from '../../store/editor'
 import { useWorkspace } from '../../store/workspace'
-import { useAgentChat, chatTabId } from '../../store/agentChat'
+import { useAgentChat, chatTabId, chatLocalId } from '../../store/agentChat'
+import * as Chat from '../../../bindings/flint/agentchatapi'
 import { runTabId } from '../../store/run'
 import { activeContextPath, activeRoot, rootFor } from '../../store/activeRoot'
 import { trustFolder } from '../../store/trust'
 import { loadTasks, openTask as openAgentTask, showFolder, toggleChanges, useTasks } from '../../store/agentTasks'
 import { useAgentDefs, loadAgentDefs } from '../../store/agentDefs'
 import type { ScheduleView } from '../../../bindings/flint/internal/features/workflows/models'
-import { chatButton, sizeText, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, workflowForPath, workflowViewKey, workflowViewTitle, type RunInfo, type StepInfo, type WorkflowInfo } from './workflows'
+import { chatButton, sizeText, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, needsYou, workflowForPath, workflowViewKey, workflowViewTitle, type OutputContent, type QuestionInfo, type RunCostInfo, type RunInfo, type StepInfo, type StepModelInfo, type WorkflowInfo } from './workflows'
 
 export interface Listing {
   workflows: WorkflowInfo[]
@@ -55,9 +56,11 @@ interface WorkflowsState {
   dialog: WorkflowDialog | null
   /** The schedules with their next start; null before the first answer. */
   schedules: ScheduleView[] | null
+  /** What each run cost, by run id (read when its tab is shown). */
+  costs: Record<string, RunCostInfo>
 }
 
-export const useWorkflows = createStore<WorkflowsState>(() => ({ runs: null, error: '', lists: {}, busy: {}, dialog: null, schedules: null }))
+export const useWorkflows = createStore<WorkflowsState>(() => ({ runs: null, error: '', lists: {}, busy: {}, dialog: null, schedules: null, costs: {} }))
 
 // ---- reading
 
@@ -71,6 +74,53 @@ export async function loadRuns(): Promise<void> {
     if (seq === runsSeq) useWorkflows.setState({ runs, error: '' })
   } catch (err) {
     if (seq === runsSeq) useWorkflows.setState({ error: errorMessage(err) })
+  }
+}
+
+/** Reads what a run cost; the previous figures stay when the read fails. */
+export async function loadCost(runId: string): Promise<void> {
+  try {
+    const cost = await API.RunCost(runId)
+    useWorkflows.setState((s) => ({ costs: { ...s.costs, [runId]: cost } }))
+  } catch {
+    // The tab only shows it; the next change reads it again.
+  }
+}
+
+/** The shortest time between two reads of a run's cost while its tab is shown (usage changes with every turn). */
+const COST_EVERY_MS = 2000
+
+/**
+ * Keeps the cost of a run read while its tab is visible: now, on "workflows:changed" and on "usage:changed",
+ * at most every COST_EVERY_MS. Returns the unsubscribe.
+ */
+export function followRunCost(runId: string): () => void {
+  let last = 0
+  let pending: ReturnType<typeof setTimeout> | undefined
+  const read = () => {
+    pending = undefined
+    last = Date.now()
+    void loadCost(runId)
+  }
+  const ask = () => {
+    if (pending) return
+    const wait = Math.max(0, last + COST_EVERY_MS - Date.now())
+    pending = setTimeout(read, wait)
+  }
+  const offs = [EventsOn('usage:changed', ask), EventsOn('workflows:changed', ask)]
+  ask()
+  return () => {
+    clearTimeout(pending)
+    offs.forEach((off) => off())
+  }
+}
+
+/** The model each agent and review step of a workflow would run on with the agent (API.StepModels); [] when it cannot be read. */
+export async function loadStepModels(dir: string, workflow: string, agent: string): Promise<StepModelInfo[]> {
+  try {
+    return (await API.StepModels(dir, workflow, agent)) ?? []
+  } catch {
+    return []
   }
 }
 
@@ -119,6 +169,8 @@ const WORKFLOW_FILE = /\/workflows\/[^/]+\.md$/
 export function followWorkflows(): () => void {
   const offs = [
     EventsOn('workflows:changed', scheduleRuns),
+    // A step's chat asked or got an answer: the run view shows the question (StepView.question).
+    EventsOn('chat:questions', scheduleRuns),
     EventsOn('fs:changed', (paths: unknown) => {
       if (!Array.isArray(paths) || !paths.some((p) => typeof p === 'string' && WORKFLOW_FILE.test(p))) return
       for (const dir of Object.keys(useWorkflows.getState().lists)) void loadList(dir)
@@ -329,6 +381,21 @@ export async function perform(run: Pick<RunInfo, 'id'>, name: string): Promise<v
   })
 }
 
+/**
+ * Answers the permission question a step's chat waits on, from the run tab: through the chat's store when this
+ * window shows the chat (its transcript records the answer), else straight to Go.
+ */
+export async function answerQuestion(q: QuestionInfo, option: { id: string; name: string }): Promise<void> {
+  const local = chatLocalId(q.chat)
+  try {
+    if (useAgentChat.getState().sessions[local]) await useAgentChat.getState().respond(local, q.request, option.id, option.name)
+    else await Chat.Respond(q.chat, q.request, option.id)
+  } catch (err) {
+    showToast(errorMessage(err), 'error')
+  }
+  scheduleRuns()
+}
+
 // ---- opening things
 
 const runTabKey = (id: string) => `contrib:${RUN_VIEW}:${id}`
@@ -426,6 +493,15 @@ export async function readArtifact(runId: string, step: string, path: string): P
   }
 }
 
+/** The whole output Flint keeps of a script step's attempt, or a note why it cannot be shown. */
+export async function readStepOutput(runId: string, step: string, attempt: number): Promise<{ content: OutputContent | null; note: string }> {
+  try {
+    return { content: await API.StepOutput(runId, step, attempt), note: '' }
+  } catch (e) {
+    return { content: null, note: errorMessage(e) }
+  }
+}
+
 /** Open in worktree: the file as it is now in the run's worktree, in the editor. */
 export async function openInWorktree(run: Pick<RunInfo, 'task'>, path: string): Promise<void> {
   const task = await taskOf(run)
@@ -435,4 +511,4 @@ export async function openInWorktree(run: Pick<RunInfo, 'task'>, path: string): 
 }
 
 /** The runs that wait for the user: the activity bar's badge and the status bar item (a hook). */
-export const useNeedsYou = (): number => useWorkflows((s) => (s.runs ? s.runs.filter((r) => r.needsUser).length : 0))
+export const useNeedsYou = (): number => useWorkflows((s) => (s.runs ? s.runs.filter(needsYou).length : 0))

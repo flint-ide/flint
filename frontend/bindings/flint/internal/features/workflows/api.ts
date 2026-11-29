@@ -131,6 +131,16 @@ export function Retry(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * RunCost is what the run cost, from the usage rows of its task; the task
+ * may be gone, the rows stay. Nothing of it goes to an agent.
+ */
+export function RunCost(id: string): $CancellablePromise<$models.RunCost> {
+    return $Call.ByID(4243346515, id).then(($result: any) => {
+        return $$createType3($result);
+    });
+}
+
+/**
  * Runs lists the runs, newest first. Only a run that is not over asks the
  * host about its agent task (several git commands each): the task's state
  * and whether it is queued matter while the run goes on. A run that is over
@@ -138,7 +148,7 @@ export function Retry(id: string): $CancellablePromise<void> {
  */
 export function Runs(): $CancellablePromise<$models.RunView[]> {
     return $Call.ByID(2908292947).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
@@ -148,7 +158,7 @@ export function Runs(): $CancellablePromise<$models.RunView[]> {
  */
 export function Schedules(): $CancellablePromise<$models.ScheduleView[]> {
     return $Call.ByID(2795378117).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType7($result);
     });
 }
 
@@ -173,7 +183,29 @@ export function Skip(id: string): $CancellablePromise<void> {
  */
 export function Start(req: $models.StartRequest): $CancellablePromise<$models.RunView> {
     return $Call.ByID(3483592183, req).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType4($result);
+    });
+}
+
+/**
+ * StepModels says, for each agent and review step of workflow in the
+ * workspace folder dir, the model it would run on now with the run's agent
+ * ("" = the default agent) and the current settings. It plans nothing.
+ */
+export function StepModels(dir: string, workflow: string, runAgent: string): $CancellablePromise<$models.StepModelView[]> {
+    return $Call.ByID(717221, dir, workflow, runAgent).then(($result: any) => {
+        return $$createType9($result);
+    });
+}
+
+/**
+ * StepOutput returns the whole output Flint keeps of attempt n (0: the
+ * latest kept) of the script step of run id ("" for the step that failed
+ * last). Only a file the step's record lists as kept is read.
+ */
+export function StepOutput(id: string, step: string, n: number): $CancellablePromise<$models.OutputContent> {
+    return $Call.ByID(1975332410, id, step, n).then(($result: any) => {
+        return $$createType10($result);
     });
 }
 
@@ -189,7 +221,11 @@ export function Stop(id: string): $CancellablePromise<void> {
 const $$createType0 = $models.ArtifactContent.createFrom;
 const $$createType1 = $models.CoordinatePrompt.createFrom;
 const $$createType2 = $models.Listing.createFrom;
-const $$createType3 = $models.RunView.createFrom;
-const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = $models.ScheduleView.createFrom;
-const $$createType6 = $Create.Array($$createType5);
+const $$createType3 = $models.RunCost.createFrom;
+const $$createType4 = $models.RunView.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = $models.ScheduleView.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = $models.StepModelView.createFrom;
+const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = $models.OutputContent.createFrom;

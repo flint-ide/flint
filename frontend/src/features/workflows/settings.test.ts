@@ -68,6 +68,12 @@ describe('workflow settings', () => {
       assert.deepEqual([s.sandboxLocalSockets, s.sandboxTerminals], [false, false])
     }
   })
+  it('continues interrupted steps unless the file says a literal false', () => {
+    assert.equal(coerceWorkflowSettings({}).resumeInterrupted, true)
+    assert.equal(DEFAULT_WORKFLOW_SETTINGS.resumeInterrupted, true)
+    assert.equal(coerceWorkflowSettings({ resumeInterrupted: false }).resumeInterrupted, false)
+    for (const v of [true, null, undefined]) assert.equal(coerceWorkflowSettings({ resumeInterrupted: v }).resumeInterrupted, true)
+  })
   it('keeps the older keys', () => {
     const s = coerceWorkflowSettings({ maxAttempts: 5, nudges: 0, fallbackAgent: 'codex', resumeAfterMinutes: 30 })
     assert.deepEqual([s.maxAttempts, s.nudges, s.fallbackAgent, s.resumeAfterMinutes], [5, 0, 'codex', 30])
@@ -76,8 +82,21 @@ describe('workflow settings', () => {
   })
   it('bounds the largest file a step may leave, defaulting an older file', () => {
     assert.equal(coerceWorkflowSettings({}).artifactMaxKiB, 1024)
+    assert.equal(coerceWorkflowSettings({}).useStepModels, true)
+    assert.equal(coerceWorkflowSettings({ useStepModels: false }).useStepModels, false)
+    for (const v of [true, 'no', 0, null]) assert.equal(coerceWorkflowSettings({ useStepModels: v }).useStepModels, true)
     assert.equal(coerceWorkflowSettings({ artifactMaxKiB: 64 }).artifactMaxKiB, 64)
     for (const v of [0, 16385, -1, 'big', 1.5]) assert.equal(coerceWorkflowSettings({ artifactMaxKiB: v }).artifactMaxKiB, 1024)
+  })
+  it('lets the user answer a reviewer only for a literal true', () => {
+    assert.equal(DEFAULT_WORKFLOW_SETTINGS.reviewerAsks, false)
+    assert.equal(coerceWorkflowSettings({ reviewerAsks: true }).reviewerAsks, true)
+    for (const v of ['true', 1, null, undefined, false]) assert.equal(coerceWorkflowSettings({ reviewerAsks: v }).reviewerAsks, false)
+  })
+  it('lets a review step run on Codex only for a literal "allow"', () => {
+    assert.equal(DEFAULT_WORKFLOW_SETTINGS.codexReview, '')
+    assert.equal(coerceWorkflowSettings({ codexReview: 'allow' }).codexReview, 'allow')
+    for (const v of ['Allow', 'yes', true, 1, null, undefined, '']) assert.equal(coerceWorkflowSettings({ codexReview: v }).codexReview, '')
   })
   it('survives a save and a load', () => {
     const s = coerceWorkflowSettings({ sandbox: 'on', sandboxWritable: ['/a'], schedules: [schedule({ days: ['mon', 'fri'] })] })

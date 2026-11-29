@@ -216,6 +216,22 @@ func TestEventsEmittedWhileAChatStartsAreNotLost(t *testing.T) {
 	}
 }
 
+// A turn's per-call usage is kept in the usage backlog like its totals, so a
+// closed window loses neither.
+func TestUsageCallsAreKeptInTheUsageBacklog(t *testing.T) {
+	r := newRig(t, nil)
+	r.agents.beforeStart = func(info as.SessionInfo) {
+		r.agents.emit(as.Event{SessionID: info.ID, Seq: 1, Kind: as.KindUsageCall, Usage: &as.Usage{InputTokens: 5}})
+		r.agents.emit(as.Event{SessionID: info.ID, Seq: 2, Kind: as.KindUsage, Usage: &as.Usage{InputTokens: 5}})
+	}
+	p := r.connect(t)
+	startChat(t, p)
+	backlog, _ := r.srv.usage.after(0, pageBudget)
+	if len(backlog) != 2 {
+		t.Fatalf("%d usage events kept, want the call and the totals", len(backlog))
+	}
+}
+
 func TestEventsHeldDuringAStartAreDroppedWhenItEnds(t *testing.T) {
 	r := newRig(t, nil)
 	r.agents.beforeStart = func(info as.SessionInfo) {

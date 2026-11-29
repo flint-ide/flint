@@ -48,6 +48,8 @@ export interface WorkflowSettings {
   fallbackAgent: string
   /** Resume a run paused by a limit after this many minutes (0 to 720; 0 = wait for the user). */
   resumeAfterMinutes: number
+  /** Continue, at launch, the chat of an agent or review step that was running when Flint quit (on by default). */
+  resumeInterrupted: boolean
   /** Script steps run in a sandbox (on by default): they may write only in the run's worktree, their own and the shared temp folders. Agent steps are not affected. */
   sandbox: 'off' | 'on'
   /** What a sandboxed script may reach: nothing, its own loopback (local test servers; the default) or the network. */
@@ -62,6 +64,12 @@ export interface WorkflowSettings {
   schedules: Schedule[]
   /** The largest file a step may leave (its artifacts), in KiB (1 to 16384). */
   artifactMaxKiB: number
+  /** You answer every tool call of a review step's chat, instead of Flint's read-only reviewer policy (off by default). */
+  reviewerAsks: boolean
+  /** "allow" lets a review step run on Codex, which runs the commands it considers read-only without asking Flint; "" (the default) refuses it. */
+  codexReview: '' | 'allow'
+  /** A step's model: key chooses the model of its chat (on by default); off, every step runs on the run's agent and its model. */
+  useStepModels: boolean
 }
 
 declare module '../../lib/settingsSections' {
@@ -76,6 +84,7 @@ export const DEFAULT_WORKFLOW_SETTINGS: WorkflowSettings = Object.freeze({
   nudges: 2,
   fallbackAgent: '',
   resumeAfterMinutes: 0,
+  resumeInterrupted: true,
   sandbox: 'on',
   sandboxNetwork: 'loopback',
   sandboxLocalSockets: false,
@@ -83,6 +92,9 @@ export const DEFAULT_WORKFLOW_SETTINGS: WorkflowSettings = Object.freeze({
   sandboxWritable: Object.freeze([]) as unknown as string[],
   schedules: Object.freeze([]) as unknown as Schedule[],
   artifactMaxKiB: 1024,
+  reviewerAsks: false,
+  codexReview: '',
+  useStepModels: true,
 })
 
 const AGENT_NAME = /^[a-z][a-z0-9-]{0,31}$/
@@ -189,6 +201,8 @@ export function coerceWorkflowSettings(v: unknown): WorkflowSettings {
     nudges: intIn(o.nudges, 0, 5, DEFAULT_WORKFLOW_SETTINGS.nudges),
     fallbackAgent: typeof o.fallbackAgent === 'string' && AGENT_NAME.test(o.fallbackAgent) ? o.fallbackAgent : '',
     resumeAfterMinutes: intIn(o.resumeAfterMinutes, 0, 720, 0),
+    // On unless the file says a literal false, as Go reads it.
+    resumeInterrupted: o.resumeInterrupted !== false,
     // The sandbox is on unless the file says a literal "off"; the switches only for a literal true.
     sandbox: o.sandbox === 'off' ? 'off' : 'on',
     sandboxNetwork: coerceSandboxNetwork(o.sandboxNetwork),
@@ -197,6 +211,11 @@ export function coerceWorkflowSettings(v: unknown): WorkflowSettings {
     sandboxWritable: coerceWritable(o.sandboxWritable),
     schedules: coerceSchedules(o.schedules),
     artifactMaxKiB: intIn(o.artifactMaxKiB, 1, 16384, DEFAULT_WORKFLOW_SETTINGS.artifactMaxKiB),
+    reviewerAsks: o.reviewerAsks === true,
+    // Only a literal "allow" lets a reviewer run on Codex.
+    codexReview: o.codexReview === 'allow' ? 'allow' : '',
+    // On unless the file says a literal false (Go: the section is decoded over its default).
+    useStepModels: o.useStepModels !== false,
   }
 }
 

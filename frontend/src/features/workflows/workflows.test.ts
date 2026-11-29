@@ -2,12 +2,15 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ScheduleView } from '../../../bindings/flint/internal/features/workflows/models'
 import {
+  outputNote,
+  outputRows,
   actionHint, AGENT_ANSWER_NOTE, canRecheck, attemptsText, chatButton, defaultSendBack, holdDetail, originText, sendBackLabel, formatWhen, groupRuns, holdText, initialStep, nameProblem, needsYouCount, needsYouText, noteProblem,
   onFailHint, orderedActions, pickWorkflow, primaryAction, runIdOf, restrictedNote, runStateLabel, runStatus, runTone, sendBackChoices, sourceLabel,
   MAX_TASK_BYTES, stepBadge, stoppedStep, outputLabel, capitalize, stepCount, stepKind, stepWho, taskProblem, usable, workflowMeta,
   daysText, goalProblem, isRestrictedError, lastRunText, nextText, SCHEDULE_CHANGED_NOTE, scheduleLines, scheduleWhen, scriptNotice, sandboxText, skippedText, consentText, UNSANDBOXED_ASKS, UNSANDBOXED_ALLOWED,
   runTooltip, workflowViewTitle, workflowViewData, workflowViewKey, workflowHeader, workflowViewState, WORKFLOW_GONE, clampStep, noTextNote, isWorkflowFile, workflowForPath, workflowFileRoot,
-  workflowHistory,
+  workflowHistory, needsYou, waitingQuestion, questionButtons, modelKey, modelLabel, previewModel, previewNote, costLabel, stepCostLabel, costNotes,
+  type StepModelInfo, type RunCostInfo,
   type RunInfo, type StepInfo, type WorkflowInfo,
 } from './workflows'
 
@@ -129,6 +132,36 @@ describe('groupRuns', () => {
     assert.equal(needsYouCount(runs), 2)
     assert.equal(needsYouText(1), 'Workflows: 1 needs you')
     assert.equal(needsYouText(2), 'Workflows: 2 need you')
+  })
+})
+
+describe('a step that waits for an answer', () => {
+  const question = {
+    chat: 'c1', request: 'toolu_01', title: 'Run: npm install', kind: 'execute', input: 'npm install', since: 1,
+    options: [
+      { id: 'allow_once', name: 'Allow once', kind: 'allow_once' },
+      { id: 'allow_always', name: 'Always allow', kind: 'allow_always' },
+      { id: 'reject_once', name: '', kind: 'reject_once' },
+    ],
+  }
+  const asking = run({ steps: [step({ state: 'done' }), step({ id: 'impl', state: 'running', chat: 'c1', question })] })
+  it('makes the run need you, in the group, the count and the history strip', () => {
+    assert.equal(needsYou(asking), true)
+    assert.equal(needsYou(run()), false)
+    assert.deepEqual(groupRuns([asking]).map((g) => g.id), ['needs'])
+    assert.equal(needsYouCount([asking, run()]), 1)
+    assert.equal(workflowHistory([asking], '/w', 'ship')[0].state, 'warn')
+  })
+  it('finds the question and opens the run tab on its step', () => {
+    assert.equal(waitingQuestion(asking)?.step.id, 'impl')
+    assert.equal(waitingQuestion(run()), null)
+    assert.equal(initialStep({ ...asking, current: 0 }), 1)
+  })
+  it('offers the one-time answers as buttons, allow first, never "always"', () => {
+    assert.deepEqual(questionButtons(question), [
+      { id: 'allow_once', name: 'Allow once', primary: true },
+      { id: 'reject_once', name: 'reject_once', primary: false },
+    ])
   })
 })
 
@@ -530,5 +563,76 @@ describe('workflowHistory', () => {
   })
   it('is empty for a workflow that never ran', () => {
     assert.deepEqual(workflowHistory(runs, '/w', 'never'), [])
+  })
+})
+
+describe('outputRows', () => {
+  it('lists the kept attempts, latest first', () => {
+    const outputs = [
+      { attempt: 1, size: 10, cut: false, kept: true },
+      { attempt: 2, size: 10, cut: false, kept: false },
+      { attempt: 3, size: 10, cut: true, kept: true },
+    ]
+    assert.deepEqual(
+      outputRows({ outputs }).map((o) => o.attempt),
+      [3, 1],
+    )
+  })
+  it('is empty without outputs', () => {
+    assert.deepEqual(outputRows({}), [])
+    assert.deepEqual(outputRows({ outputs: [{ attempt: 1, size: 1, cut: false, kept: false }] }), [])
+  })
+})
+
+describe('outputNote', () => {
+  it('names the attempt and size', () => {
+    assert.equal(outputNote({ attempt: 2, size: 2048, cut: false }), 'The whole output of attempt 2 (2.0 KiB).')
+  })
+  it('says when the middle was left out', () => {
+    assert.match(outputNote({ attempt: 1, size: 1 << 20, cut: true }), /^The whole output of attempt 1 \(1\.0 MiB\)\. .*middle was left out\.$/)
+  })
+})
+
+describe('models and cost', () => {
+  const m = (over: Partial<StepModelInfo> = {}): StepModelInfo => ({ step: 's', agent: 'claude', engine: 'claude', model: 'opus', from: 'step', note: '', off: false, ...over })
+  const totals = (over = {}) => ({ inputTokens: 400_000, outputTokens: 12_000, costUsd: 3.1, turns: 2, ...over })
+
+  it('shows the key and the model a step ran on', () => {
+    assert.equal(modelKey(step({ model: 'strong' })), 'model: strong')
+    assert.equal(modelKey(step()), '')
+    assert.equal(modelLabel(step({ model: 'strong', modelUsed: 'opus' })), 'opus')
+    assert.equal(modelLabel(step({ model: 'strong' })), 'strong')
+    assert.equal(modelLabel(step()), '')
+  })
+
+  it('words the preview of Run Workflow…', () => {
+    assert.equal(previewModel(m(), 'strong'), 'strong · opus')
+    assert.equal(previewModel(m({ model: 'claude-haiku-4-5' }), 'claude-haiku-4-5'), 'claude-haiku-4-5')
+    assert.equal(previewModel(m({ engine: 'codex', model: 'gpt-5-codex', from: 'settings', note: 'strong has no model on codex' }), 'strong'), "the agent's model · gpt-5-codex")
+    assert.equal(previewModel(m({ engine: 'codex', model: '', from: 'cli' }), 'strong'), "the agent's default")
+    assert.equal(previewModel(m({ engine: '', model: '', from: 'cli' }), 'strong'), "the agent's own model")
+    assert.equal(previewModel(m({ model: 'sonnet', from: 'settings', off: true }), 'strong'), "the agent's model · sonnet")
+    assert.equal(previewModel(m({ model: '', from: 'cli' }), ''), "the agent's default")
+    assert.match(previewNote(m({ off: true })), /off/)
+    assert.equal(previewNote(m({ note: 'why' })), 'why')
+  })
+
+  it('words the cost: tokens, money, estimates, nothing', () => {
+    assert.equal(costLabel(totals(), false), '412k tokens · $3.10')
+    assert.equal(costLabel(totals({ costUsd: 0, estimatedUsd: 3.1 }), true), '412k tokens · ≈$3.10')
+    assert.equal(costLabel(totals({ costUsd: 0 }), false), '412k tokens')
+    assert.equal(costLabel(totals({ inputTokens: 0, outputTokens: 0, costUsd: 0 }), false), '')
+  })
+
+  it('finds the cost of a step and says what is partial or estimated', () => {
+    const cost: RunCostInfo = {
+      steps: [{ step: 'plan', totals: totals(), chats: 1, models: ['opus'], estimated: false }],
+      other: totals({ inputTokens: 0, outputTokens: 0, costUsd: 0 }), total: totals(), estimated: true, unpriced: true, partial: true,
+    }
+    assert.equal(stepCostLabel(cost, 'plan'), '412k tokens · $3.10')
+    assert.equal(stepCostLabel(cost, 'review'), '')
+    assert.equal(stepCostLabel(null, 'plan'), '')
+    assert.equal(costNotes(cost).length, 3)
+    assert.deepEqual(costNotes({ estimated: false, unpriced: false, partial: false }), [])
   })
 })

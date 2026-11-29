@@ -42,6 +42,114 @@ export class Attachment {
 }
 
 /**
+ * Diff is a file edit. OldText is empty for new files.
+ */
+export class Diff {
+    "path": string;
+    "oldText": string;
+    "newText": string;
+
+    /** Creates a new Diff instance. */
+    constructor($$source: Partial<Diff> = {}) {
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("oldText" in $$source)) {
+            this["oldText"] = "";
+        }
+        if (!("newText" in $$source)) {
+            this["newText"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Diff instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Diff {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Diff($$parsedSource as Partial<Diff>);
+    }
+}
+
+/**
+ * PermissionOption is one answer to a PermissionRequest.
+ */
+export class PermissionOption {
+    "id": string;
+    "name": string;
+
+    /**
+     * AllowOnce | AllowAlways | RejectOnce | RejectAlways
+     */
+    "kind": string;
+
+    /** Creates a new PermissionOption instance. */
+    constructor($$source: Partial<PermissionOption> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PermissionOption instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PermissionOption {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new PermissionOption($$parsedSource as Partial<PermissionOption>);
+    }
+}
+
+/**
+ * PermissionRequest asks the user (or an auto-approve policy) to decide.
+ */
+export class PermissionRequest {
+    "id": string;
+    "toolCall": ToolCall;
+    "options": PermissionOption[];
+
+    /** Creates a new PermissionRequest instance. */
+    constructor($$source: Partial<PermissionRequest> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("toolCall" in $$source)) {
+            this["toolCall"] = (new ToolCall());
+        }
+        if (!("options" in $$source)) {
+            this["options"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PermissionRequest instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PermissionRequest {
+        const $$createField1_0 = $$createType0;
+        const $$createField2_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("toolCall" in $$parsedSource) {
+            $$parsedSource["toolCall"] = $$createField1_0($$parsedSource["toolCall"]);
+        }
+        if ("options" in $$parsedSource) {
+            $$parsedSource["options"] = $$createField2_0($$parsedSource["options"]);
+        }
+        return new PermissionRequest($$parsedSource as Partial<PermissionRequest>);
+    }
+}
+
+/**
  * Policy decides which permission requests are answered without asking the user.
  * Flint's default: the agent edits and reads files freely (changes are reviewed
  * afterwards via git), while commands, fetches and anything else still ask.
@@ -150,10 +258,10 @@ export class Profile {
      * Creates a new Profile instance from a string or object.
      */
     static createFrom($$source: any = {}): Profile {
-        const $$createField1_0 = $$createType0;
-        const $$createField2_0 = $$createType0;
-        const $$createField4_0 = $$createType0;
-        const $$createField6_0 = $$createType0;
+        const $$createField1_0 = $$createType3;
+        const $$createField2_0 = $$createType3;
+        const $$createField4_0 = $$createType3;
+        const $$createField6_0 = $$createType3;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tools" in $$parsedSource) {
             $$parsedSource["tools"] = $$createField1_0($$parsedSource["tools"]);
@@ -168,6 +276,62 @@ export class Profile {
             $$parsedSource["flintTools"] = $$createField6_0($$parsedSource["flintTools"]);
         }
         return new Profile($$parsedSource as Partial<Profile>);
+    }
+}
+
+/**
+ * Question is a permission request that waits for the user.
+ */
+export class Question {
+    "sessionId": string;
+    "agent": string;
+    "cwd": string;
+    "reviewer": boolean;
+
+    /**
+     * as shown (withheld options taken out)
+     */
+    "request": PermissionRequest;
+
+    /**
+     * unix milliseconds
+     */
+    "since": number;
+
+    /** Creates a new Question instance. */
+    constructor($$source: Partial<Question> = {}) {
+        if (!("sessionId" in $$source)) {
+            this["sessionId"] = "";
+        }
+        if (!("agent" in $$source)) {
+            this["agent"] = "";
+        }
+        if (!("cwd" in $$source)) {
+            this["cwd"] = "";
+        }
+        if (!("reviewer" in $$source)) {
+            this["reviewer"] = false;
+        }
+        if (!("request" in $$source)) {
+            this["request"] = (new PermissionRequest());
+        }
+        if (!("since" in $$source)) {
+            this["since"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Question instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Question {
+        const $$createField4_0 = $$createType4;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("request" in $$parsedSource) {
+            $$parsedSource["request"] = $$createField4_0($$parsedSource["request"]);
+        }
+        return new Question($$parsedSource as Partial<Question>);
     }
 }
 
@@ -217,9 +381,9 @@ export class SandboxView {
      * Creates a new SandboxView instance from a string or object.
      */
     static createFrom($$source: any = {}): SandboxView {
-        const $$createField1_0 = $$createType0;
-        const $$createField3_0 = $$createType0;
-        const $$createField4_0 = $$createType0;
+        const $$createField1_0 = $$createType3;
+        const $$createField3_0 = $$createType3;
+        const $$createField4_0 = $$createType3;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("writes" in $$parsedSource) {
             $$parsedSource["writes"] = $$createField1_0($$parsedSource["writes"]);
@@ -288,8 +452,8 @@ export class SessionInfo {
      * Creates a new SessionInfo instance from a string or object.
      */
     static createFrom($$source: any = {}): SessionInfo {
-        const $$createField5_0 = $$createType2;
-        const $$createField6_0 = $$createType4;
+        const $$createField5_0 = $$createType6;
+        const $$createField6_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("profile" in $$parsedSource) {
             $$parsedSource["profile"] = $$createField5_0($$parsedSource["profile"]);
@@ -301,9 +465,70 @@ export class SessionInfo {
     }
 }
 
+/**
+ * ToolCall describes something the agent does. Updates carry the ID plus changed fields.
+ */
+export class ToolCall {
+    "id": string;
+    "title"?: string;
+    "kind"?: string;
+    "status"?: string;
+
+    /**
+     * Paths touched by the call (absolute when the agent provides them).
+     */
+    "paths"?: string[];
+
+    /**
+     * Input is the raw tool input, pretty JSON or a command line, for the details view.
+     */
+    "input"?: string;
+
+    /**
+     * Output is (possibly truncated) textual output, e.g. a command's stdout.
+     */
+    "output"?: string;
+
+    /**
+     * Diffs are file edits proposed or made by the call.
+     */
+    "diffs"?: Diff[];
+
+    /** Creates a new ToolCall instance. */
+    constructor($$source: Partial<ToolCall> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ToolCall instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ToolCall {
+        const $$createField4_0 = $$createType3;
+        const $$createField7_0 = $$createType10;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("paths" in $$parsedSource) {
+            $$parsedSource["paths"] = $$createField4_0($$parsedSource["paths"]);
+        }
+        if ("diffs" in $$parsedSource) {
+            $$parsedSource["diffs"] = $$createField7_0($$parsedSource["diffs"]);
+        }
+        return new ToolCall($$parsedSource as Partial<ToolCall>);
+    }
+}
+
 // Private type creation functions
-const $$createType0 = $Create.Array($Create.Any);
-const $$createType1 = Profile.createFrom;
-const $$createType2 = $Create.Nullable($$createType1);
-const $$createType3 = SandboxView.createFrom;
-const $$createType4 = $Create.Nullable($$createType3);
+const $$createType0 = ToolCall.createFrom;
+const $$createType1 = PermissionOption.createFrom;
+const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = $Create.Array($Create.Any);
+const $$createType4 = PermissionRequest.createFrom;
+const $$createType5 = Profile.createFrom;
+const $$createType6 = $Create.Nullable($$createType5);
+const $$createType7 = SandboxView.createFrom;
+const $$createType8 = $Create.Nullable($$createType7);
+const $$createType9 = Diff.createFrom;
+const $$createType10 = $Create.Array($$createType9);

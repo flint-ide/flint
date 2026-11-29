@@ -73,7 +73,7 @@ const (
 // decides by this list alone whether `flint <word>` is a command or a folder
 // to open, before anything of the app starts; a test checks that every
 // registered command belongs to one.
-var Groups = []string{"workflow", "run", "project", "task"}
+var Groups = []string{"workflow", "run", "project", "task", "chat"}
 
 // groupTitles head each group in `flint help`.
 var groupTitles = map[string]string{
@@ -81,6 +81,7 @@ var groupTitles = map[string]string{
 	"run":      "Workflow runs",
 	"project":  "Projects",
 	"task":     "Agent tasks",
+	"chat":     "Agent chats",
 }
 
 // IsCommand reports whether args (without the program name) ask for a
@@ -200,6 +201,11 @@ type Question struct {
 	// Key identifies what is decided (a run, its step and attempt): the
 	// decision runs only when it is the same after the yes.
 	Key string
+	// Done, when set, closes when the decision went away by itself (a
+	// permission question answered elsewhere): the confirmation's context
+	// ends then, which withdraws a question that waits on the daemon's
+	// console.
+	Done <-chan struct{}
 }
 
 // Result is what a command prints.

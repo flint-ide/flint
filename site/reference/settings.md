@@ -10,14 +10,15 @@ Flint stores your preferences in `settings.json`. The [Settings tab](../guides/s
 
 The file is readable only by your user. It never contains secrets: database passwords and the completion endpoint's API key live in the macOS Keychain, and other credentials stay with the tools that own them.
 
-> **Note:** Flint reads `settings.json` when it starts. If you edit the file by hand, restart Flint to apply your changes. Changes made in the Settings tab apply immediately; agent settings apply to agent sessions started afterwards, and `sessions.background` at the next start.
+> **Note:** Flint watches `settings.json`. An edit made by hand, in Flint's own editor or any other, takes effect right away, like a change in the Settings tab; an edit with an error is not applied, and Settings says which key is wrong and why (see [Editing settings.json directly](../guides/settings.md#editing-settingsjson-directly)). Agent settings apply to agent sessions started afterwards, `sessions.background` at the next start and `watchExclude` to folders opened afterwards.
 
 ## How the file is read
 
 - Missing keys get their default value.
 - Unknown keys are ignored. This includes `docker`, `refresh` and `mcpServer.tools.kubernetes` from versions with built-in Docker, Kubernetes and AWS panels: those panels are [extensions](../guides/extensions.md) now, with their settings under `extensions.flint.docker`, `extensions.flint.kubernetes` and `extensions.flint.aws`. The old keys are dropped the next time Flint saves the file.
-- A value of the wrong type or out of range is replaced with its default. Invalid extra arguments of an agent or language server are dropped as a whole. A hand-edited file never stops Flint from starting.
-- When Flint saves the file, it checks every value strictly and writes the whole document.
+- At startup, a value of the wrong type or out of range is replaced with its default. Invalid extra arguments of an agent or language server are dropped as a whole. A hand-edited file never stops Flint from starting, but Settings shows its first error until you fix it.
+- While Flint runs, an edit is checked strictly: malformed JSON, a value of the wrong type or out of range keeps the settings Flint has, and the error names the line and column or the key.
+- When Flint saves the file, it checks every value strictly and writes the whole document. It doesn't save over a file that was changed outside Flint since Settings last read it, or that has an error.
 
 ## Example
 
@@ -336,7 +337,7 @@ Used by the [Usage panel and budgets](../guides/ai-agents.md#usage-and-budgets).
 | `taskBudgetTokens` | integer | 0–10¹² | `0` | Tokens one agent task's chats may use. |
 | `countCacheReads` | boolean | | `false` | Token budgets also count input read from the prompt cache. |
 | `pauseOverBudget` | boolean | | `false` | Refuse new turns while a budget is reached, until **Continue anyway** in the chat's warning. |
-| `prices` | object | up to 200 models | `{}` | Model name (exactly as the Usage panel shows it, case ignored) → `{ "in": …, "out": …, "cacheRead": … }` in USD per million tokens, 0–10,000; `cacheRead` is optional (without it, cached input is left out of estimates). Used only for turns whose agent reported no cost; the result is shown as an estimate. |
+| `prices` | object | up to 200 models | `{}` | Model name (exactly as the Usage panel shows it, case ignored) → `{ "in": …, "out": …, "cacheRead": …, "cacheWrite": … }` in USD per million tokens, 0–10,000; `cacheRead` and `cacheWrite` are optional (without `cacheRead`, cached input is left out of estimates; without `cacheWrite`, cache writes cost as input). Used only for turns whose agent reported no cost (stopped or cut-off turns, Codex); the result is shown as an estimate. A price here overrides the built-in list price of a Claude model (matched by the exact model id, ignoring a provider prefix, a `[1m]` suffix and a date; a point release the built-in list doesn't name is unpriced until you give it a price); a Claude model you give no price uses the built-in one, any other model is unpriced. `cacheWrite` is used for both cache lifetimes. |
 
 ### prompts
 

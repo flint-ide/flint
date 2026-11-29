@@ -2,6 +2,7 @@ package workflows
 
 import (
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -45,7 +46,22 @@ func TestReviewStepChatIsAReviewer(t *testing.T) {
 	f.finishChat(v.ID, 1, "RESULT: DONE")
 	f.chatOf(v.ID, 2)
 	calls := f.h.StepChats()
-	if len(calls) != 2 || calls[0].Reviewer || !calls[1].Reviewer {
+	if len(calls) != 2 || calls[0].Reviewer || !calls[1].Reviewer || calls[1].ReviewerAsks {
+		t.Fatalf("step chats %+v", calls)
+	}
+}
+
+// With workflows.reviewerAsks the review step's chat asks the user for
+// every tool call (StepChatOptions.ReviewerAsks); an agent step never does.
+func TestReviewerAsksFollowsTheSetting(t *testing.T) {
+	f := newFixture(t)
+	f.settings(Settings{MaxAttempts: 3, ReviewerAsks: true})
+	v := f.start("feature")
+	f.finishFirst(v.ID, "RESULT: DONE")
+	f.finishChat(v.ID, 1, "RESULT: DONE")
+	f.chatOf(v.ID, 2)
+	calls := f.h.StepChats()
+	if len(calls) != 2 || calls[0].ReviewerAsks || !calls[1].Reviewer || !calls[1].ReviewerAsks {
 		t.Fatalf("step chats %+v", calls)
 	}
 }
@@ -246,5 +262,57 @@ func TestValidRun(t *testing.T) {
 		if validRun(r) == nil {
 			t.Errorf("%s: an invalid run validated", name)
 		}
+	}
+}
+
+// A review step may run on Codex only with workflows.codexReview "allow"
+// (StepChatOptions.CodexReview); an agent step never carries it.
+func TestCodexReviewFollowsTheSetting(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value string
+		want  bool
+	}{
+		{"default refuses", "", false},
+		{"allow", CodexReviewAllow, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.settings(Settings{MaxAttempts: 3, CodexReview: tc.value})
+			v := f.start("feature")
+			f.finishFirst(v.ID, "RESULT: DONE")
+			f.finishChat(v.ID, 1, "RESULT: DONE")
+			f.chatOf(v.ID, 2)
+			calls := f.h.StepChats()
+			if len(calls) != 2 || calls[0].CodexReview || !calls[1].Reviewer || calls[1].CodexReview != tc.want {
+				t.Fatalf("step chats %+v", calls)
+			}
+		})
+	}
+}
+
+// A review step that a usage limit hands to the fallback agent Codex starts
+// it as a reviewer without the opt-in, and the app's refusal fails the step
+// with its reason: the run waits for the user, it is neither held nor sent
+// back.
+func TestReviewOnCodexFallbackIsRefused(t *testing.T) {
+	f := newFixture(t)
+	f.settings(Settings{MaxAttempts: 3, FallbackAgent: "codex"})
+	v := f.start("feature")
+	f.finishFirst(v.ID, "RESULT: DONE")
+	f.finishChat(v.ID, 1, "RESULT: DONE")
+	f.chatOf(v.ID, 2)
+	refusal := "start codex for task " + v.Task + ": a review step does not run on codex: Codex runs the commands it considers read-only " +
+		"(git diff, git log, cat …) without asking. Choose Claude Code or an ACP agent for review steps, or set workflows.codexReview to \"allow\""
+	f.h.SetStepChatError(errors.New(refusal))
+	f.endChat(v.ID, 2, feature.ChatResult{State: agenttask.Failed, Error: "You've hit your limit · resets 3pm"}, "")
+	r := f.waitFor(v.ID, "the refusal", func(r Run) bool { return r.State == StateFailed })
+	calls := f.h.StepChats()
+	last := calls[len(calls)-1]
+	if last.Agent != "codex" || !last.Reviewer || last.CodexReview {
+		t.Fatalf("fallback call %+v", last)
+	}
+	if r.Hold != nil || r.Current != 2 || !strings.Contains(r.Error, "does not run on codex") {
+		t.Errorf("run %s %q hold %+v current %d", r.State, r.Error, r.Hold, r.Current)
 	}
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -118,7 +117,9 @@ type App struct {
 	sessions      *restore.Store
 	usage         *usage.Store // agent usage per day (usage_state.go)
 	usageChats    usageChats
+	usageAnnounce sync.WaitGroup   // usageSettled runs, for tests to wait for
 	chatSandboxes chatSandboxes    // the confined chats' views (agents_sandbox.go)
+	reopened      reopenedChats    // the conversations resumeChat reopened, one at a time each (chat_open.go)
 	queue         taskQueue        // slots of agent tasks being started (tasks_queue.go)
 	files         fuzzy.Index      // quick-open file list of the open folder
 	http          *httpfile.Client // requests of .http files, sent only on demand
@@ -132,9 +133,29 @@ type App struct {
 	state   appState
 
 	settingsMu sync.Mutex
+	// settingsApplyMu serializes applying settings (saves, reloads of the
+	// file) from the read to the end of the side effects; taken before
+	// settingsMu and definedMu, never while holding either.
+	settingsApplyMu sync.Mutex
+	// settingsClosed: quitting, settings.json is no longer followed.
+	settingsClosed bool
 	// definedMu serializes loadDefinedAgents; taken before settingsMu.
 	definedMu sync.Mutex
-	settings  settings.Settings // settings.json, loaded once at startup
+	settings  settings.Settings // the settings in use (settings_reload.go)
+	// settingsRev is the revision of the file whose values are in settings.
+	settingsRev string
+	// settingsProblem is why the file on disk cannot be applied (nil when it
+	// can); problemRev is that file's revision, loggedProblem the last
+	// problem logged (each logged once).
+	settingsProblem *settings.Problem
+	problemRev      string
+	loggedProblem   string
+	// settingsStarted is what NewApp loaded, for the values read once.
+	settingsStarted settings.Settings
+	// settingsGone applies the defaults when settings.json stays deleted.
+	settingsGone *time.Timer
+	// settingsWatch follows settings.json (settings_watch.go); nil when not watched.
+	settingsWatch *settingsWatcher
 	// definedAgents are the drivers of the agent definitions last read
 	// (agents_defined.go); guarded by settingsMu like the custom agents.
 	definedAgents []*definedAgent
@@ -212,12 +233,9 @@ func NewApp() (*App, error) {
 	if err := config.LoadJSON(a.statePath(), &a.state); err != nil {
 		return nil, err
 	}
-	// A broken settings file must not keep Flint from starting: defaults are used
-	// and the file is left alone until the user saves.
-	a.settings, err = settings.Load(settings.Path(dir))
-	if err != nil {
-		log.Printf("flint: %v (using default settings)", err)
-	}
+	// A broken settings file must not keep Flint from starting: what can be
+	// read is used, and the file is left alone until the user fixes it.
+	a.loadStartupSettings()
 	a.wireTerminals(newTerminalEvents(a), dialHost, spawnHost) // after settings: sessions.background picks
 	a.openUsage()
 	a.wireAccounts()
@@ -277,8 +295,8 @@ func (a *App) shutdown() {
 		func() { _ = a.mcp.Close() },
 		a.profiles.closeAll,
 		a.closeProject,
-		a.closeUsage,
 		a.closeCLI,
+		a.closeSettingsWatch,
 	}, a.features.Closers()...) {
 		wg.Add(1)
 		go func(stop func()) {
@@ -287,6 +305,9 @@ func (a *App) shutdown() {
 		}(stop)
 	}
 	wg.Wait()
+	// After the agents stopped: their last results and turn ends are counted
+	// before the store closes (a result that still comes is settled either way).
+	a.closeUsage()
 }
 
 func (a *App) statePath() string { return filepath.Join(a.configDir, "state.json") }

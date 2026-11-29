@@ -129,7 +129,7 @@ func (a *API) Runs() []RunView {
 	}
 	out := make([]RunView, 0, len(runs))
 	for _, r := range slices.Backward(runs) {
-		out = append(out, runView(r, tasks[r.Task].State))
+		out = append(out, withQuestions(runView(r, tasks[r.Task].State), a.host.ChatQuestions))
 	}
 	slices.SortStableFunc(out, func(x, y RunView) int { return cmp.Compare(y.Created, x.Created) })
 	return out
@@ -212,6 +212,20 @@ func (a *API) Artifact(id, step, path string) (ArtifactContent, error) {
 		return ArtifactContent{}, errors.New("Flint keeps no copy of that file for this step")
 	}
 	return a.engine.artifact(r, step, path)
+}
+
+// StepOutput returns the whole output Flint keeps of attempt n (0: the
+// latest kept) of the script step of run id ("" for the step that failed
+// last). Only a file the step's record lists as kept is read.
+func (a *API) StepOutput(id, step string, n int) (OutputContent, error) {
+	r, err := a.run(id)
+	if err != nil {
+		return OutputContent{}, err
+	}
+	if len(step) > maxArg || n < 0 {
+		return OutputContent{}, errors.New("Flint keeps no such output")
+	}
+	return a.engine.output(r, step, n)
 }
 
 // Remove forgets a run that is over; its agent task stays.

@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"flint/internal/agenttask"
+	"flint/internal/feature"
 )
 
 // The actions a run view offers (RunView.Actions), as the UI names its
@@ -65,6 +66,13 @@ type StepView struct {
 	Run    string `json:"run"`
 	OnFail string `json:"onFail"`
 	Text   string `json:"text"`
+	// Model is the step's model: key ("" = none). In a run, ModelUsed is
+	// the model its latest attempt was asked to run on ("" = its agent's
+	// own) and ModelFrom the layer that chose it ("step", "agent",
+	// "settings" or "cli").
+	Model     string `json:"model"`
+	ModelUsed string `json:"modelUsed"`
+	ModelFrom string `json:"modelFrom"`
 	// The step's record in a run ("" / 0 in a WorkflowView): State is
 	// pending, running, done or failed; Chat the chat of its latest attempt,
 	// RunTab the run tab of a script's; Output the end of what it said.
@@ -88,11 +96,32 @@ type StepView struct {
 	// why). Kept are the files its latest attempt left.
 	NotRun bool           `json:"notRun"`
 	Kept   []ArtifactView `json:"kept"`
+	// Question is the oldest open permission question of a running step's
+	// chat (nil for none): the step waits for the user's answer.
+	Question *QuestionView `json:"question"`
+	// Failures is what Flint recognised as failing in a script step's
+	// output ("" when none); Outputs the attempts whose whole output is
+	// kept (API.StepOutput reads it), oldest first.
+	Failures string       `json:"failures"`
+	Outputs  []OutputFile `json:"outputs"`
 	// Command is what a script step runs, as the folder's checkout
 	// resolves its run configuration ("npm run test"); CommandProblem why
 	// it cannot be resolved. Set by List only (scripts.go).
 	Command        string `json:"command,omitempty"`
 	CommandProblem string `json:"commandProblem,omitempty"`
+}
+
+// QuestionView is the permission question a running step's chat waits on
+// (feature.Host.ChatQuestions): the run tab shows it with its options as
+// buttons, which answer it through the chat (AgentChatAPI.Respond).
+type QuestionView struct {
+	Chat    string                       `json:"chat"`
+	Request string                       `json:"request"`
+	Title   string                       `json:"title"`
+	Kind    string                       `json:"kind"`
+	Input   string                       `json:"input"`
+	Since   int64                        `json:"since"`
+	Options []feature.ChatQuestionOption `json:"options"`
 }
 
 // ArtifactView is a file a step left: its size, whether Flint keeps a copy
@@ -172,8 +201,8 @@ func Actions(r Run) []string {
 
 func stepView(s Step, steps []Step) StepView {
 	v := StepView{
-		ID: s.ID, Title: s.Title, Kind: string(s.Kind), Agent: s.Agent, Run: s.Run, OnFail: s.OnFail, Text: s.Text,
-		Parallel: s.Parallel, Artifacts: slices.Clone(s.Artifacts), Kept: []ArtifactView{},
+		ID: s.ID, Title: s.Title, Kind: string(s.Kind), Agent: s.Agent, Run: s.Run, OnFail: s.OnFail, Text: s.Text, Model: s.Model,
+		Parallel: s.Parallel, Artifacts: slices.Clone(s.Artifacts), Kept: []ArtifactView{}, Outputs: []OutputFile{},
 	}
 	if v.Artifacts == nil {
 		v.Artifacts = []string{}
@@ -190,6 +219,27 @@ func stepViews(steps []Step) []StepView {
 		out[i] = stepView(s, steps)
 	}
 	return out
+}
+
+// withQuestions sets the question each running step's chat waits on
+// (questions: Host.ChatQuestions), the oldest of them.
+func withQuestions(v RunView, questions func(chat string) []feature.ChatQuestion) RunView {
+	if v.State != StateRunning {
+		return v
+	}
+	for i, s := range v.Steps {
+		if s.State != StepRunning || s.Chat == "" {
+			continue
+		}
+		if qs := questions(s.Chat); len(qs) > 0 {
+			q := qs[0]
+			v.Steps[i].Question = &QuestionView{
+				Chat: s.Chat, Request: q.Request, Title: q.Title, Kind: q.Kind, Input: q.Input, Since: q.Since,
+				Options: slices.Clone(q.Options),
+			}
+		}
+	}
+	return v
 }
 
 // runView shows r; taskState is its agent task's state ("" when gone).
@@ -216,7 +266,9 @@ func runView(r Run, taskState string) RunView {
 		if i < len(r.Records) {
 			rec := r.Records[i]
 			sv.State, sv.Attempts, sv.Chat, sv.RunTab, sv.Output, sv.Skipped = rec.State, rec.Attempts, rec.Chat, rec.RunTab, rec.Output, rec.Skipped
-			sv.TakenBy, sv.NotRun = rec.Agent, rec.NotRun
+			sv.TakenBy, sv.NotRun, sv.Failures = rec.Agent, rec.NotRun, rec.Failures
+			sv.Outputs = append(sv.Outputs, rec.Outputs...)
+			sv.ModelUsed, sv.ModelFrom = rec.Model, rec.ModelFrom
 			for _, a := range rec.Artifacts {
 				av := ArtifactView{Path: a.Path, Size: a.Size, Kept: a.Kept}
 				if !a.Kept {

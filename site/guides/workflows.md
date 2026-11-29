@@ -25,6 +25,7 @@ The run tab is the one place a run is steered from.
 
 - **The toolbar** has the run's title, its state (Running, Waiting, Failed, Paused, Done or Stopped) and the buttons that make sense right now.
 - **The row of cards** is one card per step: its number and title, its kind (Agent, Script, Review, Your approval or Workflow), who takes it, its state (Not started, Running, Done, Failed or Skipped), "Attempt 2" when it was taken again, and "fails → back to Implement" when a failure sends the work back. The card the run is at is highlighted. Click a card to see that step below.
+- **Model and cost** show on each card ("opus · 412k tokens · $3.10"; `≈$3.10` when Flint estimated the price because the agent reported none), in the toolbar (the whole run) and in a **Cost** card, which also lists what other chats in the task used. The figures come from [Usage](settings.md#usage) and update while the tab is shown. When some tokens have no price, or the run forgot its oldest chats, the card says so in words.
 - **A step's details** are its text, the end of what the agent said or the script printed, and **Open chat** (agent and review steps) or **Open run tab** (script steps), which take you to the real chat or run.
 - **Task** is what you asked for, with **Open task** (the folder and the chat) and **Show changes**, which opens the task in the Agent Tasks panel with the changed files, Merge and Create PR.
 - **Log** lists what happened, with times.
@@ -53,6 +54,19 @@ Two cases need more explanation.
 **An agent ends without a result line.** Agents sometimes stop early, often saying they wait for tests or a watcher they left running in the background, which cannot wake a turn that is over. Before such a step waits for you, Flint asks the same chat to finish: to run what is left in the foreground and end with its result line. It does this up to `workflows.nudges` times per attempt (2 by default, Settings ▸ Workflows ▸ Ask again without a result; 0 turns it off), and each ask is a line in the run's log. A reviewer that gives no verdict is asked the same way.
 
 **An agent step asks a question.** An agent step passes when the agent ends with `RESULT: DONE`. If it ends with `RESULT: BLOCKED`, or with no result line (it may simply have asked you something), the run waits with the agent's last lines. Answer in that step's chat, then click **Check again**: Flint reads the end of the chat once more and, when it now ends with `RESULT: DONE`, the step passes and the run goes on. **Retry** starts a new chat that has not seen your answer; **Continue anyway** counts the step as passed without checking.
+
+**A step waits for your answer.** Sometimes an agent asks before it does something (a command your settings do not allow by themselves, say). The step's card then reads **Waiting for your answer**, the run counts as needing you in the Workflows panel, and the step's detail shows what the agent wants to do with **Allow once** and **Reject**. The same question shows in the step's chat, also in a window you opened later. From a terminal:
+
+```sh
+$ flint chat questions
+CHAT      AGENT   REQUEST   WAITING  WHAT
+7c1e0a92  claude  toolu_01  4m       Run: npm install left-pad   (~/src/app/.flint-worktrees/fix-login)
+$ flint chat deny 7c1e0a92 toolu_01
+Denied.
+$ flint chat allow 7c1e0a92 toolu_02   # Flint asks you first, in its own dialog
+```
+
+`flint run show` names the question a run waits on, with the command that answers it.
 
 When the run is Done, click **Show changes**. The result is a normal agent task: review the diff, then Merge or Create PR from the Agent Tasks panel.
 
@@ -138,6 +152,21 @@ The first time you start a workflow with a script step in a repository, and you 
 
 `on-fail` decides what a failure does. With it, the work goes back to that agent step with the reason and the steps from there run again, until the step passes or has been taken `maxAttempts` times. Without it, a failed step makes the run Failed at once and waits for you.
 
+### When a script fails
+
+Flint keeps the whole output of every attempt of a script step with the run: up to 1 MiB each, with secrets redacted. A longer output keeps its beginning and its end, with a line saying how much was left out between. The last 5 attempts of each step are kept, and they count toward the run's 32 MiB like the files steps leave. They are removed with the run.
+
+When a script exits with an error, Flint looks for failing tests in what it printed, and the step's detail shows them in a **Failures** pane. Flint recognises:
+
+- `go test`: the `--- FAIL:` lines with the lines under them, packages that failed, build and vet errors, panics, and `-race` reports (which code raced);
+- `node --test`, tape, node-tap and other TAP output: `not ok` with the message or error, the expected and actual values and where it failed;
+- pytest: the `FAILED` and `ERROR` lines of its short test summary;
+- jest and vitest failures.
+
+**Full output**, above the end of the output, shows everything Flint kept. When there are several attempts, a menu picks one. **Back to the end** returns.
+
+When `on-fail` sends the work back, the agent is told the failures first, then the end of the output, then the command that prints all of it, `flint run log <run> <step> --attempt <n>`. When Flint recognises no failures, the agent gets the end of the output, as before.
+
 ## Run checks at the same time
 
 Steps that only check the work can run side by side: give them the same `parallel` name and put them next to each other.
@@ -203,6 +232,37 @@ A condition is read each time the step starts, so after a send-back it looks at 
 
 **Use `changed` for extra checks, never for the check that must always run.** What changed is decided by the agent's work: an agent that puts its change outside a pattern leaves out a step that names it. When Flint cannot tell what changed (git fails, more than 20,000 files), the step runs, and the run's log says why.
 
+## Choose a model per step
+
+Not every step needs your strongest model. `model:` picks the model of a step's chat:
+
+```markdown
+## Plan
+model: strong
+
+Write the plan to PLAN.md. Do not change code.
+
+## Implement
+model: balanced
+
+Implement PLAN.md. Commit your work.
+
+## Review
+type: review
+model: strong
+on-fail: Implement
+```
+
+- A **tier**, `fast`, `balanced` or `strong`, works with any agent: it means the model you set for that tier in **Settings ▸ Agents** (Claude Code starts with `haiku`, `sonnet` and `opus`; Codex has no defaults, so a tier you did not map leaves the step on the agent's own model, and Run Workflow says so).
+- A **model name** (`model: claude-haiku-4-5`) belongs to one program, so the step needs `agent:` naming `claude`, `codex` or a [defined agent](ai-agents.md#defined-agents) with an `engine`. Flint refuses to start a run that has a model name with an agent that runs on more than one.
+- `model` is for agent and review steps. Script, approval and workflow steps have none.
+
+**Which model wins**: the step's `model`, then the model of the [defined agent](ai-agents.md#defined-agents) that takes the step, then the model of the run's agent from Settings ▸ Agents, then the CLI's own default. If the agent you start a run with is Codex and a step asks for `strong`, which you did not map, the next layer decides.
+
+**What the built-in workflows choose**: planning, reproducing a bug and the review are on `strong`, because they decide whether the work is right: a weak plan or a missed bug costs far more than the tokens it saves. Implementing or fixing from a written plan is where most tokens go, and does well on `balanced`. Use `fast` for mechanical steps such as a changelog entry. Keep review on a strong model: a reviewer that is weaker than the implementer misses what the implementer got wrong.
+
+Run Workflow… shows the model each step will use with the agent you picked. To ignore every `model:` and run all steps on the run's agent, turn off **Use each step's model** in **Settings ▸ Workflows** (`workflows.useStepModels`).
+
 ## When the agent hits a usage limit
 
 A usage limit is not a failure. When an agent's provider refuses for its quota (a subscription limit, a rate limit, no credits), or Flint's own daily budget (`usage.pauseOverBudget`) is spent, the run is **Paused** with a message such as "Paused: codex reached its usage limit". The step goes back to not started and the start does not count as an attempt. Click **Resume** to take the step again.
@@ -213,6 +273,23 @@ Two settings in **Settings ▸ Workflows** can do it for you:
 - **Resume after** (`workflows.resumeAfterMinutes`, at most 720): a paused run goes on by itself after that many minutes, at most 12 times per step. `0` means it waits for you.
 
 Flint does not read when a provider's limit resets, so choose a wait that fits your plan. Flint's own budget always pauses the run.
+
+## If Flint restarts
+
+When Flint quits while an agent or review step is working (you close it, `flint daemon` is restarted, the computer reboots), the next start **continues that step's chat**: Flint reopens the agent's own conversation and tells it "Flint restarted while you were working on this step. Check the state of the worktree and continue the step from where it stopped", with the step's result line. The agent keeps everything it knew, and the step does not count a new attempt. The run's log says "Flint restarted while this step was running: continuing its chat", then "Continued the step's chat after the restart".
+
+Flint never continues on its own:
+
+- a run you paused, or asked to pause: its step fails and waits for you;
+- a run waiting for your approval: a gate stays a gate;
+- a script step or a group of steps running together: they fail, and **Retry** runs them again;
+- a step continued 3 times in the same attempt.
+
+When the chat cannot be continued (the agent cannot resume earlier conversations, the conversation is gone, the folder is no longer trusted), the step fails as before and the log says why: "Could not continue the step's chat after the restart (…): Retry takes it again". **Retry** then starts a new chat. When Flint's usage budget or the agent's usage limit refuses, the run pauses instead, as it does for a step that starts: **Resume** (or **Continue anyway**, or **Resume after**) takes the step again in a new chat, without counting an attempt.
+
+Some agents reopen a conversation under a new id. The continued chat then shows as a new tab, and the tab you had of the old conversation stays as it was.
+
+To turn this off, clear **Continue an agent step's chat after Flint restarts** in **Settings ▸ Workflows** (`workflows.resumeInterrupted`): a step that was running then fails at the next start, and Retry takes it again.
 
 ## Run a workflow from a project item
 
@@ -291,6 +368,30 @@ Two honest limits. First, this setting confines script steps only. Agent and rev
 
 **Going back to an older Flint.** Older versions stored **Network in the sandbox** as `true` or `false` and cannot read `"off"`, `"loopback"` or `"on"`: they fall back to their default settings. Set `sandboxNetwork` back to `true` or `false` in `settings.json` before you downgrade.
 
+## Let reviews run by themselves
+
+A `review` step needs nobody at the screen. Flint answers its agent's tool calls itself, with a fixed read-only rule:
+
+- It may **read and search files in the run's folder**, but not inside `.git`, not secret files (`.env`, keys, credentials) and nothing outside the folder.
+- It reads git through **Flint's review tools**: `review_status`, `review_diff`, `review_log`, `review_show` and `review_blame`. Flint runs git for it, read-only, with a configuration the worktree cannot change: no hooks, filters, external diffs, text conversions, signature checks, pagers or network. A repository whose git configuration defines a filter program is refused, and so is a worktree whose `.git` file no longer points at the task's repository. Secret files are refused as paths, and their patches are left out of diffs and logs ("the patch of a secret file is not shown to a reviewer").
+- **It runs no commands, not even `git`**, because the agent under review can set up the repository so that even `git diff` runs a program of its own. Everything else is refused at once too, and the reviewer is told why: an edit, any command (the tests too: a `script` step runs them, in its sandbox), a web fetch, a tool that acts. The run goes on; the reviewer says in its findings what it could not check.
+
+The review tools come through Flint's MCP server (on by default, Settings ▸ Agents); with it switched off a reviewer can only read files.
+
+The reviewer still starts without the project's own agent settings, hooks and instruction files (`CLAUDE.md`, `AGENTS.md`), which the agent under review could have written.
+
+To watch every step of a review yourself instead, switch on **Settings ▸ Workflows ▸ Ask me for every tool call of a review step** (`workflows.reviewerAsks`). The run then waits for your answer to each call. Commands stay refused.
+
+**Review steps do not run on Codex.** Codex runs the commands it considers read-only (`cat`, `rg`, `git status`, `git diff`, `git log`…) without asking anyone, so Flint never sees them, and Codex has no switch to take its shell away. A Codex reviewer's own `git diff` could run a program that the worktree's git configuration names (the agent under review can write that configuration), and its commands can read files outside the worktree and print them into the review; Codex's read-only sandbox only keeps them from writing and from the network. So a `review` step whose agent is Codex does not start, whether you named `codex`, a defined agent that runs on Codex, or Codex is the fallback agent after a usage limit. The run stops at that step with the reason: "a review step does not run on codex: … Choose Claude Code or an ACP agent for review steps, or set workflows.codexReview to "allow" …". Pick Claude Code or an ACP agent for the step (its `agent:` key, or the run's agent), then click **Retry**.
+
+The check knows Codex by its own driver. A custom ACP agent that runs Codex, or any engine that runs commands without asking, underneath carries the same risk and is not detected: do not use such an agent for review steps.
+
+If you accept that risk, for changes you trust, switch on **Settings ▸ Workflows ▸ Let review steps run on Codex** (`workflows.codexReview: "allow"`, off by default). Codex reviewers then start as before.
+
+## The step ends with the turn
+
+Flint tells every agent step that the step ends when its turn ends: it must not start a job in the background and wait for a notification, and it commits its work before its result line. An agent that ended its turn "waiting for CI" used to leave its work unfinished and the run failed without a result line.
+
 ## From the terminal
 
 Everything the panel and the run tab do is also a command. Flint must be running. The full list is in the [command line reference](../reference/cli.md).
@@ -308,6 +409,10 @@ flint workflow run feature --task-file issue.md --agent codex
 flint run list
 flint run show 3f2a9c0d1e4b5a6f
 
+# The whole output of the script step that failed last (or name a step and an attempt)
+flint run log 3f2a9c0d1e4b5a6f
+flint run log 3f2a9c0d1e4b5a6f test --attempt 2
+
 # Wait until a run needs you (exit status 3), then approve it yourself
 flint run wait 3f2a9c0d1e4b5a6f; [ $? -eq 3 ] && flint run show 3f2a9c0d1e4b5a6f
 flint run approve 3f2a9c0d1e4b5a6f
@@ -323,7 +428,7 @@ Add `--json` for scripts. `flint run send-back <run> --step <step> --note <text>
 - A project item names a workflow, it never defines one. Steps are read from the built-ins, your folder or the trusted checkout.
 - A run uses a copy of its workflow. An agent that edits `.flint/workflows` in its worktree changes nothing about the run it is part of.
 - A script step runs a run configuration read from your checkout, not from the worktree, and with the sandbox on (the default) it cannot read your keys or write outside its worktree.
-- A workflow grants nothing: a step's chat asks for permission like any chat. A loop is bounded by `maxAttempts`, your usage budget and **Stop**.
+- A workflow grants nothing: a step's chat asks for permission like any chat, and a review step's chat may only read (Flint refuses everything else). Only you see and answer permission questions: `flint chat questions`, `deny` and `allow` are refused to agents, and `allow` asks you in Flint first. A loop is bounded by `maxAttempts`, your usage budget and **Stop**.
 - Your task text and what flows between steps are redacted, bounded and fenced, so a script's output cannot pretend to be Flint's own instructions.
 
 ## Related

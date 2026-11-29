@@ -5,6 +5,13 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as feature$0 from "../../feature/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as usage$0 from "../../usage/models.js";
+
 /**
  * ArtifactContent is a kept copy as the run view shows it: plain text (at
  * most 1 MiB, Cut when longer), or Binary with its size.
@@ -279,6 +286,222 @@ export class LogEntry {
 }
 
 /**
+ * OutputContent is the kept output of one attempt of a script step.
+ */
+export class OutputContent {
+    "step": string;
+    "attempt": number;
+    "size": number;
+    "cut": boolean;
+    "text": string;
+
+    /** Creates a new OutputContent instance. */
+    constructor($$source: Partial<OutputContent> = {}) {
+        if (!("step" in $$source)) {
+            this["step"] = "";
+        }
+        if (!("attempt" in $$source)) {
+            this["attempt"] = 0;
+        }
+        if (!("size" in $$source)) {
+            this["size"] = 0;
+        }
+        if (!("cut" in $$source)) {
+            this["cut"] = false;
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new OutputContent instance from a string or object.
+     */
+    static createFrom($$source: any = {}): OutputContent {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new OutputContent($$parsedSource as Partial<OutputContent>);
+    }
+}
+
+/**
+ * OutputFile is the kept output of one attempt of a script step.
+ */
+export class OutputFile {
+    "attempt": number;
+    "size": number;
+
+    /**
+     * Cut: the middle of the output was left out (RunResult.LogCut).
+     */
+    "cut": boolean;
+
+    /**
+     * Kept: the file is kept; false when it did not fit the run's bound.
+     */
+    "kept": boolean;
+
+    /** Creates a new OutputFile instance. */
+    constructor($$source: Partial<OutputFile> = {}) {
+        if (!("attempt" in $$source)) {
+            this["attempt"] = 0;
+        }
+        if (!("size" in $$source)) {
+            this["size"] = 0;
+        }
+        if (!("cut" in $$source)) {
+            this["cut"] = false;
+        }
+        if (!("kept" in $$source)) {
+            this["kept"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new OutputFile instance from a string or object.
+     */
+    static createFrom($$source: any = {}): OutputFile {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new OutputFile($$parsedSource as Partial<OutputFile>);
+    }
+}
+
+/**
+ * QuestionView is the permission question a running step's chat waits on
+ * (feature.Host.ChatQuestions): the run tab shows it with its options as
+ * buttons, which answer it through the chat (AgentChatAPI.Respond).
+ */
+export class QuestionView {
+    "chat": string;
+    "request": string;
+    "title": string;
+    "kind": string;
+    "input": string;
+    "since": number;
+    "options": feature$0.ChatQuestionOption[];
+
+    /** Creates a new QuestionView instance. */
+    constructor($$source: Partial<QuestionView> = {}) {
+        if (!("chat" in $$source)) {
+            this["chat"] = "";
+        }
+        if (!("request" in $$source)) {
+            this["request"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+        if (!("input" in $$source)) {
+            this["input"] = "";
+        }
+        if (!("since" in $$source)) {
+            this["since"] = 0;
+        }
+        if (!("options" in $$source)) {
+            this["options"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new QuestionView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): QuestionView {
+        const $$createField6_0 = $$createType4;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("options" in $$parsedSource) {
+            $$parsedSource["options"] = $$createField6_0($$parsedSource["options"]);
+        }
+        return new QuestionView($$parsedSource as Partial<QuestionView>);
+    }
+}
+
+/**
+ * RunCost is what a run cost.
+ */
+export class RunCost {
+    /**
+     * Steps has the steps that opened chats, in the run's order.
+     */
+    "steps": StepCost[];
+
+    /**
+     * Other is what the task's other chats used: chats a user or an agent
+     * opened in the task's worktree, and a step's sub-agents.
+     */
+    "other": usage$0.Totals;
+
+    /**
+     * Total is everything recorded for the run's task.
+     */
+    "total": usage$0.Totals;
+
+    /**
+     * Estimated: some money is an estimate from the settings' prices (the
+     * agent reported no cost); Unpriced: some tokens have neither.
+     */
+    "estimated": boolean;
+    "unpriced": boolean;
+
+    /**
+     * Partial: the run forgot its oldest chats (Run.ChatsCut), so a step's
+     * share is incomplete.
+     */
+    "partial": boolean;
+
+    /** Creates a new RunCost instance. */
+    constructor($$source: Partial<RunCost> = {}) {
+        if (!("steps" in $$source)) {
+            this["steps"] = [];
+        }
+        if (!("other" in $$source)) {
+            this["other"] = (new usage$0.Totals());
+        }
+        if (!("total" in $$source)) {
+            this["total"] = (new usage$0.Totals());
+        }
+        if (!("estimated" in $$source)) {
+            this["estimated"] = false;
+        }
+        if (!("unpriced" in $$source)) {
+            this["unpriced"] = false;
+        }
+        if (!("partial" in $$source)) {
+            this["partial"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RunCost instance from a string or object.
+     */
+    static createFrom($$source: any = {}): RunCost {
+        const $$createField0_0 = $$createType6;
+        const $$createField1_0 = $$createType7;
+        const $$createField2_0 = $$createType7;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("steps" in $$parsedSource) {
+            $$parsedSource["steps"] = $$createField0_0($$parsedSource["steps"]);
+        }
+        if ("other" in $$parsedSource) {
+            $$parsedSource["other"] = $$createField1_0($$parsedSource["other"]);
+        }
+        if ("total" in $$parsedSource) {
+            $$parsedSource["total"] = $$createField2_0($$parsedSource["total"]);
+        }
+        return new RunCost($$parsedSource as Partial<RunCost>);
+    }
+}
+
+/**
  * RunView is a run as the run view and the Workflows panel show it.
  */
 export class RunView {
@@ -436,10 +659,10 @@ export class RunView {
      * Creates a new RunView instance from a string or object.
      */
     static createFrom($$source: any = {}): RunView {
-        const $$createField16_0 = $$createType4;
+        const $$createField16_0 = $$createType9;
         const $$createField17_0 = $$createType2;
-        const $$createField18_0 = $$createType6;
-        const $$createField19_0 = $$createType8;
+        const $$createField18_0 = $$createType11;
+        const $$createField19_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("hold" in $$parsedSource) {
             $$parsedSource["hold"] = $$createField16_0($$parsedSource["hold"]);
@@ -600,6 +823,130 @@ export class StartRequest {
 }
 
 /**
+ * StepCost is what one step's chats used, every attempt included.
+ */
+export class StepCost {
+    "step": string;
+    "totals": usage$0.Totals;
+
+    /**
+     * Chats is how many chats the step opened.
+     */
+    "chats": number;
+
+    /**
+     * Models are the models its chats spent on, biggest spender first.
+     */
+    "models": string[];
+
+    /**
+     * Estimated: some of its money is an estimate from the settings' prices.
+     */
+    "estimated": boolean;
+
+    /** Creates a new StepCost instance. */
+    constructor($$source: Partial<StepCost> = {}) {
+        if (!("step" in $$source)) {
+            this["step"] = "";
+        }
+        if (!("totals" in $$source)) {
+            this["totals"] = (new usage$0.Totals());
+        }
+        if (!("chats" in $$source)) {
+            this["chats"] = 0;
+        }
+        if (!("models" in $$source)) {
+            this["models"] = [];
+        }
+        if (!("estimated" in $$source)) {
+            this["estimated"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StepCost instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StepCost {
+        const $$createField1_0 = $$createType7;
+        const $$createField3_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("totals" in $$parsedSource) {
+            $$parsedSource["totals"] = $$createField1_0($$parsedSource["totals"]);
+        }
+        if ("models" in $$parsedSource) {
+            $$parsedSource["models"] = $$createField3_0($$parsedSource["models"]);
+        }
+        return new StepCost($$parsedSource as Partial<StepCost>);
+    }
+}
+
+/**
+ * StepModelView is the model a step would run on now (API.StepModels).
+ */
+export class StepModelView {
+    "step": string;
+
+    /**
+     * Agent is the agent that takes the step and Engine its engine ("" for a
+     * custom agent).
+     */
+    "agent": string;
+    "engine": string;
+
+    /**
+     * Model is the model it runs on ("" = the agent's own default), From the
+     * layer that chose it (step, agent, settings, cli) and Note why a step
+     * model did not apply.
+     */
+    "model": string;
+    "from": string;
+    "note": string;
+
+    /**
+     * Off: per-step models are off (workflows.useStepModels), so the step's
+     * own model is left out.
+     */
+    "off": boolean;
+
+    /** Creates a new StepModelView instance. */
+    constructor($$source: Partial<StepModelView> = {}) {
+        if (!("step" in $$source)) {
+            this["step"] = "";
+        }
+        if (!("agent" in $$source)) {
+            this["agent"] = "";
+        }
+        if (!("engine" in $$source)) {
+            this["engine"] = "";
+        }
+        if (!("model" in $$source)) {
+            this["model"] = "";
+        }
+        if (!("from" in $$source)) {
+            this["from"] = "";
+        }
+        if (!("note" in $$source)) {
+            this["note"] = "";
+        }
+        if (!("off" in $$source)) {
+            this["off"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StepModelView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StepModelView {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new StepModelView($$parsedSource as Partial<StepModelView>);
+    }
+}
+
+/**
  * StepView is a step, and in a run what happened to it.
  */
 export class StepView {
@@ -614,6 +961,16 @@ export class StepView {
     "run": string;
     "onFail": string;
     "text": string;
+
+    /**
+     * Model is the step's model: key ("" = none). In a run, ModelUsed is
+     * the model its latest attempt was asked to run on ("" = its agent's
+     * own) and ModelFrom the layer that chose it ("step", "agent",
+     * "settings" or "cli").
+     */
+    "model": string;
+    "modelUsed": string;
+    "modelFrom": string;
 
     /**
      * The step's record in a run ("" / 0 in a WorkflowView): State is
@@ -651,6 +1008,20 @@ export class StepView {
     "kept": ArtifactView[];
 
     /**
+     * Question is the oldest open permission question of a running step's
+     * chat (nil for none): the step waits for the user's answer.
+     */
+    "question": QuestionView | null;
+
+    /**
+     * Failures is what Flint recognised as failing in a script step's
+     * output ("" when none); Outputs the attempts whose whole output is
+     * kept (API.StepOutput reads it), oldest first.
+     */
+    "failures": string;
+    "outputs": OutputFile[];
+
+    /**
      * Command is what a script step runs, as the folder's checkout
      * resolves its run configuration ("npm run test"); CommandProblem why
      * it cannot be resolved. Set by List only (scripts.go).
@@ -680,6 +1051,15 @@ export class StepView {
         }
         if (!("text" in $$source)) {
             this["text"] = "";
+        }
+        if (!("model" in $$source)) {
+            this["model"] = "";
+        }
+        if (!("modelUsed" in $$source)) {
+            this["modelUsed"] = "";
+        }
+        if (!("modelFrom" in $$source)) {
+            this["modelFrom"] = "";
         }
         if (!("state" in $$source)) {
             this["state"] = "";
@@ -717,6 +1097,15 @@ export class StepView {
         if (!("kept" in $$source)) {
             this["kept"] = [];
         }
+        if (!("question" in $$source)) {
+            this["question"] = null;
+        }
+        if (!("failures" in $$source)) {
+            this["failures"] = "";
+        }
+        if (!("outputs" in $$source)) {
+            this["outputs"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -725,14 +1114,22 @@ export class StepView {
      * Creates a new StepView instance from a string or object.
      */
     static createFrom($$source: any = {}): StepView {
-        const $$createField15_0 = $$createType2;
-        const $$createField18_0 = $$createType10;
+        const $$createField18_0 = $$createType2;
+        const $$createField21_0 = $$createType15;
+        const $$createField22_0 = $$createType17;
+        const $$createField24_0 = $$createType19;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("artifacts" in $$parsedSource) {
-            $$parsedSource["artifacts"] = $$createField15_0($$parsedSource["artifacts"]);
+            $$parsedSource["artifacts"] = $$createField18_0($$parsedSource["artifacts"]);
         }
         if ("kept" in $$parsedSource) {
-            $$parsedSource["kept"] = $$createField18_0($$parsedSource["kept"]);
+            $$parsedSource["kept"] = $$createField21_0($$parsedSource["kept"]);
+        }
+        if ("question" in $$parsedSource) {
+            $$parsedSource["question"] = $$createField22_0($$parsedSource["question"]);
+        }
+        if ("outputs" in $$parsedSource) {
+            $$parsedSource["outputs"] = $$createField24_0($$parsedSource["outputs"]);
         }
         return new StepView($$parsedSource as Partial<StepView>);
     }
@@ -791,7 +1188,7 @@ export class WorkflowView {
      * Creates a new WorkflowView instance from a string or object.
      */
     static createFrom($$source: any = {}): WorkflowView {
-        const $$createField4_0 = $$createType6;
+        const $$createField4_0 = $$createType11;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField4_0($$parsedSource["steps"]);
@@ -804,11 +1201,20 @@ export class WorkflowView {
 const $$createType0 = WorkflowView.createFrom;
 const $$createType1 = $Create.Array($$createType0);
 const $$createType2 = $Create.Array($Create.Any);
-const $$createType3 = Hold.createFrom;
-const $$createType4 = $Create.Nullable($$createType3);
-const $$createType5 = StepView.createFrom;
+const $$createType3 = feature$0.ChatQuestionOption.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = StepCost.createFrom;
 const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = LogEntry.createFrom;
-const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = ArtifactView.createFrom;
-const $$createType10 = $Create.Array($$createType9);
+const $$createType7 = usage$0.Totals.createFrom;
+const $$createType8 = Hold.createFrom;
+const $$createType9 = $Create.Nullable($$createType8);
+const $$createType10 = StepView.createFrom;
+const $$createType11 = $Create.Array($$createType10);
+const $$createType12 = LogEntry.createFrom;
+const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = ArtifactView.createFrom;
+const $$createType15 = $Create.Array($$createType14);
+const $$createType16 = QuestionView.createFrom;
+const $$createType17 = $Create.Nullable($$createType16);
+const $$createType18 = OutputFile.createFrom;
+const $$createType19 = $Create.Array($$createType18);

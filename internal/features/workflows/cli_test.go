@@ -15,6 +15,7 @@ import (
 
 	"flint/internal/cli"
 	"flint/internal/cli/clisock"
+	"flint/internal/usage"
 )
 
 // cliFixture serves the feature's commands on a socket, the way Flint does,
@@ -383,5 +384,46 @@ func TestCLIAgentOutsideFlintIsAsked(t *testing.T) {
 	f.h.SetTrusted(f.root)
 	if _, errs, code := f.flint("", "run", "stop", v.ID); code != 0 || f.agentAsked.Load() != 3 {
 		t.Fatalf("a person's stop = %d %q, asked %d", code, errs, f.agentAsked.Load())
+	}
+}
+
+func TestCLIRunShowCostAndWorkflowShowModels(t *testing.T) {
+	f := newCLIFixture(t)
+	v := f.start("feature")
+	f.taskChat(v.ID, "task-chat-"+v.ID)
+	f.finishFirst(v.ID, "RESULT: DONE")
+	f.h.SetTaskUsage(v.Task, usage.TaskUsage{
+		Chats:      map[string]usage.Totals{"task-chat-" + v.ID: totals(412000, 38000, 3.1, 0)},
+		ChatModels: map[string][]string{"task-chat-" + v.ID: {"opus"}},
+		Total:      totals(412000, 38000, 3.1, 0),
+	})
+	out, _, code := f.flint("", "run", "show", v.ID)
+	if code != 0 || !strings.Contains(out, "Cost:") || !strings.Contains(out, "in 412k, out 38k, $3.10") || !strings.Contains(out, "MODEL") {
+		t.Fatalf("run show = %d\n%s", code, out)
+	}
+	out, _, code = f.flint("", "run", "show", v.ID, "--json")
+	var shown struct {
+		Cost RunCost `json:"cost"`
+	}
+	if code != 0 || json.Unmarshal([]byte(out), &shown) != nil || shown.Cost.Total.InputTokens != 412000 {
+		t.Fatalf("run show --json = %d\n%s", code, out)
+	}
+	// The other commands leave the cost out: it reads the usage rows.
+	out, _, _ = f.flint("", "run", "list", "--json")
+	if strings.Contains(out, `"cost"`) {
+		t.Errorf("run list has a cost:\n%s", out)
+	}
+	out, _, code = f.flint("", "workflow", "show", "feature", "--agent", "claude")
+	if code != 0 || !strings.Contains(out, "Models now:") || !strings.Contains(out, "strong on claude (step)") {
+		t.Fatalf("workflow show --agent = %d\n%s", code, out)
+	}
+	out, _, _ = f.flint("", "workflow", "show", "feature")
+	if strings.Contains(out, "Models now:") || !strings.Contains(out, "balanced") {
+		t.Errorf("workflow show lists:\n%s", out)
+	}
+	// Both are reading commands: open to agents.
+	f.agent.Store(true)
+	if _, _, code := f.flint("", "run", "show", v.ID); code != 0 {
+		t.Errorf("an agent's run show = %d", code)
 	}
 }

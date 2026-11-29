@@ -335,6 +335,7 @@ func (e *runEvents) failed(id string, err error) {
 	e.emit(RunEvent{ID: id, Exit: &res})
 	e.mu.Lock()
 	delete(e.seq, id)
+	delete(e.logs, id)
 	e.endLocked(id, res)
 	e.mu.Unlock()
 }

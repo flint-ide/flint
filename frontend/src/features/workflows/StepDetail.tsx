@@ -1,9 +1,28 @@
 import { useState, type ReactNode } from 'react'
 import { Button } from '@flint-ide/ui'
-import { FileText, Files, SquareTerminal } from '@flint-ide/ui/icons'
+import { CircleX, FileText, Files, Hand, SquareTerminal } from '@flint-ide/ui/icons'
 import { KindLabel, KindTile, LookBadge, ReworkNote } from './StepParts'
 import type { StepLook } from './stepLook'
-import { artifactRows, attemptsText, conditionLabel, noTextNote, onFailHint, outputLabel, sizeText, stepWho, type StepInfo } from './workflows'
+import {
+  artifactRows,
+  attemptsText,
+  conditionLabel,
+  costLabel,
+  modelKey,
+  modelLabel,
+  noTextNote,
+  onFailHint,
+  outputLabel,
+  outputNote,
+  outputRows,
+  questionButtons,
+  sizeText,
+  stepWho,
+  type OutputContent,
+  type QuestionInfo,
+  type StepCostInfo,
+  type StepInfo,
+} from './workflows'
 
 /** What the run tab can do with a file a step left; omitted in the diagram of a definition. */
 export interface FileActions {
@@ -11,6 +30,12 @@ export interface FileActions {
   read: (path: string) => Promise<{ text: string; note: string }>
   /** Opens the file as it is now in the run's worktree. */
   open: (path: string) => void
+}
+
+/** What the run tab can do with a script step's kept output; omitted in the diagram of a definition. */
+export interface OutputActions {
+  /** The whole output of an attempt (0: the latest kept), or a note why it cannot be shown. */
+  read: (attempt: number) => Promise<{ content: OutputContent | null; note: string }>
 }
 
 interface Props {
@@ -23,17 +48,26 @@ interface Props {
   /** Buttons at the end of the head (Open chat, Open run tab). */
   actions?: ReactNode
   files?: FileActions
+  /** Answers the question the step's chat waits on (the run tab); omitted, the question shows without buttons. */
+  onAnswer?: (q: QuestionInfo, option: { id: string; name: string }) => void | Promise<void>
+  output?: OutputActions
+  /** In a run: what the step cost. In Run Workflow…: the model it would run on. */
+  cost?: StepCostInfo
+  modelNote?: string
+  modelTitle?: string
 }
 
 /**
  * The step picked in the line, as a panel: its tile, title, kind and who takes it, its state; then what it is
  * told (prose) next to what it said or printed last (monospace). The diagram view and the run tab share it.
  */
-export function StepDetail({ step, index, steps, defaultAgent, look, actions, files }: Props) {
+export function StepDetail({ step, index, steps, defaultAgent, look, actions, files, output, onAnswer, cost, modelNote, modelTitle }: Props) {
   const fail = onFailHint(step, steps)
   const cond = conditionLabel(step)
   const attempts = attemptsText(step)
   const said = outputLabel(step)
+  const model = modelNote ?? (cost || step.modelUsed ? modelLabel(step) : modelKey(step))
+  const spent = cost ? costLabel(cost.totals, cost.estimated) : ''
   const who = step.kind === 'script' && step.command ? step.command : stepWho(step, defaultAgent)
   return (
     <section className="wf-detail" aria-label={`Step ${index + 1}: ${step.title}`} data-status={look?.status ?? 'none'}>
@@ -49,6 +83,8 @@ export function StepDetail({ step, index, steps, defaultAgent, look, actions, fi
             <span className={step.kind === 'script' && step.command ? 'fui-mono' : undefined}>{who}</span>
             {step.takenBy && step.agent && <span title="This agent reached its usage limit">instead of {step.agent}</span>}
             {attempts && <span>{attempts}</span>}
+            {model && <span title={modelTitle ?? 'The model this step runs on'}>{model}</span>}
+            {spent && <span title={costTitle(cost)}>{spent}</span>}
             {cond && <span title="The step runs only when this holds">{cond.charAt(0).toUpperCase() + cond.slice(1)}</span>}
             {step.parallel && <span title="These steps run at the same time">At the same time: {step.parallel}</span>}
             <ReworkNote text={fail} />
@@ -58,6 +94,7 @@ export function StepDetail({ step, index, steps, defaultAgent, look, actions, fi
         {actions && <div className="wf-detail-actions">{actions}</div>}
       </header>
       <div className="wf-detail-grid">
+        {step.question && <QuestionPane question={step.question} onAnswer={onAnswer} />}
         <div className="wf-pane">
           <div className="wf-pane-head">
             <FileText aria-hidden />
@@ -65,18 +102,103 @@ export function StepDetail({ step, index, steps, defaultAgent, look, actions, fi
           </div>
           {step.text ? <p className="wf-prose">{step.text}</p> : <p className="wf-prose muted">{noTextNote(step.kind)}</p>}
         </div>
-        {said && (
+        {step.failures && (
           <div className="wf-pane">
             <div className="wf-pane-head">
-              <SquareTerminal aria-hidden />
-              {said}
+              <CircleX aria-hidden />
+              Failures
             </div>
-            <pre className="wf-output fui-mono">{step.output}</pre>
+            <pre className="wf-output fui-mono" aria-label="Failures Flint found in the output">{step.failures}</pre>
           </div>
         )}
+        {said && <OutputPane key={`${step.id}:${step.attempts}`} step={step} label={said} output={output} />}
         {(step.artifacts?.length ?? 0) > 0 && <FilesPane key={step.id} step={step} files={files} />}
       </div>
     </section>
+  )
+}
+
+/**
+ * The permission question the step's chat waits on: the tool call and its input as plain text (never rendered),
+ * and its options as buttons, which answer it through the chat.
+ */
+function QuestionPane({ question, onAnswer }: { question: QuestionInfo; onAnswer?: Props['onAnswer'] }) {
+  const [busy, setBusy] = useState(false)
+  const answer = async (option: { id: string; name: string }) => {
+    if (!onAnswer || busy) return
+    setBusy(true)
+    try {
+      await onAnswer(question, option)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="wf-pane" role="group" aria-label="Waiting for your answer">
+      <div className="wf-pane-head">
+        <Hand aria-hidden />
+        Waiting for your answer
+      </div>
+      <p className="wf-prose">{question.title}</p>
+      {question.input && <pre className="wf-output fui-mono">{question.input}</pre>}
+      {onAnswer && (
+        <div className="wf-detail-actions">
+          {questionButtons(question).map((o) => (
+            <Button key={o.id} variant={o.primary ? 'primary' : 'plain'} size="sm" disabled={busy} onClick={() => void answer(o)}>
+              {o.name}
+            </Button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * What a step said or printed last; for a script step whose whole output is kept, Full output shows it (plain text,
+ * never rendered) with a choice of attempt, and Back to the end returns.
+ */
+function OutputPane({ step, label, output }: { step: StepInfo; label: string; output?: OutputActions }) {
+  const rows = output ? outputRows(step) : []
+  const [full, setFull] = useState<{ content: OutputContent | null; note: string } | null>(null)
+  const show = async (attempt: number) => {
+    if (output) setFull(await output.read(attempt))
+  }
+  return (
+    <div className="wf-pane">
+      <div className="wf-pane-head">
+        <SquareTerminal aria-hidden />
+        {full ? 'Full output' : label}
+        {rows.length > 0 && (
+          <span className="wf-pane-tools">
+            {full && rows.length > 1 && (
+              <select
+                aria-label="Attempt"
+                value={full.content?.attempt ?? rows[0].attempt}
+                onChange={(e) => void show(Number(e.target.value))}
+              >
+                {rows.map((o) => (
+                  <option key={o.attempt} value={o.attempt}>
+                    Attempt {o.attempt}
+                  </option>
+                ))}
+              </select>
+            )}
+            <Button variant="plain" size="sm" aria-pressed={!!full} onClick={() => (full ? setFull(null) : void show(0))}>
+              {full ? 'Back to the end' : 'Full output'}
+            </Button>
+          </span>
+        )}
+      </div>
+      {full ? (
+        <>
+          <p className="wf-prose muted">{full.content ? outputNote(full.content) : full.note}</p>
+          {full.content && <pre className="wf-output wf-output-full fui-mono" aria-label={`The whole output of attempt ${full.content.attempt}`}>{full.content.text}</pre>}
+        </>
+      ) : (
+        <pre className="wf-output fui-mono">{step.output}</pre>
+      )}
+    </div>
   )
 }
 
@@ -121,3 +243,13 @@ function FilesPane({ step, files }: { step: StepInfo; files?: FileActions }) {
     </div>
   )
 }
+
+/** The details behind a step's cost: its chats, turns, and token kinds. */
+function costTitle(cost?: StepCostInfo): string {
+  if (!cost) return ''
+  const t = cost.totals
+  const lines = [`${cost.chats} chat${cost.chats === 1 ? '' : 's'}, ${t.turns} turn${t.turns === 1 ? '' : 's'}`, `Input: ${t.inputTokens.toLocaleString()} tokens (incl. cache)`, `Output: ${t.outputTokens.toLocaleString()} tokens`]
+  if (cost.models.length > 0) lines.push(`Models: ${cost.models.join(', ')}`)
+  return lines.join('\n')
+}
+

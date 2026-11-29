@@ -8,15 +8,15 @@ import { StepFlow } from './StepFlow'
 import { LogMark, StateBadge } from './StepParts'
 import { logKind, runProgress, stepLook, waitingNote } from './stepLook'
 import {
-  actionHint, AGENT_ANSWER_NOTE, capitalize, canRecheck, chatButton, DONE_NOTE, holdDetail, initialStep, logLines, orderedActions, originText,
+  actionHint, AGENT_ANSWER_NOTE, capitalize, canRecheck, chatButton, costLabel, costNotes, DONE_NOTE, modelLabel, stepCostLabel, holdDetail, initialStep, logLines, orderedActions, originText,
   primaryAction, runIdOf, runStateLabel, runStatus, runTabTitle, runTone, type ActionInfo, type RunInfo,
 } from './workflows'
-import { loadRuns, openInWorktree, openRunChat, openStepRun, openTask, perform, readArtifact, showTaskChanges, useWorkflows } from './store'
+import { answerQuestion, followRunCost, loadRuns, openInWorktree, openRunChat, openStepRun, openTask, perform, readArtifact, readStepOutput, showTaskChanges, useWorkflows } from './store'
 import { Alert, AlertDescription, Button, Count, Progress, ProgressLabel, ProgressValue } from '@flint-ide/ui'
 import { Check, Hand, LoaderCircle, Pause, Square, Workflow, X, type LucideIcon } from '@flint-ide/ui/icons'
 
 /** The run tab: the one place a run is steered from. Its steps are a line of blocks; a click shows one below. */
-export function RunView({ tab }: { tab: ContributedTab; active: boolean }) {
+export function RunView({ tab, active }: { tab: ContributedTab; active: boolean }) {
   const id = runIdOf(tab.data)
   const run = useWorkflows((s) => s.runs?.find((r) => r.id === id))
   const loaded = useWorkflows((s) => s.runs !== null)
@@ -28,21 +28,27 @@ export function RunView({ tab }: { tab: ContributedTab; active: boolean }) {
   if (!run) {
     return <p className="muted empty">{loaded ? 'This run is not in the list any more (it was removed). Close this tab.' : 'Loading the run…'}</p>
   }
-  return <Run run={run} />
+  return <Run run={run} active={active} />
 }
 
 const RUN_ICONS: Record<string, LucideIcon> = { running: LoaderCircle, waiting: Hand, failed: X, paused: Pause, done: Check, stopped: Square }
 
-function Run({ run }: { run: RunInfo }) {
+function Run({ run, active }: { run: RunInfo; active: boolean }) {
   const [picked, setPicked] = useState<number | null>(null)
   const selected = picked ?? initialStep(run)
   const step = run.steps[selected]
+  const cost = useWorkflows((s) => s.costs[run.id])
+  // The cost is read while the tab is visible (it changes with every turn of the run's chats).
+  useEffect(() => (active ? followRunCost(run.id) : undefined), [active, run.id])
+  const notes = Object.fromEntries(
+    run.steps.map((s) => [s.id, [modelLabel(s), stepCostLabel(cost, s.id)].filter(Boolean).join(' · ')]),
+  )
   return (
     <div className="wf-run">
       <RunHeader run={run} />
       <div className="wf-run-body scroll">
         <RunNotice run={run} />
-        <StepFlow steps={run.steps} defaultAgent={run.agent} run={run} selected={selected} onSelect={setPicked} label="Steps of this run" />
+        <StepFlow steps={run.steps} defaultAgent={run.agent} run={run} selected={selected} onSelect={setPicked} label="Steps of this run" notes={notes} />
         {step && (
           <StepDetail
             step={step}
@@ -50,7 +56,10 @@ function Run({ run }: { run: RunInfo }) {
             steps={run.steps}
             defaultAgent={run.agent}
             look={stepLook(run, selected, step)}
+            cost={cost?.steps.find((c) => c.step === step.id)}
             files={{ read: (path) => readArtifact(run.id, step.id, path), open: (path) => void openInWorktree(run, path) }}
+            onAnswer={answerQuestion}
+            output={{ read: (attempt) => readStepOutput(run.id, step.id, attempt) }}
             actions={
               <>
                 {step.kind !== 'script' && step.kind !== 'gate' && <ChatSandboxChip chatId={step.chat} />}
@@ -66,6 +75,7 @@ function Run({ run }: { run: RunInfo }) {
         )}
         <div className="wf-cards">
           <TaskCard run={run} />
+          <CostCard run={run} />
           <LogCard run={run} />
         </div>
       </div>
@@ -80,6 +90,8 @@ function Run({ run }: { run: RunInfo }) {
  */
 function RunHeader({ run }: { run: RunInfo }) {
   const busy = useWorkflows((s) => !!s.busy[run.id])
+  const cost = useWorkflows((s) => s.costs[run.id])
+  const spent = cost ? costLabel(cost.total, cost.estimated) : ''
   const actions = orderedActions(run.actions)
   const origin = originText(run.origin)
   const progress = runProgress(run)
@@ -110,6 +122,7 @@ function RunHeader({ run }: { run: RunInfo }) {
               {run.workflow}
             </span>
             {origin && <span className="wf-head-fact">{origin}</span>}
+            {spent && <span className="wf-head-fact" title="What this run's chats used: tokens and cost">{spent}</span>}
           </div>
         </div>
         <div className="wf-head-actions">
@@ -248,5 +261,23 @@ function ChatButton({ run, index }: { run: RunInfo; index: number }) {
     <span title={chat.hint}>
       <Button variant="plain" size="sm" disabled={!chat.enabled} onClick={() => void openRunChat(run, index)}>Open chat</Button>
     </span>
+  )
+}
+
+/** What the run cost in tokens and money: the total, what the steps' chats used, and what is estimated or partial, in words. */
+function CostCard({ run }: { run: RunInfo }) {
+  const cost = useWorkflows((s) => s.costs[run.id])
+  if (!cost) return null
+  const total = costLabel(cost.total, cost.estimated)
+  const other = costLabel(cost.other, cost.estimated)
+  return (
+    <section className="wf-card" aria-label="Cost">
+      <div className="wf-pane-head">Cost</div>
+      {total ? <p className="wf-prose">{total}</p> : <p className="wf-prose muted">Nothing used yet.</p>}
+      {other && <p className="wf-prose muted" title="Chats you or an agent opened in this task's worktree, and sub-agents of a step">Other chats in this task: {other}</p>}
+      {costNotes(cost).map((n) => (
+        <p key={n} className="wf-prose muted">{n}</p>
+      ))}
+    </section>
   )
 }

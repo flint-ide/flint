@@ -89,7 +89,32 @@ type Record struct {
 	Limit  string `json:"limit,omitempty"`
 	// Artifacts are the files the step's latest attempt left (artifacts.go).
 	Artifacts []Artifact `json:"artifacts,omitempty"`
+	// Failures is what Flint recognised as failing in the output of the
+	// step's latest attempt (failureText, MaxFailures bytes); "" when it
+	// passed or nothing was recognised.
+	Failures string `json:"failures,omitempty"`
+	// Outputs are the attempts of a script step whose whole output is kept
+	// (output.go), oldest first, at most maxStepOutputs.
+	Outputs []OutputFile `json:"outputs,omitempty"`
+	// Restarts counts how many times this attempt's chat was continued
+	// after Flint restarted (Continuing); a new attempt starts at 0.
+	Restarts int `json:"restarts,omitempty"`
+	// Model is the model the step's latest attempt was asked to run on ("" =
+	// its agent's own) and ModelFrom the layer that chose it (agent.From*).
+	Model     string `json:"model,omitempty"`
+	ModelFrom string `json:"modelFrom,omitempty"`
 }
+
+// StepChat is a chat a step opened, for the run's cost: every attempt of a
+// step adds one.
+type StepChat struct {
+	Step  string `json:"step"`
+	Chat  string `json:"chat"`
+	Model string `json:"model,omitempty"`
+}
+
+// MaxChats bounds Run.Chats; the oldest are dropped past it (ChatsCut).
+const MaxChats = 200
 
 // Hold says why a run is paused by a limit rather than by the user: Flint's
 // usage budget ("budget") or the agent's own usage limit ("limit").
@@ -147,6 +172,11 @@ type Run struct {
 	// Created and Updated are unix seconds.
 	Created int64 `json:"created"`
 	Updated int64 `json:"updated"`
+	// Chats lists every chat the steps opened, attempts included (a
+	// send-back resets records, not this list); ChatsCut: the oldest were
+	// dropped past MaxChats, so a step's cost is partial.
+	Chats    []StepChat `json:"chats,omitempty"`
+	ChatsCut bool       `json:"chatsCut,omitempty"`
 	// Origin is an opaque note of who started the run ("" the user,
 	// "schedule:<name>", "item:<...>", "agent").
 	Origin string `json:"origin,omitempty"`
@@ -208,7 +238,7 @@ func (r Run) Next() (Step, bool) {
 
 // clone copies what a transition changes.
 func (r Run) clone() Run {
-	r.Records = slices.Clone(r.Records) // a record's Artifacts are never changed in place
+	r.Records = slices.Clone(r.Records) // a record's Artifacts and Outputs are never changed in place
 	r.Log = slices.Clone(r.Log)
 	return r
 }
@@ -299,7 +329,7 @@ func (r Run) Started(now int64) Run {
 		return r.startGroup(now)
 	}
 	old := r.Records[r.Current]
-	r.Records[r.Current] = Record{State: StepRunning, Attempts: old.Attempts + 1, Agent: old.Agent, Holds: old.Holds}
+	r.Records[r.Current] = Record{State: StepRunning, Attempts: old.Attempts + 1, Agent: old.Agent, Holds: old.Holds, Outputs: old.Outputs}
 	r.Exec++
 	return r.logged(now, r.Current, fmt.Sprintf("Started %s (attempt %d)", r.title(r.Current), r.Records[r.Current].Attempts))
 }
@@ -311,6 +341,35 @@ func (r Run) WithChat(chat string) Run {
 	}
 	r = r.clone()
 	r.Records[r.Current].Chat = chat
+	return r.addChat(r.Current, chat)
+}
+
+// WithModel records the model the current step's attempt was asked to run on.
+func (r Run) WithModel(model, from string) Run {
+	if !r.valid() {
+		return r
+	}
+	return r.withModel(r.Current, model, from)
+}
+
+// withModel records the model step m's attempt was asked to run on.
+func (r Run) withModel(m int, model, from string) Run {
+	r = r.clone()
+	r.Records[m].Model, r.Records[m].ModelFrom = model, from
+	return r
+}
+
+// addChat remembers that step m opened chat (once), with the model it asked
+// for; the list is bounded.
+func (r Run) addChat(m int, chat string) Run {
+	if chat == "" || slices.ContainsFunc(r.Chats, func(c StepChat) bool { return c.Chat == chat }) {
+		return r
+	}
+	chats := append(slices.Clone(r.Chats), StepChat{Step: r.Steps[m].ID, Chat: chat, Model: r.Records[m].Model})
+	if len(chats) > MaxChats {
+		chats, r.ChatsCut = chats[len(chats)-MaxChats:], true
+	}
+	r.Chats = chats
 	return r
 }
 
@@ -377,10 +436,7 @@ func (r Run) Failed(reason, output string, rework bool, maxAttempts int, now int
 	r = r.logged(now, r.Current, fmt.Sprintf("Failed: %s: %s", step.Title, reason))
 	if rework && step.OnFail != "" && attempts < maxAttempts {
 		if j := slices.IndexFunc(r.Steps[:r.Current], func(s Step) bool { return s.ID == step.OnFail }); j >= 0 {
-			fb := fmt.Sprintf("The step %q failed: %s", step.Title, reason)
-			if out := strings.TrimSpace(r.Records[r.Current].Output); out != "" {
-				fb += "\nWhat it said:\n" + out
-			}
+			fb := r.failureFeedback(r.Current, reason, maxStoredLogText)
 			r = r.resetFrom(j)
 			// The feedback goes into a prompt: what a script printed or a
 			// reviewer wrote must not hide or break lines there.
@@ -576,9 +632,17 @@ func (r Run) Stop(reason string, now int64) (Run, error) {
 	return r.logged(now, r.Current, text), nil
 }
 
+// interruptedText is why a step that was running when Flint quit failed.
+const interruptedText = "Flint quit while this step was running: Retry takes it again"
+
 // Interrupted is for the start of the app: a step that was running when
 // Flint quit has failed, and Retry takes it again. Other runs are unchanged.
 func (r Run) Interrupted(now int64) Run {
+	return r.interrupted(interruptedText, now)
+}
+
+// interrupted is Interrupted with the reason the step failed for.
+func (r Run) interrupted(reason string, now int64) Run {
 	if r.grouped() && !r.Over() {
 		return r.interruptedGroup(now)
 	}
@@ -588,8 +652,81 @@ func (r Run) Interrupted(now int64) Run {
 	r = r.clone()
 	r.Records[r.Current].State = StepFailed
 	r.State = StateFailed
-	r.Error = "Flint quit while this step was running: Retry takes it again"
+	r.Error = reason
 	return r.logged(now, r.Current, r.Error)
+}
+
+// maxRestarts bounds how many times one attempt's chat is continued after
+// a restart: a step that brings Flint down, or a crash loop, does not loop
+// for ever. A protection, not a preference.
+const maxRestarts = 3
+
+// maxContinueReason bounds the host's reason in ContinueFailed (bytes).
+const maxContinueReason = 500
+
+// The reasons a step that was running when Flint quit is not continued
+// (Continuable), and the log lines of one that is.
+var (
+	reasonPauseAsked  = "Flint quit while this step was running (you had asked to pause, so its chat was not continued): Retry takes it again"
+	reasonRestarts    = fmt.Sprintf("Flint restarted %d times during this step: Retry takes it again", maxRestarts)
+	continuingText    = "Flint restarted while this step was running: continuing its chat"
+	continuedText     = "Continued the step's chat after the restart"
+	continueFailedFmt = "Could not continue the step's chat after the restart (%s): Retry takes it again"
+)
+
+// Continuable reports whether the step that was running when Flint quit
+// may be continued in its own chat (Continuing): the run is running
+// without a pause asked for, its current step (outside a parallel group)
+// is an agent or review step that is running with a chat, and that
+// attempt's chat was continued fewer than maxRestarts times. Otherwise
+// reason is why the step fails instead ("" when the run has no running
+// step, or the step gets Interrupted's own text: a script, a group, a
+// first step its task still follows). The setting is the engine's.
+func (r Run) Continuable() (ok bool, reason string) {
+	if r.State != StateRunning || !r.valid() || r.grouped() {
+		return false, ""
+	}
+	rec := r.Records[r.Current]
+	if rec.State != StepRunning {
+		return false, ""
+	}
+	if k := r.Steps[r.Current].Kind; k != KindAgent && k != KindReview {
+		return false, ""
+	}
+	switch {
+	case r.Paused:
+		return false, reasonPauseAsked
+	case rec.Chat == "":
+		return false, ""
+	case rec.Restarts >= maxRestarts:
+		return false, reasonRestarts
+	}
+	return true, ""
+}
+
+// Continuing is for the start of the app: the running current step is
+// continued in its own chat. Its record stays running with the same
+// Attempts; Restarts and Exec go up (a new execution of the same attempt,
+// so a stale completion of the old one cannot apply, and a first step is
+// followed by its chat rather than by its task, byTask).
+func (r Run) Continuing(now int64) Run {
+	if !r.valid() {
+		return r
+	}
+	r = r.clone()
+	r.Records[r.Current].Restarts++
+	r.Exec++
+	return r.logged(now, r.Current, continuingText)
+}
+
+// ContinueFailed fails the step whose chat could not be continued after a
+// restart, with reason; Attempts are unchanged and Retry takes it again.
+func (r Run) ContinueFailed(reason string, now int64) Run {
+	if !r.valid() || r.Over() || r.Records[r.Current].State != StepRunning {
+		return r
+	}
+	reason = cut(textsafe.Plain(oneLine(reason)), maxContinueReason)
+	return r.interrupted(fmt.Sprintf(continueFailedFmt, reason), now)
 }
 
 // StepAgent is who takes the current step: its override (Record.Agent),

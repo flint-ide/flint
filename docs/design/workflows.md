@@ -50,6 +50,7 @@ A step starts at a `## Title` line. The lines right after it, up to the first em
 |---|---|
 | `type` | `agent` (default), `script`, `review`, `gate` or `workflow` |
 | `agent` | who takes an `agent` or `review` step; default: the agent chosen for the run |
+| `model` | the model of an `agent` or `review` step: a tier (`fast`, `balanced`, `strong`) or a model name (needs `agent:`) ([Models and cost](#models-and-cost)) |
 | `run` | a `script` step's run configuration, by name |
 | `on-fail` | an earlier `agent` step the work goes back to when a `script` or `review` step fails |
 | `workflow` | the workflow a `workflow` step runs in its place |
@@ -81,6 +82,8 @@ A step that fails with `on-fail` sends the work back to that step with the reaso
 
 An agent step ends with a result line because a turn that ends is not a step that is done: an agent may end its turn with a question. `RESULT: BLOCKED`, or no result line, makes the run wait for you with the agent's last lines; you answer in that chat and then choose **Check again**: it reads the end of that chat once more (`Run.Rechecked`, with the same decision as the first evaluation, `Decide` in `outcome.go`), so DONE or PASS passes the step (it is not marked continued), a reviewer's FAIL sends the work back as usual, and BLOCKED or still no result line leaves the run failed. **Retry** starts a new chat that never saw your answer; **Continue anyway** passes the step unchecked.
 
+**The step ends with the turn.** Flint's fixed instruction to every agent step says so (`prompt.go`, `turnRules`): Flint reads the last message when the turn ends and goes on, so the agent must not start background jobs or wait for notifications, CI or other processes, and commits what it changed before the result line. A review step is told what the reviewer policy lets it do (`reviewerRules`): read and search files, run `git diff`, `log`, `show`, `status` and `blame`, and that it need not run the tests.
+
 What you can do, and when:
 
 | Action | When | Effect |
@@ -105,6 +108,111 @@ A step can be stopped by a limit rather than by its work: Flint's own usage budg
 - **`workflows.resumeAfterMinutes`.** When above 0 (at most 720), a held run resumes by itself after that many minutes: one timer per held run, armed again from the stored time after a restart, cancelled by Resume, Stop, Remove and quitting. At most 12 automatic resumes per step; after that it waits for you. A resume into a worktree that is no longer trusted fails like any refused start.
 
 Not done: Flint does not read when the provider's limit resets (its wording differs per agent and changes), so the wait is the one you set.
+
+## After a restart
+
+Quitting Flint ends the engine's wait on a step's chat (and, with the window, the agent's process), so until now a step that was running when Flint quit failed at the next start: "Flint quit while this step was running: Retry takes it again". Retry starts a **new** chat that knows nothing of the work in progress, and the user had to explain it again by hand (a Send back note "continue from where it stopped"). With `flint daemon`, restarts are routine (systemd, upgrades, reboots), and overnight runs met this on every one ([discovery, 2026-11-29](../discovery/2026-11-29-dogfooding.md)).
+
+### What it does
+
+At launch, a run whose **agent or review step** was running when Flint quit **continues that step's chat** instead of failing it: Flint reopens the step's own conversation with the engine's session id (the id the record already keeps, `Record.Chat`, as Open does for an agent task's chat), sends it one short message from Flint, and waits for the end of its turn as if it had never stopped. The step's attempt is **not counted again**, its chat, worktree and log are the same, and the end of that turn is judged like any other (`chatOutcome`: the result line, a limit, a failure, the artifacts).
+
+The message (constant text, no user content, shown as from Flint like a step's prompt):
+
+```
+Flint restarted while you were working on this step. Check the state of the worktree (git status, your last changes) and continue the step from where it stopped.
+End your answer with one line, exactly: "RESULT: DONE" when the step is done, or "RESULT: BLOCKED" when you cannot finish it, after saying why.
+```
+
+The second line is the step's own result-line instruction (`prompt.go`'s, so a review step gets PASS/FAIL), taken from the same function so the two never drift.
+
+**When a step is continued** (`Run.Continuable`, pure), all of these hold; otherwise the step gets today's behaviour, with the reason in the log:
+
+| Condition | Otherwise |
+|---|---|
+| `workflows.resumeInterrupted` is on (the default) | "Flint quit while this step was running: Retry takes it again" (today's text, unchanged) |
+| The run is `running` and **no pause was asked for** (`!r.Paused`): a run you paused, or asked to pause, is never continued by Flint | "Flint quit while this step was running (you had asked to pause, so its chat was not continued): Retry takes it again" |
+| The current step is an `agent` or `review` step, outside a parallel group | Scripts: re-run with Retry, as today. A group: every running member fails as today (`interruptedGroup`), see Not yet |
+| Its record is running and has a chat (`Record.Chat != ""`) | A first step whose task never reported its chat is still followed through its task, as today (`firstStep`) |
+| The step was continued fewer than 3 times in this attempt (`Record.Restarts < maxRestarts`) | "Flint restarted 3 times during this step: Retry takes it again" (a step that brings Flint down, or a crash loop, does not loop for ever) |
+
+A run that is `paused` (by you or by a limit), `waiting` at a gate, `failed`, `done` or `stopped` has no running step and is untouched, exactly as today: a gate stays a gate, a held run keeps its timer, a run waiting between two steps is still paused with "Flint restarted: Resume to go on" (`restarted`).
+
+**When the chat cannot be continued**, the step fails as today, with the reason the host gave (Retry, Continue anyway and Send back work as for any failed step; Check again reads the old chat if it could be opened):
+
+- the agent's engine cannot resume a conversation (a custom ACP agent: `agentsession.ErrNoResume`, "this agent cannot resume earlier conversations");
+- the conversation is gone, or the engine refuses it (the driver's error, redacted and bounded);
+- the worktree is gone or not trusted (Restricted Mode), or the task was removed (the checks of `StartStepChat`);
+- the message was refused: the usage budget is spent (`usage.pauseOverBudget`), or the agent's usage limit;
+- the resumed turn fails at once (a session the engine opened but cannot continue): the step fails with "the step's chat could not be continued after the restart: <error>".
+
+The log line is then "Could not continue the step's chat after the restart (<reason>): Retry takes it again" and `Run.Error` says the same. A limit is reported as a reason here, not turned into a hold: the start being refused is a resume, not an attempt (see Not yet).
+
+**The run log says what happened**, one line each:
+
+- at launch: "Flint restarted while this step was running: continuing its chat";
+- once the chat took the message: "Continued the step's chat after the restart";
+- or the failure line above.
+
+### How it is built
+
+- **`run.go`, pure.**
+  - `Record.Restarts int` (`json:"restarts,omitempty"`): how many times this attempt's chat was continued after a restart. `Started` makes a fresh record, so a new attempt starts at 0. `validate.go` bounds it (0 to `maxRestarts`).
+  - `(Run) Continuable() (ok bool, reason string)`: the table above, without the setting (the engine checks that).
+  - `(Run) Continuing(now) Run`: the record stays running with the same `Attempts`, `Restarts++`, `Exec++` (a new execution of the same attempt: a stale completion of the old one cannot apply, and a first step leaves `byTask`, so it is followed by its chat, not by its task's state, which reads "interrupted" after a restart), logs the launch line.
+  - `(Run) ContinueFailed(reason, now) Run`: the step fails like `Interrupted`, with the reason; `Attempts` unchanged. `Interrupted` keeps its text and is still what the setting off, a pause asked for, a script and a group get.
+- **`lifecycle.go`.** `start` decides per stored run: `Continuable` and the setting → `Continuing`; else `Interrupted` then `restarted`, as today (a first step by task without a chat keeps today's path). After the runs are stored and saved, `start` calls `e.launchContinue(r)` for each continued run: like `launch` for one step (`track`, `wg`, `untrack`, so Close cancels it), running `continueChat` instead of `take`, without evaluating the step's condition again (it held when the step started).
+- **`exec.go`.** `continueChat(ctx, r, s)` calls `Host.ContinueStepChat(ctx, task, r.memberAgent(m), rec.Chat, continueMessage(r, m), {Reviewer: kind == review})`. On error (and `ctx` not ended): `completeStep` with `limited` when `LimitKind(err)` is a limit (Flint's budget or the agent's usage limit: a hold, as `takeChat`'s `failure`, no attempt counted), else `ContinueFailed`. On success: `addChat` (Stop ends it), `withChat` when the engine forked the conversation under a new id, the "Continued" log line, then the same tail as `takeChat`: `WaitChat`, `ChatOutput`, `chatOutcome`, `withArtifacts`, `completeStep`. That tail moves out of `takeChat` into `followChat(ctx, r, s, chat)`, shared by both, so the judging is one code path. A `Failed` turn of a continued chat gets the "could not be continued" prefix.
+- **`settings.go`.** `ResumeInterrupted bool` (`json:"resumeInterrupted"`), **true** in `defaultSettings` (a missing key keeps the default; `false` turns it off). Settings ▸ Workflows gets one checkbox, "Continue an agent step's chat after Flint restarts", with the setting's description; `frontend/src/features/workflows/settings.ts` (with its test) and `site/reference/_settings/workflows.md` list it.
+- **`feature.Host.ContinueStepChat(ctx, taskID, agent, chat, prompt string, opts StepChatOptions) (string, error)`**, next to `StartStepChat`, with the same contract for the arguments (every one from the feature's Go code, never from the UI). It returns the chat's id (the resumed one, which may differ) or an error saying why it could not continue. `featuretest.Host` implements it: records the call, opens the chat under the same id (or `SetContinueChat`'s id, to test a fork) bound to the task, or returns `SetContinueError`'s error.
+- **The app (`features_steps.go`).** `ContinueStepChat`:
+  1. validates `chat` (non-empty, at most 128 bytes, no control characters: it is a stored value, checked like the engine name of `AgentChatAPI.Resume`) and the prompt (`checkStepPrompt`);
+  2. finds the task and its worktree as `StartStepChat` does (`stepTask`, `chatTask`, `checkStepFolder`: gone or untrusted refuses);
+  3. when the orchestration registry already knows the chat (the page or a client resumed it first), uses it as it is; else reopens it with `resumeChat` (below) on the agent ("" = the task's agent) with the step's reviewer mark on the context (`as.WithReviewer`), under `agentStartTimeout`;
+  4. sends the message through `promptChat` with the step's origin (usage budget, redaction, "from Flint"), so a spent budget is the error returned with the id.
+- **`chat_open.go` `resumeChat(ctx, agent, cwd, sessionID, engine)`**: what `AgentChatAPI.Resume` does after its checks (`resumeChatWith` with the definitions read now, `bindTaskChat`, `usageChats.bind`, `adoptChat`), moved into one function that both call, so a continued step's chat is adopted, counted and bound to its task exactly like a chat the user reopens (the restored tab becomes the live chat through `chat:opened`, no second tab; when the engine forks the conversation under a new id, the fork is adopted as a new tab and the old tab stays as it was, while the fork's usage and turns count for the old conversation, `usageChat.chat`). Reopening one session id is serialized (`reopenedChats`, a lock per id and the info each reopening returned): the window's `Resume` and a step's `ContinueStepChat` of one conversation at the same time attach one session, and the second gets the first's chat (a fork's id too) while it is open. The engine is "" (resolved now): the record does not keep it (see Not yet), so a defined agent whose engine changed since fails to resume and the step falls back.
+- **`agents_defined.go` `resumeChatWith`** takes the session manager's path for a reviewer too (`|| as.Reviewer(ctx)`), as `startChat` does, so the mark always reaches the driver and the manager whichever `sessions.Agents` is set.
+- **Nothing new in the UI beyond the checkbox**: the log lines show in the run view's log, and the step card is running as before. No new action, so no new CLI command or agent tool; `flint run show` prints the log as it does.
+
+### Security
+
+- **Nothing starts that was not running.** Only a step that was running when Flint quit is continued, and only in a run that was running without a pause asked for. A paused, held, waiting (gate), failed or stopped run is untouched; no gate is approved and no step is started; a run between two steps is still paused at launch. Continuing is not a new decision: the user (or the user's schedule, or an approved agent call) started that step, and the agent is asked to finish the same work.
+- **The same checks as a step's start.** The worktree must exist and be trusted (Restricted Mode refuses), the task must exist, the message takes `promptChat`'s path (usage budget, redaction), and the agent is the one that took the step (`memberAgent`, the fallback agent included).
+- **A reviewer stays a reviewer.** A review step's chat is reopened with `WithReviewer`: Claude Code with `--setting-sources user`, Codex with its reviewer arguments, and the approval policy answers none of its requests, as when it started. `resumeChatWith` routes a reviewer through the session manager so the mark is not lost ([The reviewer is not configured by the code it reviews](#security)).
+- **The id is Flint's own.** The session id comes from the run's stored record, written by the engine from the id Flint's driver returned, never from the UI; `validRun` already bounds stored records, and `ContinueStepChat` checks the id before it reaches a driver (Claude's driver checks it is a UUID, Codex's that it is not empty). A run file edited by hand can only name a conversation of the same agent in the same trusted worktree.
+- **Bounded.** At most 3 continuations per attempt (`maxRestarts`, a constant: it protects against a loop, it is not a preference); the message is a constant of a few hundred bytes.
+- **The setting can turn it off**, and off is exactly today's behaviour.
+
+### Tests
+
+- `run_test.go`: `Continuable` for each row of the table (paused, pause asked for, waiting, held, failed, over, script, group, no chat, the restarts bound) and its reasons; `Continuing` keeps `Attempts`, bumps `Exec` and `Restarts`, leaves `byTask`, logs once; `ContinueFailed` fails with the reason and keeps `Attempts`; `Started` after continuations resets `Restarts`; `Interrupted` unchanged.
+- `engine_test.go` (fake host), restarting an engine over stored runs:
+  - **resume succeeds:** an agent step running with a chat → one `ContinueStepChat` call with the task, the step's agent, the stored chat id and the message; the turn ends with DONE → the step passes with `Attempts` 1 and the next step starts; the log has the launch and "Continued" lines; no `StartStepChat` call.
+  - a review step → `Reviewer` set on the call; FAIL sends the work back as usual (attempts counted by the rework, not by the restart).
+  - a forked id → the record's chat is the new one, and Stop ends it.
+  - **resume fails:** `SetContinueError` → the run is failed with the reason in `Error` and the log, `Attempts` unchanged; Retry then starts a new chat (attempt 2).
+  - the continued turn fails → the "could not be continued" reason.
+  - **paused runs untouched:** a run paused by the user, a run held by a limit (its timer armed again), a run waiting at a gate → no `ContinueStepChat` call and the stored run unchanged; a running run with a pause asked for → today's failure with the pause reason, no call.
+  - a script step running → today's failure, no call; a group → today's failure for each running member.
+  - the setting off → today's behaviour for every case.
+  - a first step by task with its chat → continued and judged by its chat (not by the task's "interrupted"); without a chat → followed by its task as today.
+  - the restarts bound: a record at `maxRestarts` → today's failure with the bound's reason.
+  - Close while the resume waits → nothing recorded; the next start continues again (counting it).
+- `settings_test.go`: default on, `false` read, unknown types refused like the other booleans. `validate`/`state_test.go`: `restarts` bounds; a stored run without it validates.
+- App (`features_steps_test.go`, with a fake driver that implements `Resumer` and records its context): continues a stored session in the task's worktree and sends the message from Flint; a driver without `Resume` → `ErrNoResume` returned; an untrusted or missing worktree, an unknown task, an invalid id → refused before any driver call; a chat the registry already has → no resume, only the message; a reviewer's resume reaches the driver with `Reviewer(ctx)` true; a spent budget → the id and the budget error; the window's resume and a step's continue at once → one driver resume, both get the chat (same id and fork); a fork → registered, adopted, usage bound to the old conversation. Engine: a continue refused by the budget or the agent's limit → a hold, attempt not counted, Resume starts a new chat. `api_agent_session_test.go` keeps passing over the shared `resumeChat`.
+
+### Docs
+
+`docs/FEATURES.md` (Workflows: what survives a restart, the setting), `site/guides/workflows.md` ("If Flint restarts"), `site/reference/_settings/workflows.md` (`workflows.resumeInterrupted`), and in this document the launch bullet of [How it is built](#how-it-is-built) and the `Interrupted` mention in [Parallel steps](#parallel-steps).
+
+### Not yet
+
+- **Parallel groups.** A group's running review members are failed as today. Continuing them means continuing some members while failing the scripts next to them in one settle; worth doing once groups are common in daemon runs.
+- **Script steps** are re-run with Retry: a process does not survive its parent, and re-running it by itself could repeat side effects.
+- **A hold instead of a failure** when the budget or the agent's limit refuses the message: today's failure (with the reason) is kept so a resume never looks like a new attempt; a later increment can hold the run and continue the chat on Resume.
+- **Remembering the engine** a step's chat started on (`SessionInfo.Engine`, as an agent task's `Engine`): a defined agent whose default engine changed between quit and start fails to resume and falls back.
+- **Agent tasks outside workflows** (a plain New Agent Task whose chat was working) are not continued by themselves; the user reopens them with Open, as today.
+- **A permission question pending at quit** is not asked again; the continued turn asks anew if it needs it.
 
 ## Project items
 
@@ -180,6 +288,7 @@ Everything the Workflows panel and the run view do is also a command ([site/refe
 
 - `flint workflow list | show <name> | new <name> | run <name> --task <text> [--agent <a>] | coordinate --goal <text>` work in the folder of `--folder` or the current directory, checked like the UI's (`workspaceDir`, trust). `--task-file <path|->` reads the task from a file or standard input in the client.
 - `flint run list | show | wait | approve | send-back --step <s> [--note <text>] | check | retry | continue | pause | resume | stop | remove <run>`: one scheme, `workflow` for definitions and starts, `run` for runs. `run wait` is `wait_for_workflow_run`'s wait (`engine.waitRun` with `settled`, no polling) without its cap: it ends when the run needs the user (exit 3: waiting for approval, failed, paused by the user, or paused by a limit that does not resume by itself), is done (0), stopped or removed (1), after `--timeout` (4), or when the client goes away. A run paused by a limit that resumes by itself keeps it waiting (`waitDone`). Every command has `--json` with the run view (`RunView`; `run wait` wraps it as `{timedOut, run}`).
+- **A step that waits for a permission answer.** The session manager keeps every permission question it shows until it is answered or its turn ends ([unattended-runs.md](unattended-runs.md), part 2). A running step whose chat has one carries it in `StepView.question` (`Host.ChatQuestions`, redacted and bounded): the run tab shows "Waiting for your answer" on its card with the tool call and its one-time options as buttons, the Workflows panel counts the run as needing you (`needsYou`), and `flint run show` adds "Waiting for an answer in chat 7c1e0a92: Run: npm install (flint chat allow|deny 7c1e0a92 toolu_01)". `flint chat questions | allow | deny` list and answer it (a human only).
 - A run the command line starts is the user's, like Run Workflow…; there is no origin or log line of its own. Like Run Workflow…, `workflow run` may ask in Flint first: the first script steps without a sandbox in a checkout ([Sandbox](#sandbox)).
 - **Your decisions are asked in Flint.** `run approve` and `run continue` are human decisions (`cli.Command.Human`, `clidecide.go`): whoever runs them, a person in a terminal included, Flint asks first in its own native dialog, which the web view cannot answer ("Approve this step?" / "Continue past the failed step?", the run, the workflow, the step and the process that asked; Cancel the default), and decides only after a yes for the same run at the same step and attempt; otherwise `flint: not approved in Flint`, exit 1. **That dialog is what protects an approval step on this path.** As a second line, commands that act (start, approve, send back, check, retry, continue, pause, resume, stop, remove, new) are refused, before any dialog, when the process that sent them descends from an agent Flint runs, from a workflow step's chat or script, or from an agent CLI anywhere, or does not come from a terminal (no controlling terminal, or it left the session it was started in) ([ARCHITECTURE.md, "Command-line socket"](../ARCHITECTURE.md#command-line-socket)). Ancestry can be hidden (a program that gives itself a new terminal, a running `tmux` server), so that check alone would not protect a decision. Reading (`list`, `show`, `wait`, `coordinate`) works for agents.
 
@@ -199,7 +308,7 @@ The engine uses the paths Flint already has, through narrow additions to `featur
 - `WaitChat(chat)` blocks until the chat's turn ended (the orchestration registry's wait, no polling); `ChatOutput(chat, lines)` reads its last lines, redacted.
 - `StopChat(chat)` ends a chat. Stop ends every chat the run's steps opened that is still open, not only the running one.
 - `RunConfiguration(task, name, opts)` runs a run configuration in the task's worktree and waits for it; `opts.Sandbox` confines it ([Sandbox](#sandbox)); `RunResult.Changed` lists what the script changed of what later steps run ([Security](#security)). `RunLaunch(checkout, name)` resolves a configuration without running it, with the same checks, for what the user sees and for a schedule's fingerprint; `ScriptSandbox()` says whether this system has the sandbox.
-- **One change per transition.** A change that leaves the run with a step to start applies `Started` in the same change (`engine.change`), so a step's end and the next step's start (or the wait at an approval step) are saved and told to the UI once; after Close nothing starts. At launch a stored run is validated (`validate.go`: kinds, ids, names, agents, records, bounds) and dropped when it does not validate, and a run that would start a step at once (Flint quit between two steps) is paused: "Flint restarted: Resume to go on".
+- **One change per transition.** A change that leaves the run with a step to start applies `Started` in the same change (`engine.change`), so a step's end and the next step's start (or the wait at an approval step) are saved and told to the UI once; after Close nothing starts. At launch a stored run is validated (`validate.go`: kinds, ids, names, agents, records, bounds) and dropped when it does not validate, and a run that would start a step at once (Flint quit between two steps) is paused: "Flint restarted: Resume to go on". An agent or review step that was running is continued in its own chat ([After a restart](#after-a-restart), `launchContinue`); any other running step fails (`Interrupted`).
 - `BudgetPause()` says whether the usage budget pauses new turns now, which a schedule asks before it starts a run.
 
 ## Security
@@ -212,10 +321,10 @@ The engine uses the paths Flint already has, through narrow additions to `featur
 - **The definition is frozen at the start.** The steps are copied into the run. An agent that edits `.flint/workflows` in its worktree changes nothing about the run it is part of.
 - **What a script step runs.** A `script` step names a run configuration, and only that entry comes from the checkout the run was started from (never from the task's worktree), so an agent cannot rename or rewrite the command line a later step runs. **What that command runs is the agent's code**: the package's scripts, the Makefile, the tests, the program built from the worktree, even which package manager runs (`npm`, `pnpm`, `yarn`, `bun` are picked by the worktree's lock file). Without the sandbox that code runs with your rights: it can read your keys and credentials and use the network. So Run Workflow… (`StepView.command`, `Listing.sandbox`) and the confirmation of `start_workflow` show each script step's run configuration, its command line and whether the sandbox confines it. The sandbox is on by default, so the script reads no keys, credentials, history or Flint's folder, writes only its worktree, its own and the shared temporary folders and the folders you add, and reaches only its own loopback unless you allow more; builds and tests that need a global cache or the network fail until the user adds the folder or allows the network ([Sandbox](#sandbox)). Running script steps without the sandbox needs the user to switch it off, and is then the user's explicit decision, asked once per checkout in a native dialog, never taken by an agent's call or a schedule. Agent steps are not sandboxed by this setting.
 - **A script cannot plant what later steps run.** In the worktree a later agent step (or the reviewer) runs `.claude`'s settings and hooks, reads `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md`, `.mcp.json`, `.codex`'s configuration, and git follows the worktree's `.git` file; `.flint`, `.vscode` and `.idea` hold more of the same (`sandbox.WorktreeProtected`). On macOS the sandbox profile denies writing, creating, renaming or removing them at the worktree's top, in any letter case (`Policy.DenyWrite`, after the worktree's write allowance). Landlock cannot deny inside an allowed folder, so on every system, sandboxed or not, Flint takes a fingerprint of them before the script (kind, permissions, link target, content hash up to 1 MiB per file and 16 MiB in all, then size and inode change time; more than 4,096 entries cannot be checked and the step fails before it runs) and compares it after: any change stops the run, "the script changed <path>, which later steps would run: the run stopped", with no rework. Not covered: the same names deeper in the tree (a nested `CLAUDE.md`, which Claude Code reads when it works in that folder) and everything else the next agent reads as code.
-- **The reviewer is not configured by the code it reviews.** A review step's chat runs in the implementer's worktree, so it starts as a reviewer's (`feature.StepChatOptions.Reviewer`, `agentsession.WithReviewer`): Claude Code with `--setting-sources user` (no project `.claude` settings or hooks and no project `CLAUDE.md`, as in Restricted Mode), Codex with `project_doc_max_bytes=0` (no `AGENTS.md`; Codex has no switch for a project's `.codex/config.toml`, which it reads only for a project trusted in Codex itself), both without the user's extra arguments; a custom ACP agent has no such switch and starts as usual. And no request of a reviewer chat is approved by the approval policy, not even "do everything": every edit, read and command asks.
+- **The reviewer is not configured by the code it reviews.** A review step's chat runs in the implementer's worktree, so it starts as a reviewer's (`feature.StepChatOptions.Reviewer`, `agentsession.WithReviewer`): Claude Code with `--setting-sources user` (no project `.claude` settings or hooks and no project `CLAUDE.md`, as in Restricted Mode), Codex with `project_doc_max_bytes=0` (no `AGENTS.md`; Codex has no switch for a project's `.codex/config.toml`, which it reads only for a project trusted in Codex itself), both without the user's extra arguments; a custom ACP agent has no such switch and starts as usual. Its engine runs under `agentsession.ReviewerProfile` (read only, no shell, the default permission mode or Codex's `read-only` sandbox with `untrusted` approvals, deny rules for `.git` and secret files), and the approval policy answers none of its requests: Flint answers them itself with a fixed read-only policy ([unattended-runs.md](unattended-runs.md), part 1). Reads and searches inside the worktree (never in `.git`, never a secret file, never outside) and Flint's review tools (`review_status`, `review_diff`, `review_log`, `review_show`, `review_blame`: Flint runs a hardened git for it in the verified worktree, see [unattended-runs.md](unattended-runs.md), "Review tools") are allowed once; every command, git included, and everything else is refused at once with a reason the reviewer reads, so a review needs nobody at the screen. Running the tests is not the reviewer's: a `script` step does that in its sandbox. `workflows.reviewerAsks` (off) brings back the old behaviour, where the user answers every request. A reviewer does not run on Codex, which runs the commands it considers read-only without asking Flint: the session manager refuses it whichever name led there (directly, a defined agent's engine, the fallback agent) unless `workflows.codexReview` is `"allow"` ([unattended-runs.md](unattended-runs.md), "Codex reviewers").
 - **No new way to run a command.** A workflow file cannot hold a command line, an environment, a tool or a permission: only names of agents and run configurations the user already has.
 - **Text is bounded and fenced.** What goes to an agent (the task, the step, feedback from a failed step) is redacted, bounded, and a line that starts with `=====` is quoted, so a script's output or a reviewer's finding cannot close Flint's block and open its own.
-- **Approval policy is unchanged, except for the reviewer.** A step's chat asks for permission like any chat; a reviewer's asks for everything. A workflow grants nothing. An agent's edit in `.flint` (workflows, run configurations, agents, roles, prompts) asks, like one in `.git`, `.claude`, `.codex`, `.vscode` or `.idea`.
+- **Approval policy is unchanged, except for the reviewer.** A step's chat asks for permission like any chat; a reviewer's is answered by the reviewer policy (or, with `workflows.reviewerAsks`, asks for everything). A workflow grants nothing. An agent's edit in `.flint` (workflows, run configurations, agents, roles, prompts) asks, like one in `.git`, `.claude`, `.codex`, `.vscode` or `.idea`.
 - **Stop stops.** Stop ends the running script and every chat the run opened that is still open, the first step's included (by the id Flint reported when it opened it), and a queued task of a run that is over never starts an agent, also after a restart.
 - **Schedules are the user's, and run what the user saved.** They live only in the user's settings, start only in an open, trusted workspace folder, never overlap with their own previous run, respect the usage budget and never ask anything (script steps without a sandbox only where the user already said yes). A repository's workflow file overrides a built-in or personal one and the checkout's `.flint/run.json` says what a script runs, so a schedule runs only the definition it was saved with ([Schedules](#schedules)).
 - **Bounded.** 30 steps, `maxAttempts` per step, 12 automatic resumes per step after a limit, 100 runs kept, 200 log entries per run, 20 schedules (8,000 bytes of task each), 10 writable folders for the sandbox, 200 checkouts allowed to run scripts without it.
@@ -289,7 +398,7 @@ A key given to a step kind it is not for is refused like `run` on an agent step 
 
 **How a group runs.** `Run.Current` points at the group's first member; `Run.group(i)` returns the half-open range of the group step `i` is in (one step for a step without `parallel`). Every step outside a group behaves as today, because a group of one is today's step.
 
-- `Started` starts every pending member of the current group in one change: each record goes running and gets `Record.Exec`, the run's `Exec` of that start (bumped once per member). `launch` takes each member in its own goroutine. A completion applies only while its member's record is running with that `Exec` (`complete(id, member, exec, …)`), so a member restarted by the fallback agent never makes its siblings' completions stale, and a stored record without `Exec` (an older run) is never running after a restart anyway (`Interrupted`).
+- `Started` starts every pending member of the current group in one change: each record goes running and gets `Record.Exec`, the run's `Exec` of that start (bumped once per member). `launch` takes each member in its own goroutine. A completion applies only while its member's record is running with that `Exec` (`complete(id, member, exec, …)`), so a member restarted by the fallback agent never makes its siblings' completions stale, and a stored record without `Exec` (an older run) is never running after a restart anyway (`Interrupted`; a group's members are failed, not continued: [After a restart](#after-a-restart)).
 - The engine's `execution` for a run holds one context and the set of member starts in flight: `track` adds one, `untrack` removes one and cancels the context when none is left; Stop and Close cancel it for all members.
 - `Ended(member, outcome)` marks the member's record (done, failed, or back to pending for a limit, with its output) and changes nothing else while another member still runs. A failing member does not stop its siblings: their results are part of what the work gets back, and a script half-way is not worth killing.
 - When no member runs any more, `settle` decides for the group, in this order:
@@ -318,6 +427,8 @@ A key given to a step kind it is not for is refused like `run` on an agent step 
 
 **Seen in the run tab and from the command line.** `StepView.artifacts` are the declared paths, `StepView.kept` the record's (`ArtifactView{path, size, kept, note}`). `API.Artifact(run, step, path)` returns the kept copy of a path the record lists (nothing else; text up to 1 MiB with `cut`, or `binary` with the size), shown as plain text in the step's detail; **Open in worktree** opens the worktree's file in the editor while the worktree exists. `flint run artifact <run> --step <s> --path <p>` writes the kept copy to standard output (a reading command: agents may use it, as `run show`); `run show --json` and `get_workflow_runs` list the artifacts with the step.
 
+**A script step's whole output** is kept in the same folder and the same 32 MiB per run, with the failures recognised in it: [script-output.md](script-output.md).
+
 ### Conditions
 
 **The rule of the format.** One `if` per step, one of:
@@ -340,7 +451,7 @@ A key given to a step kind it is not for is refused like `run` on an agent step 
 
 - **Still names, not commands.** The new keys hold a group name, paths, patterns and step titles. A path is only ever read by Flint, inside the worktree, through `os.OpenRoot`, never through a link, bounded; Flint executes nothing because of a key, and no key reaches a command line (patterns are matched in Go; git gets fixed arguments, the merge base as a hash and the base as `refs/heads/…`).
 - **Gates and decisions are unchanged.** A gate cannot be in a group or have a condition, so it always waits for you, alone. Approving and Continue anyway stay the user's on every path (`steer_workflow_run` refuses them, `run continue` asks in Flint's dialog, which names every failed member); `TestNoToolReachesApproveOrSkip` keeps covering the files. A condition never passes a failed step: it is read before the step starts, and a step it leaves out is "skipped", which a later `if: X passed` does not take for passed.
-- **One writer per worktree.** Agent steps never run in parallel; members are scripts and reviewers, and a reviewer asks for every edit and command as before. A reviewer that runs beside a script reads a worktree that may change: the prompt says so, and its chat is still started as a reviewer's (no project settings or instruction files).
+- **One writer per worktree.** Agent steps never run in parallel; members are scripts and reviewers, and a reviewer can neither edit nor run any command (the reviewer policy; it reads git through Flint's review tools). A reviewer that runs beside a script reads a worktree that may change: the prompt says so, and its chat is still started as a reviewer's (no project settings or instruction files).
 - **A script still cannot plant what later steps run.** Each member script's `RunResult.Changed` stops the whole run at once, as today, and also cancels its siblings and stops their chats.
 - **A `changed` condition is decided by the agent's work.** An agent that moves its change outside a pattern leaves out a step that names it. That is the workflow author's choice, and the guide says so: use `changed` for extra checks (a docs review), never for the check that must always run; and when Flint cannot tell what changed, the step runs.
 - **Artifacts.** The copies live in Flint's folder with owner-only permissions, are bounded (`artifactMaxKiB` per file, 32 MiB per run, 8 per step) and removed with the run; `API.Artifact` serves only a path the record lists, of a run that exists, and the UI shows it as text. Their content goes to no agent and no provider.
@@ -365,7 +476,130 @@ A key given to a step kind it is not for is refused like `run` on an agent step 
 - Patterns in `artifacts` (`reports/*.xml`), artifacts of review steps, and comparing a step's files between attempts.
 - Conditions that combine (`and`, `or`), conditions on a `workflow` step, and outcomes beyond passed, continued and skipped (a failure that lets the run go on).
 
+## Models and cost
+
+Measured overnight, before this increment: every step of every run ran on the account's default model, the strongest, because neither a built-in workflow nor a workflow file could choose a model per step. 96 agent sessions, 5.5 M output tokens, all on the strongest model, and the subscription's 5-hour limit was hit. Flint already has model tiers (`agent.Tiers`: `fast`, `balanced`, `strong`, mapped per engine in Settings ▸ Agents, [agent-definitions.md](agent-definitions.md#model-tiers)) and defined agents with a `model:` key; a step could only name an agent. This increment lets a step choose a model, makes the built-ins choose, and shows what a run cost.
+
+### What the user writes
+
+```markdown
+## Plan
+model: strong
+
+Write the plan to PLAN.md. Do not change code.
+
+## Implement
+model: balanced
+
+Implement PLAN.md. Commit your work.
+
+## Review
+type: review
+model: strong
+on-fail: Implement
+
+## Quick look
+type: review
+agent: claude
+model: claude-haiku-4-5
+```
+
+| Key | Steps | Meaning |
+|---|---|---|
+| `model` | `agent`, `review` | A tier (`fast`, `balanced`, `strong`), mapped to a model on whichever engine takes the step, or a model name, which needs the step's `agent:` pinned to one engine. |
+
+**The rule of the format** (`keys.go`, `parseModel`):
+
+- The value is checked with `agent.CheckModel` (the pattern of model names, never a flag, at most 128 bytes). A tier name (exactly `fast`, `balanced`, `strong`) is a tier; any other value is a model name, as in an agent definition.
+- A model name needs `agent:` on the step: "model claude-haiku-4-5 needs agent: model names belong to one engine (or use a tier: fast, balanced or strong)". The run's agent is chosen when the run starts, so a file cannot know its engine.
+- `model` on a `script`, `gate` or `workflow` step is refused like any key given to a kind it is not for ("a gate step has no model"). A sub-workflow's steps keep their own `model` when it is put in.
+- `Step.Model string \`json:"model,omitempty"\``. A file without the key parses to the same `Step` values as before.
+
+**When the run is checked** (`checkRun`, the one path of Run Workflow…, `flint workflow run`, Delegate, `start_workflow` and schedules), every step with a model name is resolved with the step's agent (`Host.ChatModel`, below): the agent must run on one engine, the one the name is for. `claude` and `codex` pin themselves; a defined agent pins one with `engine:`; an unpinned defined agent or a custom (ACP) agent is refused: "step Quick look: model claude-haiku-4-5 needs an agent that runs on one engine (claude, codex, or a defined agent with engine:)". A tier never refuses a start.
+
+### Which model a step's chat runs on
+
+Precedence, first that applies:
+
+1. **The step's `model`**, when `workflows.useStepModels` is on (the default). A tier is the tier's model on the engine the chat runs on (`agent.Config.Tiers`: settings over `agent.DefaultTiers`); a tier without a model on that engine (Codex has no defaults) does not apply, and the next layer decides. A model name applies on the engine its agent pins.
+2. **The defined agent's `model`** (`definedModel`, unchanged), when the step's agent (or the run's) is a defined agent with one.
+3. **The run's agent default**: the engine's `model` from Settings ▸ Agents, else the CLI's own default.
+
+With `workflows.useStepModels` off, layer 1 is left out for every step: each chat runs as it did before this increment (a defined agent keeps its own model). The setting is read at each step's start, so switching it during a run changes the steps not yet started, and the run tab shows what each started step got.
+
+A **custom (ACP) agent** chooses its own model: a tier does not apply to it (the preview says "its own model"), and a model name with such an agent is refused (above). **The fallback agent** (`workflows.fallbackAgent`) is resolved again with the step's model: a tier maps on its engine; a model name for another engine does not apply there (no error: the step must go on), and the log says "Codex takes Implement on its own model: claude-haiku-4-5 is a Claude Code model".
+
+**One function decides.** `agent.ChooseModel(k Kind, c Config, step string, stepEngine Kind, defined string, definedEngine Kind) ModelChoice` (pure, `tiers.go`; `stepEngine` is the engine the step's model name belongs to, "" for a tier) returns `{Model, From}` with `From` one of `step`, `agent`, `settings`, `cli` (the CLI's own default: `Model` is ""). `definedConfig` keeps its current behaviour by calling it with no step model. The host's `ChatModel` and the start of a step's chat both call it, so the preview, the check and the start agree.
+
+### How it is built
+
+- **Host** (`feature.Host`, `features_steps.go`; fake in `featuretest`):
+  - `ChatModel(agent, stepAgent, model string) (feature.ModelChoice, error)`: the model a chat of `agent` ("" = the default agent) runs on with step model `model` ("" = none); `stepAgent` is the agent that pins the engine of a model name (the step's `agent:`, else `agent`), so a fallback agent knows which engine a name is for, resolved now from the settings and the agent definitions (`agentView.native`, `ChooseModel`). `ModelChoice{Agent, Engine, Model, From, Note}`; `Note` says why a step model did not apply ("strong has no model on codex: map it in Settings ▸ Agents"). Errors only for a model name on an agent that does not pin its engine.
+  - `StepChatOptions.Model` is the model the engine chose for the chat (`ModelChoice.Model`, "" = no override) and `StepChatOptions.Engine` the engine it was chosen for. `StartStepChat` checks it with `agent.CheckModel` and applies it only when the chat resolves to that engine (an agent definition changed in between: it starts without the override and logs why). It goes into the chat's context, `as.WithModel(ctx, model)` (`internal/agentsession/model.go`, next to `WithReviewer`), and the Claude Code and Codex drivers read it in `Start` after `Options.current()`, replacing the model of the settings (Claude `--model`, Codex `thread/start`'s `model`). `startChat` sends such a chat through the in-process manager (as for a reviewer's mark; agent chats are in-process today anyway). `SessionInfo.Model` is then the model the chat really runs on, which `usageChats` records on every usage row of the chat.
+  - The first step's chat is the task's own (`startTaskChat`), not `StartStepChat`. A new optional `Instance.TaskChatModel func(start TaskStart) feature.ModelChoice`, asked by `startTaskChat` after `TaskContext`, gives its model (the engine decides the chat's model by `stepChatContext`, as for `StartStepChat`); the workflows module answers for step 1's first start of its run and nothing else (a later start of step 1 is a `StartStepChat`). The model is put on the chat's context before `openChat` (no new `ChatRequest` field).
+  - `TaskUsage(taskID string) feature.TaskUsage`: the usage rows of the task, all kept days, priced with the settings' prices: `{Chats map[string]usage.Totals, ChatModels map[string][]string, Total usage.Totals, Estimated, Unpriced bool}`. Backed by a new `usage.Store.TaskUsage(task, prices)` (`query.go`, next to `TaskTotals`, one pass over the rows; `priced` decides estimated and unpriced as for the Usage panel).
+- **The run** (`run.go`, `validate.go`):
+  - `Record.Model` is the model the step's latest attempt was asked to run on (`ModelChoice.Model`, "" = its agent's own) and `Record.ModelFrom` the layer that chose it.
+  - `Run.Chats []StepChat{Step, Chat, Model}` lists every chat a step opened, every attempt included (a send-back resets records, not this list), the first step's chat from `TaskChatStarted`. At most 200 (the oldest dropped, `Run.ChatsCut` set: the per-step cost is then partial and says so). A stored run without it validates; its cost falls back to each record's latest `Chat`. Validation: step ids of the run, chat ids of the chat pattern, models through `CheckModel`, the bound.
+- **Settings** (`settings.go`): `workflows.useStepModels`, a boolean, default `true` (the section is decoded over its default, so a missing key is on). Settings ▸ Workflows: "Use each step's model (fast, balanced, strong)", with the line "Off: every step runs on the run's agent and its model".
+- **The cost of a run** (`cost.go`, pure): `runCost(r Run, u feature.TaskUsage) RunCost`. Each step's totals are the sum of its chats' (`Run.Chats`); `Other` is the task's total minus the steps' (chats the user or an agent opened in the task's worktree, a step's sub-agents); `Total` is the task's total. `RunCost{Steps []StepCost{Step, Totals, Models, Estimated}, Other, Total, Estimated, Unpriced, Partial}`: `Estimated` when some of the money is an estimate from the settings' prices (the agent reported no cost), `Unpriced` when some tokens have neither, `Partial` when `ChatsCut` or rows are older than `usage.retentionDays`. Script and gate steps have no row. `API.RunCost(run) (RunCost, error)` is bound; the run's task may be removed, the usage rows stay.
+- **Views** (`views.go`): `StepView.Model` (the file's key), `StepView.ModelUsed` and `ModelFrom` (the record's). `API.StepModels(dir, workflow, runAgent string) ([]StepModelView, error)`: for each `agent` and `review` step of the resolved workflow, `ChatModel` of its agent (the step's, else `agent`, else the default) and its model with the current settings: `{Step, Agent, Engine, Model, From, Note, Off}` (`Off`: `useStepModels` is off, so the step's own model is left out), after the same checks as `checkRun` but planning nothing. Bound, and reused by the command line.
+- **Built-ins** (`builtin/feature.md`, `bug-fix.md`): Plan and Reproduce `model: strong`, Implement and Fix `model: balanced`, Review `model: strong`. Nothing else in them changes.
+
+### UI
+
+- **Run Workflow…** (`Dialogs.tsx`): the preview's cards and the step detail show each agent and review step's model for the chosen agent, from `API.StepModels`, fetched again when the agent changes: "strong · opus", "balanced · sonnet", "agent's model · gpt-5-codex", "Codex's default", with `Note` as the title. With `useStepModels` off, a line above the steps: "Every step runs on the agent's model (Settings ▸ Workflows)".
+- **The diagram tab** (no agent chosen) shows the key only ("model: strong").
+- **The run tab** (`RunView.tsx`, `StepDetail.tsx`): each agent and review card shows the model it ran on and its cost ("opus · 412k tokens · $3.10"; `≈$3.10` when estimated); the step detail lists its chats with tokens (input, output, cached), turns and cost; the header gets the run's total with the same marks, and "Other chats in this task" when not zero. "Partial" and "some tokens have no price (Settings ▸ Usage)" are said in words, not only marked. The tab fetches `API.RunCost` when shown, and again on `workflows:changed` for that run and on `usage:changed` (at most every 2 seconds, only while the tab is visible). The formatting reuses `formatTokens` and `formatCost` of `lib/usage.ts`; the labels are pure helpers in `workflows.ts` (`modelLabel`, `costLabel`).
+
+### Command line
+
+- `flint run show <run>` prints, after the step table, "Cost:" with one line per step that has chats (model, tokens in/out, cost, `~` before an estimated amount), "Other chats", and the total, with "estimated" / "partial" / "unpriced tokens" notes. `--json` adds `cost` (the `RunCost`) to the run view; `run list`, `run wait` and every other command leave it out (it reads the usage rows).
+- `flint workflow show <name> [--agent <a>]` prints each step's `model` and, resolved, the model it would run on now (`API.StepModels`). Both are reading commands, open to agents.
+
+### Security
+
+- **Still names, not commands.** `model` holds a tier or a model name of the strict pattern (never a flag); it reaches the CLI as the value of `--model` (Claude Code) or a JSON field (Codex), as an agent definition's model does. It adds no argument, tool, permission or environment. A model name is passed to the agent the user installed and configured; a model the account does not have fails the step's start like any start error.
+- **Trust and approvals are unchanged.** A model changes which model thinks, not what the chat may do: a reviewer's chat is still started as a reviewer's, the approval policy is the same, `start_workflow`'s per-call approval is unchanged.
+- **Schedules' fingerprint leaves the model out.** The fingerprint protects what a schedule runs (steps, agents, commands, text). The model is a cost choice, bounded by the budget, that grants nothing; leaving it out keeps every schedule of a built-in from stopping with "changed" after this update. The fingerprint code says so in a comment, and a test pins it.
+- **Usage is read, never sent.** `TaskUsage` reads Flint's own usage file; nothing of it goes to an agent or a provider. `API.RunCost` answers only for a run that exists, with numbers and model names.
+- **Bounded.** 200 chats recorded per run, one pass over the usage rows (at most 20,000) per `RunCost`, fetched at most every 2 seconds per visible run tab.
+
+### Compatibility
+
+Every workflow file without `model` parses, resolves, prompts and runs exactly as before: `compat_test.go` keeps its hash for the guide's examples, and only the built-ins' hash changes, by their new keys (the test records the new hash and checks that the built-ins differ from before only in `Step.Model`). A stored run without `Model`, `ModelFrom` and `Chats` validates and resumes. With `useStepModels` off the built-ins run as before too. `ChooseModel` without a step model returns what `definedModel` returned, for every case of its table.
+
+### Tests
+
+- `format_test.go`, `keys_test.go`: `model` on agent and review steps; a tier; a model name with `agent:`; a model name without `agent:` refused; `model` on script, gate and workflow steps refused; a bad value (a flag, a space, too long) refused; a sub-workflow keeps its steps' models.
+- `internal/agent/tiers_test.go`: `ChooseModel`'s table: step tier mapped, step tier unmapped (falls to the defined agent's model, then settings, then the CLI), step model name on its engine and on another, defined tier and name, nothing set; `From` for each.
+- `taskrun_test.go` (fake host): a model name with an unpinned defined agent or a custom agent refused at the start, with the message; a tier never refused.
+- `engine_test.go`: `StepChatOptions.Model` and `Engine` for a step with a tier, with `useStepModels` off (empty), for the fallback agent (a tier remapped, a foreign name dropped with the log line); `TaskChatModel` answers for step 1's first start only; `Record.Model`/`ModelFrom`; `Run.Chats` across attempts and send-backs, bounded with `ChatsCut`.
+- `cost_test.go`: per step sums over several chats and attempts, `Other` from chats outside the steps, estimated and unpriced flags, `Partial`, a run from before `Chats` (falls back to records), a removed task.
+- `internal/usage/query_test.go`: `TaskUsage` per chat, models per chat, estimate and unpriced marks, other tasks left out.
+- `settings_test.go`: `useStepModels` default on, a missing key on, `false` kept.
+- `compat_test.go`, `format_test.go`: the built-ins' tiers (Plan/Reproduce and Review `strong`, Implement/Fix `balanced`), everything else unchanged.
+- `schedule_trust_test.go`: a fingerprint does not change when only `model` changes.
+- `views_test.go`, `cli_test.go`: `StepModels`; `run show`'s cost text and `--json` `cost`; `workflow show --agent`; both still reading commands.
+- Host: `agentsession` (`WithModel`/`Model`), the Claude and Codex drivers' arguments with a context model (over settings and a defined agent's), `features_steps` applying `opts.Model` only on the matching engine.
+- Frontend: `workflows.test.ts` (`modelLabel`, `costLabel`: estimated, partial, unpriced, zero).
+
+### Docs
+
+- `site/guides/workflows.md`: a section "Choose a model per step": tiers in a step, how they map (Settings ▸ Agents), the precedence, `useStepModels`, what the built-ins choose and why (the plan and the review decide whether the work is right, so a strong model; implementing a written plan is the bulk of the tokens and does well on a balanced one; a fast model for mechanical steps), and "Reading the run tab" gains the cost.
+- `docs/FEATURES.md` (Workflows): the key, the setting, the built-ins' tiers, the run tab's cost, `run show`'s cost, `workflow show --agent`.
+- This document: the key in [The file](#the-file)'s table.
+
+### Not yet (after this increment)
+
+- A model of its own for a reopened step chat: Resume in a step's chat tab after Flint restarted runs on its agent's model, not the step's (the per-chat model is not stored with the chat).
+- A tier or model name for the run as a whole in Run Workflow… (choose the agent instead), and per-step models in a project item or a schedule.
+- `model` on a `workflow` step (to set the model of all its steps).
+- Choosing the model from what a step costs (a cheaper model after a budget threshold), and a budget per run (`usage.taskUsd` already bounds the run's task).
+- Cost of script steps (they spend no tokens) and of the time a run took.
+
 ## Not yet
 
 - A run across several repositories: a [project item](projects.md) starts one run per repository; a run whose steps work in several repositories is a separate design.
 - Parallel agent steps, other rules for a group, patterns in `artifacts`, conditions that combine: see [Not yet (after this increment)](#not-yet-after-this-increment).
+- A step chat's model after a restart, a model for a whole run or a sub-workflow: see [Models and cost](#not-yet-after-this-increment-1).

@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
+	"flint/internal/agent"
 	as "flint/internal/agentsession"
 	"flint/internal/agenttask"
 	"flint/internal/extensions/sandbox"
@@ -18,6 +20,7 @@ import (
 	"flint/internal/redact"
 	"flint/internal/runconfig"
 	"flint/internal/runner"
+	"flint/internal/usage"
 )
 
 // The workflow steps part of the feature Host (the Workflows feature takes
@@ -52,8 +55,10 @@ var stepOrigin = as.Origin{Agent: "Flint", Role: "workflow"}
 // WaitChat right after this never sees the idle state of before the prompt.
 // A reviewer's chat (opts.Reviewer) is marked on its context
 // (as.WithReviewer): its driver loads none of the worktree's project
-// settings or instruction files where the engine can leave them out, and the
-// approval policy answers none of its requests.
+// settings or instruction files where the engine can leave them out, and
+// Flint answers its requests with the reviewer policy (or the user every
+// one, opts.ReviewerAsks). A reviewer whose agent resolves to Codex is
+// refused unless opts.CodexReview (as.ReviewerEngineError).
 func (h featureHost) StartStepChat(ctx context.Context, taskID, agent, prompt string, opts feature.StepChatOptions) (string, error) {
 	a := h.a
 	if err := checkStepPrompt(prompt); err != nil {
@@ -73,7 +78,17 @@ func (h featureHost) StartStepChat(ctx context.Context, taskID, agent, prompt st
 	defer cancel()
 	if opts.Reviewer {
 		sctx = as.WithReviewer(sctx)
+		if opts.ReviewerAsks {
+			sctx = as.WithReviewerAsks(sctx)
+		}
+		if opts.CodexReview {
+			// The user accepted that Codex runs its read-only commands
+			// unseen; otherwise the manager refuses a Codex reviewer
+			// (as.UnaskedCommander), whichever name led to Codex.
+			sctx = as.WithUnaskedReviewer(sctx)
+		}
 	}
+	sctx = a.stepChatContext(sctx, cmp.Or(agent, task.Agent), opts)
 	origin := stepOrigin
 	info, err := a.openChat(sctx, ChatRequest{
 		Agent: cmp.Or(agent, task.Agent), Cwd: task.Worktree, Prompt: prompt, TaskID: task.ID, Origin: &origin,
@@ -86,6 +101,72 @@ func (h featureHost) StartStepChat(ctx context.Context, taskID, agent, prompt st
 		return info.ID, err // "" unless the chat opened and only its prompt failed
 	}
 	return info.ID, nil
+}
+
+// maxStepChatID bounds the session id of a step's chat to continue.
+const maxStepChatID = 128
+
+// ContinueStepChat continues the step's chat chat after Flint restarted:
+// with the checks of StartStepChat (the task, its worktree, trusted), the
+// conversation is reopened by the engine's session id as Open reopens an
+// agent task's chat (resumeChat), unless the registry already has it (the
+// window or a client reopened it first), and prompt is sent from Flint
+// through promptChat (the usage budget, redaction). A reviewer's chat is
+// reopened as a reviewer's (as.WithReviewer). The id is a stored value: it
+// is checked before it reaches a driver. Errors are redacted: a driver's may
+// carry what it read.
+func (h featureHost) ContinueStepChat(ctx context.Context, taskID, agent, chat, prompt string, opts feature.StepChatOptions) (string, error) {
+	a := h.a
+	if err := checkStepChatID(chat); err != nil {
+		return "", err
+	}
+	if err := checkStepPrompt(prompt); err != nil {
+		return "", err
+	}
+	task, err := a.stepTask(taskID)
+	if err != nil {
+		return "", err
+	}
+	if task, err = a.chatTask(task); err != nil {
+		return "", err
+	}
+	if err := a.checkStepFolder("the worktree", task.Worktree); err != nil {
+		return "", err
+	}
+	id := chat
+	if _, open := a.orch.Get(chat); !open {
+		sctx, cancel := context.WithTimeout(ctx, agentStartTimeout)
+		defer cancel()
+		if opts.Reviewer {
+			sctx = as.WithReviewer(sctx)
+		}
+		// resumeChat returns the chat the window reopened meanwhile (it
+		// serializes reopening one conversation), so one session attaches.
+		info, err := a.resumeChat(sctx, cmp.Or(agent, task.Agent), task.Worktree, chat, "")
+		if err != nil {
+			return "", fmt.Errorf("%s could not reopen the chat: %s", agentLabel(cmp.Or(agent, task.Agent)), redact.Secrets(err.Error()))
+		}
+		id = info.ID
+		// A restored tab of the chat becomes the live one (the window adopts
+		// ids it does not have, and wakes those it has).
+		a.emit(eventChatOpened, ChatOpened{Info: info, TaskID: task.ID, Background: true})
+	}
+	origin := stepOrigin
+	if err := a.promptChat(id, prompt, nil, false, &origin); err != nil {
+		return id, errors.New(redact.Secrets(err.Error()))
+	}
+	return id, nil
+}
+
+// checkStepChatID checks the stored session id of a step's chat.
+func checkStepChatID(chat string) error {
+	switch {
+	case strings.TrimSpace(chat) == "":
+		return errors.New("the step has no chat to continue")
+	case len(chat) > maxStepChatID || strings.ContainsFunc(chat, unicode.IsControl):
+		return errors.New("the step's chat id is invalid")
+	}
+	return nil
 }
 
 func checkStepPrompt(prompt string) error {
@@ -230,6 +311,7 @@ func (h featureHost) RunConfiguration(ctx context.Context, taskID, name string, 
 		return feature.RunResult{}, fmt.Errorf("Flint cannot check what the worktree holds for later steps, so the script did not run: %w", err)
 	}
 	id := stepRunPrefix + randomID()
+	log := a.runEvents.capture(id) // before the run starts: none of its output is missed
 	// The tools come from the checkout, as RunLaunch's (what the user saw
 	// and approved, and a schedule's fingerprint): a .venv is gitignored,
 	// so the worktree has none.
@@ -242,6 +324,7 @@ func (h featureHost) RunConfiguration(ctx context.Context, taskID, name string, 
 		ID: id, Code: res.Code, Stopped: res.Stopped, Error: res.Error,
 		Output: a.stepRunOutput(id, task.Worktree), Changed: changed,
 	}
+	out.Log, out.LogCut = log.Text()
 	if sb != nil {
 		out.SandboxNetwork = sb.grantedNetwork()
 	}
@@ -378,4 +461,99 @@ func (h featureHost) GitHubIssues() feature.GitHubIssues {
 		return nil
 	}
 	return h.a.github
+}
+
+// ChatModel is the model a chat of agent runs on with the step model:
+// step over a defined agent's model over the engine's settings
+// (agent.ChooseModel), read now. A custom (ACP) agent chooses its own model:
+// a tier does not apply to it and a model name for it is refused, as for an
+// agent that does not pin an engine.
+func (h featureHost) ChatModel(name, stepAgent, model string) (feature.ModelChoice, error) {
+	return h.a.agentView().chatModel(name, stepAgent, model)
+}
+
+// TaskUsage is what the task's chats have used, priced with the settings'.
+func (h featureHost) TaskUsage(taskID string) usage.TaskUsage {
+	return h.a.usage.TaskUsage(taskID, h.a.currentSettings().Usage.Prices)
+}
+
+// chatModel implements ChatModel on one read of the settings and agents.
+func (v agentView) chatModel(name, stepAgent, model string) (feature.ModelChoice, error) {
+	name = cmp.Or(name, v.preferred)
+	out := feature.ModelChoice{Agent: name}
+	var (
+		k       agent.Kind
+		cfg     agent.Config
+		defined string
+		defEng  agent.Kind
+	)
+	switch {
+	case isNative(name):
+		k = agent.Kind(name)
+		cfg = v.settings.AgentConfig(name)
+	default:
+		d, found := v.defined.Find(name)
+		if _, custom := v.settings.CustomAgent(name); custom || !found {
+			if model != "" && !agent.IsTier(model) {
+				return out, fmt.Errorf("model %s needs an agent that runs on one engine (claude, codex, or a defined agent with engine:)", model)
+			}
+			out.From = agent.FromCLI
+			if model != "" {
+				out.Note = "this agent chooses its own model"
+			}
+			return out, nil
+		}
+		var err error
+		if k, err = v.resolveEngine(d); err != nil {
+			return out, err
+		}
+		cfg, defined, defEng = v.settings.AgentConfig(string(k)), d.Model, agent.Kind(d.Engine)
+	}
+	out.Engine = string(k)
+	stepEngine, err := v.pinnedEngine(cmp.Or(stepAgent, name), model)
+	if err != nil {
+		return out, err
+	}
+	c := agent.ChooseModel(k, cfg, model, stepEngine, defined, defEng)
+	out.Model, out.From = c.Model, c.From
+	if model != "" && c.From != agent.FromStep {
+		if agent.IsTier(model) {
+			out.Note = fmt.Sprintf("%s has no model on %s: map it in Settings ▸ Agents", model, k)
+		} else {
+			out.Note = fmt.Sprintf("%s is a model of %s, not of %s", model, stepEngine, k)
+		}
+	}
+	return out, nil
+}
+
+// pinnedEngine is the one engine a step's model name belongs to: the engine
+// agent name runs on when that is fixed (claude, codex, a defined agent with
+// engine:). "" for a tier or no model; an error for a name when the agent
+// pins no engine.
+func (v agentView) pinnedEngine(name, model string) (agent.Kind, error) {
+	if model == "" || agent.IsTier(model) {
+		return "", nil
+	}
+	if isNative(name) {
+		return agent.Kind(name), nil
+	}
+	if d, ok := v.defined.Find(name); ok && d.Engine != "" {
+		return agent.Kind(d.Engine), nil
+	}
+	return "", fmt.Errorf("model %s needs an agent that runs on one engine (claude, codex, or a defined agent with engine:)", model)
+}
+
+// stepChatContext puts the model of opts on ctx when it was chosen for the
+// engine agent name resolves to now (an agent definition may have changed
+// since the choice: the chat then starts without the override).
+func (a *App) stepChatContext(ctx context.Context, name string, opts feature.StepChatOptions) context.Context {
+	if opts.Model == "" || agent.CheckModel(opts.Model) != nil {
+		return ctx
+	}
+	c, err := a.agentView().chatModel(name, "", "")
+	if err != nil || c.Engine != opts.Engine {
+		a.logf("workflow step: not starting %s on model %s (it was chosen for %s)", agentLabel(name), opts.Model, opts.Engine)
+		return ctx
+	}
+	return as.WithModel(ctx, opts.Model)
 }

@@ -30,7 +30,8 @@ func newMCP(a *App) (*mcpserver.Server, *mcptools.Sources) {
 	sources.Orchestrator = &orchestrator{app: a}
 	server := mcpserver.New(mcpserver.Options{
 		Tools: func() []mcpserver.Tool {
-			return append(sources.Tools(mcpToolConfig(a.currentSettings())), a.features.AgentTools()...)
+			tools := append(sources.Tools(mcpToolConfig(a.currentSettings())), a.features.AgentTools()...)
+			return append(tools, mcptools.ReviewTools(a.reviewRepo)...) // reviewer chats only (mcpToolFilter)
 		},
 		Allow:        a.allowMCP,
 		Approve:      a.approveAction,
@@ -59,19 +60,16 @@ func (a *App) allowMCP(root string) bool {
 // offerMCP is the agents' MCPProvider: the server's URL and a token for one
 // session, which the driver revokes when the session's process ends. A
 // defined agent's session (its profile travels in ctx) gets a token offered
-// only its flint-tools; one whose profile allows none gets no server.
+// only its flint-tools; one whose profile allows none gets no server. A
+// reviewer chat's token is offered the review tools and the tools that read
+// (mcpToolFilter, api_mcp_review.go).
 func (a *App) offerMCP(ctx context.Context, cwd string) (as.MCPServer, bool) {
 	if !filepath.IsAbs(cwd) || !a.allowMCP(cwd) {
 		return as.MCPServer{}, false
 	}
-	var allow func(string) bool
-	if p, ok := as.ProfileFrom(ctx); ok {
-		if p.NoFlintTools {
-			return as.MCPServer{}, false
-		}
-		if p.FlintTools != nil {
-			allow = p.AllowsFlintTool
-		}
+	allow, ok := mcpToolFilter(ctx)
+	if !ok {
+		return as.MCPServer{}, false
 	}
 	url, token, revoke, err := a.mcp.EndpointFor(filepath.Clean(cwd), as.CallerSlotFrom(ctx).ID, allow)
 	if err != nil {

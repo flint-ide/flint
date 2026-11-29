@@ -163,6 +163,10 @@ type Manager struct {
 	gate     ActionGate      // Flint's acting tools (actions.go)
 	actions  []pendingAction // their unanswered permission requests, oldest first
 	closed   bool            // Close ran; sessions that finish starting afterwards are stopped
+	// questionsHook is called after every change of the open questions
+	// (questions.go); questionSeq orders them.
+	questionsHook func()
+	questionSeq   uint64
 }
 
 type managed struct {
@@ -175,9 +179,10 @@ type managed struct {
 	cancel  context.CancelFunc // non-nil while a turn runs
 	// turn: a turn_start was emitted and its turn_end not yet (Prompt).
 	turn bool
-	// reviewer: the chat reviews another agent's code (WithReviewer); no
-	// permission request of it is answered without the user.
-	reviewer bool
+	// reviewer: the chat reviews another agent's code (WithReviewer);
+	// Flint answers its requests with the reviewer policy (reviewer.go), or
+	// the user answers every one when asks is set (WithReviewerAsks).
+	reviewer, asks bool
 	// profile narrows what the session may do (a defined agent's, see
 	// Profiled); nil for none.
 	profile *Profile
@@ -185,6 +190,9 @@ type managed struct {
 	// open requests (Profile.KeepsAsking), by request id; guarded by
 	// Manager.mu.
 	withheld map[string][]string
+	// open are the permission requests shown to the user and not answered
+	// yet (questions.go), by request id; guarded by Manager.mu.
+	open map[string]*openQuestion
 }
 
 // NewManager creates a manager that forwards events to emit.
@@ -344,12 +352,23 @@ func (m *Manager) open(ctx context.Context, agent string, d Driver, cwd string, 
 	if d == nil {
 		return SessionInfo{}, fmt.Errorf("unknown agent %q", agent)
 	}
-	s := &managed{agent: agent, cwd: cwd, folders: Folders(ctx), driver: d, reviewer: Reviewer(ctx)}
+	// A reviewer never starts (or resumes) on an engine that runs commands
+	// Flint does not see, unless the user accepted it (UnaskedCommander).
+	if err := checkReviewerDriver(ctx, Reviewer(ctx), agent, d); err != nil {
+		return SessionInfo{}, err
+	}
+	s := &managed{agent: agent, cwd: cwd, folders: Folders(ctx), driver: d, reviewer: Reviewer(ctx), asks: ReviewerAsks(ctx)}
+	var base Profile
 	if pd, ok := d.(Profiled); ok {
-		if p := pd.Profile(); !p.IsZero() {
-			s.profile = &p
-			ctx = WithProfile(ctx, p) // for the MCP provider (flint-tools)
-		}
+		base = pd.Profile()
+	}
+	if s.reviewer {
+		// The drivers narrow the engine the same way (Reviewer(ctx)).
+		base = ReviewerProfile(base)
+	}
+	if !base.IsZero() {
+		s.profile = &base
+		ctx = WithProfile(ctx, base) // for the MCP provider (flint-tools)
 	}
 	var sessionID string
 	var idMu sync.Mutex
@@ -420,6 +439,7 @@ func (m *Manager) route(s *managed, e Event) {
 	if e.Kind == KindPermissionSettled {
 		m.settleAction(e.SessionID, e.RequestID, "")
 		m.forgetWithheld(s, e.RequestID)
+		m.forget(s, e.RequestID)
 	}
 	if e.Kind == KindTurnEnd {
 		// One turn_end per turn_start: a driver's second one, or one that
@@ -431,6 +451,8 @@ func (m *Manager) route(s *managed, e Event) {
 		if !open {
 			return
 		}
+		// Nothing of the turn that ended can be answered any more.
+		m.forget(s, "")
 	}
 	decision := DecideAsk
 	if e.Kind == KindPermission && e.Permission != nil && s.profile != nil {
@@ -438,20 +460,31 @@ func (m *Manager) route(s *managed, e Event) {
 		decision, why = s.profile.Decide(e.Permission.ToolCall, s.cwd, s.folders, policy)
 		if decision == DecideRefuse {
 			// The definition says no: neither a grant nor the user can allow
-			// it from the chat.
-			m.refuse(s, e, why)
+			// it from the chat. A reviewer is told what it may do instead.
+			if ok, rwhy := reviewerDecide(*e.Permission, s.cwd); s.reviewer && !ok {
+				m.refuse(s, e, reviewerRefusal+rwhy, rwhy)
+				return
+			}
+			m.refuse(s, e, "refused: "+why, why)
 			return
 		}
 		if s.profile.KeepsAsking() {
 			e.Permission = m.withhold(s, *e.Permission)
 		}
 	}
+	if e.Kind == KindPermission && e.Permission != nil && s.reviewer && !s.asks {
+		// A reviewer chat: Flint answers with the reviewer policy, nobody
+		// is asked. Answered off the driver's goroutine: drivers may hold
+		// locks while emitting.
+		go m.review(s, e)
+		return
+	}
 	if e.Kind == KindPermission && e.Permission != nil && s.reviewer {
-		// A reviewer chat: the user answers every request (WithReviewer).
+		// A reviewer chat with WithReviewerAsks: the user answers every request.
 		if req, acts := m.gateAction(e.SessionID, s.cwd, *e.Permission); acts {
 			e.Permission = &req
 		}
-		m.emit(e)
+		m.ask(s, e)
 		return
 	}
 	if e.Kind == KindPermission && e.Permission != nil {
@@ -468,7 +501,7 @@ func (m *Manager) route(s *managed, e Event) {
 		if req, acts := m.gateAction(e.SessionID, s.cwd, *e.Permission); acts {
 			// A tool of Flint that acts: the user answers, whatever the policy.
 			e.Permission = &req
-			m.emit(e)
+			m.ask(s, e)
 			return
 		}
 		auto := s.profile == nil && policy.autoApproves(e.Permission.ToolCall, s.cwd, s.folders...) || decision == DecideAuto
@@ -483,7 +516,25 @@ func (m *Manager) route(s *managed, e Event) {
 			return
 		}
 	}
-	m.emit(e)
+	m.ask(s, e)
+}
+
+// review answers a reviewer chat's request with the reviewer policy:
+// allowed once, or refused with the reason.
+func (m *Manager) review(s *managed, e Event) {
+	allow, why := reviewerDecide(*e.Permission, s.cwd)
+	if !allow {
+		m.refuse(s, e, reviewerRefusal+why, why)
+		return
+	}
+	opt, ok := optionOf(*e.Permission, AllowOnce)
+	if !ok {
+		m.ask(s, e) // no one-time allow: never a standing one
+		return
+	}
+	if err := s.driver.Respond(e.SessionID, e.Permission.ID, opt); err != nil {
+		m.emit(Event{SessionID: e.SessionID, Kind: KindError, Text: "auto-approve failed: " + err.Error()})
+	}
 }
 
 // allowOption is the option that allows req, preferring a one-off allow so
@@ -537,19 +588,26 @@ func (m *Manager) forgetWithheld(s *managed, requestID string) {
 	m.mu.Unlock()
 }
 
-// refuse answers a request the session's profile refuses with its reject
-// option and says why in the chat. A request without a reject option is
+// refuse answers a request the session's profile or the reviewer policy
+// refuses with its reject option and shows text in the chat; a driver that
+// is a Refuser tells the agent why. A request without a reject option is
 // shown to the user with the reason, which is better than leaving the agent
 // waiting.
-func (m *Manager) refuse(s *managed, e Event, why string) {
-	m.emit(Event{SessionID: e.SessionID, Kind: KindError, Text: "refused: " + why})
+func (m *Manager) refuse(s *managed, e Event, text, why string) {
+	m.emit(Event{SessionID: e.SessionID, Kind: KindError, Text: text})
 	opt, ok := optionOf(*e.Permission, RejectOnce, RejectAlways)
 	if !ok {
-		m.emit(e)
+		m.ask(s, e)
 		return
 	}
 	go func() {
-		if err := s.driver.Respond(e.SessionID, e.Permission.ID, opt); err != nil {
+		var err error
+		if r, ok := s.driver.(Refuser); ok {
+			err = r.Refuse(e.SessionID, e.Permission.ID, "Flint refused this tool call: "+why)
+		} else {
+			err = s.driver.Respond(e.SessionID, e.Permission.ID, opt)
+		}
+		if err != nil {
 			m.emit(Event{SessionID: e.SessionID, Kind: KindError, Text: "refuse failed: " + err.Error()})
 		}
 	}()
@@ -609,6 +667,17 @@ func (m *Manager) Prompt(sessionID, text string, attachments []Attachment) error
 	return nil
 }
 
+// Live lists the open chats, by id, with whether a turn runs in each.
+func (m *Manager) Live() map[string]bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make(map[string]bool, len(m.sessions))
+	for id, s := range m.sessions {
+		out[id] = s.cancel != nil
+	}
+	return out
+}
+
 // Busy reports whether a turn is running.
 func (m *Manager) Busy(sessionID string) bool {
 	m.mu.Lock()
@@ -643,6 +712,7 @@ func (m *Manager) Respond(sessionID, requestID, optionID string) error {
 	}
 	// Before the agent hears the answer: its call must find the approval.
 	m.settleAction(sessionID, requestID, optionID)
+	m.forget(s, requestID)
 	return s.driver.Respond(sessionID, requestID, optionID)
 }
 
@@ -660,6 +730,7 @@ func (m *Manager) Stop(sessionID string) error {
 	if s == nil {
 		return nil
 	}
+	m.forget(s, "")
 	if cancel != nil {
 		cancel()
 	}
@@ -672,13 +743,23 @@ func (m *Manager) Close() error {
 	m.closed = true
 	drivers := slices.Concat(slices.Collect(maps.Values(m.drivers)), m.retired)
 	m.retired = nil
+	changed := false
 	for _, s := range m.sessions {
 		if s.cancel != nil {
 			s.cancel()
 		}
+		for _, q := range s.open {
+			close(q.gone)
+			changed = true
+		}
+		s.open = nil
 	}
 	m.sessions = map[string]*managed{}
+	hook := m.questionsHook
 	m.mu.Unlock()
+	if changed && hook != nil {
+		hook()
+	}
 	// Drivers drain and kill their processes with grace periods; do it in parallel
 	// so quitting Flint doesn't wait for each agent in turn.
 	var wg sync.WaitGroup

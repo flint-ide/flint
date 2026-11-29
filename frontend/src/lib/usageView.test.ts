@@ -1,7 +1,7 @@
 import { it as test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  alertText, barHeights, chartMetric, costLabel, hasUnpricedTokens, isPaused, projectName, totalsLabel, type BudgetAlert, type UsageTotals,
+  alertText, barHeights, chartMetric, costLabel, cutTurnsNote, hasUnpricedTokens, isPaused, projectName, totalsLabel, totalsTooltip, type BudgetAlert, type UsageTotals,
 } from './usageView'
 
 const t = (over: Partial<UsageTotals>): UsageTotals => ({ inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 1, ...over })
@@ -52,4 +52,19 @@ test('alert text names the scope and the amounts', () => {
 test('project name is the folder name', () => {
   assert.equal(projectName('/work/flint'), 'flint')
   assert.equal(projectName('/'), '/')
+})
+
+test('tooltip splits reported and estimated cost and counts cut turns', () => {
+  const tip = totalsTooltip(t({ costUsd: 1, estimatedUsd: 0.25, cutTurns: 2, inputTokens: 10 }))
+  assert.match(tip, /Reported cost: \$1\.00/)
+  assert.match(tip, /Estimated from list prices or your prices: ~\$0\.250/)
+  assert.match(tip, /2 turns ended without the agent's totals/)
+  assert.equal(totalsTooltip(t({ inputTokens: 10 })).includes('ended without'), false)
+  assert.match(totalsTooltip(t({ cutTurns: 1 })), /1 turn ended without/)
+})
+
+test('the cut turns note is empty without cut turns and counts them', () => {
+  assert.equal(cutTurnsNote(0), '')
+  assert.match(cutTurnsNote(1), /^1 turn was stopped or cut off: its tokens/)
+  assert.match(cutTurnsNote(4), /^4 turns were stopped or cut off: their tokens are counted from each model call and the cost is estimated/)
 })

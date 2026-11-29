@@ -144,6 +144,7 @@ func main() {
 	})
 	flint.window = win
 	flint.followForeground(app, win)
+	flint.watchSettings() // edits made outside Flint apply live (settings_watch.go)
 	// Show the window as soon as the app has launched, then import the
 	// login-shell PATH (git hooks, rg, brew) in the background: the login shell
 	// runs the user's startup files, and while it ran during launch the window

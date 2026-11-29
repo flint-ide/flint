@@ -2,6 +2,7 @@ package workflows
 
 import (
 	"errors"
+	"flint/internal/agent"
 	"flint/internal/agentdefs"
 	"flint/internal/textsafe"
 	"fmt"
@@ -100,6 +101,15 @@ func validRun(r Run) error {
 			bad("record %d: %v", i+1, err)
 		}
 	}
+	if len(r.Chats) > MaxChats {
+		bad("%d chats", len(r.Chats))
+	}
+	for _, c := range r.Chats {
+		if !stepID.MatchString(c.Step) || len(c.Step) > maxStoredID || c.Chat == "" || len(c.Chat) > maxStoredChat || hasHidden(c.Chat) || agent.CheckModel(c.Model) != nil {
+			bad("invalid chat entry")
+			break
+		}
+	}
 	for _, l := range r.Log {
 		if len(l.Text) > maxStoredLogText || len(l.Step) > maxStoredID {
 			bad("log entry over its bound")
@@ -167,6 +177,8 @@ func validStep(st Step) error {
 		return errors.New("invalid on-fail")
 	case st.Workflow != "" && !ValidName(st.Workflow):
 		return errors.New("invalid workflow")
+	case agent.CheckModel(st.Model) != nil:
+		return errors.New("invalid model")
 	case len(st.Text) > MaxText || hasHidden(st.Text):
 		return errors.New("invalid text")
 	case st.Parallel != "" && (len(st.Parallel) > maxStoredID || !stepID.MatchString(st.Parallel)):
@@ -211,10 +223,14 @@ func validRecord(rec Record) error {
 		return fmt.Errorf("state %q", rec.State)
 	case rec.Attempts < 0 || rec.Holds < 0:
 		return errors.New("negative count")
+	case rec.Restarts < 0 || rec.Restarts > maxRestarts:
+		return errors.New("restarts over their bound")
 	case len(rec.Chat) > maxStoredChat || hasHidden(rec.Chat) || len(rec.RunTab) > maxStoredChat || hasHidden(rec.RunTab):
 		return errors.New("invalid chat or run tab")
 	case rec.Agent != "" && !agentdefs.ValidName(rec.Agent):
 		return errors.New("invalid agent")
+	case agent.CheckModel(rec.Model) != nil || len(rec.ModelFrom) > 16 || hasHidden(rec.ModelFrom):
+		return errors.New("invalid model")
 	case len(rec.Output) > MaxOutput:
 		return errors.New("output over its bound")
 	case len(rec.Reason) > MaxNote || hasHidden(rec.Reason):
@@ -223,6 +239,18 @@ func validRecord(rec Record) error {
 		return errors.New("invalid limit")
 	case len(rec.Artifacts) > MaxArtifacts:
 		return errors.New("too many artifacts")
+	case len(rec.Failures) > MaxFailures || hasHidden(rec.Failures):
+		return errors.New("invalid failures")
+	case len(rec.Outputs) > maxStepOutputs:
+		return errors.New("too many outputs")
+	}
+	last := 0
+	for _, o := range rec.Outputs {
+		// Oldest first: increasing attempts, none past the record's.
+		if o.Attempt <= last || o.Attempt > rec.Attempts || o.Size < 0 || o.Size > maxOutputFile {
+			return errors.New("invalid output")
+		}
+		last = o.Attempt
 	}
 	return nil
 }

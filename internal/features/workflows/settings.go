@@ -14,7 +14,7 @@ import (
 
 // Settings is the "workflows" key of settings.json:
 //
-//	"workflows": { "maxAttempts": 3, "nudges": 2, "fallbackAgent": "codex", "resumeAfterMinutes": 60,
+//	"workflows": { "maxAttempts": 3, "nudges": 2, "fallbackAgent": "codex", "resumeAfterMinutes": 60, "resumeInterrupted": true,
 //	  "sandbox": "on", "sandboxNetwork": "loopback", "sandboxLocalSockets": false, "sandboxTerminals": false,
 //	  "sandboxWritable": ["~/Library/Caches/go-build"],
 //	  "schedules": [{ "name": "nightly-deps", "workflow": "feature", "folder": "/abs/repo",
@@ -34,6 +34,10 @@ type Settings struct {
 	// ResumeAfterMinutes resumes a run held by a limit after this many
 	// minutes (0 = it waits for the user).
 	ResumeAfterMinutes int `json:"resumeAfterMinutes"`
+	// ResumeInterrupted continues, at launch, the chat of an agent or
+	// review step that was running when Flint quit, instead of failing the
+	// step (lifecycle.go). On by default; a missing key keeps it on.
+	ResumeInterrupted bool `json:"resumeInterrupted"`
 	// Sandbox is "on" (the default, also for a missing or unknown value) to
 	// run script steps in the operating system's sandbox; "off" runs them
 	// as the user's own runs, after the user's OK once per folder.
@@ -54,7 +58,24 @@ type Settings struct {
 	Schedules []Schedule `json:"schedules"`
 	// ArtifactMaxKiB bounds each file a step must leave (artifacts.go).
 	ArtifactMaxKiB int `json:"artifactMaxKiB"`
+	// ReviewerAsks: the user answers every tool call of a review step's
+	// chat, instead of Flint's read-only reviewer policy (the default).
+	ReviewerAsks bool `json:"reviewerAsks"`
+	// CodexReview is "allow" to let a review step run on Codex (directly,
+	// as a defined agent's engine or as the fallback agent); "" (the
+	// default, also for an unknown value) refuses it: Codex runs the
+	// commands it considers read-only without asking, so Flint cannot keep
+	// a repository's git configuration from running a program for the
+	// reviewer (agentsession.UnaskedCommander).
+	CodexReview string `json:"codexReview"`
+	// UseStepModels (default on) lets a step's model: choose the model of
+	// its chat; off, every step runs on the run's agent and its model.
+	UseStepModels bool `json:"useStepModels"`
 }
+
+// CodexReviewAllow is the value of Settings.CodexReview that lets a review
+// step run on Codex.
+const CodexReviewAllow = "allow"
 
 // The values of Settings.Sandbox.
 const (
@@ -128,8 +149,9 @@ var Section = &settings.Section[Settings]{
 
 func defaultSettings() Settings {
 	return Settings{
-		MaxAttempts: defaultMaxAttempts, Nudges: defaultNudges, Sandbox: SandboxOn, SandboxNetwork: NetworkLoopback,
+		MaxAttempts: defaultMaxAttempts, Nudges: defaultNudges, ResumeInterrupted: true, Sandbox: SandboxOn, SandboxNetwork: NetworkLoopback,
 		SandboxWritable: []string{}, Schedules: []Schedule{}, ArtifactMaxKiB: defaultArtifactKiB,
+		UseStepModels: true,
 	}
 }
 
@@ -170,6 +192,9 @@ func normalizeSettings(s Settings) Settings {
 	if checkArtifactKiB(s.ArtifactMaxKiB) != nil {
 		s.ArtifactMaxKiB = defaultArtifactKiB
 	}
+	if checkCodexReview(s.CodexReview) != nil {
+		s.CodexReview = ""
+	}
 	s.SandboxWritable = settings.NormalizeSandboxWritable(s.SandboxWritable)
 	s.Schedules = normalizeSchedules(s.Schedules)
 	return s
@@ -198,6 +223,9 @@ func checkSettings(s Settings) error {
 		return err
 	}
 	if err := checkArtifactKiB(s.ArtifactMaxKiB); err != nil {
+		return err
+	}
+	if err := checkCodexReview(s.CodexReview); err != nil {
 		return err
 	}
 	return checkSchedules(s.Schedules)
@@ -248,6 +276,13 @@ func checkSandbox(v string) error {
 func checkNetwork(v NetworkMode) error {
 	if v != NetworkOff && v != NetworkLoopback && v != NetworkOn {
 		return fmt.Errorf("workflows.sandboxNetwork must be %q, %q or %q", NetworkOff, NetworkLoopback, NetworkOn)
+	}
+	return nil
+}
+
+func checkCodexReview(v string) error {
+	if v != "" && v != CodexReviewAllow {
+		return fmt.Errorf("workflows.codexReview must be %q or empty", CodexReviewAllow)
 	}
 	return nil
 }

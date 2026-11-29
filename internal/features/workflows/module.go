@@ -48,6 +48,8 @@ var Module = feature.Module{
 			TaskRun:           e.taskRun,
 			// The first step's prompt, when Flint starts a run's task chat.
 			TaskContext: e.taskContext,
+			// Its model, when the step has one (model:).
+			TaskChatModel: e.taskChatModel,
 			// The chat Flint opened for a run's first step; and no chat for
 			// the task of a run that is over.
 			TaskChatStarted: e.taskChatStarted,

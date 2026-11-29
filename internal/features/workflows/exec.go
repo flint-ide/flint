@@ -43,6 +43,11 @@ type outcome struct {
 	// the note an agent step gets when it failed for one (Retry tells it).
 	kept     []Artifact
 	feedback string
+	// script: a script step's end, which records its kept output (out,
+	// when its attempt is set) and the failures read in it.
+	script   bool
+	out      OutputFile
+	failures string
 }
 
 func passed(output string) outcome { return outcome{pass: true, output: output} }
@@ -84,6 +89,9 @@ func (o outcome) apply(r Run, p policy, now int64) Run {
 func (o outcome) applyTo(r Run, m int, p policy, now int64) Run {
 	if o.pass && o.kept != nil {
 		r = r.withKept(m, o.kept)
+	}
+	if o.script {
+		r = r.withOutput(m, o.out, o.failures)
 	}
 	if !r.grouped() {
 		r = o.apply(r, p, now)
@@ -217,9 +225,18 @@ func (e *engine) takeChat(ctx context.Context, r Run, s stepStart) {
 	id, m := r.ID, s.member
 	kind := r.Steps[m].Kind
 	// A reviewer reads the implementer's worktree: it starts without that
-	// worktree's project settings and instruction files, and asks for every
-	// edit and command (feature.StepChatOptions).
-	chat, err := e.host.StartStepChat(ctx, r.Task, r.memberAgent(m), stepPrompt(r, m, true), feature.StepChatOptions{Reviewer: kind == KindReview})
+	// worktree's project settings and instruction files, and Flint answers
+	// its tool calls with the read-only reviewer policy, or the user every
+	// one with workflows.reviewerAsks (feature.StepChatOptions).
+	// A reviewer on Codex is refused unless workflows.codexReview allows
+	// it: Codex runs its read-only commands without asking Flint.
+	set := Section.Get(e.host.Settings())
+	opts := feature.StepChatOptions{Reviewer: kind == KindReview}
+	opts.ReviewerAsks = opts.Reviewer && set.ReviewerAsks
+	opts.CodexReview = opts.Reviewer && set.CodexReview == CodexReviewAllow
+	choice := e.chooseModel(r, m)
+	opts.Model, opts.Engine = choice.Model, choice.Engine
+	chat, err := e.host.StartStepChat(ctx, r.Task, r.memberAgent(m), stepPrompt(r, m, true), opts)
 	e.addChat(id, chat)
 	if err != nil {
 		if ctx.Err() != nil { // Flint quits, or the run was stopped
@@ -228,6 +245,7 @@ func (e *engine) takeChat(ctx context.Context, r Run, s stepStart) {
 		}
 		o := failure(err.Error(), err.Error(), "")
 		_ = e.completeStep(id, s, func(r Run, m int, p policy, now int64) Run {
+			r = r.withModel(m, choice.Model, choice.From)
 			if chat != "" {
 				r = r.withChat(m, chat)
 			}
@@ -235,18 +253,66 @@ func (e *engine) takeChat(ctx context.Context, r Run, s stepStart) {
 		})
 		return
 	}
-	if e.completeStep(id, s, func(r Run, m int, _ policy, _ int64) Run { return r.withChat(m, chat) }) != nil {
+	if e.completeStep(id, s, func(r Run, m int, _ policy, _ int64) Run {
+		return r.withModel(m, choice.Model, choice.From).withChat(m, chat)
+	}) != nil {
 		e.dropChat(id, s, chat)
 		return
 	}
-	e.awaitChat(ctx, r, s, chat, kind)
+	e.followChat(ctx, r, s, chat, false)
 }
 
-// awaitChat waits for the end of the step's chat turn and applies its
-// outcome; a turn that ended without a result line is first asked to finish
-// (nudge), and the next turn is waited for.
-func (e *engine) awaitChat(ctx context.Context, r Run, s stepStart, chat string, kind Kind) {
+// reasonNotContinued starts the reason of a continued chat whose turn
+// failed (a conversation the engine reopened but cannot go on with).
+const reasonNotContinued = "the step's chat could not be continued after the restart: "
+
+// continueChat continues an agent or review step that was running when
+// Flint quit (Continuing): its own chat is reopened by the engine's session
+// id and gets continueMessage, and the end of that turn is the step's end,
+// judged as takeChat's. A chat that cannot be continued fails the step
+// (ContinueFailed) with the host's reason, or holds the run when the reason
+// is a limit (limited); the attempt is not counted either way.
+func (e *engine) continueChat(ctx context.Context, r Run, s stepStart) {
 	id, m := r.ID, s.member
+	kind, old := r.Steps[m].Kind, r.Records[m].Chat
+	chat, err := e.host.ContinueStepChat(ctx, r.Task, r.memberAgent(m), old, continueMessage(r, m), feature.StepChatOptions{Reviewer: kind == KindReview})
+	e.addChat(id, chat)
+	if err != nil {
+		if ctx.Err() != nil { // Flint quits again, or the run was stopped
+			e.dropChat(id, s, chat)
+			return
+		}
+		// A limit (Flint's usage budget, the agent's usage limit) holds the
+		// run as it does a new chat's start (takeChat): resumeAfterMinutes
+		// or Continue anyway lifts it; the hold does not count the attempt.
+		kind := LimitKind(err.Error())
+		_ = e.completeStep(id, s, func(r Run, m int, p policy, now int64) Run {
+			if chat != "" {
+				r = r.withChat(m, chat)
+			}
+			if kind != "" {
+				return limited(r, kind, err.Error(), p, now)
+			}
+			return r.ContinueFailed(err.Error(), now)
+		})
+		return
+	}
+	if e.completeStep(id, s, func(r Run, m int, _ policy, now int64) Run {
+		return r.withChat(m, chat).logged(now, m, continuedText)
+	}) != nil {
+		e.dropChat(id, s, chat)
+		return
+	}
+	e.followChat(ctx, r, s, chat, true)
+}
+
+// followChat waits for the end of the turn of chat, the step's, and
+// records the step's end: the one judging of an agent or review step's
+// chat, for a new chat (takeChat) and a continued one (continueChat).
+// A turn without a result line is first asked to finish (nudge).
+func (e *engine) followChat(ctx context.Context, r Run, s stepStart, chat string, continued bool) {
+	id, m := r.ID, s.member
+	kind := r.Steps[m].Kind
 	complete := func(fn func(Run, int, policy, int64) Run) error { return e.completeStep(id, s, fn) }
 	for {
 		res, err := e.host.WaitChat(ctx, chat)
@@ -254,9 +320,15 @@ func (e *engine) awaitChat(ctx context.Context, r Run, s stepStart, chat string,
 			if ctx.Err() == nil {
 				_ = e.completeStep(id, s, failed(reasonClosed, "", false).applyTo)
 			}
-			return // Flint quits: the step is interrupted at the next start
+			return // Flint quits: the step is continued or interrupted at the next start
 		}
-		o := chatOutcome(kind, res, e.host.ChatOutput(chat, outputLines))
+		out := e.host.ChatOutput(chat, outputLines)
+		o := chatOutcome(kind, res, out)
+		if continued && res.State == agenttask.Failed && o.limit == "" {
+			o.reason = reasonNotContinued + o.reason
+		}
+		// A turn that ended without its result line is asked to finish
+		// first (nudge), and the next turn is waited for.
 		if cur, ok := e.get(id); ok && cur.live(s) && e.nudge(ctx, cur, m, chat, o, complete) {
 			continue
 		}
@@ -321,13 +393,26 @@ func (e *engine) takeScript(ctx context.Context, r Run, s stepStart) {
 	if err != nil {
 		o = failed(err.Error(), res.Output, false)
 	}
+	out, releaseOut := e.keepOutput(r, s.member, r.Records[s.member].Attempts, res.Log, res.LogCut)
+	defer releaseOut()
 	o, release := e.withArtifacts(ctx, r, s.member, o)
-	_ = e.completeStep(id, s, func(r Run, m int, p policy, now int64) Run {
+	o.script, o.out = true, out
+	if err == nil && !res.Stopped && res.Error == "" && res.Code != 0 {
+		o.failures = scriptFailures(res.Log, res.Output)
+	}
+	var rec *Record
+	err = e.completeStep(id, s, func(r Run, m int, p policy, now int64) Run {
 		if res.ID != "" {
 			r = r.withRunTab(m, res.ID)
 		}
-		return o.applyTo(r, m, p, now)
+		r = o.applyTo(r, m, p, now)
+		rec = &r.Records[m]
+		return r
 	})
+	if err != nil {
+		rec = nil
+	}
+	e.dropUnlisted(r, s.member, out, rec)
 	release()
 }
 

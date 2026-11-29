@@ -157,3 +157,12 @@ func TestGrantRequests(t *testing.T) {
 		})
 	}
 }
+
+// A reviewer's Codex thread is read-only and asks for every command it
+// does not know to be a read, whatever the user configured.
+func TestNarrowedReviewer(t *testing.T) {
+	a, s := narrowed(agentsession.ReviewerProfile(agentsession.Profile{}), "never", "danger-full-access")
+	if a != "untrusted" || s != "read-only" {
+		t.Errorf("reviewer thread = %q %q, want untrusted read-only", a, s)
+	}
+}

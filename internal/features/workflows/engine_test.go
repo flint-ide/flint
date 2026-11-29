@@ -573,13 +573,19 @@ func TestSendBackFromTheGate(t *testing.T) {
 	}
 }
 
+// TestRestart is a restart with workflows.resumeInterrupted off: a step
+// that was running has failed (restart_engine_test.go has it on).
 func TestRestart(t *testing.T) {
 	f := newFixture(t)
+	f.settings(base(func(s *Settings) { s.ResumeInterrupted = false }))
 	later := f.start("feature")
 	f.finishFirst(later.ID, "RESULT: DONE")
 	f.chatOf(later.ID, 1)
 	first := f.start("bug-fix")
 	f.restart()
+	if calls := f.h.ContinuedChats(); len(calls) != 0 {
+		t.Errorf("a chat was continued with the setting off: %+v", calls)
+	}
 
 	r, _ := f.e.get(later.ID)
 	if r.State != StateFailed || r.Records[1].State != StepFailed || !strings.Contains(r.Error, "Flint quit") {

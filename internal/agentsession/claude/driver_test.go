@@ -449,6 +449,31 @@ func TestBashReject(t *testing.T) {
 	}
 }
 
+// Refuse denies like a reject and tells the model the reason.
+func TestBashRefuseWithReason(t *testing.T) {
+	h := startFake(t, "bash_deny")
+	h.rec.setHook(func(ev agentsession.Event) {
+		if ev.Kind == agentsession.KindPermission {
+			if err := h.d.Refuse(h.info.ID, ev.Permission.ID, "a reviewer runs only git"); err != nil {
+				t.Errorf("Refuse: %v", err)
+			}
+		}
+	})
+	_, evs := h.prompt(t, "Run this exact shell command with the Bash tool: touch denied.txt. If refused, reply: refused.")
+	if len(ofKind(evs, agentsession.KindPermissionSettled)) != 1 {
+		t.Fatalf("events = %v", kinds(evs))
+	}
+	var answer struct{ Behavior, Message string }
+	for _, l := range h.fakeLog(t) {
+		if raw, ok := l["permissionAnswer"]; ok {
+			_ = json.Unmarshal(raw, &answer)
+		}
+	}
+	if answer.Behavior != "deny" || answer.Message != "a reviewer runs only git" {
+		t.Fatalf("answer = %+v", answer)
+	}
+}
+
 func TestTodoWritePlan(t *testing.T) {
 	h := startFake(t, "todo")
 	_, evs := h.prompt(t, "Use the TodoWrite tool to record a plan with exactly two todos: 'Inspect main.go' (in_progress) and 'Write tests' (pending). Do nothing else, then reply ok.")

@@ -72,7 +72,7 @@ Agent usage and budgets (see [Usage and budgets](ai-agents.md#usage-and-budgets)
 - **Budget per agent task** and **Token budget per agent task**: for everything one agent task's chats used.
 - **Count cached input in token budgets**: off by default, so token budgets leave out input read from the prompt cache.
 - **Pause new turns over budget**: a chat over budget sends no new messages until you choose **Continue anyway** in its warning. Off by default.
-- **Model prices**: one `model input output [cached]` per line, in USD per million tokens, for agents that report no cost (Codex). Without a cached-input price, cached tokens are left out of estimates. Costs computed from them are marked as estimates.
+- **Model prices**: one `model input output [cacheRead [cacheWrite]]` per line, in USD per million tokens. Claude models have built-in list prices that a line here overrides; add a line for agents that report no cost (Codex). Without a cache-read price, cached tokens are left out of estimates; without a cache-write price, cache writes cost as input. Costs computed from prices are marked as estimates.
 
 ## AI in the Editor
 
@@ -135,6 +135,18 @@ Flint never downloads or installs updates itself. See [Update check](../referenc
 ## Extensions
 
 The extensions of the [flint-ide/extensions](https://github.com/flint-ide/extensions) repository with **Install…**, **Update…** and **Refresh Repository**, and the installed extensions, their state, permissions and log, with **Install from Folder…**, an on/off switch, **Use …** for each color theme and **Uninstall…**. See [Extensions](extensions.md) and [Use a theme from an extension](../how-to/customize-flint.md#use-a-theme-from-an-extension).
+
+## Editing settings.json directly
+
+You can also edit `settings.json` itself: in a Flint editor tab, in another editor, with a script, or through a dotfiles sync. The file is in Flint's config folder (`~/Library/Application Support/flint/settings.json` on macOS, `~/.config/flint/settings.json` on Linux, or the folder `FLINT_CONFIG_DIR` names). See the [settings reference](../reference/settings.md) for every key.
+
+- **Changes apply as soon as you save.** Within about half a second the theme and fonts change, an open Settings tab shows the new values, and agents, workflows and features use them from then on.
+- **An edit with an error is not applied.** Flint keeps the settings it had and says what is wrong once, in a message and in a banner at the top of the Settings tab, with an **Open settings.json** button. For example: *settings.json was not applied: editor: font size 40 out of range 8–32. Flint keeps the previous settings.* Malformed JSON is reported by line and column, a wrong value by its key. When you fix the file, it applies and the banner goes away. Flint never rewrites a file it could not apply. Comments and trailing commas are errors: the file is plain JSON.
+- **Deleting the file** gives the default settings, once it has stayed deleted for a second (editors that delete and recreate the file are fine).
+- **The Settings tab doesn't overwrite your edit.** If the file changed since the Settings tab last read it, a change made in the tab is not saved: the tab shows the file, and a message names what was not saved, so you can make that change again. While the file has an error, changes in the tab are not saved: fix the file first.
+- **Some values need a restart.** `sessions.background` takes effect the next time Flint starts, and `watchExclude` applies to folders opened afterwards. When one of them differs from what Flint uses, Settings shows *Takes effect after restart* (or *when a folder is opened again*) next to it.
+- **A symlinked file is followed**: if `settings.json` links into a dotfiles repository, an edit or a `git pull` there applies too, and saving from the Settings tab writes to the linked file, so the link stays.
+- Only this file is ever read as your settings. Files in a repository, such as `.vscode/settings.json` or `.flint/`, are never applied as settings.
 
 ## Import
 

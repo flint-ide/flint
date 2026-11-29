@@ -11,17 +11,22 @@ import (
 )
 
 // start loads the runs. A stored run that does not validate (validRun) is
-// dropped. A step that was running when Flint quit has failed (a chat wait
-// or a script does not survive a restart), except a first step taken by the
-// task: its end is read from the task, which survives. A run that would
-// start a new step now, at launch and without the user, is paused instead
-// (restarted): Resume goes on.
+// dropped. An agent or review step that was running when Flint quit is
+// continued in its own chat when workflows.resumeInterrupted is on and
+// Run.Continuable allows it (launchContinue). Any other step that was
+// running has failed (a chat wait or a script does not survive a restart),
+// except a first step taken by the task without a chat yet: its end is read
+// from the task, which survives. A run that would start a new step now, at
+// launch and without the user, is paused instead (restarted): Resume goes
+// on.
 func (e *engine) start(ctx context.Context) {
 	var runs []Run
 	_ = e.host.LoadState(stateRuns, &runs)
 	now := e.now()
+	resume := Section.Get(e.host.Settings()).ResumeInterrupted
 	changed := false
 	kept := make([]Run, 0, len(runs))
+	var continued []Run
 	for _, r := range runs {
 		if validRun(r) != nil || slices.ContainsFunc(kept, func(k Run) bool { return k.ID == r.ID }) {
 			changed = true // not a run this engine wrote
@@ -29,7 +34,17 @@ func (e *engine) start(ctx context.Context) {
 		}
 		next, over := boundKept(r)
 		changed = changed || over
-		if !byTask(r) {
+		ok, reason := next.Continuable()
+		switch {
+		case ok && resume:
+			next = next.Continuing(now)
+			continued = append(continued, next)
+			changed = true
+		case byTask(r):
+			// followed by its task, as before a restart
+		case reason != "" && resume:
+			next = restarted(next.interrupted(reason, now), now)
+		default:
 			next = restarted(next.Interrupted(now), now)
 		}
 		changed = changed || next.State != r.State
@@ -47,8 +62,29 @@ func (e *engine) start(ctx context.Context) {
 	for _, r := range kept {
 		e.syncTimer(r.ID) // a held run resumes at its stored time
 	}
+	for _, r := range continued {
+		e.launchContinue(r)
+	}
 	e.sweepArtifacts() // copies of runs that are not stored any more
 	e.kick()
+}
+
+// launchContinue takes the step r continues after a restart (Continuing):
+// like launch for one step, so Stop and Close cancel it, but its chat is
+// continued (continueChat) and its condition is not read again: it held
+// when the step started.
+func (e *engine) launchContinue(r Run) {
+	s := stepStart{member: r.Current, exec: r.Exec}
+	ctx, ok := e.track(r.ID, s)
+	if !ok {
+		return
+	}
+	e.wg.Add(1)
+	go func() {
+		defer e.wg.Done()
+		defer e.untrack(r.ID, s.exec)
+		e.continueChat(ctx, r, s)
+	}()
 }
 
 // restartedText is the log line of a run paused at launch (restarted).
@@ -111,12 +147,13 @@ func (e *engine) taskChatStarted(st feature.TaskStart, chat string) {
 		return
 	}
 	e.addChat(r.ID, chat)
+	choice := e.chooseModel(r, 0)
 	exec := r.Exec
 	_, _ = e.change(r.ID, func(cur Run) (Run, error) {
 		if !byTask(cur) || cur.Exec != exec || cur.Records[0].Chat != "" {
 			return cur, errStale
 		}
-		return cur.WithChat(chat), nil
+		return cur.WithModel(choice.Model, choice.From).WithChat(chat), nil
 	})
 	e.kickTasks()
 }

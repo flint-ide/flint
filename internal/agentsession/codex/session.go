@@ -56,6 +56,7 @@ type turn struct {
 	usageBase       tokenBreakdown
 	baseKnown       bool // usageBase is the thread total when the turn began
 	usageSeen       bool
+	lastTotal       tokenBreakdown // the total already emitted as usage_call increments
 	lastError       string
 	lastTextItem    string // agent message item that last produced text
 }
@@ -176,7 +177,7 @@ func (s *session) beginTurn() (*turn, error) {
 	case s.turn != nil:
 		return nil, errTurnActive
 	}
-	t := &turn{done: make(chan struct{}), usageBase: s.usage, baseKnown: s.usageKnown}
+	t := &turn{done: make(chan struct{}), usageBase: s.usage, lastTotal: s.usage, baseKnown: s.usageKnown}
 	s.turn = t
 	s.items = map[string]*itemState{}
 	return t, nil

@@ -79,7 +79,19 @@ func (a *App) answerPermission(session string, req as.PermissionRequest) {
 		a.refusePermission(session, req)
 		return
 	}
-	ctx := a.quitContext()
+	// The question ends when the request is answered elsewhere (a page's
+	// chat, flint chat allow or deny): nothing is answered from here then.
+	ctx, cancel := context.WithCancel(a.quitContext())
+	defer cancel()
+	if gone := a.questionGone(ctx, session, req.ID); gone != nil {
+		go func() {
+			select {
+			case <-gone:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+	}
 	labels := make([]string, len(req.Options))
 	for i, o := range req.Options {
 		labels[i] = optionLabel(o)
@@ -89,7 +101,7 @@ func (a *App) answerPermission(session string, req as.PermissionRequest) {
 	}
 	choice := c.Choose(ctx, title, message, labels)
 	if ctx.Err() != nil {
-		return // quitting: the turn is interrupted anyway
+		return // quitting (the turn is interrupted anyway), or answered elsewhere
 	}
 	if i := slices.Index(labels, choice); choice != "" && i >= 0 {
 		if err := a.agents.Respond(session, req.ID, req.Options[i].ID); err != nil {

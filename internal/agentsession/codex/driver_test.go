@@ -591,3 +591,39 @@ func TestResumeOpensStoredThread(t *testing.T) {
 		t.Fatal("empty thread id should fail")
 	}
 }
+
+// A Codex reviewer is refused before Codex starts, whatever profile the
+// driver has (a defined agent on Codex is a Driver too), unless the user
+// opted in (workflows.codexReview).
+func TestReviewerRefusedOnCodex(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		profile agentsession.Profile
+		allow   bool
+		refused bool
+	}{
+		{"codex", agentsession.Profile{}, false, true},
+		{"defined agent on codex", agentsession.Profile{Agent: "my-reviewer", Tools: []string{agentsession.ToolSetRead}}, false, true},
+		{"user opted in", agentsession.Profile{}, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// A binary that does not exist: an allowed start fails to
+			// spawn, which is not the refusal.
+			d := New(Options{Binary: filepath.Join(t.TempDir(), "no-codex"), Profile: tc.profile})
+			if !d.RunsCommandsUnasked() {
+				t.Fatal("Codex must report that it runs commands unasked")
+			}
+			m := agentsession.NewManager(func(agentsession.Event) {})
+			m.Register("codex", d)
+			ctx := agentsession.WithReviewer(context.Background())
+			if tc.allow {
+				ctx = agentsession.WithUnaskedReviewer(ctx)
+			}
+			_, err := m.Start(ctx, "codex", t.TempDir())
+			var re *agentsession.ReviewerEngineError
+			if got := errors.As(err, &re); got != tc.refused {
+				t.Fatalf("err = %v, refused = %v, want %v", err, got, tc.refused)
+			}
+		})
+	}
+}

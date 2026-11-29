@@ -188,11 +188,11 @@ The permission questions agents wait on: a step of a run, a chat in a window you
 
 | Command | | What it does |
 |---|---|---|
-| `flint chat questions` | reads | Lists the open questions: the chat and the request (their first 8 characters), the agent, how long it waits, the tool call and its folder. `--json` gives the full ids, the kind, the input (redacted) and the options. |
+| `flint chat questions` | | Lists the open questions: the chat and the request (their first 8 characters), the agent, how long it waits, the tool call and its folder. `--json` gives the full ids, the kind, the input (redacted) and the options. Only a person in a terminal: agents, and processes that did not come from a terminal, are refused. |
 | `flint chat deny <chat> <request>` | | Refuses the question (its reject option, or ends the agent's turn when it has none). Only a person in a terminal: agents, and processes that did not come from a terminal, are refused. |
 | `flint chat allow <chat> <request>` | your decision | Allows this one call, never "always". Flint asks you first in its own dialog (the daemon: on its console), with the tool call and its folder; when the question is answered elsewhere meanwhile, the dialog is withdrawn and nothing is done. |
 
-`<chat>` and `<request>` are the ids or unique prefixes of at least 8 characters, as `flint chat questions` prints them. An agent may list questions, but no agent can answer one, through the command line or Flint's tools.
+`<chat>` and `<request>` are the ids or unique prefixes of at least 8 characters, as `flint chat questions` prints them. No agent can list or answer questions, through the command line or Flint's tools.
 
 ```sh
 flint chat questions

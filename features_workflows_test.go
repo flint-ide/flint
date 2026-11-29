@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -189,6 +190,13 @@ func TestCreateAgentTasksPlansEveryWorkflowFirst(t *testing.T) {
 // planned agent, bound to every task, dropped when the call fails. Requests
 // that name different workflows are refused.
 func TestJointAgentTasksTakeOneWorkflow(t *testing.T) {
+	// A joint run needs an engine that takes several folders (Claude Code):
+	// a stand-in on PATH, so the test does not depend on it being installed.
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	f := queueFixture(t, 0)
 	web := f.addRepoT("web", "git@github.com:acme/web.git")
 	h := featureHost{f.app}

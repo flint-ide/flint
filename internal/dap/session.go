@@ -425,11 +425,13 @@ func (s *Session) ExceptionInfo(ctx context.Context, threadID int) (ExceptionInf
 	return out, err
 }
 
-// Evaluate evaluates expr in frameID ("repl" context: also accepts dlv commands).
+// Evaluate evaluates expr in frameID ("repl" context: also accepts dlv
+// commands); a negative frameID evaluates without a frame (js-debug numbers
+// frames from 0, so 0 is a frame).
 func (s *Session) Evaluate(ctx context.Context, expr string, frameID int) (EvaluateResult, error) {
 	var out EvaluateResult
 	args := map[string]any{"expression": expr, "context": "repl"}
-	if frameID > 0 {
+	if frameID >= 0 {
 		args["frameId"] = frameID
 	}
 	err := s.target().Request(ctx, "evaluate", args, &out)

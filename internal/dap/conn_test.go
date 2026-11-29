@@ -175,3 +175,28 @@ func TestReverseRequests(t *testing.T) {
 		})
 	}
 }
+
+func TestEvaluateFrameZeroIsAFrame(t *testing.T) {
+	for _, tc := range []struct {
+		frameID int
+		want    string
+	}{
+		{0, `{"context":"repl","expression":"x","frameId":0}`}, // js-debug's top frame
+		{1000, `{"context":"repl","expression":"x","frameId":1000}`},
+		{-1, `{"context":"repl","expression":"x"}`},
+	} {
+		var got string
+		c, _ := fakeAdapter(t, func(m message) (any, string) {
+			got = string(m.Arguments)
+			return EvaluateResult{Result: "1"}, ""
+		})
+		s := newSession()
+		s.conn = c
+		if _, err := s.Evaluate(context.Background(), "x", tc.frameID); err != nil {
+			t.Fatal(err)
+		}
+		if got != tc.want {
+			t.Errorf("frame %d: arguments = %s, want %s", tc.frameID, got, tc.want)
+		}
+	}
+}

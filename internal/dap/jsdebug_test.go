@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -27,14 +28,25 @@ func TestJSDebugStopsAtBreakpoint(t *testing.T) {
 	must(t, err)
 	program := filepath.Join(dir, "app.js")
 	must(t, os.WriteFile(program, []byte("const greeting = 'hello'\nconst count = 3\nconsole.log(greeting, count)\n"), 0o644))
-	events := make(chan Event, 256)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	launch := NodeLaunch{Program: program, RuntimeExecutable: node, Cwd: dir}.JSON()
-	s, err := StartServer(ctx, JSDebugAdapter(argv, dir, os.Environ()), launch, map[string][]SourceBreakpoint{program: {{Line: 3}}}, func(e Event) { events <- e })
-	must(t, err)
-	defer s.Stop()
-	exerciseStop(t, ctx, s, events, program, 3, "greeting", "count", "3")
+	must(t, os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"scripts": {"start": "node app.js"}}`), 0o644))
+	launches := map[string]NodeLaunch{
+		"program":      {Program: program, RuntimeExecutable: node, Cwd: dir},
+		"runtime args": {RuntimeExecutable: node, RuntimeArgs: []string{"--no-warnings", program}, Cwd: dir}, // a node command configuration
+	}
+	if npm, err := exec.LookPath("npm"); err == nil {
+		launches["npm script"] = NodeLaunch{RuntimeExecutable: npm, RuntimeArgs: []string{"run", "start"}, Cwd: dir}
+	}
+	for name, launch := range launches {
+		t.Run(name, func(t *testing.T) {
+			events := make(chan Event, 256)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			s, err := StartServer(ctx, JSDebugAdapter(argv, dir, os.Environ()), launch.JSON(), map[string][]SourceBreakpoint{program: {{Line: 3}}}, func(e Event) { events <- e })
+			must(t, err)
+			defer s.Stop()
+			exerciseStop(t, ctx, s, events, program, 3, "greeting", "count", "3")
+		})
+	}
 }
 
 // exerciseStop waits for the stop at path:line, checks the stack, that a

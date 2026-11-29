@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -128,10 +129,14 @@ func (l PythonLaunch) JSON() json.RawMessage {
 	return b
 }
 
+// noDebugpy is Python's error when debugpy isn't installed
+// ("No module named 'debugpy'"; older versions don't quote it).
+var noDebugpy = regexp.MustCompile(`No module named '?debugpy\b`)
+
 // DebugpyError turns a failed start into what to do: install debugpy for
 // the interpreter when it is missing.
 func DebugpyError(python string, err error) error {
-	if err != nil && strings.Contains(err.Error(), "No module named debugpy") {
+	if err != nil && noDebugpy.MatchString(err.Error()) {
 		return fmt.Errorf("debugpy isn't installed for %s. Install it with `%s -m pip install debugpy` (or add it to the project's dev dependencies), then try again. Settings ▸ Debugger chooses another interpreter.", python, python)
 	}
 	return err

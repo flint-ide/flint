@@ -131,6 +131,10 @@ func TestDebugpyErrorSaysHowToInstall(t *testing.T) {
 	if !strings.Contains(err.Error(), "`/w/.venv/bin/python -m pip install debugpy`") {
 		t.Errorf("err = %v", err)
 	}
+	err = DebugpyError("python3", errors.New("python3: Error while finding module specification for 'debugpy.adapter' (ModuleNotFoundError: No module named 'debugpy')"))
+	if !strings.Contains(err.Error(), "`python3 -m pip install debugpy`") {
+		t.Errorf("quoted module: err = %v", err)
+	}
 	other := errors.New("launch: no such file")
 	if DebugpyError("python3", other) != other {
 		t.Error("another error was rewritten")

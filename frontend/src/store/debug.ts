@@ -321,7 +321,7 @@ export async function evaluate(expr: string): Promise<void> {
   if (!s || s.status === 'ended' || !expr.trim()) return
   let line: string
   try {
-    const res = await DebugAPI.Evaluate(s.id, expr, s.status === 'paused' ? s.frameId : 0)
+    const res = await DebugAPI.Evaluate(s.id, expr, s.status === 'paused' ? s.frameId : -1)
     line = `${expr} = ${res.result}${res.type ? ` (${res.type})` : ''}`
   } catch (err) {
     line = `${expr}: ${errorMessage(err)}`

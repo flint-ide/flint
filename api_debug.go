@@ -390,7 +390,8 @@ func cutText(s string, max int) string {
 	return s[:cut] + "…"
 }
 
-// Evaluate evaluates an expression in a frame (0: no frame).
+// Evaluate evaluates an expression in a frame (-1: no frame; frame ids start
+// at 0 for some adapters).
 func (d *DebugAPI) Evaluate(id, expr string, frameID int) (dap.EvaluateResult, error) {
 	return withSession(id, d, func(ctx context.Context, s *dap.Session) (dap.EvaluateResult, error) {
 		return s.Evaluate(ctx, expr, frameID)

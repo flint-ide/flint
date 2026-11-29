@@ -60,6 +60,14 @@ type Error struct {
 
 func (e *Error) Error() string { return e.Message }
 
+// RPC is the code and data of the JSON-RPC error the session answers with.
+func (e *Error) RPC() (int, any) {
+	if e.Version != nil {
+		return e.Code, e.Version
+	}
+	return e.Code, nil
+}
+
 func refuse(format string, args ...any) *Error {
 	return &Error{Code: remoteproto.CodeRefused, Message: fmt.Sprintf(format, args...)}
 }

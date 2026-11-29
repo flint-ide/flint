@@ -52,6 +52,9 @@ type Config struct {
 	Owns func(ctx context.Context, folder, kind, id string) bool
 	// Feed delivers what changed; nil: nothing is pushed.
 	Feed *Feed
+	// Files serves the stage (b) methods (internal/remotefs); nil serves
+	// none and lists none in hello.
+	Files Files
 	// Clock is for tests.
 	Clock Clock
 }
@@ -130,6 +133,9 @@ func (s *Session) Request(ctx context.Context, method string, params json.RawMes
 	case remoteproto.MethodCLI:
 		return s.handleCLI(ctx, params)
 	}
+	if s.cfg.Files != nil && slices.Contains(remoteproto.Methods, method) {
+		return s.handleFiles(ctx, method, params)
+	}
 	return nil, jsonrpc.Errorf(jsonrpc.CodeMethodNotFound, "method not found: %s", method)
 }
 
@@ -146,6 +152,10 @@ func (s *Session) handleHello(params json.RawMessage) (any, error) {
 	h := s.cfg.Hello()
 	h.Protocol = remoteproto.Protocol
 	h.Commands = slices.Clone(remoteproto.Commands)
+	h.Methods = nil
+	if s.cfg.Files != nil {
+		h.Methods = slices.Clone(remoteproto.Methods)
+	}
 	s.mu.Lock()
 	first := !s.hello
 	s.hello, s.folders = true, slices.Clone(h.Folders)

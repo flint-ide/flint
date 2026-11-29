@@ -142,6 +142,8 @@ func TestMatchCheck(t *testing.T) {
 		{"line zero", Match{Path: "a", Line: 0, Text: "abc"}, false},
 		{"path traversal", Match{Path: "../a", Line: 1, Text: "abc"}, false},
 		{"no path", Match{Line: 1, Text: "abc"}, false},
+		{"control character", Match{Path: "a", Line: 1, Text: "a\x1bb"}, false},
+		{"tab is fine", Match{Path: "a", Line: 1, Text: "a\tb"}, true},
 		{"huge text", Match{Path: "a", Line: 1, Text: strings.Repeat("a", MaxMatchText+1)}, false},
 	}
 	for _, tc := range tests {
@@ -256,5 +258,20 @@ func TestHelloMethods(t *testing.T) {
 	many.Methods = make([]string, 65)
 	if many.Check() == nil {
 		t.Error("65 methods accepted")
+	}
+}
+
+func TestCalmText(t *testing.T) {
+	for in, want := range map[string]string{
+		"plain":       "plain",
+		"a\tb":        "a\tb",
+		"a\x1b[0mb":   "a [0mb",
+		"a\rb":        "a b",
+		"x\u202ey":    "x y",
+		"\U000e0001z": "  z",
+	} {
+		if got := CalmText(in); got != want || utf16Len(got) != utf16Len(in) {
+			t.Errorf("CalmText(%q) = %q", in, got)
+		}
 	}
 }

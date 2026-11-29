@@ -11,6 +11,7 @@ import (
 	"flint/internal/cli"
 	"flint/internal/cli/clisock"
 	"flint/internal/diag"
+	"flint/internal/remotefs"
 	"flint/internal/remoteproto"
 	"flint/internal/remotesession"
 )
@@ -51,9 +52,10 @@ func (a *App) remoteOptions(reg *cli.Registry, o *clisock.Options) {
 	feed := remotesession.NewFeed(func(n int) { slog.Info("remote sessions", "open", n) })
 	a.remoteFeed.Store(feed)
 	o.RemoteWho = func(pid int) (cli.Caller, error) { return clisock.ViaSSH(pid, remoteTree, a.callerFacts()) }
+	files := remotefs.New(remotefs.Config{Trusted: a.isTrusted})
 	o.Remote = func(open clisock.RemoteOpen) clisock.RemoteSession {
 		return remotesession.New(remotesession.Config{
-			RPC: open.RPC, Hangup: open.Hangup, Who: open.Who, Feed: feed,
+			RPC: open.RPC, Hangup: open.Hangup, Who: open.Who, Feed: feed, Files: files,
 			Hello: a.remoteHello,
 			Dispatch: func(ctx context.Context, req cli.Request, env cli.Env) cli.Response {
 				return cli.DispatchWith(ctx, reg, req, env)

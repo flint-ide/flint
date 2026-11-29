@@ -73,9 +73,12 @@ type rig struct {
 	dispatch  func(context.Context, cli.Request, cli.Env) cli.Response
 	owns      func(folder, kind, id string) bool
 	changedCh chan struct{}
+	batches   []string
 }
 
-func newRig(t *testing.T) *rig {
+func newRig(t *testing.T) *rig { t.Helper(); return newRigFiles(t, nil) }
+
+func newRigFiles(t *testing.T, files Files) *rig {
 	t.Helper()
 	r := &rig{clock: &fakeClock{}, changedCh: make(chan struct{}, 100)}
 	r.answer = func(remoteproto.ConfirmParams) bool { return true }
@@ -109,7 +112,7 @@ func newRig(t *testing.T) *rig {
 			r.mu.Unlock()
 			return owns(folder, kind, id)
 		},
-		Feed: r.feed, Clock: r.clock,
+		Feed: r.feed, Clock: r.clock, Files: files,
 	})
 	close(started)
 	r.sess = sess
@@ -128,6 +131,11 @@ func newRig(t *testing.T) *rig {
 			return remoteproto.ConfirmResult{Yes: ans(q)}, nil
 		},
 		OnNotify: func(m string, p json.RawMessage) {
+			if m == remoteproto.NotifySearchBatch {
+				r.mu.Lock()
+				r.batches = append(r.batches, string(p))
+				r.mu.Unlock()
+			}
 			if m == remoteproto.NotifyChanged {
 				var c remoteproto.Changed
 				_ = json.Unmarshal(p, &c)

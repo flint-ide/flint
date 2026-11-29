@@ -390,13 +390,39 @@ func utf16Len(s string) int {
 	return n
 }
 
+// CalmText replaces what CleanText would remove (control and bidi characters,
+// line separators) with spaces of the same UTF-16 width, so a match's ranges
+// still fit and the text needs no escaping on the wire. A newline cannot be
+// in a match's line.
+func CalmText(s string) string {
+	clean := true
+	for _, r := range s {
+		if r == '\n' || bad(r) {
+			clean = false
+			break
+		}
+	}
+	if clean {
+		return s
+	}
+	var b strings.Builder
+	for _, r := range s {
+		if r == '\n' || bad(r) {
+			b.WriteString(strings.Repeat(" ", utf16Len(string(r))))
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
 // Check validates a match: a valid relative path of a file, a positive line,
-// a bounded text, ranges inside it.
+// a bounded text without control characters, ranges inside it.
 func (m Match) Check() error {
 	if m.Path == "" || CheckPath(m.Path) != nil {
 		return errors.New("match path")
 	}
-	if m.Line <= 0 || len(m.Text) > MaxMatchText || !utf8.ValidString(m.Text) || len(m.Ranges) > 256 {
+	if m.Line <= 0 || len(m.Text) > MaxMatchText || !utf8.ValidString(m.Text) || len(m.Ranges) > 256 || CalmText(m.Text) != m.Text {
 		return errors.New("match")
 	}
 	n := utf16Len(m.Text)

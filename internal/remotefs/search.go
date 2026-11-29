@@ -49,7 +49,7 @@ func (f *FS) Search(ctx context.Context, p remoteproto.SearchParams, emit func([
 			if hitLimit || sent >= max {
 				return
 			}
-			rm := remoteproto.Match{Path: m.Path, Line: m.Line, Text: m.Text}
+			rm := remoteproto.Match{Path: m.Path, Line: m.Line, Text: remoteproto.CalmText(m.Text)}
 			for _, r := range m.Ranges {
 				rm.Ranges = append(rm.Ranges, remoteproto.Range{Start: r.Start, End: r.End})
 			}

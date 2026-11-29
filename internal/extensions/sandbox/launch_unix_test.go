@@ -30,7 +30,7 @@ type place struct {
 
 func newPlace(t *testing.T) place {
 	t.Helper()
-	base, err := filepath.EvalSymlinks(t.TempDir())
+	base, err := filepath.EvalSymlinks(sandboxTempDir(t))
 	if err != nil {
 		t.Fatal(err)
 	}

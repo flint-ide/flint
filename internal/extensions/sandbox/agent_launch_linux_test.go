@@ -17,7 +17,7 @@ func TestAgentSandbox(t *testing.T) {
 	if !s.Available {
 		t.Skipf("no sandbox on this system: %s", s.Reason)
 	}
-	base, err := filepath.EvalSymlinks(t.TempDir())
+	base, err := filepath.EvalSymlinks(sandboxTempDir(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestAgentSandboxGit(t *testing.T) {
 	if err != nil {
 		t.Skip("no git")
 	}
-	base, err := filepath.EvalSymlinks(t.TempDir())
+	base, err := filepath.EvalSymlinks(sandboxTempDir(t))
 	if err != nil {
 		t.Fatal(err)
 	}

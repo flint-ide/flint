@@ -142,7 +142,11 @@ func TestScriptStepSandboxForTestSuites(t *testing.T) {
 		t.Errorf("TMPDIR = %q, want %q", results[0].Out, st.private)
 	}
 
-	// Terminals on.
+	// Terminals on: only where this test itself may open one (not inside
+	// a sandbox that forbids them, such as an older Flint's script step).
+	if _, err := openPty(""); err != nil {
+		t.Skipf("no pseudo-terminals outside the sandbox either: %v", err)
+	}
 	ops = []op{{"pty", ""}}
 	results = st.run(t, st.policy(t, func(r *ScriptRequest) { r.Terminals = true }), s, ops...)
 	expect(t, ops, results, "ok")

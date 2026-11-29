@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -21,6 +22,9 @@ import (
 // (t.TempDir is too long on macOS).
 func shortDir(t *testing.T) string {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		return filepath.Join(t.TempDir(), "run") // a pipe name has no length limit
+	}
 	d, err := os.MkdirTemp("/tmp", "fcli")
 	if err != nil {
 		t.Fatal(err)
@@ -193,15 +197,7 @@ func TestSocketNotRunning(t *testing.T) {
 
 func TestSocketFilesAndLifecycle(t *testing.T) {
 	ts := startTestServer(t)
-	for path, want := range map[string]os.FileMode{ts.paths.Dir: 0o700, ts.paths.Sock: 0o600, ts.paths.Token: 0o600} {
-		fi, err := os.Lstat(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if fi.Mode().Perm() != want {
-			t.Errorf("%s has mode %v, want %v", path, fi.Mode().Perm(), want)
-		}
-	}
+	assertPrivateFiles(t, ts.paths)
 	// One server per run directory.
 	if _, err := Start(Options{Paths: ts.paths, Registry: ts.srv.o.Registry, Classify: ts.srv.o.Classify}); !errors.Is(err, hostmode.ErrAlreadyRunning) {
 		t.Errorf("a second server = %v", err)

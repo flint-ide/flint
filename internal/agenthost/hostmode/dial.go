@@ -5,12 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net"
 	"os"
 	"os/exec"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"flint/internal/agenthost/client"
@@ -62,21 +60,16 @@ func dialSocket(ctx context.Context, configDir string) (hostSocket, error) {
 	if err != nil {
 		return hostSocket{}, err
 	}
-	if fi.Mode().Perm()&0o077 != 0 {
-		return hostSocket{}, fmt.Errorf("%s is accessible to others (mode %v)", paths.Dir, fi.Mode().Perm())
+	if err := checkPrivate(paths.Dir, fi, true); err != nil {
+		return hostSocket{}, err
 	}
 	token, err := readToken(paths.Token)
 	if err != nil {
 		return hostSocket{}, err
 	}
-	d := net.Dialer{Timeout: dialTimeout}
-	conn, err := d.DialContext(ctx, "unix", paths.Sock)
+	conn, err := dialAddr(ctx, paths.Sock)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) {
-			// A socket nobody listens on: a host that died, or one still starting.
-			return hostSocket{}, fmt.Errorf("%w (%v)", ErrNotRunning, err)
-		}
-		return hostSocket{}, fmt.Errorf("connect to the host: %w", err)
+		return hostSocket{}, err
 	}
 	return hostSocket{conn, token}, nil
 }
@@ -101,6 +94,16 @@ func spawnSocket(ctx context.Context, configDir string) (hostSocket, error) {
 	})
 }
 
+// hostCommand is the host process's command: --agent-host with the readiness
+// pipe's descriptor (or handle) named by ready, for the same configuration
+// directory we looked at, with no standard input or output.
+func hostCommand(exe, configDir string, null *os.File, ready string) *exec.Cmd {
+	cmd := exec.Command(exe, agentHostFlag, readyFDFlag+ready)
+	cmd.Env = append(os.Environ(), "FLINT_CONFIG_DIR="+configDir)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = null, null, null
+	return cmd
+}
+
 // spawnThen starts a host and, once it listens (or another host won the
 // lock), calls connect.
 func spawnThen[T any](ctx context.Context, configDir string, connect func(context.Context) (T, error)) (T, error) {
@@ -121,13 +124,7 @@ func spawnThen[T any](ctx context.Context, configDir string, connect func(contex
 	}
 	defer null.Close()
 
-	// ExtraFiles[0] is descriptor 3 in the child.
-	cmd := exec.Command(exe, agentHostFlag, readyFDFlag+"3")
-	cmd.Env = append(os.Environ(), "FLINT_CONFIG_DIR="+configDir) // the host must serve the same directory we looked at
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = null, null, null
-	cmd.ExtraFiles = []*os.File{w}
-	detach(cmd)
-	err = cmd.Start()
+	cmd, err := launchHost(exe, configDir, null, w)
 	_ = w.Close() // the child's copy is the only writer now: EOF means it ended
 	if err != nil {
 		return zero, fmt.Errorf("start the host: %w", err)

@@ -7,13 +7,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 )
 
 // File names inside the run directory (docs/ARCHITECTURE.md, "Where Flint
 // stores data").
 const (
 	lockName  = "host.lock"
-	sockName  = "host.sock"
+	sockName  = "host.sock" // on Windows the host's pipe is named after "host" instead (SockAddr)
 	tokenName = "host.token"
 )
 
@@ -27,14 +28,14 @@ const maxSockPath = 100
 type Paths struct {
 	Dir   string
 	Lock  string // flock: one host per config directory
-	Sock  string // the Unix socket clients connect to
+	Sock  string // the Unix socket clients connect to (on Windows: the named pipe's name)
 	Token string // the secret clients present in hello
 }
 
 func pathsIn(dir string) Paths {
 	return Paths{
 		Dir: dir, Lock: filepath.Join(dir, lockName),
-		Sock: filepath.Join(dir, sockName), Token: filepath.Join(dir, tokenName),
+		Sock: SockAddr(dir, "host"), Token: filepath.Join(dir, tokenName),
 	}
 }
 
@@ -58,6 +59,12 @@ func RunDir(configDir string) string {
 // back to /tmp/flint-<uid>-<hash>; the uid keeps users out of each other's
 // names, and the owner check in prepareDir catches a squatter.
 func runDir(goos, configDir, xdgRuntime string, uid int) string {
+	if goos == "windows" {
+		// Always inside the config directory (the user's own); the /tmp
+		// fallback exists for the Unix socket path length, which a pipe has
+		// no use for.
+		return strings.TrimRight(configDir, `\/`) + `\run`
+	}
 	configDir = filepath.Clean(configDir)
 	sum := sha256.Sum256([]byte(configDir))
 	hash := hex.EncodeToString(sum[:4]) // 8 hex digits
@@ -76,4 +83,25 @@ func runDir(goos, configDir, xdgRuntime string, uid int) string {
 	}
 	// Literally /tmp, not $TMPDIR: on macOS that is a long per-user path.
 	return filepath.Join("/tmp", "flint-"+strconv.Itoa(uid)+"-"+hash)
+}
+
+// SockAddr is where the server called name ("host", "cli") in the run
+// directory dir listens: a Unix socket file there, or on Windows a named pipe
+// \\.\pipe\flint-<hash>-<name>, in a namespace shared by the whole machine, so the
+// hash covers the user's SID and the run directory (lower-cased: paths are
+// case-insensitive there, and two spellings of one FLINT_CONFIG_DIR meet one
+// host) and keeps users and configurations apart.
+func SockAddr(dir, name string) string {
+	return sockAddr(runtime.GOOS, dir, currentSID(), name)
+}
+
+// sockAddr decides the address from its inputs only, so the rule is tested on
+// every system.
+func sockAddr(goos, dir, sid, name string) string {
+	if goos != "windows" {
+		return filepath.Join(dir, name+".sock")
+	}
+	dir = strings.ToLower(strings.TrimRight(strings.ReplaceAll(dir, "/", `\`), `\`))
+	sum := sha256.Sum256([]byte(sid + "\x00" + dir))
+	return `\\.\pipe\flint-` + hex.EncodeToString(sum[:8]) + "-" + name
 }

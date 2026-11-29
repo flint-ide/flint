@@ -141,7 +141,7 @@ func parseArgs(args []string) (isHost bool, a hostArgs, err error) {
 			return true, hostArgs{}, fmt.Errorf("unknown argument %q", arg)
 		}
 		fd, convErr := strconv.Atoi(v)
-		if convErr != nil || fd < 3 || fd > 1<<16 { // 0-2 are stdio
+		if convErr != nil || fd < 3 || fd > 1<<24 { // 0-2 are stdio; on Windows a handle value
 			return true, hostArgs{}, fmt.Errorf("bad %s%q", readyFDFlag, v)
 		}
 		a.readyFD = fd
@@ -223,11 +223,11 @@ func run(ctx context.Context, cfg runConfig) (err error) {
 	}
 	defer func() { _ = os.Remove(paths.Token) }()
 
-	ln, err := listen(paths.Sock)
+	ln, err := listenAddr(paths.Sock)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove(paths.Sock) }() // Close unlinks it too; this covers a failed Close
+	defer removeSocket(paths.Sock) // Close unlinks it too; this covers a failed Close
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -285,7 +285,7 @@ func run(ctx context.Context, cfg runConfig) (err error) {
 	loopDone := make(chan struct{})
 	go func() {
 		defer close(loopDone)
-		acceptLoop(ln, uint32(os.Getuid()), maxConns, func(c net.Conn) { _ = srv.Serve(c) })
+		acceptLoop(ln, maxConns, func(c net.Conn) { _ = srv.Serve(c) })
 	}()
 
 	slog.Info("agent host listening", "dir", paths.Dir, "pid", os.Getpid())

@@ -30,6 +30,13 @@ func (m *Manager) ShellPIDs() map[int]string {
 // error when it cannot be read, e.g. the process ended).
 func ProcessArgs(pid int) ([]string, error) { return processArgs(pid) }
 
+// ProgramNameOn is ProgramName for another system's naming rules (the command
+// line's classifier is tested for Windows on every system).
+func ProgramNameOn(goos string, args []string) string {
+	name, _ := programNameFor(goos, args)
+	return name
+}
+
 // ProgramName is the program a command line runs, with a script run by an
 // interpreter named after the script ("node /opt/homebrew/bin/claude" is
 // claude), as tab titles and session restore name it.

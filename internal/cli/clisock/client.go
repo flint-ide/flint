@@ -5,11 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"regexp"
 	"strings"
-	"syscall"
 	"time"
 
 	"flint/internal/agenthost/hostmode"
@@ -110,10 +108,11 @@ func call(ctx context.Context, p Paths, req cli.Request) (cli.Response, error) {
 		return cli.Response{}, err
 	}
 	req.Token = token
-	d := net.Dialer{Timeout: dialTimeout}
-	nc, err := d.DialContext(ctx, "unix", p.Sock)
+	dctx, cancel := context.WithTimeout(ctx, dialTimeout)
+	defer cancel()
+	nc, err := hostmode.DialAddr(dctx, p.Sock)
 	if err != nil {
-		if errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ENOENT) {
+		if errors.Is(err, hostmode.ErrNotRunning) {
 			return cli.Response{}, errNotRunning
 		}
 		return cli.Response{}, err

@@ -149,7 +149,7 @@ func TestRelayGivesTheFarClientAnAuthenticatedSession(t *testing.T) {
 	if h := c.Hello(); !h.Compatible || h.Version != "relay-test" {
 		t.Fatalf("hello = %+v", h)
 	}
-	if err := c.Terminals().Start("t1", terminal.Options{Shell: "/bin/sh", Args: []string{"-c", "echo relay-ok; sleep 60"}}); err != nil {
+	if err := c.Terminals().Start("t1", sayOptions("relay-ok", true)); err != nil {
 		t.Fatal(err)
 	}
 	log.waitFor(t, "t1", "relay-ok")
@@ -191,7 +191,7 @@ func TestRelayEndsOnEOFButTheHostKeepsTheSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c1.Terminals().Start("keep", terminal.Options{Shell: "/bin/sh", Args: []string{"-c", "echo first-run; sleep 60"}}); err != nil {
+	if err := c1.Terminals().Start("keep", sayOptions("first-run", true)); err != nil {
 		t.Fatal(err)
 	}
 	log1.waitFor(t, "keep", "first-run")

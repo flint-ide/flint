@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -39,6 +40,10 @@ func TestRunDir(t *testing.T) {
 		{"darwin with a long config dir falls back", "darwin", long, "", 501, "/tmp/flint-501-" + hash8(long)},
 		{"a socket path of exactly the limit stays", "darwin", exact, "", 501, exact + "/run"},
 		{"one byte over falls back", "darwin", over, "", 501, "/tmp/flint-501-" + hash8(over)},
+		{"windows: inside the config dir, never /tmp", "windows", `C:\Users\a\AppData\Roaming\flint`, "", 0,
+			`C:\Users\a\AppData\Roaming\flint\run`},
+		{"windows: a long config dir stays", "windows", `C:\` + strings.Repeat("d", 200), "", 0, `C:\` + strings.Repeat("d", 200) + `\run`},
+		{"windows: a trailing separator goes", "windows", `D:\cfg\`, "", 0, `D:\cfg\run`},
 		{"the config dir is cleaned before hashing", "linux", "/home/a/cfg/", "/run/user/7", 7,
 			"/run/user/7/flint-" + hash8("/home/a/cfg")},
 	}
@@ -48,7 +53,7 @@ func TestRunDir(t *testing.T) {
 			if got != tt.want {
 				t.Errorf("runDir = %q, want %q", got, tt.want)
 			}
-			if sock := filepath.Join(got, sockName); len(sock) > maxSockPath {
+			if sock := filepath.Join(got, sockName); tt.goos != "windows" && len(sock) > maxSockPath {
 				t.Errorf("socket path %q is %d bytes, over %d", sock, len(sock), maxSockPath)
 			}
 		})
@@ -67,5 +72,40 @@ func TestPathsAreInsideTheRunDir(t *testing.T) {
 	p := pathsIn("/r")
 	if p.Lock != "/r/host.lock" || p.Sock != "/r/host.sock" || p.Token != "/r/host.token" {
 		t.Errorf("paths = %+v", p)
+	}
+}
+
+func TestSockAddr(t *testing.T) {
+	const sid, other = "S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1002"
+	winA := sockAddr("windows", `C:\Users\a\AppData\Roaming\flint\run`, sid, "host")
+	tests := []struct {
+		name string
+		got  string
+		want string
+	}{
+		{"linux", sockAddr("linux", "/run/user/1/flint-ab", "", "host"), "/run/user/1/flint-ab/host.sock"},
+		{"darwin cli", sockAddr("darwin", "/Users/a/cfg/run", "", "cli"), "/Users/a/cfg/run/cli.sock"},
+	}
+	for _, tt := range tests {
+		if tt.got != tt.want {
+			t.Errorf("%s: %q, want %q", tt.name, tt.got, tt.want)
+		}
+	}
+	re := regexp.MustCompile(`^\\\\\.\\pipe\\flint-[0-9a-f]{16}-host$`)
+	if !re.MatchString(winA) {
+		t.Errorf("windows host pipe = %q", winA)
+	}
+	if cli := sockAddr("windows", `C:\Users\a\AppData\Roaming\flint\run`, sid, "cli"); !strings.HasSuffix(cli, "-cli") || strings.TrimSuffix(cli, "cli") != strings.TrimSuffix(winA, "host") {
+		t.Errorf("the two pipes of one run directory share a hash: %q %q", winA, cli)
+	}
+	// Case and separators do not matter on Windows; the user and the folder do.
+	if got := sockAddr("windows", `c:/users/A/appdata/roaming/FLINT/run/`, sid, "host"); got != winA {
+		t.Errorf("another spelling of the same directory: %q, want %q", got, winA)
+	}
+	if got := sockAddr("windows", `C:\Users\a\AppData\Roaming\flint\run`, other, "host"); got == winA {
+		t.Error("two users share a pipe name")
+	}
+	if got := sockAddr("windows", `C:\Users\b\AppData\Roaming\flint\run`, sid, "host"); got == winA {
+		t.Error("two run directories share a pipe name")
 	}
 }

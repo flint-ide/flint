@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 
 	"flint/internal/cli"
@@ -42,6 +43,18 @@ type Facts struct {
 	// Custom are the user's custom (ACP) agents, so an ancestor that runs
 	// one is named after the agent, not its program ("node").
 	Custom []CustomAgent
+	// Windows: processes have no sessions and no controlling terminals, and
+	// programs are named by Windows rules (claude.exe, cmd /c claude.cmd, a
+	// script in node_modules). Set by ThisProcess.
+	Windows bool
+}
+
+// programName names a command line by the rules of the system Flint runs on.
+func (f Facts) programName(args []string) string {
+	if f.Windows {
+		return terminal.ProgramNameOn("windows", args)
+	}
+	return terminal.ProgramName(args)
 }
 
 // CustomAgent is a custom agent's command line, as the settings say.
@@ -94,6 +107,10 @@ var KnownAgents = []string{
 	"qwen", "copilot", "crush", "droid", "kimi", "cline", "auggie", "kiro-cli",
 }
 
+// WindowsOutsideFlint is why a command that did not come from one of Flint's
+// own terminal tabs is refused when it acts, on Windows.
+const WindowsOutsideFlint = "this command did not come from one of Flint's terminal tabs: on Windows Flint cannot tell a terminal outside Flint from a background process, so it changes nothing for it. Run it in a Flint terminal tab."
+
 // maxDepth bounds the walk up the process tree.
 const maxDepth = 128
 
@@ -133,7 +150,7 @@ func Classify(pid int, t Tree, f Facts) cli.Caller {
 	}
 	me := cli.Caller{PID: pid}
 	if args, err := t.Args(pid); err == nil {
-		me.Program = terminal.ProgramName(args)
+		me.Program = f.programName(args)
 	}
 	var chain []proctree.Proc
 	cur := pid
@@ -143,6 +160,11 @@ func Classify(pid int, t Tree, f Facts) cli.Caller {
 		}
 		p, err := t.Parent(cur)
 		if err != nil {
+			if f.Windows && cur != pid {
+				// Windows does not re-parent orphans: a parent that has ended
+				// leaves its children pointing at it, which is the top of the tree.
+				return fromTerminal(chain, me, 0, f)
+			}
 			return unknown(me, err.Error())
 		}
 		if p.UID == f.UID {
@@ -150,7 +172,7 @@ func Classify(pid int, t Tree, f Facts) cli.Caller {
 			if err != nil {
 				return unknown(me, fmt.Sprintf("the command line of process %d cannot be read", cur))
 			}
-			if name := terminal.ProgramName(args); f.Agents[name] {
+			if name := f.programName(args); f.Agents[name] {
 				if id := customAgent(args, f.Custom); id != "" {
 					me.AgentName = id
 				}
@@ -159,11 +181,11 @@ func Classify(pid int, t Tree, f Facts) cli.Caller {
 			}
 		}
 		if f.HostPID > 0 && cur == f.HostPID {
-			return fromTerminal(chain, me, f.HostPID)
+			return fromTerminal(chain, me, f.HostPID, f)
 		}
 		chain = append(chain, p)
 		if p.PPID <= 1 {
-			return fromTerminal(chain, me, 0)
+			return fromTerminal(chain, me, 0, f)
 		}
 		cur = p.PPID
 	}
@@ -232,10 +254,22 @@ func viaFlint(chain []proctree.Proc, f Facts, me cli.Caller) cli.Caller {
 // chain is its ancestry below that point, the caller first. It must have a
 // controlling terminal whose session leader is in chain (under the host,
 // a child of the host: a tab's shell).
-func fromTerminal(chain []proctree.Proc, me cli.Caller, host int) cli.Caller {
+//
+// On Windows there are no sessions and no controlling terminals: a command
+// is the user's only when its walk ends at a child of the background host (a
+// terminal tab's shell); everything else cannot be told from a background
+// process and is detached, so it may read and nothing more.
+func fromTerminal(chain []proctree.Proc, me cli.Caller, host int, f Facts) cli.Caller {
 	if len(chain) == 0 {
 		me.InFlint = true
 		return agent(me, "the background host itself")
+	}
+	if f.Windows {
+		if host > 0 && chain[len(chain)-1].PPID == host {
+			return me
+		}
+		me.Detached, me.What = true, WindowsOutsideFlint
+		return me
 	}
 	caller := chain[0]
 	if !caller.TTY {
@@ -272,5 +306,5 @@ func AgentNames(configured ...string) map[string]bool {
 // ThisProcess are the Facts this process knows about itself: its pid and
 // its user. The caller adds the shells, the host and the agent names.
 func ThisProcess() Facts {
-	return Facts{Self: os.Getpid(), UID: uint32(os.Getuid())}
+	return Facts{Self: os.Getpid(), UID: proctree.CurrentUID(), Windows: runtime.GOOS == "windows"}
 }

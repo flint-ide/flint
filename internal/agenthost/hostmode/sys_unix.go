@@ -64,3 +64,12 @@ func ownerUID(fi os.FileInfo) (uint32, bool) {
 func detach(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 }
+
+// launchHost starts the detached host process; w is its readiness pipe, which
+// is descriptor 3 in the child (ExtraFiles[0]).
+func launchHost(exe, configDir string, null, w *os.File) (*exec.Cmd, error) {
+	cmd := hostCommand(exe, configDir, null, "3")
+	cmd.ExtraFiles = []*os.File{w}
+	detach(cmd)
+	return cmd, cmd.Start()
+}

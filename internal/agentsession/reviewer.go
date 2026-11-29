@@ -2,6 +2,7 @@ package agentsession
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -48,6 +49,63 @@ func WithReviewerAsks(ctx context.Context) context.Context {
 func ReviewerAsks(ctx context.Context) bool {
 	v, _ := ctx.Value(reviewerAsksKey{}).(bool)
 	return v
+}
+
+// UnaskedCommander is implemented by a driver whose engine runs some
+// commands without asking anyone, so Flint never sees them: Codex runs the
+// commands it considers read-only (git status, diff, log, show, cat, rg …)
+// even under the "untrusted" approval policy, and has no verified switch
+// that takes its shell away. A repository's git configuration can make such
+// a git diff run a program of the agent under review, and the command can
+// read files outside the worktree and print them into the review. A
+// reviewer chat therefore does not start on such a driver unless the user
+// accepted that risk (WithUnaskedReviewer, the setting
+// workflows.codexReview).
+type UnaskedCommander interface {
+	RunsCommandsUnasked() bool
+}
+
+type unaskedReviewerKey struct{}
+
+// WithUnaskedReviewer returns ctx allowing a reviewer chat on a driver that
+// runs commands unasked (UnaskedCommander): the user opted in.
+func WithUnaskedReviewer(ctx context.Context) context.Context {
+	return context.WithValue(ctx, unaskedReviewerKey{}, true)
+}
+
+// UnaskedReviewer reports whether ctx carries WithUnaskedReviewer.
+func UnaskedReviewer(ctx context.Context) bool {
+	v, _ := ctx.Value(unaskedReviewerKey{}).(bool)
+	return v
+}
+
+// ReviewerEngineError refuses a reviewer chat on an engine that runs
+// commands Flint never sees (UnaskedCommander).
+type ReviewerEngineError struct {
+	// Agent is the agent the chat was to start as ("codex", a defined
+	// agent's name).
+	Agent string
+}
+
+// Error implements error.
+func (e *ReviewerEngineError) Error() string {
+	return fmt.Sprintf("a review step does not run on %s: Codex runs the commands it considers read-only "+
+		"(git diff, git log, cat …) without asking, so Flint cannot stop the repository's git configuration from running a program "+
+		"for the reviewer or the reviewer from reading files outside the worktree. "+
+		"Choose Claude Code or an ACP agent for review steps, or set workflows.codexReview to \"allow\" "+
+		"(Settings ▸ Workflows) to accept that risk", e.Agent)
+}
+
+// checkReviewerDriver refuses a reviewer chat (reviewer) on d when d runs
+// commands unasked and ctx does not allow it.
+func checkReviewerDriver(ctx context.Context, reviewer bool, agent string, d Driver) error {
+	if !reviewer || UnaskedReviewer(ctx) {
+		return nil
+	}
+	if u, ok := d.(UnaskedCommander); ok && u.RunsCommandsUnasked() {
+		return &ReviewerEngineError{Agent: agent}
+	}
+	return nil
 }
 
 // ReviewerProfile is the profile a reviewer chat runs under: p (the chat's

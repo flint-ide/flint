@@ -62,6 +62,11 @@ describe('workflow settings', () => {
     assert.equal(coerceWorkflowSettings({ reviewerAsks: true }).reviewerAsks, true)
     for (const v of ['true', 1, null, undefined, false]) assert.equal(coerceWorkflowSettings({ reviewerAsks: v }).reviewerAsks, false)
   })
+  it('lets a review step run on Codex only for a literal "allow"', () => {
+    assert.equal(DEFAULT_WORKFLOW_SETTINGS.codexReview, '')
+    assert.equal(coerceWorkflowSettings({ codexReview: 'allow' }).codexReview, 'allow')
+    for (const v of ['Allow', 'yes', true, 1, null, undefined, '']) assert.equal(coerceWorkflowSettings({ codexReview: v }).codexReview, '')
+  })
   it('survives a save and a load', () => {
     const s = coerceWorkflowSettings({ sandbox: 'on', sandboxWritable: ['/a'], schedules: [schedule({ days: ['mon', 'fri'] })] })
     assert.deepEqual(coerceWorkflowSettings(JSON.parse(JSON.stringify(s))), s)

@@ -44,6 +44,8 @@ export interface WorkflowSettings {
   artifactMaxKiB: number
   /** You answer every tool call of a review step's chat, instead of Flint's read-only reviewer policy (off by default). */
   reviewerAsks: boolean
+  /** "allow" lets a review step run on Codex, which runs the commands it considers read-only without asking Flint; "" (the default) refuses it. */
+  codexReview: '' | 'allow'
 }
 
 declare module '../../lib/settingsSections' {
@@ -63,6 +65,7 @@ export const DEFAULT_WORKFLOW_SETTINGS: WorkflowSettings = Object.freeze({
   schedules: Object.freeze([]) as unknown as Schedule[],
   artifactMaxKiB: 1024,
   reviewerAsks: false,
+  codexReview: '',
 })
 
 const AGENT_NAME = /^[a-z][a-z0-9-]{0,31}$/
@@ -175,6 +178,8 @@ export function coerceWorkflowSettings(v: unknown): WorkflowSettings {
     schedules: coerceSchedules(o.schedules),
     artifactMaxKiB: intIn(o.artifactMaxKiB, 1, 16384, DEFAULT_WORKFLOW_SETTINGS.artifactMaxKiB),
     reviewerAsks: o.reviewerAsks === true,
+    // Only a literal "allow" lets a reviewer run on Codex.
+    codexReview: o.codexReview === 'allow' ? 'allow' : '',
   }
 }
 

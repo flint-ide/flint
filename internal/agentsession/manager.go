@@ -352,6 +352,11 @@ func (m *Manager) open(ctx context.Context, agent string, d Driver, cwd string, 
 	if d == nil {
 		return SessionInfo{}, fmt.Errorf("unknown agent %q", agent)
 	}
+	// A reviewer never starts (or resumes) on an engine that runs commands
+	// Flint does not see, unless the user accepted it (UnaskedCommander).
+	if err := checkReviewerDriver(ctx, Reviewer(ctx), agent, d); err != nil {
+		return SessionInfo{}, err
+	}
 	s := &managed{agent: agent, cwd: cwd, folders: Folders(ctx), driver: d, reviewer: Reviewer(ctx), asks: ReviewerAsks(ctx)}
 	var base Profile
 	if pd, ok := d.(Profiled); ok {

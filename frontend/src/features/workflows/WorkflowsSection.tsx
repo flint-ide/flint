@@ -38,6 +38,12 @@ export function WorkflowsSection() {
       >
         <Switch checked={settings.reviewerAsks} onCheckedChange={(reviewerAsks) => set({ reviewerAsks })} />
       </Row>
+      <Row
+        label="Let review steps run on Codex"
+        hint="Off by default: a review step whose agent is Codex (directly, as a defined agent's engine, or as the fallback agent) does not start. Codex runs the commands it considers read-only (git diff, git log, cat …) without asking Flint, so a repository's git configuration written by the agent under review can make them run a program, and they can read files outside the run's folder into the review (Codex's read-only sandbox still keeps them from writing and from the network). Use Claude Code or an ACP agent for review steps; turn this on only for changes you trust."
+      >
+        <Switch checked={settings.codexReview === 'allow'} onCheckedChange={(on) => set({ codexReview: on ? 'allow' : '' })} />
+      </Row>
       <h3>Sandbox</h3>
       <Row label="Run script steps in a sandbox" hint="On by default. A script step can write only in the run's folder and temp folders and has no network. If a build or test needs a cache folder or the network, add the folder or allow the network below. Agent steps are not affected.">
         <Switch checked={settings.sandbox === 'on'} onCheckedChange={(on) => set({ sandbox: on ? 'on' : 'off' })} />

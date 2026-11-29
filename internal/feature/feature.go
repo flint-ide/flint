@@ -403,6 +403,11 @@ type StepChatOptions struct {
 	// ReviewerAsks (with Reviewer): the user answers every tool call of the
 	// chat instead (the setting workflows.reviewerAsks).
 	ReviewerAsks bool
+	// CodexReview (with Reviewer) lets the chat run on Codex, which runs
+	// the commands it considers read-only without asking Flint; without
+	// it a reviewer on Codex (directly, a defined agent's engine, the
+	// fallback agent) is refused (the setting workflows.codexReview).
+	CodexReview bool
 }
 
 // ChatQuestion is an open permission question of a chat (Host.ChatQuestions).

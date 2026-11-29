@@ -2,6 +2,7 @@ package agentsession
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -271,6 +272,57 @@ func TestReviewerProfile(t *testing.T) {
 			}
 			if got.Has(ToolSetCommands) {
 				t.Error("a reviewer's engine has a shell")
+			}
+		})
+	}
+}
+
+// unaskedFake is a driver whose engine runs commands without asking (Codex).
+type unaskedFake struct{ *resumableFake }
+
+func (unaskedFake) RunsCommandsUnasked() bool { return true }
+
+// A reviewer chat neither starts nor resumes on an engine that runs commands
+// Flint never sees, unless the user opted in; other chats are not affected.
+func TestReviewerRefusesUnaskedEngine(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		ctx     func() context.Context
+		resume  bool
+		refused bool
+	}{
+		{"reviewer start", func() context.Context { return WithReviewer(context.Background()) }, false, true},
+		{"reviewer resume", func() context.Context { return WithReviewer(context.Background()) }, true, true},
+		{"reviewer that asks the user", func() context.Context { return WithReviewerAsks(WithReviewer(context.Background())) }, false, true},
+		{"reviewer, user opted in", func() context.Context { return WithUnaskedReviewer(WithReviewer(context.Background())) }, false, false},
+		{"not a reviewer", context.Background, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := NewManager((&recorder{}).emit)
+			m.Register("codex-like", unaskedFake{&resumableFake{fakeDriver: newFake("")}})
+			var err error
+			if tc.resume {
+				_, err = m.Resume(tc.ctx(), "codex-like", t.TempDir(), "old-1")
+			} else {
+				_, err = m.Start(tc.ctx(), "codex-like", t.TempDir())
+			}
+			var re *ReviewerEngineError
+			if got := errors.As(err, &re); got != tc.refused {
+				t.Fatalf("err = %v, refused = %v, want %v", err, got, tc.refused)
+			}
+			if !tc.refused && err != nil {
+				t.Fatal(err)
+			}
+			if tc.refused {
+				msg := err.Error()
+				for _, want := range []string{"codex-like", "without asking", "Claude Code", "ACP agent", `workflows.codexReview to "allow"`} {
+					if !strings.Contains(msg, want) {
+						t.Errorf("message %q lacks %q", msg, want)
+					}
+				}
+				if len(m.Live()) != 0 {
+					t.Error("a refused reviewer was registered")
+				}
 			}
 		})
 	}

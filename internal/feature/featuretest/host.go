@@ -97,8 +97,9 @@ type Host struct {
 type StepChat struct {
 	Task, Agent, Prompt string
 	Chat                string
-	// Reviewer and ReviewerAsks are the call's StepChatOptions.
-	Reviewer, ReviewerAsks bool
+	// Reviewer, ReviewerAsks and CodexReview are the call's
+	// StepChatOptions.
+	Reviewer, ReviewerAsks, CodexReview bool
 }
 
 // RunCall is one RunConfiguration call; Sandbox is its options' (a copy).
@@ -698,7 +699,7 @@ func (h *Host) SetAgents(def string, available ...string) {
 func (h *Host) StartStepChat(ctx context.Context, taskID, agent, prompt string, opts feature.StepChatOptions) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	call := StepChat{Task: taskID, Agent: agent, Prompt: prompt, Reviewer: opts.Reviewer, ReviewerAsks: opts.ReviewerAsks}
+	call := StepChat{Task: taskID, Agent: agent, Prompt: prompt, Reviewer: opts.Reviewer, ReviewerAsks: opts.ReviewerAsks, CodexReview: opts.CodexReview}
 	err := h.stepErr
 	switch {
 	case err != nil:

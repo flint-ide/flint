@@ -54,7 +54,8 @@ var stepOrigin = as.Origin{Agent: "Flint", Role: "workflow"}
 // (as.WithReviewer): its driver loads none of the worktree's project
 // settings or instruction files where the engine can leave them out, and
 // Flint answers its requests with the reviewer policy (or the user every
-// one, opts.ReviewerAsks).
+// one, opts.ReviewerAsks). A reviewer whose agent resolves to Codex is
+// refused unless opts.CodexReview (as.ReviewerEngineError).
 func (h featureHost) StartStepChat(ctx context.Context, taskID, agent, prompt string, opts feature.StepChatOptions) (string, error) {
 	a := h.a
 	if err := checkStepPrompt(prompt); err != nil {
@@ -76,6 +77,12 @@ func (h featureHost) StartStepChat(ctx context.Context, taskID, agent, prompt st
 		sctx = as.WithReviewer(sctx)
 		if opts.ReviewerAsks {
 			sctx = as.WithReviewerAsks(sctx)
+		}
+		if opts.CodexReview {
+			// The user accepted that Codex runs its read-only commands
+			// unseen; otherwise the manager refuses a Codex reviewer
+			// (as.UnaskedCommander), whichever name led to Codex.
+			sctx = as.WithUnaskedReviewer(sctx)
 		}
 	}
 	origin := stepOrigin

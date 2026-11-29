@@ -504,3 +504,53 @@ func TestKeepEnd(t *testing.T) {
 		}
 	}
 }
+
+// unaskedChatDriver is a chatDriver whose engine runs commands without
+// asking, as Codex does (as.UnaskedCommander).
+type unaskedChatDriver struct{ *chatDriver }
+
+func (unaskedChatDriver) RunsCommandsUnasked() bool { return true }
+
+// A review step's chat on Codex is refused before Codex starts, with the
+// reason and the alternatives, unless workflows.codexReview allows it; an
+// agent step on Codex is not affected.
+func TestStepChatRefusesACodexReviewer(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		opts    feature.StepChatOptions
+		refused bool
+	}{
+		{"reviewer", feature.StepChatOptions{Reviewer: true}, true},
+		{"reviewer that asks the user", feature.StepChatOptions{Reviewer: true, ReviewerAsks: true}, true},
+		{"reviewer, codexReview allow", feature.StepChatOptions{Reviewer: true, CodexReview: true}, false},
+		{"agent step", feature.StepChatOptions{}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newStepFixture(t)
+			d := newChatDriver()
+			f.app.agentMgr.Register("codex", unaskedChatDriver{d})
+			chat, err := f.h.StartStepChat(context.Background(), f.task.ID, "codex", "review", tc.opts)
+			if !tc.refused {
+				if err != nil || chat == "" {
+					t.Fatalf("StartStepChat = %q, %v", chat, err)
+				}
+				return
+			}
+			var re *as.ReviewerEngineError
+			if err == nil || chat != "" || !errors.As(err, &re) {
+				t.Fatalf("StartStepChat = %q, %v", chat, err)
+			}
+			for _, want := range []string{"start codex for task", "without asking", "Claude Code", "ACP agent", "workflows.codexReview"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("%q lacks %q", err, want)
+				}
+			}
+			d.mu.Lock()
+			started := len(d.reviewers)
+			d.mu.Unlock()
+			if started != 0 {
+				t.Error("Codex was started for a refused reviewer")
+			}
+		})
+	}
+}

@@ -269,7 +269,7 @@ A usage limit is not a failure. When an agent's provider refuses for its quota (
 
 Two settings in **Settings ▸ Workflows** can do it for you:
 
-- **Agent for a usage limit** (`workflows.fallbackAgent`): another agent takes the step at once if the first reached its own limit. The step card then says "instead of <agent>". If that one hits a limit too, the run pauses.
+- **Agent for a usage limit** (`workflows.fallbackAgent`): another agent takes the step at once if the first reached its own limit. A step that works in several repositories is not given to a fallback agent other than Claude Code: the run is held instead. The step card then says "instead of <agent>". If that one hits a limit too, the run pauses.
 - **Resume after** (`workflows.resumeAfterMinutes`, at most 720): a paused run goes on by itself after that many minutes, at most 12 times per step. `0` means it waits for you.
 
 Flint does not read when a provider's limit resets, so choose a wait that fits your plan. Flint's own budget always pauses the run.
@@ -346,7 +346,7 @@ type: gate
 
 - **`repos`** (agent and review steps, not the first) lists the repositories the step works in. Without it a step works in all of them. A step in **one** repository runs its agent in that repository's worktree alone: it sees no other. A step in several, or in all, is the group's chat: the agent is given every worktree of the run (Claude Code's `--add-dir`) and told in its message which repositories this step is about and which it must leave alone. That narrowing is an instruction, not a fence; only a step in one repository is confined to it.
 - **`repo`** (script steps) is the repository the script runs in. Its run configuration comes from that repository's checkout. It is **required** when the run has more than one repository, and the same configuration may run in two repositories at once in a [parallel group](#run-checks-at-the-same-time) (one worktree each).
-- **A review step reads one repository**, so it names exactly one with `repos`, and you write one review step per repository. (A reviewer across repositories is not built yet.)
+- **A review step reads one repository**: the one it names with `repos`, else the first (the lead's). The built-in `feature` and `bug-fix` workflows therefore run across repositories, but their review reads only the first repository; write one review step per repository to review each. (A reviewer across repositories is not built yet.)
 - The first step has no `repos`: it is the group's own first chat and works in all of them.
 
 **How names match.** A name is lowercase letters, digits and dashes, at most 40 characters. Flint matches it when the run starts, because the file cannot know which repositories a run gets. A repository answers to its project's repository name when the run comes from a project item, otherwise to the name of its checkout folder and to the last part of each of its remotes' URLs without `.git` (`git@github.com:acme/api.git` is `api`). The remote's name is the same on every teammate's machine, so a team's file can say `api` whatever the local folder is called. A name that matches no repository of the run is refused, with the repositories listed; a name that matches two, or two repositories with the same name, is refused too. A file that names a repository still runs in one repository if the name is that one.

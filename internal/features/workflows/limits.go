@@ -1,6 +1,7 @@
 package workflows
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -131,6 +132,10 @@ type policy struct {
 	// start now.
 	fallback  string
 	available []string
+	// fallbackSolo is set when the fallback agent cannot work in several
+	// folders at once (not Claude Code): it takes no step in several
+	// repositories.
+	fallbackSolo bool
 	// resumeAfter is workflows.resumeAfterMinutes, in seconds (0: never).
 	resumeAfter int64
 }
@@ -145,11 +150,26 @@ func limited(r Run, kind, reason string, p policy, now int64) Run {
 		return r
 	}
 	if kind == LimitAgent && p.fallback != "" && p.fallback != r.StepAgent() && slices.Contains(p.available, p.fallback) {
-		return r.Fallback(p.fallback, now)
+		if !p.refuses(r, r.Current) {
+			return r.Fallback(p.fallback, now)
+		}
+		r = r.logged(now, r.Current, p.refusal())
 	}
 	var until int64
 	if p.resumeAfter > 0 && r.Records[r.Current].Holds < MaxAutoResumes {
 		until = now + p.resumeAfter
 	}
 	return r.Held(kind, reason, until, now)
+}
+
+// refuses reports whether the fallback agent cannot take step m: it works
+// in several repositories and the fallback agent cannot work in several
+// folders at once.
+func (p policy) refuses(r Run, m int) bool {
+	return p.fallbackSolo && r.multi() && len(r.stepRepos(m)) != 1 && r.Steps[m].Kind == KindAgent
+}
+
+// refusal is the log line for a step held instead of falling back.
+func (p policy) refusal() string {
+	return fmt.Sprintf("%s cannot work in several repositories at once, so it does not take the step; held", p.fallback)
 }

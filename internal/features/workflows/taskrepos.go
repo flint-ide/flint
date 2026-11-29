@@ -141,6 +141,9 @@ func resolveRepos(steps []Step, repos []checkedRepo) ([]Step, error) {
 		}
 		if len(repos) == 1 {
 			out[i].Repos, out[i].Repo = nil, ""
+		} else if s.Kind == KindReview && len(out[i].Repos) == 0 {
+			// A review reads one repository: without repos it is the lead's.
+			out[i].Repos = []string{repos[0].name}
 		}
 	}
 	return out, nil

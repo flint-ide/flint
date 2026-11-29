@@ -120,7 +120,9 @@ func (a *API) Runs() []RunView {
 	runs := a.engine.list()
 	var ids []string
 	for _, r := range runs {
-		if !r.Over() {
+		// A finished run across several repositories is asked too: its
+		// pull requests are offered once it is done.
+		if !r.Over() || r.multi() && r.State == StateDone {
 			ids = append(ids, r.tasks()...)
 		}
 	}
@@ -132,7 +134,11 @@ func (a *API) Runs() []RunView {
 	}
 	out := make([]RunView, 0, len(runs))
 	for _, r := range slices.Backward(runs) {
-		out = append(out, withQuestions(withRepos(runView(r, tasks[r.Task].State), r, tasks), a.host.ChatQuestions))
+		state := tasks[r.Task].State
+		if r.Over() {
+			state = ""
+		}
+		out = append(out, withQuestions(withRepos(runView(r, state), r, tasks), a.host.ChatQuestions))
 	}
 	slices.SortStableFunc(out, func(x, y RunView) int { return cmp.Compare(y.Created, x.Created) })
 	return out
@@ -283,8 +289,9 @@ func (a *API) CreatePullRequests(id string) ([]PullRequestResult, error) {
 }
 
 // prTimeout bounds creating the pull requests of a run: pushes and GitHub
-// calls for up to MaxRepos repositories, and the user's answer is not part
-// of it (the question is asked without a deadline).
+// calls for up to MaxRepos repositories. The deadline starts before the
+// confirmation dialog, so a question left open that long makes the pushes
+// fail with a deadline error; ask again then.
 const prTimeout = 10 * time.Minute
 
 // pullRequestsText is run pr's text.

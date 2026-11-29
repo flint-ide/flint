@@ -166,6 +166,16 @@ func TestRunAcrossTwoRepositories(t *testing.T) {
 	if len(res) != 2 || res[0].Repo != "api" || !res[0].Skipped || res[1].Repo != "web" || res[1].URL == "" {
 		t.Errorf("results %+v", res)
 	}
+
+	// Once the last gate is approved the run is done and still offers them.
+	f.h.UpdateAgentTask(webTask, func(a *feature.AgentTask) { a.PullRequest = "" })
+	if err := f.api.Approve(v.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.waitFor(v.ID, "done", func(r Run) bool { return r.State == StateDone })
+	if views := f.api.Runs(); len(views) != 1 || !slices.Contains(views[0].Actions, ActionPullRequests) {
+		t.Errorf("a done run: %+v", views)
+	}
 }
 
 func TestRunCostAcrossRepositories(t *testing.T) {
@@ -216,7 +226,6 @@ func TestStartAcrossRepositoriesIsChecked(t *testing.T) {
 		err      string
 	}{
 		{"a script without repo", "noscript", []string{web}, true, "step Test: say which repository it runs in: repo: api or repo: web"},
-		{"a review without repos", "noreview", []string{web}, true, "a review reads one repository of this run"},
 		{"an unknown repository", "mobile", []string{web}, true, "step Test works in mobile, which this run does not work in: its repositories are api, web"},
 		{"a step in several on Codex", "codexweb", []string{web}, true, "step Both works in every repository of the run, but codex runs on codex, which cannot work in several folders at once"},
 		{"the same repository twice", "multi", []string{f.root}, true, "is the same repository as another folder"},
@@ -250,12 +259,18 @@ func TestStartAcrossRepositoriesIsChecked(t *testing.T) {
 	} else if len(v.Repos) != 2 {
 		t.Errorf("view %+v", v)
 	}
+	// A review without repos reads the lead's repository.
+	if v, err := f.api.Start(StartRequest{Dir: f.root, Repos: []string{web}, Workflow: "noreview", Description: "x"}); err != nil {
+		t.Errorf("a review without repos: %v", err)
+	} else if got := v.Steps[1].Repos; len(got) != 1 || got[0] != "api" {
+		t.Errorf("review repos %v", got)
+	}
 	f.h.SetCreateError(errors.New("boom"))
 	if _, err := f.api.Start(StartRequest{Dir: f.root, Repos: []string{web}, Workflow: "multi", Description: "x"}); err == nil {
 		t.Error("a refused group started")
 	}
-	if n := len(f.e.list()); n != 1 {
-		t.Errorf("%d runs after a refusal, want the 1 that started", n)
+	if n := len(f.e.list()); n != 2 {
+		t.Errorf("%d runs after a refusal, want the 2 that started", n)
 	}
 }
 

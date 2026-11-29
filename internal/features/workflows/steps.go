@@ -2,6 +2,7 @@ package workflows
 
 import (
 	"context"
+	"flint/internal/agent"
 	"slices"
 )
 
@@ -179,6 +180,8 @@ func (e *engine) policy() policy {
 	p := policy{maxAttempts: s.MaxAttempts, fallback: s.FallbackAgent, resumeAfter: int64(s.ResumeAfterMinutes) * 60}
 	if p.fallback != "" {
 		p.available = e.host.Agents().Available
+		c, err := e.host.ChatModel(p.fallback, "", "")
+		p.fallbackSolo = err != nil || c.Engine != string(agent.Claude)
 	}
 	return p
 }

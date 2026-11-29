@@ -211,6 +211,11 @@ func TestRunViewRepos(t *testing.T) {
 	if v := withRepos(runView(r, "working"), r, tasks); !slices.Contains(v.Actions, ActionPullRequests) {
 		t.Errorf("actions %v", v.Actions)
 	}
+	r.State = StateDone
+	if v := withRepos(runView(r, ""), r, tasks); !slices.Contains(v.Actions, ActionPullRequests) {
+		t.Errorf("a done run: actions %v", v.Actions)
+	}
+	r.State = StateWaiting
 	tasks["0000000000000002"] = feature.AgentTask{Ahead: 2, PullRequest: "https://x/y/pull/1"}
 	if v := withRepos(runView(r, "working"), r, tasks); slices.Contains(v.Actions, ActionPullRequests) {
 		t.Error("pull requests offered when each has one")
@@ -219,5 +224,39 @@ func TestRunViewRepos(t *testing.T) {
 	single.Repos = nil
 	if v := withRepos(runView(single, ""), single, tasks); len(v.Repos) != 0 || v.Repos == nil {
 		t.Errorf("a run in one repository: %+v", v.Repos)
+	}
+}
+
+// A step in several repositories is not handed to a fallback agent that
+// works in one folder only; a step in one repository is.
+func TestFallbackIgnoresStepsInSeveralRepositories(t *testing.T) {
+	avail := []string{"claude", "codex"}
+	solo := policy{fallback: "codex", available: avail, fallbackSolo: true}
+	cases := []struct {
+		name     string
+		step     int
+		p        policy
+		fallback bool
+	}{
+		{"all repositories, Codex", 0, solo, false},
+		{"one repository, Codex", 2, solo, true},
+		{"all repositories, Claude Code", 0, policy{fallback: "codex", available: avail}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := multiRun(t)
+			for r.Current != c.step {
+				r = r.Started(101)
+				r = r.Passed("", 102)
+			}
+			r = r.Started(103)
+			got := limited(r, LimitAgent, "limit", c.p, 1000)
+			if c.fallback != (got.Hold == nil && got.Records[c.step].Agent == "codex") {
+				t.Errorf("hold %+v agent %q", got.Hold, got.Records[c.step].Agent)
+			}
+			if !c.fallback && (got.Hold == nil || !slices.ContainsFunc(got.Log, func(e LogEntry) bool { return strings.Contains(e.Text, "several repositories") })) {
+				t.Errorf("hold %+v log %+v", got.Hold, got.Log)
+			}
+		})
 	}
 }

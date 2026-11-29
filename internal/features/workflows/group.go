@@ -129,7 +129,12 @@ func (r Run) memberLimited(m int, kind, reason string, p policy, now int64) Run 
 		rec.Attempts--
 	}
 	rec.State = StepPending
-	if kind == LimitAgent && p.fallback != "" && p.fallback != before && slices.Contains(p.available, p.fallback) {
+	refused := kind == LimitAgent && p.fallback != "" && p.fallback != before && slices.Contains(p.available, p.fallback) && p.refuses(r, m)
+	if refused {
+		r = r.logged(now, m, p.refusal())
+		rec = &r.Records[m]
+	}
+	if kind == LimitAgent && p.fallback != "" && p.fallback != before && slices.Contains(p.available, p.fallback) && !refused {
 		rec.Agent = p.fallback
 		r = r.logged(now, m, fmt.Sprintf("%s reached its usage limit: %s takes the step", before, p.fallback))
 		return r.settle(p, now)

@@ -18,7 +18,7 @@ import { subscribeTaskQueue } from './store/agentTasks'
 import { subscribeRunEvents, useRun } from './store/run'
 import { subscribeHttpEvents } from './store/httpClient'
 import { subscribeDebugEvents } from './store/debug'
-import { subscribeAutoSave } from './store/settings'
+import { subscribeAutoSave, subscribeSettingsFile } from './store/settings'
 import { subscribeScratchAutosave } from './store/scratch'
 import { subscribeEditorContext } from './store/editorContext'
 import { activeRoot } from './store/activeRoot'
@@ -104,6 +104,7 @@ subscribeUsageEvents()
     subscribeDebugEvents()
     subscribeSessionAutosave()
     subscribeAutoSave()
+    subscribeSettingsFile()
     subscribeScratchAutosave()
     subscribeAlerts()
     subscribeAgents()

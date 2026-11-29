@@ -16,6 +16,7 @@ import { AccountsSection } from './AccountsSection'
 import { BackgroundTerminalsSection } from './BackgroundTerminalsSection'
 import { MachinesSection } from './MachinesSection'
 import { NumberField, Row, TextField } from './fields'
+import { SettingsProblemBanner } from './SettingsFileNotes'
 import { Select } from '../ui/Select'
 import { openVSCodeImport } from '../../store/vscodeImport'
 import { isMac } from '../../lib/platform'
@@ -66,6 +67,7 @@ export function SettingsView({ active, page: asked }: { active: boolean; page?: 
         ))}
       </nav>
       <div className="settings-body">
+        <SettingsProblemBanner />
         {section === 'appearance' && <AppearanceSection />}
         {section === 'editor' && <EditorSection />}
         {section === 'terminal' && <TerminalSection />}

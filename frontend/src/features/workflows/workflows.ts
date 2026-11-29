@@ -46,6 +46,19 @@ export interface StepInfo {
   /** In a run: its condition did not hold (output says why); the files its latest attempt left. */
   notRun?: boolean
   kept?: ArtifactInfo[]
+  /** A running step whose chat waits for the user's answer to a permission question (null or absent for none). */
+  question?: QuestionInfo | null
+}
+
+/** The permission question a running step's chat waits on (Go: QuestionView); answered through the chat (AgentChatAPI.Respond). */
+export interface QuestionInfo {
+  chat: string
+  request: string
+  title: string
+  kind: string
+  input: string
+  since: number
+  options: { id: string; name: string; kind: string }[]
 }
 
 export interface ArtifactInfo {
@@ -203,9 +216,9 @@ export interface RunGroup {
 export function groupRuns(runs: readonly RunInfo[]): RunGroup[] {
   const newest = (a: RunInfo, b: RunInfo) => b.updated - a.updated
   const groups: RunGroup[] = [
-    { id: 'needs', title: 'Needs you', runs: runs.filter((r) => r.needsUser).sort(newest) },
-    { id: 'running', title: 'Running', runs: runs.filter((r) => !r.needsUser && !isFinished(r)).sort(newest) },
-    { id: 'finished', title: 'Finished', runs: runs.filter((r) => !r.needsUser && isFinished(r)).sort(newest) },
+    { id: 'needs', title: 'Needs you', runs: runs.filter(needsYou).sort(newest) },
+    { id: 'running', title: 'Running', runs: runs.filter((r) => !needsYou(r) && !isFinished(r)).sort(newest) },
+    { id: 'finished', title: 'Finished', runs: runs.filter((r) => !needsYou(r) && isFinished(r)).sort(newest) },
   ]
   return groups.filter((g) => g.runs.length > 0)
 }
@@ -217,11 +230,11 @@ export interface HistoryItem {
   title: string
 }
 
-function historyState(run: Pick<RunInfo, 'state' | 'needsUser'>): HistoryItem['state'] {
+function historyState(run: Pick<RunInfo, 'state' | 'needsUser'> & Partial<Pick<RunInfo, 'steps'>>): HistoryItem['state'] {
   if (run.state === 'done') return 'ok'
   if (run.state === 'failed') return 'failed'
   if (run.state === 'stopped') return 'skipped'
-  return run.needsUser || run.state === 'waiting' || run.state === 'paused' ? 'warn' : 'running'
+  return needsYou(run) || run.state === 'waiting' || run.state === 'paused' ? 'warn' : 'running'
 }
 
 /** How many runs a workflow's history strip shows. */
@@ -237,8 +250,31 @@ export function workflowHistory(runs: readonly RunInfo[], dir: string, workflow:
     .map((r) => ({ id: r.id, state: historyState(r), title: `${r.title || r.workflow}: ${runStateLabel(r)}` }))
 }
 
+/**
+ * Whether a run waits for the user: Go says so (a gate, a failure, a hold), or one of its steps' chats waits for
+ * the answer to a permission question.
+ */
+export const needsYou = (run: Pick<RunInfo, 'needsUser'> & Partial<Pick<RunInfo, 'steps'>>): boolean =>
+  run.needsUser || (run.steps ?? []).some((s) => !!s.question)
+
+/** The question a run waits on, with its step, or null. */
+export function waitingQuestion(run: Pick<RunInfo, 'steps'>): { step: StepInfo; question: QuestionInfo } | null {
+  const step = run.steps.find((s) => !!s.question)
+  return step?.question ? { step, question: step.question } : null
+}
+
+/**
+ * The buttons of a step's question in the run tab: its options in Go's order, labelled by name (or kind), the
+ * one-time allow as the primary one. "Always allow" is left to the chat itself.
+ */
+export function questionButtons(q: Pick<QuestionInfo, 'options'>): { id: string; name: string; primary: boolean }[] {
+  return q.options
+    .filter((o) => o.kind !== 'allow_always')
+    .map((o) => ({ id: o.id, name: o.name || o.kind, primary: o.kind === 'allow_once' }))
+}
+
 /** How many runs wait for the user: the badge of the activity bar and the status bar item. */
-export const needsYouCount = (runs: readonly Pick<RunInfo, 'needsUser'>[]): number => runs.filter((r) => r.needsUser).length
+export const needsYouCount = (runs: readonly (Pick<RunInfo, 'needsUser'> & Partial<Pick<RunInfo, 'steps'>>)[]): number => runs.filter(needsYou).length
 
 /** "Workflows: 2 need you" (the status bar item). */
 export const needsYouText = (n: number): string => `Workflows: ${n} ${n === 1 ? 'needs' : 'need'} you`
@@ -393,6 +429,9 @@ export const stepCount = (n: number): string => `${n} ${n === 1 ? 'step' : 'step
 
 /** The step to show first in a run: the one it is at, else the last. */
 export function initialStep(run: Pick<RunInfo, 'steps' | 'current'>): number {
+  // A step whose chat waits for the user's answer is what the user came for.
+  const asking = run.steps.findIndex((s) => !!s.question)
+  if (asking >= 0) return asking
   return Math.max(0, Math.min(run.current, run.steps.length - 1))
 }
 

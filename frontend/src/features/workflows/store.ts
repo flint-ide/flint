@@ -10,14 +10,15 @@ import { errorMessage } from '../../api/backend'
 import { confirmAction, showToast } from '../../store/dialog'
 import { useEditor } from '../../store/editor'
 import { useWorkspace } from '../../store/workspace'
-import { useAgentChat, chatTabId } from '../../store/agentChat'
+import { useAgentChat, chatTabId, chatLocalId } from '../../store/agentChat'
+import * as Chat from '../../../bindings/flint/agentchatapi'
 import { runTabId } from '../../store/run'
 import { activeContextPath, activeRoot, rootFor } from '../../store/activeRoot'
 import { trustFolder } from '../../store/trust'
 import { loadTasks, openTask as openAgentTask, showFolder, toggleChanges, useTasks } from '../../store/agentTasks'
 import { useAgentDefs, loadAgentDefs } from '../../store/agentDefs'
 import type { ScheduleView } from '../../../bindings/flint/internal/features/workflows/models'
-import { chatButton, sizeText, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, workflowForPath, workflowViewKey, workflowViewTitle, type RunInfo, type StepInfo, type WorkflowInfo } from './workflows'
+import { chatButton, sizeText, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, needsYou, workflowForPath, workflowViewKey, workflowViewTitle, type QuestionInfo, type RunInfo, type StepInfo, type WorkflowInfo } from './workflows'
 
 export interface Listing {
   workflows: WorkflowInfo[]
@@ -119,6 +120,8 @@ const WORKFLOW_FILE = /\/workflows\/[^/]+\.md$/
 export function followWorkflows(): () => void {
   const offs = [
     EventsOn('workflows:changed', scheduleRuns),
+    // A step's chat asked or got an answer: the run view shows the question (StepView.question).
+    EventsOn('chat:questions', scheduleRuns),
     EventsOn('fs:changed', (paths: unknown) => {
       if (!Array.isArray(paths) || !paths.some((p) => typeof p === 'string' && WORKFLOW_FILE.test(p))) return
       for (const dir of Object.keys(useWorkflows.getState().lists)) void loadList(dir)
@@ -329,6 +332,21 @@ export async function perform(run: Pick<RunInfo, 'id'>, name: string): Promise<v
   })
 }
 
+/**
+ * Answers the permission question a step's chat waits on, from the run tab: through the chat's store when this
+ * window shows the chat (its transcript records the answer), else straight to Go.
+ */
+export async function answerQuestion(q: QuestionInfo, option: { id: string; name: string }): Promise<void> {
+  const local = chatLocalId(q.chat)
+  try {
+    if (useAgentChat.getState().sessions[local]) await useAgentChat.getState().respond(local, q.request, option.id, option.name)
+    else await Chat.Respond(q.chat, q.request, option.id)
+  } catch (err) {
+    showToast(errorMessage(err), 'error')
+  }
+  scheduleRuns()
+}
+
 // ---- opening things
 
 const runTabKey = (id: string) => `contrib:${RUN_VIEW}:${id}`
@@ -435,4 +453,4 @@ export async function openInWorktree(run: Pick<RunInfo, 'task'>, path: string): 
 }
 
 /** The runs that wait for the user: the activity bar's badge and the status bar item (a hook). */
-export const useNeedsYou = (): number => useWorkflows((s) => (s.runs ? s.runs.filter((r) => r.needsUser).length : 0))
+export const useNeedsYou = (): number => useWorkflows((s) => (s.runs ? s.runs.filter(needsYou).length : 0))

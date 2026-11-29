@@ -24,6 +24,7 @@ import { loadAgentDefs } from './agentDefs'
 import { savedEngine, type ProfileInfo } from '../lib/agentDefs'
 import { chatSignalled, setChatNoter, tabClosed } from './alerts'
 import { createChatAnnouncer } from '../lib/chatAnnouncer'
+import { liveState, mergeQuestions, type OpenQuestion } from '../lib/agentQuestions'
 
 export interface ChatSession {
   id: string
@@ -200,6 +201,7 @@ export const useAgentChat = createStore<AgentChatState>((set, get) => ({
     const session: ChatSession = { ...saved, engine: savedEngine(saved), chat: settle(saved.chat), attachments: [], dormant: true }
     set((s) => ({ sessions: { ...s.sessions, [saved.id]: session }, order: [...s.order, saved.id] }))
     useEditor.getState().openChat(saved.id, saved.agent, true)
+    scheduleSync() // it may still be open in Go, waiting for an answer
   },
 
   setPolicy: async (p) => {
@@ -234,6 +236,45 @@ async function wake(s: ChatSession): Promise<void> {
   link(s.id, info.id)
   // What the agent runs in now, not what it ran in before the restart.
   update(s.id, (cs) => ({ ...cs, dormant: false, engine: info.engine || cs.engine, model: info.model || cs.model, profile: info.profile ?? undefined, sandbox: info.sandbox ?? undefined }))
+}
+
+/**
+ * Brings the chats in line with Go (lib/agentQuestions.ts): a restored chat Go still has open is live again (no
+ * "Restored after restart", busy as Go says), and the open permission questions show with their buttons, also
+ * those asked while no page listened.
+ */
+async function syncWithGo(): Promise<void> {
+  let live: { id: string; busy: boolean }[]
+  let questions: OpenQuestion[]
+  try {
+    ;[live, questions] = await Promise.all([Chat.Live(), Chat.Questions()])
+  } catch {
+    return // an older Go, or none: nothing to restore
+  }
+  flushEvents()
+  useAgentChat.setState((st) => {
+    let sessions = st.sessions
+    for (const [id, cs] of Object.entries(st.sessions)) {
+      const remote = remoteId(id)
+      let next = cs
+      if (cs.dormant) {
+        const chat = liveState(cs.chat, live ?? [], remote)
+        if (chat) next = { ...next, dormant: false, chat }
+      }
+      if (!next.dormant) {
+        const chat = mergeQuestions(next.chat, remote, questions ?? [])
+        if (chat !== next.chat) next = { ...next, chat }
+      }
+      if (next !== cs) sessions = { ...sessions, [id]: next }
+    }
+    return sessions === st.sessions ? {} : { sessions }
+  })
+}
+
+let syncTimer: ReturnType<typeof setTimeout> | undefined
+function scheduleSync(): void {
+  clearTimeout(syncTimer)
+  syncTimer = setTimeout(() => void syncWithGo(), 50)
 }
 
 /** A restored transcript is idle: nothing runs and unanswered questions expired. */
@@ -368,6 +409,8 @@ export function subscribeAgentChatEvents(): void {
   deliverAgent = deliver
   EventsOn('agent:event', (e: AgentEvent) => deliver(e.sessionId, e))
   EventsOn('chat:opened', (e: ChatOpened) => void chatOpened(e))
+  // An open permission question came or went (Go keeps them): a chat restored here shows it.
+  EventsOn('chat:questions', scheduleSync)
   // Go refuses another agent's message to a chat while the user has a draft in it.
   const drafts = createDraftReporter((id, open) => {
     Chat.DraftChanged(remoteId(id), open).catch(() => undefined) // a chat Go does not know has nothing to guard
@@ -376,4 +419,5 @@ export function subscribeAgentChatEvents(): void {
     if (st.sessions !== prev.sessions) drafts.update(draftFlags(st.sessions))
   })
   void useAgentChat.getState().load()
+  scheduleSync()
 }

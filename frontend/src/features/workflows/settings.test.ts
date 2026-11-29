@@ -57,6 +57,11 @@ describe('workflow settings', () => {
     assert.equal(coerceWorkflowSettings({ artifactMaxKiB: 64 }).artifactMaxKiB, 64)
     for (const v of [0, 16385, -1, 'big', 1.5]) assert.equal(coerceWorkflowSettings({ artifactMaxKiB: v }).artifactMaxKiB, 1024)
   })
+  it('lets the user answer a reviewer only for a literal true', () => {
+    assert.equal(DEFAULT_WORKFLOW_SETTINGS.reviewerAsks, false)
+    assert.equal(coerceWorkflowSettings({ reviewerAsks: true }).reviewerAsks, true)
+    for (const v of ['true', 1, null, undefined, false]) assert.equal(coerceWorkflowSettings({ reviewerAsks: v }).reviewerAsks, false)
+  })
   it('survives a save and a load', () => {
     const s = coerceWorkflowSettings({ sandbox: 'on', sandboxWritable: ['/a'], schedules: [schedule({ days: ['mon', 'fri'] })] })
     assert.deepEqual(coerceWorkflowSettings(JSON.parse(JSON.stringify(s))), s)

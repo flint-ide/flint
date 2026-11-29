@@ -32,6 +32,12 @@ export function WorkflowsSection() {
       <Row label="Largest file a step may leave" hint="A step that must leave a file (artifacts: in its workflow) fails when the file is larger. Flint keeps a copy with the run, at most 32 MiB per run.">
         <NumberField value={settings.artifactMaxKiB} min={1} max={16384} step={256} suffix="KiB" onCommit={(artifactMaxKiB) => set({ artifactMaxKiB })} />
       </Row>
+      <Row
+        label="Ask me for every tool call of a review step"
+        hint="Off by default: Flint answers a review step's tool calls itself. The reviewer may read files in the run's folder and run git diff, log, show, status and blame; anything else (an edit, another command, a fetch) is refused and the reviewer is told why. On: you answer every one, and the run waits for you."
+      >
+        <Switch checked={settings.reviewerAsks} onCheckedChange={(reviewerAsks) => set({ reviewerAsks })} />
+      </Row>
       <h3>Sandbox</h3>
       <Row label="Run script steps in a sandbox" hint="On by default. A script step can write only in the run's folder and temp folders and has no network. If a build or test needs a cache folder or the network, add the folder or allow the network below. Agent steps are not affected.">
         <Switch checked={settings.sandbox === 'on'} onCheckedChange={(on) => set({ sandbox: on ? 'on' : 'off' })} />

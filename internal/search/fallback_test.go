@@ -349,3 +349,30 @@ func TestRunRoots(t *testing.T) {
 		t.Fatalf("empty query: %v", err)
 	}
 }
+
+func TestFallbackNoLinks(t *testing.T) {
+	dir, outside := t.TempDir(), t.TempDir()
+	os.WriteFile(filepath.Join(dir, "in.txt"), []byte("needle\n"), 0o644)
+	os.WriteFile(filepath.Join(outside, "out.txt"), []byte("needle\n"), 0o644)
+	os.Symlink(filepath.Join(outside, "out.txt"), filepath.Join(dir, "link.txt"))
+	os.Symlink(outside, filepath.Join(dir, "linkdir"))
+	for _, noLinks := range []bool{false, true} {
+		var got []string
+		b := newBatcher(func(ms []Match) {
+			for _, m := range ms {
+				got = append(got, m.Path)
+			}
+		})
+		_, err := runFallback(context.Background(), Options{Root: dir, Query: "needle", MaxResults: 10, NoLinks: noLinks}, b)
+		b.flush()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if noLinks && !slices.Equal(got, []string{"in.txt"}) {
+			t.Errorf("NoLinks: %v", got)
+		}
+		if !noLinks && !slices.Contains(got, "link.txt") {
+			t.Errorf("local search lost its links: %v", got)
+		}
+	}
+}

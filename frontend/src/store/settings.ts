@@ -271,7 +271,7 @@ export function subscribeAutoSave(): () => void {
   const onBlur = () => {
     if (!useSettings.getState().settings.autoSave) return
     for (const tab of useEditor.getState().tabs) {
-      if (tab.kind === 'file' && tab.dirty) void saveTab(tab.id)
+      if ((tab.kind === 'file' || tab.kind === 'remote-file') && tab.dirty) void saveTab(tab.id)
     }
   }
   window.addEventListener('blur', onBlur)

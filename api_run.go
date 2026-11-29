@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -231,6 +232,9 @@ func (r *RunAPI) SaveConfigs(root string, configs []runconfig.Config) ([]runconf
 // Start runs a configuration (saved or detected) under id, chosen by the
 // frontend. cols/rows size the PTY.
 func (r *RunAPI) Start(id, root string, cfg runconfig.Config, cols, rows int) error {
+	if err := checkRoot(root); err != nil {
+		return err
+	}
 	return r.app.startConfig(id, root, cfg, cols, rows)
 }
 
@@ -346,6 +350,9 @@ func (r *RunAPI) TestMarks(path, content string) []testrun.Mark {
 }
 
 func checkRoot(root string) error {
+	if err := localPath(root); err != nil {
+		return errors.New("the workspace folder is not a folder of this machine")
+	}
 	if !filepath.IsAbs(root) {
 		return fmt.Errorf("workspace folder %q is not absolute", root)
 	}

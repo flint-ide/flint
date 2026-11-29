@@ -108,5 +108,5 @@ type EditorContextAPI struct {
 // the open files, the active file or the selection change). The WebView is
 // not trusted: the snapshot is validated and bounded.
 func (e *EditorContextAPI) Update(snapshot mcptools.EditorSnapshot) error {
-	return e.app.mcpSources.Editor.Set(snapshot)
+	return e.app.mcpSources.Editor.Set(localEditor(snapshot))
 }

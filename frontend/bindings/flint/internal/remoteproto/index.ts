@@ -4,6 +4,8 @@
 export {
     Chat,
     ChatEvents,
+    GitFile,
+    GitStatus,
     LogEntry,
     OutputFile,
     Question,

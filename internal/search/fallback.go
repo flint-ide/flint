@@ -102,6 +102,9 @@ func runFallback(ctx context.Context, opts Options, b *batcher) (Summary, error)
 			}
 			return nil
 		}
+		if opts.NoLinks && !d.Type().IsRegular() { // no links, and no pipe that would block a read
+			return nil
+		}
 		if !globsAllow(rel, includes, excludes) {
 			return nil
 		}

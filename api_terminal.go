@@ -84,6 +84,8 @@ func (t *TerminalAPI) Start(id, cwd string, cols, rows int, env map[string]strin
 	}
 	if cwd == "" {
 		cwd, _ = os.UserHomeDir()
+	} else if err := localPath(cwd); err != nil {
+		return errors.New("a terminal starts in a folder of this machine")
 	}
 	vars, err := terminalEnv(env)
 	if err != nil {

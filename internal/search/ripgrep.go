@@ -33,6 +33,9 @@ type rgText struct {
 
 func ripgrepArgs(opts Options) []string {
 	args := []string{"--json", "--hidden", "--glob", "!.git", "--max-columns", "4000"}
+	if opts.NoLinks {
+		args = append(args, "--no-config") // the machine user's rc file must not add --follow or --pre
+	}
 	if !opts.Regex {
 		args = append(args, "--fixed-strings")
 	}
@@ -45,6 +48,10 @@ func ripgrepArgs(opts Options) []string {
 		args = append(args, "--word-regexp")
 	}
 	for _, g := range splitGlobs(opts.Include) {
+		if strings.HasPrefix(g, "-") {
+			args = append(args, "--glob="+g) // a value that cannot be read as a flag
+			continue
+		}
 		args = append(args, "--glob", g)
 	}
 	for _, g := range splitGlobs(opts.Exclude) {

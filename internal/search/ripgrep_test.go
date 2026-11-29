@@ -173,3 +173,17 @@ func TestRipgrepExitError(t *testing.T) {
 		})
 	}
 }
+
+func TestRipgrepArgsDashGlob(t *testing.T) {
+	args := ripgrepArgs(Options{Query: "x", Include: "--files, -x, *.go"})
+	for _, want := range []string{"--glob=--files", "--glob=-x"} {
+		if !slices.Contains(args, want) {
+			t.Errorf("args %q missing %q", args, want)
+		}
+	}
+	for i, a := range args {
+		if a == "--files" || a == "-x" {
+			t.Errorf("a glob stands alone at %d: %q", i, args)
+		}
+	}
+}

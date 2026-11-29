@@ -103,6 +103,102 @@ export class ChatEvents {
 }
 
 /**
+ * GitFile is one changed file of git.status.
+ */
+export class GitFile {
+    "path": string;
+    "origPath": string;
+    "kind": string;
+    "index": string;
+    "worktree": string;
+
+    /** Creates a new GitFile instance. */
+    constructor($$source: Partial<GitFile> = {}) {
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("origPath" in $$source)) {
+            this["origPath"] = "";
+        }
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+        if (!("index" in $$source)) {
+            this["index"] = "";
+        }
+        if (!("worktree" in $$source)) {
+            this["worktree"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GitFile instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GitFile {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GitFile($$parsedSource as Partial<GitFile>);
+    }
+}
+
+/**
+ * GitStatus is git.status's reply.
+ */
+export class GitStatus {
+    "branch": string;
+    "head": string;
+    "upstream": string;
+    "ahead": number;
+    "behind": number;
+    "operation": string;
+    "files": GitFile[];
+    "truncated": boolean;
+
+    /** Creates a new GitStatus instance. */
+    constructor($$source: Partial<GitStatus> = {}) {
+        if (!("branch" in $$source)) {
+            this["branch"] = "";
+        }
+        if (!("head" in $$source)) {
+            this["head"] = "";
+        }
+        if (!("upstream" in $$source)) {
+            this["upstream"] = "";
+        }
+        if (!("ahead" in $$source)) {
+            this["ahead"] = 0;
+        }
+        if (!("behind" in $$source)) {
+            this["behind"] = 0;
+        }
+        if (!("operation" in $$source)) {
+            this["operation"] = "";
+        }
+        if (!("files" in $$source)) {
+            this["files"] = [];
+        }
+        if (!("truncated" in $$source)) {
+            this["truncated"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GitStatus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GitStatus {
+        const $$createField6_0 = $$createType3;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("files" in $$parsedSource) {
+            $$parsedSource["files"] = $$createField6_0($$parsedSource["files"]);
+        }
+        return new GitStatus($$parsedSource as Partial<GitStatus>);
+    }
+}
+
+/**
  * LogEntry is a line of a run's log.
  */
 export class LogEntry {
@@ -207,7 +303,7 @@ export class Question {
      * Creates a new Question instance from a string or object.
      */
     static createFrom($$source: any = {}): Question {
-        const $$createField8_0 = $$createType3;
+        const $$createField8_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("options" in $$parsedSource) {
             $$parsedSource["options"] = $$createField8_0($$parsedSource["options"]);
@@ -311,9 +407,9 @@ export class Run {
      * Creates a new Run instance from a string or object.
      */
     static createFrom($$source: any = {}): Run {
-        const $$createField15_0 = $$createType4;
-        const $$createField16_0 = $$createType6;
-        const $$createField17_0 = $$createType8;
+        const $$createField15_0 = $$createType6;
+        const $$createField16_0 = $$createType8;
+        const $$createField17_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("actions" in $$parsedSource) {
             $$parsedSource["actions"] = $$createField15_0($$parsedSource["actions"]);
@@ -395,8 +491,8 @@ export class Step {
      * Creates a new Step instance from a string or object.
      */
     static createFrom($$source: any = {}): Step {
-        const $$createField11_0 = $$createType10;
-        const $$createField12_0 = $$createType12;
+        const $$createField11_0 = $$createType12;
+        const $$createField12_0 = $$createType14;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("question" in $$parsedSource) {
             $$parsedSource["question"] = $$createField11_0($$parsedSource["question"]);
@@ -559,7 +655,7 @@ export class Workflow {
      * Creates a new Workflow instance from a string or object.
      */
     static createFrom($$source: any = {}): Workflow {
-        const $$createField4_0 = $$createType6;
+        const $$createField4_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField4_0($$parsedSource["steps"]);
@@ -595,8 +691,8 @@ export class WorkflowList {
      * Creates a new WorkflowList instance from a string or object.
      */
     static createFrom($$source: any = {}): WorkflowList {
-        const $$createField0_0 = $$createType14;
-        const $$createField1_0 = $$createType4;
+        const $$createField0_0 = $$createType16;
+        const $$createField1_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("workflows" in $$parsedSource) {
             $$parsedSource["workflows"] = $$createField0_0($$parsedSource["workflows"]);
@@ -611,16 +707,18 @@ export class WorkflowList {
 // Private type creation functions
 const $$createType0 = agentsession$0.Event.createFrom;
 const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = agentsession$0.PermissionOption.createFrom;
+const $$createType2 = GitFile.createFrom;
 const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = $Create.Array($Create.Any);
-const $$createType5 = Step.createFrom;
-const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = LogEntry.createFrom;
+const $$createType4 = agentsession$0.PermissionOption.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = $Create.Array($Create.Any);
+const $$createType7 = Step.createFrom;
 const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = Question.createFrom;
-const $$createType10 = $Create.Nullable($$createType9);
-const $$createType11 = OutputFile.createFrom;
-const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = Workflow.createFrom;
+const $$createType9 = LogEntry.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = Question.createFrom;
+const $$createType12 = $Create.Nullable($$createType11);
+const $$createType13 = OutputFile.createFrom;
 const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = Workflow.createFrom;
+const $$createType16 = $Create.Array($$createType15);

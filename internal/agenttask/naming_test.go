@@ -99,7 +99,7 @@ func TestWorktreePathForTheSystem(t *testing.T) {
 	if got := filepath.Base(worktreePath("windows", "", "", "/src/app", "Nul")); got != "Nul-task" {
 		t.Errorf("windows: %q", got)
 	}
-	if got := worktreePath("linux", "", "", "/src/app", "nul"); got != "/src/app.worktrees/nul" {
+	if got := worktreePath("linux", "", "", filepath.FromSlash("/src/app"), "nul"); got != filepath.Join(filepath.FromSlash("/src"), "app.worktrees", "nul") {
 		t.Errorf("linux: %q", got)
 	}
 }

@@ -24,6 +24,9 @@ type Options struct {
 	// AllowDetached lets commands that act come from processes without a
 	// terminal (CI steps, cron jobs).
 	AllowDetached bool
+	// AllowDesktop lets Flint's desktop app on another computer drive this
+	// daemon over ssh (flint --remote-stdio, docs/design/remote-workspaces.md).
+	AllowDesktop bool
 	// NoConsole asks nothing on the daemon's terminal: every question is
 	// refused.
 	NoConsole bool
@@ -32,7 +35,7 @@ type Options struct {
 }
 
 // Usage is the help of flint daemon.
-const Usage = `Usage: flint daemon [--trust] [--allow-detached] [--no-console] [--] <folder>…
+const Usage = `Usage: flint daemon [--trust] [--allow-detached] [--allow-desktop] [--no-console] [--] <folder>…
 
 Runs Flint without a window for 1 to 16 folders (the first is the primary
 folder, the others are added to the workspace), until Ctrl-C or SIGTERM.
@@ -48,6 +51,14 @@ yes to approve. Without a terminal every question is refused.
                     job looks the same: use it only where no agent of yours
                     runs outside Flint. Decisions such as flint run approve
                     still need yes typed on this terminal.
+  --allow-desktop   let Flint's desktop app on another computer drive this
+                    daemon over ssh (Open Remote Workspace…): its runs,
+                    agent tasks and chats, with gates approved in that
+                    window. Only the user's own ssh login can connect.
+                    Use it only where agents on this machine run
+                    sandboxed (no access to your ssh keys or the network)
+                    or where you trust them with that: one that can ssh
+                    into this machine as you could do what the desktop can.
   --no-console      ask nothing on this terminal: refuse every question
   -h, --help        show this help
 `
@@ -66,6 +77,8 @@ func Parse(args []string, cwd string) (Options, error) {
 				o.Trust = true
 			case "--allow-detached":
 				o.AllowDetached = true
+			case "--allow-desktop":
+				o.AllowDesktop = true
 			case "--no-console":
 				o.NoConsole = true
 			case "-h", "--help":

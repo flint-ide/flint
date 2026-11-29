@@ -24,10 +24,12 @@ func (a *App) startCLI() {
 		a.logf("command line: %v", err)
 		return
 	}
-	srv, err := clisock.Start(clisock.Options{
+	opts := clisock.Options{
 		Paths: clisock.PathsFor(a.configDir), Registry: reg, Classify: a.cliClassifier(a.classifyCaller), Confirm: a.confirmDecision,
 		ConfirmAgent: a.confirmAgentCLI, Unlock: a.cliLock(),
-	})
+	}
+	a.remoteOptions(reg, &opts)
+	srv, err := clisock.Start(opts)
 	if err != nil {
 		a.logf("command line: %v", err)
 		return

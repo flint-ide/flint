@@ -173,3 +173,23 @@ func TestSecretsCutAndSQL(t *testing.T) {
 		}
 	}
 }
+
+// A Google API key (AIza and 35 more characters) is found by its shape, in
+// text and in a URL; a shorter one, or one inside a longer identifier, is
+// not a key.
+func TestSecretsGoogleAPIKey(t *testing.T) {
+	key := "AIzaSyA0123456789abcdefghijklmnopqrstu-" // 39 characters, ends in "-"
+	for _, tc := range []struct{ in, want string }{
+		{"key " + key + " expired", "key [google api key] expired"},
+		{"https://maps.test/api?key=" + key + "&page=2", "https://maps.test/api?key=[google api key]&page=2"},
+		{"GET /x?q=" + key, "GET /x?q=[google api key]"},
+		{"cut " + key[:30] + "…", "cut " + key[:30] + "…"},
+		{"AIzaShort", "AIzaShort"},
+		{"xAIza" + key[4:], "xAIza" + key[4:]},
+		{key + "abc", key + "abc"},
+	} {
+		if got := Secrets(tc.in); got != tc.want {
+			t.Errorf("Secrets(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

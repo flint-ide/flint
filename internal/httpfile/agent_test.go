@@ -132,6 +132,12 @@ func TestAgentReport(t *testing.T) {
 			leaks:   []string{"AIzaSyA-secret-key-123"},
 		},
 		{
+			name:  "literal key in the request as written",
+			req:   &Request{Method: "GET", URL: "https://maps.test/api?key=AIzaSyA0123456789abcdefghijklmnopqrstu&page=2"},
+			want:  []string{"GET https://maps.test/api?key=[redacted]&page=2"},
+			leaks: []string{"AIzaSyA0123456789"},
+		},
+		{
 			name:  "signed redirect and resolved URL",
 			resp:  &Response{Method: "GET", URL: "https://app:pw@s3.test/b?X-Amz-Credential=AKIA%2Fx&X-Amz-Signature=deadbeef42", FinalURL: "https://cdn.test/o?X-Amz-Signature=cafe1234#frag=tok", Proto: "HTTP/1.1", StatusText: "403 Forbidden"},
 			want:  []string{"Request: GET https://[credentials]@s3.test/b?X-Amz-Credential=[redacted]&X-Amz-Signature=[redacted]", "after redirects: https://cdn.test/o?X-Amz-Signature=[redacted]#frag=[redacted]"},
@@ -182,5 +188,29 @@ func TestAgentReport(t *testing.T) {
 				t.Errorf("%d body lines kept", n)
 			}
 		})
+	}
+}
+
+// The URL as written keeps its context and {{variable}} names, and loses
+// literal values of credential-named parameters and literal user info.
+func TestWrittenURL(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"https://maps.googleapis.com/api?key=AIzaSyA0123456789abcdefghijklmnopqrstu&page=2", "https://maps.googleapis.com/api?key=[redacted]&page=2"},
+		{"{{host}}/x?api_key={{k}}", "{{host}}/x?api_key={{k}}"},
+		{"{{host}}/x?token=abc{{x}}", "{{host}}/x?token=[redacted]"},
+		{"https://h/cb#access_token=ya29.secret&state=s1", "https://h/cb#access_token=[redacted]&state=s1"},
+		{"https://h/s?X-Amz-Signature=dead&X-Amz-Credential=AK&X-Amz-Security-Token=t&id=7", "https://h/s?X-Amz-Signature=[redacted]&X-Amz-Credential=[redacted]&X-Amz-Security-Token=[redacted]&id=7"},
+		{"https://h/a?Code=123&sig=abc&Password=x&sessionId=9", "https://h/a?Code=[redacted]&sig=[redacted]&Password=[redacted]&sessionId=[redacted]"},
+		{"https://h/a?page=2&q=status&monkey=1&keys=a", "https://h/a?page=2&q=status&monkey=1&keys=a"},
+		{"https://h/a?key=&flag", "https://h/a?key=&flag"},
+		{"https://u:p@h/", "https://[credentials]@h/"},
+		{"https://u@h/path?q=1", "https://[credentials]@h/path?q=1"},
+		{"https://{{user}}:{{pass}}@h/", "https://{{user}}:{{pass}}@h/"},
+		{"https://h/users/7", "https://h/users/7"},
+		{"{{host}}/users", "{{host}}/users"},
+	} {
+		if got := writtenURL(tc.in); got != tc.want {
+			t.Errorf("writtenURL(%q) = %q, want %q", tc.in, got, tc.want)
+		}
 	}
 }

@@ -73,3 +73,36 @@ func TestTierModels(t *testing.T) {
 		t.Fatal("DefaultTiers shares its map")
 	}
 }
+
+func TestChooseModel(t *testing.T) {
+	claudeCfg := Config{Model: "configured", Tiers: TierModels(Claude, nil)}
+	codexCfg := Config{Tiers: TierModels(Codex, nil)}
+	for _, tc := range []struct {
+		name          string
+		k             Kind
+		c             Config
+		step          string
+		stepEngine    Kind
+		defined       string
+		definedEngine Kind
+		want          ModelChoice
+	}{
+		{"step tier mapped", Claude, claudeCfg, TierStrong, "", "", "", ModelChoice{"opus", FromStep}},
+		{"step beats defined", Claude, claudeCfg, TierFast, "", TierStrong, "", ModelChoice{"haiku", FromStep}},
+		{"step tier unmapped falls to defined", Codex, codexCfg, TierStrong, "", "gpt-x", Codex, ModelChoice{"gpt-x", FromAgent}},
+		{"step tier unmapped falls to settings", Codex, Config{Model: "gpt-y", Tiers: map[string]string{}}, TierFast, "", "", "", ModelChoice{"gpt-y", FromSettings}},
+		{"step tier unmapped, nothing else: cli", Codex, codexCfg, TierFast, "", "", "", ModelChoice{"", FromCLI}},
+		{"step name on its engine", Claude, claudeCfg, "claude-haiku-4-5", Claude, "", "", ModelChoice{"claude-haiku-4-5", FromStep}},
+		{"step name on another engine", Codex, codexCfg, "claude-haiku-4-5", Claude, "", "", ModelChoice{"", FromCLI}},
+		{"defined tier", Claude, claudeCfg, "", "", TierBalanced, "", ModelChoice{"sonnet", FromAgent}},
+		{"defined name", Claude, claudeCfg, "", "", "claude-x", Claude, ModelChoice{"claude-x", FromAgent}},
+		{"defined name on another engine", Claude, claudeCfg, "", "", "gpt-x", Codex, ModelChoice{"configured", FromSettings}},
+		{"nothing set", Claude, Config{}, "", "", "", "", ModelChoice{"", FromCLI}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ChooseModel(tc.k, tc.c, tc.step, tc.stepEngine, tc.defined, tc.definedEngine); got != tc.want {
+				t.Errorf("ChooseModel = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}

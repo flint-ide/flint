@@ -17,15 +17,21 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// A script step's own loopback (Policy.Loopback, LinuxRules.PrivateNetwork):
-// the program runs in a user and a network namespace of its own, where the
-// only interface is its loopback. A Go process has threads and
+// A script step's own loopback (Policy.Loopback, LinuxRules.PrivateNetwork)
+// and its own pseudo-terminals (Policy.Terminals where Support says so,
+// LinuxRules.PrivateTerminals): the program runs in a user namespace of its
+// own and a network namespace, where the only interface is its loopback,
+// or a mount namespace, where /dev/pts is a new devpts instance that holds
+// none of the user's terminals, or both. A Go process has threads and
 // unshare(CLONE_NEWUSER) refuses those, so the launcher starts itself again
 // in the new namespaces and waits for it.
 
-// loopbackProbed caches ProbeLoopback: whether the kernel allows it does not
-// change while Flint runs.
-var loopbackProbed = sync.OnceValues(probeLoopback)
+// loopbackProbed and terminalsProbed cache the probes: whether the kernel
+// allows them does not change while Flint runs.
+var (
+	loopbackProbed  = sync.OnceValues(func() (bool, string) { return probeNamespaces(LinuxRules{PrivateNetwork: true}) })
+	terminalsProbed = sync.OnceValues(func() (bool, string) { return probeNamespaces(LinuxRules{PrivateTerminals: true}) })
+)
 
 // ProbeLoopback says whether a policy with Loopback can be enforced here,
 // and why not: it starts the launcher once, in new namespaces, to bring a
@@ -34,15 +40,24 @@ var loopbackProbed = sync.OnceValues(probeLoopback)
 // seccomp profile). It needs a launcher (Launcher) whose main calls Main.
 func ProbeLoopback() (ok bool, reason string) { return loopbackProbed() }
 
-// probeTimeout bounds ProbeLoopback.
+// ProbeTerminals says whether a policy with Terminals gets pseudo-terminals
+// of its own here (Support.PrivateTerminals), and why not: it starts the
+// launcher once, in new namespaces, to mount a devpts instance of its own.
+// Without, Terminals opens the computer's /dev/pts, the user's other
+// terminals included.
+func ProbeTerminals() (ok bool, reason string) { return terminalsProbed() }
+
+// probeTimeout bounds a probe.
 const probeTimeout = 5 * time.Second
 
-func probeLoopback() (bool, string) {
+// probeNamespaces starts the launcher with rules, as stage 2 would set its
+// namespaces up, and stops it there.
+func probeNamespaces(rules LinuxRules) (bool, string) {
 	launcher, err := Launcher()
 	if err != nil {
 		return false, err.Error()
 	}
-	data, err := json.Marshal(launchSpec{Argv: []string{"/bin/true"}, Linux: &LinuxRules{PrivateNetwork: true}, ProbeOnly: true})
+	data, err := json.Marshal(launchSpec{Argv: []string{"/bin/true"}, Linux: &rules, ProbeOnly: true})
 	if err != nil {
 		return false, err.Error()
 	}
@@ -54,17 +69,28 @@ func probeLoopback() (bool, string) {
 	if err == nil {
 		return true, ""
 	}
-	return false, loopbackReason(string(out), err)
+	return false, namespaceReason(string(out), err)
 }
 
-// loopbackReason turns the probe's failure into a reason for the user.
-func loopbackReason(out string, err error) string {
+// namespaceReason turns a probe's failure into a reason for the user. Only
+// a refused namespace means the system does not allow user namespaces; a
+// loopback or terminals that would not come up inside one are reported as
+// they are.
+func namespaceReason(out string, err error) string {
 	msg := strings.TrimSpace(out)
 	msg = strings.TrimPrefix(msg, "flint: sandbox launcher: ")
-	for _, refused := range []string{"operation not permitted", "permission denied", "no space left on device", "invalid argument"} {
-		if strings.Contains(msg, refused) {
-			return "unprivileged user namespaces are not allowed on this system (user.max_user_namespaces, or AppArmor's restriction on Ubuntu)"
+	if strings.HasPrefix(msg, namespaceFailure) {
+		for _, refused := range []string{"operation not permitted", "permission denied", "no space left on device", "invalid argument"} {
+			if strings.Contains(msg, refused) {
+				return "unprivileged user namespaces are not allowed on this system (user.max_user_namespaces, or AppArmor's restriction on Ubuntu)"
+			}
 		}
+	}
+	switch {
+	case strings.HasPrefix(msg, loopbackFailure):
+		msg = "the loopback of its own network namespace could not be brought up (" + strings.TrimPrefix(msg, loopbackFailure+": ") + ")"
+	case strings.HasPrefix(msg, terminalsFailure):
+		msg = "a devpts instance of its own could not be mounted (" + strings.TrimPrefix(msg, terminalsFailure+": ") + ")"
 	}
 	if msg == "" {
 		msg = err.Error()
@@ -75,12 +101,25 @@ func loopbackReason(out string, err error) string {
 	return msg
 }
 
+// The launcher's failures in the two stages start with these.
+const (
+	namespaceFailure = "namespaces of its own"
+	loopbackFailure  = "its own loopback"
+	terminalsFailure = "its own pseudo-terminals"
+)
+
 // namespaceStage is stage 1: it starts the launcher again (stage 2) in a new
 // user namespace, its uid and gid mapped to themselves, and a new network
-// namespace, then waits for it and ends as it ended. The child stays in this
-// process group and session, so the runner's stop and the terminal's Ctrl-C
-// reach it directly; SIGTERM and SIGHUP sent to this process alone are
-// passed on. It runs nothing else and reads nothing from the child.
+// namespace (PrivateNetwork) or mount namespace (PrivateTerminals), then
+// waits for it and ends as it ended. A user who is not root would lose
+// every capability when stage 2 starts (execve as a non-root uid), so the
+// ones stage 2 needs are passed as ambient capabilities: CAP_NET_ADMIN to
+// bring its loopback up, CAP_SYS_ADMIN to mount its devpts. It drops them
+// with all the others (dropCapabilities) before it confines itself. The
+// child stays in this process group and session, so the runner's stop and
+// the terminal's Ctrl-C reach it directly; SIGTERM and SIGHUP sent to this
+// process alone are passed on. It runs nothing else and reads nothing from
+// the child.
 func namespaceStage(spec launchSpec, env []string) error {
 	self, err := launcherPath()
 	if err != nil {
@@ -95,18 +134,28 @@ func namespaceStage(spec launchSpec, env []string) error {
 	cmd.Env = append(append([]string{}, env...), launchEnv+"="+string(data))
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	uid, gid := os.Getuid(), os.Getgid()
+	flags, caps := uintptr(syscall.CLONE_NEWUSER), []uintptr(nil)
+	if spec.Linux.PrivateNetwork {
+		flags |= syscall.CLONE_NEWNET
+		caps = append(caps, unix.CAP_NET_ADMIN)
+	}
+	if spec.Linux.PrivateTerminals {
+		flags |= syscall.CLONE_NEWNS
+		caps = append(caps, unix.CAP_SYS_ADMIN)
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		Cloneflags:                 syscall.CLONE_NEWUSER | syscall.CLONE_NEWNET,
+		Cloneflags:                 flags,
 		UidMappings:                []syscall.SysProcIDMap{{ContainerID: uid, HostID: uid, Size: 1}},
 		GidMappings:                []syscall.SysProcIDMap{{ContainerID: gid, HostID: gid, Size: 1}},
 		GidMappingsEnableSetgroups: false,
+		AmbientCaps:                caps,
 		Pdeathsig:                  syscall.SIGKILL,
 	}
 	// Notify, not Ignore: an ignored signal stays ignored in the child.
 	signals := make(chan os.Signal, 8)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGTERM, syscall.SIGHUP)
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("a network namespace of its own: %w", err)
+		return fmt.Errorf("%s: %w", namespaceFailure, err)
 	}
 	go func() {
 		for sig := range signals {
@@ -157,6 +206,65 @@ func privateLoopback() error {
 	ifr.SetUint16(ifr.Uint16() | unix.IFF_UP)
 	if err := unix.IoctlIfreq(fd, unix.SIOCSIFFLAGS, ifr); err != nil {
 		return fmt.Errorf("SIOCSIFFLAGS: %w", err)
+	}
+	return nil
+}
+
+// privateTerminals is stage 2's other set-up: in its own mount namespace
+// (mounts made there are not seen outside it), a new devpts instance on
+// /dev/pts and its multiplexer over /dev/ptmx. The pseudo-terminals the
+// program opens are then of that instance, and the user's own, of the
+// computer's instance, are not under /dev/pts any more (nor reachable
+// otherwise: Landlock's rule is on the new instance). It refuses to run in
+// the computer's own user namespace, where it would change the computer's
+// mounts.
+func privateTerminals() error {
+	uidMap, err := os.ReadFile("/proc/self/uid_map")
+	if err != nil {
+		return err
+	}
+	if strings.Join(strings.Fields(string(uidMap)), " ") == "0 0 4294967295" {
+		return errors.New("not in a user namespace of its own")
+	}
+	if err := unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, ""); err != nil {
+		return fmt.Errorf("private mounts: %w", err)
+	}
+	// No gid=: the tty group is not mapped in this namespace; the
+	// terminals get the user's group.
+	if err := unix.Mount("devpts", "/dev/pts", "devpts", unix.MS_NOSUID|unix.MS_NOEXEC, "newinstance,ptmxmode=0666,mode=0620"); err != nil {
+		return fmt.Errorf("devpts: %w", err)
+	}
+	if err := unix.Mount("/dev/pts/ptmx", "/dev/ptmx", "", unix.MS_BIND, ""); err != nil {
+		return fmt.Errorf("/dev/ptmx: %w", err)
+	}
+	return nil
+}
+
+// dropCapabilities ends stage 2's privileges once its loopback is up: no
+// ambient or inheritable capabilities, none permitted or effective, and,
+// when it can (a launcher started as root, which would regain them all at
+// execve), an empty bounding set. The program it runs then has no
+// capability, in its namespace or any other.
+func dropCapabilities() error {
+	if err := unix.Prctl(unix.PR_CAP_AMBIENT, unix.PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0); err != nil {
+		return fmt.Errorf("ambient capabilities: %w", err)
+	}
+	for c := 0; c <= unix.CAP_LAST_CAP; c++ {
+		err := unix.Prctl(unix.PR_CAPBSET_DROP, uintptr(c), 0, 0, 0)
+		if errors.Is(err, unix.EINVAL) {
+			break // beyond this kernel's capabilities
+		}
+		if err != nil {
+			if os.Geteuid() == 0 {
+				return fmt.Errorf("bounding set: %w", err)
+			}
+			break // without CAP_SETPCAP: a non-root execve gains nothing from it
+		}
+	}
+	hdr := unix.CapUserHeader{Version: unix.LINUX_CAPABILITY_VERSION_3}
+	var data [2]unix.CapUserData
+	if err := unix.Capset(&hdr, &data[0]); err != nil {
+		return fmt.Errorf("capset: %w", err)
 	}
 	return nil
 }

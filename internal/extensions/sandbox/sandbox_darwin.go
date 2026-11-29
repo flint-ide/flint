@@ -46,7 +46,7 @@ func probe() Support {
 		return Support{Reason: "sandbox-exec doesn't work here: " + msg}
 	}
 	return Support{Available: true, Mechanism: "sandbox-exec", Gaps: []string{
-		"Internet access and local sockets are allowed or blocked together: an extension that declares one gets both.",
+		"Local sockets cannot be blocked while Internet access is allowed: an extension that declares network gets both.",
 	}}
 }
 
@@ -75,3 +75,9 @@ func launcherPath() (string, error) { return os.Executable() }
 // ProbeLoopback: the profile always limits a step to localhost here (the
 // computer's own: macOS has no private one for an unprivileged process).
 func ProbeLoopback() (ok bool, reason string) { return true, "" }
+
+// ProbeTerminals: macOS has no private pseudo-terminal instance; a step
+// with Terminals can open the computer's /dev/ttys*.
+func ProbeTerminals() (ok bool, reason string) {
+	return false, "macOS cannot give a process pseudo-terminals of its own"
+}

@@ -55,6 +55,13 @@ type Support struct {
 	// finding out on Linux starts a process.
 	Loopback       bool
 	LoopbackReason string
+	// PrivateTerminals: a policy with Terminals gets pseudo-terminals of
+	// its own, a devpts instance in a mount namespace of its own (Linux,
+	// where unprivileged user namespaces are allowed); without, it opens
+	// the computer's, where the user's other terminals are too.
+	// PrivateTerminalsReason says why not. ProbeTerminals fills them.
+	PrivateTerminals       bool
+	PrivateTerminalsReason string
 
 	// landlockABI and seccomp are what the Linux launcher may use.
 	landlockABI int
@@ -71,10 +78,11 @@ type launchSpec struct {
 	// OpenFiles caps RLIMIT_NOFILE; core dumps are always turned off.
 	OpenFiles uint64 `json:"openFiles"`
 	// Stage is 2 in the launcher a Linux launcher started in new
-	// namespaces (LinuxRules.PrivateNetwork); 0 otherwise.
+	// namespaces (LinuxRules.PrivateNetwork, PrivateTerminals); 0
+	// otherwise.
 	Stage int `json:"stage,omitempty"`
-	// ProbeOnly: stage 2 brings its loopback up and exits 0 instead of
-	// running Argv (ProbeLoopback).
+	// ProbeOnly: stage 2 sets its namespaces up and exits 0 instead of
+	// running Argv (ProbeLoopback, ProbeTerminals).
 	ProbeOnly bool `json:"probeOnly,omitempty"`
 }
 

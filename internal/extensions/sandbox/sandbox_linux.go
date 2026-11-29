@@ -83,6 +83,7 @@ func seccompAvailable() bool {
 // the network.
 func wrap(p Policy, s Support, argv []string) (launchSpec, error) {
 	rules := p.LinuxRules(s.landlockABI, s.seccomp)
+	rules.PrivateTerminals = p.Terminals && s.PrivateTerminals
 	if rules.PrivateNetwork && !s.Loopback {
 		why := s.LoopbackReason
 		if why == "" {
@@ -95,9 +96,10 @@ func wrap(p Policy, s Support, argv []string) (launchSpec, error) {
 
 // launch confines this process (this thread: the caller locked it) and
 // replaces it with the program. It returns only on failure. With a private
-// network it first starts itself again in new namespaces (stage 1, which
-// waits and never returns), and that second launcher (stage 2) brings its
-// loopback up before it confines itself.
+// network or private terminals it first starts itself again in new
+// namespaces (stage 1, which waits and never returns), and that second
+// launcher (stage 2) brings its loopback up and mounts its devpts before it
+// drops its capabilities and confines itself.
 func launch(spec launchSpec, env []string) error {
 	if spec.Linux == nil {
 		return errors.New("no rules to apply")
@@ -105,12 +107,23 @@ func launch(spec launchSpec, env []string) error {
 	if err := setLimits(spec.OpenFiles); err != nil {
 		return fmt.Errorf("resource limits: %w", err)
 	}
+	private := spec.Linux.PrivateNetwork || spec.Linux.PrivateTerminals
 	switch {
-	case spec.Linux.PrivateNetwork && spec.Stage != 2:
+	case private && spec.Stage != 2:
 		return namespaceStage(spec, env)
-	case spec.Linux.PrivateNetwork:
-		if err := privateLoopback(); err != nil {
-			return fmt.Errorf("its own loopback: %w", err)
+	case private:
+		if spec.Linux.PrivateNetwork {
+			if err := privateLoopback(); err != nil {
+				return fmt.Errorf("%s: %w", loopbackFailure, err)
+			}
+		}
+		if spec.Linux.PrivateTerminals {
+			if err := privateTerminals(); err != nil {
+				return fmt.Errorf("%s: %w", terminalsFailure, err)
+			}
+		}
+		if err := dropCapabilities(); err != nil {
+			return err
 		}
 		if spec.ProbeOnly {
 			os.Exit(0)

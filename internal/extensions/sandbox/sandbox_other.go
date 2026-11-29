@@ -25,3 +25,8 @@ func launcherPath() (string, error) { return os.Executable() }
 func ProbeLoopback() (ok bool, reason string) {
 	return false, "Flint has no sandbox for " + runtime.GOOS
 }
+
+// ProbeTerminals: no sandbox, so no pseudo-terminals of its own.
+func ProbeTerminals() (ok bool, reason string) {
+	return false, "Flint has no sandbox for " + runtime.GOOS
+}

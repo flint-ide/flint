@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -32,6 +33,23 @@ func init() {
 		_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 		time.Sleep(5 * time.Second)
 		return "", errors.New("still alive")
+	}
+	extraOps["openrw"] = func(arg string) (string, error) {
+		f, err := os.OpenFile(arg, os.O_RDWR|unix.O_NOCTTY, 0)
+		if err != nil {
+			return "", err
+		}
+		return "", f.Close()
+	}
+	extraOps["caps"] = func(string) (string, error) {
+		data, err := os.ReadFile("/proc/self/status")
+		var caps []string
+		for _, line := range strings.Split(string(data), "\n") {
+			if strings.HasPrefix(line, "Cap") && !strings.HasPrefix(line, "CapBnd") {
+				caps = append(caps, strings.Join(strings.Fields(line), " "))
+			}
+		}
+		return strings.Join(caps, ", "), err
 	}
 	extraOps["pidsleep"] = func(arg string) (string, error) {
 		if err := os.WriteFile(arg, []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
@@ -144,15 +162,80 @@ func TestScriptStepSandboxForTestSuites(t *testing.T) {
 
 	// Terminals on: only where this test itself may open one (not inside
 	// a sandbox that forbids them, such as an older Flint's script step).
-	if _, err := openPty(""); err != nil {
+	// In CI it must: the positive case cannot vanish there.
+	hostTTY, err := hostPty(t)
+	if err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatalf("CI=%s: no pseudo-terminals outside the sandbox: %v", os.Getenv("CI"), err)
+		}
 		t.Skipf("no pseudo-terminals outside the sandbox either: %v", err)
 	}
-	ops = []op{{"pty", ""}}
-	results = st.run(t, st.policy(t, func(r *ScriptRequest) { r.Terminals = true }), s, ops...)
-	expect(t, ops, results, "ok")
+	terminals := st.policy(t, func(r *ScriptRequest) { r.Terminals = true })
+
+	// The computer's /dev/pts, where namespaces are not available: the
+	// user's other terminals are reachable too (the documented risk).
+	shared := s
+	shared.PrivateTerminals = false
+	ops = []op{{"pty", ""}, {"openrw", hostTTY}}
+	results = st.run(t, terminals, shared, ops...)
+	expect(t, ops, results, "ok", "ok")
 	if !strings.HasPrefix(results[0].Out, "/dev/pts/") {
 		t.Errorf("pty = %q", results[0].Out)
 	}
+
+	// A devpts instance of its own: its terminals work, the user's are
+	// not there.
+	if ok, why := ProbeTerminals(); !ok {
+		t.Skipf("no pseudo-terminals of its own here: %s", why)
+	}
+	own := s
+	own.PrivateTerminals = true
+	ops = []op{{"pty", ""}, {"openrw", hostTTY}, {"caps", ""}}
+	results = st.run(t, terminals, own, ops...)
+	if results[1].Err == "" {
+		t.Errorf("the computer's terminal %s opened in the sandbox", hostTTY)
+	}
+	expect(t, ops[:1], results[:1], "ok")
+	if !strings.HasPrefix(results[0].Out, "/dev/pts/") {
+		t.Errorf("pty = %q", results[0].Out)
+	}
+	if results[2].Out != noCaps {
+		t.Errorf("capabilities = %q, want %q", results[2].Out, noCaps)
+	}
+
+	// With its own loopback too: both namespaces in one stage.
+	if ok, _ := ProbeLoopback(); ok {
+		own.Loopback = true
+		ops = []op{{"pty", ""}, {"echo", "127.0.0.1:0"}, {"openrw", hostTTY}}
+		results = st.run(t, st.policy(t, func(r *ScriptRequest) { r.Terminals, r.Loopback = true, true }), own, ops...)
+		expect(t, ops[:2], results[:2], "ok", "ok")
+		if results[2].Err == "" {
+			t.Errorf("the computer's terminal %s opened with its own loopback", hostTTY)
+		}
+	}
+}
+
+// noCaps is /proc/self/status's capability lines of a process with none.
+const noCaps = "CapInh: 0000000000000000, CapPrm: 0000000000000000, CapEff: 0000000000000000, CapAmb: 0000000000000000"
+
+// hostPty opens a pseudo-terminal outside the sandbox, as the user's other
+// terminal, until the test ends, and returns its path.
+func hostPty(t *testing.T) (string, error) {
+	t.Helper()
+	ptmx, err := os.OpenFile("/dev/ptmx", os.O_RDWR, 0)
+	if err != nil {
+		return "", err
+	}
+	t.Cleanup(func() { ptmx.Close() })
+	fd := int(ptmx.Fd())
+	if err := unix.IoctlSetPointerInt(fd, unix.TIOCSPTLCK, 0); err != nil {
+		return "", err
+	}
+	n, err := unix.IoctlGetUint32(fd, unix.TIOCGPTN)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("/dev/pts/%d", n), nil
 }
 
 func TestScriptStepOwnLoopback(t *testing.T) {
@@ -194,6 +277,13 @@ func TestScriptStepOwnLoopback(t *testing.T) {
 	expect(t, ops, results, want...)
 	if results[0].Out != "echo hello" {
 		t.Errorf("echo = %q", results[0].Out)
+	}
+
+	// No capability is left to the program, whoever started Flint.
+	capsOps := []op{{"caps", ""}}
+	results = st.run(t, st.policy(t, func(r *ScriptRequest) { r.Loopback = true }), s, capsOps...)
+	if results[0].Out != noCaps {
+		t.Errorf("capabilities as uid %d = %q, want %q", os.Getuid(), results[0].Out, noCaps)
 	}
 
 	// Exit statuses come back through the namespace stage.
@@ -251,16 +341,121 @@ func TestOwnLoopbackNeedsSupport(t *testing.T) {
 	}
 }
 
-func TestLoopbackReason(t *testing.T) {
+func TestNamespaceReason(t *testing.T) {
 	for out, want := range map[string]string{
-		"flint: sandbox launcher: a network namespace of its own: fork/exec /proc/self/exe: operation not permitted": "unprivileged user namespaces are not allowed",
-		"flint: sandbox launcher: its own loopback: SIOCSIFFLAGS: permission denied":                                 "unprivileged user namespaces are not allowed",
-		"flint: sandbox launcher: a network namespace of its own: fork/exec /proc/self/exe: no space left on device": "unprivileged user namespaces are not allowed",
+		"flint: sandbox launcher: namespaces of its own: fork/exec /proc/self/exe: operation not permitted": "unprivileged user namespaces are not allowed",
+		"flint: sandbox launcher: its own loopback: SIOCSIFFLAGS: operation not permitted":                  "could not be brought up (SIOCSIFFLAGS: operation not permitted)",
+		"flint: sandbox launcher: namespaces of its own: fork/exec /proc/self/exe: no space left on device": "unprivileged user namespaces are not allowed",
+		"flint: sandbox launcher: its own pseudo-terminals: devpts: operation not permitted":                "devpts instance of its own could not be mounted (devpts: operation not permitted)",
 		"":                           "exit status 126",
 		"flint: sandbox launcher: x": "x",
 	} {
-		if got := loopbackReason(out, errors.New("exit status 126")); !strings.Contains(got, want) {
+		if got := namespaceReason(out, errors.New("exit status 126")); !strings.Contains(got, want) {
 			t.Errorf("%q: %q, want %q", out, got, want)
+		}
+	}
+}
+
+// The loopback level as a desktop user has it: a launcher that is not root
+// still brings its loopback up (CAP_NET_ADMIN, passed to stage 2) and
+// mounts its devpts (CAP_SYS_ADMIN), and the program it runs has no
+// capability left. Run as root, the test starts a
+// copy of itself as nobody; it is skipped only where that is impossible.
+func TestOwnLoopbackAsNonRoot(t *testing.T) {
+	s := needLandlock(t)
+	if ok, why := ProbeLoopback(); !ok {
+		t.Skipf("no loopback of its own here: %s", why)
+	}
+	s.Loopback = true
+	s.PrivateTerminals, _ = ProbeTerminals()
+	hostTTY, err := hostPty(t)
+	if err != nil {
+		t.Skipf("no pseudo-terminals: %v", err)
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err := os.MkdirTemp("/tmp", "flint-nonroot-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	program := self
+	var cred *syscall.Credential
+	if os.Getuid() == 0 {
+		// nobody must reach the binary: Go's build folders are root's.
+		program = filepath.Join(dir, "sandbox.test")
+		data, err := os.ReadFile(self)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(program, data, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cred = &syscall.Credential{Uid: 65534, Gid: 65534}
+	}
+	p := Policy{GOOS: "linux", ExtensionDir: filepath.Dir(program), ExecFiles: Interpreters(program, ""), Loopback: true, Terminals: true}
+	args, env, err := Command(program, p, s, []string{program})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops := []op{{"echo", "127.0.0.1:0"}, {"caps", ""}, {"openrw", hostTTY}, {"pty", ""}}
+	raw, _ := json.Marshal(ops)
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Env = append([]string{helperEnv + "=" + string(raw)}, env...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: cred}
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		if cred != nil && strings.Contains(stderr.String(), namespaceFailure) {
+			t.Skipf("this system lets root, not nobody, make user namespaces: %s", stderr.String())
+		}
+		t.Fatalf("as uid %d: %v: %s", os.Getuid(), err, stderr.String())
+	}
+	var results []result
+	if err := json.Unmarshal(out, &results); err != nil || len(results) != len(ops) {
+		t.Fatalf("helper output %q: %v", out, err)
+	}
+	expect(t, ops[:2], results[:2], "ok", "ok")
+	if s.PrivateTerminals {
+		expect(t, ops[3:], results[3:], "ok")
+	} else {
+		t.Log("no pseudo-terminals of its own here")
+	}
+	if results[0].Out != "echo hello" {
+		t.Errorf("echo = %q", results[0].Out)
+	}
+	if results[1].Out != noCaps {
+		t.Errorf("capabilities = %q, want %q", results[1].Out, noCaps)
+	}
+	if results[2].Err == "" && cred != nil {
+		t.Errorf("the computer's terminal %s opened as nobody", hostTTY)
+	}
+}
+
+// Terminals get a devpts of their own only where the system can make one
+// (Support.PrivateTerminals) and only when they are asked for.
+func TestPrivateTerminalsInSpec(t *testing.T) {
+	for _, tt := range []struct {
+		terminals, private, want bool
+	}{
+		{false, false, false},
+		{false, true, false},
+		{true, false, false},
+		{true, true, true},
+	} {
+		p := Policy{GOOS: "linux", ExtensionDir: "/w", Terminals: tt.terminals}
+		spec, err := wrap(p, Support{Available: true, landlockABI: 6, PrivateTerminals: tt.private}, []string{"/bin/true"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if spec.Linux.PrivateTerminals != tt.want {
+			t.Errorf("terminals %v, system can %v: private %v, want %v", tt.terminals, tt.private, spec.Linux.PrivateTerminals, tt.want)
 		}
 	}
 }

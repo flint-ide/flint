@@ -45,31 +45,31 @@ function ServerRows({ info }: { info: lsp.LanguageInfo }) {
       </Row>
       <details open={!isDefaultServer(server) ? true : undefined} className="settings-details">
         <summary>Server and arguments</summary>
-      <Row label="Server" hint={`Empty tries ${(servers ?? []).join(', ')} in this order. Install: ${install}`}>
-        <CheckedField
-          value={server.command}
-          list={listId}
-          placeholder="Automatic"
-          check={(command) => check({ command })}
-          onCommit={(command) => commit({ command })}
-        />
-        <datalist id={listId}>
-          {(servers ?? []).map((s) => <option key={s} value={s} />)}
-        </datalist>
-      </Row>
-      <Row label="Extra arguments" hint="One per line, after the server's own (--stdio…).">
-        <CheckedField
-          multiline
-          value={formatArgs(server.args)}
-          check={(text) => check({ args: parseArgs(text) })}
-          onCommit={(text) => commit({ args: parseArgs(text) })}
-        />
-      </Row>
-      {!isDefaultServer(server) && (
-        <div className="settings-actions">
-          <Button variant="plain" onClick={() => commit({ ...EMPTY_SERVER, args: [] })}>Reset {label || language} to Defaults</Button>
-        </div>
-      )}
+        <Row label="Server" hint={`Empty tries ${(servers ?? []).join(', ')} in this order. Install: ${install}`}>
+          <CheckedField
+            value={server.command}
+            list={listId}
+            placeholder="Automatic"
+            check={(command) => check({ command })}
+            onCommit={(command) => commit({ command })}
+          />
+          <datalist id={listId}>
+            {(servers ?? []).map((s) => <option key={s} value={s} />)}
+          </datalist>
+        </Row>
+        <Row label="Extra arguments" hint="One per line, after the server's own (--stdio…).">
+          <CheckedField
+            multiline
+            value={formatArgs(server.args)}
+            check={(text) => check({ args: parseArgs(text) })}
+            onCommit={(text) => commit({ args: parseArgs(text) })}
+          />
+        </Row>
+        {!isDefaultServer(server) && (
+          <div className="settings-actions">
+            <Button variant="plain" onClick={() => commit({ ...EMPTY_SERVER, args: [] })}>Reset {label || language} to Defaults</Button>
+          </div>
+        )}
       </details>
     </>
   )

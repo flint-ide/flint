@@ -101,7 +101,7 @@ A collision with a built-in is a note, not a validation error, on purpose. A lat
 
 A conflict *within* the list is an error, because it is the user's own mistake and has no sensible winner: two entries with the same language id, or the same extension or file name in two entries.
 
-Extensions that already contribute one of the new built-in languages (`ruby`, for example) yield to Flint's from now on, as they already do for Go. Their debuggers and test runners keep working, because they refer to the language by id, and the built-in ids are the usual ones (`ruby`, `java`, `csharp`, …). A user who preferred the extension's server sets `languageServers.ruby.command` to it. The documentation and the release notes say so.
+Extensions that already contribute one of the new built-in languages (`ruby`, for example) yield to Flint's from now on, as they already do for Go. Their debuggers and test runners keep working, because they refer to the language by id, and the built-in ids are the usual ones (`ruby`, `java`, `csharp`, …). Two built-ins serve several ids with one server: C and C++ (`cpp`) and Bash (`bash`). For tools a file's language is its LSP languageId there (`c`, `cpp`, `shellscript`), so an extension that contributes `c` or `shellscript` keeps its debugger, test runner and decorations; `ToolByID` on the spec says so, and `lsp.LanguageOf` and the frontend's `toolLanguage` apply it. A user who preferred the extension's server sets `languageServers.ruby.command` to it. The documentation and the release notes say so.
 
 ## How it is built
 

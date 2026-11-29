@@ -131,10 +131,16 @@ func CheckCustomLanguageServers(list []CustomLanguageServer) []CustomLanguageChe
 }
 
 // repeatedFileType records c's file types in seen and returns the first one
-// an earlier entry already has ("" when none).
+// an earlier entry already has ("" when none). A type listed twice in c
+// itself is not a repeat.
 func repeatedFileType(c CustomLanguageServer, seen map[string]bool) string {
 	dup := ""
+	own := map[string]bool{}
 	mark := func(k, shown string) {
+		if own[k] {
+			return
+		}
+		own[k] = true
 		if seen[k] && dup == "" {
 			dup = shown
 		}

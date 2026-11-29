@@ -245,10 +245,13 @@ func extensionLanguage(name string) (ExtensionLanguage, bool) {
 
 // LanguageOf names the language of path: Flint's own ("go", "ruby", …)
 // first, else a custom or extension language, with or without a server.
-// label is its name for messages ("Ruby").
+// label is its name for messages ("Ruby"). For C and shell files the id is
+// the LSP languageId ("c", "cpp", "shellscript"), which an extension's
+// debugger, test runner and decorations refer to; use languageFor for the
+// server's language.
 func LanguageOf(path string) (language, label string, ok bool) {
 	if k, ok := builtinFor(path); ok {
-		return k.language, displayName(k.language), true
+		return k.toolLanguage(), displayName(k.language), true
 	}
 	if l, ok := extensionLanguageFor(path); ok {
 		if l.Label == "" {

@@ -5,6 +5,8 @@ import { fileTypeFor, sameFileTypes, setFileTypes, type FileType } from './fileT
 const table: FileType[] = [
   { language: 'go', label: 'Go', extensions: ['.go'], server: true, builtin: true },
   { language: 'ruby', label: 'Ruby', extensions: ['.rb'], filenames: ['Gemfile'], server: true, builtin: true },
+  { language: 'cpp', label: 'C and C++', extensions: ['.c', '.cpp'], server: true, builtin: true, toolLanguages: { '.c': 'c' } },
+  { language: 'bash', label: 'Bash', extensions: ['.sh'], filenames: ['.bashrc'], server: true, builtin: true, toolLanguages: { '.sh': 'shellscript', '.bashrc': 'shellscript' } },
   { language: 'mine', label: 'Mine', extensions: ['.ex', '.go'], filenames: ['mix.lock'], server: true },
   { language: 'elixir', label: 'Elixir', extensions: ['.ex', '.exs'], server: true },
   { language: 'lockfmt', label: 'Lock', extensions: ['.lock'], server: true },
@@ -20,9 +22,18 @@ describe('fileTypeFor', () => {
     assert.equal(fileTypeFor('/p/a.go'), undefined)
   })
 
+  it('names the tool language by the LSP languageId where the server language differs', () => {
+    setFileTypes(table)
+    assert.equal(fileTypeFor('/p/a.c')?.toolLanguage, 'c')
+    assert.equal(fileTypeFor('/p/a.cpp')?.toolLanguage, 'cpp')
+    assert.equal(fileTypeFor('/p/run.SH')?.toolLanguage, 'shellscript')
+    assert.equal(fileTypeFor('/home/u/.bashrc')?.toolLanguage, 'shellscript')
+    assert.equal(fileTypeFor('/p/a.rb')?.toolLanguage, 'ruby')
+  })
+
   it('finds a language by extension, ignoring case', () => {
     setFileTypes(table)
-    assert.deepEqual(fileTypeFor('/p/main.go'), { language: 'go', label: 'Go', server: true })
+    assert.deepEqual(fileTypeFor('/p/main.go'), { language: 'go', label: 'Go', server: true, toolLanguage: 'go' })
     assert.equal(fileTypeFor('/p/MAIN.GO')?.language, 'go')
     assert.equal(fileTypeFor('/p/notes.txt'), undefined)
     assert.equal(fileTypeFor('/p/.go'), undefined) // a dot file has no extension

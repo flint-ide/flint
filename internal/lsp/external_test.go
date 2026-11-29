@@ -102,6 +102,13 @@ func TestLanguageOfCoversLanguagesWithoutServer(t *testing.T) {
 		{"/p/a.ex", "elixir", "Elixir"}, // no server, still a language
 		{"/p/main.go", "go", "Go"},      // Flint's own wins
 		{"/p/x.py", "python", "Python"},
+		// Tools refer to C and shell files by LSP languageId, so an
+		// extension that contributes "c" or "shellscript" keeps its debugger.
+		{"/p/a.c", "c", "C and C++"},
+		{"/p/a.h", "c", "C and C++"},
+		{"/p/a.cpp", "cpp", "C and C++"},
+		{"/p/run.sh", "shellscript", "Bash"},
+		{"/home/u/.bashrc", "shellscript", "Bash"},
 		{"/p/x.txt", "", ""},
 	} {
 		language, label, ok := LanguageOf(tc.path)

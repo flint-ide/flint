@@ -26,6 +26,10 @@ type serverSpec struct {
 	// code, a tool the folder names, or fetches what the folder names);
 	// "" runs it anywhere.
 	Trust string
+	// ToolByID: an extension's debugger, test runner and decoration sets
+	// refer to a file by its LSP languageId ("c", "shellscript"), not by the
+	// server language ("cpp", "bash"), because one server serves several ids.
+	ToolByID bool
 }
 
 // ext builds an Extensions map from one languageId and its extensions.
@@ -71,7 +75,7 @@ var specs = []serverSpec{
 	// clangd reads compile_commands.json and .clangd but runs no compiler
 	// (Flint never passes --query-driver), so it needs no trust.
 	{
-		Language: "cpp", Label: "C and C++",
+		Language: "cpp", Label: "C and C++", ToolByID: true,
 		Extensions: merge(ext("c", ".c", ".h"), ext("cpp", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx")),
 		Candidates: [][]string{{"clangd"}},
 		Install:    "brew install llvm   (or apt install clangd)",
@@ -123,7 +127,7 @@ var specs = []serverSpec{
 	},
 	// bash-language-server parses files and may run the user's own shellcheck.
 	{
-		Language: "bash", Label: "Bash", Extensions: ext("shellscript", ".sh", ".bash"),
+		Language: "bash", Label: "Bash", ToolByID: true, Extensions: ext("shellscript", ".sh", ".bash"),
 		Filenames:  ext("shellscript", ".bashrc", ".bash_profile", ".bash_aliases"),
 		Candidates: [][]string{{"bash-language-server", "start"}},
 		Install:    "npm i -g bash-language-server",
@@ -146,16 +150,27 @@ var specs = []serverSpec{
 // that no file type is claimed twice.
 var builtinByExt, builtinByFilename = indexSpecs()
 
-type fileKind struct{ language, languageID string }
+type fileKind struct {
+	language, languageID string
+	toolByID             bool
+}
+
+// toolLanguage is the id extension tools know the file's language by.
+func (k fileKind) toolLanguage() string {
+	if k.toolByID {
+		return k.languageID
+	}
+	return k.language
+}
 
 func indexSpecs() (byExt, byName map[string]fileKind) {
 	byExt, byName = map[string]fileKind{}, map[string]fileKind{}
 	for _, s := range specs {
 		for e, id := range s.Extensions {
-			byExt[e] = fileKind{s.Language, id}
+			byExt[e] = fileKind{s.Language, id, s.ToolByID}
 		}
 		for f, id := range s.Filenames {
-			byName[f] = fileKind{s.Language, id}
+			byName[f] = fileKind{s.Language, id, s.ToolByID}
 		}
 	}
 	return byExt, byName

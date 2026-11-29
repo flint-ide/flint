@@ -211,3 +211,23 @@ func TestParseCustomLanguageWithoutLanguage(t *testing.T) {
 		t.Fatalf("Parse() error = %v, want a Problem for customLanguageServers", err)
 	}
 }
+
+func TestCheckRepeatedFileTypes(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		list    []CustomLanguageServer
+		wantErr bool
+	}{
+		{"same type twice in one entry", []CustomLanguageServer{{Language: "a", Extensions: []string{".ex", ".ex"}, Command: "x"}}, false},
+		{"same type in two entries", []CustomLanguageServer{
+			{Language: "a", Extensions: []string{".ex"}, Command: "x"},
+			{Language: "b", Extensions: []string{".EX"}, Command: "x"}}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := CheckCustomLanguageServers(tc.list)
+			if e := got[len(got)-1].Error; (e != "") != tc.wantErr {
+				t.Errorf("error = %q, want error: %v", e, tc.wantErr)
+			}
+		})
+	}
+}

@@ -15,8 +15,13 @@ import (
 
 func newSessionAPI(t *testing.T) *SessionAPI {
 	t.Helper()
-	return &SessionAPI{app: &App{sessions: restore.New(filepath.Join(t.TempDir(), "sessions"))}}
+	return &SessionAPI{app: &App{sessions: restore.New(filepath.Join(t.TempDir(), "sessions"))}, limit: testSessionLimit}
 }
+
+// testSessionLimit keeps the size logic's tests small: redacting a 4 MB
+// session takes seconds, and minutes under -race. restore's own tests check
+// MaxSize, TestSessionSizeLimit that Save uses it.
+const testSessionLimit = 64 << 10
 
 // captureLog sends the standard logger to a buffer for the test.
 func captureLog(t *testing.T) *bytes.Buffer {
@@ -52,12 +57,12 @@ func TestSessionSave(t *testing.T) {
 		check     func(t *testing.T, stored string)
 	}{
 		{name: "small", data: good, wantSaved: true},
-		{name: "over the limit after redaction", data: doc("x", restore.MaxSize, "")},
+		{name: "over the limit after redaction", data: doc("x", testSessionLimit, "")},
 		{
-			// 1.5 MB of <>& would be 9 MB with Go's default HTML escaping.
-			name: "markup is not escaped", data: doc("<>&", 1_500_000, ""), wantSaved: true,
+			// 24 KB of <>& would be 144 KB with Go's default HTML escaping.
+			name: "markup is not escaped", data: doc("<>&", 24_000, ""), wantSaved: true,
 			check: func(t *testing.T, stored string) {
-				if len(stored) > restore.MaxSize || !strings.Contains(stored, "<>&<>&") || strings.Contains(stored, `\u003c`) {
+				if len(stored) > testSessionLimit || !strings.Contains(stored, "<>&<>&") || strings.Contains(stored, `\u003c`) {
 					t.Errorf("stored %d bytes, escaped: %v", len(stored), strings.Contains(stored, `\u003c`))
 				}
 			},
@@ -83,7 +88,7 @@ func TestSessionSave(t *testing.T) {
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("err = %v", err)
 			}
-			if res.Saved != tc.wantSaved || res.Limit != restore.MaxSize {
+			if res.Saved != tc.wantSaved || res.Limit != testSessionLimit {
 				t.Errorf("result = %+v", res)
 			}
 			stored := s.Load(root)
@@ -104,9 +109,9 @@ func TestSessionSaveLogsOnce(t *testing.T) {
 	const root = "/p/app"
 	fitted := doc("x", 100, `{"chats":3,"terminals":5}`)
 	plain := doc("x", 100, "")
-	big := doc("x", restore.MaxSize, "")
+	big := doc("x", testSessionLimit, "")
 	shortened := regexp.MustCompile(`session: /p/app shortened to fit 4 MB: 3 chats, 5 terminals`)
-	refused := regexp.MustCompile(`session: /p/app not saved: \d+ bytes, limit ` + strconv.Itoa(restore.MaxSize) + `; the last saved session is kept`)
+	refused := regexp.MustCompile(`session: /p/app not saved: \d+ bytes, limit ` + strconv.Itoa(testSessionLimit) + `; the last saved session is kept`)
 	for _, tc := range []struct {
 		name          string
 		saves         []string
@@ -143,6 +148,16 @@ func TestSessionSaveLogsOnce(t *testing.T) {
 				t.Errorf("refused logged %d times, want %d:\n%s", n, tc.wantRefused, out)
 			}
 		})
+	}
+}
+
+// Go's own bound is restore.MaxSize unless a test narrows it, and a test
+// cannot widen it.
+func TestSessionSizeLimit(t *testing.T) {
+	for _, tc := range []struct{ limit, want int }{{0, restore.MaxSize}, {testSessionLimit, testSessionLimit}, {restore.MaxSize * 2, restore.MaxSize}} {
+		if got := (&SessionAPI{limit: tc.limit}).sizeLimit(); got != tc.want {
+			t.Errorf("limit %d: sizeLimit = %d, want %d", tc.limit, got, tc.want)
+		}
 	}
 }
 

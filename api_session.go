@@ -21,6 +21,18 @@ type SessionAPI struct {
 
 	mu    sync.Mutex
 	notes map[string]*sessionNotes // by root: what was logged
+
+	// limit is the largest session written; 0 means restore.MaxSize (tests
+	// set a small one so a session over it is not megabytes to redact).
+	limit int
+}
+
+// sizeLimit is the largest session Save writes.
+func (s *SessionAPI) sizeLimit() int {
+	if s.limit > 0 {
+		return min(s.limit, restore.MaxSize)
+	}
+	return restore.MaxSize
 }
 
 // Load returns the saved session of root as JSON, "" when there is none or it
@@ -58,8 +70,13 @@ type sessionNotes struct {
 // it, so this is the hard bound behind it.
 func (s *SessionAPI) Save(root, data string) (SessionSaveResult, error) {
 	out, fit := redactSession(data)
-	res := SessionSaveResult{Size: len(out), Limit: restore.MaxSize}
-	err := s.app.sessions.Save(root, out)
+	res := SessionSaveResult{Size: len(out), Limit: s.sizeLimit()}
+	var err error
+	if len(out) > res.Limit {
+		err = restore.ErrTooLarge
+	} else {
+		err = s.app.sessions.Save(root, out)
+	}
 	if errors.Is(err, restore.ErrTooLarge) {
 		if s.note(root, func(n *sessionNotes) bool { first := !n.refused; n.refused = true; return first }) {
 			log.Printf("session: %s not saved: %d bytes, limit %d; the last saved session is kept", root, res.Size, res.Limit)

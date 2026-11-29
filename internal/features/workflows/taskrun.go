@@ -315,6 +315,58 @@ func (a *API) taskWorkflow(_ context.Context, req feature.NewAgentTask) (feature
 	}, nil
 }
 
+// jointItemRequest is the run of a project item with together and a
+// workflow: one run across the requests' repositories, the first the lead.
+func jointItemRequest(reqs []feature.NewAgentTask) runRequest {
+	r := itemRequest(reqs[0])
+	named := false
+	for _, q := range reqs {
+		named = named || q.Repo != ""
+	}
+	for i, q := range reqs {
+		if i > 0 {
+			r.repos = append(r.repos, q.Dir)
+		}
+		if named {
+			r.names = append(r.names, q.Repo)
+		}
+	}
+	return r
+}
+
+// jointTaskWorkflow is the Instance.JointTaskWorkflow hook: taskWorkflow for
+// the requests of one joint group, with every check of Run Workflow… for
+// each of their folders.
+func (a *API) jointTaskWorkflow(_ context.Context, reqs []feature.NewAgentTask) (feature.PlannedJointWorkflow, error) {
+	if len(reqs) < 2 {
+		return feature.PlannedJointWorkflow{}, errors.New("a run across several repositories needs two or more")
+	}
+	c, id, err := a.planRun(jointItemRequest(reqs))
+	if err != nil {
+		return feature.PlannedJointWorkflow{}, err
+	}
+	return feature.PlannedJointWorkflow{
+		Agent: c.firstAgent(),
+		Bind: func(taskIDs []string) error {
+			_, err := a.bindRun(id, taskIDs...)
+			return err
+		},
+		Drop: func() { a.engine.drop(id) },
+	}, nil
+}
+
+// jointTaskWorkflowCheck is taskWorkflowCheck for a joint group.
+func (a *API) jointTaskWorkflowCheck(_ context.Context, reqs []feature.NewAgentTask) error {
+	if len(reqs) < 2 {
+		return errors.New("a run across several repositories needs two or more")
+	}
+	c, err := a.checkRun(jointItemRequest(reqs))
+	if err != nil || c.req.consent == consentAsk {
+		return err
+	}
+	return a.scriptConsent(c)
+}
+
 // maxDelegatedBy bounds who delegated an item in a run's log (bytes).
 const maxDelegatedBy = 300
 

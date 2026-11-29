@@ -273,12 +273,18 @@ func (a *API) planDelegate(ctx context.Context, root string, raw json.RawMessage
 	// is asked: it exists for each checkout, its agents are available, and
 	// script steps without a sandbox are refused (never asked) until the
 	// user ran such a workflow in that checkout.
-	for _, r := range del.reqs {
-		if r.Workflow == "" {
-			continue
+	if del.joint && del.reqs[0].Workflow != "" {
+		if err := a.host.CheckJointTaskWorkflow(ctx, del.reqs); err != nil {
+			return mcpserver.Planned{}, fmt.Errorf("the item's workflow %q cannot run: %w", del.reqs[0].Workflow, err)
 		}
-		if err := a.host.CheckTaskWorkflow(ctx, r); err != nil {
-			return mcpserver.Planned{}, fmt.Errorf("the item's workflow %q cannot run: %w", r.Workflow, err)
+	} else {
+		for _, r := range del.reqs {
+			if r.Workflow == "" {
+				continue
+			}
+			if err := a.host.CheckTaskWorkflow(ctx, r); err != nil {
+				return mcpserver.Planned{}, fmt.Errorf("the item's workflow %q cannot run: %w", r.Workflow, err)
+			}
 		}
 	}
 	return mcpserver.Planned{

@@ -55,7 +55,7 @@ func TestDelegateOneRepository(t *testing.T) {
 	res := f.delegate("rl")
 	reqs := f.h.Requested()
 	if len(reqs) != 1 || len(reqs[0]) != 1 || reqs[0][0] != (feature.NewAgentTask{Dir: f.root, Description: "Rate limit\n\nLimit it.", Agent: "backend",
-		Origin: origin{Project: f.plan, Item: "rl", Repo: "api"}.String()}) {
+		Origin: origin{Project: f.plan, Item: "rl", Repo: "api"}.String(), Repo: "api"}) {
 		t.Fatalf("requests %+v", reqs)
 	}
 	if res.Warning != "" || res.Item.Status != StatusDoing || len(res.Tasks) != 1 || res.Tasks[0].Repo != "api" || res.Tasks[0].Worktree == "" || len(res.Item.Tasks) != 1 {

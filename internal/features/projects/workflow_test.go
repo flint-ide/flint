@@ -86,7 +86,7 @@ func TestParseItemWorkflow(t *testing.T) {
 		{"underscore", "workflow: bug_fix", "", `workflow "bug_fix"`},
 		{"too long", "workflow: " + strings.Repeat("a", 65), "", "use the name of a workflow"},
 		{"digits first", "workflow: 2fast", "2fast", ""},
-		{"with together", "repos: api, web\ntogether: true\nworkflow: bug-fix", "", "a workflow runs in one repository: remove together or workflow"},
+		{"with together: one run across the repositories", "repos: api, web\ntogether: true\nworkflow: bug-fix", "bug-fix", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			it, err := ParseItem("x", []byte(item("X", "todo", tc.extra)), c)
@@ -386,5 +386,33 @@ func TestItemGoesBackToDoingWhenTheRunWorksAgain(t *testing.T) {
 	runs.setAt(task.ID, "running", false)
 	if v := f.item(f.load(), "fx"); v.Status != StatusReview {
 		t.Fatalf("the user's move was undone: %+v", v)
+	}
+}
+
+// An item with together and a workflow is one run across its repositories:
+// Delegate makes one joint group with the workflow named on every request
+// and each repository's name, and the run follows every task.
+func TestDelegateTogetherWithWorkflow(t *testing.T) {
+	f := newFixture(t, map[string]string{"both": item("Both", "todo", "repos: api, web", "together: true", "agent: claude", "workflow: bug-fix")})
+	web := f.withWeb(true)
+	var asked []feature.NewAgentTask
+	f.h.SetJointTaskWorkflow(func(_ context.Context, reqs []feature.NewAgentTask) (feature.PlannedJointWorkflow, error) {
+		asked = reqs
+		return feature.PlannedJointWorkflow{Agent: "claude"}, nil
+	})
+	f.open()
+	res := f.delegate("both")
+	calls := f.h.JointRequested()
+	if len(f.h.Requested()) != 0 || len(calls) != 1 || len(calls[0].Reqs) != 2 || calls[0].Agent != "claude" {
+		t.Fatalf("joint %+v, per repository %+v", calls, f.h.Requested())
+	}
+	for i, want := range []struct{ dir, repo string }{{f.root, "api"}, {web, "web"}} {
+		r := calls[0].Reqs[i]
+		if r.Dir != want.dir || r.Repo != want.repo || r.Workflow != "bug-fix" {
+			t.Errorf("request %d = %+v", i, r)
+		}
+	}
+	if len(asked) != 2 || len(res.Tasks) != 2 || !res.Item.Together {
+		t.Errorf("planned %+v, result %+v", asked, res)
 	}
 }

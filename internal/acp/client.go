@@ -12,6 +12,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"flint/internal/extensions/sandbox"
 )
 
 const (
@@ -101,9 +103,26 @@ type Client struct {
 	err       error // written once before done is closed
 }
 
+// checkUnconfined is a variable so a test can make the system refuse.
+var checkUnconfined = sandbox.CheckUnconfined
+
+// SetUnconfinedCheck replaces the check Start makes before spawning anything
+// and returns a function that restores it. It exists for tests of callers
+// (headless runs, probes) that must show a refusal reaches them.
+func SetUnconfinedCheck(f func() error) (restore func()) {
+	old := checkUnconfined
+	checkUnconfined = f
+	return func() { checkUnconfined = old }
+}
+
 // Start spawns the agent and performs the `initialize` handshake. ctx bounds
 // the handshake only; the process lives until Close or until it exits.
 func Start(ctx context.Context, opts Options, h Handler) (*Client, error) {
+	// Every ACP start passes here (chats, headless runs, probes): where the
+	// system cannot confine an agent, none starts.
+	if err := checkUnconfined(); err != nil {
+		return nil, err
+	}
 	if h == nil {
 		return nil, errors.New("acp: nil handler")
 	}

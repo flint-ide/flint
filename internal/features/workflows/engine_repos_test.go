@@ -412,3 +412,19 @@ func TestRunChanges(t *testing.T) {
 		t.Errorf("pull requests while a step runs: %v", err)
 	}
 }
+
+// A task removed while the run goes on fails the next step that needs every
+// repository, instead of dropping the repository from it.
+func TestStepFailsWhenARepositoryTaskIsRemoved(t *testing.T) {
+	f := newFixture(t)
+	web := f.twoRepos()
+	writeFile(t, filepath.Join(ProjectDir(f.root), "multi.md"), multiWorkflow)
+	v := f.startMulti("multi", web)
+	r, _ := f.e.get(v.ID)
+	f.h.RemoveAgentTask(r.Repos[1].Task)
+	f.finishFirst(v.ID, "RESULT: DONE")
+	r = f.waitFor(v.ID, "the failed step", func(r Run) bool { return r.State == StateFailed })
+	if !strings.Contains(r.Error, "the agent task of web was removed") || len(f.h.StepChats()) != 0 {
+		t.Errorf("error %q, chats %d", r.Error, len(f.h.StepChats()))
+	}
+}

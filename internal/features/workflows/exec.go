@@ -3,6 +3,7 @@ package workflows
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -237,7 +238,14 @@ func (e *engine) takeChat(ctx context.Context, r Run, s stepStart) {
 	choice := e.chooseModel(r, m)
 	opts.Model, opts.Engine = choice.Model, choice.Engine
 	opts.Alone = r.stepAlone(m)
-	chat, err := e.host.StartStepChat(ctx, r.chatTask(m), r.memberAgent(m), e.promptFor(ctx, r, m), opts)
+	prompt, problem := e.promptFor(ctx, r, m)
+	var chat string
+	var err error
+	if problem != "" {
+		err = errors.New(problem)
+	} else {
+		chat, err = e.host.StartStepChat(ctx, r.chatTask(m), r.memberAgent(m), prompt, opts)
+	}
 	e.addChat(id, chat)
 	if err != nil {
 		if ctx.Err() != nil { // Flint quits, or the run was stopped
@@ -265,11 +273,19 @@ func (e *engine) takeChat(ctx context.Context, r Run, s stepStart) {
 
 // promptFor is the first message of step m's chat: stepPrompt, with where
 // the step works when the run has several repositories.
-func (e *engine) promptFor(ctx context.Context, r Run, m int) string {
+// A step that is not alone in one repository also gets the problem
+// reposProblem finds ("" when none): a task removed while the run goes on
+// fails the step instead of dropping its repository.
+func (e *engine) promptFor(ctx context.Context, r Run, m int) (string, string) {
 	if !r.multi() {
-		return stepPrompt(r, m, true)
+		return stepPrompt(r, m, true), ""
 	}
-	return stepPromptWith(r, m, true, reposBlock(r, m, e.host.AgentTasks(ctx, r.tasks())))
+	tasks := e.host.AgentTasks(ctx, r.tasks())
+	problem := ""
+	if !r.stepAlone(m) {
+		problem = reposProblem(r, tasks)
+	}
+	return stepPromptWith(r, m, true, reposBlock(r, m, tasks)), problem
 }
 
 // reasonNotContinued starts the reason of a continued chat whose turn

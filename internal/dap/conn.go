@@ -106,20 +106,27 @@ func (cl *call) wait(ctx context.Context, out any) error {
 		delete(cl.c.pending, cl.seq)
 		cl.c.mu.Unlock()
 	}()
+	var resp *message
 	select {
-	case resp := <-cl.ch:
-		if resp.Success == nil || !*resp.Success {
-			return &Error{Command: cl.command, Message: responseError(resp)}
-		}
-		if out == nil || len(resp.Body) == 0 || string(resp.Body) == "null" {
-			return nil
-		}
-		return json.Unmarshal(resp.Body, out)
+	case resp = <-cl.ch:
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-cl.c.done:
-		return ErrClosed
+		// A response read just before the connection ended (an adapter
+		// answering continue and then terminating) still counts.
+		select {
+		case resp = <-cl.ch:
+		default:
+			return ErrClosed
+		}
 	}
+	if resp.Success == nil || !*resp.Success {
+		return &Error{Command: cl.command, Message: responseError(resp)}
+	}
+	if out == nil || len(resp.Body) == 0 || string(resp.Body) == "null" {
+		return nil
+	}
+	return json.Unmarshal(resp.Body, out)
 }
 
 // Done is closed once the adapter's side of the connection ends.

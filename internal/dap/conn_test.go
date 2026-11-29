@@ -258,3 +258,29 @@ func TestStartWritesAndWaitForgets(t *testing.T) {
 		t.Error("wait left the request pending")
 	}
 }
+
+// A response read just before the adapter hung up is the answer, not
+// ErrClosed (a child answering continue and ending at once).
+func TestResponseBeforeCloseWins(t *testing.T) {
+	for i := 0; i < 50; i++ {
+		client, server := net.Pipe()
+		c := newConn(client, client, func(string, json.RawMessage) {}, nil)
+		go func() {
+			r := bufio.NewReader(server)
+			body, err := readMessage(r)
+			if err != nil {
+				return
+			}
+			var m message
+			_ = json.Unmarshal(body, &m)
+			ok := true
+			_ = write(server, message{Seq: 1, Type: "response", RequestSeq: m.Seq, Command: m.Command, Success: &ok})
+			_ = server.Close()
+		}()
+		if err := c.Request(context.Background(), "continue", nil, nil); err != nil {
+			t.Fatalf("run %d: %v", i, err)
+		}
+		<-c.Done()
+		_ = client.Close()
+	}
+}

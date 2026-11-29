@@ -55,7 +55,7 @@ func TestWorkspaceTrust(t *testing.T) {
 
 func TestSessionScrollbackIsRedacted(t *testing.T) {
 	in := `{"tabs":[{"kind":"terminal","cwd":"/Users/me/p","output":"$ export GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789\nok \"quoted\""}]}`
-	out := redactJSONStrings(in)
+	out, _ := redactSession(in)
 	if strings.Contains(out, "ghp_abcdef") || !strings.Contains(out, `"cwd":"/Users/me/p"`) || !strings.Contains(out, `\"quoted\"`) {
 		t.Fatalf("redacted session: %s", out)
 	}
@@ -63,7 +63,7 @@ func TestSessionScrollbackIsRedacted(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &doc); err != nil {
 		t.Fatalf("invalid JSON after redaction: %v", err)
 	}
-	if redactJSONStrings("not json") != "not json" {
+	if out, fit := redactSession("not json"); out != "not json" || fit != nil {
 		t.Error("non-JSON changed")
 	}
 }

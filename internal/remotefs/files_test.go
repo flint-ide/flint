@@ -388,3 +388,28 @@ func TestFolderMustStayTheSame(t *testing.T) {
 		t.Error("relative folder accepted")
 	}
 }
+
+// A file the daemon's user may not write is refused even when its directory
+// is writable: the save renames over it and would change its owner.
+func TestWriteRefusesFileOfAnotherOwner(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root may write every file; the daemon refuses to run as root")
+	}
+	dir := folder(t)
+	f := newFS(true)
+	put(t, filepath.Join(dir, "theirs.txt"), "one")
+	_, v := readText(t, f, dir, "theirs.txt")
+	// No write permission for anyone but the owner bits cleared by the group
+	// and other classes: the owner bit alone is not the test, so drop it too.
+	for _, mode := range []os.FileMode{0o444, 0o044, 0o004} {
+		if err := os.Chmod(filepath.Join(dir, "theirs.txt"), mode); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.Write(context.Background(), dir, wp(dir, "theirs.txt", "x", v)); code(err) != remoteproto.CodeRefused {
+			t.Errorf("mode %v: %v", mode, err)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "theirs.txt")); string(b) != "one" {
+		t.Errorf("file = %q", b)
+	}
+}

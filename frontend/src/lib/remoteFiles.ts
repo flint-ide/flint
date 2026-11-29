@@ -14,16 +14,23 @@ export const formatSize = (bytes: number): string =>
 
 // ---- conflicts ------------------------------------------------------------
 
-export type Conflict = 'same' | 'reload' | 'ask' | 'gone'
+export type Conflict = 'same' | 'reload' | 'ask' | 'gone' | 'unavailable'
+
+/** What the machine says about the file now: gone, there but not editable here (too large, a directory), or its version. */
+export type Reported = { state: 'missing' } | { state: 'unavailable' } | { state: 'version'; version: string }
+
+/** Reads a stat reply. */
+export const reportedFromStat = (st: { kind: string; version?: string }): Reported =>
+  st.kind === 'file' && st.version ? { state: 'version', version: st.version } : { state: 'unavailable' }
 
 /**
- * What a tab does when it learns the file's version on the machine. base is
- * the version the buffer is based on, reported the one the machine says now
- * (null: the file is gone or is no longer a file we can edit).
+ * What a tab does when it learns the file's state on the machine. base is
+ * the version the buffer is based on. 'same' clears any bar.
  */
-export function conflictDecision(base: string, reported: string | null, dirty: boolean): Conflict {
-  if (reported === null) return 'gone'
-  if (reported === base) return 'same'
+export function conflictDecision(base: string, reported: Reported, dirty: boolean): Conflict {
+  if (reported.state === 'missing') return 'gone'
+  if (reported.state === 'unavailable') return 'unavailable'
+  if (reported.version === base) return 'same'
   return dirty ? 'ask' : 'reload'
 }
 
@@ -86,6 +93,7 @@ export const binaryNotice = (machine: string): string => `Binary or non-UTF-8 fi
 
 export const changedNotice = (machine: string): string => `Changed on ${machine} since you opened it`
 export const goneNotice = (machine: string): string => `Deleted on ${machine}`
+export const unavailableNotice = (machine: string): string => `On ${machine} this is now too large to edit here, or no longer a file`
 
 // ---- the tree -------------------------------------------------------------
 

@@ -1,19 +1,26 @@
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
 import {
-  MAX_EDIT, MAX_SEARCH_RESULTS, binaryNotice, commitState, conflictDecision, emptyTree, finishSearch, groupByFile, groupChanges, isNotConnected,
+  MAX_EDIT, MAX_SEARCH_RESULTS, binaryNotice, commitState, conflictDecision, reportedFromStat, emptyTree, finishSearch, groupByFile, groupChanges, isNotConnected,
   commitPaths, mergeBatch, newSearch, readOnlyNotice, saveFailure, saveOutcome, searchNote, setListing, stillChanged, toggleGroup, toggleIncluded, visibleRows,
   type GitFile, type Match,
 } from './remoteFiles'
 
 it('conflictDecision', () => {
   const v1 = 'sha256:1', v2 = 'sha256:2'
-  assert.equal(conflictDecision(v1, v1, true), 'same')
-  assert.equal(conflictDecision(v1, v1, false), 'same')
-  assert.equal(conflictDecision(v1, v2, false), 'reload')
-  assert.equal(conflictDecision(v1, v2, true), 'ask')
-  assert.equal(conflictDecision(v1, null, true), 'gone')
-  assert.equal(conflictDecision(v1, null, false), 'gone')
+  const at = (version: string) => ({ state: 'version', version }) as const
+  assert.equal(conflictDecision(v1, at(v1), true), 'same')
+  assert.equal(conflictDecision(v1, at(v1), false), 'same')
+  assert.equal(conflictDecision(v1, at(v2), false), 'reload')
+  assert.equal(conflictDecision(v1, at(v2), true), 'ask')
+  assert.equal(conflictDecision(v1, { state: 'missing' }, true), 'gone')
+  assert.equal(conflictDecision(v1, { state: 'unavailable' }, false), 'unavailable')
+})
+
+it('reportedFromStat tells a large file or a directory from a version', () => {
+  assert.deepEqual(reportedFromStat({ kind: 'file', version: 'sha256:1' }), { state: 'version', version: 'sha256:1' })
+  assert.deepEqual(reportedFromStat({ kind: 'file' }), { state: 'unavailable' })
+  assert.deepEqual(reportedFromStat({ kind: 'dir', version: '' }), { state: 'unavailable' })
 })
 
 it('saveOutcome reads the prefixes of the bindings', () => {

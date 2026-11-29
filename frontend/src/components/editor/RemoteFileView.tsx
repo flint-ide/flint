@@ -6,7 +6,7 @@ import { errorMessage } from '../../api/backend'
 import { languageFor } from '../../lib/language'
 import { minimalChange } from '../../lib/textDiff'
 import {
-  binaryNotice, changedNotice, conflictDecision, goneNotice, isNotConnected, readOnlyNotice, saveFailure, saveOutcome,
+  binaryNotice, changedNotice, conflictDecision, goneNotice, reportedFromStat, unavailableNotice, isNotConnected, readOnlyNotice, saveFailure, saveOutcome, type Reported,
 } from '../../lib/remoteFiles'
 import { workspaceLine } from '../../lib/remoteWorkspace'
 import { registerSaver, registerView, useEditor, type RemoteFileTab } from '../../store/editor'
@@ -31,7 +31,7 @@ interface Loaded {
   readOnly: boolean
 }
 
-type Bar = { kind: 'changed'; version: string } | { kind: 'gone' } | null
+type Bar = { kind: 'changed'; version: string } | { kind: 'gone' } | { kind: 'unavailable' } | null
 
 const READ_ONLY: Extension = [EditorState.readOnly.of(true), EditorView.editable.of(false)]
 
@@ -108,21 +108,27 @@ export function RemoteFileView({ tab, active }: { tab: RemoteFileTab; active: bo
   const check = useCallback(async () => {
     const v = view.current
     if (!v || !file || file.binary || file.readOnly || !base.current) return
-    let reported: string | null
+    let reported: Reported
     try {
-      const st = await RemoteWorkspaceAPI.StatFile(tab.machine, tab.folder, tab.path)
-      reported = st.kind === 'file' && st.version ? st.version : null
+      reported = reportedFromStat(await RemoteWorkspaceAPI.StatFile(tab.machine, tab.folder, tab.path))
     } catch (err) {
       if (isNotConnected(errorMessage(err))) return // keeps the buffer; Save says so
-      reported = /no such file/.test(errorMessage(err)) ? null : base.current
+      if (!/no such file/.test(errorMessage(err))) return // unknown: keep the bar as it is
+      reported = { state: 'missing' }
     }
     const dirty = v.state.sliceDoc() !== saved.current
     switch (conflictDecision(base.current, reported, dirty)) {
+      case 'same':
+        setBar(null)
+        break
       case 'gone':
         setBar({ kind: 'gone' })
         break
+      case 'unavailable':
+        setBar({ kind: 'unavailable' })
+        break
       case 'ask':
-        setBar({ kind: 'changed', version: reported ?? '' })
+        setBar({ kind: 'changed', version: reported.state === 'version' ? reported.version : '' })
         break
       case 'reload': {
         try {
@@ -224,6 +230,7 @@ export function RemoteFileView({ tab, active }: { tab: RemoteFileTab; active: bo
           <Button size="sm" variant="plain" onClick={() => void save(bar.version)} disabled={!bar.version}>Overwrite</Button>
         </div>
       )}
+      {bar?.kind === 'unavailable' && <div className="remote-file-bar warn" role="alert">{unavailableNotice(machine)}: your buffer is kept, and it cannot be saved here.</div>}
       {bar?.kind === 'gone' && <div className="remote-file-bar warn" role="alert">{goneNotice(machine)}: your buffer is kept, and it cannot be saved here.</div>}
       <div className="remote-file-editor">
         <CodeEditor fileCommands initialDoc={file.content} language={extensions} keys={keys} reveal={tab.reveal} active={active} onDocChange={onDocChange} onReady={onReady} />

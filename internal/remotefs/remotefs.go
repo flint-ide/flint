@@ -443,7 +443,7 @@ func (f *FS) Write(ctx context.Context, folder string, p remoteproto.WriteParams
 		file.Close()
 		return remoteproto.Version{}, &Error{Code: remoteproto.CodeTooLarge, Message: "write: the file on the machine is now over the size a remote workspace can edit"}
 	}
-	if fi.Mode().Perm()&0o200 == 0 {
+	if fi.Mode().Perm()&0o200 == 0 || !writable(root, real, fi) {
 		file.Close()
 		return remoteproto.Version{}, refuse("write: the file is read-only on the machine")
 	}
@@ -490,6 +490,20 @@ func (f *FS) Write(ctx context.Context, folder string, p remoteproto.WriteParams
 		return remoteproto.Version{}, fail("write", werr)
 	}
 	return remoteproto.Version{Version: version(data), Size: int64(len(data))}, nil
+}
+
+// writable reports whether the daemon's user may write the file itself, as a
+// local save (which writes in place) would need. The save renames a new file
+// over the target, which only needs the directory, so without this check a
+// file of another owner would be replaced and change owner.
+func writable(root *os.Root, real string, want fs.FileInfo) bool {
+	w, err := root.OpenFile(real, os.O_WRONLY|syscall.O_NONBLOCK|syscallNoCTTY, 0)
+	if err != nil {
+		return false
+	}
+	defer w.Close()
+	got, err := w.Stat()
+	return err == nil && got.Mode().IsRegular() && os.SameFile(want, got)
 }
 
 func tempName(dir string) (string, error) {

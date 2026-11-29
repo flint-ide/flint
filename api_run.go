@@ -242,7 +242,7 @@ func (a *App) startConfigWith(id, root string, cfg runconfig.Config, cols, rows 
 	if err := checkRoot(root); err != nil {
 		return err
 	}
-	launch, err := runconfig.Resolve(root, cfg)
+	launch, err := a.resolveRun(root, cfg)
 	if err != nil {
 		return err
 	}

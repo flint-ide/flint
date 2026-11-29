@@ -76,6 +76,7 @@ export {
     ChatContextSnippet,
     Collected,
     ComparedTask,
+    DebugTools,
     DefinedAgent,
     DroppedPath,
     FileComparison,

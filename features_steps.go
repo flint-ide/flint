@@ -235,7 +235,7 @@ func (h featureHost) RunLaunch(checkout, name string) (feature.RunLaunch, error)
 	if err != nil {
 		return feature.RunLaunch{}, err
 	}
-	l, err := runconfig.Resolve(checkout, cfg)
+	l, err := h.a.resolveRun(checkout, cfg)
 	if err != nil {
 		return feature.RunLaunch{}, fmt.Errorf("run configuration %q: %w", name, err)
 	}

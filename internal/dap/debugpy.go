@@ -25,7 +25,7 @@ var ErrNoPython = errors.New("No Python interpreter found: Flint looked for .ven
 
 // FindPython picks the Python interpreter for the folder root: the setting
 // (a name on PATH, an absolute path or ~/…, see ToolPath), else the folder's
-// .venv or venv interpreter, else python3 or python on PATH. A virtualenv's
+// .venv or venv interpreter (when root is set), else python3 or python on PATH. A virtualenv's
 // interpreter is returned as its path inside the folder (Python finds the
 // environment from it), after checking that it, links followed, is an
 // executable file.
@@ -34,6 +34,9 @@ func FindPython(root, setting, home string) (string, error) {
 		return ToolPath(setting, home)
 	}
 	for _, rel := range venvPythons {
+		if root == "" {
+			break
+		}
 		p := filepath.Join(root, rel)
 		if executableFile(p) {
 			return p, nil

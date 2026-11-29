@@ -46,6 +46,8 @@ export interface WorkflowSettings {
   fallbackAgent: string
   /** Resume a run paused by a limit after this many minutes (0 to 720; 0 = wait for the user). */
   resumeAfterMinutes: number
+  /** Continue, at launch, the chat of an agent or review step that was running when Flint quit (on by default). */
+  resumeInterrupted: boolean
   /** Script steps run in a sandbox (on by default): they may write only in the run's worktree, their own and the shared temp folders. Agent steps are not affected. */
   sandbox: 'off' | 'on'
   /** What a sandboxed script may reach: nothing, its own loopback (local test servers; the default) or the network. */
@@ -73,6 +75,7 @@ export const DEFAULT_WORKFLOW_SETTINGS: WorkflowSettings = Object.freeze({
   maxAttempts: 3,
   fallbackAgent: '',
   resumeAfterMinutes: 0,
+  resumeInterrupted: true,
   sandbox: 'on',
   sandboxNetwork: 'loopback',
   sandboxLocalSockets: false,
@@ -185,6 +188,8 @@ export function coerceWorkflowSettings(v: unknown): WorkflowSettings {
     maxAttempts: intIn(o.maxAttempts, 1, 10, DEFAULT_WORKFLOW_SETTINGS.maxAttempts),
     fallbackAgent: typeof o.fallbackAgent === 'string' && AGENT_NAME.test(o.fallbackAgent) ? o.fallbackAgent : '',
     resumeAfterMinutes: intIn(o.resumeAfterMinutes, 0, 720, 0),
+    // On unless the file says a literal false, as Go reads it.
+    resumeInterrupted: o.resumeInterrupted !== false,
     // The sandbox is on unless the file says a literal "off"; the switches only for a literal true.
     sandbox: o.sandbox === 'off' ? 'off' : 'on',
     sandboxNetwork: coerceSandboxNetwork(o.sandboxNetwork),

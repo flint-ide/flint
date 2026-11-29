@@ -68,6 +68,12 @@ describe('workflow settings', () => {
       assert.deepEqual([s.sandboxLocalSockets, s.sandboxTerminals], [false, false])
     }
   })
+  it('continues interrupted steps unless the file says a literal false', () => {
+    assert.equal(coerceWorkflowSettings({}).resumeInterrupted, true)
+    assert.equal(DEFAULT_WORKFLOW_SETTINGS.resumeInterrupted, true)
+    assert.equal(coerceWorkflowSettings({ resumeInterrupted: false }).resumeInterrupted, false)
+    for (const v of [true, null, undefined]) assert.equal(coerceWorkflowSettings({ resumeInterrupted: v }).resumeInterrupted, true)
+  })
   it('keeps the older keys', () => {
     const s = coerceWorkflowSettings({ maxAttempts: 5, fallbackAgent: 'codex', resumeAfterMinutes: 30 })
     assert.deepEqual([s.maxAttempts, s.fallbackAgent, s.resumeAfterMinutes], [5, 'codex', 30])

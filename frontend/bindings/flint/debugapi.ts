@@ -24,7 +24,8 @@ import * as runconfig$0 from "./internal/runconfig/models.js";
 import * as $models from "./models.js";
 
 /**
- * Evaluate evaluates an expression in a frame (0: no frame).
+ * Evaluate evaluates an expression in a frame (-1: no frame; frame ids start
+ * at 0 for some adapters).
  */
 export function Evaluate(id: string, expr: string, frameID: number): $CancellablePromise<dap$0.EvaluateResult> {
     return $Call.ByID(547452844, id, expr, frameID).then(($result: any) => {

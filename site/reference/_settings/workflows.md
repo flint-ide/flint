@@ -12,6 +12,7 @@
 | `sandboxNetwork` | boolean | | `false` | With `sandbox` on, lets a script use the network (Internet and local sockets such as Docker's). |
 | `sandboxWritable` | string[] | at most 10 | `[]` | More folders a sandboxed script may write, e.g. a build cache (`~/Library/Caches/go-build`, `~/.cache/go-build`, `~/.npm`). Each is absolute or starts with `~/`, is clean, and must be an existing folder when you save. A folder that is, holds or sits inside a protected place (the home folder itself, `~/.ssh`, `~/.config`…) is not granted, and the run tab says so. |
 | `schedules` | object[] | at most 20 | `[]` | Runs Flint starts by itself at a time of day; see below. |
+| `reviewerAsks` | boolean | | `false` | Settings ▸ Workflows ▸ **Ask me for every tool call of a review step**. Off: Flint answers a `review` step's tool calls itself: reads in the run's folder (not `.git`, not secret files) and `git diff`, `log`, `show`, `status` and `blame` are allowed, everything else is refused and the reviewer is told why, so a review runs with nobody at the screen. On: you answer every one, and the run waits for you. |
 | `artifactMaxKiB` | integer | 1–16384 | `1024` | The largest file a step may leave (the files its `artifacts` key names), in KiB. A larger file fails the step. Flint keeps a copy of each file with the run, at most 32 MiB per run. |
 
 A value out of range is replaced with its default; a bad entry of a list is dropped.
@@ -36,7 +37,7 @@ Agents can start and steer runs (never approve them) only when `mcpServer.action
 "workflows": {
   "maxAttempts": 3, "fallbackAgent": "codex", "resumeAfterMinutes": 60,
   "sandbox": "on", "sandboxNetwork": false, "sandboxWritable": ["~/Library/Caches/go-build"],
-  "artifactMaxKiB": 1024,
+  "artifactMaxKiB": 1024, "reviewerAsks": false,
   "schedules": [
     { "name": "nightly-deps", "workflow": "feature", "folder": "/Users/me/code/app",
       "task": "Update the dependencies and fix what breaks.", "agent": "", "at": "02:30",

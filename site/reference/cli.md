@@ -1,6 +1,6 @@
 # Command line
 
-The `flint` command does everything the Workflows panel, the Projects panel and board, and the Agent Tasks panel do, from a terminal or a script. It talks to the Flint that is running for your user and prints the answer; it never opens a window.
+The `flint` command does everything the Workflows panel, the Projects panel and board, and the Agent Tasks panel do, and answers the permission questions agents wait on, from a terminal or a script. It talks to the Flint that is running for your user and prints the answer; it never opens a window.
 
 ```sh
 flint workflow run bug-fix --task "The export button does nothing on Safari"
@@ -41,7 +41,7 @@ A folder whose name is a command word (`workflow`, `run`, `project`, `task`, `he
 
 ## Your decisions are asked in Flint
 
-Approving a step (`flint run approve`) and continuing past a failed step (`flint run continue`) are decisions only you take. Whoever runs these two commands, you in a terminal included, Flint first asks in a dialog in its own window: "Approve this step?" or "Continue past the failed step?", with the run's title, the workflow, the step, and which process asked ("Asked from the command line (pid 4242, zsh)"). Cancel is the default button. The command waits for your answer; when you cancel, it changes nothing and exits with status 1:
+Approving a step (`flint run approve`), continuing past a failed step (`flint run continue`) and allowing an agent's permission question (`flint chat allow`) are decisions only you take. Whoever runs these two commands, you in a terminal included, Flint first asks in a dialog in its own window: "Approve this step?" or "Continue past the failed step?", with the run's title, the workflow, the step, and which process asked ("Asked from the command line (pid 4242, zsh)"). Cancel is the default button. The command waits for your answer; when you cancel, it changes nothing and exits with status 1:
 
 ```text
 flint: not approved in Flint
@@ -180,6 +180,23 @@ flint project delegate rate-limit --project Acme --folder ~/src/api
 ```sh
 flint task new --description "Add a --verbose flag to the CLI" --agent claude
 flint task list --json | jq -r '.[] | select(.state == "finished") | .id'
+```
+
+## Agent chats
+
+The permission questions agents wait on: a step of a run, a chat in a window you closed, the headless daemon's agents.
+
+| Command | | What it does |
+|---|---|---|
+| `flint chat questions` | reads | Lists the open questions: the chat and the request (their first 8 characters), the agent, how long it waits, the tool call and its folder. `--json` gives the full ids, the kind, the input (redacted) and the options. |
+| `flint chat deny <chat> <request>` | | Refuses the question (its reject option, or ends the agent's turn when it has none). Only a person in a terminal: agents, and processes that did not come from a terminal, are refused. |
+| `flint chat allow <chat> <request>` | your decision | Allows this one call, never "always". Flint asks you first in its own dialog (the daemon: on its console), with the tool call and its folder; when the question is answered elsewhere meanwhile, the dialog is withdrawn and nothing is done. |
+
+`<chat>` and `<request>` are the ids or unique prefixes of at least 8 characters, as `flint chat questions` prints them. An agent may list questions, but no agent can answer one, through the command line or Flint's tools.
+
+```sh
+flint chat questions
+flint chat deny 7c1e0a92 toolu_01
 ```
 
 ## How it works

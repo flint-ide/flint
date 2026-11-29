@@ -1,6 +1,6 @@
 # Unattended runs: a review Flint answers for, questions that are never lost, steps that end with their turn
 
-Status: design, first increment. It answers items 1 to 3 and decision 1 of [the dogfooding note](../discovery/2026-11-29-dogfooding.md): six reviews waited two hours for a person, permission questions disappeared when a page reloaded, and three implement steps failed because the agent ended its turn "waiting for the background job". The three parts are independent and can be merged in this order; each keeps `make test` and `make lint` green.
+Status: implemented (first increment). It answers items 1 to 3 and decision 1 of [the dogfooding note](../discovery/2026-11-29-dogfooding.md): six reviews waited two hours for a person, permission questions disappeared when a page reloaded, and three implement steps failed because the agent ended its turn "waiting for the background job". The three parts are independent and can be merged in this order; each keeps `make test` and `make lint` green.
 
 1. **The reviewer policy.** A `type: review` step's chat gets a fixed read-only policy that Flint answers itself, instead of asking the user for every tool call.
 2. **Questions that stay.** The session manager keeps every open permission question until it is answered or its turn ends; a page that connects later shows it, the run tab shows it on the step that waits, and `flint chat questions | allow | deny` list and answer it, for a human only.

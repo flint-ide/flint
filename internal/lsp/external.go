@@ -1,6 +1,8 @@
 package lsp
 
 import (
+	"cmp"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -8,8 +10,10 @@ import (
 )
 
 // ExtensionLanguage is a language an installed, enabled extension adds
-// (manifest contributes.languages). Flint's own languages win over an
-// extension's for the same file type or name.
+// (manifest contributes.languages), or a custom server from settings.json
+// (see CustomLanguage). Precedence: Flint's own languages win over a custom
+// server, and a custom server wins over an extension's, for the same
+// language id and for the same file type or name.
 type ExtensionLanguage struct {
 	// Language names it ("ruby"); LanguageID is the LSP languageId.
 	Language   string
@@ -24,18 +28,36 @@ type ExtensionLanguage struct {
 	// language has no server.
 	Candidates [][]string
 	Install    string
-	// Source names the extension, for messages.
+	// Source names the extension, for messages ("settings" for a custom server).
 	Source string
+	// custom: the user's server from settings.json, held to its own trust
+	// rule and messages.
+	custom bool
 }
+
+// CustomLanguage is a language server the user added in settings.json
+// ("customLanguageServers"). Command is already validated (internal/settings).
+type CustomLanguage struct {
+	Language, LanguageID, Label string
+	Extensions, Filenames       []string
+	Command                     []string // program, then arguments
+}
+
+// customSource is the Source of a custom server.
+const customSource = "settings"
 
 // extensionTrustReason: an extension's server is a program Flint doesn't
 // know, so it starts only in trusted folders.
 const extensionTrustReason = "a language server from an extension may run the folder's code"
 
-// registry holds the extensions' languages; reads are frequent (every file
-// opened), writes happen when the installed extensions change.
+// registry holds the custom and extension languages; reads are frequent
+// (every file opened), writes happen when settings or the installed
+// extensions change.
 var registry struct {
 	sync.RWMutex
+	custom     []CustomLanguage
+	extensions []ExtensionLanguage
+	// langs, byExt and byFilename are the effective table built from both.
 	langs      map[string]ExtensionLanguage
 	byExt      map[string]string
 	byFilename map[string]string
@@ -45,39 +67,132 @@ var registry struct {
 
 // SetExtensionLanguages replaces the extensions' languages and restarts the
 // servers of languages that changed or went away. A language Flint knows
-// itself, or a file type it already serves, is skipped; between extensions
-// the first one listed wins.
+// itself, a custom one, or a file type already served is skipped; between
+// extensions the first one listed wins.
 func SetExtensionLanguages(list []ExtensionLanguage) {
-	langs := map[string]ExtensionLanguage{}
-	byExt := map[string]string{}
-	byFilename := map[string]string{}
-	for _, l := range list {
-		if _, builtin := builtinSpec(l.Language); builtin || langs[l.Language].Language != "" {
+	registry.Lock()
+	registry.extensions = slices.Clone(list)
+	changed, hooks := rebuildLocked()
+	registry.Unlock()
+	notify(changed, hooks)
+}
+
+// SetCustomLanguages replaces the user's custom servers (settings.json) and
+// restarts the servers of languages that changed, including an extension's
+// language a custom entry shadows or stops shadowing. An entry whose program
+// is a relative path is dropped: settings refuse it already, and a caller
+// that skipped validation must not run a file of the project.
+func SetCustomLanguages(list []CustomLanguage) {
+	kept := make([]CustomLanguage, 0, len(list))
+	for _, c := range list {
+		if len(c.Command) == 0 || c.Command[0] == "" || (strings.ContainsRune(c.Command[0], '/') && !filepath.IsAbs(c.Command[0])) {
 			continue
 		}
-		langs[l.Language] = l
-		for _, e := range l.Extensions {
-			e = strings.ToLower(e)
-			if _, builtin := languageIDs[e]; !builtin && byExt[e] == "" {
-				byExt[e] = l.Language
-			}
-		}
-		for _, f := range l.Filenames {
-			if byFilename[f] == "" {
-				byFilename[f] = l.Language
-			}
-		}
+		kept = append(kept, c)
 	}
 	registry.Lock()
-	changed := changedLanguages(registry.langs, langs)
-	registry.langs, registry.byExt, registry.byFilename = langs, byExt, byFilename
-	hooks := slices.Clone(registry.onChange)
+	registry.custom = kept
+	changed, hooks := rebuildLocked()
 	registry.Unlock()
+	notify(changed, hooks)
+}
+
+func notify(changed []string, hooks []func([]string)) {
 	if len(changed) > 0 {
 		for _, h := range hooks {
 			h(changed)
 		}
 	}
+}
+
+// rebuildLocked applies the tier rules: custom entries first, then
+// extensions, each skipping what an earlier tier or Flint itself claims.
+func rebuildLocked() (changed []string, hooks []func([]string)) {
+	langs := map[string]ExtensionLanguage{}
+	byExt := map[string]string{}
+	byFilename := map[string]string{}
+	add := func(l ExtensionLanguage) {
+		if _, builtin := builtinSpec(l.Language); builtin || langs[l.Language].Language != "" {
+			return
+		}
+		langs[l.Language] = l
+		for _, e := range l.Extensions {
+			e = strings.ToLower(e)
+			if _, builtin := builtinByExt[e]; !builtin && byExt[e] == "" {
+				byExt[e] = l.Language
+			}
+		}
+		for _, f := range l.Filenames {
+			if _, builtin := builtinByFilename[f]; !builtin && byFilename[f] == "" {
+				byFilename[f] = l.Language
+			}
+		}
+	}
+	for _, c := range registry.custom {
+		add(c.language())
+	}
+	for _, l := range registry.extensions {
+		add(l)
+	}
+	changed = changedLanguages(registry.langs, langs)
+	registry.langs, registry.byExt, registry.byFilename = langs, byExt, byFilename
+	return changed, slices.Clone(registry.onChange)
+}
+
+func (c CustomLanguage) language() ExtensionLanguage {
+	exts := make([]string, len(c.Extensions))
+	for i, e := range c.Extensions {
+		exts[i] = strings.ToLower(e)
+	}
+	id := c.LanguageID
+	if id == "" {
+		id = c.Language
+	}
+	return ExtensionLanguage{
+		Language: c.Language, LanguageID: id, Label: c.Label, Extensions: exts, Filenames: slices.Clone(c.Filenames),
+		Candidates: [][]string{slices.Clone(c.Command)}, Source: customSource, custom: true,
+	}
+}
+
+// CustomNotes returns, per entry of list, a note for Settings ("" when the
+// entry is used as written): which of its language id or file types Flint's
+// own languages take, and which extension language it replaces. Validation
+// is internal/settings's job; this only reads the tables.
+func CustomNotes(list []CustomLanguage) []string {
+	registry.RLock()
+	exts := slices.Clone(registry.extensions)
+	registry.RUnlock()
+	out := make([]string, len(list))
+	for i, c := range list {
+		var notes []string
+		if s, ok := builtinSpec(c.Language); ok {
+			notes = append(notes, fmt.Sprintf("%s is served by Flint's own %s server; set that server in %s above", c.Language, s.Label, s.Label))
+		}
+		taken := func(name string, k fileKind) {
+			if s, _ := builtinSpec(k.language); k.language != c.Language {
+				notes = append(notes, fmt.Sprintf("%s is served by Flint's own %s server; set that server in %s above", name, s.Label, s.Label))
+			}
+		}
+		for _, e := range c.Extensions {
+			if k, ok := builtinByExt[strings.ToLower(e)]; ok {
+				taken(e, k)
+			}
+		}
+		for _, f := range c.Filenames {
+			if k, ok := builtinByFilename[f]; ok {
+				taken(f, k)
+			}
+		}
+		if _, builtin := builtinSpec(c.Language); !builtin {
+			for _, x := range exts {
+				if len(x.Candidates) > 0 && x.Language == c.Language {
+					notes = append(notes, fmt.Sprintf("Replaces the %s language from the extension %s", cmp.Or(x.Label, x.Language), x.Source))
+				}
+			}
+		}
+		out[i] = strings.Join(notes, "; ")
+	}
+	return out
 }
 
 func changedLanguages(prev, next map[string]ExtensionLanguage) []string {
@@ -97,7 +212,7 @@ func changedLanguages(prev, next map[string]ExtensionLanguage) []string {
 }
 
 func sameLanguage(a, b ExtensionLanguage) bool {
-	return a.LanguageID == b.LanguageID && a.Install == b.Install && a.Source == b.Source &&
+	return a.LanguageID == b.LanguageID && a.custom == b.custom && a.Label == b.Label && a.Install == b.Install && a.Source == b.Source &&
 		slices.Equal(a.Extensions, b.Extensions) && slices.Equal(a.Filenames, b.Filenames) &&
 		slices.EqualFunc(a.Candidates, b.Candidates, slices.Equal[[]string])
 }
@@ -128,15 +243,12 @@ func extensionLanguage(name string) (ExtensionLanguage, bool) {
 	return l, ok
 }
 
-// builtinLabels name Flint's own languages in messages.
-var builtinLabels = map[string]string{"go": "Go", "typescript": "TypeScript/JavaScript", "python": "Python", "rust": "Rust"}
-
-// LanguageOf names the language of path: Flint's own ("go", "typescript",
-// "python", "rust") first, else an extension's, with or without a server.
+// LanguageOf names the language of path: Flint's own ("go", "ruby", …)
+// first, else a custom or extension language, with or without a server.
 // label is its name for messages ("Ruby").
 func LanguageOf(path string) (language, label string, ok bool) {
-	if ids, ok := languageIDs[strings.ToLower(filepath.Ext(path))]; ok {
-		return ids[0], builtinLabels[ids[0]], true
+	if k, ok := builtinFor(path); ok {
+		return k.language, displayName(k.language), true
 	}
 	if l, ok := extensionLanguageFor(path); ok {
 		if l.Label == "" {

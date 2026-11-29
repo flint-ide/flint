@@ -16,14 +16,6 @@ import (
 // ErrRestricted: the folder isn't trusted and the server would run its code.
 var ErrRestricted = errors.New("Restricted Mode: the language server isn't started in a folder you haven't trusted")
 
-// needsTrust are servers that execute the project's own code when they start:
-// rust-analyzer runs build scripts, proc macros and .cargo/config tools; the
-// Python servers run the interpreter of a virtualenv the project points at.
-var needsTrust = map[string]string{
-	"rust":   "rust-analyzer runs the folder's build scripts and proc macros",
-	"python": "the Python language server runs the folder's interpreter",
-}
-
 // initializationOptions returns the initialize options for the server binary.
 // typescript-language-server that can't be pinned to its own TypeScript is
 // refused (it would load the project's node_modules/typescript instead).

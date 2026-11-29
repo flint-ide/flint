@@ -1,6 +1,6 @@
 # Remote workspaces, stage (c): language servers and debugging on the remote
 
-Status: design. This document is the contract for stage (c). Where the code and this text disagree, fix one of them in the same pull request, and mark differences found while building as **as built**.
+Status: stage (c) implemented. This document is the contract for stage (c). Where the code and this text disagree, fix one of them in the same pull request, and mark differences found while building as **as built**.
 
 Stage (a) ([remote-workspaces.md](remote-workspaces.md)) built the channel: the stdio bridge that ssh starts, the token, remote protocol 1 (`internal/remoteproto`), the daemon's session (`internal/remotesession`), the desktop's `remote.DaemonLink` and the remote workspace tab. Stage (b) ([remote-workspaces-files.md](remote-workspaces-files.md)) added the folder's files, search and git, and made remote documents their own kind of tab (`flint-remote://…`) that no local feature acts on. Stage (c) adds language servers and debugging for those documents. The language server or debug adapter runs **on the remote, in the session's folder**, started by the daemon. The desktop shows the results in Flint's existing editor and debugger UI.
 
@@ -394,6 +394,23 @@ Each step keeps `make test`, `make test-headless` and `make lint` green.
 5. `DaemonLink`'s `code` semaphore, notification routing and `Has*`. `api_remote_workspace_code.go`. The end-to-end tests.
 6. Frontend: `lib/editorKinds.ts`, the `LspClient` split in `lib/lsp.ts`, `remoteLsp.ts` and the diagnostics map, `RemoteFileView`'s client and gutter, `DebugBackend` and `lib/debugTargets.ts`, the Run and Debug section, and the status item.
 7. Bindings regenerated. Docs.
+
+## As built
+
+Differences between the text above and the code, found while building:
+
+- **The `Languages` factory** takes a `Hooks` value (`Diagnostics`, `Status`, `PreviewAllowed`) and returns the manager, instead of `OnDiagnostics` and `OnStatus` being methods of the interface. The preview filter is a field of `lsp.Manager`, `PreviewAllowed`, not a parameter of `withPreviews`. `Languages` also has `Retrust(root)`, which `lsp.open` calls for the first document of a server, so a folder trusted on the machine since a server was held back starts it when the file is opened again. `lsp.status` maps a Restricted Mode refusal to its own state, `restricted`, by the manager's message.
+- **`remotecode` owns the `dap.Manager`.** `Debugger.Start(ctx, mgr, req)` starts the configuration in the service's manager; the interface has no `DebugSession` type (the methods use `*dap.Session` through `Manager.Get`). Events come to the service as the manager's `dap.Events`.
+- **`remotesession.CodeService`** is `Serves`, `Call` and `Close`. Strict decoding, the folder check and the shape checks are in `remotecode.Call` (it is given `inFolder`), not in `remotesession`. A service lists each half of the methods in hello (language servers, debugging) only if it serves all of it.
+- **The rate limit does not count** `lsp.change`, `lsp.saved`, `lsp.close` and `dap.stop`: a dropped one would leave the document or the session out of step. They are still bounded by the four in flight and the message size.
+- **`LSPDefinition` and `LSPReferences`** return `RemoteLocations` (`locations`, `outside`, `truncated`) instead of `[]lsp.Location`, so the editor can say that every result was outside the folder. `RemoteWorkspaceInfo` gained `languages` and `debug`.
+- **Refusals** of every stage (c) method are shown as `remote-refused: On <machine>: <the machine's sentence>`.
+- **The note for cut output** reads "[Flint: output cut on the machine, more than 1 MiB/s]": the daemon does not know the machine's name on the desktop.
+- **The desktop's own `ended`** carries a reason (`dropped`, `closed`, `flood`) that the binding turns into the sentence with the machine's name. The binding prints it to the console as an `important` line.
+- **Remote breakpoints are not saved with the session** yet: they live in the debug store for the run of the app (`parseBreakpoints` still accepts only absolute local paths).
+- **Debug start line.** The binding writes "Starting on <machine>…" to the console before the start; the adapter's name is on the Debug tab through the frontend's `debugStartLine`.
+- **Per-session managers** each register the extension-languages restart hook of `internal/lsp` once, and the hook is not removed when the manager is shut down (it does nothing after `Shutdown`).
+- **Tests**: the fake language server and debug adapter are `internal/remotecode/codetest`, a package only test binaries link; each test binary calls `codetest.MaybeRun` first. The end-to-end tests start them through small scripts (`FLINT_FAKE_LSP=1 exec <test binary>`), so one test binary can be both.
 
 ## Not yet
 

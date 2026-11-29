@@ -194,6 +194,8 @@ Go tests are table-driven and need no real server (`lookPath` is injected).
 
 `docs/FEATURES.md`, the languages guide (`site/guides/editor-and-navigation.md`), `site/guides/settings.md`, `site/reference/settings.md`, `site/reference/troubleshooting.md`, `site/guides/restricted-mode.md`, `site/extensions/write-an-extension.md`, `docs/ARCHITECTURE.md`, the README's language list and *When Flint isn't the right choice (yet)* in `site/why-flint.md` say: four languages in the core, the rest as extensions from the catalog, Flint suggests the right one, and any other server can be set in Settings.
 
+A remote file's server is chosen by the remote, with these same rules: the daemon on the machine uses its own `languageServers`, `customLanguageServers` and extensions, and starts a code-running server only in a folder trusted there ([remote-workspaces-code.md](remote-workspaces-code.md)).
+
 ## Not yet
 
 - **Suggestions from the network.** The lookup is cached-only on purpose. A user who has never opened Settings ▸ Extensions ▸ Repository (and has no index cache) gets the generic message.

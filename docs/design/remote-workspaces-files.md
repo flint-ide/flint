@@ -4,7 +4,7 @@ Status: built. This document is the contract for stage (b); [As built](#as-built
 
 Stage (a) ([remote-workspaces.md](remote-workspaces.md)) built the channel: the stdio bridge that ssh starts, the token, remote protocol 1 (`internal/remoteproto`), the daemon's session (`internal/remotesession`), the desktop's `remote.DaemonLink` and `RemoteWorkspaceAPI`, and the remote workspace tab. Stage (b) adds the folder's files to that channel. It adds methods to the protocol and changes nothing of stage (a). Its threat model still holds: **a hostile remote must not be able to attack the desktop**, and nothing of the desktop decides for the remote.
 
-Stage (c), remote language servers and debugging, stays out of scope. [Ready for stage (c)](#ready-for-stage-c) says how (b) leaves room for it.
+Stage (c), remote language servers and debugging, is built: [remote-workspaces-code.md](remote-workspaces-code.md). [Ready for stage (c)](#ready-for-stage-c) says how (b) left room for it.
 
 ## Problem
 
@@ -322,5 +322,4 @@ Differences found while building. Everything else is as written above.
 - **Nested repositories** and folders inside a larger repository.
 - **Clickable paths** in remote transcripts and run logs that open the remote file.
 - **Ask the agent** from a remote file or search result, into a remote chat's draft.
-- **Stage (c):** remote language servers and debugging.
 - Everything in stage (a)'s "Not yet" that this stage does not name.

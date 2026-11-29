@@ -142,8 +142,8 @@ Flint keeps the whole output of every attempt of a script step with the run: up 
 
 When a script exits with an error, Flint looks for failing tests in what it printed, and the step's detail shows them in a **Failures** pane. Flint recognises:
 
-- `go test`: the `--- FAIL:` lines with the lines under them, packages that failed, build and vet errors, and panics;
-- `node --test` and other TAP output: `not ok` with the error, expected and actual values;
+- `go test`: the `--- FAIL:` lines with the lines under them, packages that failed, build and vet errors, panics, and `-race` reports (which code raced);
+- `node --test`, tape, node-tap and other TAP output: `not ok` with the message or error, the expected and actual values and where it failed;
 - pytest: the `FAILED` and `ERROR` lines of its short test summary;
 - jest and vitest failures.
 

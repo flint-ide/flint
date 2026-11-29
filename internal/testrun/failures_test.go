@@ -290,6 +290,149 @@ func TestFailures(t *testing.T) {
 			want: nil,
 		},
 		{
+			name: "tape's message, operator, expected and actual, at",
+			text: "TAP version 13\n" +
+				"# sum\n" +
+				"ok 1 should be strictly equal\n" +
+				"not ok 2 adds negatives\n" +
+				"  ---\n" +
+				"    operator: equal\n" +
+				"    expected: -3\n" +
+				"    actual:   3\n" +
+				"    at: Test.<anonymous> (/w/test/sum.js:9:5)\n" +
+				"    stack: |-\n" +
+				"      Error: adds negatives\n" +
+				"          at Test.assert [as _assert] (/w/node_modules/tape/lib/test.js:228:54)\n" +
+				"          at Test.strictEqual (/w/node_modules/tape/lib/test.js:392:10)\n" +
+				"          at Test.<anonymous> (/w/test/sum.js:9:5)\n" +
+				"          at Test.run (/w/node_modules/tape/lib/test.js:96:28)\n" +
+				"  ...\n" +
+				"\n" +
+				"1..2\n# tests 2\n# pass  1\n# fail  1\n",
+			want: []Failure{{Kind: FailureTest, Name: "adds negatives", Detail: []string{
+				"operator: equal",
+				"expected: -3",
+				"actual:   3",
+				"at: Test.<anonymous> (/w/test/sum.js:9:5)",
+				"  Error: adds negatives",
+				"      at Test.assert [as _assert] (/w/node_modules/tape/lib/test.js:228:54)",
+				"      at Test.strictEqual (/w/node_modules/tape/lib/test.js:392:10)",
+			}}},
+		},
+		{
+			name: "node-tap's found, wanted and at, a long diff bounded",
+			text: "TAP version 14\n" +
+				"# Subtest: test/parse.js\n" +
+				"    not ok 1 - parses a header\n" +
+				"      ---\n" +
+				"      message: should be equivalent\n" +
+				"      found:\n" +
+				"        name: x\n" +
+				"        size: 1\n" +
+				"      wanted:\n" +
+				"        name: y\n" +
+				"        a: 1\n        b: 2\n        c: 3\n        d: 4\n        e: 5\n        f: 6\n        g: 7\n        h: 8\n" +
+				"      at:\n" +
+				"        fileName: test/parse.js\n" +
+				"        lineNumber: 12\n" +
+				"      source: |\n" +
+				"        t.same(parse(\"x\"), { name: \"y\" })\n" +
+				"      ...\n" +
+				"    1..1\n",
+			want: []Failure{{Kind: FailureTest, Name: "parses a header", Detail: []string{
+				"message: should be equivalent",
+				"found:",
+				"  name: x",
+				"  size: 1",
+				"wanted:",
+				"  name: y",
+				"  a: 1", "  b: 2", "  c: 3", "  d: 4", "  e: 5", "  f: 6", "  g: 7",
+				"at:",
+				"  fileName: test/parse.js",
+				"  lineNumber: 12",
+			}}},
+		},
+		{
+			name: "a data race in a test",
+			text: "=== RUN   TestPut\n" + "==================\n" +
+				"WARNING: DATA RACE\n" +
+				"Write at 0x00c0000a4018 by goroutine 9:\n" +
+				"  flint/internal/cache.(*Cache).Put()\n" +
+				"      /w/internal/cache/cache.go:41 +0x64\n" +
+				"  flint/internal/cache.TestPut.func1()\n" +
+				"      /w/internal/cache/cache_test.go:18 +0x3c\n" +
+				"  testing.tRunner()\n" +
+				"      /usr/local/go/src/testing/testing.go:1792 +0x1c8\n" +
+				"\n" +
+				"Previous read at 0x00c0000a4018 by goroutine 8:\n" +
+				"  flint/internal/cache.(*Cache).Get()\n" +
+				"      /w/internal/cache/cache.go:30 +0x48\n" +
+				"  flint/internal/cache.TestPut()\n" +
+				"      /w/internal/cache/cache_test.go:22 +0x90\n" +
+				"\n" +
+				"Goroutine 9 (running) created at:\n" +
+				"  flint/internal/cache.TestPut()\n" +
+				"      /w/internal/cache/cache_test.go:17 +0x84\n" +
+				"==================\n" +
+				"--- FAIL: TestPut (0.01s)\n" +
+				"    testing.go:1490: race detected during execution of test\n" +
+				"FAIL\n" +
+				"FAIL\tflint/internal/cache\t0.03s\n",
+			want: []Failure{{Kind: FailureTest, Name: "TestPut", Package: "flint/internal/cache", Detail: []string{
+				"testing.go:1490: race detected during execution of test",
+				"WARNING: DATA RACE",
+				"Write at 0x00c0000a4018 by goroutine 9:",
+				"  flint/internal/cache.(*Cache).Put()",
+				"      /w/internal/cache/cache.go:41 +0x64",
+				"  flint/internal/cache.TestPut.func1()",
+				"      /w/internal/cache/cache_test.go:18 +0x3c",
+				"",
+				"Previous read at 0x00c0000a4018 by goroutine 8:",
+				"  flint/internal/cache.(*Cache).Get()",
+				"      /w/internal/cache/cache.go:30 +0x48",
+				"  flint/internal/cache.TestPut()",
+				"      /w/internal/cache/cache_test.go:22 +0x90",
+			}}},
+		},
+		{
+			name: "a data race outside a test",
+			text: "==================\n" +
+				"WARNING: DATA RACE\n" +
+				"Write at 0x00c0000a4018 by goroutine 9:\n" +
+				"  flint/internal/cache.(*Cache).Put()\n" +
+				"      /w/internal/cache/cache.go:41 +0x64\n" +
+				"  flint/internal/cache.TestPut.func1()\n" +
+				"      /w/internal/cache/cache_test.go:18 +0x3c\n" +
+				"  testing.tRunner()\n" +
+				"      /usr/local/go/src/testing/testing.go:1792 +0x1c8\n" +
+				"\n" +
+				"Previous read at 0x00c0000a4018 by goroutine 8:\n" +
+				"  flint/internal/cache.(*Cache).Get()\n" +
+				"      /w/internal/cache/cache.go:30 +0x48\n" +
+				"  flint/internal/cache.TestPut()\n" +
+				"      /w/internal/cache/cache_test.go:22 +0x90\n" +
+				"\n" +
+				"Goroutine 9 (running) created at:\n" +
+				"  flint/internal/cache.TestPut()\n" +
+				"      /w/internal/cache/cache_test.go:17 +0x84\n" +
+				"==================\n" +
+				"FAIL\tflint/internal/cache\t0.03s\n",
+			want: []Failure{{Kind: FailureRace, Name: "data race", Package: "flint/internal/cache", Detail: []string{
+				"WARNING: DATA RACE",
+				"Write at 0x00c0000a4018 by goroutine 9:",
+				"  flint/internal/cache.(*Cache).Put()",
+				"      /w/internal/cache/cache.go:41 +0x64",
+				"  flint/internal/cache.TestPut.func1()",
+				"      /w/internal/cache/cache_test.go:18 +0x3c",
+				"",
+				"Previous read at 0x00c0000a4018 by goroutine 8:",
+				"  flint/internal/cache.(*Cache).Get()",
+				"      /w/internal/cache/cache.go:30 +0x48",
+				"  flint/internal/cache.TestPut()",
+				"      /w/internal/cache/cache_test.go:22 +0x90",
+			}}},
+		},
+		{
 			name: "a failure printed twice is kept once with the longer detail",
 			text: " FAIL  src/sum.test.js\n  ● sum › adds\n\n    Expected: 3\n\nSummary of all failing tests\n FAIL  src/sum.test.js\n  ● sum › adds\n\n    Expected: 3\n    Received: 4\n",
 			want: []Failure{{Kind: FailureTest, Name: "sum › adds", Package: "src/sum.test.js", Detail: []string{"Expected: 3", "Received: 4"}}},

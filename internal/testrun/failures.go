@@ -18,6 +18,7 @@ const (
 	FailurePackage = "package"
 	FailureBuild   = "build"
 	FailurePanic   = "panic"
+	FailureRace    = "race"
 )
 
 // Bounds of what Failures returns.
@@ -25,12 +26,17 @@ const (
 	maxFailures    = 50
 	maxDetailLines = 20
 	maxFailureLine = 300
+	// raceSections and raceSectionLines bound the excerpt of a Go race
+	// report kept: its first sections (the two accesses), each its header
+	// and first frames.
+	raceSections     = 2
+	raceSectionLines = 5
 )
 
 // Failure is a failing test, package or build that a test runner's text
 // output names.
 type Failure struct {
-	Kind    string   `json:"kind"`    // "test", "package", "build", "panic"
+	Kind    string   `json:"kind"`    // "test", "package", "build", "panic", "race"
 	Name    string   `json:"name"`    // TestX/sub, path::test, "Suite › test", the package
 	Package string   `json:"package"` // the Go package or test file, when the output says
 	Detail  []string `json:"detail"`
@@ -55,11 +61,20 @@ var (
 	jestFileRe   = regexp.MustCompile(`^FAIL +(\S+)(?: +\(.*\))?$`)
 )
 
-// yamlKept are the keys of a TAP YAML block a failure's detail keeps.
-var yamlKept = map[string]bool{"error": true, "expected": true, "actual": true, "operator": true, "location": true, "failureType": true, "stack": true}
+// yamlKept are the keys of a TAP YAML block a failure's detail keeps:
+// node:test's error, expected, actual, operator, location, failureType and
+// stack, tape's and node-tap's message, at, found, wanted, got and want.
+var yamlKept = map[string]bool{
+	"error": true, "expected": true, "actual": true, "operator": true, "location": true, "failureType": true, "stack": true,
+	"message": true, "at": true, "found": true, "wanted": true, "got": true, "want": true,
+}
 
-// stackLines is how many lines of a TAP block's stack are kept.
-const stackLines = 3
+// stackLines is how many lines of a TAP block's stack are kept, yamlLines
+// how many lines under any other kept key.
+const (
+	stackLines = 3
+	yamlLines  = 8
+)
 
 // entry is a failure as it is read: lang says which rules found it, key a
 // pytest node id's test part (its section is looked up at the end).
@@ -100,7 +115,13 @@ type failureParser struct {
 	yaml, yamlKeep bool
 	yamlIndent     int
 	yamlKey        string
-	stackKept      int
+	yamlKeyLines   int
+	// race is the excerpt of a Go race report ("WARNING: DATA RACE") read
+	// last and not yet given to a failure; inRace while it is read, its
+	// sections so far.
+	race             []string
+	inRace, raceSkip bool
+	raceSections     int
 	// spec: after node's "✖ failing tests:"; specAt is a "test at" line.
 	spec   bool
 	specAt string
@@ -142,6 +163,10 @@ func (p *failureParser) end() {
 	e := p.cur
 	p.cur, p.mode, p.yaml = nil, modeNone, false
 	e.f.Detail = dedent(e.f.Detail)
+	if e.lang == "go" && e.f.Kind == FailureTest && p.race != nil && raceDetected(e.f.Detail) {
+		e.f.Detail = append(e.f.Detail, p.race...)[:min(len(e.f.Detail)+len(p.race), maxDetailLines)]
+		p.race = nil
+	}
 	switch {
 	case e.f.Kind == FailureBuild && len(e.f.Detail) == 0:
 		return // a "# pkg" line without errors
@@ -153,6 +178,59 @@ func (p *failureParser) end() {
 	if len(p.out) < maxFailures {
 		p.out = append(p.out, *e)
 	}
+}
+
+// raceDetected reports whether a Go test's detail says the race detector
+// failed it.
+func raceDetected(detail []string) bool {
+	for _, l := range detail {
+		if strings.Contains(l, "race detected during execution of test") {
+			return true
+		}
+	}
+	return false
+}
+
+// raceLine reads a line of a Go race report: its first sections are kept
+// (each its header and first frames), the "=====" line ends it.
+func (p *failureParser) raceLine(line string) {
+	trim := strings.TrimSpace(line)
+	switch {
+	case strings.HasPrefix(trim, "=========="):
+		p.inRace, p.raceSkip = false, false
+		p.trimRace()
+	case p.raceSkip:
+	case trim == "":
+		if n := len(p.race); n > 0 && p.race[n-1] != "" {
+			p.raceSections++
+			p.race = append(p.race, "") // ends a section
+		}
+	case p.raceSections >= raceSections:
+	default:
+		n := 0
+		for k := len(p.race) - 1; k >= 1 && p.race[k] != ""; k-- { // past the WARNING line
+			n++
+		}
+		if n < raceSectionLines {
+			p.race = append(p.race, cutLine(strings.TrimRight(line, " \t")))
+		}
+	}
+}
+
+// trimRace drops the empty lines that end the race excerpt.
+func (p *failureParser) trimRace() {
+	for len(p.race) > 0 && p.race[len(p.race)-1] == "" {
+		p.race = p.race[:len(p.race)-1]
+	}
+}
+
+// raceFailure adds the race report no test failure took as its own
+// failure.
+func (p *failureParser) raceFailure(pkg string) {
+	if p.race != nil && len(p.out) < maxFailures {
+		p.out = append(p.out, entry{f: Failure{Kind: FailureRace, Name: "data race", Package: pkg, Detail: p.race}, lang: "go"})
+	}
+	p.race = nil
 }
 
 // subtestsOnly reports a node:test parent that failed only because its
@@ -265,7 +343,7 @@ func (p *failureParser) moreTAP(line, trim string) bool {
 		p.yamlIndent = in
 	}
 	if m := yamlKeyRe.FindStringSubmatch(trim); m != nil && in <= p.yamlIndent {
-		p.yamlKey, p.yamlKeep, p.stackKept = m[1], yamlKept[m[1]], 0
+		p.yamlKey, p.yamlKeep, p.yamlKeyLines = m[1], yamlKept[m[1]], 0
 		if p.yamlKeep && m[1] != "stack" {
 			p.add(line) // dedent (end) aligns it with its block's lines
 		}
@@ -274,12 +352,14 @@ func (p *failureParser) moreTAP(line, trim string) bool {
 	if !p.yamlKeep {
 		return true
 	}
+	limit := yamlLines
 	if p.yamlKey == "stack" {
-		if p.stackKept >= stackLines {
-			return true
-		}
-		p.stackKept++
+		limit = stackLines
 	}
+	if p.yamlKeyLines >= limit {
+		return true
+	}
+	p.yamlKeyLines++
 	p.add(line)
 	return true
 }
@@ -296,6 +376,19 @@ func (p *failureParser) start(line string) {
 		case strings.HasPrefix(line, "="):
 			p.section = ""
 		}
+	}
+	if p.inRace {
+		p.raceLine(line)
+		return
+	}
+	if trim == "WARNING: DATA RACE" {
+		// The first report a test failure takes is kept; later ones
+		// before it are read past.
+		p.inRace, p.raceSkip = true, p.race != nil
+		if !p.raceSkip {
+			p.race, p.raceSections = []string{"WARNING: DATA RACE"}, 0
+		}
+		return
 	}
 	if m := goRunRe.FindStringSubmatch(line); m != nil {
 		p.vName = m[1]
@@ -389,6 +482,11 @@ func (p *failureParser) goPackage(pkg string, failed bool) {
 			named = true
 		}
 	}
+	if failed && p.race != nil {
+		p.raceFailure(pkg)
+		named = true
+	}
+	p.race, p.inRace = nil, false
 	if failed && !named && len(p.out) < maxFailures {
 		p.out = append(p.out, entry{f: Failure{Kind: FailurePackage, Name: pkg, Package: pkg}, lang: "go"})
 	}
@@ -412,6 +510,8 @@ func (p *failureParser) pytest(id, msg string) {
 // finish closes what is open and gives pytest failures their sections.
 func (p *failureParser) finish() {
 	p.end()
+	p.trimRace() // a report the output ends in
+	p.raceFailure("")
 	for i := range p.out {
 		e := &p.out[i]
 		if e.lang != "pytest" {

@@ -24,8 +24,8 @@ func TestParseMarker(t *testing.T) {
 func TestMergePaths(t *testing.T) {
 	tests := []struct {
 		name, first, current, sep string
-		key                      func(string) string
-		want                     string
+		key                       func(string) string
+		want                      string
 	}{
 		{"unix", "/opt/homebrew/bin:/usr/bin", "/usr/bin:/bin:", ":", nil, "/opt/homebrew/bin:/usr/bin:/bin"},
 		{"windows case and trailing slash", `C:\Tools;C:\Windows`, `c:\tools\;C:\Go\bin;;c:\WINDOWS`, ";", windowsKey, `C:\Tools;C:\Windows;C:\Go\bin`},

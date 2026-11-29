@@ -300,3 +300,41 @@ func TestLastCommitMessageEmptyRepo(t *testing.T) {
 		t.Error("expected an error without commits")
 	}
 }
+
+// Commit and Rollback paths are file names, not pathspecs: "*", "?.txt" or
+// ":(glob)…" name that one file, never every file they would match.
+func TestCommitAndRollbackPathsAreLiteral(t *testing.T) {
+	ctx := context.Background()
+	for _, name := range []string{"*", "?.txt", "[ab].txt", ":(glob)*.txt"} {
+		t.Run(name, func(t *testing.T) {
+			r := newRepo(t)
+			commitFile(t, r.Root, "a.txt", "a\n", "a")
+			writeFile(t, r.Root, "a.txt", "changed\n")
+			writeFile(t, r.Root, "b.txt", "untracked\n")
+			writeFile(t, r.Root, name, "star\n")
+			if _, err := r.Commit(ctx, "only "+name, []string{name}, false); err != nil {
+				t.Fatal(err)
+			}
+			if got := mustGit(t, r.Root, "-c", "core.quotePath=false", "show", "--name-only", "--format=", "HEAD"); got != name {
+				t.Fatalf("committed %q, want only %q", got, name)
+			}
+			writeFile(t, r.Root, name, "star changed\n")
+			if err := r.Rollback(ctx, []string{name}); err != nil {
+				t.Fatal(err)
+			}
+			if readFile(t, r.Root, name) != "star\n" {
+				t.Errorf("%s not rolled back", name)
+			}
+			if readFile(t, r.Root, "a.txt") != "changed\n" || !fileExists(r.Root, "b.txt") {
+				t.Error("rollback touched other files")
+			}
+			st, err := r.Status(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(st.Files) != 2 {
+				t.Errorf("status = %+v, want a.txt and b.txt still changed", st.Files)
+			}
+		})
+	}
+}

@@ -210,6 +210,7 @@ func (h featureHost) RunConfiguration(ctx context.Context, taskID, name string, 
 		return feature.RunResult{}, fmt.Errorf("Flint cannot check what the worktree holds for later steps, so the script did not run: %w", err)
 	}
 	id := stepRunPrefix + randomID()
+	log := a.runEvents.capture(id) // before the run starts: none of its output is missed
 	res, err := a.runStepConfig(ctx, id, task.Worktree, cfg, confine)
 	changed := sandbox.ChangedSince(task.Worktree, before)
 	if err != nil {
@@ -219,6 +220,7 @@ func (h featureHost) RunConfiguration(ctx context.Context, taskID, name string, 
 		ID: id, Code: res.Code, Stopped: res.Stopped, Error: res.Error,
 		Output: a.stepRunOutput(id, task.Worktree), Changed: changed,
 	}
+	out.Log, out.LogCut = log.Text()
 	if sb != nil {
 		out.SandboxNetwork = sb.grantedNetwork()
 	}

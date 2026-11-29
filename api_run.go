@@ -63,6 +63,8 @@ type runEvents struct {
 	done  map[string]chan struct{} // closed when the run ended (watch, api_mcp_actions.go)
 	// results get how the run ended (await, features_steps.go).
 	results map[string]chan runner.Result
+	// logs keep a script step's whole output (capture, features_steps_log.go).
+	logs map[string]*stepLog
 }
 
 func newRunEvents(app *App) *runEvents {
@@ -84,6 +86,9 @@ func (e *runEvents) Output(id string, data []byte) {
 		return
 	}
 	e.app.mcpSources.Terminals.Write(id, data)
+	if l := e.stepLogOf(id); l != nil && len(data) > 0 {
+		l.Write(data)
+	}
 	e.app.mcpSources.Tests.Update(id, tests)
 	e.emit(RunEvent{ID: id, Data: data, Tests: tests})
 }
@@ -101,6 +106,7 @@ func (e *runEvents) Exited(id string, res runner.Result) {
 	e.mu.Lock()
 	delete(e.seq, id)
 	delete(e.tests, id)
+	delete(e.logs, id)
 	e.endLocked(id, res)
 	e.mu.Unlock()
 }

@@ -46,6 +46,8 @@ type RemoteOpen struct {
 	Who func() cli.Caller
 	// PID is the bridge's process.
 	PID int
+	// Hangup closes the connection (the session's hello never came).
+	Hangup func()
 }
 
 // RemoteSession serves one remote session.
@@ -107,7 +109,7 @@ func (s *Server) openRemote(c *net.UnixConn, pid int, perr error, rpc *jsonrpc.C
 	}
 	_ = c.SetReadDeadline(time.Time{})
 	s.logRemote("opened", "pid", pid)
-	return s.o.Remote(RemoteOpen{RPC: rpc, Who: who, PID: pid})
+	return s.o.Remote(RemoteOpen{RPC: rpc, Who: who, PID: pid, Hangup: func() { _ = c.Close() }})
 }
 
 // ViaSSH decides whether the process pid, which sent remote.open, was started

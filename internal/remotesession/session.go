@@ -1,0 +1,392 @@
+// Package remotesession serves one remote workspace session of the headless
+// daemon (docs/design/remote-workspaces.md): the handshake, the folder check,
+// the command allowlist, the per-session limits, the ui.confirm round trip
+// and the merging of remote.changed. It is pure: the socket, the peer and the
+// token are internal/cli/clisock's, which hands the connection over after
+// remote.open; the commands are the daemon's registry, given as Dispatch.
+package remotesession
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"flint/internal/cli"
+	"flint/internal/jsonrpc"
+	"flint/internal/redact"
+	"flint/internal/remoteproto"
+)
+
+// Clock is the session's time, replaced in tests.
+type Clock interface {
+	After(d time.Duration) <-chan time.Time
+}
+
+type realClock struct{}
+
+func (realClock) After(d time.Duration) <-chan time.Time { return time.After(d) }
+
+// Config makes a Session.
+type Config struct {
+	// RPC is the connection to the desktop.
+	RPC *jsonrpc.Conn
+	// Hangup closes the underlying connection (a hello that never came, a
+	// refusal).
+	Hangup func()
+	// Hello says what this daemon offers: its version, folders (with their
+	// trust), whether it has a console.
+	Hello func() remoteproto.HelloResult
+	// Dispatch runs a command line with env (cli.DispatchWith over the
+	// daemon's registry).
+	Dispatch func(ctx context.Context, req cli.Request, env cli.Env) cli.Response
+	// Who classifies the bridge, asked before each command that acts.
+	Who func() cli.Caller
+	// Feed delivers what changed; nil: nothing is pushed.
+	Feed *Feed
+	// Clock is for tests.
+	Clock Clock
+}
+
+// Session serves one connection.
+type Session struct {
+	cfg   Config
+	clock Clock
+	done  chan struct{}
+	once  sync.Once
+
+	mu       sync.Mutex
+	hello    bool
+	folders  []remoteproto.Folder
+	inCall   int
+	pending  remoteproto.Changed
+	kick     chan struct{}
+	confirms map[int]context.CancelFunc
+	nextConf int
+}
+
+// New starts a session: it waits HelloWait for the desktop's hello.
+func New(cfg Config) *Session {
+	s := &Session{cfg: cfg, clock: cfg.Clock, done: make(chan struct{}), kick: make(chan struct{}, 1), confirms: map[int]context.CancelFunc{}}
+	if s.clock == nil {
+		s.clock = realClock{}
+	}
+	go s.helloDeadline()
+	go s.pushLoop()
+	if cfg.Feed != nil {
+		cfg.Feed.attach(s)
+	}
+	return s
+}
+
+func (s *Session) helloDeadline() {
+	select {
+	case <-s.clock.After(remoteproto.HelloWait):
+		s.mu.Lock()
+		ok := s.hello
+		s.mu.Unlock()
+		if !ok {
+			s.cfg.RPC.Close(errors.New("no hello"))
+			s.hangup()
+		}
+	case <-s.done:
+	}
+}
+
+func (s *Session) hangup() {
+	if s.cfg.Hangup != nil {
+		s.cfg.Hangup()
+	}
+}
+
+// Close ends the session: a waiting ui.confirm is answered no.
+func (s *Session) Close() {
+	s.once.Do(func() {
+		close(s.done)
+		if s.cfg.Feed != nil {
+			s.cfg.Feed.detach(s)
+		}
+		s.mu.Lock()
+		for _, cancel := range s.confirms {
+			cancel()
+		}
+		s.mu.Unlock()
+	})
+}
+
+// Notify handles the desktop's notifications: it sends none of use.
+func (s *Session) Notify(string, json.RawMessage) {}
+
+// Request answers a request of the desktop.
+func (s *Session) Request(ctx context.Context, method string, params json.RawMessage) (any, error) {
+	switch method {
+	case remoteproto.MethodHello:
+		return s.handleHello(params)
+	case remoteproto.MethodCLI:
+		return s.handleCLI(ctx, params)
+	}
+	return nil, jsonrpc.Errorf(jsonrpc.CodeMethodNotFound, "method not found: %s", method)
+}
+
+func (s *Session) handleHello(params json.RawMessage) (any, error) {
+	var p remoteproto.HelloParams
+	if err := strictDecode(params, &p); err != nil {
+		return nil, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "invalid hello: %v", err)
+	}
+	if err := remoteproto.CheckHello(p.Protocol, remoteproto.Protocol); err != nil {
+		// Both sides name both versions; the desktop's sentence says which
+		// side to update, from where it stands.
+		return nil, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "%s", remoteproto.MismatchText(p.Protocol, remoteproto.Protocol))
+	}
+	h := s.cfg.Hello()
+	h.Protocol = remoteproto.Protocol
+	h.Commands = slices.Clone(remoteproto.Commands)
+	s.mu.Lock()
+	s.hello, s.folders = true, slices.Clone(h.Folders)
+	s.mu.Unlock()
+	slog.Info("remote session hello", "desktopVersion", redact.String(remoteproto.Cut(p.Version, 64)))
+	return h, nil
+}
+
+func (s *Session) handleCLI(ctx context.Context, params json.RawMessage) (any, error) {
+	s.mu.Lock()
+	hello, folders := s.hello, s.folders
+	s.mu.Unlock()
+	if !hello {
+		return nil, jsonrpc.Errorf(jsonrpc.CodeInvalidRequest, "say hello first")
+	}
+	var p remoteproto.CLIParams
+	if err := strictDecode(params, &p); err != nil {
+		return nil, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "invalid request: %v", err)
+	}
+	if !slices.ContainsFunc(folders, func(f remoteproto.Folder) bool { return f.Path == p.Folder }) {
+		return nil, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "not a folder of this daemon")
+	}
+	if err := remoteproto.Allowed(p.Args); err != nil {
+		return nil, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "flint %s: %v", sanitizePath(p.Args), err)
+	}
+	switch {
+	case len(p.Args) > cli.MaxArgs:
+		return nil, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "more than %d words", cli.MaxArgs)
+	case len(p.Files) > cli.MaxFiles:
+		return nil, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "more than %d files", cli.MaxFiles)
+	}
+	for _, a := range p.Args {
+		if len(a) > cli.MaxText {
+			return nil, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "a word is longer than %d bytes", cli.MaxText)
+		}
+	}
+	for _, f := range p.Files {
+		if len(f) > cli.MaxText {
+			return nil, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "a file is longer than %d bytes", cli.MaxText)
+		}
+	}
+	s.mu.Lock()
+	s.inCall++
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.inCall--
+		s.mu.Unlock()
+	}()
+	req := cli.Request{Args: p.Args, Cwd: p.Folder, Files: p.Files}
+	env := cli.Env{Who: s.cfg.Who, Confirm: s.confirm}
+	resp := s.cfg.Dispatch(ctx, req, env)
+	slog.Info("remote command", "path", remoteproto.Path(p.Args), "id", redact.String(idOf(p.Args)), "exit", resp.Exit)
+	return remoteproto.CLIResult{Stdout: resp.Stdout, Stderr: resp.Stderr, Exit: resp.Exit}, nil
+}
+
+// idOf is the first positional word after the command path when it looks
+// like an id; never a text.
+func idOf(args []string) string {
+	if len(args) > 2 && remoteproto.ValidID(args[2]) {
+		return args[2]
+	}
+	return ""
+}
+
+func sanitizePath(args []string) string {
+	if len(args) == 0 {
+		return ""
+	}
+	return strings.ToValidUTF8(remoteproto.Cut(cli.Clean(strings.Join(args[:min(2, len(args))], " ")), 80), "")
+}
+
+// confirm asks the desktop's user (cli.Env.Confirm): only while a command of
+// this session runs, waiting at most ConfirmWait, and no when the session
+// ends or the command's context does.
+func (s *Session) confirm(ctx context.Context, q cli.Question) bool {
+	s.mu.Lock()
+	if s.inCall == 0 {
+		s.mu.Unlock()
+		return false
+	}
+	cctx, cancel := context.WithCancel(ctx)
+	s.nextConf++
+	id := s.nextConf
+	s.confirms[id] = cancel
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.confirms, id)
+		s.mu.Unlock()
+		cancel()
+	}()
+	select {
+	case <-s.done:
+		return false
+	default:
+	}
+	go func() {
+		select {
+		case <-s.clock.After(remoteproto.ConfirmWait):
+			cancel()
+		case <-cctx.Done():
+		}
+	}()
+	var res remoteproto.ConfirmResult
+	params := remoteproto.ClipConfirm(remoteproto.ConfirmParams{Title: cli.Clean(q.Title), Message: cli.Clean(q.Message), OK: cli.Clean(q.OK)})
+	if err := s.cfg.RPC.Call(cctx, remoteproto.MethodConfirm, params, &res); err != nil {
+		return false
+	}
+	return res.Yes && cctx.Err() == nil
+}
+
+// Publish adds c to what the next remote.changed says.
+func (s *Session) publish(c remoteproto.Changed) {
+	s.mu.Lock()
+	s.pending = Merge(s.pending, c)
+	s.mu.Unlock()
+	select {
+	case s.kick <- struct{}{}:
+	default:
+	}
+}
+
+// pushLoop sends the merged changes at most every ChangedEvery.
+func (s *Session) pushLoop() {
+	for {
+		select {
+		case <-s.kick:
+		case <-s.done:
+			return
+		}
+		s.mu.Lock()
+		c := s.pending
+		s.pending = remoteproto.Changed{}
+		ready := s.hello
+		s.mu.Unlock()
+		if ready && !c.Empty() {
+			if err := s.cfg.RPC.Notify(remoteproto.NotifyChanged, c); err != nil && !errors.Is(err, jsonrpc.ErrClosed) {
+				slog.Debug("remote changed not sent", "error", err)
+			}
+		}
+		select {
+		case <-s.clock.After(remoteproto.ChangedEvery):
+		case <-s.done:
+			return
+		}
+	}
+}
+
+// Merge combines two Changed: the topics are or-ed, a chat's number is the
+// newest, and with more than MaxChatSeqs chats the numbers are dropped and
+// Chats set, so the desktop reads the list.
+func Merge(a, b remoteproto.Changed) remoteproto.Changed {
+	out := remoteproto.Changed{
+		Runs: a.Runs || b.Runs, Tasks: a.Tasks || b.Tasks, Chats: a.Chats || b.Chats, Questions: a.Questions || b.Questions,
+	}
+	if len(a.ChatSeqs)+len(b.ChatSeqs) > 0 {
+		out.ChatSeqs = map[string]uint64{}
+		for _, m := range []map[string]uint64{a.ChatSeqs, b.ChatSeqs} {
+			for id, seq := range m {
+				if seq > out.ChatSeqs[id] {
+					out.ChatSeqs[id] = seq
+				}
+			}
+		}
+		if len(out.ChatSeqs) > remoteproto.MaxChatSeqs {
+			out.ChatSeqs, out.Chats = nil, true
+		}
+	}
+	return out
+}
+
+func strictDecode(raw json.RawMessage, v any) error {
+	if len(raw) == 0 {
+		raw = json.RawMessage("{}")
+	}
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	if dec.More() {
+		return fmt.Errorf("trailing data")
+	}
+	return nil
+}
+
+// Feed fans changes out to the open sessions, and says how many are open.
+type Feed struct {
+	mu       sync.Mutex
+	sessions map[*Session]struct{}
+	onCount  func(n int)
+}
+
+// NewFeed makes a Feed. onCount, if set, is called (outside any lock of the
+// Feed's own) with the number of open sessions after each change.
+func NewFeed(onCount func(n int)) *Feed {
+	return &Feed{sessions: map[*Session]struct{}{}, onCount: onCount}
+}
+
+// Count is the number of open sessions.
+func (f *Feed) Count() int {
+	if f == nil {
+		return 0
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.sessions)
+}
+
+// Publish tells every open session that c changed. A nil Feed does nothing.
+func (f *Feed) Publish(c remoteproto.Changed) {
+	if f == nil {
+		return
+	}
+	f.mu.Lock()
+	list := make([]*Session, 0, len(f.sessions))
+	for s := range f.sessions {
+		list = append(list, s)
+	}
+	f.mu.Unlock()
+	for _, s := range list {
+		s.publish(c)
+	}
+}
+
+func (f *Feed) attach(s *Session) {
+	f.mu.Lock()
+	f.sessions[s] = struct{}{}
+	n := len(f.sessions)
+	f.mu.Unlock()
+	if f.onCount != nil {
+		f.onCount(n)
+	}
+}
+
+func (f *Feed) detach(s *Session) {
+	f.mu.Lock()
+	delete(f.sessions, s)
+	n := len(f.sessions)
+	f.mu.Unlock()
+	if f.onCount != nil {
+		f.onCount(n)
+	}
+}

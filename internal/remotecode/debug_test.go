@@ -289,6 +289,21 @@ func TestCloseStopsTheDebugSession(t *testing.T) {
 	r.expectGone("debug adapter", pids)
 }
 
+func TestStartFinishingAfterCloseStopsTheAdapter(t *testing.T) {
+	gate := make(chan struct{})
+	r := newRig(t, options{trusted: true, gate: gate})
+	done := make(chan error, 1)
+	go func() { done <- r.startDebug("s1", nil) }()
+	time.Sleep(100 * time.Millisecond)
+	r.svc.Close()
+	close(gate)
+	if err := <-done; err == nil {
+		t.Error("a start that finished after the session closed was accepted")
+	}
+	eventually(t, "the adapter to start", func() bool { return len(r.pids("dap start")) > 0 })
+	r.expectGone("debug adapter", r.pids("dap start"))
+}
+
 func TestDapStopEndsTheSession(t *testing.T) {
 	r := newRig(t, options{trusted: true})
 	if err := r.startDebug("s1", nil); err != nil {

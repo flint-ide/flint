@@ -338,6 +338,9 @@ func TestUntrustedFolderStartsNoCodeRunningServer(t *testing.T) {
 			var n remoteproto.StatusNotice
 			_ = json.Unmarshal(raw, &n)
 			if n.State == remoteproto.StateRestricted && strings.Contains(n.Message, "Restricted Mode") {
+				if !strings.Contains(n.Message, "flint daemon --trust") || strings.Contains(n.Message, "Trust Folder") {
+					t.Errorf("status message %q must give the machine's trust advice, not the desktop's", n.Message)
+				}
 				restricted++
 			}
 		}

@@ -31,7 +31,7 @@ func status(st lsp.Status) remoteproto.LSPStatus {
 	if strings.HasPrefix(st.Message, "Restricted Mode") {
 		state = remoteproto.StateRestricted
 	}
-	return remoteproto.LSPStatus{Language: clean(st.Language, 64), State: state, Message: clean(st.Message, remoteproto.MaxMessageText)}
+	return remoteproto.LSPStatus{Language: clean(st.Language, 64), State: state, Message: clean(machineTrustHint(st.Message), remoteproto.MaxMessageText)}
 }
 
 func (s *Service) open(p remoteproto.DocText) (any, error) {

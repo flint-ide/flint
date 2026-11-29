@@ -132,6 +132,7 @@ func (m recording) Definition(ctx context.Context, path string, pos lsp.Position
 type fakeDebugger struct {
 	r    *rig
 	fail error
+	gate chan struct{} // when set, Start waits for it to close first
 }
 
 func (d fakeDebugger) Configs(context.Context, string) remoteproto.RunConfigsResult {
@@ -142,6 +143,9 @@ func (d fakeDebugger) Start(ctx context.Context, mgr *dap.Manager, req StartRequ
 	if d.fail != nil {
 		return "debugpy", d.fail
 	}
+	if d.gate != nil {
+		<-d.gate
+	}
 	req.Out("console", "Starting "+req.Config+"\n")
 	a := dap.Adapter{Argv: []string{d.r.bin + "/adapter"}, Env: os.Environ(), Dir: req.Folder, ID: "fake"}
 	return "debugpy", mgr.StartAdapter(ctx, req.ID, a, json.RawMessage(`{}`), req.Breakpoints)
@@ -151,6 +155,7 @@ type options struct {
 	trusted bool
 	debug   error
 	noLang  bool
+	gate    chan struct{}
 }
 
 func newRig(t *testing.T, o options) *rig {
@@ -200,7 +205,7 @@ func newRig(t *testing.T, o options) *rig {
 			return recording{m, r}
 		}
 	}
-	cfg.Debugger = fakeDebugger{r: r, fail: o.debug}
+	cfg.Debugger = fakeDebugger{r: r, fail: o.debug, gate: o.gate}
 	r.svc = New(cfg)
 	t.Cleanup(r.svc.Close)
 	return r

@@ -384,6 +384,17 @@ func (s *Service) start(ctx context.Context, p remoteproto.DebugStartParams) (an
 		s.dmu.Unlock()
 		return nil, failure(err)
 	}
+	if s.isClosed() {
+		// The session closed while the adapter was starting: CloseAll found
+		// nothing to stop, so stop it here.
+		s.debug.Stop(p.Session)
+		s.dmu.Lock()
+		if s.dsess == ds {
+			s.dsess = nil
+		}
+		s.dmu.Unlock()
+		return nil, refused("the session is closed")
+	}
 	slog.Info("remote debug started", "adapter", adapter)
 	return remoteproto.DebugStartResult{Adapter: adapter}, nil
 }

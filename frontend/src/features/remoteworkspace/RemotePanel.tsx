@@ -10,6 +10,7 @@ import {
 } from '../../lib/remoteFiles'
 import { RemoteWorkspaceAPI, connectMachine, machineName, useRemote } from './store'
 import { openRemoteDiff } from './diff'
+import { RunSection } from './RemoteRun'
 import {
   cancelSearch, commit, loadDir, openTargets, readChanges, refreshAll, refreshServes, refreshTree, runSearch, sameTarget, selectTarget, setIncluded,
   setMessage, targetKey, toggleDir, useRemoteFiles, type Target,
@@ -87,6 +88,10 @@ function Workspace({ target, targets }: { target: Target; targets: Target[] }) {
           <details className="remote-section">
             <summary>Search</summary>
             <SearchSection target={target} />
+          </details>
+          <details className="remote-section">
+            <summary>Run and Debug</summary>
+            <RunSection target={target} name={name} trusted={trusted} />
           </details>
           <details open className="remote-section">
             <summary>Changes</summary>

@@ -3,9 +3,8 @@ import { EditorView, ViewPlugin, hoverTooltip, keymap, showTooltip, type Tooltip
 import type { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete'
 import { EditorState } from '@codemirror/state'
 import { lintGutter, lintKeymap, setDiagnostics, type Action, type Diagnostic as CMDiagnostic } from '@codemirror/lint'
-import * as LSP from '../../bindings/flint/lspapi'
 import type { lsp } from '../wails/models'
-import { onDiagnostics, currentDiagnostics } from '../store/lsp'
+import { lspFeatures, type ClientLocation, type LspClient } from './lspClient'
 import { agentActions, fixFileProblemsWithAgent } from './lspAgent'
 import { modKey } from './platform'
 import { fileTypeFor } from './fileTypes'
@@ -134,7 +133,10 @@ function signatureTooltip(s: SignatureState): Tooltip {
 }
 
 /** Language-server features for one file: sync, completion, hover, navigation, diagnostics. */
-export function lspExtension(root: string, path: string, hooks: LspHooks): Extension {
+export function lspExtension(client: LspClient, hooks: LspHooks): Extension {
+  const features = lspFeatures(client)
+  const path = client.localPath ?? client.key // the local file's path; the key of a remote document
+  const local = client.localPath !== undefined // only a local file's problems go to a local agent
   const sync = ViewPlugin.fromClass(
     class {
       timer: ReturnType<typeof setTimeout> | undefined
@@ -144,13 +146,13 @@ export function lspExtension(root: string, path: string, hooks: LspHooks): Exten
       triggers = new Set(['(', ','])
       signatureTimer: ReturnType<typeof setTimeout> | undefined
       constructor(readonly view: EditorView) {
-        void LSP.Open(root, path, docText(view))
-        this.unsubscribe = onDiagnostics(path, () => this.applyDiagnostics())
+        void Promise.resolve(client.open(docText(view))).catch(() => undefined)
+        this.unsubscribe = client.subscribeDiagnostics(() => this.applyDiagnostics())
         this.applyDiagnostics()
         actionsByView.set(view, { format: (quiet) => format(view, quiet), organizeImports: (quiet) => organizeImports(view, quiet) })
       }
       update(u: ViewUpdate) {
-        if (u.docChanged || u.selectionSet) this.signature(u)
+        if (features.signatureHelp && (u.docChanged || u.selectionSet)) this.signature(u)
         if (!u.docChanged) return
         this.pending = true
         clearTimeout(this.timer)
@@ -178,11 +180,11 @@ export function lspExtension(root: string, path: string, hooks: LspHooks): Exten
         clearTimeout(this.timer)
         if (!this.pending) return
         this.pending = false
-        await LSP.Change(path, docText(this.view))
+        await client.change(docText(this.view))
       }
       applyDiagnostics() {
         const doc = this.view.state.doc
-        const list = currentDiagnostics(path)
+        const list = client.currentDiagnostics()
         const diags: CMDiagnostic[] = list.map((d) => {
           const from = fromLsp(doc, d.range.start)
           const to = Math.max(from, fromLsp(doc, d.range.end))
@@ -194,7 +196,8 @@ export function lspExtension(root: string, path: string, hooks: LspHooks): Exten
             source: d.source || undefined,
           }
           const quickFix: Action = { name: 'Quick fix…', apply: (v, at) => void codeActions(v, at, ['quickfix']) }
-          return diag.severity === 'info' ? diag : { ...diag, actions: [quickFix, ...agentActions(path, diag, list.length)] }
+          if (diag.severity === 'info') return diag
+          return { ...diag, actions: [...(features.codeActions ? [quickFix] : []), ...(local ? agentActions(path, diag, list.length) : [])] }
         })
         // Dispatching inside an update is not allowed; defer to the next tick.
         queueMicrotask(() => this.view.dispatch(setDiagnostics(this.view.state, diags)))
@@ -204,7 +207,7 @@ export function lspExtension(root: string, path: string, hooks: LspHooks): Exten
         clearTimeout(this.signatureTimer)
         actionsByView.delete(this.view)
         this.unsubscribe()
-        void LSP.Close(path)
+        void Promise.resolve(client.close()).catch(() => undefined)
       }
     },
   )
@@ -212,12 +215,13 @@ export function lspExtension(root: string, path: string, hooks: LspHooks): Exten
   const flushed = async (view: EditorView) => view.plugin(sync)?.flush()
 
   /** Runs a request that answers with locations and shows them (one: jump; several: a list). */
-  const navigate = async (view: EditorView, request: typeof LSP.Definition, nothing: string) => {
+  const navigate = async (view: EditorView, request: ((line: number, character: number) => Promise<ClientLocation[]>) | undefined, nothing: string) => {
+    if (!request) return
     const pos = view.state.selection.main.head
     await flushed(view)
     const { line, character } = toLsp(view.state.doc, pos)
     try {
-      const locs = await request(path, line, character)
+      const locs = await request(line, character)
       if (locs.length === 0) hooks.notify(nothing)
       else if (locs.length === 1) hooks.goTo(locs[0])
       else hooks.showUsages(locs, symbolAt(view.state, pos))
@@ -233,13 +237,14 @@ export function lspExtension(root: string, path: string, hooks: LspHooks): Exten
   }
 
   const startRename = async (view: EditorView) => {
+    if (!client.prepareRename) return
     const pos = view.state.selection.main.head
     await flushed(view)
     const doc = view.state.doc
     const { line, character } = toLsp(doc, pos)
     let from: number, to: number, value: string
     try {
-      const target = await LSP.PrepareRename(path, line, character)
+      const target = await client.prepareRename!(line, character)
       if (view.state.doc !== doc) return // edited meanwhile
       if (target.known) {
         from = fromLsp(doc, target.range.start)
@@ -264,7 +269,7 @@ export function lspExtension(root: string, path: string, hooks: LspHooks): Exten
     if (!name || name === state.value) return
     const { line, character } = toLsp(view.state.doc, state.pos)
     try {
-      const edit = await LSP.Rename(path, line, character, name)
+      const edit = await client.rename!(line, character, name)
       if (!edit.files?.length) return hooks.notify('The language server found nothing to rename')
       await applyHere(view, edit, `Renamed ${state.value} to ${name}`)
     } catch (err) {
@@ -315,6 +320,7 @@ export function lspExtension(root: string, path: string, hooks: LspHooks): Exten
    * (gopls: "Browse documentation…"), which Flint has nowhere to show.
    */
   async function codeActions(view: EditorView, at?: number, only: string[] = MENU_KINDS) {
+    if (!client.codeActions) return
     const sel = view.state.selection.main
     const from = at ?? sel.from
     const to = at ?? sel.to
@@ -324,7 +330,7 @@ export function lspExtension(root: string, path: string, hooks: LspHooks): Exten
     const fromExtensions = await extensionQuickFixes(view, from).catch(() => [])
     let actions: lsp.CodeAction[] = []
     try {
-      actions = await LSP.CodeActions(path, { start: toLsp(doc, from), end: toLsp(doc, to) }, only)
+      actions = await client.codeActions!({ start: toLsp(doc, from), end: toLsp(doc, to) }, only)
     } catch (err) {
       if (!fromExtensions.length) return hooks.notify(errorText(err))
     }
@@ -349,7 +355,7 @@ export function lspExtension(root: string, path: string, hooks: LspHooks): Exten
   const runCodeAction = async (view: EditorView, action: lsp.CodeAction) => {
     const doc = view.state.doc
     try {
-      const edit = await LSP.ApplyCodeAction(path, action.id)
+      const edit = await client.applyCodeAction!(action.id)
       if (view.state.doc !== doc) return hooks.notify('The file changed while the language server was working. Try again')
       if (edit.files?.length) await applyHere(view, edit, action.title)
     } catch (err) {
@@ -362,7 +368,7 @@ export function lspExtension(root: string, path: string, hooks: LspHooks): Exten
     const doc = view.state.doc
     try {
       const { tabSize, insertSpaces } = hooks.indent()
-      const edits = await LSP.Format(path, tabSize, insertSpaces)
+      const edits = await client.format(tabSize, insertSpaces)
       if (view.state.doc !== doc) return false // typed meanwhile: the edits no longer fit
       applyEditsToView(view, edits ?? [], 'lsp.format')
       return true
@@ -373,10 +379,11 @@ export function lspExtension(root: string, path: string, hooks: LspHooks): Exten
   }
 
   async function organizeImports(view: EditorView, quiet = false): Promise<boolean> {
+    if (!client.organizeImports) return false
     await flushed(view)
     const doc = view.state.doc
     try {
-      const edit = await LSP.OrganizeImports(path)
+      const edit = await client.organizeImports!()
       if (view.state.doc !== doc) return false
       // Imports live in this file: edits elsewhere would be a surprise on save.
       const here = (edit.files ?? []).filter((f) => f.path === path)
@@ -390,13 +397,14 @@ export function lspExtension(root: string, path: string, hooks: LspHooks): Exten
   }
 
   async function showSignature(view: EditorView, explicit: boolean) {
+    if (!client.signatureHelp) return
     const pos = view.state.selection.main.head
     await flushed(view)
     const doc = view.state.doc
     const { line, character } = toLsp(doc, pos)
     let help: lsp.SignatureHelp | null = null
     try {
-      help = await LSP.SignatureHelp(path, line, character)
+      help = await client.signatureHelp!(line, character)
     } catch {
       // not ready, not installed: no popup
     }
@@ -413,7 +421,7 @@ export function lspExtension(root: string, path: string, hooks: LspHooks): Exten
   const outline = async (view: EditorView) => {
     await flushed(view)
     try {
-      const symbols = await LSP.DocumentSymbols(path)
+      const symbols = await client.documentSymbols!()
       if (!symbols.length) hooks.notify('The language server found no symbols in this file')
       else hooks.showOutline(symbols)
     } catch (err) {
@@ -430,7 +438,7 @@ export function lspExtension(root: string, path: string, hooks: LspHooks): Exten
     const { line, character } = toLsp(ctx.state.doc, ctx.pos)
     let list: lsp.CompletionList
     try {
-      list = await LSP.Completion(path, line, character)
+      list = await client.completion(line, character)
     } catch {
       return null // server not ready / not installed: plain editing still works
     }
@@ -451,12 +459,12 @@ export function lspExtension(root: string, path: string, hooks: LspHooks): Exten
     await flushed(view)
     const { line, character } = toLsp(view.state.doc, pos)
     try {
-      const locs = await LSP.Definition(path, line, character)
+      const locs = await client.definition(line, character)
       if (locs.length === 0) hooks.notify('No definition found')
       else if (locs.length === 1) hooks.goTo(locs[0])
       else hooks.showUsages(locs, symbolAt(view.state, pos))
     } catch (err) {
-      hooks.notify(String(err))
+      hooks.notify(errorText(err))
     }
   }
 
@@ -465,11 +473,11 @@ export function lspExtension(root: string, path: string, hooks: LspHooks): Exten
     await flushed(view)
     const { line, character } = toLsp(view.state.doc, pos)
     try {
-      const locs = await LSP.References(path, line, character)
+      const locs = await client.references(line, character)
       if (locs.length === 0) hooks.notify('No usages found')
       else hooks.showUsages(locs, symbolAt(view.state, pos))
     } catch (err) {
-      hooks.notify(String(err))
+      hooks.notify(errorText(err))
     }
   }
 
@@ -478,7 +486,7 @@ export function lspExtension(root: string, path: string, hooks: LspHooks): Exten
     const { line, character } = toLsp(view.state.doc, pos)
     let text = ''
     try {
-      text = await LSP.Hover(path, line, character)
+      text = await client.hover(line, character)
     } catch {
       return null
     }
@@ -496,7 +504,9 @@ export function lspExtension(root: string, path: string, hooks: LspHooks): Exten
 
   // The server's own trigger characters replace the defaults once it is up.
   const triggers = ViewPlugin.define((view) => {
-    void LSP.SignatureTriggers(path)
+    if (!client.signatureTriggers) return {}
+    void client
+      .signatureTriggers()
       .then((chars) => {
         const plugin = view.plugin(sync)
         if (plugin && chars?.length) plugin.triggers = new Set(chars)
@@ -525,23 +535,31 @@ export function lspExtension(root: string, path: string, hooks: LspHooks): Exten
         },
       },
       // IntelliJ ⇧F6 / VS Code F2: rename the symbol everywhere.
-      { key: 'Shift-F6', run: (v) => (void startRename(v), true) },
-      { key: 'F2', run: (v) => (void startRename(v), true) },
+      ...(features.rename
+        ? [
+            { key: 'Shift-F6', run: (v: EditorView) => (void startRename(v), true) },
+            { key: 'F2', run: (v: EditorView) => (void startRename(v), true) },
+          ]
+        : []),
       // IntelliJ ⌥↵ / VS Code ⌘.: quick fixes and refactorings.
-      { key: 'Alt-Enter', run: (v) => (void codeActions(v), true) },
-      { key: 'Mod-.', run: (v) => (void codeActions(v), true) },
+      ...(features.codeActions
+        ? [
+            { key: 'Alt-Enter', run: (v: EditorView) => (void codeActions(v), true) },
+            { key: 'Mod-.', run: (v: EditorView) => (void codeActions(v), true) },
+          ]
+        : []),
       // IntelliJ ⌥⌘L / VS Code ⇧⌥F: reformat the file.
       { key: 'Mod-Alt-l', run: (v) => (void format(v), true) },
       { key: 'Shift-Alt-f', run: (v) => (void format(v), true) },
-      { key: 'Shift-Alt-o', run: (v) => (void organizeImports(v), true) },
+      ...(features.organizeImports ? [{ key: 'Shift-Alt-o', run: (v: EditorView) => (void organizeImports(v), true) }] : []),
       // IntelliJ ⌥⌘B implementations, ⇧⌘B type declaration, ⌘F12 file structure.
-      { key: 'Mod-Alt-b', run: (v) => (void navigate(v, LSP.Implementation, 'No implementations found'), true) },
-      { key: 'Mod-Shift-b', run: (v) => (void navigate(v, LSP.TypeDefinition, 'No type definition found'), true) },
-      { key: 'Mod-F12', run: (v) => (void outline(v), true) },
-      { key: 'Mod-Shift-Space', run: (v) => (void showSignature(v, true), true) },
+      ...(features.implementation ? [{ key: 'Mod-Alt-b', run: (v: EditorView) => (void navigate(v, client.implementation, 'No implementations found'), true) }] : []),
+      ...(features.typeDefinition ? [{ key: 'Mod-Shift-b', run: (v: EditorView) => (void navigate(v, client.typeDefinition, 'No type definition found'), true) }] : []),
+      ...(features.documentSymbols ? [{ key: 'Mod-F12', run: (v: EditorView) => (void outline(v), true) }] : []),
+      ...(features.signatureHelp ? [{ key: 'Mod-Shift-Space', run: (v: EditorView) => (void showSignature(v, true), true) }] : []),
       ...lintKeymap, // ⇧⌘M problems panel, F8 next problem
-      // ⌥⇧⌘L: fix all problems in the file with the agent.
-      { key: 'Mod-Alt-Shift-l', run: (v) => fixFileProblemsWithAgent(v, path) },
+      // ⌥⇧⌘L: fix all problems in the file with the agent (a local file's: it never reaches an agent from a remote one).
+      ...(local ? [{ key: 'Mod-Alt-Shift-l', run: (v: EditorView) => fixFileProblemsWithAgent(v, path) }] : []),
       // IntelliJ: ⌘B / F12 go to declaration, ⌥F7 / ⇧F12 find usages.
       { key: 'Mod-b', run: (v) => (void goToDefinition(v, v.state.selection.main.head), true) },
       { key: 'F12', run: (v) => (void goToDefinition(v, v.state.selection.main.head), true) },

@@ -4,9 +4,16 @@ import { useLsp } from '../../store/lsp'
 import { useEditor } from '../../store/editor'
 import { useWorkspace } from '../../store/workspace'
 import { displayPath } from '../../lib/workspaceRoots'
+import { sourceOpener } from '../../lib/debugTargets'
 import { Modal } from '../layout/Modal'
 import { useListCursor } from '../../lib/useListCursor'
 import { useEventCallback } from '../../lib/useEventCallback'
+
+/** The path a remote address names, to show it as the usage's file. */
+const remoteAddressPath = (path: string): string | null => {
+  const t = sourceOpener(path)
+  return t?.kind === 'remote' ? t.address.path : null
+}
 
 /** IntelliJ-style "Find Usages" popup: ↑/↓ to move, Enter to jump. */
 export function UsagesModal() {
@@ -14,6 +21,7 @@ export function UsagesModal() {
   const close = useLsp((s) => s.closeUsages)
   const roots = useWorkspace((s) => s.roots)
   const openFile = useEditor((s) => s.openFile)
+  const openRemoteFile = useEditor((s) => s.openRemoteFile)
   const { listRef, cursor, setCursor, hover } = useListCursor()
 
   useEffect(() => setCursor(0), [usages, setCursor])
@@ -22,7 +30,10 @@ export function UsagesModal() {
     const loc = usages?.locations[i]
     if (!loc) return
     const { start, end } = loc.range
-    openFile(loc.path, { line: start.line + 1, from: start.character, to: end.line === start.line ? end.character : start.character })
+    // A usage on a machine opens as a remote file tab (the address was built from the machine's relative path); anything else that is not a local path opens nothing.
+    const target = sourceOpener(loc.path)
+    if (target?.kind === 'remote') openRemoteFile(target.address, start.line + 1)
+    else if (target?.kind === 'local') openFile(target.path, { line: start.line + 1, from: start.character, to: end.line === start.line ? end.character : start.character })
     close()
   })
 
@@ -51,7 +62,7 @@ export function UsagesModal() {
           <UsageRow
             key={`${loc.path}:${loc.range.start.line}:${loc.range.start.character}`}
             location={loc}
-            path={displayPath(roots, loc.path)}
+            path={remoteAddressPath(loc.path) ?? displayPath(roots, loc.path)}
             index={i}
             selected={i === cursor}
             onHover={hover}

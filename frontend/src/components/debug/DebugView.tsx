@@ -35,7 +35,7 @@ export function DebugView() {
         <StepButton title="Step Over (F8)" disabled={!paused} onClick={() => void debugStep('next')}>↷</StepButton>
         <StepButton title="Step Into (F7)" disabled={!paused} onClick={() => void debugStep('stepIn')}>↓</StepButton>
         <StepButton title={`Step Out (${formatKeys('Shift+F8')})`} disabled={!paused} onClick={() => void debugStep('stepOut')}>↑</StepButton>
-        {paused && (
+        {paused && !session.remote && (
           <Button
             variant="plain"
             size="sm"

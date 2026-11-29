@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -310,6 +309,9 @@ func TestAgentSandboxCachesListsOnlyCaches(t *testing.T) {
 // repository's top is the workspace folder.
 func workspaceFixture(t *testing.T) *sandboxFixture {
 	t.Helper()
+	if runtime.GOOS == "darwin" {
+		t.Skip("workspace chats are refused on macOS until a hard link into .git is checked there")
+	}
 	f := newSandboxFixture(t)
 	f.app.settings.AgentTasks.SandboxWorkspaceChats = settings.SandboxOn
 	ro := probeReadOnly
@@ -512,41 +514,25 @@ func TestWorkspaceChatAllowlist(t *testing.T) {
 	}
 }
 
-// Flint's git in a confined workspace folder runs no hooks from a
-// core.hooksPath inside the working tree, and refuses a repository planted
-// in a subfolder.
+// Flint's git in a confined workspace folder runs no hooks while a confined
+// chat runs there (a hook may run a script the agent can edit), and refuses a
+// repository planted in a subfolder.
 func TestWorkspaceGit(t *testing.T) {
 	f := workspaceFixture(t)
 	repo := realPath(f.repo)
-	gitIn := func(args ...string) {
-		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = repo
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
-	if err := os.MkdirAll(filepath.Join(repo, ".husky"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	gitIn("config", "core.hooksPath", ".husky")
 	info, err := f.open(f.repo)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !f.app.gitUntrusted(repo) || !f.app.gitUntrusted(filepath.Join(repo, "pkg")) {
-		t.Error("git runs hooks from inside the working tree")
+		t.Error("git runs hooks in a confined workspace folder")
 	}
 	f.app.forgetChat(info.ID)
 	if f.app.gitUntrusted(repo) {
 		t.Error("the folder stays untrusted after its last chat")
 	}
-	gitIn("config", "--unset", "core.hooksPath")
 	if _, err := f.open(f.repo); err != nil {
 		t.Fatal(err)
-	}
-	if f.app.gitUntrusted(repo) {
-		t.Error(".git/hooks is not trusted")
 	}
 	planted := filepath.Join(repo, "sub", "deeper")
 	if err := os.MkdirAll(filepath.Join(planted, ".git"), 0o755); err != nil {
@@ -561,4 +547,63 @@ func TestWorkspaceGit(t *testing.T) {
 	if err := f.app.gitGuard(repo, nil); err != nil {
 		t.Errorf("the folder's own repository: %v", err)
 	}
+}
+
+// A workspace folder that is, holds or links into a configuration place
+// (a version-controlled ~/.claude, ~/.config/nvim, a dotfiles repository
+// whose files ~/.zshrc links to) is refused: the agent would write what runs
+// outside the sandbox.
+func TestWorkspaceChatRefusesConfigurationFolders(t *testing.T) {
+	f := workspaceFixture(t)
+	repoIn := func(dir string) string {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	dots := repoIn(filepath.Join(f.home, "dotfiles"))
+	if err := os.WriteFile(filepath.Join(dots, "zshrc"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dots, "zshrc"), filepath.Join(f.home, ".zshrc")); err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(f.home, ".config")
+	if err := os.MkdirAll(cfg, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linked := filepath.Join(f.home, "code-nvim")
+	if err := os.Symlink(repoIn(filepath.Join(cfg, "nvim")), linked); err != nil {
+		t.Fatal(err)
+	}
+	for name, dir := range map[string]string{
+		"~/.claude under git":      repoIn(filepath.Join(f.home, ".claude")),
+		"~/.config/fish under git": repoIn(filepath.Join(cfg, "fish")),
+		"a link to ~/.config/nvim": linked,
+		"~/.codex under git":       repoIn(filepath.Join(f.home, ".codex")),
+	} {
+		t.Run(name, func(t *testing.T) {
+			before := f.drv.count()
+			_, err := f.open(dir)
+			if err == nil || !strings.Contains(err.Error(), "configuration that runs outside the sandbox") || !strings.Contains(err.Error(), agentSandboxWorkspaceOff) {
+				t.Fatalf("err = %v", err)
+			}
+			if f.drv.count() != before {
+				t.Error("an agent started")
+			}
+		})
+	}
+	// A repository that a configuration place links into (~/.zshrc -> dotfiles/zshrc)
+	// is not caught by name alone: it is the place that resolves into it.
+	t.Run("a repository a configuration file links into", func(t *testing.T) {
+		before := f.drv.count()
+		_, err := f.open(dots)
+		if err == nil || !strings.Contains(err.Error(), "configuration that runs outside the sandbox") {
+			t.Fatalf("err = %v", err)
+		}
+		if f.drv.count() != before {
+			t.Error("an agent started")
+		}
+	})
 }

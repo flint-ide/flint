@@ -27,6 +27,10 @@ type AgentWorktree struct {
 	// logs/refs/heads. Each must exist and be grantable: a commit that
 	// fails halfway is worse than a chat that does not start.
 	GitWrite []string
+	// Workspace marks a folder the user works in rather than one Flint made
+	// for a task: it may not be, hold or sit inside a configuration place or
+	// an engine's folder (a dotfiles repository, ~/.claude under git).
+	Workspace bool
 }
 
 // AgentRequest is what Flint knows when it is about to start an agent
@@ -186,11 +190,17 @@ func BuildAgent(r AgentRequest) (Policy, AgentWhat, error) {
 		add(real, kind)
 		return real, nil
 	}
+	config := append(ConfigPlaces(r.GOOS, r.Home), r.EngineRoots...)
 	var worktrees []string
 	for i, w := range r.Worktrees {
 		real, err := must("the worktree", w.Path, "worktree")
 		if err != nil {
 			return Policy{}, nil, err
+		}
+		if w.Workspace {
+			if why := configPlace(w.Path, config, r.Resolve, r.Home); why != "" {
+				return Policy{}, nil, fmt.Errorf("sandbox: the workspace folder %s cannot be granted: %s", w.Path, why)
+			}
 		}
 		worktrees = append(worktrees, real)
 		if i == 0 {
@@ -217,7 +227,6 @@ func BuildAgent(r AgentRequest) (Policy, AgentWhat, error) {
 		}
 		p.ReadOnly = append(p.ReadOnly, real)
 	}
-	config := append(ConfigPlaces(r.GOOS, r.Home), r.EngineRoots...)
 	grant := func(shown, dir, kind string) {
 		if !path.IsAbs(dir) {
 			p.Notes = append(p.Notes, fmt.Sprintf("%s %s is not granted: it is not an absolute path", shown, dir))

@@ -47,9 +47,6 @@ type chatSandbox struct {
 	// folder is the workspace folder of a workspace chat (real path), ""
 	// for a task chat.
 	folder string
-	// hooksInside: git runs the folder's hooks from inside its working
-	// tree (core.hooksPath), where the agent can write them.
-	hooksInside bool
 }
 
 // close ends what the sandbox holds (the proxy): a chat that did not start.
@@ -116,7 +113,7 @@ func (c *chatSandboxes) set(id string, sb *chatSandbox) {
 			old.(*chatSandbox).release(&c.folders)
 		}
 		if sb.folder != "" {
-			c.folders.add(sb.folder, sb.hooksInside)
+			c.folders.add(sb.folder)
 		}
 	}
 }

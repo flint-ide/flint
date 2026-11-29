@@ -99,6 +99,18 @@ func TestBuildAgent(t *testing.T) {
 			change: func(r *AgentRequest) { r.Worktrees = []AgentWorktree{{Path: "/home/me/code/gone"}} }, err: "doesn't exist"},
 		{name: "no worktree is an error",
 			change: func(r *AgentRequest) { r.Worktrees = nil }, err: "no worktree"},
+		{name: "a workspace folder that is a version-controlled configuration folder is an error",
+			change: func(r *AgentRequest) { r.Worktrees = []AgentWorktree{{Path: "/home/me/.claude", Workspace: true}} },
+			err:    "the workspace folder /home/me/.claude cannot be granted: it is, holds or is inside ~/.claude"},
+		{name: "a workspace folder inside ~/.config is an error",
+			change: func(r *AgentRequest) { r.Worktrees = []AgentWorktree{{Path: "/home/me/.config/nvim", Workspace: true}} },
+			err:    "it is, holds or is inside ~/.config"},
+		{name: "a workspace folder that holds an engine's folder is an error",
+			change: func(r *AgentRequest) {
+				r.Worktrees = []AgentWorktree{{Path: "/home/me/code/app", Workspace: true}}
+				r.EngineRoots = append(r.EngineRoots, "/home/me/code/app/main.go")
+			},
+			err: "configuration that runs outside the sandbox"},
 		{name: "a missing git folder is an error",
 			change: func(r *AgentRequest) {
 				r.Worktrees[0].GitWrite = append(r.Worktrees[0].GitWrite, "/home/me/code/app/.git/reftable")
@@ -339,5 +351,17 @@ func TestAgentAllowlist(t *testing.T) {
 	}
 	if !strings.Contains(AllowlistLocalSocketsReason, "agentTasks.sandboxLocalSockets") {
 		t.Error("the local sockets reason does not name the setting")
+	}
+}
+
+func TestBuildAgentWorkspaceGranted(t *testing.T) {
+	p, what, err := BuildAgent(agentRequest(func(r *AgentRequest) {
+		r.Worktrees = []AgentWorktree{{Path: "/home/me/code/app", Workspace: true}}
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(p.Write, "/home/me/code/app") || what["/home/me/code/app"] != "worktree" {
+		t.Errorf("Write = %q, what = %v", p.Write, what)
 	}
 }

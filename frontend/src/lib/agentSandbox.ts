@@ -140,7 +140,7 @@ export const AGENT_SANDBOX_TEXT = Object.freeze({
     'Only listed hosts cannot be combined with Allow local sockets: a local socket (the session bus, the Docker socket) lets the agent start programs outside the sandbox. A chat with both does not start; switch one of them off.',
   noticeTitle: 'Run agent tasks in a sandbox?',
   noticeBody:
-    'Flint can run the agent of every agent task in the operating system’s sandbox: it writes only its worktree and cannot read your keys and credentials. It is off for you so nothing changes on its own; some builds may need a cache folder added (Settings ▸ Agents ▸ Agent tasks ▸ Sandbox). See “The sandbox for agent tasks” in the AI agents guide.',
+    'Flint can run the agent of every agent task in the operating system’s sandbox: it writes only its worktree and cannot read your keys and credentials. It is off for you so nothing changes on its own; each agent gets build caches of its own, so builds keep working (Settings ▸ Agents ▸ Agent tasks ▸ Sandbox). See “The sandbox for agent tasks” in the AI agents guide.',
   noticeTurnOn: 'Turn on',
   noticeNotNow: 'Not now',
   unavailable: (reason: string) =>

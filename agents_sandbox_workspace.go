@@ -1,9 +1,9 @@
 package main
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,12 +11,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	as "flint/internal/agentsession"
 	"flint/internal/config"
 	"flint/internal/extensions/sandbox"
-	"flint/internal/git"
 	"flint/internal/settings"
 )
 
@@ -223,6 +221,9 @@ func (a *App) workspaceSandbox(cfg settings.AgentTasks, cwd, engine string) (*ch
 	if !s.Available {
 		return nil, fmt.Errorf("the sandbox is not available here (%s): %s", s.Reason, agentSandboxWorkspaceOff)
 	}
+	if runtime.GOOS == "darwin" {
+		return fail(errors.New("on macOS .git is only a rule of the sandbox profile, and a hard link to a file in it has not been checked to be refused there"))
+	}
 	s.ReadOnly, s.ReadOnlyReason = probeReadOnly()
 	if runtime.GOOS == "linux" && !s.ReadOnly {
 		return fail(fmt.Errorf("it cannot keep .git read-only here (%s)", s.ReadOnlyReason))
@@ -254,18 +255,12 @@ func (a *App) workspaceSandbox(cfg settings.AgentTasks, cwd, engine string) (*ch
 		return fail(fmt.Errorf("Flint's cache folder: %w", err))
 	}
 	sum := sha256.Sum256([]byte(folder))
-	inside := a.hooksPathInside(folder)
-	sb, err := a.startSandbox(sandboxSpec{
+	return a.startSandbox(sandboxSpec{
 		cfg: cfg, s: s, cwd: cwd, engine: engine, home: home, workspace: true, folder: folder, off: agentSandboxWorkspaceOff,
-		worktrees:   []sandbox.AgentWorktree{{Path: folder}},
+		worktrees:   []sandbox.AgentWorktree{{Path: folder, Workspace: true}},
 		readOnly:    []string{filepath.Join(folder, ".git")},
 		privateBase: filepath.Join(root, "agent-homes", hex.EncodeToString(sum[:8])),
 	})
-	if err != nil {
-		return nil, err
-	}
-	sb.hooksInside = inside
-	return sb, nil
 }
 
 // gitDirInside reads folder's .git file ("gitdir: <path>", relative to the
@@ -305,19 +300,6 @@ func gitDirInside(folder string) (string, error) {
 	return "", nil
 }
 
-// hooksPathInside: git runs folder's hooks from a folder inside the working
-// tree but outside .git (husky's core.hooksPath): the agent can write it.
-func (a *App) hooksPathInside(folder string) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	hooks, err := git.HooksPath(ctx, folder)
-	if err != nil {
-		return false
-	}
-	hooks = realPath(hooks)
-	return inFolder(folder, hooks) && !inFolder(filepath.Join(folder, ".git"), hooks)
-}
-
 // confinedFolders are the workspace folders with a confined chat running,
 // for Flint's own runs there (git, headless agents).
 type confinedFolders struct {
@@ -326,11 +308,10 @@ type confinedFolders struct {
 }
 
 type confinedFolder struct {
-	chats       int
-	hooksInside bool
+	chats int
 }
 
-func (c *confinedFolders) add(folder string, hooksInside bool) {
+func (c *confinedFolders) add(folder string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.m == nil {
@@ -342,7 +323,6 @@ func (c *confinedFolders) add(folder string, hooksInside bool) {
 		c.m[folder] = f
 	}
 	f.chats++
-	f.hooksInside = hooksInside
 }
 
 func (c *confinedFolders) remove(folder string) {
@@ -361,7 +341,7 @@ func (c *confinedFolders) containing(dir string) (string, *confinedFolder, bool)
 	defer c.mu.Unlock()
 	for folder, f := range c.m {
 		if inFolder(folder, dir) {
-			return folder, &confinedFolder{chats: f.chats, hooksInside: f.hooksInside}, true
+			return folder, &confinedFolder{chats: f.chats}, true
 		}
 	}
 	return "", nil, false
@@ -394,8 +374,9 @@ func (a *App) untrustedAgentRun(dir string) bool {
 }
 
 // gitUntrusted is git.Untrusted: no hooks in a folder whose code is not
-// trusted, nor from a core.hooksPath inside a confined workspace folder (the
-// agent may have written those; .git/hooks it cannot).
+// trusted, nor in a confined workspace folder while a confined chat runs
+// there: a hook in .git/hooks may run a script, a pre-commit configuration
+// or a lefthook file that the agent can edit.
 func (a *App) gitUntrusted(dir string) bool {
 	if !a.runTrusted(dir) {
 		return true
@@ -403,8 +384,8 @@ func (a *App) gitUntrusted(dir string) bool {
 	if dir == "" {
 		return false
 	}
-	_, f, ok := a.chatSandboxes.folders.containing(cleanFolder(dir))
-	return ok && f.hooksInside
+	_, _, ok := a.chatSandboxes.folders.containing(cleanFolder(dir))
+	return ok
 }
 
 // plantedRepository is the first folder from dir up to (not including) the confined

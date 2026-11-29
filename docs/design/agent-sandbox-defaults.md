@@ -52,7 +52,7 @@ What stays the same: the sandbox limits what an approved action can reach and ne
 - **Workspace chats only in a folder whose top holds `.git`.** The read-only mount needs something to mount over. More importantly, an agent that can create `<folder>/.git` (`git init`, or a `.git` file pointing at a repository of its own) controls the repository that every later git in the folder uses. On macOS the profile could deny the missing path, but Linux cannot mount over a path that does not exist. So, on both systems, a workspace chat with the setting on starts only when the chat's folder is the top of a git working tree: `.git` is a folder, or for a linked worktree a file whose git folder lies outside the folder anyway. A symbolic link named `.git` is refused. A chat in any other folder (a subfolder of a repository, a folder without git) does not start, with the reason. [Not yet](#not-yet) lists those folders.
 - **Workspace chats: Flint does not run what the agent wrote by itself, but the folder stays yours.** In a task's worktree, Flint runs nothing of the folder's own code unconfined (`runTrusted`). A workspace folder is where the user works, so its language servers, terminals and run configurations keep running. The design closes only what Flint itself would run there without the user asking:
   - Flint's headless agents (commit message, inline edit) load no project agent settings there, because a confined agent may have written `.claude/settings.json` hooks.
-  - Flint's own git runs no hooks from a `core.hooksPath` inside the folder (`.git/hooks` is read-only and still runs).
+  - Flint's own git runs no hooks in a confined workspace folder while a confined chat runs there: a hook in the read-only `.git/hooks` may run a tracked script, a pre-commit configuration or lefthook, which the agent can edit.
   - Flint runs no git in a subfolder that holds a `.git` of its own: the agent may have planted one there.
   - Flint's acting MCP tools refuse calls from a confined chat, as they do in task worktrees.
 
@@ -137,7 +137,7 @@ The private folder is made and refreshed by `agentsession.PrivateHome`, as for a
 - `a.workspaceSandbox` probes the sandbox, and on Linux `ProbeReadOnly`. It then:
   - checks `cwd/.git` with `os.Lstat` (a folder, or a regular file; not a link, not missing);
   - makes the engine's private folder in `agent-homes/<hash>/<engine>`;
-  - builds the policy with `Worktrees: [{Path: cwd}]`, `ReadOnly: [cwd/.git]` and the caches, and the allowlist exactly as for a task (`allowlistSupport`, `newChatEgress`, the MCP port forwarded);
+  - builds the policy with `Worktrees: [{Path: cwd, Workspace: true}]` (`BuildAgent` refuses a workspace folder that is, holds or sits inside a `ConfigPlaces` or `EngineRoots` entry, as given or with links resolved, so a version-controlled `~/.claude` or `~/.config/nvim`, or a dotfiles repository that `~/.zshrc` links into, does not start), `ReadOnly: [cwd/.git]` and the caches, and the allowlist exactly as for a task (`allowlistSupport`, `newChatEgress`, the MCP port forwarded);
   - records the folder in `a.confinedFolders` (by real path; it is needed by the git guard and the headless agents and is dropped with the last confined chat of the folder);
   - returns the `chatSandbox`.
 
@@ -146,7 +146,7 @@ The private folder is made and refreshed by `agentsession.PrivateHome`, as for a
 - **The marker and the notice.** At startup, before anything writes `state.json`, `loadState` reports whether the file existed, and `loadStartupSettings` whether `settings.json` did. When `appState.AgentSandboxDefault` is empty, the App sets it as described in [Decisions](#decisions) and saves it. `appState.AgentSandboxNotice` is `""`, `"pending"` or `"done"`. The App sets `"pending"` with an `"off"` marker. The UI asks `SettingsAPI.AgentSandboxNotice() bool`, which is true when the notice is pending, the effective mode is off and `sandboxAuto` allows it here. `AnswerAgentSandboxNotice(turnOn bool)` saves `agentTasks.sandbox: "on"` when asked and sets `"done"`.
 - **Flint's own runs in a confined workspace folder** (a folder in `a.confinedFolders`; the hooks check below holds only while a confined chat runs there, and a hook the agent wrote in a `core.hooksPath` folder runs again when the user commits after it ends):
   - `headless`: the commit message and inline edit agents get `untrusted = true` for project settings (`--setting-sources user`; for Codex, the project's configuration is not loaded) through a new `a.untrustedAgentRun(dir)`. `untrustedRun` is left as it is, because it also gates language servers.
-  - `git.Untrusted(dir)` is also true when `git rev-parse --git-path hooks`, asked once when the chat starts and kept in `confinedFolders`, names a folder inside the working tree but outside `.git`.
+  - `git.Untrusted(dir)` is also true in any confined workspace folder, so git runs with `core.hooksPath=/dev/null`.
   - `git.Guard`, for a dir inside a confined workspace folder, refuses when a `.git` entry exists in any folder between `dir` and the folder's top: "the agent made a repository in <sub>: Flint will not run git there".
   - `approveAction` refuses a call whose calling chat is confined (its id is in `chatSandboxes`), whatever the root, before it asks anything.
 
@@ -222,7 +222,7 @@ No test needs a real agent or the network. They use fakes on `PATH` and `FLINT_C
   - A task worktree still gets the task sandbox.
   - The allowlist applies to a workspace chat (its proxy is started and forwarded) and is refused there as for tasks.
   - The headless commit message agent in a confined workspace folder runs with project settings off.
-  - `git.Untrusted` is true when `core.hooksPath` is inside the folder and false for `.git/hooks`.
+  - `git.Untrusted` is true in a confined folder whatever the hooks' place.
   - `git.Guard` refuses a dir under a planted `sub/.git`.
   - `approveAction` refuses a confined workspace chat's call.
 - **The App, task chats**:
@@ -278,6 +278,8 @@ The pull request's **Release notes**, with an `### Upgrade notes` part (docs/DEV
 
 ## Unverified behaviour to check before the step that relies on it
 
+- **A hard link into `.git` on macOS.** On Linux the read-only bind mount makes `ln .git/config x` fail (`EXDEV`). On macOS `.git` is only a profile deny, and nothing shows that a hard link to a file in it, then written through the link, is refused. Until a darwin launch test checks it, `workspaceSandbox` refuses on macOS (fails closed, naming the way out).
+
 - **git without its locks.** That `git status` and `git diff` succeed with `.git` read-only and only skip the optional index refresh (Flint's own git sets `GIT_OPTIONAL_LOCKS=0`; the agent's does not). Checked by the launch test. If `status` fails, the confiner sets `GIT_OPTIONAL_LOCKS=0` for workspace chats.
 - **Read-only bind mounts and Landlock together.** That a Landlock rule on the folder still covers the bind-mounted `.git` for reading (the walk crosses the mount point upward), and that `mount` and `umount` are refused after `landlock_restrict_self` with capabilities dropped. Checked by the launch test.
 - **npm with only `_cacache`** (`"yours"`): that npm warns and goes on when it cannot write `~/.npm/_logs`. If it fails, the confiner sets `npm_config_logs_dir` to the temporary folder.
@@ -285,6 +287,8 @@ The pull request's **Release notes**, with an `### Upgrade notes` part (docs/DEV
 - **Claude Code and Codex resuming in `agent-homes`**: as for task chats ([agent-sandbox.md](agent-sandbox.md#unverified-behaviour-to-check-before-the-step-that-relies-on-it)).
 
 ## Not yet
+
+- **Workspace chats on macOS**, once the hard-link behaviour above is checked.
 
 - **macOS on by default**, once Claude Code's Keychain login inside the profile is checked and dealt with (one row of `sandboxAuto`).
 - **Workspace chats in other folders**: a subfolder of a repository or a folder without git (needs a way to keep `.git` from being created there on Linux).

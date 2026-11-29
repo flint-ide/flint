@@ -148,6 +148,10 @@ func defaultArgs(goos, path string) []string {
 	return []string{"-l"}
 }
 
+// SystemDirectory is the Windows system directory (cmd.exe, taskkill.exe live
+// there), from the system and never from PATH; empty on other systems.
+func SystemDirectory() string { return systemDirectory() }
+
 // LineKind is the kind of shell runs and test scripts are executed with.
 func LineKind() Kind { return lineKind(runtime.GOOS) }
 

@@ -320,7 +320,7 @@ func (s *Service) onStatus(st lsp.Status) {
 }
 
 // onDiagnostics merges a server's diagnostics for an open document of this
-// session; those of any other file are dropped.
+// session and still inside its folder; those of any other file are dropped.
 func (s *Service) onDiagnostics(path string, diags []lsp.Diagnostic) {
 	s.mu.Lock()
 	dk, ok := s.byAbs[path]
@@ -341,6 +341,16 @@ func (s *Service) onDiagnostics(path string, diags []lsp.Diagnostic) {
 					break
 				}
 			}
+		}
+		s.mu.Lock()
+	}
+	if ok {
+		// A document opened before its path became a link to outside the
+		// folder (or into .git) gets no diagnostics relayed either.
+		folder, rel := dk.folder, dk.rel
+		s.mu.Unlock()
+		if r, found := Rel(folder, path); !found || r != rel {
+			return
 		}
 		s.mu.Lock()
 	}

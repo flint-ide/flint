@@ -88,23 +88,50 @@ func TestRelAndURIPath(t *testing.T) {
 }
 
 func TestAbs(t *testing.T) {
-	for _, tc := range []struct {
-		folder, rel string
-		want        string
-		ok          bool
-	}{
-		{"/srv/p", "a/b.go", "/srv/p/a/b.go", true},
-		{"/srv/p", "", "", false},
-		{"/srv/p", "../x", "", false},
-		{"/srv/p", "/etc/passwd", "", false},
-		{"/srv/p", ".git/config", "", false},
-		{"/srv/p", `a\b`, "", false},
-		{"/srv/p", "C:/x", "", false},
-		{"srv/p", "a", "", false},
-	} {
-		got, err := Abs(tc.folder, tc.rel)
-		if (err == nil) != tc.ok || got != tc.want {
-			t.Errorf("Abs(%q, %q) = %q, %v", tc.folder, tc.rel, got, err)
+	folder := t.TempDir()
+	outside := t.TempDir()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
 		}
+	}
+	must(os.MkdirAll(filepath.Join(folder, "a"), 0o755))
+	must(os.MkdirAll(filepath.Join(folder, ".git"), 0o755))
+	must(os.MkdirAll(filepath.Join(folder, "inner"), 0o755))
+	must(os.Symlink(outside, filepath.Join(folder, "out")))
+	must(os.Symlink(filepath.Join(outside, "secret"), filepath.Join(folder, "outfile")))
+	must(os.Symlink(filepath.Join(outside, "not-yet"), filepath.Join(folder, "dangling")))
+	must(os.Symlink(filepath.Join(folder, ".git"), filepath.Join(folder, "gitlink")))
+	must(os.Symlink(filepath.Join(folder, "inner"), filepath.Join(folder, "in")))
+	for _, tc := range []struct {
+		rel string
+		ok  bool
+	}{
+		{"a/b.go", true},
+		{"a/new/dir/b.go", true},
+		{"in/x.go", true},
+		{"", false},
+		{"../x", false},
+		{"/etc/passwd", false},
+		{".git/config", false},
+		{`a\b`, false},
+		{"C:/x", false},
+		{"out/x.go", false},
+		{"out/new/x.go", false},
+		{"outfile", false},
+		{"dangling", false},
+		{"gitlink/config", false},
+	} {
+		got, err := Abs(folder, tc.rel)
+		if (err == nil) != tc.ok {
+			t.Errorf("Abs(%q) = %q, %v", tc.rel, got, err)
+		}
+		if tc.ok && got != filepath.Join(folder, filepath.FromSlash(tc.rel)) {
+			t.Errorf("Abs(%q) = %q", tc.rel, got)
+		}
+	}
+	if _, err := Abs("srv/p", "a"); err == nil {
+		t.Error("a relative folder is refused")
 	}
 }

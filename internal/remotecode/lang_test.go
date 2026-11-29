@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"flint/internal/jsonrpc"
+	"flint/internal/lsp"
 	"flint/internal/remoteproto"
 )
 
@@ -393,5 +394,76 @@ func TestRequestsAreCheckedBeforeAnythingRuns(t *testing.T) {
 	bare := newRig(t, options{trusted: true, noLang: true})
 	if bare.svc.Serves(remoteproto.MethodLSPOpen) || !bare.svc.Serves(remoteproto.MethodDapStart) {
 		t.Error("Serves does not follow the configuration")
+	}
+}
+
+// A server that asks to edit files, show a document or run a command is
+// answered with a refusal, and none of it happens.
+func TestServerRequestsAreRefused(t *testing.T) {
+	t.Setenv("FLINT_FAKE_REQS", "1")
+	r := newRig(t, options{trusted: true})
+	target := filepath.Join(r.folder, "b.fk")
+	r.open("a.fk", "first line of a\nsecond\n")
+	for _, id := range []string{"9001", "9002", "9003"} {
+		eventually(t, "the answer to request "+id, func() bool { return r.logHas("lsp answer " + id + " ") })
+	}
+	answers := map[string]string{}
+	for _, l := range r.logLines() {
+		if rest, ok := strings.CutPrefix(l, "lsp answer "); ok {
+			id, body, _ := strings.Cut(rest, " ")
+			answers[id] = body
+		}
+	}
+	if !strings.Contains(answers["9001"], `"applied":false`) {
+		t.Errorf("applyEdit answered %s, want applied:false", answers["9001"])
+	}
+	for _, id := range []string{"9002", "9003"} {
+		if !strings.Contains(answers[id], `"code"`) {
+			t.Errorf("request %s answered %s, want an error", id, answers[id])
+		}
+	}
+	if b, _ := os.ReadFile(target); string(b) != "b\n" {
+		t.Errorf("b.fk = %q: the edit was applied", b)
+	}
+	// Only diagnostics and status ever reach the desktop: nothing was opened or run.
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, n := range r.notes {
+		if n.method != remoteproto.NotifyDiagnostics && n.method != remoteproto.NotifyLSPStatus {
+			t.Errorf("unexpected notification %s", n.method)
+		}
+	}
+}
+
+// Diagnostics of a document that now resolves to outside the folder are not relayed.
+func TestDiagnosticsOfAnEscapedDocumentAreDropped(t *testing.T) {
+	r := newRig(t, options{trusted: true})
+	r.open("a.fk", "x\n")
+	eventually(t, "diagnostics", func() bool { return len(r.notesOf(remoteproto.NotifyDiagnostics)) > 0 })
+	n := len(r.notesOf(remoteproto.NotifyDiagnostics))
+	a := filepath.Join(r.folder, "a.fk")
+	if err := os.Remove(a); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(r.folder, "escape", "secret.txt"), a); err != nil {
+		t.Fatal(err)
+	}
+	r.svc.onDiagnostics(a, []lsp.Diagnostic{{Message: "late"}})
+	r.clock.Advance(time.Minute)
+	if got := len(r.notesOf(remoteproto.NotifyDiagnostics)); got != n {
+		t.Errorf("%d diagnostics notices, want %d: a path that left the folder was relayed", got, n)
+	}
+}
+
+// Documents and breakpoints behind a link out of the folder are refused.
+func TestSymlinkedPathsAreRefused(t *testing.T) {
+	r := newRig(t, options{trusted: true})
+	err := r.call(remoteproto.MethodLSPOpen, remoteproto.DocText{Folder: r.folder, Path: "escape/x.fk", Text: "x"}, nil)
+	if code(err) != remoteproto.CodeRefused {
+		t.Errorf("lsp.open through a link out: %v", err)
+	}
+	err = r.call(remoteproto.MethodDapBreakpoint, remoteproto.BreakpointsParams{Folder: r.folder, Path: "escape/secret.txt", Session: "s1"}, nil)
+	if code(err) != remoteproto.CodeRefused {
+		t.Errorf("dap.setBreakpoints through a link out: %v", err)
 	}
 }

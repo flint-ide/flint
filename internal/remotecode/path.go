@@ -2,7 +2,9 @@ package remotecode
 
 import (
 	"errors"
+	"io/fs"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -82,7 +84,10 @@ func RelURI(folder, uri string) (string, bool) {
 }
 
 // Abs joins a path relative to folder (checked with remoteproto.CheckPath)
-// to it, for a server or an adapter. The path need not exist.
+// to it, for a server or an adapter. The path need not exist, but what of it
+// exists is resolved like Rel does: a path that goes through a symbolic link
+// to outside the folder (or into .git), or through a dangling link, is
+// refused. The result is the joined path, not the resolved one.
 func Abs(folder, rel string) (string, error) {
 	if rel == "" {
 		return "", errors.New("a document needs a path")
@@ -93,5 +98,46 @@ func Abs(folder, rel string) (string, error) {
 	if !filepath.IsAbs(folder) {
 		return "", errors.New("the folder is not absolute")
 	}
-	return filepath.Join(folder, filepath.FromSlash(rel)), nil
+	abs := filepath.Join(folder, filepath.FromSlash(rel))
+	rf, err := filepath.EvalSymlinks(folder)
+	if err != nil {
+		return "", errors.New("the folder cannot be resolved")
+	}
+	ra, err := resolveExisting(abs)
+	if err != nil {
+		return "", err
+	}
+	rrel, ok := inside(rf, ra)
+	if !ok || remoteproto.CheckPath(rrel) != nil {
+		return "", errors.New("the path leaves the folder")
+	}
+	return abs, nil
+}
+
+// resolveExisting resolves the symbolic links of the longest existing prefix
+// of abs and appends the rest as it is.
+func resolveExisting(abs string) (string, error) {
+	var tail []string
+	p := abs
+	for {
+		r, err := filepath.EvalSymlinks(p)
+		if err == nil {
+			for i := len(tail) - 1; i >= 0; i-- {
+				r = filepath.Join(r, tail[i])
+			}
+			return r, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", errors.New("the path cannot be resolved")
+		}
+		if fi, lerr := os.Lstat(p); lerr == nil && fi.Mode()&fs.ModeSymlink != 0 {
+			return "", errors.New("the path goes through a dangling link")
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return "", errors.New("the path cannot be resolved")
+		}
+		tail = append(tail, filepath.Base(p))
+		p = parent
+	}
 }

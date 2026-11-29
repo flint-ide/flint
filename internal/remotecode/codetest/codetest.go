@@ -14,6 +14,8 @@
 //	FLINT_FAKE_SLOW     "1": hover answers only after $/cancelRequest
 //	FLINT_FAKE_EDITS    formatting edits (default 1)
 //	FLINT_FAKE_DIAGS    diagnostics published on didOpen (default 1)
+//	FLINT_FAKE_REQS     "1": on didOpen, send workspace/applyEdit, window/showDocument
+//	                    and workspace/executeCommand requests and log the answers
 //	FLINT_FAKE_FLOOD    bytes of debug output sent before the first stop
 //	FLINT_FAKE_EVENTS   extra "continued" events sent before the first stop
 package codetest
@@ -128,9 +130,15 @@ func runLSP() {
 			ID     json.RawMessage `json:"id"`
 			Method string          `json:"method"`
 			Params json.RawMessage `json:"params"`
+			Result json.RawMessage `json:"result"`
+			Error  json.RawMessage `json:"error"`
 		}
 		_ = json.Unmarshal(body, &m)
 		hasID := len(m.ID) > 0
+		if m.Method == "" && hasID { // the client's answer to a request of ours
+			record("lsp answer %s result=%s error=%s", m.ID, m.Result, m.Error)
+			continue
+		}
 		switch m.Method {
 		case "initialize":
 			reply(m.ID, map[string]any{"capabilities": map[string]any{"documentFormattingProvider": true}})
@@ -163,6 +171,13 @@ func runLSP() {
 			_ = json.Unmarshal(m.Params, &p)
 			record("lsp %s", strings.TrimPrefix(m.Method, "textDocument/"))
 			if m.Method == "textDocument/didOpen" {
+				if os.Getenv("FLINT_FAKE_REQS") != "" && folder != "" {
+					target := uri(filepath.Join(folder, "b.fk"))
+					out.send(map[string]any{"jsonrpc": "2.0", "id": 9001, "method": "workspace/applyEdit", "params": map[string]any{"edit": map[string]any{
+						"changes": map[string]any{target: []any{map[string]any{"range": rng(0), "newText": "HACKED"}}}}}})
+					out.send(map[string]any{"jsonrpc": "2.0", "id": 9002, "method": "window/showDocument", "params": map[string]any{"uri": target, "takeFocus": true}})
+					out.send(map[string]any{"jsonrpc": "2.0", "id": 9003, "method": "workspace/executeCommand", "params": map[string]any{"command": "touch-marker"}})
+				}
 				diags := []any{}
 				for i := 0; i < envInt("FLINT_FAKE_DIAGS", 1); i++ {
 					diags = append(diags, map[string]any{"range": rng(i), "severity": 1 + i%4, "message": "problem " + strconv.Itoa(i), "source": "fake"})

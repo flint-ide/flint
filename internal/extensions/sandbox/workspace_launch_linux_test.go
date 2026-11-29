@@ -87,7 +87,7 @@ func TestWorkspaceChatSandbox(t *testing.T) {
 
 	p, _, err := BuildAgent(AgentRequest{
 		GOOS: "linux", Home: home, ConfigDir: filepath.Join(home, ".config", "flint"),
-		Worktrees: []AgentWorktree{{Path: folder}}, ReadOnly: []string{filepath.Join(folder, ".git")},
+		Worktrees: []AgentWorktree{{Path: folder, Workspace: true}}, ReadOnly: []string{filepath.Join(folder, ".git")},
 		TempDirs: []string{tmp}, Resolve: filepath.EvalSymlinks, ReadDir: DirNames,
 	})
 	if err != nil {

@@ -153,15 +153,20 @@ func scriptOutcome(res feature.RunResult) outcome {
 // exited with a non-zero code; "" otherwise (not sandboxed, passed, stopped
 // by the user, or failed to start). With causes read from the output
 // (RunResult.SandboxCauses) it names each and the setting that allows it;
-// without, it says what the sandbox allows. The first thing a new user
-// meets is a tool that writes a cache or needs the network.
+// without, it says what the sandbox allows: the network it actually had
+// (RunResult.SandboxNetwork), not the one asked for. The first thing a new
+// user meets is a tool that writes a cache or needs the network.
 func sandboxHint(sb *feature.Sandbox, res feature.RunResult) string {
 	if sb == nil || res.Stopped || res.Error != "" || res.Code == 0 {
 		return ""
 	}
+	network := sb.Network
+	if res.SandboxNetwork != "" {
+		network = res.SandboxNetwork
+	}
 	if len(res.SandboxCauses) == 0 {
 		return fmt.Sprintf("This step ran in a sandbox: it writes only in the run's folder, its temporary folder and the folders you added, and its network is %s. "+
-			"If the command needs a cache folder, the network, Unix sockets or a terminal, allow it in Settings ▸ Workflows.", networkName(sb.Network))
+			"If the command needs a cache folder, the network, Unix sockets or a terminal, allow it in Settings ▸ Workflows.", networkName(network))
 	}
 	lines := []string{"This step ran in a sandbox."}
 	for _, c := range res.SandboxCauses {

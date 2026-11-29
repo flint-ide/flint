@@ -114,6 +114,11 @@ func TestStepSandboxBannerLevels(t *testing.T) {
 			t.Errorf("banner %q lacks %q", b, tc.want)
 		}
 	}
+	own := *sb
+	own.policy.Terminals, own.support.PrivateTerminals = true, true
+	if b := own.banner(); !strings.Contains(b, "; no network, pseudo-terminals of its own.") {
+		t.Errorf("banner %q lacks its own pseudo-terminals", b)
+	}
 	sb.policy.Loopback = true
 	want := map[string]string{"darwin": "this computer's localhost only"}[runtime.GOOS]
 	if want == "" {
@@ -275,8 +280,31 @@ func TestSandboxedScriptWithoutLoopback(t *testing.T) {
 	if !slices.Equal(res.SandboxCauses, want) {
 		t.Errorf("causes %+v, want %+v", res.SandboxCauses, want)
 	}
+	if res.SandboxNetwork != feature.NetworkOff {
+		t.Errorf("granted network %q, want none", res.SandboxNetwork)
+	}
 	if got := (featureHost{f.app}).ScriptSandbox(); got.Loopback || got.LoopbackReason != "no user namespaces here" {
 		t.Errorf("ScriptSandbox = %+v", got)
+	}
+}
+
+// Where its pseudo-terminals cannot be its own, a step that asks for
+// terminals is told in the run tab that it can open the user's others.
+func TestSandboxedScriptSharedTerminals(t *testing.T) {
+	needSandbox(t)
+	useStepTempBase(t)
+	probe := probeTerminals
+	probeTerminals = func() (bool, string) { return false, "no user namespaces here" }
+	t.Cleanup(func() { probeTerminals = probe })
+	f := newStepFixture(t)
+	writeRunJSON(t, f.repo, "exit 0")
+	res, err := f.h.RunConfiguration(context.Background(), f.task.ID, "test", feature.RunOptions{Sandbox: &feature.Sandbox{Terminals: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res.Output, "sandbox: terminals: the step can open your other terminals too, read what you type there and print into them (no pseudo-terminals of its own here: no user namespaces here)") ||
+		!strings.Contains(res.Output, "pseudo-terminals allowed.") {
+		t.Errorf("the run tab does not say so:\n%s", res.Output)
 	}
 }
 

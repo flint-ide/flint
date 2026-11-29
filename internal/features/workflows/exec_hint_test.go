@@ -17,6 +17,8 @@ func TestSandboxHint(t *testing.T) {
 	}{
 		{"sandboxed and failed, no cause found", loopback, feature.RunResult{Code: 1},
 			[]string{"This step ran in a sandbox: ", "its network is its own loopback", "Settings ▸ Workflows"}},
+		{"loopback asked for, none granted", loopback, feature.RunResult{Code: 1, SandboxNetwork: feature.NetworkOff}, []string{"its network is none"}},
+		{"loopback asked for and granted", loopback, feature.RunResult{Code: 1, SandboxNetwork: feature.NetworkLoopback}, []string{"its network is its own loopback"}},
 		{"no network", &feature.Sandbox{Network: feature.NetworkOff}, feature.RunResult{Code: 1}, []string{"its network is none"}},
 		{"full network", &feature.Sandbox{Network: feature.NetworkOn}, feature.RunResult{Code: 1}, []string{"its network is full"}},
 		{"one line per cause", loopback, feature.RunResult{Code: 1, SandboxCauses: []feature.SandboxCause{

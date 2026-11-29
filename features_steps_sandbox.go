@@ -30,6 +30,10 @@ var probeSandbox = sandbox.Probe
 // (tests replace it). It runs once, the first time a step asks for one.
 var probeLoopback = sandbox.ProbeLoopback
 
+// probeTerminals says whether a step's pseudo-terminals can be its own here
+// (tests replace it). It runs once, the first time a step asks for them.
+var probeTerminals = sandbox.ProbeTerminals
+
 // sandboxLauncher is the program that confines a process: Flint's own
 // executable (tests replace it).
 var sandboxLauncher = sandbox.Launcher
@@ -80,6 +84,9 @@ func (a *App) stepSandbox(worktree string, sb feature.Sandbox) (*stepSandbox, er
 	if network == feature.NetworkLoopback {
 		s.Loopback, s.LoopbackReason = probeLoopback()
 	}
+	if sb.Terminals {
+		s.PrivateTerminals, s.PrivateTerminalsReason = probeTerminals()
+	}
 	private, err := os.MkdirTemp(stepTempBase(), "flint-step-")
 	if err != nil {
 		return nil, fmt.Errorf("the sandbox cannot run this step: its temporary folder: %w", err)
@@ -102,6 +109,9 @@ func (a *App) stepSandbox(worktree string, sb feature.Sandbox) (*stepSandbox, er
 	}
 	if network == feature.NetworkLoopback && !s.Loopback {
 		step.policy.Notes = append(step.policy.Notes, fmt.Sprintf("network: its own loopback is not available here (%s): the step has no network", s.LoopbackReason))
+	}
+	if sb.Terminals && !s.PrivateTerminals {
+		step.policy.Notes = append(step.policy.Notes, fmt.Sprintf("terminals: the step can open your other terminals too, read what you type there and print into them (no pseudo-terminals of its own here: %s)", s.PrivateTerminalsReason))
 	}
 	if step.launcher, err = sandboxLauncher(); err != nil {
 		step.cleanup()
@@ -131,6 +141,19 @@ func (sb *stepSandbox) causes(output string) []feature.SandboxCause {
 		out = append(out, fc)
 	}
 	return out
+}
+
+// grantedNetwork is the network the step actually has (feature.Network*):
+// what it asked for, except no network where its own loopback cannot be
+// made.
+func (sb *stepSandbox) grantedNetwork() string {
+	switch {
+	case sb.policy.Network:
+		return feature.NetworkOn
+	case sb.policy.Loopback:
+		return feature.NetworkLoopback
+	}
+	return feature.NetworkOff
 }
 
 func realPath(p string) string {
@@ -231,7 +254,10 @@ func (sb *stepSandbox) banner() string {
 	if p.LocalSockets && !p.Network {
 		has = append(has, "Unix sockets allowed")
 	}
-	if p.Terminals {
+	switch {
+	case p.Terminals && sb.support.PrivateTerminals:
+		has = append(has, "pseudo-terminals of its own")
+	case p.Terminals:
 		has = append(has, "pseudo-terminals allowed")
 	}
 	lines := []string{fmt.Sprintf("Sandboxed (%s, workflows.sandbox): writes only to %s; %s. Keys, credentials, shell history and Flint's folder cannot be read.",

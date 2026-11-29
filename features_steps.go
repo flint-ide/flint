@@ -219,6 +219,9 @@ func (h featureHost) RunConfiguration(ctx context.Context, taskID, name string, 
 		ID: id, Code: res.Code, Stopped: res.Stopped, Error: res.Error,
 		Output: a.stepRunOutput(id, task.Worktree), Changed: changed,
 	}
+	if sb != nil {
+		out.SandboxNetwork = sb.grantedNetwork()
+	}
 	if sb != nil && res.Code != 0 && !res.Stopped && res.Error == "" {
 		out.SandboxCauses = sb.causes(out.Output)
 	}

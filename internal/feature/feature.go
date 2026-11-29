@@ -512,6 +512,10 @@ type RunResult struct {
 	// SandboxCauses are what a sandboxed run that failed most likely ran
 	// into, read from its output (at most three); empty otherwise.
 	SandboxCauses []SandboxCause
+	// SandboxNetwork is the network a sandboxed run actually had
+	// (Network*), which can be less than it asked for: no network where
+	// its own loopback cannot be made. Empty when it ran unsandboxed.
+	SandboxNetwork string
 }
 
 // NewAgentTask asks for one agent task: Agent works on Description in a

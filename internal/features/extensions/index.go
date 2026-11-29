@@ -68,6 +68,14 @@ type indexStore struct {
 	// "Update to x.y.z" shows without a request; both are verified again when
 	// they are read.
 	dir string
+	// address, when set, is the index and key this store serves instead of
+	// the settings' (a source, see sources.go); label then names that
+	// source, and the install confirmation says so.
+	address func() (url, key string, own bool)
+	label   string
+	// gate, when set, runs in install after the entry is found and before
+	// anything is downloaded: a refusal or the trust question of a source.
+	gate func(e index.Entry) error
 
 	mu     sync.Mutex
 	loaded bool // the cache was read
@@ -86,10 +94,18 @@ var errNotConfigured = errors.New("the extension index is not configured: no pub
 
 func sourceKey(url, key string) string { return url + "\n" + key }
 
+// addr is the index address and key this store serves.
+func (s *indexStore) addr() (url, key string, own bool) {
+	if s.address != nil {
+		return s.address()
+	}
+	return s.settings().indexSource()
+}
+
 // current is the verified index for the configured URL and key, nil when
 // none was fetched; it reads the cache once.
 func (s *indexStore) current() (*index.Index, time.Time) {
-	u, key, _ := s.settings().indexSource()
+	u, key, _ := s.addr()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.ix != nil && s.source != sourceKey(u, key) {
@@ -162,7 +178,7 @@ func (s *indexStore) writeCache(u string, f *index.Fetched) {
 
 // status describes the index without any request.
 func (s *indexStore) status() IndexStatus {
-	u, key, own := s.settings().indexSource()
+	u, key, own := s.addr()
 	st := IndexStatus{
 		URL: u, Official: !own && u == index.DefaultURL, Configured: key != "",
 		Platform: index.Platform(), Entries: []IndexEntry{},
@@ -212,7 +228,7 @@ func installable(e index.Entry) (index.Archive, error) {
 // fetch downloads the index and its signature, verifies them and remembers
 // the result. A failed fetch keeps what was there.
 func (s *indexStore) fetch(ctx context.Context) (IndexStatus, error) {
-	u, key, _ := s.settings().indexSource()
+	u, key, _ := s.addr()
 	if key == "" {
 		return s.status(), errNotConfigured
 	}
@@ -256,6 +272,11 @@ func (s *indexStore) install(ctx context.Context, id string) (host.Info, error) 
 	if err != nil {
 		return host.Info{}, err
 	}
+	if s.gate != nil {
+		if err := s.gate(e); err != nil {
+			return host.Info{}, err
+		}
+	}
 	tmp, err := os.MkdirTemp("", "flint-extension-")
 	if err != nil {
 		return host.Info{}, err
@@ -272,8 +293,8 @@ func (s *indexStore) install(ctx context.Context, id string) (host.Info, error) 
 	if err := index.Extract(file, dir); err != nil {
 		return host.Info{}, fmt.Errorf("%s %s can't be installed: %w", e.Name, e.Version, err)
 	}
-	u, _, _ := s.settings().indexSource()
-	return s.host.InstallExpected(dir, host.Expected{ID: e.ID, Version: e.Version, Note: installNote(u, e, s.installedVersion(e.ID))})
+	u, _, _ := s.addr()
+	return s.host.InstallExpected(dir, host.Expected{ID: e.ID, Version: e.Version, Note: s.note(u, e)})
 }
 
 func (s *indexStore) installedVersion(id string) string {
@@ -283,6 +304,20 @@ func (s *indexStore) installedVersion(id string) string {
 		}
 	}
 	return ""
+}
+
+// note opens the confirmation of an install from this store's index.
+func (s *indexStore) note(indexURL string, e index.Entry) string {
+	installed := s.installedVersion(e.ID)
+	if s.label == "" {
+		return installNote(indexURL, e, installed)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "From %s (%s), a source you added: the index's signature and this download's SHA-256 were checked.", s.label, hostOf(indexURL))
+	if order, ok := update.Compare(e.Version, installed); ok && order < 0 {
+		fmt.Fprintf(&b, "\nThis is an older version (%s) than the one installed (%s).", e.Version, installed)
+	}
+	return b.String()
 }
 
 // installNote opens the confirmation of an install from the index.
@@ -314,5 +349,6 @@ func (a *API) InstallFromIndex(id string) (*host.Info, error) {
 	if err != nil {
 		return nil, err
 	}
+	a.sources.setOrigin(info.ID, "")
 	return &info, nil
 }

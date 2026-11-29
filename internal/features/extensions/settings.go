@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 
+	"flint/internal/extensions/catalog"
 	"flint/internal/extensions/index"
 	"flint/internal/extensions/manifest"
+	"flint/internal/extensions/sources"
 	"flint/internal/settings"
 )
 
@@ -22,6 +25,7 @@ import (
 //	  "indexUrl": "https://extensions.example.com/index.json",
 //	  "indexPublicKey": "<base64 Ed25519 public key>",
 //	  "requireSandbox": true,
+//	  "sources": [{ "repo": "acme/flint-extensions", "name": "Acme" }],
 //	  "acme.jira":  { "site": "acme.atlassian.net" }
 //	}
 //
@@ -49,6 +53,10 @@ type Settings struct {
 	// RequireSandbox: only extensions whose program runs sandboxed are
 	// started (internal/extensions/sandbox); the others stay installed.
 	RequireSandbox bool
+	// Sources are extra catalogs next to Flint's own (internal/extensions/sources):
+	// a GitHub repository or a signed index. Adding one grants it nothing:
+	// installing from it asks the user once, in a native dialog.
+	Sources []sources.Source
 	// Values are the extensions' settings objects by id, as written.
 	Values map[string]json.RawMessage
 }
@@ -115,6 +123,11 @@ func (s Settings) MarshalJSON() ([]byte, error) {
 			return nil, err
 		}
 	}
+	if len(s.Sources) > 0 {
+		if err := field("sources", s.Sources); err != nil {
+			return nil, err
+		}
+	}
 	for _, id := range slices.Sorted(maps.Keys(s.Values)) {
 		if err := field(id, s.Values[id]); err != nil {
 			return nil, fmt.Errorf("extensions.%s: %w", id, err)
@@ -146,6 +159,8 @@ func (s *Settings) UnmarshalJSON(data []byte) error {
 			out.IndexPublicKey = text(raw)
 		case "requireSandbox":
 			_ = json.Unmarshal(raw, &out.RequireSandbox) // not a boolean: off
+		case "sources":
+			_ = json.Unmarshal(raw, &out.Sources) // not a list: none; bad entries are dropped below
 		default:
 			trimmed := bytes.TrimSpace(raw)
 			if manifest.ValidID(key) && len(trimmed) > 0 && trimmed[0] == '{' {
@@ -159,6 +174,7 @@ func (s *Settings) UnmarshalJSON(data []byte) error {
 			}
 		}
 	}
+	out.Sources = sources.Normalize(out.Sources, out.defaultSources())
 	*s = out
 	return nil
 }
@@ -212,6 +228,9 @@ func check(s Settings) error {
 			return fmt.Errorf("extensions.indexPublicKey: %w", err)
 		}
 	}
+	if err := sources.Check(s.Sources, s.defaultSources()); err != nil {
+		return err
+	}
 	for id, v := range s.Values {
 		if len(v) > maxValueSize {
 			return fmt.Errorf("extensions.%s: larger than %d KiB", id, maxValueSize>>10)
@@ -224,6 +243,7 @@ func cloneSettings(s Settings) Settings {
 	return Settings{
 		Enabled: maps.Clone(s.Enabled), AgentTools: maps.Clone(s.AgentTools), Decorations: maps.Clone(s.Decorations), Values: maps.Clone(s.Values),
 		IndexURL: s.IndexURL, IndexPublicKey: s.IndexPublicKey, RequireSandbox: s.RequireSandbox,
+		Sources: slices.Clone(s.Sources),
 	}
 }
 
@@ -258,4 +278,20 @@ func (s Settings) indexSource() (url, key string, ownKey bool) {
 		return url, index.OfficialPublicKey, false
 	}
 	return url, key, true
+}
+
+// defaultSources are the identities of Flint's own catalogs: a source equal
+// to one of them is refused as a duplicate (its extensions would be offered
+// twice). They are the default repository, the one FLINT_EXTENSIONS_REPO
+// names when it is on github.com, and the effective index.
+func (s Settings) defaultSources() []string {
+	out := []string{sources.DefaultRepo}
+	if id, ok := sources.RepoID(os.Getenv(catalog.URLEnv)); ok {
+		out = append(out, id)
+	}
+	u, _, _ := s.indexSource()
+	if id := (sources.Source{Index: u}).ID(); id != "" {
+		out = append(out, id)
+	}
+	return out
 }

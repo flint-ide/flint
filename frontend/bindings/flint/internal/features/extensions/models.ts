@@ -212,9 +212,187 @@ export class InstallRequest {
     }
 }
 
+/**
+ * SourceEntry is one extension a source offers, for display.
+ */
+export class SourceEntry {
+    /**
+     * Key is what InstallFromSource takes: the folder (repository) or the
+     * extension id (index).
+     */
+    "key": string;
+    "id": string;
+    "name": string;
+    "description": string;
+    "publisher": string;
+    "version": string;
+    "program": boolean;
+    "permissions": string[];
+    "permissionTexts": string[];
+
+    /**
+     * Size is an index download for this platform, in bytes (0 for a repository).
+     */
+    "size": number;
+
+    /**
+     * Error says why it can't be installed here ("" when it can).
+     */
+    "error": string;
+
+    /**
+     * Refused says why Flint won't install it from this source: its id
+     * belongs to Flint's catalog or to a source listed earlier ("" when it may).
+     */
+    "refused": string;
+
+    /** Creates a new SourceEntry instance. */
+    constructor($$source: Partial<SourceEntry> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("description" in $$source)) {
+            this["description"] = "";
+        }
+        if (!("publisher" in $$source)) {
+            this["publisher"] = "";
+        }
+        if (!("version" in $$source)) {
+            this["version"] = "";
+        }
+        if (!("program" in $$source)) {
+            this["program"] = false;
+        }
+        if (!("permissions" in $$source)) {
+            this["permissions"] = [];
+        }
+        if (!("permissionTexts" in $$source)) {
+            this["permissionTexts"] = [];
+        }
+        if (!("size" in $$source)) {
+            this["size"] = 0;
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("refused" in $$source)) {
+            this["refused"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SourceEntry instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SourceEntry {
+        const $$createField7_0 = $$createType0;
+        const $$createField8_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("permissions" in $$parsedSource) {
+            $$parsedSource["permissions"] = $$createField7_0($$parsedSource["permissions"]);
+        }
+        if ("permissionTexts" in $$parsedSource) {
+            $$parsedSource["permissionTexts"] = $$createField8_0($$parsedSource["permissionTexts"]);
+        }
+        return new SourceEntry($$parsedSource as Partial<SourceEntry>);
+    }
+}
+
+/**
+ * SourceStatus is one configured source in Settings ▸ Extensions.
+ */
+export class SourceStatus {
+    /**
+     * ID is the identity the bindings take ("repo:acme/x", "index:https://…").
+     */
+    "id": string;
+    "kind": string;
+    "label": string;
+
+    /**
+     * Where is the address, for display.
+     */
+    "where": string;
+
+    /**
+     * Trusted: the user said yes to installing from it (with this key).
+     */
+    "trusted": boolean;
+
+    /**
+     * Fetched: Entries come from a clone or a verified index on disk.
+     */
+    "fetched": boolean;
+    "fetchedAt": string;
+
+    /**
+     * Revision is the commit of a repository's clone.
+     */
+    "revision": string;
+    "truncated": boolean;
+    "entries": SourceEntry[];
+
+    /** Creates a new SourceStatus instance. */
+    constructor($$source: Partial<SourceStatus> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+        if (!("label" in $$source)) {
+            this["label"] = "";
+        }
+        if (!("where" in $$source)) {
+            this["where"] = "";
+        }
+        if (!("trusted" in $$source)) {
+            this["trusted"] = false;
+        }
+        if (!("fetched" in $$source)) {
+            this["fetched"] = false;
+        }
+        if (!("fetchedAt" in $$source)) {
+            this["fetchedAt"] = "0001-01-01T00:00:00.000Z";
+        }
+        if (!("revision" in $$source)) {
+            this["revision"] = "";
+        }
+        if (!("truncated" in $$source)) {
+            this["truncated"] = false;
+        }
+        if (!("entries" in $$source)) {
+            this["entries"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SourceStatus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SourceStatus {
+        const $$createField9_0 = $$createType6;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("entries" in $$parsedSource) {
+            $$parsedSource["entries"] = $$createField9_0($$parsedSource["entries"]);
+        }
+        return new SourceStatus($$parsedSource as Partial<SourceStatus>);
+    }
+}
+
 // Private type creation functions
 const $$createType0 = $Create.Array($Create.Any);
 const $$createType1 = index$0.Tool.createFrom;
 const $$createType2 = $Create.Array($$createType1);
 const $$createType3 = IndexEntry.createFrom;
 const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = SourceEntry.createFrom;
+const $$createType6 = $Create.Array($$createType5);

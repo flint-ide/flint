@@ -25,6 +25,7 @@ You are taking step 2 of 5, "Code", of the workflow "bug-fix".
 The steps: 1. Plan (done) · 2. Code (now) · 3. Test (script) · 4. Review · 5. Approve (you)
 Earlier steps left their work in this folder: read the files and the commits.
 Do only this step. Do not ask the user questions: nobody reads this chat until the step is over.
+The step ends when your turn ends: Flint reads your last message then and goes on. Do not start background jobs or wait for notifications, CI or other processes: run what you need in the foreground and wait for it in this turn. If you changed files, commit them before the result line, unless this step says otherwise.
 End your answer with one line, exactly: "RESULT: DONE" when the step is done, or "RESULT: BLOCKED" when you cannot finish it, after saying why.
 ===== Your step =====
 code it
@@ -53,6 +54,8 @@ func TestStepPromptReview(t *testing.T) {
 		for _, w := range []string{
 			"step 4 of 5", "Do not change any files", `"RESULT: PASS"`, `"RESULT: FAIL"`,
 			"Review the diff of this branch against its base", "4. Review (now)",
+			"run git diff, log, show, status and blame (one command, no pipes)", "you need not run the tests",
+			"The review ends when your turn ends: do not start background jobs",
 		} {
 			if !strings.Contains(got, w) {
 				t.Errorf("prompt lacks %q:\n%s", w, got)
@@ -60,6 +63,9 @@ func TestStepPromptReview(t *testing.T) {
 		}
 		if strings.Contains(got, "RESULT: DONE") {
 			t.Error("a review step is told to end with DONE")
+		}
+		if strings.Contains(got, "commit them before the result line") {
+			t.Error("a review step is told to commit")
 		}
 	})
 	t.Run("own text replaces the default", func(t *testing.T) {

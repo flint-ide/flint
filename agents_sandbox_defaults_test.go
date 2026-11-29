@@ -276,7 +276,13 @@ func TestAgentSandboxCachesListsOnlyCaches(t *testing.T) {
 	for _, v := range []string{"GOCACHE", "GOMODCACHE", "GOPATH", "npm_config_cache", "npm_config_store_dir", "YARN_CACHE_FOLDER", "PIP_CACHE_DIR", "CARGO_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"} {
 		t.Setenv(v, "")
 	}
-	if err := os.MkdirAll(filepath.Join(f.home, ".cache", "go-build"), 0o755); err != nil {
+	// Go's default build cache is under os.UserCacheDir: ~/Library/Caches on
+	// macOS, ~/.cache elsewhere.
+	cacheDir := ".cache"
+	if runtime.GOOS == "darwin" {
+		cacheDir = "Library/Caches"
+	}
+	if err := os.MkdirAll(filepath.Join(f.home, cacheDir, "go-build"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	// A hostile environment: a cache variable pointing at credentials.
@@ -289,7 +295,7 @@ func TestAgentSandboxCachesListsOnlyCaches(t *testing.T) {
 	for _, v := range views {
 		states[v.Tool] = v
 	}
-	if v := states["go-build"]; v.State != "granted" || v.Path != "~/.cache/go-build" {
+	if v := states["go-build"]; v.State != "granted" || v.Path != "~/"+cacheDir+"/go-build" {
 		t.Errorf("go-build = %+v", v)
 	}
 	if v := states["yarn"]; v.State != "missing" {

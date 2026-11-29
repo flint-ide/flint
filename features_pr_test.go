@@ -53,7 +53,9 @@ func TestCreatePullRequestsForAJointGroup(t *testing.T) {
 		gitT(t, task.Checkout, "init", "-q", "--bare", "-b", "main", bare[task.ID])
 		gitT(t, task.Checkout, "remote", "add", "origin", bare[task.ID])
 	}
-	pushed := func(i int) bool { return strings.Contains(gitT(t, made[i].Checkout, "ls-remote", bare[made[i].ID]), made[i].Branch) }
+	pushed := func(i int) bool {
+		return strings.Contains(gitT(t, made[i].Checkout, "ls-remote", bare[made[i].ID]), made[i].Branch)
+	}
 
 	// Nothing to offer: refused without asking.
 	asked := 0

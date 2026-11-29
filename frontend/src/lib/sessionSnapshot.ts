@@ -8,6 +8,9 @@ const CHAT_ITEMS = 200
 const TEXT_LIMIT = 8_000
 const DIFF_LIMIT = 40_000
 
+/** How a saved transcript was shortened to fit (SavedChat.shortened). */
+export type Shortened = 'messages' | 'details'
+
 /** A chat as kept in a snapshot. */
 export interface SavedChat {
   id: string
@@ -18,8 +21,11 @@ export interface SavedChat {
   model?: string
   chat: ChatState
   draft: string
-  /** Older transcript items were left out to keep the saved session under SESSION_LIMIT (the chat says so). */
-  shortened?: boolean
+  /**
+   * The transcript was shortened to keep the saved session under SESSION_LIMIT (the chat says so):
+   * "messages" when older items were left out, "details" when only long text and diffs were cut.
+   */
+  shortened?: Shortened
 }
 
 export type SavedTab =
@@ -228,28 +234,61 @@ export function utf8Length(s: string): number {
 
 const jsonSize = (v: unknown) => utf8Length(JSON.stringify(v))
 
+// Chat states are immutable (trimChat and chatAtLevel cache theirs), so the size of a transcript is
+// measured once per state: an autosave stringifies only the chats that changed since the last one.
+const chatSizes = new WeakMap<ChatState, number>()
+function chatSize(chat: ChatState): number {
+  let n = chatSizes.get(chat)
+  if (n === undefined) chatSizes.set(chat, (n = jsonSize(chat)))
+  return n
+}
+
+/** The size of tab as JSON in bytes; a chat's transcript is measured from the cache. */
+export function tabSize(tab: SavedTab): number {
+  if (tab.kind !== 'chat') return jsonSize(tab)
+  // The transcript stands in as 0 (one byte) and is added from the cache: key order and the rest are unchanged.
+  return jsonSize({ ...tab, chat: { ...tab.chat, chat: 0 } }) - 1 + chatSize(tab.chat.chat)
+}
+
+/** What fitSnapshot gives: the snapshot to save, its size, and its JSON when that is at most the limit. */
+export interface Fit {
+  snap: Snapshot
+  /** Bytes of JSON (UTF-8). */
+  size: number
+  /** JSON.stringify(snap), made once; absent when size is over the limit (it would not be sent). */
+  json?: string
+  fitted?: Fitted
+}
+
 /**
  * Returns snap shortened to at most budget bytes of JSON, or its shortest form when that is still over.
  * Only replay is shortened, in a fixed order that loses the least first: terminal scrollback to its last
  * lines, chats' older items and long text (two levels), terminal scrollback dropped, chats' items dropped.
  * Chats go from settled, to dormant (ids in `dormant`), to the others, the active tab's last. Tabs, drafts
  * and everything else are never changed. snap is not mutated; under the budget it is returned as it is.
+ * The size is added up per tab (transcripts measured once per chat state); the whole snapshot is
+ * stringified once, for `json`, and only when its size is at most limit (default: budget).
  */
-export function fitSnapshot(snap: Snapshot, budget: number, dormant: ReadonlySet<string> = new Set()): { snap: Snapshot; size: number; fitted?: Fitted } {
-  const whole = jsonSize(snap)
-  if (whole <= budget) return { snap, size: whole }
-
+export function fitSnapshot(snap: Snapshot, budget: number, dormant: ReadonlySet<string> = new Set(), limit = budget): Fit {
   const tabs = [...snap.tabs]
-  const sizes = tabs.map(jsonSize)
+  const sizes = tabs.map(tabSize)
   // Everything but the tabs (and the commas between them), measured once.
   const rest = jsonSize({ ...snap, tabs: [], fitted: undefined }) + Math.max(0, tabs.length - 1)
+  let total = rest + sizes.reduce((a, b) => a + b, 0)
+  const done = (out: Snapshot, size: number, fitted?: Fitted): Fit => ({
+    snap: out,
+    size,
+    ...(size <= limit ? { json: JSON.stringify(out) } : {}),
+    ...(fitted ? { fitted } : {}),
+  })
+  if (total <= budget) return done(snap, total)
+
   const terms = new Set<number>()
   const chats = new Set<number>()
   const fittedSize = () => (terms.size || chats.size ? utf8Length(`,"fitted":${JSON.stringify({ chats: chats.size, terminals: terms.size })}`) : 0)
-  let total = rest + sizes.reduce((a, b) => a + b, 0)
   const fits = () => total + fittedSize() <= budget
   const replace = (i: number, tab: SavedTab, changed: Set<number>) => {
-    const size = jsonSize(tab)
+    const size = tabSize(tab)
     total += size - sizes[i]
     sizes[i] = size
     tabs[i] = tab
@@ -269,18 +308,23 @@ export function fitSnapshot(snap: Snapshot, budget: number, dormant: ReadonlySet
   }
   const cutChats = (level: number): boolean => {
     for (const i of chatIdx) {
+      const orig = snap.tabs[i] as Extract<SavedTab, { kind: 'chat' }>
       const t = tabs[i] as Extract<SavedTab, { kind: 'chat' }>
-      const chat = chatAtLevel(t.chat.chat, level)
-      if (chat !== t.chat.chat) replace(i, { ...t, chat: { ...t.chat, chat, shortened: true } }, chats)
+      const chat = chatAtLevel(orig.chat.chat, level)
+      if (chat !== t.chat.chat) {
+        // "messages" once items were left out (here or in an earlier save), "details" when only long text and diffs were cut.
+        const dropped = orig.chat.shortened === 'messages' || chat.items.length < orig.chat.chat.items.length
+        replace(i, { ...t, chat: { ...t.chat, chat, shortened: dropped ? 'messages' : 'details' } }, chats)
+      }
       if (fits()) return true
     }
     return false
   }
   // Steps run in order until the session fits (each also checks before its first change).
   void (cutTerminals(lastLines) || cutChats(0) || cutChats(1) || cutTerminals(() => '') || cutChats(2))
-  if (!terms.size && !chats.size) return { snap, size: whole }
+  if (!terms.size && !chats.size) return done(snap, total)
   const fitted: Fitted = { chats: chats.size, terminals: terms.size }
-  return { snap: { ...snap, tabs, fitted }, size: total + fittedSize(), fitted }
+  return done({ ...snap, tabs, fitted }, total + fittedSize(), fitted)
 }
 
 /** Indexes of the chat tabs, from the one whose replay matters least to the active one. */

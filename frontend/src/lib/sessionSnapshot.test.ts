@@ -8,6 +8,7 @@ import {
   fitSnapshot,
   inside,
   parseSnapshot,
+  tabSize,
   trimChat,
   utf8Length,
   type AutosavedChat,
@@ -264,6 +265,7 @@ describe('fitSnapshot', () => {
     const out = fitSnapshot(snap, bytes(snap))
     assert.equal(out.snap, snap)
     assert.equal(out.size, bytes(snap))
+    assert.equal(out.json, JSON.stringify(snap))
     assert.equal(out.fitted, undefined)
     assert.equal('fitted' in out.snap, false)
   })
@@ -299,7 +301,8 @@ describe('fitSnapshot', () => {
       }
       if (t.kind === 'chat' && level[t.chat.id]) {
         chats++
-        return { ...t, chat: { ...t.chat, chat: chatAtLevel(t.chat.chat, level[t.chat.id] - 1), shortened: true } }
+        const chat = chatAtLevel(t.chat.chat, level[t.chat.id] - 1)
+        return { ...t, chat: { ...t.chat, chat, shortened: chat.items.length < t.chat.chat.items.length ? 'messages' : 'details' } }
       }
       return t
     })
@@ -320,6 +323,7 @@ describe('fitSnapshot', () => {
       assert.deepEqual(at.snap, expected(states[k]))
       assert.equal(at.size, sizes[k])
       assert.equal(at.size, bytes(at.snap))
+      assert.equal(at.json, JSON.stringify(at.snap))
       assert.deepEqual(at.fitted, at.snap.fitted)
       if (k < states.length - 1) assert.deepEqual(fitSnapshot(ordered, sizes[k] - 1, dormant).snap, expected(states[k + 1]))
     })
@@ -355,8 +359,63 @@ describe('fitSnapshot', () => {
     const out = fitSnapshot(drafts, 200_000)
     assert.ok(out.size > 200_000)
     assert.equal(out.size, bytes(out.snap))
+    assert.equal(out.json, undefined) // over the limit: not stringified, it would not be sent
     assert.deepEqual(out.fitted, { chats: 30, terminals: 0 })
-    for (const t of out.snap.tabs) if (t.kind === 'chat') assert.deepEqual([t.chat.chat.items.length, t.chat.shortened, t.chat.draft.length], [0, true, 13_000])
+    for (const t of out.snap.tabs) if (t.kind === 'chat') assert.deepEqual([t.chat.chat.items.length, t.chat.shortened, t.chat.draft.length], [0, 'messages', 13_000])
+    // Between the budget and the limit it is stringified: Go decides.
+    assert.equal(fitSnapshot(drafts, 200_000, new Set(), out.size).json, JSON.stringify(out.snap))
+  })
+
+  // A chat whose items all stay at level 1 (≤ 50) but whose text is cut: "details", not "messages".
+  const long: ChatItem[] = [{ type: 'user', text: 'go', attachments: [] }, { type: 'assistant', text: 'x'.repeat(30_000) }]
+  for (const [name, before, want] of [
+    ['only text cut', undefined, 'details'],
+    ['only text cut, items left out in an earlier save', 'messages', 'messages'],
+    ['only text cut, text cut before', 'details', 'details'],
+  ] as const) {
+    it(`marks a chat: ${name}`, () => {
+      const t = chatTab('c', long)
+      const tab: SavedTab = t.kind === 'chat' && before ? { ...t, chat: { ...t.chat, shortened: before } } : t
+      const snap = session([tab], 0)
+      const out = fitSnapshot(snap, bytes(snap) - 1)
+      const c = out.snap.tabs[2]
+      assert.ok(c.kind === 'chat')
+      assert.equal(c.chat.chat.items.length, 2)
+      assert.equal(c.chat.shortened, want)
+    })
+  }
+
+  it('measures each transcript once: an unchanged chat is not stringified again', () => {
+    const chats = Array.from({ length: 6 }, (_, i) => chatTab(`m${i}`, busyItems(80, 3_000)))
+    const snap = () => session(chats.map((t) => ({ ...t })), 0) // new tab objects, as capture makes them
+    const stringify = JSON.stringify
+    let transcripts = 0
+    let calls = 0
+    JSON.stringify = ((v: unknown, ...rest: []) => {
+      calls++
+      if (typeof v === 'object' && v !== null && 'items' in v) transcripts++
+      return stringify(v, ...rest)
+    }) as typeof JSON.stringify
+    try {
+      fitSnapshot(snap(), 1 << 30) // under the budget: measured, stringified once
+      transcripts = 0
+      calls = 0
+      const out = fitSnapshot(snap(), 1 << 30)
+      assert.equal(transcripts, 0)
+      assert.equal(calls, 2 + snap().tabs.length) // the rest, each tab's frame, the whole once
+      assert.equal(out.json, stringify(out.snap))
+      transcripts = 0
+      const over = snap()
+      fitSnapshot(over, bytes(over) - 1) // over: one chat shortened, measured once
+      assert.equal(transcripts, 1)
+    } finally {
+      JSON.stringify = stringify
+    }
+  })
+
+  it('measures a chat tab like its JSON', () => {
+    const t = chatTab('s', busyItems(10, 500), { settled: true })
+    assert.equal(tabSize(t), bytes(t))
   })
 
   it('measures UTF-8 bytes, not characters', () => {

@@ -65,11 +65,16 @@ func (a *App) debugTools() (settings.Debug, string) {
 
 // resolveRun resolves a configuration to run with the user's tools.
 func (a *App) resolveRun(root string, cfg runconfig.Config) (runconfig.Launch, error) {
-	var tools runconfig.Tools
+	return runconfig.ResolveWith(root, cfg, a.toolsFor(root, cfg))
+}
+
+// toolsFor are the tools cfg runs with in root (only Python configurations
+// look for one: the others need none).
+func (a *App) toolsFor(root string, cfg runconfig.Config) runconfig.Tools {
 	if cfg.Type == runconfig.TypePython {
-		tools = a.runTools(root)
+		return a.runTools(root)
 	}
-	return runconfig.ResolveWith(root, cfg, tools)
+	return runconfig.Tools{}
 }
 
 // runTools are the programs a run configuration of root runs with: the

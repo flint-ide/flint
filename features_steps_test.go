@@ -507,3 +507,36 @@ func TestKeepEnd(t *testing.T) {
 		}
 	}
 }
+
+// A Python step runs with the checkout's interpreter, the one RunLaunch
+// shows (and a schedule's fingerprint holds): the worktree has no .venv.
+func TestRunConfigurationUsesTheCheckoutsPython(t *testing.T) {
+	requirePTY(t)
+	f := newStepFixture(t)
+	cfg := map[string]any{"id": "test", "name": "test", "type": "python", "program": "a.py"}
+	data, err := json.Marshal(map[string]any{"version": 1, "configurations": []any{cfg}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeT(t, filepath.Join(f.repo, ".flint", "run.json"), string(data))
+	python := filepath.Join(f.repo, ".venv", "bin", "python")
+	writeT(t, python, "#!/bin/sh\necho venv-python \"$@\"\n")
+	if err := os.Chmod(python, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	l, err := f.h.RunLaunch(f.repo, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l.Commands) != 1 || l.Commands[0].Program != python {
+		t.Fatalf("RunLaunch = %+v, want %s", l.Commands, python)
+	}
+	res, err := f.h.RunConfiguration(context.Background(), f.task.ID, "test", feature.RunOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Code != 0 || !strings.Contains(res.Output, "venv-python a.py") {
+		t.Fatalf("the step did not run the checkout's Python: %+v", res)
+	}
+}

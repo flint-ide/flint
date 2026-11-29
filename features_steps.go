@@ -208,7 +208,10 @@ func (h featureHost) RunConfiguration(ctx context.Context, taskID, name string, 
 		return feature.RunResult{}, fmt.Errorf("Flint cannot check what the worktree holds for later steps, so the script did not run: %w", err)
 	}
 	id := stepRunPrefix + randomID()
-	res, err := a.runStepConfig(ctx, id, task.Worktree, cfg, confine)
+	// The tools come from the checkout, as RunLaunch's (what the user saw
+	// and approved, and a schedule's fingerprint): a .venv is gitignored,
+	// so the worktree has none.
+	res, err := a.runStepConfig(ctx, id, task.Worktree, cfg, a.toolsFor(task.Checkout, cfg), confine)
 	changed := sandbox.ChangedSince(task.Worktree, before)
 	if err != nil {
 		return feature.RunResult{ID: id, Changed: changed}, err
@@ -287,11 +290,11 @@ func checkoutConfig(checkout, name string) (runconfig.Config, error) {
 // runStepConfig starts cfg under id with root as its project folder, in a
 // run tab the UI adopts (as mcpActor.StartConfig does), and waits for its
 // end without polling. When ctx ends first the run is stopped. confine, when
-// set, rewrites the launch (startConfigWith).
-func (a *App) runStepConfig(ctx context.Context, id, root string, cfg runconfig.Config, confine func(runconfig.Launch) (runconfig.Launch, string, error)) (runner.Result, error) {
+// set, rewrites the launch (startConfigWith); cfg runs with tools.
+func (a *App) runStepConfig(ctx context.Context, id, root string, cfg runconfig.Config, tools runconfig.Tools, confine func(runconfig.Launch) (runconfig.Launch, string, error)) (runner.Result, error) {
 	ended := a.runEvents.await(id)
 	a.emit(eventRunAdopt, RunAdopt{ID: id, Kind: "config", Title: cfg.Name, Root: root, Config: &cfg})
-	if err := a.startConfigWith(id, root, cfg, mcptools.RunCols, mcptools.RunRows, confine); err != nil {
+	if err := a.startConfigWith(id, root, cfg, tools, mcptools.RunCols, mcptools.RunRows, confine); err != nil {
 		a.runEvents.failed(id, err)
 		return runner.Result{}, fmt.Errorf("run %q: %w", cfg.Name, err)
 	}

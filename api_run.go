@@ -231,18 +231,19 @@ func (r *RunAPI) Start(id, root string, cfg runconfig.Config, cols, rows int) er
 // startConfig runs a configuration under id (also for an agent's
 // run_configuration, api_mcp_actions.go).
 func (a *App) startConfig(id, root string, cfg runconfig.Config, cols, rows int) error {
-	return a.startConfigWith(id, root, cfg, cols, rows, nil)
+	return a.startConfigWith(id, root, cfg, a.toolsFor(root, cfg), cols, rows, nil)
 }
 
 // startConfigWith is startConfig whose resolved launch confine, when set,
 // rewrites (a workflow's sandboxed script step, features_steps_sandbox.go)
 // and whose run tab shows confine's banner first. A confine error starts
-// nothing.
-func (a *App) startConfigWith(id, root string, cfg runconfig.Config, cols, rows int, confine func(runconfig.Launch) (runconfig.Launch, string, error)) error {
+// nothing. cfg runs with tools, which the caller found (toolsFor): a
+// workflow step runs in a worktree with the tools of its checkout.
+func (a *App) startConfigWith(id, root string, cfg runconfig.Config, tools runconfig.Tools, cols, rows int, confine func(runconfig.Launch) (runconfig.Launch, string, error)) error {
 	if err := checkRoot(root); err != nil {
 		return err
 	}
-	launch, err := a.resolveRun(root, cfg)
+	launch, err := runconfig.ResolveWith(root, cfg, tools)
 	if err != nil {
 		return err
 	}

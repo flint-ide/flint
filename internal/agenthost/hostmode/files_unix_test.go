@@ -1,3 +1,5 @@
+//go:build unix
+
 package hostmode
 
 import (
@@ -9,16 +11,6 @@ import (
 )
 
 // shortDir is a temp dir short enough for a socket path on every platform.
-func shortDir(t *testing.T) string {
-	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "fh")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	return dir
-}
-
 func TestPrepareDirCreatesItPrivate(t *testing.T) {
 	dir := filepath.Join(shortDir(t), "a", "run")
 	if err := prepareDir(dir); err != nil {

@@ -9,12 +9,17 @@ import (
 	"time"
 )
 
-// acceptLoop serves every connection whose peer is wantUID, each in its own
-// goroutine, until ln is closed. A peer of another uid is closed before a
-// byte is read from it, and so is one over maxConns: the host's goroutines
-// and descriptors are bounded no matter what connects. The token check
-// (hello) comes after this, inside serve.
-func acceptLoop(ln net.Listener, wantUID uint32, maxConns int, serve func(net.Conn)) {
+// acceptLoop serves every connection whose peer is the current user (checkPeer),
+// each in its own goroutine, until ln is closed. A peer of another user is
+// closed before a byte is read from it, and so is one over maxConns: the
+// host's goroutines and descriptors are bounded no matter what connects. The
+// token check (hello) comes after this, inside serve.
+func acceptLoop(ln net.Listener, maxConns int, serve func(net.Conn)) {
+	acceptLoopWith(ln, checkPeer, maxConns, serve)
+}
+
+// acceptLoopWith is acceptLoop with the peer check as a parameter (tests).
+func acceptLoopWith(ln net.Listener, check func(net.Conn) error, maxConns int, serve func(net.Conn)) {
 	var open atomic.Int32
 	backoff := 5 * time.Millisecond
 	for {
@@ -31,14 +36,8 @@ func acceptLoop(ln net.Listener, wantUID uint32, maxConns int, serve func(net.Co
 		}
 		backoff = 5 * time.Millisecond
 
-		uc, ok := c.(*net.UnixConn)
-		if !ok {
-			_ = c.Close()
-			continue
-		}
-		uid, err := peerUID(uc)
-		if err != nil || uid != wantUID {
-			slog.Warn("agent host: refused a connection", "peerUid", uid, "error", err)
+		if err := check(c); err != nil {
+			slog.Warn("agent host: refused a connection", "error", err)
 			_ = c.Close()
 			continue
 		}

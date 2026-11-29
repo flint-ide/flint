@@ -268,6 +268,9 @@ func (a *App) planJSTestDebug(root, file string, tests []string) (debugPlan, err
 		return debugPlan{}, err
 	}
 	step := plan.Steps[0]
+	if err := jsDebugStepError(file, step); err != nil {
+		return debugPlan{}, err
+	}
 	runtime := step.Program
 	if runtime == "node" && node != "" {
 		runtime = node
@@ -278,6 +281,17 @@ func (a *App) planJSTestDebug(root, file string, tests []string) (debugPlan, err
 		adapter: dap.JSDebugAdapter(argv, plan.Cwd, nil), server: true,
 		launch: dap.NodeLaunch{RuntimeExecutable: runtime, RuntimeArgs: step.Args, Cwd: plan.Cwd, Env: env}.JSON(),
 	}, nil
+}
+
+// jsDebugStepError refuses a test run js-debug cannot launch: one that goes
+// through cmd.exe (Windows, a project script), whose exact command line
+// (step.CmdLine) js-debug does not pass: it re-quotes Program and Args for
+// Node, which cmd.exe does not read.
+func jsDebugStepError(file string, step runconfig.Command) error {
+	if step.CmdLine == "" {
+		return nil
+	}
+	return fmt.Errorf("can't debug the tests of %s: their run goes through cmd.exe, whose command line the debugger can't pass", filepath.Base(file))
 }
 
 // envMap turns KEY=VALUE pairs into a map (later pairs win).

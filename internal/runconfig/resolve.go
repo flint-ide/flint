@@ -21,6 +21,10 @@ type Command struct {
 	// Env holds KEY=VALUE pairs added to this process's environment only
 	// (after the launch's): how a sandboxed process gets its launch spec.
 	Env []string `json:"-"`
+	// CmdLine is the exact command line on Windows for a shell line
+	// (cmd.exe does not read the quoting Go would apply to Args); empty
+	// everywhere else and for every other command.
+	CmdLine string `json:"-"`
 }
 
 // Launch is a resolved configuration: the processes to run in order (a failing
@@ -121,10 +125,12 @@ func NewCommand(program string, args ...string) Command {
 	return Command{Label: strings.Join(parts, " "), Program: program, Args: args}
 }
 
-// Shell runs line with the user's shell (PATH comes from the login shell, see
-// internal/shellenv), so pipes, globs and && work as in a terminal.
+// Shell runs line with the user's shell on macOS and Linux (PATH comes from
+// the login shell, see internal/shellenv) and with cmd.exe on Windows, so
+// pipes, globs and && work as in a terminal.
 func Shell(line string) Command {
-	return Command{Label: line, Program: shellenv.UserShell(), Args: []string{"-c", line}}
+	lc := shellenv.LineCommand(line)
+	return Command{Label: line, Program: lc.Program, Args: lc.Args, CmdLine: lc.CmdLine}
 }
 
 // Quote quotes s for a POSIX shell when it needs it.

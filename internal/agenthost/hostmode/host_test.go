@@ -4,107 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"net"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 )
-
-// readyBuf is a Ready writer that tells when the host said it listens.
-type readyBuf struct {
-	bytes.Buffer
-	closed chan struct{}
-}
-
-func newReadyBuf() *readyBuf { return &readyBuf{closed: make(chan struct{})} }
-
-func (r *readyBuf) Close() error { close(r.closed); return nil }
-
-// startHost runs a host in this process on a config dir of its own and waits
-// until it listens. The returned func stops it and returns what run returned.
-func startHost(t *testing.T, configDir string, idle time.Duration) (paths Paths, stop func() error) {
-	t.Helper()
-	return startHostWith(t, runConfig{ConfigDir: configDir, Version: "test", Idle: idle})
-}
-
-// startHostWith is startHost with the whole configuration (Ready is set here).
-func startHostWith(t *testing.T, cfg runConfig) (paths Paths, stop func() error) {
-	t.Helper()
-	configDir := cfg.ConfigDir
-	t.Setenv("XDG_RUNTIME_DIR", configDir) // Linux: keep the run dir inside the temp dir
-	ready := newReadyBuf()
-	cfg.Ready = ready
-	ctx, cancel := context.WithCancel(context.Background())
-	errc := make(chan error, 1)
-	go func() {
-		errc <- run(ctx, cfg)
-	}()
-	select {
-	case <-ready.closed:
-	case err := <-errc:
-		cancel()
-		t.Fatalf("host ended before it was ready: %v", err)
-	case <-time.After(10 * time.Second):
-		cancel()
-		t.Fatal("host never became ready")
-	}
-	if ready.String() != "ready\n" {
-		t.Errorf("readiness message = %q", ready.String())
-	}
-	paths = pathsIn(RunDir(configDir))
-	var stopped bool
-	stop = func() error {
-		if stopped {
-			return nil
-		}
-		stopped = true
-		cancel()
-		select {
-		case err := <-errc:
-			return err
-		case <-time.After(10 * time.Second):
-			t.Fatal("host did not stop")
-			return nil
-		}
-	}
-	t.Cleanup(func() { _ = stop() })
-	return paths, stop
-}
-
-func TestHostFilesWhileRunningAndAfterStopping(t *testing.T) {
-	cfg := shortDir(t)
-	paths, stop := startHost(t, cfg, time.Hour)
-
-	for path, mode := range map[string]os.FileMode{paths.Lock: 0o600, paths.Token: 0o600, paths.Sock: 0o600} {
-		fi, err := os.Lstat(path)
-		if err != nil {
-			t.Fatalf("%s: %v", filepath.Base(path), err)
-		}
-		if fi.Mode().Perm() != mode {
-			t.Errorf("%s mode = %v, want %v", filepath.Base(path), fi.Mode().Perm(), mode)
-		}
-	}
-	if fi, err := os.Stat(filepath.Dir(paths.Sock)); err != nil || fi.Mode().Perm() != 0o700 {
-		t.Errorf("run dir = %v, %v", fi, err)
-	}
-
-	if err := stop(); err != nil {
-		t.Errorf("run = %v", err)
-	}
-	for _, path := range []string{paths.Sock, paths.Token} {
-		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("%s is still there: %v", filepath.Base(path), err)
-		}
-	}
-	// The lock is free again, and its file stays: removing it would let two
-	// hosts hold "the" lock on different inodes.
-	l, err := acquireLock(paths.Lock)
-	if err != nil {
-		t.Fatalf("the lock was not released: %v", err)
-	}
-	l.release()
-}
 
 func TestSecondHostLosesTheLock(t *testing.T) {
 	cfg := shortDir(t)
@@ -119,8 +22,10 @@ func TestSecondHostLosesTheLock(t *testing.T) {
 	if tokenAfter, _ := os.ReadFile(paths.Token); !bytes.Equal(tokenBefore, tokenAfter) {
 		t.Error("the second host replaced the token")
 	}
-	if _, err := os.Lstat(paths.Sock); err != nil {
+	if c, err := dialAddr(context.Background(), paths.Sock); err != nil {
 		t.Errorf("the second host removed the socket: %v", err)
+	} else {
+		c.Close()
 	}
 }
 
@@ -140,10 +45,11 @@ func TestIdleHostExitsOnItsOwn(t *testing.T) {
 		t.Fatal("an idle host did not exit")
 	}
 	paths := pathsIn(RunDir(cfg))
-	for _, path := range []string{paths.Sock, paths.Token} {
-		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("%s is still there: %v", filepath.Base(path), err)
-		}
+	if _, err := os.Lstat(paths.Token); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the token is still there: %v", err)
+	}
+	if _, err := dialAddr(context.Background(), paths.Sock); !errors.Is(err, ErrNotRunning) {
+		t.Errorf("the socket still answers: %v", err)
 	}
 }
 
@@ -167,7 +73,7 @@ func TestUnauthenticatedConnectionDoesNotDelayTheIdleExit(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("host never became ready")
 	}
-	conn, err := net.Dial("unix", pathsIn(RunDir(cfg)).Sock)
+	conn, err := dialAddr(context.Background(), pathsIn(RunDir(cfg)).Sock)
 	if err != nil {
 		t.Fatal(err)
 	}

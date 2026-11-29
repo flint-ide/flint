@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"flint/internal/agenthooks"
 	"flint/internal/settings"
+	"flint/internal/terminal"
 )
 
 func TestClaudeCommandWritesHooksOnlyForATrustedFolder(t *testing.T) {
@@ -66,5 +68,33 @@ func TestHookSnippetIsTheSameHooks(t *testing.T) {
 	api := &TerminalAPI{app: &App{}}
 	if api.HookSnippet() != string(agenthooks.ClaudeSettings()) {
 		t.Error("the snippet differs from the hooks file")
+	}
+}
+
+// Where Flint would start an agent without a sandbox (Windows until stages c
+// and d), typing one into a terminal for the user is refused as well: no hooks
+// file is written and a restored terminal types nothing back.
+func TestAgentsInTerminalsFollowCheckUnconfined(t *testing.T) {
+	refused := errors.New("no sandbox here")
+	old := checkUnconfined
+	checkUnconfined = func() error { return refused }
+	t.Cleanup(func() { checkUnconfined = old })
+
+	cfg := t.TempDir()
+	project := t.TempDir()
+	a := &App{configDir: cfg, settings: settings.Default(), ctx: context.Background()}
+	a.openProject(project, nil)
+	if err := a.setTrust(project, true); err != nil {
+		t.Fatal(err)
+	}
+	api := &TerminalAPI{app: a}
+	if _, err := api.ClaudeCommand(project); !errors.Is(err, refused) {
+		t.Errorf("ClaudeCommand error = %v, want the refusal", err)
+	}
+	if hooksFileExists(cfg) {
+		t.Error("the hooks file was written although the agent is refused")
+	}
+	if r := api.Resume("any"); r != (terminal.Resume{}) {
+		t.Errorf("Resume = %+v, want the zero value", r)
 	}
 }

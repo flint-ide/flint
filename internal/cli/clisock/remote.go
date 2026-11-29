@@ -64,7 +64,7 @@ type RemoteSession interface {
 // openRemote handles the bridge's first line. It returns the session, or nil
 // after it refused the connection (the line of refusal is written, the
 // caller closes).
-func (s *Server) openRemote(c *net.UnixConn, pid int, perr error, rpc *jsonrpc.Conn, params json.RawMessage) RemoteSession {
+func (s *Server) openRemote(c net.Conn, pid int, perr error, rpc *jsonrpc.Conn, params json.RawMessage) RemoteSession {
 	refuse := func(reason string) RemoteSession {
 		line, _ := jsonrpc.Marshal(map[string]any{"jsonrpc": "2.0", "method": remoteproto.NotifyRefused, "params": remoteproto.Refused{Reason: reason}})
 		_ = c.SetWriteDeadline(time.Now().Add(2 * time.Second))
@@ -101,7 +101,11 @@ func (s *Server) openRemote(c *net.UnixConn, pid int, perr error, rpc *jsonrpc.C
 	if pinPeer == nil {
 		pinPeer = PinPeer
 	}
-	pin, err := pinPeer(c, pid)
+	uc, ok := c.(*net.UnixConn) // a remote session comes only over the Unix socket
+	if !ok {
+		return refuse("remote workspaces are not available on this system")
+	}
+	pin, err := pinPeer(uc, pid)
 	if err != nil {
 		s.remotes.Add(-1)
 		s.logRemote("refused", "reason", err.Error(), "pid", pid)

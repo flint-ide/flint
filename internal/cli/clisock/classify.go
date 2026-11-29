@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 
 	"flint/internal/cli"
@@ -42,6 +43,18 @@ type Facts struct {
 	// Custom are the user's custom (ACP) agents, so an ancestor that runs
 	// one is named after the agent, not its program ("node").
 	Custom []CustomAgent
+	// Windows: processes have no sessions and no controlling terminals, and
+	// programs are named by Windows rules (claude.exe, cmd /c claude.cmd, a
+	// script in node_modules). Set by ThisProcess.
+	Windows bool
+}
+
+// programName names a command line by the rules of the system Flint runs on.
+func (f Facts) programName(args []string) string {
+	if f.Windows {
+		return terminal.ProgramNameOn("windows", args)
+	}
+	return terminal.ProgramName(args)
 }
 
 // CustomAgent is a custom agent's command line, as the settings say.
@@ -58,13 +71,14 @@ type CustomAgent struct {
 // (the program by its base name, then its configured arguments first), ""
 // when none is. An interpreter's script counts as the program too
 // (ProgramName).
-func customAgent(args []string, custom []CustomAgent) string {
+func customAgent(args []string, custom []CustomAgent, windows bool) string {
 	if len(args) == 0 {
 		return ""
 	}
-	base, script := filepath.Base(args[0]), terminal.ProgramName(args)
+	f := Facts{Windows: windows}
+	base, script := commandName(windows, args[0]), f.programName(args)
 	for _, c := range custom {
-		prog := filepath.Base(c.Command)
+		prog := commandName(windows, c.Command)
 		if c.ID == "" || c.Command == "" || prog != base && prog != script {
 			continue
 		}
@@ -93,6 +107,10 @@ var KnownAgents = []string{
 	"claude", "codex", "gemini", "opencode", "aider", "cursor-agent", "goose", "amp",
 	"qwen", "copilot", "crush", "droid", "kimi", "cline", "auggie", "kiro-cli",
 }
+
+// WindowsOutsideFlint is why a command that did not come from one of Flint's
+// own terminal tabs is refused when it acts, on Windows.
+const WindowsOutsideFlint = "this command did not come from one of Flint's terminal tabs: on Windows Flint cannot tell a terminal outside Flint from a background process, so it changes nothing for it. Run it in a Flint terminal tab."
 
 // maxDepth bounds the walk up the process tree.
 const maxDepth = 128
@@ -133,7 +151,7 @@ func Classify(pid int, t Tree, f Facts) cli.Caller {
 	}
 	me := cli.Caller{PID: pid}
 	if args, err := t.Args(pid); err == nil {
-		me.Program = terminal.ProgramName(args)
+		me.Program = f.programName(args)
 	}
 	var chain []proctree.Proc
 	cur := pid
@@ -143,6 +161,11 @@ func Classify(pid int, t Tree, f Facts) cli.Caller {
 		}
 		p, err := t.Parent(cur)
 		if err != nil {
+			if f.Windows && cur != pid {
+				// Windows does not re-parent orphans: a parent that has ended
+				// leaves its children pointing at it, which is the top of the tree.
+				return fromTerminal(chain, me, 0, f)
+			}
 			return unknown(me, err.Error())
 		}
 		if p.UID == f.UID {
@@ -150,8 +173,8 @@ func Classify(pid int, t Tree, f Facts) cli.Caller {
 			if err != nil {
 				return unknown(me, fmt.Sprintf("the command line of process %d cannot be read", cur))
 			}
-			if name := terminal.ProgramName(args); f.Agents[name] {
-				if id := customAgent(args, f.Custom); id != "" {
+			if name := f.programName(args); f.Agents[name] {
+				if id := customAgent(args, f.Custom, f.Windows); id != "" {
 					me.AgentName = id
 				}
 				me.InFlint = underFlint(cur, t, f)
@@ -159,11 +182,11 @@ func Classify(pid int, t Tree, f Facts) cli.Caller {
 			}
 		}
 		if f.HostPID > 0 && cur == f.HostPID {
-			return fromTerminal(chain, me, f.HostPID)
+			return fromTerminal(chain, me, f.HostPID, f)
 		}
 		chain = append(chain, p)
 		if p.PPID <= 1 {
-			return fromTerminal(chain, me, 0)
+			return fromTerminal(chain, me, 0, f)
 		}
 		cur = p.PPID
 	}
@@ -232,10 +255,22 @@ func viaFlint(chain []proctree.Proc, f Facts, me cli.Caller) cli.Caller {
 // chain is its ancestry below that point, the caller first. It must have a
 // controlling terminal whose session leader is in chain (under the host,
 // a child of the host: a tab's shell).
-func fromTerminal(chain []proctree.Proc, me cli.Caller, host int) cli.Caller {
+//
+// On Windows there are no sessions and no controlling terminals: a command
+// is the user's only when its walk ends at a child of the background host (a
+// terminal tab's shell); everything else cannot be told from a background
+// process and is detached, so it may read and nothing more.
+func fromTerminal(chain []proctree.Proc, me cli.Caller, host int, f Facts) cli.Caller {
 	if len(chain) == 0 {
 		me.InFlint = true
 		return agent(me, "the background host itself")
+	}
+	if f.Windows {
+		if host > 0 && chain[len(chain)-1].PPID == host {
+			return me
+		}
+		me.Detached, me.What = true, WindowsOutsideFlint
+		return me
 	}
 	caller := chain[0]
 	if !caller.TTY {
@@ -251,9 +286,25 @@ func fromTerminal(chain []proctree.Proc, me cli.Caller, host int) cli.Caller {
 	return me
 }
 
+// commandName is the program name of a command (an absolute path or a
+// name), by the naming rules of the system: on Windows lower-cased and
+// without .exe, .cmd and so on, as a running process is named.
+func commandName(windows bool, command string) string {
+	if windows {
+		return terminal.ProgramNameOn("windows", []string{command})
+	}
+	return filepath.Base(command)
+}
+
 // AgentNames are KnownAgents plus the program names of the configured
-// commands (absolute paths or names; "" is skipped).
+// commands (absolute paths or names; "" is skipped), named by the rules of
+// the system Flint runs on.
 func AgentNames(configured ...string) map[string]bool {
+	return AgentNamesOn(runtime.GOOS == "windows", configured...)
+}
+
+// AgentNamesOn is AgentNames with the system's naming rules chosen.
+func AgentNamesOn(windows bool, configured ...string) map[string]bool {
 	out := map[string]bool{}
 	for _, n := range KnownAgents {
 		out[n] = true
@@ -262,7 +313,7 @@ func AgentNames(configured ...string) map[string]bool {
 		if c == "" {
 			continue
 		}
-		if n := filepath.Base(c); n != "." && n != "/" && n != "flint" {
+		if n := commandName(windows, c); n != "" && n != "." && n != "/" && n != `\` && n != "flint" {
 			out[n] = true
 		}
 	}
@@ -272,5 +323,5 @@ func AgentNames(configured ...string) map[string]bool {
 // ThisProcess are the Facts this process knows about itself: its pid and
 // its user. The caller adds the shells, the host and the agent names.
 func ThisProcess() Facts {
-	return Facts{Self: os.Getpid(), UID: uint32(os.Getuid())}
+	return Facts{Self: os.Getpid(), UID: proctree.CurrentUID(), Windows: runtime.GOOS == "windows"}
 }

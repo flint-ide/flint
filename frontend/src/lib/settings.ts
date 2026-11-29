@@ -3,6 +3,7 @@
 // so it is testable with node:test; store/settings.ts does the applying.
 // Keys that feature modules own are not listed here: see lib/settingsSections.ts.
 
+import { checkShell, checkShellArgs } from './terminalShell'
 import { coerceAgents, coerceServers, type AgentSettings, type LanguageServerSettings } from './toolSettings'
 import { coerceCustomAgents, type CustomAgent } from './customAgents'
 import { coerceCustomLanguageServers, type CustomLanguageServer } from './customLanguageServers'
@@ -56,12 +57,18 @@ export interface CustomTheme {
   source: string
 }
 
+/** The terminal: its font and the shell new tabs start ('' = the system's default). */
+export interface TerminalSettings extends FontSettings {
+  shell: string
+  shellArgs: string[]
+}
+
 /** The keys of settings.json that Flint itself owns. */
 export interface CoreSettings {
   version: number
   theme: ThemeMode
   editor: EditorSettings
-  terminal: FontSettings
+  terminal: TerminalSettings
   customTheme: CustomTheme
   /** Agent for new chats (a built-in or custom agent's id); '' = the first installed one. */
   defaultAgent: string
@@ -120,7 +127,7 @@ export const DEFAULT_SETTINGS: CoreSettings = Object.freeze({
   version: 1,
   theme: 'dark',
   editor: Object.freeze({ fontFamily: `'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace`, fontSize: 13, lineHeight: 1.55, vimMode: false, formatOnSave: false, organizeImportsOnSave: false }),
-  terminal: Object.freeze({ fontFamily: `"JetBrains Mono", "SF Mono", Menlo, monospace`, fontSize: 13, lineHeight: 1.2 }),
+  terminal: Object.freeze({ fontFamily: `"JetBrains Mono", "SF Mono", Menlo, monospace`, fontSize: 13, lineHeight: 1.2, shell: '', shellArgs: [] as string[] }),
   customTheme: Object.freeze({
     name: '', base: 'dark', colors: Object.freeze({}) as Record<string, string>, terminal: Object.freeze({}) as Record<string, string>, source: '',
   }) as CustomTheme,
@@ -241,6 +248,14 @@ function font(v: unknown, def: FontSettings): FontSettings {
   }
 }
 
+function coerceTerminal(v: unknown, def: TerminalSettings): TerminalSettings {
+  const f = font(v, def)
+  if (!isObject(v)) return { ...f, shell: def.shell, shellArgs: [...def.shellArgs] }
+  const shell = typeof v.shell === 'string' && checkShell(v.shell) === '' ? v.shell : ''
+  const args = shell && Array.isArray(v.shellArgs) ? v.shellArgs.filter((a): a is string => typeof a === 'string') : []
+  return { ...f, shell, shellArgs: checkShellArgs(args) === '' ? args : [] }
+}
+
 /**
  * Settings from untrusted JSON (the backend, or the copy cached in localStorage
  * for the first paint): missing or invalid values get defaults, like Go's Normalize.
@@ -267,7 +282,7 @@ function coerceCore(v: Record<string, unknown>): CoreSettings {
       organizeImportsOnSave:
         isObject(v.editor) && typeof v.editor.organizeImportsOnSave === 'boolean' ? v.editor.organizeImportsOnSave : d.editor.organizeImportsOnSave,
     },
-    terminal: font(v.terminal, d.terminal),
+    terminal: coerceTerminal(v.terminal, d.terminal),
     customTheme: coerceCustomTheme(v.customTheme, d.customTheme),
     defaultAgent: typeof v.defaultAgent === 'string' ? v.defaultAgent : d.defaultAgent,
     autoSave: typeof v.autoSave === 'boolean' ? v.autoSave : d.autoSave,

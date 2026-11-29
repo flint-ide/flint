@@ -1,5 +1,3 @@
-//go:build unix
-
 package hostmode_test
 
 import (
@@ -10,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -70,14 +67,8 @@ func (o *output) waitFor(t *testing.T, id, want string) {
 	}
 }
 
-func alive(pid int) bool { return syscall.Kill(pid, 0) == nil }
-
 func TestHostEndToEnd(t *testing.T) {
-	cfg, err := os.MkdirTemp("/tmp", "fh") // short: a socket path is limited to about 100 bytes
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(cfg) })
+	cfg := tempCfg(t)
 	t.Setenv("FLINT_CONFIG_DIR", cfg)
 	t.Setenv("XDG_RUNTIME_DIR", cfg)
 	t.Setenv("FLINT_TEST_AGENT_HOST", "1")
@@ -101,7 +92,7 @@ func TestHostEndToEnd(t *testing.T) {
 	}
 	t.Cleanup(func() { // never leave a host behind, whatever failed
 		if alive(pid) {
-			_ = syscall.Kill(pid, syscall.SIGKILL)
+			killPID(pid)
 		}
 	})
 	if got := c.Hello(); got.Version != "e2e" || len(got.Terminals) != 0 || len(got.Chats) != 0 {
@@ -117,7 +108,7 @@ func TestHostEndToEnd(t *testing.T) {
 	}
 
 	// A terminal, and its output through the client.
-	if err := c.Terminals().Start("t1", terminal.Options{Cwd: cfg, Shell: "/bin/sh", Args: []string{"-c", "echo hi"}}); err != nil {
+	if err := c.Terminals().Start("t1", sayOptions(cfg, "hi", false)); err != nil {
 		t.Fatal(err)
 	}
 	out.waitFor(t, "t1", "hi")
@@ -177,11 +168,7 @@ func TestHostEndToEnd(t *testing.T) {
 // Two windows starting together: both Spawn, one host wins the lock and the
 // loser's Spawn still ends up connected to it.
 func TestConcurrentSpawnsEndWithOneHost(t *testing.T) {
-	cfg, err := os.MkdirTemp("/tmp", "fh")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(cfg) })
+	cfg := tempCfg(t)
 	t.Setenv("FLINT_CONFIG_DIR", cfg)
 	t.Setenv("XDG_RUNTIME_DIR", cfg)
 	t.Setenv("FLINT_TEST_AGENT_HOST", "1")
@@ -219,7 +206,7 @@ func TestConcurrentSpawnsEndWithOneHost(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		for _, pid := range pids {
-			_ = syscall.Kill(pid, syscall.SIGKILL)
+			killPID(pid)
 		}
 	})
 	if len(pids) == 0 {

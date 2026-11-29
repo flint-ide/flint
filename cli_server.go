@@ -73,12 +73,12 @@ func (a *App) confirmDecision(ctx context.Context, q cli.Question) bool {
 }
 
 // callerFacts are Flint's terminal tabs' shells, with whether an agent CLI
-// reports a state in them, the background host Flint started (by the pid
-// it recorded) and the agent CLIs' program names (the known ones and the
+// reports a state in them, the background host Flint is connected to (by the pid
+// the kernel recorded for the connection) and the agent CLIs' program names (the known ones and the
 // user's configured commands).
 func (a *App) callerFacts() clisock.Facts {
 	f := clisock.ThisProcess()
-	f.HostPID = hostmode.Spawned()
+	f.HostPID = hostmode.HostPID()
 	f.Shells = map[int]clisock.Shell{}
 	for pid, id := range a.shellPIDs() {
 		sh := clisock.Shell{Tab: id}

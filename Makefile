@@ -50,7 +50,8 @@ lint:
 vet-windows: ## Check that Flint compiles for Windows (amd64 and arm64) and every package is classified; needs a built frontend (go run ../cmd/webbuild in frontend/)
 	for arch in amd64 arm64; do \
 		GOOS=windows GOARCH=$$arch go vet ./... && \
-		GOOS=windows GOARCH=$$arch CGO_ENABLED=0 go build -tags production -o /dev/null . || exit 1; \
+		GOOS=windows GOARCH=$$arch CGO_ENABLED=0 go build -tags production -o /dev/null . && \
+		GOOS=windows GOARCH=$$arch CGO_ENABLED=0 go build -o /dev/null ./cmd/flint-console || exit 1; \
 	done
 	scripts/windows-packages.sh check
 

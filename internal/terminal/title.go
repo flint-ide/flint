@@ -3,8 +3,8 @@ package terminal
 import (
 	"bytes"
 	"encoding/binary"
-	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -70,17 +70,13 @@ func (s *session) stopTitle() {
 	}
 }
 
-// inspect reads the foreground process of the PTY (caller holds titleMu).
+// inspect reads the foreground process of the terminal (caller holds titleMu).
 func (s *session) inspect() (Info, bool) {
-	rc, err := s.pty.SyscallConn() // not Fd(): that would switch the PTY to blocking reads
+	pgid, err := s.con.Foreground()
 	if err != nil {
 		return Info{}, false
 	}
-	pgid, ferr := 0, error(nil)
-	if err := rc.Control(func(fd uintptr) { pgid, ferr = foregroundGroup(fd) }); err != nil || ferr != nil {
-		return Info{}, false
-	}
-	shell := s.cmd.Process.Pid
+	shell := s.con.Pid()
 	if pgid <= 0 || pgid == shell {
 		cwd, err := processCwd(shell)
 		if err != nil {
@@ -114,23 +110,23 @@ var secretFlag = regexp.MustCompile(`(?i)(pass|pwd|token|secret|auth|key|credent
 // commandLabel names a command line for a tab: the program and its first few
 // arguments ("npm run dev", "go test ./..."), paths shortened to their last
 // element, and nothing from an argument that looks like a credential onwards.
-func commandLabel(args []string) string {
+func commandLabel(args []string) string { return commandLabelFor(runtime.GOOS, args) }
+
+// commandLabelFor is commandLabel for goos.
+func commandLabelFor(goos string, args []string) string {
 	if len(args) == 0 {
 		return ""
 	}
-	name := strings.TrimPrefix(filepath.Base(args[0]), "-") // "-zsh": a login shell
-	rest := args[1:]
-	if interpreters[strings.TrimRight(name, "0123456789.")] && len(rest) > 0 && strings.HasPrefix(rest[0], "/") && filepath.Ext(rest[0]) == "" {
-		name, rest = filepath.Base(rest[0]), rest[1:]
-	}
+	name, rest := programNameFor(goos, args)
+	win := goos == "windows"
 	words := []string{name}
 	for i, a := range rest {
 		if i == maxLabelArgs || secretFlag.MatchString(a) {
 			words = append(words, "…")
 			break
 		}
-		if strings.HasPrefix(a, "/") && len(a) > 1 {
-			a = filepath.Base(a)
+		if isAbsPath(win, a) {
+			a = lastElement(win, a)
 		}
 		words = append(words, a)
 	}
@@ -164,4 +160,16 @@ func parseProcArgs(raw []byte) []string {
 		rest = rest[i+1:]
 	}
 	return args
+}
+
+// lastElement is the last element of a path with the system's separators.
+func lastElement(win bool, p string) string {
+	cut := "/"
+	if win {
+		cut = `/\`
+	}
+	if i := strings.LastIndexAny(p, cut); i >= 0 {
+		return p[i+1:]
+	}
+	return p
 }

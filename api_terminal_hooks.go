@@ -7,7 +7,13 @@ import (
 	"path/filepath"
 
 	"flint/internal/agenthooks"
+	"flint/internal/extensions/sandbox"
 )
+
+// checkUnconfined is a variable so a test can make the system refuse, as
+// agent.checkUnconfined does: a terminal is not sandboxed, but typing an agent
+// into one for the user is Flint starting an agent (nil on macOS and Linux).
+var checkUnconfined = sandbox.CheckUnconfined
 
 // ClaudeCommand makes sure Flint's Claude Code hooks file exists and returns
 // the command line that starts Claude with it, for the "New Claude Terminal"
@@ -17,6 +23,9 @@ import (
 // the only file written: the user's own agent settings are never touched.
 func (t *TerminalAPI) ClaudeCommand(folder string) (string, error) {
 	a := t.app
+	if err := checkUnconfined(); err != nil {
+		return "", err
+	}
 	if folder == "" {
 		return "", errors.New("no folder is open")
 	}

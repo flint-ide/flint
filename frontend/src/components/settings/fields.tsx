@@ -55,8 +55,8 @@ export function NumberField(props: { value: number; min: number; max: number; st
 }
 
 /** A text input that saves on Enter or blur when valid. */
-export function TextField(props: { value: string; list?: string; valid: (v: string) => boolean; onCommit: (v: string) => void }) {
-  const { value, list, valid, onCommit } = props
+export function TextField(props: { value: string; list?: string; placeholder?: string; valid: (v: string) => boolean; onCommit: (v: string) => void }) {
+  const { value, list, placeholder, valid, onCommit } = props
   const [draft, setDraft] = useState(value)
   useEffect(() => setDraft(value), [value])
   const commit = () => {
@@ -69,6 +69,7 @@ export function TextField(props: { value: string; list?: string; valid: (v: stri
       aria-invalid={!valid(draft) || undefined}
       value={draft}
       list={list}
+      placeholder={placeholder}
       spellCheck={false}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}

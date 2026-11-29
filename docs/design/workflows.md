@@ -50,6 +50,7 @@ A step starts at a `## Title` line. The lines right after it, up to the first em
 |---|---|
 | `type` | `agent` (default), `script`, `review`, `gate` or `workflow` |
 | `agent` | who takes an `agent` or `review` step; default: the agent chosen for the run |
+| `model` | the model of an `agent` or `review` step: a tier (`fast`, `balanced`, `strong`) or a model name (needs `agent:`) ([Models and cost](#models-and-cost)) |
 | `run` | a `script` step's run configuration, by name |
 | `on-fail` | an earlier `agent` step the work goes back to when a `script` or `review` step fails |
 | `workflow` | the workflow a `workflow` step runs in its place |
@@ -365,7 +366,130 @@ A key given to a step kind it is not for is refused like `run` on an agent step 
 - Patterns in `artifacts` (`reports/*.xml`), artifacts of review steps, and comparing a step's files between attempts.
 - Conditions that combine (`and`, `or`), conditions on a `workflow` step, and outcomes beyond passed, continued and skipped (a failure that lets the run go on).
 
+## Models and cost
+
+Measured overnight, before this increment: every step of every run ran on the account's default model, the strongest, because neither a built-in workflow nor a workflow file could choose a model per step. 96 agent sessions, 5.5 M output tokens, all on the strongest model, and the subscription's 5-hour limit was hit. Flint already has model tiers (`agent.Tiers`: `fast`, `balanced`, `strong`, mapped per engine in Settings ▸ Agents, [agent-definitions.md](agent-definitions.md#model-tiers)) and defined agents with a `model:` key; a step could only name an agent. This increment lets a step choose a model, makes the built-ins choose, and shows what a run cost.
+
+### What the user writes
+
+```markdown
+## Plan
+model: strong
+
+Write the plan to PLAN.md. Do not change code.
+
+## Implement
+model: balanced
+
+Implement PLAN.md. Commit your work.
+
+## Review
+type: review
+model: strong
+on-fail: Implement
+
+## Quick look
+type: review
+agent: claude
+model: claude-haiku-4-5
+```
+
+| Key | Steps | Meaning |
+|---|---|---|
+| `model` | `agent`, `review` | A tier (`fast`, `balanced`, `strong`), mapped to a model on whichever engine takes the step, or a model name, which needs the step's `agent:` pinned to one engine. |
+
+**The rule of the format** (`keys.go`, `parseModel`):
+
+- The value is checked with `agent.CheckModel` (the pattern of model names, never a flag, at most 128 bytes). A tier name (exactly `fast`, `balanced`, `strong`) is a tier; any other value is a model name, as in an agent definition.
+- A model name needs `agent:` on the step: "model claude-haiku-4-5 needs agent: model names belong to one engine (or use a tier: fast, balanced or strong)". The run's agent is chosen when the run starts, so a file cannot know its engine.
+- `model` on a `script`, `gate` or `workflow` step is refused like any key given to a kind it is not for ("a gate step has no model"). A sub-workflow's steps keep their own `model` when it is put in.
+- `Step.Model string \`json:"model,omitempty"\``. A file without the key parses to the same `Step` values as before.
+
+**When the run is checked** (`checkRun`, the one path of Run Workflow…, `flint workflow run`, Delegate, `start_workflow` and schedules), every step with a model name is resolved with the step's agent (`Host.ChatModel`, below): the agent must run on one engine, the one the name is for. `claude` and `codex` pin themselves; a defined agent pins one with `engine:`; an unpinned defined agent or a custom (ACP) agent is refused: "step Quick look: model claude-haiku-4-5 needs an agent that runs on one engine (claude, codex, or a defined agent with engine:)". A tier never refuses a start.
+
+### Which model a step's chat runs on
+
+Precedence, first that applies:
+
+1. **The step's `model`**, when `workflows.useStepModels` is on (the default). A tier is the tier's model on the engine the chat runs on (`agent.Config.Tiers`: settings over `agent.DefaultTiers`); a tier without a model on that engine (Codex has no defaults) does not apply, and the next layer decides. A model name applies on the engine its agent pins.
+2. **The defined agent's `model`** (`definedModel`, unchanged), when the step's agent (or the run's) is a defined agent with one.
+3. **The run's agent default**: the engine's `model` from Settings ▸ Agents, else the CLI's own default.
+
+With `workflows.useStepModels` off, layer 1 is left out for every step: each chat runs as it did before this increment (a defined agent keeps its own model). The setting is read at each step's start, so switching it during a run changes the steps not yet started, and the run tab shows what each started step got.
+
+A **custom (ACP) agent** chooses its own model: a tier does not apply to it (the preview says "its own model"), and a model name with such an agent is refused (above). **The fallback agent** (`workflows.fallbackAgent`) is resolved again with the step's model: a tier maps on its engine; a model name for another engine does not apply there (no error: the step must go on), and the log says "Codex takes Implement on its own model: claude-haiku-4-5 is a Claude Code model".
+
+**One function decides.** `agent.ChooseModel(k Kind, c Config, step, defined string, definedEngine Kind) ModelChoice` (pure, `tiers.go`) returns `{Model, From}` with `From` one of `step`, `agent`, `settings`, `cli` (the CLI's own default: `Model` is ""). `definedConfig` keeps its current behaviour by calling it with no step model. The host's `ChatModel` and the start of a step's chat both call it, so the preview, the check and the start agree.
+
+### How it is built
+
+- **Host** (`feature.Host`, `features_steps.go`; fake in `featuretest`):
+  - `ChatModel(agent, model string) (feature.ModelChoice, error)`: the model a chat of `agent` ("" = the default agent) runs on with step model `model` ("" = none), resolved now from the settings and the agent definitions (`agentView.native`, `ChooseModel`). `ModelChoice{Agent, Engine, Model, From, Note}`; `Note` says why a step model did not apply ("strong has no model on codex: map it in Settings ▸ Agents"). Errors only for a model name on an agent that does not pin its engine.
+  - `StepChatOptions.Model` is the model the engine chose for the chat (`ModelChoice.Model`, "" = no override) and `StepChatOptions.Engine` the engine it was chosen for. `StartStepChat` checks it with `agent.CheckModel` and applies it only when the chat resolves to that engine (an agent definition changed in between: it starts without the override and logs why). It goes into the chat's context, `as.WithModel(ctx, model)` (`internal/agentsession/model.go`, next to `WithReviewer`), and the Claude Code and Codex drivers read it in `Start` after `Options.current()`, replacing the model of the settings (Claude `--model`, Codex `thread/start`'s `model`). `startChat` sends such a chat through the in-process manager (as for a reviewer's mark; agent chats are in-process today anyway). `SessionInfo.Model` is then the model the chat really runs on, which `usageChats` records on every usage row of the chat.
+  - The first step's chat is the task's own (`startTaskChat`), not `StartStepChat`. A new optional `Instance.TaskChatModel func(start TaskStart) ModelChoice`, asked by `startTaskChat` with `TaskContext`, gives its model; the workflows module answers for step 1's first start of its run and nothing else (a later start of step 1 is a `StartStepChat`). `ChatRequest` gets `Model` and `Engine`, applied like `StepChatOptions`'.
+  - `TaskUsage(taskID string) feature.TaskUsage`: the usage rows of the task, all kept days, priced with the settings' prices: `{Chats map[string]usage.Totals, ChatModels map[string][]string, Total usage.Totals, Estimated, Unpriced bool}`. Backed by a new `usage.Store.TaskUsage(task, prices)` (`query.go`, next to `TaskTotals`, one pass over the rows; `priced` decides estimated and unpriced as for the Usage panel).
+- **The run** (`run.go`, `validate.go`):
+  - `Record.Model` is the model the step's latest attempt was asked to run on (`ModelChoice.Model`, "" = its agent's own) and `Record.ModelFrom` the layer that chose it.
+  - `Run.Chats []StepChat{Step, Chat, Model}` lists every chat a step opened, every attempt included (a send-back resets records, not this list), the first step's chat from `TaskChatStarted`. At most 200 (the oldest dropped, `Run.ChatsCut` set: the per-step cost is then partial and says so). A stored run without it validates; its cost falls back to each record's latest `Chat`. Validation: step ids of the run, chat ids of the chat pattern, models through `CheckModel`, the bound.
+- **Settings** (`settings.go`): `workflows.useStepModels`, a boolean, default `true` (the section is decoded over its default, so a missing key is on). Settings ▸ Workflows: "Use each step's model (fast, balanced, strong)", with the line "Off: every step runs on the run's agent and its model".
+- **The cost of a run** (`cost.go`, pure): `runCost(r Run, u feature.TaskUsage) RunCost`. Each step's totals are the sum of its chats' (`Run.Chats`); `Other` is the task's total minus the steps' (chats the user or an agent opened in the task's worktree, a step's sub-agents); `Total` is the task's total. `RunCost{Steps []StepCost{Step, Totals, Models, Estimated}, Other, Total, Estimated, Unpriced, Partial}`: `Estimated` when some of the money is an estimate from the settings' prices (the agent reported no cost), `Unpriced` when some tokens have neither, `Partial` when `ChatsCut` or rows are older than `usage.retentionDays`. Script and gate steps have no row. `API.RunCost(run) (RunCost, error)` is bound; the run's task may be removed, the usage rows stay.
+- **Views** (`views.go`): `StepView.Model` (the file's key), `StepView.ModelUsed` and `ModelFrom` (the record's). `API.StepModels(dir, workflow, agent string) ([]StepModelView, error)`: for each `agent` and `review` step of the resolved workflow, `ChatModel` of its agent (the step's, else `agent`, else the default) and its model with the current settings: `{Step, Agent, Model, From, Note}`, after the same checks as `checkRun` but planning nothing. Bound, and reused by the command line.
+- **Built-ins** (`builtin/feature.md`, `bug-fix.md`): Plan and Reproduce `model: strong`, Implement and Fix `model: balanced`, Review `model: strong`. Nothing else in them changes.
+
+### UI
+
+- **Run Workflow…** (`Dialogs.tsx`): the preview's cards and the step detail show each agent and review step's model for the chosen agent, from `API.StepModels`, fetched again when the agent changes: "strong · opus", "balanced · sonnet", "agent's model · gpt-5-codex", "Codex's default", with `Note` as the title. With `useStepModels` off, a line above the steps: "Every step runs on the agent's model (Settings ▸ Workflows)".
+- **The diagram tab** (no agent chosen) shows the key only ("model: strong").
+- **The run tab** (`RunView.tsx`, `StepDetail.tsx`): each agent and review card shows the model it ran on and its cost ("opus · 412k tokens · $3.10"; `≈$3.10` when estimated); the step detail lists its chats with tokens (input, output, cached), turns and cost; the header gets the run's total with the same marks, and "Other chats in this task" when not zero. "Partial" and "some tokens have no price (Settings ▸ Usage)" are said in words, not only marked. The tab fetches `API.RunCost` when shown, and again on `workflows:changed` for that run and on `usage:changed` (at most every 2 seconds, only while the tab is visible). The formatting reuses `formatTokens` and `formatCost` of `lib/usage.ts`; the labels are pure helpers in `workflows.ts` (`modelLabel`, `costLabel`).
+
+### Command line
+
+- `flint run show <run>` prints, after the step table, "Cost:" with one line per step that has chats (model, tokens in/out, cost, `~` before an estimated amount), "Other chats", and the total, with "estimated" / "partial" / "unpriced tokens" notes. `--json` adds `cost` (the `RunCost`) to the run view; `run list`, `run wait` and every other command leave it out (it reads the usage rows).
+- `flint workflow show <name> [--agent <a>]` prints each step's `model` and, resolved, the model it would run on now (`API.StepModels`). Both are reading commands, open to agents.
+
+### Security
+
+- **Still names, not commands.** `model` holds a tier or a model name of the strict pattern (never a flag); it reaches the CLI as the value of `--model` (Claude Code) or a JSON field (Codex), as an agent definition's model does. It adds no argument, tool, permission or environment. A model name is passed to the agent the user installed and configured; a model the account does not have fails the step's start like any start error.
+- **Trust and approvals are unchanged.** A model changes which model thinks, not what the chat may do: a reviewer's chat is still started as a reviewer's, the approval policy is the same, `start_workflow`'s per-call approval is unchanged.
+- **Schedules' fingerprint leaves the model out.** The fingerprint protects what a schedule runs (steps, agents, commands, text). The model is a cost choice, bounded by the budget, that grants nothing; leaving it out keeps every schedule of a built-in from stopping with "changed" after this update. The fingerprint code says so in a comment, and a test pins it.
+- **Usage is read, never sent.** `TaskUsage` reads Flint's own usage file; nothing of it goes to an agent or a provider. `API.RunCost` answers only for a run that exists, with numbers and model names.
+- **Bounded.** 200 chats recorded per run, one pass over the usage rows (at most 20,000) per `RunCost`, fetched at most every 2 seconds per visible run tab.
+
+### Compatibility
+
+Every workflow file without `model` parses, resolves, prompts and runs exactly as before: `compat_test.go` keeps its hash for the guide's examples, and only the built-ins' hash changes, by their new keys (the test records the new hash and checks that the built-ins differ from before only in `Step.Model`). A stored run without `Model`, `ModelFrom` and `Chats` validates and resumes. With `useStepModels` off the built-ins run as before too. `ChooseModel` without a step model returns what `definedModel` returned, for every case of its table.
+
+### Tests
+
+- `format_test.go`, `keys_test.go`: `model` on agent and review steps; a tier; a model name with `agent:`; a model name without `agent:` refused; `model` on script, gate and workflow steps refused; a bad value (a flag, a space, too long) refused; a sub-workflow keeps its steps' models.
+- `internal/agent/tiers_test.go`: `ChooseModel`'s table: step tier mapped, step tier unmapped (falls to the defined agent's model, then settings, then the CLI), step model name on its engine and on another, defined tier and name, nothing set; `From` for each.
+- `taskrun_test.go` (fake host): a model name with an unpinned defined agent or a custom agent refused at the start, with the message; a tier never refused.
+- `engine_test.go`: `StepChatOptions.Model` and `Engine` for a step with a tier, with `useStepModels` off (empty), for the fallback agent (a tier remapped, a foreign name dropped with the log line); `TaskChatModel` answers for step 1's first start only; `Record.Model`/`ModelFrom`; `Run.Chats` across attempts and send-backs, bounded with `ChatsCut`.
+- `cost_test.go`: per step sums over several chats and attempts, `Other` from chats outside the steps, estimated and unpriced flags, `Partial`, a run from before `Chats` (falls back to records), a removed task.
+- `internal/usage/query_test.go`: `TaskUsage` per chat, models per chat, estimate and unpriced marks, other tasks left out.
+- `settings_test.go`: `useStepModels` default on, a missing key on, `false` kept.
+- `compat_test.go`, `format_test.go`: the built-ins' tiers (Plan/Reproduce and Review `strong`, Implement/Fix `balanced`), everything else unchanged.
+- `schedule_trust_test.go`: a fingerprint does not change when only `model` changes.
+- `views_test.go`, `cli_test.go`: `StepModels`; `run show`'s cost text and `--json` `cost`; `workflow show --agent`; both still reading commands.
+- Host: `agentsession` (`WithModel`/`Model`), the Claude and Codex drivers' arguments with a context model (over settings and a defined agent's), `features_steps` applying `opts.Model` only on the matching engine.
+- Frontend: `workflows.test.ts` (`modelLabel`, `costLabel`: estimated, partial, unpriced, zero).
+
+### Docs
+
+- `site/guides/workflows.md`: a section "Choose a model per step": tiers in a step, how they map (Settings ▸ Agents), the precedence, `useStepModels`, what the built-ins choose and why (the plan and the review decide whether the work is right, so a strong model; implementing a written plan is the bulk of the tokens and does well on a balanced one; a fast model for mechanical steps), and "Reading the run tab" gains the cost.
+- `docs/FEATURES.md` (Workflows): the key, the setting, the built-ins' tiers, the run tab's cost, `run show`'s cost, `workflow show --agent`.
+- This document: the key in [The file](#the-file)'s table.
+
+### Not yet (after this increment)
+
+- A model of its own for a reopened step chat: Resume in a step's chat tab after Flint restarted runs on its agent's model, not the step's (the per-chat model is not stored with the chat).
+- A tier or model name for the run as a whole in Run Workflow… (choose the agent instead), and per-step models in a project item or a schedule.
+- `model` on a `workflow` step (to set the model of all its steps).
+- Choosing the model from what a step costs (a cheaper model after a budget threshold), and a budget per run (`usage.taskUsd` already bounds the run's task).
+- Cost of script steps (they spend no tokens) and of the time a run took.
+
 ## Not yet
 
 - A run across several repositories: a [project item](projects.md) starts one run per repository; a run whose steps work in several repositories is a separate design.
 - Parallel agent steps, other rules for a group, patterns in `artifacts`, conditions that combine: see [Not yet (after this increment)](#not-yet-after-this-increment).
+- A step chat's model after a restart, a model for a whole run or a sub-workflow: see [Models and cost](#not-yet-after-this-increment-1).

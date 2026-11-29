@@ -124,8 +124,8 @@ func TestChatRingIsBoundedInBytes(t *testing.T) {
 	c := r.srv.chatFor("c")
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.ring.bytes > ChatReplayBytes || len(c.ring.items) >= 20 {
-		t.Errorf("ring holds %d events, %d bytes", len(c.ring.items), c.ring.bytes)
+	if c.ring.Bytes() > ChatReplayBytes || c.ring.Len() >= 20 {
+		t.Errorf("ring holds %d events, %d bytes", c.ring.Len(), c.ring.Bytes())
 	}
 }
 

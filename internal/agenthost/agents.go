@@ -3,6 +3,7 @@ package agenthost
 import (
 	"context"
 	"encoding/json"
+	"flint/internal/seqring"
 	"fmt"
 	"sync"
 
@@ -14,13 +15,13 @@ import (
 // events (as the JSON sent to clients) and who listens.
 type chat struct {
 	mu      sync.Mutex
-	ring    *ring
+	ring    *seqring.Ring
 	subs    map[*client]struct{}
 	stopped bool // the session ended; kept so a window can still read it, evicted first
 }
 
 func newChat() *chat {
-	return &chat{ring: newRing(ChatReplayBytes, ChatReplayEvents), subs: map[*client]struct{}{}}
+	return &chat{ring: seqring.New(ChatReplayBytes, ChatReplayEvents), subs: map[*client]struct{}{}}
 }
 
 func (c *chat) unsubscribe(cl *client) {
@@ -158,7 +159,7 @@ func (s *Server) deliverLocked(c *chat, e as.Event) {
 	if msg.UsageSeq != 0 {
 		s.usage.put(msg.UsageSeq, data)
 	}
-	c.ring.add(e.Seq, data)
+	c.ring.Add(e.Seq, data)
 	for cl := range c.subs {
 		if !cl.push(NotifyAgentEvent, data) {
 			delete(c.subs, cl)
@@ -341,11 +342,11 @@ func (s *Server) agentAttach(_ context.Context, cl *client, raw json.RawMessage)
 		return nil, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "unknown session %q", p.ID)
 	}
 	c.mu.Lock() // snapshot and subscription together, as for terminals
-	items, reset, more := c.ring.after(p.AfterSeq, pageBudget)
+	items, reset, more := c.ring.After(p.AfterSeq, pageBudget)
 	c.subs[cl] = struct{}{}
-	res := AgentAttachResult{Reset: reset, More: more, Last: c.ring.last(), Events: make([]json.RawMessage, len(items))}
+	res := AgentAttachResult{Reset: reset, More: more, Last: c.ring.Last(), Events: make([]json.RawMessage, len(items))}
 	for i, it := range items {
-		res.Events[i] = it.data
+		res.Events[i] = it.Data
 	}
 	c.mu.Unlock()
 	return res, nil
@@ -372,7 +373,7 @@ type usageStore struct {
 	max      int
 	maxBytes int
 	seq      uint64
-	items    []item
+	items    []seqring.Item
 	bytes    int
 	dropped  uint64
 }
@@ -390,11 +391,11 @@ func (u *usageStore) reserve() uint64 {
 func (u *usageStore) put(seq uint64, data []byte) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.items = append(u.items, item{seq: seq, data: data})
+	u.items = append(u.items, seqring.Item{Seq: seq, Data: data})
 	u.bytes += len(data)
 	over, freed := 0, 0
 	for len(u.items)-over > 1 && (len(u.items)-over > u.max || u.bytes-freed > u.maxBytes) {
-		freed += len(u.items[over].data)
+		freed += len(u.items[over].Data)
 		over++
 	}
 	if over > 0 {
@@ -409,8 +410,8 @@ func (u *usageStore) ack(upTo uint64) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	keep := 0
-	for keep < len(u.items) && u.items[keep].seq <= upTo {
-		u.bytes -= len(u.items[keep].data)
+	for keep < len(u.items) && u.items[keep].Seq <= upTo {
+		u.bytes -= len(u.items[keep].Data)
 		keep++
 	}
 	u.items = append(u.items[:0], u.items[keep:]...)
@@ -424,18 +425,18 @@ func (u *usageStore) droppedCount() uint64 {
 }
 
 // after returns unacknowledged events newer than seq, up to the page budget.
-func (u *usageStore) after(seq uint64, budget int) (out []item, more bool) {
+func (u *usageStore) after(seq uint64, budget int) (out []seqring.Item, more bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	size := 0
 	for _, it := range u.items {
-		if it.seq <= seq {
+		if it.Seq <= seq {
 			continue
 		}
-		if len(out) > 0 && size+len(it.data) > budget {
+		if len(out) > 0 && size+len(it.Data) > budget {
 			return out, true
 		}
-		size += len(it.data)
+		size += len(it.Data)
 		out = append(out, it)
 	}
 	return out, false
@@ -458,7 +459,7 @@ func (s *Server) usageBacklog(_ context.Context, _ *client, raw json.RawMessage)
 	items, more := s.usage.after(p.After, pageBudget)
 	res := UsageBacklogResult{More: more, Events: make([]json.RawMessage, len(items)), Dropped: s.usage.droppedCount()}
 	for i, it := range items {
-		res.Events[i] = it.data
+		res.Events[i] = it.Data
 	}
 	return res, nil
 }

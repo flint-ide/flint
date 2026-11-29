@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"flint/internal/agenthost/client"
+	"flint/internal/remoteproto"
 	"flint/internal/sessions"
 	"flint/internal/settings"
 	"flint/internal/terminal"
@@ -29,7 +30,27 @@ var (
 const (
 	ConfirmConnect = "connect"
 	ConfirmCheck   = "check"
+	// ConfirmWorkspace is the ssh command that reaches the machine's
+	// headless daemon for a remote workspace (DaemonArgv).
+	ConfirmWorkspace = "workspace"
 )
+
+// WorkspaceStatus is the state of one machine's remote workspace link as the
+// UI shows it. Error and Stderr are redacted.
+type WorkspaceStatus struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	State State  `json:"state"`
+	// Kind classifies a failure (Kind… of DaemonError).
+	Kind    string `json:"kind"`
+	Error   string `json:"error"`
+	Stderr  string `json:"stderr"`
+	Attempt int    `json:"attempt"`
+	// RetryInSeconds is the wait before the next attempt; 0 when none.
+	RetryInSeconds int `json:"retryInSeconds"`
+	// Version is the remote Flint's version while connected.
+	Version string `json:"version"`
+}
 
 // MachineStatus is the state of one machine as the UI shows it.
 type MachineStatus struct {
@@ -58,6 +79,18 @@ type HubConfig struct {
 	Confirm func(m settings.Machine, kind string, argv []string) bool
 	// OnStatus is told whenever a machine's state changes.
 	OnStatus func(MachineStatus)
+	// OnWorkspaceStatus is told whenever a machine's remote workspace link
+	// changes state.
+	OnWorkspaceStatus func(WorkspaceStatus)
+	// OnChanged is told what the machine's daemon says changed.
+	OnChanged func(machine string, c remoteproto.Changed)
+	// ConfirmQuestion shows a question of a machine's daemon (a human
+	// decision) in the native dialog and reports a yes. It must not be
+	// answerable by the web view; nil answers no. ctx ends when the link
+	// drops.
+	ConfirmQuestion func(ctx context.Context, m settings.Machine, q remoteproto.ConfirmParams) bool
+	// newDaemon is a test seam; nil uses NewDaemonLink.
+	newDaemon func(DaemonConfig) (*DaemonLink, error)
 	// newConn is a test seam; nil uses New.
 	newConn func(Config) (*Conn, error)
 }
@@ -75,6 +108,8 @@ type Hub struct {
 	mu        sync.Mutex
 	machines  map[string]settings.Machine
 	conns     map[string]*Conn
+	daemons   map[string]*DaemonLink
+	wsStatus  map[string]WorkspaceStatus
 	confirmed map[string]bool // commands the user allowed this run, see confirmKey
 	status    map[string]MachineStatus
 	closed    bool
@@ -85,8 +120,12 @@ func NewHub(cfg HubConfig) *Hub {
 	if cfg.newConn == nil {
 		cfg.newConn = New
 	}
+	if cfg.newDaemon == nil {
+		cfg.newDaemon = NewDaemonLink
+	}
 	return &Hub{
 		cfg: cfg, machines: map[string]settings.Machine{}, conns: map[string]*Conn{},
+		daemons: map[string]*DaemonLink{}, wsStatus: map[string]WorkspaceStatus{},
 		confirmed: map[string]bool{}, status: map[string]MachineStatus{},
 	}
 }
@@ -109,6 +148,7 @@ func (h *Hub) SetMachines(list []settings.Machine) {
 	type dropped struct {
 		id    string
 		conn  *Conn
+		link  *DaemonLink
 		why   string
 		inUse []string
 	}
@@ -127,12 +167,14 @@ func (h *Hub) SetMachines(list []settings.Machine) {
 		if !kept {
 			why = "the machine was removed from Settings"
 		}
-		d := dropped{id: id, conn: h.conns[id], why: why}
+		d := dropped{id: id, conn: h.conns[id], link: h.daemons[id], why: why}
 		if d.conn != nil {
 			d.inUse = d.conn.TerminalIDs()
 		}
 		drop = append(drop, d)
 		delete(h.conns, id)
+		delete(h.daemons, id)
+		delete(h.wsStatus, id)
 		for k := range h.confirmed {
 			if confirmedFor(k, id) {
 				delete(h.confirmed, k)
@@ -145,6 +187,10 @@ func (h *Hub) SetMachines(list []settings.Machine) {
 	for _, d := range drop {
 		if d.conn != nil {
 			_ = d.conn.Close()
+		}
+		if d.link != nil {
+			_ = d.link.Close()
+			h.publishWorkspace(WorkspaceStatus{ID: d.id, State: StateIdle, Error: "Disconnected: " + d.why + "."})
 		}
 		for _, s := range d.inUse {
 			h.ended(JoinID(d.id, s), "Disconnected: "+d.why+". The session keeps running on the machine.")
@@ -415,9 +461,17 @@ func (h *Hub) Detach() {
 		conns = append(conns, c)
 	}
 	h.conns = map[string]*Conn{}
+	links := make([]*DaemonLink, 0, len(h.daemons))
+	for _, l := range h.daemons {
+		links = append(links, l)
+	}
+	h.daemons = map[string]*DaemonLink{}
 	h.mu.Unlock()
 	for _, c := range conns {
 		_ = c.Close()
+	}
+	for _, l := range links {
+		_ = l.Close()
 	}
 }
 

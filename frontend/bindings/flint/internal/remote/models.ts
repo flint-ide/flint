@@ -268,6 +268,75 @@ export enum State {
     StateClosed = "closed",
 };
 
+/**
+ * WorkspaceStatus is the state of one machine's remote workspace link as the
+ * UI shows it. Error and Stderr are redacted.
+ */
+export class WorkspaceStatus {
+    "id": string;
+    "name": string;
+    "state": State;
+
+    /**
+     * Kind classifies a failure (Kind… of DaemonError).
+     */
+    "kind": string;
+    "error": string;
+    "stderr": string;
+    "attempt": number;
+
+    /**
+     * RetryInSeconds is the wait before the next attempt; 0 when none.
+     */
+    "retryInSeconds": number;
+
+    /**
+     * Version is the remote Flint's version while connected.
+     */
+    "version": string;
+
+    /** Creates a new WorkspaceStatus instance. */
+    constructor($$source: Partial<WorkspaceStatus> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("state" in $$source)) {
+            this["state"] = State.$zero;
+        }
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("stderr" in $$source)) {
+            this["stderr"] = "";
+        }
+        if (!("attempt" in $$source)) {
+            this["attempt"] = 0;
+        }
+        if (!("retryInSeconds" in $$source)) {
+            this["retryInSeconds"] = 0;
+        }
+        if (!("version" in $$source)) {
+            this["version"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new WorkspaceStatus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): WorkspaceStatus {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new WorkspaceStatus($$parsedSource as Partial<WorkspaceStatus>);
+    }
+}
+
 // Private type creation functions
 const $$createType0 = $Create.Array($Create.Any);
 const $$createType1 = InstallStep.createFrom;

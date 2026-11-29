@@ -75,6 +75,9 @@ func (a *App) answerPermission(session string, req as.PermissionRequest) {
 	title, message := a.permissionQuestion(session, req)
 	c := headless.console
 	if c == nil || c.Closed() {
+		if a.holdForDesktop(session, req, title) {
+			return // a desktop session answers it, or it is refused after desktopGrace
+		}
 		headlessNotice("refused an agent's permission request (no one to ask): %s", title)
 		a.refusePermission(session, req)
 		return

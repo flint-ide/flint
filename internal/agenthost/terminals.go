@@ -3,6 +3,7 @@ package agenthost
 import (
 	"context"
 	"encoding/json"
+	"flint/internal/seqring"
 	"fmt"
 	"os"
 	"slices"
@@ -35,7 +36,7 @@ type termEntry struct {
 	superseded atomic.Bool
 
 	mu     sync.Mutex
-	ring   *ring
+	ring   *seqring.Ring
 	seq    uint64
 	subs   map[*client]struct{}
 	cols   int
@@ -129,7 +130,7 @@ func (ev termEvents) Output(key string, data []byte) {
 		data = data[n:]
 		e.mu.Lock()
 		e.seq++
-		e.ring.add(e.seq, piece)
+		e.ring.Add(e.seq, piece)
 		e.broadcast(NotifyTermData, notification(TermDataParams{ID: e.id, Seq: e.seq, Data: piece}))
 		e.mu.Unlock()
 	}
@@ -206,7 +207,7 @@ func (s *Server) termStart(_ context.Context, cl *client, raw json.RawMessage) (
 		}
 	}
 	e := &termEntry{
-		id: p.ID, ring: newRing(int(s.replayKiB.Load())<<10, 0), subs: map[*client]struct{}{cl: {}},
+		id: p.ID, ring: seqring.New(int(s.replayKiB.Load())<<10, 0), subs: map[*client]struct{}{cl: {}},
 		cols: orDefault(p.Cols, 80), rows: orDefault(p.Rows, 24),
 	}
 	// The entry exists before the shell does: its first output may arrive
@@ -428,11 +429,11 @@ func (s *Server) termAttach(_ context.Context, cl *client, raw json.RawMessage) 
 	// Snapshot and subscription happen under one lock, so output that comes
 	// after the snapshot is queued for this client and none is lost between.
 	e.mu.Lock()
-	items, reset, more := e.ring.after(p.AfterSeq, pageBudget)
+	items, reset, more := e.ring.After(p.AfterSeq, pageBudget)
 	e.subscribe(cl)
-	res := TermAttachResult{Reset: reset, More: more, Last: e.ring.last(), Chunks: make([]Chunk, len(items))}
+	res := TermAttachResult{Reset: reset, More: more, Last: e.ring.Last(), Chunks: make([]Chunk, len(items))}
 	for i, it := range items {
-		res.Chunks[i] = Chunk{Seq: it.seq, Data: it.data}
+		res.Chunks[i] = Chunk{Seq: it.Seq, Data: it.Data}
 	}
 	if !more && e.exited {
 		res.Exited, res.Code = true, e.code

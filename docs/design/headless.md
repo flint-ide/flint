@@ -68,6 +68,7 @@ The command line's caller check (`clisock.Classify`, `internal/cli/clisock/class
 - Anything the daemon started for an agent (a step's chat, an agent task's chat, a script step, the agent CLI's own shell commands) reaches Flint through a child that is not a terminal tab's shell, so it is an agent's caller with `InFlint`. Every command that acts is refused to it, human decisions with `cli.UserOnlyText`. The headless build has no terminal tabs, so there is no shell to let through.
 - An agent CLI the user runs outside the daemon is classified as today: refused, or (`cli.AgentAsks` commands) asked on the console, refused with no console.
 - **Detached and unknown callers** get the read-only commands and no command that acts, as today. With **`--allow-detached`** the headless build wraps the classifier (`cliClassifier`, which returns the classifier it is given outside the headless build): a caller that is `Detached`, and only that kind, is treated as a human from the command line, and `What` and `Program` get "no terminal; allowed by --allow-detached", so a question names it (the question names the program). It never changes an agent's or an unknown caller's classification. It never makes a human decision pass on its own: `run approve` still needs `yes` on the console, and with no console (CI) it is refused. The price is written in the flag's help: a background job an agent left behind (parent re-parented to init) looks the same as a CI step, so use the flag only where no agent of yours runs outside Flint (a CI job, a container).
+- **`--allow-desktop`** lets Flint's desktop app on another computer drive the daemon through `flint --remote-stdio` over the user's own ssh. The bridge is accepted only from an ssh server's process tree (`ViaSSH`), never from an agent or an unknown caller, and gets only the listed commands ([remote-workspaces.md](remote-workspaces.md)). Without the flag the bridge is refused.
 
 `--allow-detached` is a flag and not a setting: it describes how this daemon is attached, and a setting would also apply to the desktop app.
 
@@ -176,13 +177,17 @@ Flint's own frame and the cleaning make a spoofed question visibly different onl
 - `docs/FEATURES.md`: an entry under the command line.
 - `docs/DEVELOPMENT.md`: `make headless` next to `make server`.
 
+## Driving the daemon from the desktop app
+
+`flint daemon --allow-desktop <folder>…` lets Flint's desktop app on another computer drive this daemon over the user's own ssh ([remote-workspaces.md](remote-workspaces.md)): the bridge `flint --remote-stdio` that ssh starts relays to the command-line socket, the daemon accepts it only from an ssh server's tree, keeps chat transcripts in memory, keeps a permission question open for the desktop to answer when it has no console, and asks human decisions in the desktop's native dialog. Without the flag the daemon behaves as before, apart from the new `chat list`, `chat show`, `chat send`, `chat stop` and `task stop` commands, which a person at the terminal gets too. Use the flag only where agents on the machine run sandboxed or are trusted with the user's ssh access.
+
 ## Not yet
 
 - **macOS and Windows headless.** On macOS the file watcher (`fsnotify/fsevents`) needs cgo, so `CGO_ENABLED=0` does not build. On Windows the socket cannot identify its peer, so there is no command line at all.
 - **No Wails at all in the headless binary.** That needs `feature.Instance.Services` and `App`'s `wails` / `window` fields behind a type of Flint's own, which touches every feature module.
 - **Answering from another terminal** (`flint console`, attaching to a running daemon). It needs a design that keeps "an agent cannot answer": the attaching process would be classified only by the caller walk, which is a second line, not a guarantee.
 - **Withdrawing a question** whose asker went away. It stays until Enter, like a dialog stays on screen.
-- **Command-line control of what the window controls**: the agent approval policy, trusting and untrusting folders while the daemon runs, adding or removing folders while it runs, reading or answering a chat.
+- **Command-line control of what the window controls**: the agent approval policy, trusting and untrusting folders while the daemon runs, adding or removing folders while it runs.
 - **Refusing to start the desktop app** while a daemon runs on the same configuration directory.
 - **Packaging**: a systemd unit or a container image, and notifications (a webhook) when a run waits at a gate.
 - **A headless profile of the features.** Window-only features (update checks, extensions' panels) still start: they are harmless but useless there.

@@ -31,6 +31,7 @@ import (
 	"flint/internal/mcptools"
 	"flint/internal/orchestrate"
 	"flint/internal/remote"
+	"flint/internal/remotesession"
 	"flint/internal/restore"
 	"flint/internal/runner"
 	"flint/internal/scratch"
@@ -198,6 +199,13 @@ type App struct {
 	// cliServer serves the flint command line (cli_server.go); nil until
 	// launched, and in the server build.
 	cliServer atomic.Pointer[clisock.Server]
+	// transcript keeps the chats' latest events for flint chat show; set
+	// only by a headless daemon started with --allow-desktop.
+	transcript atomic.Pointer[transcripts]
+	// remoteFeed fans what changed out to the remote workspaces' sessions
+	// (remote_changes.go); set only by a headless daemon started with
+	// --allow-desktop.
+	remoteFeed atomic.Pointer[remotesession.Feed]
 }
 
 // notifier sends a desktop notification; clicking it shows tab ("" for none).

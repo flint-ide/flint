@@ -11,6 +11,7 @@
 // the modules it ran last time are installed (cached), so nothing flickers; then
 // syncActiveFeatures makes the installed set what Go reports.
 import { FEATURES } from '.'
+import { remoteWorkspace } from './remoteworkspace'
 import * as AppAPI from '../../bindings/flint/appapi'
 import { checkFeatures, type FeatureModule } from '../lib/features'
 import { contribute } from '../lib/contributions'
@@ -44,6 +45,8 @@ export function installFeatures(mods: readonly FeatureModule[] = FEATURES): void
   for (const m of mods) registerSections(m.settings ?? [], CORE_KEYS)
   const active = initialActive(mods, readActiveCache(), coerceToggles(useSettings.getState().settings.features))
   for (const m of mods) if (active.has(m.id)) install(m)
+  // Remote workspaces are part of Flint, not a module that can be switched off.
+  contribute('core:remote-workspace', { tabKinds: remoteWorkspace.tabKinds, statusItems: remoteWorkspace.statusItems })
   publish()
 }
 
@@ -54,7 +57,11 @@ export function activateFeatures(): () => void {
     const it = installed.get(m.id)
     if (it && !it.deactivate) it.deactivate = activate(m)
   }
+  const offCommands = registerCommands(remoteWorkspace.commands)
+  const offRemote = remoteWorkspace.activate()
   return () => {
+    offRemote()
+    offCommands()
     activated = false
     for (const m of [...modules].reverse()) {
       const it = installed.get(m.id)

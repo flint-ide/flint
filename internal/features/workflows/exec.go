@@ -250,7 +250,8 @@ const reasonNotContinued = "the step's chat could not be continued after the res
 // Flint quit (Continuing): its own chat is reopened by the engine's session
 // id and gets continueMessage, and the end of that turn is the step's end,
 // judged as takeChat's. A chat that cannot be continued fails the step
-// (ContinueFailed) with the host's reason; the attempt is not counted.
+// (ContinueFailed) with the host's reason, or holds the run when the reason
+// is a limit (limited); the attempt is not counted either way.
 func (e *engine) continueChat(ctx context.Context, r Run, s stepStart) {
 	id, m := r.ID, s.member
 	kind, old := r.Steps[m].Kind, r.Records[m].Chat
@@ -261,9 +262,16 @@ func (e *engine) continueChat(ctx context.Context, r Run, s stepStart) {
 			e.dropChat(id, s, chat)
 			return
 		}
-		_ = e.completeStep(id, s, func(r Run, m int, _ policy, now int64) Run {
+		// A limit (Flint's usage budget, the agent's usage limit) holds the
+		// run as it does a new chat's start (takeChat): resumeAfterMinutes
+		// or Continue anyway lifts it; the hold does not count the attempt.
+		kind := LimitKind(err.Error())
+		_ = e.completeStep(id, s, func(r Run, m int, p policy, now int64) Run {
 			if chat != "" {
 				r = r.withChat(m, chat)
+			}
+			if kind != "" {
+				return limited(r, kind, err.Error(), p, now)
 			}
 			return r.ContinueFailed(err.Error(), now)
 		})

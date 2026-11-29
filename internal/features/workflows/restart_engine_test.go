@@ -144,6 +144,46 @@ func TestRestartCannotContinue(t *testing.T) {
 	}
 }
 
+// A continue the usage budget or the agent's usage limit refuses holds the
+// run, as a refused start does: the step is not failed, no attempt is
+// counted, and Resume (Continue anyway) takes the step again.
+func TestRestartContinueRefusedByALimit(t *testing.T) {
+	cases := []struct {
+		name, err, kind string
+	}{
+		{"budget", "paused: today's budget of 100 tokens is spent (120). Choose Continue anyway or raise it", LimitBudget},
+		{"agent's limit", "Claude AI usage limit reached", LimitAgent},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			id, _ := f.atStep(1)
+			f.h.SetContinueError(errors.New(c.err))
+			f.restart()
+			r := f.waitFor(id, "the hold", func(r Run) bool { return r.Hold != nil })
+			if r.State != StatePaused || r.Hold.Kind != c.kind || r.Error != "" {
+				t.Errorf("state %s hold %+v error %q", r.State, r.Hold, r.Error)
+			}
+			if rec := r.Records[1]; rec.State != StepPending || rec.Attempts != 0 || rec.Holds != 1 {
+				t.Errorf("record %+v", rec)
+			}
+			if slices.ContainsFunc(r.Log, func(l LogEntry) bool { return strings.Contains(l.Text, "Could not continue") }) {
+				t.Errorf("failed instead of held: %+v", r.Log)
+			}
+			f.h.SetContinueError(nil)
+			before := len(f.h.StepChats())
+			if err := f.api.Resume(id); err != nil {
+				t.Fatal(err)
+			}
+			f.chatOf(id, 1)
+			r, _ = f.e.get(id)
+			if r.Records[1].Attempts != 1 || len(f.h.StepChats()) != before+1 {
+				t.Errorf("after Resume %+v", r.Records[1])
+			}
+		})
+	}
+}
+
 func TestRestartContinuedTurnFails(t *testing.T) {
 	f := newFixture(t)
 	id, _ := f.atStep(1)

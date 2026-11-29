@@ -3,6 +3,8 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"flint/internal/jsonrpc"
 	"io"
 	"strings"
@@ -49,9 +51,15 @@ func TestHeadlessQuestionWithoutConsoleWaitsForTheDesktop(t *testing.T) {
 			a.remoteFeed.Store(feed)
 			var sessions []*remotesession.Session
 			attach := func() {
-				sessions = append(sessions, remotesession.New(remotesession.Config{
+				s := remotesession.New(remotesession.Config{
 					RPC: nopRPC(), Feed: feed, Hello: func() remoteproto.HelloResult { return remoteproto.HelloResult{} },
-				}))
+				})
+				// A session counts as a desktop once it has said hello.
+				hello, _ := json.Marshal(remoteproto.HelloParams{Protocol: remoteproto.Protocol, Version: "test"})
+				if _, err := s.Request(context.Background(), remoteproto.MethodHello, hello); err != nil {
+					t.Fatal(err)
+				}
+				sessions = append(sessions, s)
 			}
 			for i := 0; i < tc.sessions; i++ {
 				attach()

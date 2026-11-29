@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // A log can name any number of packages and paths: the resolver must stay
@@ -25,7 +24,6 @@ func TestResolverIsBounded(t *testing.T) {
 	for i := range 500 {
 		lines = append(lines, fmt.Sprintf("x f%d.go:1", i))
 	}
-	start := time.Now()
 	r := NewResolver(context.Background(), root, log)
 	defer r.Close()
 	if len(r.pkgDirs) != 1 || r.pkgDirs[0] != "p3" {
@@ -40,11 +38,12 @@ func TestResolverIsBounded(t *testing.T) {
 	if found != 1 {
 		t.Errorf("found %d, want f3.go", found)
 	}
-	if r.stats > MaxStats {
-		t.Errorf("%d stats, over the budget %d", r.stats, MaxStats)
-	}
-	if d := time.Since(start); d > 2*time.Second {
-		t.Errorf("took %v", d)
+	// The lookups are the whole cost (every file-system call but go.mod's
+	// goes through the counted stat), so their count is the check, not the
+	// time a busy machine takes: one per FAIL line looked at, and per bare
+	// file name its own path and one per package directory.
+	if want := maxPkgCandidates + len(lines)*(1+len(r.pkgDirs)); r.stats > want || r.stats > MaxStats {
+		t.Errorf("%d stats, want at most %d (budget %d)", r.stats, want, MaxStats)
 	}
 }
 

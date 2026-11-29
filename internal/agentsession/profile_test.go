@@ -365,3 +365,67 @@ func TestManagerNoProfile(t *testing.T) {
 		t.Error("a zero profile travels in the context")
 	}
 }
+
+// What withhold remembers for a request goes when the request does: settled
+// by the engine, or answered automatically (never shown, so no Respond
+// comes). An open request keeps it, so Respond still refuses the option.
+func TestManagerForgetsWithheldOptions(t *testing.T) {
+	narrowed := Profile{Agent: "r", Tools: []string{ToolSetRead, ToolSetEdit}}
+	for _, tc := range []struct {
+		name   string
+		policy Policy
+		settle bool // the engine settles the request after it was shown
+		auto   bool // answered without asking
+	}{
+		{"open", Policy{}, false, false},
+		{"settled by the engine", Policy{}, true, false},
+		{"answered automatically", Policy{AutoApproveAll: true}, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := &recorder{}
+			m := NewManager(rec.emit)
+			m.SetPolicy(tc.policy)
+			fake := newFake(ToolEdit, "/p/src/a.go")
+			info, err := m.StartWith(context.Background(), "r", "/p", profiledFake{fake, narrowed})
+			if err != nil {
+				t.Fatal(err)
+			}
+			withheld := func() int {
+				m.mu.Lock()
+				defer m.mu.Unlock()
+				return len(m.sessions[info.ID].withheld)
+			}
+			if err := m.Prompt(info.ID, "go", nil); err != nil {
+				t.Fatal(err)
+			}
+			if tc.auto {
+				if opt := <-fake.answered; opt != "yes" {
+					t.Fatalf("answered %q", opt)
+				}
+				if n := withheld(); n != 0 {
+					t.Fatalf("%d withheld entries after an automatic answer", n)
+				}
+			} else {
+				waitFor(t, func() bool { return contains(rec.kinds(), KindPermission) })
+				if n := withheld(); n != 1 {
+					t.Fatalf("%d withheld entries for the open request", n)
+				}
+				if m.Respond(info.ID, "p1", "always") == nil {
+					t.Fatal("Respond accepted a withheld option")
+				}
+				if n := withheld(); n != 1 {
+					t.Fatalf("a refused Respond dropped the entry (%d)", n)
+				}
+			}
+			if tc.settle {
+				fake.mu.Lock()
+				sink := fake.sinks[info.ID]
+				fake.mu.Unlock()
+				sink(Event{SessionID: info.ID, Kind: KindPermissionSettled, RequestID: "p1"})
+				waitFor(t, func() bool { return withheld() == 0 })
+			}
+			close(fake.release)
+			waitFor(t, func() bool { return !m.Busy(info.ID) })
+		})
+	}
+}

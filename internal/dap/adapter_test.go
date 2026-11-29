@@ -13,7 +13,10 @@ import (
 
 // The test binary doubles as a fake debug adapter on stdio when
 // FLINT_FAKE_DAP is set: it answers launch only after configurationDone (as
-// debugpy does), stops at the first breakpoint and ends on continue.
+// debugpy does), stops at the first breakpoint and ends on continue. It
+// checks the DAP order: configurationDone before launch fails. Modes: "ok";
+// "eager" sends initialized before the initialize response; "fail" refuses
+// launch.
 func TestMain(m *testing.M) {
 	if mode := os.Getenv("FLINT_FAKE_DAP"); mode != "" {
 		fakeStdioAdapter(mode)
@@ -36,6 +39,7 @@ func fakeStdioAdapter(mode string) {
 		send(message{Type: "response", RequestSeq: req.Seq, Command: req.Command, Success: &ok, Body: mustJSON(body)})
 	}
 	var launch message
+	launched := false
 	line := 0
 	for {
 		body, err := readMessage(r)
@@ -46,9 +50,15 @@ func fakeStdioAdapter(mode string) {
 		_ = json.Unmarshal(body, &m)
 		switch m.Command {
 		case "initialize":
+			if mode == "eager" {
+				send(message{Type: "event", Event: "initialized"})
+			}
 			reply(m, map[string]any{"supportsConfigurationDoneRequest": true})
-			send(message{Type: "event", Event: "initialized"})
+			if mode != "eager" {
+				send(message{Type: "event", Event: "initialized"})
+			}
 		case "launch":
+			launched = true
 			if mode == "fail" {
 				f := false
 				fmt.Fprintln(os.Stderr, "rdbg: cannot load script")
@@ -69,6 +79,11 @@ func fakeStdioAdapter(mode string) {
 			}
 			reply(m, map[string]any{"breakpoints": out})
 		case "configurationDone":
+			if !launched {
+				f := false
+				send(message{Type: "response", RequestSeq: m.Seq, Command: m.Command, Success: &f, Message: "configurationDone before launch"})
+				continue
+			}
 			reply(m, nil)
 			reply(launch, nil)
 			send(message{Type: "event", Event: "stopped", Body: mustJSON(StoppedEvent{Reason: "breakpoint", ThreadID: 1})})
@@ -96,12 +111,18 @@ func fakeAdapterSpec(t *testing.T, mode string) Adapter {
 	return Adapter{Argv: []string{exe}, Env: append(os.Environ(), "FLINT_FAKE_DAP="+mode), Dir: t.TempDir(), ID: "fake"}
 }
 
-func TestStartAdapterOverStdio(t *testing.T) {
+func TestStartAdapterOverStdio(t *testing.T) { testStartAdapter(t, "ok") }
+
+// An adapter that sends initialized before it answers initialize still gets
+// launch before its configuration (Session.launch writes it first).
+func TestStartAdapterWithEagerInitialized(t *testing.T) { testStartAdapter(t, "eager") }
+
+func testStartAdapter(t *testing.T, mode string) {
 	events := make(chan Event, 64)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	args := json.RawMessage(`{"script":"/p/app.rb","n":12345678901234567}`)
-	s, err := StartAdapter(ctx, fakeAdapterSpec(t, "ok"), args, map[string][]SourceBreakpoint{"/p/app.rb": {{Line: 3}}}, func(e Event) { events <- e })
+	s, err := StartAdapter(ctx, fakeAdapterSpec(t, mode), args, map[string][]SourceBreakpoint{"/p/app.rb": {{Line: 3}}}, func(e Event) { events <- e })
 	must(t, err)
 	defer s.Stop()
 

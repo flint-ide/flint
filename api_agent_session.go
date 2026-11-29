@@ -26,14 +26,7 @@ type AgentChatAPI struct {
 
 // newAgentManager builds the session manager with every installed driver.
 func newAgentManager(a *App) *as.Manager {
-	m := as.NewManager(func(e as.Event) {
-		a.emit(eventAgentEvent, e)
-		a.observeTaskStart(e) // before the tracker moves the queue (tasks_queue.go)
-		a.tasks.Observe(e)    // agent tasks follow their chats (tasks_state.go)
-		a.observeChat(e)      // states and output for orchestration, notices (chat_notify.go)
-		a.observeUsage(e)     // usage_state.go
-		a.headlessEvent(e)    // the console answers what the chat would (daemon_headless.go)
-	})
+	m := as.NewManager(a.agentEvent)
 	m.SetActionGate(a.actionGate()) // Flint's tools that act always ask (api_mcp_actions.go)
 	registerDrivers(m, a.untrusted, a.agentConfig, a.offerMCP)
 	syncCustomAgents(m, nil, a.currentSettings().CustomAgents, a.untrusted, a.offerMCP)
@@ -41,6 +34,21 @@ func newAgentManager(a *App) *as.Manager {
 		m.SetPolicy(p)
 	}
 	return m
+}
+
+// agentEvent fans one session event out to everything in Flint that follows
+// chats. The order matters.
+func (a *App) agentEvent(e as.Event) {
+	// First: the next prompt's gate must see this turn. The UI, the task
+	// queue and a notice (observeChat starts its delivery) can all start a
+	// turn once they see a turn_end; counting it later let a defined agent's
+	// max-turns be passed by one.
+	a.observeUsage(e)
+	a.emit(eventAgentEvent, e)
+	a.observeTaskStart(e) // before the tracker moves the queue (tasks_queue.go)
+	a.tasks.Observe(e)    // agent tasks follow their chats (tasks_state.go)
+	a.observeChat(e)      // states and output for orchestration, notices (chat_notify.go)
+	a.headlessEvent(e)    // the console answers what the chat would (daemon_headless.go)
 }
 
 // Agents lists the agents available for chat sessions: the native CLIs found,

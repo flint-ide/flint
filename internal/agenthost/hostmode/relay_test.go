@@ -299,6 +299,9 @@ func TestClientCannotReadTheTokenThroughTheRelay(t *testing.T) {
 	if !strings.Contains(string(buf[:n]), `"id":"a"`) {
 		t.Fatalf("no hello reply: %q", buf[:n])
 	}
+	// Read the rest as a client would (stdout captures it all): an output
+	// nobody reads blocks the relay's copy from the host, and it never ends.
+	go func() { _, _ = io.Copy(io.Discard, rc.outR) }()
 	_, _ = io.WriteString(rc.inW, `{"jsonrpc":"2.0","id":2,"method":"hello","params":{"protocol":1}}`+"\n")
 	_, _ = io.WriteString(rc.inW, `{"jsonrpc":"2.0","id":3,"method":"host.settingsChanged","params":{}}`+"\n")
 	_ = rc.inW.Close()

@@ -76,11 +76,21 @@ func launchHost(exe, configDir string, null, w *os.File) (*exec.Cmd, error) {
 		}
 		return cmd, cmd.Start()
 	}
-	const base = windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP | windows.CREATE_NO_WINDOW
-	cmd, err := start(base | windows.CREATE_BREAKAWAY_FROM_JOB)
+	cmd, err := start(hostCreationFlags(true))
 	if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
 		// The job forbids breaking away: start inside it, as well as we can.
-		cmd, err = start(base)
+		cmd, err = start(hostCreationFlags(false))
 	}
 	return cmd, err
+}
+
+// hostCreationFlags are the process creation flags of the host: detached
+// from the console, in a process group of its own, with no window, and out
+// of the starter's job when breakaway is true.
+func hostCreationFlags(breakaway bool) uint32 {
+	flags := uint32(windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP | windows.CREATE_NO_WINDOW)
+	if breakaway {
+		flags |= windows.CREATE_BREAKAWAY_FROM_JOB
+	}
+	return flags
 }

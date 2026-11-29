@@ -13,7 +13,8 @@ func TestClassifyWindowsTrees(t *testing.T) {
 	facts := Facts{
 		Self: 100, UID: 0, HostPID: 700, Windows: true,
 		Shells: map[int]Shell{400: {Tab: "t1"}},
-		Agents: AgentNames(),
+		Agents: AgentNamesOn(true, `C:\tools\My-Agent.EXE`, "flint.exe"),
+		Custom: []CustomAgent{{ID: "mine", Command: `C:\tools\My-Agent.EXE`}},
 	}
 	win := func(ppid int, args ...string) fakeProc { return fakeProc{ppid: ppid, uid: 0, args: args} }
 	base := func(extra fakeTree) fakeTree {
@@ -53,6 +54,8 @@ func TestClassifyWindowsTrees(t *testing.T) {
 			500: win(450, console),
 		}), 500, true, false, false, "claude"},
 		{"claude.exe", base(fakeTree{450: win(400, `C:\Users\a\.local\bin\CLAUDE.EXE`), 500: win(450, console)}), 500, true, false, false, "claude"},
+		{"a configured agent: C:\\tools\\My-Agent.EXE", base(fakeTree{450: win(400, `C:\tools\my-agent.exe`), 500: win(450, console)}), 500, true, false, false, "my-agent"},
+		{"a configured agent run as a .cmd shim", base(fakeTree{450: win(400, `C:\Windows\System32\cmd.exe`, "/c", `"C:\tools\My-Agent.cmd"`), 500: win(450, console)}), 500, true, false, false, "my-agent"},
 		{"a process started by Flint", base(fakeTree{450: win(100, `C:\tools\runner.exe`), 500: win(450, console)}), 500, true, false, false, "started by Flint"},
 	}
 	for _, tt := range cases {
@@ -68,5 +71,15 @@ func TestClassifyWindowsTrees(t *testing.T) {
 				t.Errorf("a detached caller gets the Windows reason, got %q", got.What)
 			}
 		})
+	}
+}
+
+func TestAgentNamesOnWindows(t *testing.T) {
+	n := AgentNamesOn(true, `C:\x\Goose-CLI.EXE`, `D:\flint.exe`, "")
+	if !n["goose-cli"] || n["Goose-CLI.EXE"] || n["flint"] {
+		t.Errorf("names = %v", n)
+	}
+	if got := customAgent([]string{`C:\x\GOOSE-cli.exe`, "acp"}, []CustomAgent{{ID: "g", Command: `C:\x\Goose-CLI.EXE`, Args: []string{"acp"}}}, true); got != "g" {
+		t.Errorf("customAgent = %q", got)
 	}
 }

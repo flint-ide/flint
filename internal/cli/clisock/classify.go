@@ -71,13 +71,14 @@ type CustomAgent struct {
 // (the program by its base name, then its configured arguments first), ""
 // when none is. An interpreter's script counts as the program too
 // (ProgramName).
-func customAgent(args []string, custom []CustomAgent) string {
+func customAgent(args []string, custom []CustomAgent, windows bool) string {
 	if len(args) == 0 {
 		return ""
 	}
-	base, script := filepath.Base(args[0]), terminal.ProgramName(args)
+	f := Facts{Windows: windows}
+	base, script := commandName(windows, args[0]), f.programName(args)
 	for _, c := range custom {
-		prog := filepath.Base(c.Command)
+		prog := commandName(windows, c.Command)
 		if c.ID == "" || c.Command == "" || prog != base && prog != script {
 			continue
 		}
@@ -173,7 +174,7 @@ func Classify(pid int, t Tree, f Facts) cli.Caller {
 				return unknown(me, fmt.Sprintf("the command line of process %d cannot be read", cur))
 			}
 			if name := f.programName(args); f.Agents[name] {
-				if id := customAgent(args, f.Custom); id != "" {
+				if id := customAgent(args, f.Custom, f.Windows); id != "" {
 					me.AgentName = id
 				}
 				me.InFlint = underFlint(cur, t, f)
@@ -285,9 +286,25 @@ func fromTerminal(chain []proctree.Proc, me cli.Caller, host int, f Facts) cli.C
 	return me
 }
 
+// commandName is the program name of a command (an absolute path or a
+// name), by the naming rules of the system: on Windows lower-cased and
+// without .exe, .cmd and so on, as a running process is named.
+func commandName(windows bool, command string) string {
+	if windows {
+		return terminal.ProgramNameOn("windows", []string{command})
+	}
+	return filepath.Base(command)
+}
+
 // AgentNames are KnownAgents plus the program names of the configured
-// commands (absolute paths or names; "" is skipped).
+// commands (absolute paths or names; "" is skipped), named by the rules of
+// the system Flint runs on.
 func AgentNames(configured ...string) map[string]bool {
+	return AgentNamesOn(runtime.GOOS == "windows", configured...)
+}
+
+// AgentNamesOn is AgentNames with the system's naming rules chosen.
+func AgentNamesOn(windows bool, configured ...string) map[string]bool {
 	out := map[string]bool{}
 	for _, n := range KnownAgents {
 		out[n] = true
@@ -296,7 +313,7 @@ func AgentNames(configured ...string) map[string]bool {
 		if c == "" {
 			continue
 		}
-		if n := filepath.Base(c); n != "." && n != "/" && n != "flint" {
+		if n := commandName(windows, c); n != "" && n != "." && n != "/" && n != `\` && n != "flint" {
 			out[n] = true
 		}
 	}

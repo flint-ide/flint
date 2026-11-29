@@ -270,10 +270,17 @@ func (c *Console) Wait() (int, error) {
 // to every program attached to it, Windows' SIGHUP from a closed terminal.
 func (c *Console) HangUp() { go c.closePseudoConsole() }
 
-// Kill ends every process in the console's job.
+// Kill ends every process in the console's job. Once Close has begun it does
+// nothing: Close ends the job itself and then closes its handle, which a late
+// Kill must not use.
 func (c *Console) Kill() error {
-	return windows.TerminateJobObject(c.job, 1)
+	if c.closing.Load() {
+		return nil
+	}
+	return c.kill()
 }
+
+func (c *Console) kill() error { return windows.TerminateJobObject(c.job, 1) }
 
 // Exited is closed once the program has ended.
 func (c *Console) Exited() <-chan struct{} { return c.exited }
@@ -283,7 +290,7 @@ func (c *Console) Close() error {
 	c.closeMu.Do(func() {
 		c.closing.Store(true)
 		go c.closePseudoConsole()
-		_ = c.Kill()
+		_ = c.kill()
 		<-c.exited // the process was just killed
 		// A pending Read or Write is cancelled, then the handles can go.
 		for _, side := range []struct {

@@ -148,3 +148,45 @@ func TestTokenFileInheritsPrivacyAndAnExtraEntryIsRefused(t *testing.T) {
 		t.Error("readToken accepted a token Everyone can read")
 	}
 }
+
+func TestHostCreationFlags(t *testing.T) {
+	const base = windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP | windows.CREATE_NO_WINDOW
+	for _, tt := range []struct {
+		name      string
+		breakaway bool
+		want      uint32
+	}{
+		{"breaking away from the job", true, base | windows.CREATE_BREAKAWAY_FROM_JOB},
+		{"the retry inside the job", false, base},
+	} {
+		if got := hostCreationFlags(tt.breakaway); got != tt.want {
+			t.Errorf("%s: flags = %#x, want %#x", tt.name, got, tt.want)
+		}
+	}
+}
+
+// The test binary is the host (FLINT_TEST_AGENT_HOST, see TestMain): its
+// readiness line comes back through the inherited handle named in
+// --ready-fd, and the client then finds the host on its pipe.
+func TestSpawnReadinessThroughInheritedHandle(t *testing.T) {
+	cfg := shortDir(t)
+	t.Setenv("FLINT_CONFIG_DIR", cfg)
+	t.Setenv("FLINT_TEST_AGENT_HOST", "1")
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	c, err := Spawn(ctx, cfg, client.Config{Version: "spawn-test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid := c.Hello().Pid
+	t.Cleanup(func() {
+		_ = c.Close()
+		if h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, uint32(pid)); err == nil {
+			_ = windows.TerminateProcess(h, 1)
+			windows.CloseHandle(h)
+		}
+	})
+	if pid == 0 || pid == os.Getpid() {
+		t.Errorf("host pid = %d", pid)
+	}
+}

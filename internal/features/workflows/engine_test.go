@@ -622,6 +622,9 @@ func TestFirstStepEndsWithItsTask(t *testing.T) {
 			f := newFixture(t)
 			v := f.start("feature")
 			f.waitFor(v.ID, "seen", func(r Run) bool { return r.Records[0].Seen })
+			// A pass still running read the task working: let it end, or it
+			// marks the step seen again after the reset below.
+			f.e.wg.Wait()
 			if !c.seen {
 				_, _ = f.e.change(v.ID, func(r Run) (Run, error) {
 					r = r.clone()

@@ -50,10 +50,10 @@ export function WorkflowsSection() {
       <Row label="Network in the sandbox" hint={NETWORK_HINT}>
         <Select disabled={settings.sandbox !== 'on'} value={settings.sandboxNetwork} options={NETWORK_OPTIONS} onChange={(sandboxNetwork) => set({ sandboxNetwork })} />
       </Row>
-      <Row label="Unix sockets in the sandbox" hint="Script steps can then connect to Unix sockets they can reach, which can include Docker's socket, ssh-agent, gpg-agent and the session bus. Full network includes them.">
+      <Row label="Unix sockets in the sandbox" hint="Script steps can then connect to Unix sockets they can reach, which can include Docker's socket, ssh-agent, gpg-agent and the session bus. Without network they still have none. Full network includes them.">
         <Switch disabled={settings.sandbox !== 'on'} checked={settings.sandboxLocalSockets} onCheckedChange={(sandboxLocalSockets) => set({ sandboxLocalSockets })} />
       </Row>
-      <Row label="Pseudo-terminals in the sandbox" hint="For tests that open a terminal (/dev/ptmx). Script steps can then also open your other terminals: read what is typed there and print into them.">
+      <Row label="Pseudo-terminals in the sandbox" hint="For tests that open a terminal (/dev/ptmx). On Linux, where user namespaces are allowed, a step gets terminals of its own. Elsewhere, including macOS, it can then also open your other terminals: read what is typed there and print into them. The run tab says which.">
         <Switch disabled={settings.sandbox !== 'on'} checked={settings.sandboxTerminals} onCheckedChange={(sandboxTerminals) => set({ sandboxTerminals })} />
       </Row>
       <Row label="Extra folders a script may write" hint={`One folder per line (an absolute folder, or one under ~/), at most ${MAX_WRITABLE}. Saved when you leave the field.`}>

@@ -90,7 +90,7 @@ Paths are written clean: no `..` or `.`, no doubled or trailing slash, no wildca
 
 **A manifest without `run.sandbox` runs unconfined,** as extensions did before the sandbox existed, and Flint says so in the install dialog, in Settings ▸ Extensions and in the log. Users can refuse to run such extensions (`extensions.requireSandbox`), so declare the object, even as `{}`.
 
-Where the system has no sandbox (Linux without Landlock, that is before 5.13 or with Landlock left out of the kernel; macOS without `/usr/bin/sandbox-exec`), a program that declares one runs unconfined and Flint shows "Not sandboxed: not available on this system". On an older Linux kernel some protections are missing, and Flint lists them: readable files can be truncated before 6.2, signals reach other processes before 6.12. On macOS, `network` and `localSockets` are not told apart: declaring one allows both.
+Where the system has no sandbox (Linux without Landlock, that is before 5.13 or with Landlock left out of the kernel; macOS without `/usr/bin/sandbox-exec`), a program that declares one runs unconfined and Flint shows "Not sandboxed: not available on this system". On an older Linux kernel some protections are missing, and Flint lists them: readable files can be truncated before 6.2, signals reach other processes before 6.12. On macOS, `network` also opens Unix sockets; `localSockets` alone opens Unix sockets only.
 
 What a sandboxed program should expect:
 

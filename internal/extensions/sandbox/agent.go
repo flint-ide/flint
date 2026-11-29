@@ -49,6 +49,16 @@ type AgentRequest struct {
 	TempDirs []string
 	State    []string
 	Writable []string
+	// Caches are the build caches granted (docs/design/agent-sandbox-
+	// defaults.md): the folders of BuildCaches or SeparateCaches. They are
+	// granted like Writable, as kind "cache", and left out with a note when
+	// missing, protected or a configuration place.
+	Caches []string
+	// ReadOnly are paths inside a worktree the agent may read but not
+	// change (a workspace chat's .git, Policy.ReadOnly). Each must exist,
+	// be a real path (not a link, nor under one) and sit inside a worktree,
+	// or BuildAgent fails.
+	ReadOnly []string
 	// EngineRoots are the agents' configuration folders ($CLAUDE_CONFIG_DIR,
 	// $CODEX_HOME): with ConfigPlaces, no Writable folder may be, hold or
 	// sit inside one.
@@ -120,7 +130,7 @@ func AgentAllowlist(goos string, s Support, localSockets bool, loopback func() (
 }
 
 // AgentWhat says what each written path of an agent policy is, for the
-// user: "worktree", "git", "temp", "state", "user" or "device".
+// user: "worktree", "git", "temp", "state", "cache", "user" or "device".
 type AgentWhat map[string]string
 
 // BuildAgent turns an agent's request into a policy and says what each
@@ -176,11 +186,13 @@ func BuildAgent(r AgentRequest) (Policy, AgentWhat, error) {
 		add(real, kind)
 		return real, nil
 	}
+	var worktrees []string
 	for i, w := range r.Worktrees {
 		real, err := must("the worktree", w.Path, "worktree")
 		if err != nil {
 			return Policy{}, nil, err
 		}
+		worktrees = append(worktrees, real)
 		if i == 0 {
 			p.ExtensionDir = real
 		}
@@ -189,6 +201,21 @@ func BuildAgent(r AgentRequest) (Policy, AgentWhat, error) {
 				return Policy{}, nil, err
 			}
 		}
+	}
+	for _, ro := range r.ReadOnly {
+		clean := path.Clean(ro)
+		real, err := r.Resolve(clean)
+		switch {
+		case !path.IsAbs(ro):
+			return Policy{}, nil, fmt.Errorf("sandbox: the read-only path %s is not absolute", ro)
+		case err != nil:
+			return Policy{}, nil, fmt.Errorf("sandbox: the read-only path %s doesn't exist", ro)
+		case real != clean:
+			return Policy{}, nil, fmt.Errorf("sandbox: the read-only path %s is, or is under, a symbolic link (it leads to %s)", ro, real)
+		case !slices.ContainsFunc(worktrees, func(w string) bool { return clean != w && within(w, clean) }):
+			return Policy{}, nil, fmt.Errorf("sandbox: the read-only path %s is not inside a worktree", ro)
+		}
+		p.ReadOnly = append(p.ReadOnly, real)
 	}
 	config := append(ConfigPlaces(r.GOOS, r.Home), r.EngineRoots...)
 	grant := func(shown, dir, kind string) {
@@ -203,7 +230,7 @@ func BuildAgent(r AgentRequest) (Policy, AgentWhat, error) {
 			why = "it doesn't exist"
 		case check(real) != "":
 			why = check(real)
-		case kind == "user":
+		case kind == "user" || kind == "cache":
 			why = configPlace(dir, config, r.Resolve, r.Home)
 		}
 		if why != "" {
@@ -217,6 +244,9 @@ func BuildAgent(r AgentRequest) (Policy, AgentWhat, error) {
 	}
 	for _, dir := range r.State {
 		grant("the agent's data", dir, "state")
+	}
+	for _, dir := range r.Caches {
+		grant("the build cache", dir, "cache")
 	}
 	for _, dir := range r.Writable {
 		grant("the folder", dir, "user")

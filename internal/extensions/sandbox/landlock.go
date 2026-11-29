@@ -67,6 +67,10 @@ type LinuxRules struct {
 	// /dev/pts are its own, the user's other terminals are not there
 	// (Support.PrivateTerminals, set by wrap).
 	PrivateTerminals bool `json:"privateTerminals,omitempty"`
+	// ReadOnly are paths the launcher makes read-only bind mounts of, in a
+	// user and mount namespace of its own, before it applies the rules
+	// (Policy.ReadOnly). A path that is missing or a link fails the launch.
+	ReadOnly []string `json:"readOnly,omitempty"`
 }
 
 // Address families the socket filter can leave open (linux/socket.h).
@@ -130,7 +134,7 @@ func (p Policy) LinuxRules(abi int, seccomp bool) LinuxRules {
 		handled |= fsIoctlDev
 		device |= fsIoctlDev
 	}
-	r := LinuxRules{ABI: abi, HandledFS: handled}
+	r := LinuxRules{ABI: abi, HandledFS: handled, ReadOnly: slices.Clone(p.ReadOnly)}
 	switch {
 	case p.Network:
 		if !p.LocalSockets {

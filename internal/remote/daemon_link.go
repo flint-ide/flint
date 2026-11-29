@@ -52,6 +52,12 @@ type DaemonLink struct {
 	kick        chan struct{} // cuts a backoff wait short
 	closed      bool
 	calls       int
+
+	// slots bounds the calls in flight to what the daemon serves per session
+	// (remoteproto.MaxInFlight); interactive bounds the ones that can wait on
+	// a native dialog, so that they leave room for reads.
+	slots       chan struct{}
+	interactive chan struct{}
 }
 
 // DaemonConfig makes a DaemonLink.
@@ -164,7 +170,8 @@ func NewDaemonLink(cfg DaemonConfig) (*DaemonLink, error) {
 		cfg.HelloTimeout = defaultHelloTimeout
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &DaemonLink{cfg: cfg, ctx: ctx, cancel: cancel, state: StateIdle, tail: &tail{}, kick: make(chan struct{}, 1)}, nil
+	return &DaemonLink{cfg: cfg, ctx: ctx, cancel: cancel, state: StateIdle, tail: &tail{}, kick: make(chan struct{}, 1),
+		slots: make(chan struct{}, remoteproto.MaxInFlight), interactive: make(chan struct{}, remoteproto.MaxInFlight-2)}, nil
 }
 
 // Status is the current state.
@@ -258,6 +265,13 @@ func (l *DaemonLink) Call(ctx context.Context, folder string, args []string, fil
 		return remoteproto.CLIResult{}, err
 	}
 	dc := l.cur
+	l.mu.Unlock()
+	release, err := l.acquire(ctx, dc, remoteproto.Interactive(args))
+	if err != nil {
+		return remoteproto.CLIResult{}, err
+	}
+	defer release()
+	l.mu.Lock()
 	l.calls++
 	l.mu.Unlock()
 	defer func() {
@@ -266,7 +280,7 @@ func (l *DaemonLink) Call(ctx context.Context, folder string, args []string, fil
 		l.mu.Unlock()
 	}()
 	var res remoteproto.CLIResult
-	err := dc.rpc.Call(ctx, remoteproto.MethodCLI, remoteproto.CLIParams{Folder: folder, Args: args, Files: files}, &res)
+	err = dc.rpc.Call(ctx, remoteproto.MethodCLI, remoteproto.CLIParams{Folder: folder, Args: args, Files: files}, &res)
 	if err != nil {
 		var rpcErr *jsonrpc.Error
 		if errors.As(err, &rpcErr) {
@@ -279,6 +293,41 @@ func (l *DaemonLink) Call(ctx context.Context, folder string, args []string, fil
 	}
 	res.Stdout, res.Stderr = remoteproto.CleanText(res.Stdout), remoteproto.CleanText(res.Stderr)
 	return res, nil
+}
+
+// acquire waits for a free slot: the daemon refuses a request past
+// remoteproto.MaxInFlight at once, so a call waits here instead, bounded by
+// ctx and by the life of the link it was made for. Interactive calls (the
+// ones that wait on a native dialog) take one of MaxInFlight-2 places first,
+// so two slots stay for reads.
+func (l *DaemonLink) acquire(ctx context.Context, dc *daemonConn, interactive bool) (func(), error) {
+	wait := func(ch chan struct{}) error {
+		select {
+		case ch <- struct{}{}:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-dc.rpc.Done():
+			return fmt.Errorf("%w: the connection dropped", ErrNotConnected)
+		}
+	}
+	if interactive {
+		if err := wait(l.interactive); err != nil {
+			return nil, err
+		}
+	}
+	if err := wait(l.slots); err != nil {
+		if interactive {
+			<-l.interactive
+		}
+		return nil, err
+	}
+	return func() {
+		<-l.slots
+		if interactive {
+			<-l.interactive
+		}
+	}, nil
 }
 
 // connectOnce runs one attempt: ssh, hello, and then installs the link.

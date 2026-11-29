@@ -77,6 +77,14 @@ func fakeCommand(ctx context.Context, rpc *jsonrpc.Conn, p remoteproto.CLIParams
 			return remoteproto.CLIResult{Stderr: "flint: not approved in Flint\n", Exit: 1}
 		}
 		return remoteproto.CLIResult{Stdout: "approved " + p.Args[2] + "\n"}
+	case "run log": // a read that holds its slot until the test creates the release file
+		for ctx.Err() == nil {
+			if _, err := os.Stat(filepath.Join(os.Getenv("FAKE_SSH_DIR"), "release")); err == nil {
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		return remoteproto.CLIResult{Stdout: "log\n"}
 	case "workflow run":
 		return remoteproto.CLIResult{Stdout: "started with " + p.Files["task"] + " in " + p.Folder + "\n"}
 	case "chat list":

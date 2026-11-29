@@ -30,6 +30,16 @@ func Allowed(args []string) error {
 	return nil
 }
 
+// Interactive reports whether the command can wait on a human decision in the
+// desktop's native dialog (a ui.confirm), possibly for minutes.
+func Interactive(args []string) bool {
+	switch Path(args) {
+	case "run approve", "chat allow":
+		return true
+	}
+	return false
+}
+
 // Path is the command path of args ("run list"), "" when it has none.
 func Path(args []string) string {
 	if len(args) < 2 {

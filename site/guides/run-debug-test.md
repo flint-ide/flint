@@ -14,7 +14,7 @@ A run configuration describes how to start something in your folder: a server, a
 | `go` | Builds a Go package or file, then runs the binary | `package`, `buildFlags`, `args` |
 | `npm` | A `package.json` script, with the package manager chosen from your lockfile | `script`, `args` |
 | `make` | A Makefile target (empty means the default target) | `target` |
-| `python` | A Python script, or a module with `-m`, run with your interpreter (see [Python](#python)) | `program` or `module`, `args` |
+| `python` | A Python script, or a module with `-m`, run with your interpreter (see [Requirements](#requirements)) | `program` or `module`, `args` |
 
 Every type also accepts:
 

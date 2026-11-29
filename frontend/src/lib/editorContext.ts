@@ -1,6 +1,7 @@
 // What the editor shows, as sent to Go for the agents' MCP tool
 // get_editor_state (Go: internal/mcptools/editor.go). Pure, so it is testable;
 // store/editorContext.ts sends it when it changes.
+import { tabHas } from './editorKinds'
 
 /** A range in the active file; 1-based lines and columns. An empty text is the cursor. */
 export interface SelectionInfo {
@@ -54,10 +55,10 @@ interface TabLike {
 /** The snapshot of the open file tabs; selectionOf reads the active tab's live editor. */
 export function editorContext(tabs: readonly TabLike[], activeId: string | null, selectionOf: (tabId: string) => SelectionInfo | null): EditorContext {
   const files = tabs
-    .filter((t): t is TabLike & { path: string } => t.kind === 'file' && typeof t.path === 'string')
+    .filter((t): t is TabLike & { path: string } => tabHas(t.kind, 'mcpContext') && typeof t.path === 'string')
     .slice(0, MAX_FILES)
     .map((t) => ({ path: t.path, dirty: t.dirty }))
-  const active = tabs.find((t) => t.id === activeId && t.kind === 'file')
+  const active = tabs.find((t) => t.id === activeId && tabHas(t.kind, 'mcpContext'))
   return {
     files,
     active: active?.path ?? '',

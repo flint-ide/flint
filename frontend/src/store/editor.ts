@@ -4,6 +4,7 @@ import type { EditorView } from '@codemirror/view'
 import type { ScratchKind, ScratchPad } from '../api/backend'
 import { isWithin, remapPath } from '../lib/fileTree'
 import type { ContributedTab } from '../lib/features'
+import { remoteUri, addressName, type RemoteAddress } from '../lib/remoteUri'
 
 export interface Reveal {
   line: number // 1-based
@@ -17,6 +18,24 @@ export interface Reveal {
 export interface FileTab {
   id: string
   kind: 'file'
+  path: string
+  title: string
+  dirty: boolean
+  reveal?: Reveal
+}
+
+/**
+ * A file of a remote workspace's folder (components/editor/RemoteFileView.tsx): its own kind,
+ * not a path with a prefix, so no feature that hangs off a local file tab (language servers, run
+ * configurations, terminals, git, agents' editor snapshot) can see it; lib/editorKinds.ts says so.
+ */
+export interface RemoteFileTab {
+  id: string
+  kind: 'remote-file'
+  machine: string
+  /** The folder as the machine's daemon serves it. */
+  folder: string
+  /** Relative to the folder. */
   path: string
   title: string
   dirty: boolean
@@ -187,6 +206,7 @@ export type { ContributedTab }
 
 export type Tab =
   | FileTab
+  | RemoteFileTab
   | ScratchTab
   | DiffTab
   | MergeTab
@@ -225,6 +245,8 @@ interface EditorState {
   back: () => void
   forward: () => void
   openFile: (path: string, reveal?: Omit<Reveal, 'nonce'>) => void
+  /** Opens a file of a remote workspace's folder; line: 1-based. */
+  openRemoteFile: (address: RemoteAddress, line?: number) => void
   /** Appends a tab without switching to it; no-op when it is already open. */
   addTab: (tab: Tab) => void
   openScratch: (sc: ScratchPad) => void
@@ -265,6 +287,7 @@ interface EditorState {
 }
 
 export const fileTabId = (path: string) => `file:${path}`
+export const remoteFileTabId = (uri: string) => `remote-file:${uri}`
 export const scratchTabId = (id: string) => `scratch:${id}`
 export const diffTabId = (path: string) => `diff:${path}`
 export const revisionDiffTabId = (d: Pick<DiffTab, 'path' | 'baseRev' | 'rev'>) =>
@@ -382,10 +405,24 @@ export const useEditor = createStore<EditorState>((set, get) => ({
       return { tabs: insertAfterActive(s.tabs, s.activeId, tab), ...activate(s, id) }
     }),
 
+  openRemoteFile: (address, line) =>
+    set((s) => {
+      const uri = remoteUri(address)
+      if (!uri) return {}
+      const id = remoteFileTabId(uri)
+      const reveal = line ? { line, from: 0, to: 0, nonce: ++revealSeq } : undefined
+      if (s.tabs.some((t) => t.id === id)) {
+        const tabs = s.tabs.map((t) => (t.id === id && reveal ? { ...t, reveal } : t))
+        return { tabs, ...activate(s, id) }
+      }
+      const tab: RemoteFileTab = { id, kind: 'remote-file', ...address, title: addressName(address), dirty: false, reveal }
+      return { tabs: insertAfterActive(s.tabs, s.activeId, tab), ...activate(s, id) }
+    }),
+
   addTab: (tab) =>
     set((s) => {
       if (s.tabs.some((t) => t.id === tab.id)) return {}
-      const withNonce = tab.kind === 'file' && tab.reveal ? { ...tab, reveal: { ...tab.reveal, nonce: ++revealSeq } } : tab
+      const withNonce = (tab.kind === 'file' || tab.kind === 'remote-file') && tab.reveal ? { ...tab, reveal: { ...tab.reveal, nonce: ++revealSeq } } : tab
       return { tabs: [...s.tabs, withNonce] }
     }),
 

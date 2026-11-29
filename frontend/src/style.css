@@ -5933,3 +5933,31 @@ body.file-drop-target-active::after {
   white-space: pre-wrap;
   user-select: text;
 }
+
+/* Remote workspaces, stage (b): the Remote panel and remote file tabs */
+.remote-panel { display: flex; flex-direction: column; overflow: auto; height: 100%; }
+.remote-head { display: flex; flex-direction: column; gap: 2px; padding: 4px 10px 8px; }
+.remote-head .warn, .remote-note.error { color: var(--warning, #c98a1a); }
+.remote-note { margin: 4px 10px; font-size: 12px; }
+.remote-note.error { color: var(--danger, #d1495b); }
+.remote-section > summary { cursor: pointer; padding: 4px 10px; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.remote-actions { display: flex; gap: 6px; align-items: center; padding: 2px 10px; }
+.remote-tree, .remote-results, .remote-group ul { list-style: none; margin: 0; padding: 0; }
+.remote-row { display: flex; gap: 6px; align-items: center; width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 2px 8px; cursor: pointer; min-width: 0; }
+.remote-row:hover:not(:disabled) { background: var(--bg-hover, rgba(127,127,127,.15)); }
+.remote-row.disabled { opacity: .5; cursor: default; }
+.remote-size { margin-left: auto; font-size: 11px; }
+.remote-search form { display: flex; flex-direction: column; gap: 4px; padding: 2px 10px; }
+.remote-opts { display: flex; gap: 10px; font-size: 12px; }
+.remote-file-name { padding: 4px 10px 0; font-size: 12px; font-weight: 600; }
+.remote-match { display: block; width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; font-size: 12px; padding: 1px 10px 1px 18px; cursor: pointer; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.remote-match:hover { background: var(--bg-hover, rgba(127,127,127,.15)); }
+.remote-line mark { background: var(--match-bg, rgba(255,200,0,.35)); color: inherit; }
+.remote-group { padding: 2px 10px; }
+.remote-change { display: flex; align-items: center; gap: 4px; }
+.remote-message { margin: 6px 10px; width: calc(100% - 20px); resize: vertical; font: inherit; }
+.remote-changes > button { margin: 0 10px 8px; }
+.remote-file { display: flex; flex-direction: column; height: 100%; }
+.remote-file-editor { flex: 1; min-height: 0; position: relative; }
+.remote-file-bar { display: flex; gap: 8px; align-items: center; padding: 4px 12px; font-size: 12px; background: var(--bg-elevated, rgba(127,127,127,.12)); }
+.remote-file-bar.warn { background: var(--warning-bg, rgba(201,138,26,.2)); }

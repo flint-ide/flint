@@ -10,7 +10,7 @@ async function handleBeforeClose(): Promise<void> {
   const { tabs } = useEditor.getState()
   await Promise.allSettled(tabs.filter((t) => t.kind === 'scratch').map((t) => saveTab(t.id)))
 
-  const dirty = tabs.filter((t) => t.kind === 'file' && t.dirty)
+  const dirty = tabs.filter((t) => (t.kind === 'file' || t.kind === 'remote-file') && t.dirty)
   if (dirty.length > 0) {
     const names = dirty.map((t) => t.title).join(', ')
     const ok = await confirmAction(`Unsaved changes in ${names}. Quit and discard them?`, 'Quit')

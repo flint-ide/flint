@@ -6,7 +6,8 @@ import { sessionSaver } from '../lib/sessionSave'
 import * as Diagnostics from '../../bindings/flint/diagnosticsapi'
 import { tabKind } from '../lib/contributions'
 import { tabKeyOf, webviewTabId } from '../features/extensions/webviewEvents'
-import { diffTabId, fileTabId, historyTabId, revisionDiffTabId, scratchTabId, useEditor, viewFor, type Tab } from './editor'
+import { diffTabId, fileTabId, historyTabId, remoteFileTabId, revisionDiffTabId, scratchTabId, useEditor, viewFor, type Tab } from './editor'
+import { addressName, remoteUri } from '../lib/remoteUri'
 import { recentOutput, terminalTabId, TerminalBackend, useTerminal } from './terminal'
 import { chatTabId, useAgentChat } from './agentChat'
 import { restoreRunSelections, useRun } from './run'
@@ -84,6 +85,8 @@ async function captureTab(t: Tab, roots: string[]): Promise<SavedTab | null> {
       const line = view.state.doc.lineAt(head)
       return { kind: 'file', path: t.path, line: line.number, col: head - line.from }
     }
+    case 'remote-file':
+      return { kind: 'remote-file', machine: t.machine, folder: t.folder, path: t.path } // the address only: no contents, no cursor
     case 'scratch':
       return { kind: 'scratch', scratchId: t.scratchId, scratchKind: t.scratchKind, title: t.title }
     case 'diff': {
@@ -180,6 +183,17 @@ async function apply(root: string, snap: Snapshot, roots: string[]): Promise<voi
         })
         ids.push(fileTabId(t.path))
         break
+      case 'remote-file': {
+        const uri = remoteUri(t)
+        if (!uri) {
+          ids.push(null)
+          break
+        }
+        const id = remoteFileTabId(uri)
+        editor.addTab({ id, kind: 'remote-file', machine: t.machine, folder: t.folder, path: t.path, title: addressName(t), dirty: false })
+        ids.push(id)
+        break
+      }
       case 'scratch':
         if (!scratchIds.has(t.scratchId)) {
           ids.push(null)

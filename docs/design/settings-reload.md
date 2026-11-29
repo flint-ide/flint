@@ -120,7 +120,8 @@ func (a *App) applySettings(prev, next settings.Settings, rev string, origin str
   	Settings settings.Settings  `json:"settings"`
   	Revision string             `json:"revision"`
   	Problem  *settings.Problem  `json:"problem"`  // the file on disk cannot be applied
-  	Restart  []string           `json:"restart"`  // keys changed since start that need a restart
+  	Restart  []SettingsRestart  `json:"restart"`  // values changed since start that need a restart: key and When
+  	Origin   string             `json:"origin"`   // "ui", "import", "file"; "" for Load
   }
   ```
 
@@ -150,9 +151,9 @@ New file `settings_watch.go` in the main package (the app's wiring, about 60 lin
 
 - `loadSettings` calls `SettingsAPI.Load()` and keeps `revision`, `problem` and `restart` in the store (`SettingsState` gains `revision: string`, `problem: Problem | null`, `restart: string[]`).
 - `flushSettings` calls `SettingsAPI.Save(next, revision)`. On success it stores the new revision from the result. `Save` returns a `SettingsView`; its `restart` updates the store.
-  - On `ErrSettingsChanged` (matched by a stable prefix in the error text, `settings-changed:`) it does not roll back to `lastSaved`. It loads again, names the top-level keys where `next` differed from `lastSaved` (pure helper `changedKeys(a, b)` in `lib/settings.ts`) and shows the toast above.
+  - On `ErrSettingsChanged` (matched by a stable prefix in the error text, `settings-changed:`) it does not roll back to `lastSaved`. It loads again, names the top-level keys where `next` differed from `lastSaved` (pure helper `changedKeys(a, b)` in `lib/settingsFile.ts`, with the other texts) and shows the toast above.
   - On a problem refusal it shows the banner's sentence.
-- On `settings:changed` it calls `replaceSettings(view.settings)` and stores the revision, `problem: null` and `restart`. If an edit is pending (`saveTimer` set), it does **not** drop it. The pending save then fails with `ErrSettingsChanged`, the toast names the keys, and the tab shows the file. The user's typing is never merged silently into a file they did not see.
+- On `settings:changed` from the tab's own save (`origin: "ui"`) it only takes `restart`: the save's result brings the revision. Otherwise it calls `replaceSettings(view.settings)` and stores the revision, `problem: null` and `restart`. If an edit is pending (`saveTimer` set), it does **not** drop it. The pending save then fails with `ErrSettingsChanged`, the toast names the keys, and the tab shows the file. The user's typing is never merged silently into a file they did not see.
 - On `settings:problem` it stores the problem. A toast is shown when the problem text differs from the last one shown.
 - `replaceSettings` already updates the theme, the CSS variables, the keymap and every view subscribed to the store, so open views follow without new code. Feature sections are filled from the same JSON (`lastRaw`).
 
@@ -201,7 +202,7 @@ Settings tab (`components/settings`):
   - UI-save conflict: load (revision A), write the file externally (B), Save with base A → refused, the file still B, the settings in use are B;
   - a symlinked `settings.json` whose target directory gets an atomic rename → applied;
   - unrelated files in the config directory (`state.json`, `.flint-x.tmp`, a subfolder's file) → no reload.
-- **`frontend/src/lib/settings.test.ts`:** `changedKeys` (nested objects, arrays, sections, equal values).
+- **`frontend/src/lib/settingsFile.test.ts`:** `changedKeys` (nested objects, arrays, sections, equal values).
 - **`frontend/src/store/settings.test.ts`** (with the bindings mocked, as other store tests do):
   - `settings:changed` replaces the state and revision;
   - a pending edit is not dropped by the event, and its Save conflict shows the toast naming the keys;

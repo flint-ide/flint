@@ -10,14 +10,15 @@ Flint stores your preferences in `settings.json`. The [Settings tab](../guides/s
 
 The file is readable only by your user. It never contains secrets: database passwords and the completion endpoint's API key live in the macOS Keychain, and other credentials stay with the tools that own them.
 
-> **Note:** Flint reads `settings.json` when it starts. If you edit the file by hand, restart Flint to apply your changes. Changes made in the Settings tab apply immediately; agent settings apply to agent sessions started afterwards, and `sessions.background` at the next start.
+> **Note:** Flint watches `settings.json`. An edit made by hand, in Flint's own editor or any other, takes effect right away, like a change in the Settings tab; an edit with an error is not applied, and Settings says which key is wrong and why (see [Editing settings.json directly](../guides/settings.md#editing-settingsjson-directly)). Agent settings apply to agent sessions started afterwards, `sessions.background` at the next start and `watchExclude` to folders opened afterwards.
 
 ## How the file is read
 
 - Missing keys get their default value.
 - Unknown keys are ignored. This includes `docker`, `refresh` and `mcpServer.tools.kubernetes` from versions with built-in Docker, Kubernetes and AWS panels: those panels are [extensions](../guides/extensions.md) now, with their settings under `extensions.flint.docker`, `extensions.flint.kubernetes` and `extensions.flint.aws`. The old keys are dropped the next time Flint saves the file.
-- A value of the wrong type or out of range is replaced with its default. Invalid extra arguments of an agent or language server are dropped as a whole. A hand-edited file never stops Flint from starting.
-- When Flint saves the file, it checks every value strictly and writes the whole document.
+- At startup, a value of the wrong type or out of range is replaced with its default. Invalid extra arguments of an agent or language server are dropped as a whole. A hand-edited file never stops Flint from starting, but Settings shows its first error until you fix it.
+- While Flint runs, an edit is checked strictly: malformed JSON, a value of the wrong type or out of range keeps the settings Flint has, and the error names the line and column or the key.
+- When Flint saves the file, it checks every value strictly and writes the whole document. It doesn't save over a file that was changed outside Flint since Settings last read it, or that has an error.
 
 ## Example
 

@@ -35,7 +35,12 @@ func newCodeFixture(t *testing.T, served bool) *codeFixture {
 	l, err := NewDaemonLink(DaemonConfig{
 		Machine: testMachine(), Version: "test",
 		OnLanguage: func(ev LanguageEvent) { f.mu.Lock(); f.lang = append(f.lang, ev); f.mu.Unlock() },
-		Confirm:    func(context.Context, remoteproto.ConfirmParams) bool { f.mu.Lock(); f.ask++; f.mu.Unlock(); return true },
+		Confirm: func(context.Context, remoteproto.ConfirmParams) bool {
+			f.mu.Lock()
+			f.ask++
+			f.mu.Unlock()
+			return true
+		},
 	})
 	if err != nil {
 		t.Fatal(err)

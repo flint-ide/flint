@@ -71,6 +71,7 @@ type rig struct {
 	answer    func(remoteproto.ConfirmParams) bool
 	changed   []remoteproto.Changed
 	dispatch  func(context.Context, cli.Request, cli.Env) cli.Response
+	owns      func(folder, kind, id string) bool
 	changedCh chan struct{}
 }
 
@@ -78,6 +79,7 @@ func newRig(t *testing.T) *rig {
 	t.Helper()
 	r := &rig{clock: &fakeClock{}, changedCh: make(chan struct{}, 100)}
 	r.answer = func(remoteproto.ConfirmParams) bool { return true }
+	r.owns = func(string, string, string) bool { return true }
 	r.dispatch = func(_ context.Context, req cli.Request, _ cli.Env) cli.Response {
 		return cli.Response{Stdout: "ran " + strings.Join(req.Args, " ") + " in " + req.Cwd}
 	}
@@ -101,7 +103,13 @@ func newRig(t *testing.T) *rig {
 		},
 		Dispatch: func(ctx context.Context, req cli.Request, env cli.Env) cli.Response { return r.dispatch(ctx, req, env) },
 		Who:      func() cli.Caller { return cli.Caller{Remote: true, What: "x"} },
-		Feed:     r.feed, Clock: r.clock,
+		Owns: func(_ context.Context, folder, kind, id string) bool {
+			r.mu.Lock()
+			owns := r.owns
+			r.mu.Unlock()
+			return owns(folder, kind, id)
+		},
+		Feed: r.feed, Clock: r.clock,
 	})
 	close(started)
 	r.sess = sess
@@ -217,6 +225,15 @@ func TestCLIChecks(t *testing.T) {
 		"too many files":         {Folder: "/srv/a", Args: []string{"run", "list"}, Files: map[string]string{"a": "", "b": "", "c": "", "d": "", "e": ""}},
 		"a word that is too big": {Folder: "/srv/a", Args: []string{"run", "show", big}},
 		"a file that is too big": {Folder: "/srv/a", Args: []string{"workflow", "run", "x"}, Files: map[string]string{"task": big}},
+		// Options and files the desktop never sends.
+		"workflow run --repos":   {Folder: "/srv/a", Args: []string{"workflow", "run", "x", "--repos", "/etc,/root"}, Files: map[string]string{"task": "t"}},
+		"chat list --all":        {Folder: "/srv/a", Args: []string{"chat", "list", "--all", "--json"}},
+		"task list --all":        {Folder: "/srv/a", Args: []string{"task", "list", "--all"}},
+		"--folder":               {Folder: "/srv/a", Args: []string{"run", "list", "--folder=/srv/b"}},
+		"task new --base":        {Folder: "/srv/a", Args: []string{"task", "new", "--base", "main"}, Files: map[string]string{"description": "d"}},
+		"a file of another flag": {Folder: "/srv/a", Args: []string{"workflow", "run", "x"}, Files: map[string]string{"repos": "/etc"}},
+		"an extra argument":      {Folder: "/srv/a", Args: []string{"run", "show", "abc", "def"}},
+		"a text as a word":       {Folder: "/srv/a", Args: []string{"chat", "send", "abc", "--text", "hi"}},
 	} {
 		if err := r.call(remoteproto.MethodCLI, p, nil); err == nil {
 			t.Errorf("%s was served", name)
@@ -422,5 +439,72 @@ func TestFeedCountsSessions(t *testing.T) {
 	nilFeed.Publish(remoteproto.Changed{Runs: true})
 	if nilFeed.Count() != 0 {
 		t.Error("nil feed")
+	}
+}
+
+// A command on a run, task or chat runs only when the id is one of the
+// folder's.
+func TestCLIRefusesAnIDOfAnotherFolder(t *testing.T) {
+	r := newRig(t)
+	r.hello(t)
+	var asked []string
+	r.mu.Lock()
+	r.owns = func(folder, kind, id string) bool {
+		asked = append(asked, folder+" "+kind+" "+id)
+		return id == "mine"
+	}
+	r.mu.Unlock()
+	var ran []string
+	r.dispatch = func(_ context.Context, req cli.Request, _ cli.Env) cli.Response {
+		ran = append(ran, strings.Join(req.Args, " "))
+		return cli.Response{}
+	}
+	for _, args := range [][]string{{"run", "show", "theirs", "--json"}, {"task", "stop", "theirs"}, {"chat", "allow", "theirs", "req1"}} {
+		if err := r.call(remoteproto.MethodCLI, remoteproto.CLIParams{Folder: "/srv/a", Args: args}, nil); err == nil || !strings.Contains(err.Error(), "not one of this folder's") {
+			t.Errorf("%v = %v", args, err)
+		}
+	}
+	if err := r.call(remoteproto.MethodCLI, remoteproto.CLIParams{Folder: "/srv/a", Args: []string{"chat", "show", "mine", "--after", "3", "--json"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(ran) != 1 || ran[0] != "chat show mine --after 3 --json" {
+		t.Errorf("ran %q", ran)
+	}
+	if len(asked) != 4 || asked[1] != "/srv/a task theirs" || asked[2] != "/srv/a chat theirs" {
+		t.Errorf("asked %q", asked)
+	}
+}
+
+func TestOwnsByList(t *testing.T) {
+	var reqs []cli.Request
+	lists := map[string]string{
+		"run list --json":  `[{"id":"r1","dir":"/srv/a"},{"id":"r2","dir":"/srv/a/sub"},{"id":"r3","dir":"/srv/ab"},{"id":"r4","dir":"/srv/b"}]`,
+		"task list --json": `[{"id":"t1"}]`,
+		"chat list --json": `[{"id":"c1"}]`,
+	}
+	owns := OwnsByList(func(_ context.Context, req cli.Request, _ cli.Env) cli.Response {
+		reqs = append(reqs, req)
+		return cli.Response{Stdout: lists[strings.Join(req.Args, " ")]}
+	}, nil)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		kind, id string
+		want     bool
+	}{
+		{"run", "r1", true}, {"run", "r2", true}, {"run", "r3", false}, {"run", "r4", false}, {"run", "nope", false},
+		{"task", "t1", true}, {"task", "t2", false}, {"chat", "c1", true}, {"chat", "c2", false}, {"other", "c1", false},
+	} {
+		if got := owns(ctx, "/srv/a", tc.kind, tc.id); got != tc.want {
+			t.Errorf("%s %s = %v", tc.kind, tc.id, got)
+		}
+	}
+	for _, r := range reqs {
+		if r.Cwd != "/srv/a" {
+			t.Errorf("a list was read in %q", r.Cwd)
+		}
+	}
+	failing := OwnsByList(func(context.Context, cli.Request, cli.Env) cli.Response { return cli.Response{Exit: 1} }, nil)
+	if failing(ctx, "/srv/a", "chat", "c1") {
+		t.Error("a list that failed owned the id")
 	}
 }

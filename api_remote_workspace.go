@@ -256,6 +256,9 @@ func (w *RemoteWorkspaceAPI) act(machine, folder string, human bool, args []stri
 	if err := remoteproto.Allowed(args); err != nil {
 		return "", fmt.Errorf("%s: %w", path, err)
 	}
+	if err := remoteproto.AllowedFiles(args, files); err != nil {
+		return "", fmt.Errorf("%s: %w", path, err)
+	}
 	if missing := h.Missing(path); len(missing) > 0 {
 		return "", fmt.Errorf("Flint on %s is too old for flint %s: update it", machineName(m), path)
 	}

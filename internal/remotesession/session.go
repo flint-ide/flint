@@ -47,6 +47,9 @@ type Config struct {
 	Dispatch func(ctx context.Context, req cli.Request, env cli.Env) cli.Response
 	// Who classifies the bridge, asked before each command that acts.
 	Who func() cli.Caller
+	// Owns reports whether the run, task or chat id (kind "run", "task",
+	// "chat") is one of folder's. Nil: OwnsByList over Dispatch.
+	Owns func(ctx context.Context, folder, kind, id string) bool
 	// Feed delivers what changed; nil: nothing is pushed.
 	Feed *Feed
 	// Clock is for tests.
@@ -178,6 +181,9 @@ func (s *Session) handleCLI(ctx context.Context, params json.RawMessage) (any, e
 	if err := remoteproto.Allowed(p.Args); err != nil {
 		return nil, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "flint %s: %v", sanitizePath(p.Args), err)
 	}
+	if err := remoteproto.AllowedFiles(p.Args, p.Files); err != nil {
+		return nil, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "flint %s: %v", sanitizePath(p.Args), err)
+	}
 	switch {
 	case len(p.Args) > cli.MaxArgs:
 		return nil, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "more than %d words", cli.MaxArgs)
@@ -194,6 +200,17 @@ func (s *Session) handleCLI(ctx context.Context, params json.RawMessage) (any, e
 			return nil, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "a file is longer than %d bytes", cli.MaxText)
 		}
 	}
+	// A command on a run, task or chat runs only on one of the folder's: a
+	// session is scoped to the folders of its hello.
+	if kind, id := remoteproto.Owner(p.Args); kind != "" {
+		owns := s.cfg.Owns
+		if owns == nil {
+			owns = OwnsByList(s.cfg.Dispatch, s.cfg.Who)
+		}
+		if !owns(ctx, p.Folder, kind, id) {
+			return nil, jsonrpc.Errorf(jsonrpc.CodeInvalidParams, "flint %s: that %s is not one of this folder's", sanitizePath(p.Args), kind)
+		}
+	}
 	s.mu.Lock()
 	s.inCall++
 	s.mu.Unlock()
@@ -207,6 +224,43 @@ func (s *Session) handleCLI(ctx context.Context, params json.RawMessage) (any, e
 	resp := s.cfg.Dispatch(ctx, req, env)
 	slog.Info("remote command", "path", remoteproto.Path(p.Args), "id", redact.String(idOf(p.Args)), "exit", resp.Exit)
 	return remoteproto.CLIResult{Stdout: resp.Stdout, Stderr: resp.Stderr, Exit: resp.Exit}, nil
+}
+
+// OwnsByList is Config.Owns from the daemon's own lists, read in the folder
+// as the remote caller: a chat or a task is the folder's when its list
+// there names it (chat list and task list are scoped to the folder), a run
+// when run list names it with a directory in the folder.
+func OwnsByList(dispatch func(context.Context, cli.Request, cli.Env) cli.Response, who func() cli.Caller) func(ctx context.Context, folder, kind, id string) bool {
+	return func(ctx context.Context, folder, kind, id string) bool {
+		var args []string
+		switch kind {
+		case "run":
+			args = []string{"run", "list", "--json"}
+		case "task":
+			args = []string{"task", "list", "--json"}
+		case "chat":
+			args = []string{"chat", "list", "--json"}
+		default:
+			return false
+		}
+		resp := dispatch(ctx, cli.Request{Args: args, Cwd: folder}, cli.Env{Who: who})
+		if resp.Exit != 0 {
+			return false
+		}
+		var items []struct {
+			ID  string `json:"id"`
+			Dir string `json:"dir"`
+		}
+		if json.Unmarshal([]byte(resp.Stdout), &items) != nil {
+			return false
+		}
+		for _, it := range items {
+			if it.ID == id && (kind != "run" || it.Dir == folder || strings.HasPrefix(it.Dir, strings.TrimSuffix(folder, "/")+"/")) {
+				return true
+			}
+		}
+		return false
+	}
 }
 
 // idOf is the first positional word after the command path when it looks

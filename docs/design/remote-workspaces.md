@@ -253,7 +253,7 @@ These are added to the command line, so a person in a terminal on the server get
   - A local decision (a local trust, the local policy) is never sent and never consulted.
 - **The protocol is versioned and validated on both sides.**
   - Strict hello: exact protocol, folders known, commands listed.
-  - The daemon side applies the allowlist and the command line's own validation.
+  - The daemon side applies the allowlist and the command line's own validation. **As built**, the allowlist is per command, not only its first two words: each command has the shape the desktop sends (`remoteproto.Allowed`, `AllowedFiles`): the same positional words, each an id, a name or a step of its pattern, and only the options and files the desktop gives it. So a remote session cannot pass `--folder`, `--all` (`chat list`, `task list`), `--repos` (`workflow run`), `--base` (`task new`) or a text as a word. A command on a run, task or chat (`remoteproto.Owner`) runs only when the id is one of the session folder's: the daemon reads its own `run list` (a run whose directory is in the folder), `task list` or `chat list` in that folder first (`remotesession.OwnsByList`). `run list` and `chat questions` still list beyond the folder; the desktop filters what it shows.
   - The desktop side has narrow typed decoders, patterns, cleaning and bounds.
 - **Bindings stay narrow.** `RemoteWorkspaceAPI` has one method per action, with Go-side validation. No binding takes a command line, a path on the remote other than one of the daemon's folders, or a machine command.
 - **Nothing remote is executed or rendered as HTML locally.** Replies are data. Transcripts are rendered without raw HTML. Remote paths are never opened locally. `ui.confirm` text is cleaned and bounded, and is shown in a dialog whose title names the machine.
@@ -283,7 +283,7 @@ Stage (a) fixes the pieces that the later stages reuse, so they add and do not c
 - **`internal/remoteproto`** (table-driven):
   - hello: same protocol accepted; a lower or a higher protocol refused on each side, with both versions named; a missing command reported for the action, not at connect.
   - Decoding the `--json` of every listed command, using fixtures taken from the commands' real output in their tests: unknown fields are ignored; a bad id, an unknown state or an oversized string is refused; control and bidi characters are removed.
-  - The command allowlist: `help`, `project …` and `run continue` are refused.
+  - The command allowlist: `help`, `project …` and `run continue` are refused, and so are options, files and words the desktop never sends, and an id of another folder.
 - **`internal/cli/clisock`**:
   - The first line: `cli.run` is served as before; `remote.open` with the right token reaches `Options.Remote`; a wrong token closes the connection; with `Options.Remote` nil the client reads `remote.refused` with the desktop-app or the flag sentence; another first method closes the connection.
   - `ViaSSH` with a fake `Tree`: sshd (other uid) to shell to bridge is accepted; `sshd-session` is accepted; an agent CLI between them is refused; Flint (the daemon) between them is refused; no sshd (a cron job, init) is refused; an unreadable ancestor is refused.

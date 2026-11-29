@@ -3,7 +3,7 @@ import { Terminal as XTerm, type ILink } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { BrowserOpenURL } from '../../wails/runtime'
 import {
-  attachConsole, openRunLink, rerun, rerunFailedTests, fixFailedTestsWithAgent, runTestNode, sendRunInput, setConsoleSize, stopRun, useRun, type RunSession,
+  attachConsole, canFixRunExit, openRunLink, rerun, rerunFailedTests, fixFailedTestsWithAgent, fixRunExitWithAgent, runTestNode, sendRunInput, setConsoleSize, stopRun, useRun, type RunSession,
 } from '../../store/run'
 import { countTests, failedNodes, type TestNode, type TestTree } from '../../lib/runTree'
 import { findPathLinks } from '../../lib/pathLinks'
@@ -32,6 +32,7 @@ export function RunView({ runKey, active }: Props) {
   const noFailures = useMemo(() => !tests || failedNodes(tests).length === 0, [tests])
   if (!session) return null
   const isTests = session.kind === 'tests'
+  const fixExit = canFixRunExit(session)
 
   return (
     <div className="run-view">
@@ -47,18 +48,23 @@ export function RunView({ runKey, active }: Props) {
             <Button variant="ghost" size="sm" aria-label="Rerun failed tests" title="Rerun failed tests" disabled={session.running || noFailures} onClick={() => void rerunFailedTests()}>
               ✗↻
             </Button>
-            <Button
-              variant="plain"
-              size="sm"
-              title={`Send the failures to the agent chat (${modifierName('Alt')}-click sends right away)`}
-              disabled={session.running || noFailures}
-              onClick={(e) => void fixFailedTestsWithAgent(e.altKey)}
-            >
-              Fix with agent
-            </Button>
+            {noFailures && fixExit ? (
+              <FixExitButton runKey={runKey} />
+            ) : (
+              <Button
+                variant="plain"
+                size="sm"
+                title={`Send the failures to the agent chat (${modifierName('Alt')}-click sends right away)`}
+                disabled={session.running || noFailures}
+                onClick={(e) => void fixFailedTestsWithAgent(e.altKey)}
+              >
+                Fix with agent
+              </Button>
+            )}
             <Checkbox wrapperClassName="run-check" label="Hide passed" title="Hide passed tests" checked={hidePassed} onCheckedChange={setHidePassed} />
           </>
         )}
+        {!isTests && fixExit && <FixExitButton runKey={runKey} />}
         <span className="fui-grow" />
         {isTests && <TestCountsView tree={session.tests} />}
         <RunStatus session={session} />
@@ -68,6 +74,20 @@ export function RunView({ runKey, active }: Props) {
         <RunConsole runKey={runKey} active={active} interactive={session.kind === 'config'} />
       </div>
     </div>
+  )
+}
+
+/** "Fix with agent" for a run that failed without a failed test (a configuration's exit, a build error). */
+function FixExitButton({ runKey }: { runKey: string }) {
+  return (
+    <Button
+      variant="plain"
+      size="sm"
+      title={`Send the command, how it ended and the end of its output to the agent chat (${modifierName('Alt')}-click sends right away)`}
+      onClick={(e) => void fixRunExitWithAgent(runKey, e.altKey)}
+    >
+      Fix with agent
+    </Button>
   )
 }
 

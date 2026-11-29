@@ -278,7 +278,10 @@ func TestProbeWaitsForThePATHWithinItsTimeout(t *testing.T) {
 	if _, err := Probe(ctx, fakeOpts(t, ""), t.TempDir()); !errors.Is(err, context.DeadlineExceeded) && (err == nil || !strings.Contains(err.Error(), "in time")) {
 		t.Errorf("Probe = %v, want a timeout", err)
 	}
-	if took := time.Since(start); took > time.Second {
+	// Waiting for the PATH on top of the timeout would cost the shell's own
+	// timeout (10 s in shellenv; here, until cleanup): 5 s is far below that
+	// and 25× the probe's timeout, room for a busy machine.
+	if took := time.Since(start); took > 5*time.Second {
 		t.Errorf("Probe took %v waiting for the PATH", took)
 	}
 }
@@ -288,7 +291,8 @@ func TestProbeWaitsForThePATHWithinItsTimeout(t *testing.T) {
 // the end of stdin, and quote what the agent printed.
 func TestProbeKillsARelaunchedAgent(t *testing.T) {
 	pidFile := filepath.Join(t.TempDir(), "pids")
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	const timeout = 2 * time.Second
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	start := time.Now()
 	_, err := Probe(ctx, fakeOpts(t, acptest.ModeRelaunch, acptest.PIDFileEnv(pidFile)), t.TempDir())
@@ -297,8 +301,13 @@ func TestProbeKillsARelaunchedAgent(t *testing.T) {
 		!strings.Contains(err.Error(), "it printed: fake agent: relaunched, waiting for sign-in") {
 		t.Errorf("Probe = %v, want a timeout quoting the agent's stderr", err)
 	}
-	if took > 3*time.Second {
-		t.Errorf("Probe took %v with a 2s timeout", took)
+	// A graceful stop (SIGTERM, which the agent ignores, then SIGKILL after
+	// acp.killGrace) would end at timeout + killGrace at the earliest; the
+	// kill at once ends moments after the timeout. The bound sits between,
+	// with 2.5 s for a busy machine.
+	const killGrace = 3 * time.Second // acp.killGrace
+	if limit := timeout + killGrace - 500*time.Millisecond; took > limit {
+		t.Errorf("Probe took %v with a %v timeout: it waited for the grace period (limit %v)", took, timeout, limit)
 	}
 	for _, pid := range readPIDs(t, pidFile) {
 		waitGone(t, pid)

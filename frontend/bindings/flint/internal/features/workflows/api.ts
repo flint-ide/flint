@@ -35,6 +35,17 @@ export function Approve(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * Artifact returns the copy Flint keeps of a file the step of run id left
+ * (an id of one of its steps, a path its record lists): text up to 1 MiB,
+ * or that it is binary. Nothing else is read.
+ */
+export function Artifact(id: string, step: string, path: string): $CancellablePromise<$models.ArtifactContent> {
+    return $Call.ByID(596562267, id, step, path).then(($result: any) => {
+        return $$createType0($result);
+    });
+}
+
+/**
  * CoordinatePrompt builds the prompt that asks an agent to coordinate
  * workflow runs for goal in the workspace folder dir: read the project when
  * there is one, list the workflows, start runs for the goal, wait for them,
@@ -49,7 +60,7 @@ export function Approve(id: string): $CancellablePromise<void> {
  */
 export function CoordinatePrompt(dir: string, goal: string): $CancellablePromise<$models.CoordinatePrompt> {
     return $Call.ByID(118198417, dir, goal).then(($result: any) => {
-        return $$createType0($result);
+        return $$createType1($result);
     });
 }
 
@@ -69,7 +80,7 @@ export function ForgetUnsandboxed(dir: string): $CancellablePromise<void> {
  */
 export function List(dir: string): $CancellablePromise<$models.Listing> {
     return $Call.ByID(2746286025, dir).then(($result: any) => {
-        return $$createType1($result);
+        return $$createType2($result);
     });
 }
 
@@ -127,7 +138,7 @@ export function Retry(id: string): $CancellablePromise<void> {
  */
 export function Runs(): $CancellablePromise<$models.RunView[]> {
     return $Call.ByID(2908292947).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType4($result);
     });
 }
 
@@ -137,7 +148,7 @@ export function Runs(): $CancellablePromise<$models.RunView[]> {
  */
 export function Schedules(): $CancellablePromise<$models.ScheduleView[]> {
     return $Call.ByID(2795378117).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType6($result);
     });
 }
 
@@ -162,7 +173,7 @@ export function Skip(id: string): $CancellablePromise<void> {
  */
 export function Start(req: $models.StartRequest): $CancellablePromise<$models.RunView> {
     return $Call.ByID(3483592183, req).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType3($result);
     });
 }
 
@@ -175,9 +186,10 @@ export function Stop(id: string): $CancellablePromise<void> {
 }
 
 // Private type creation functions
-const $$createType0 = $models.CoordinatePrompt.createFrom;
-const $$createType1 = $models.Listing.createFrom;
-const $$createType2 = $models.RunView.createFrom;
-const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = $models.ScheduleView.createFrom;
-const $$createType5 = $Create.Array($$createType4);
+const $$createType0 = $models.ArtifactContent.createFrom;
+const $$createType1 = $models.CoordinatePrompt.createFrom;
+const $$createType2 = $models.Listing.createFrom;
+const $$createType3 = $models.RunView.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = $models.ScheduleView.createFrom;
+const $$createType6 = $Create.Array($$createType5);

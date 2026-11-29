@@ -55,7 +55,13 @@ func helper(raw string) {
 	_ = json.NewEncoder(os.Stdout).Encode(out)
 }
 
+// extraOps are ops of one system's tests (registered by their files).
+var extraOps = map[string]func(arg string) (string, error){}
+
 func try(o op) (string, error) {
+	if f, ok := extraOps[o.Kind]; ok {
+		return f(o.Arg)
+	}
 	switch o.Kind {
 	case "read":
 		data, err := os.ReadFile(o.Arg)

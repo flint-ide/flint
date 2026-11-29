@@ -131,7 +131,9 @@ func TestFeatureHostCreatesAgentTasks(t *testing.T) {
 	if repo, err := h.Repository(ctx, made[0].Worktree); err != nil || !repo.TaskWorktree {
 		t.Errorf("Repository(worktree) = %+v, %v", repo, err)
 	}
-	if _, err := h.Repository(ctx, t.TempDir()); err == nil {
+	plain := t.TempDir()
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(plain)) // TMPDIR may sit inside a repository
+	if _, err := h.Repository(ctx, plain); err == nil {
 		t.Error("a plain folder is a repository")
 	}
 	if agents := h.Agents(); !slices.Contains(agents.Available, "fake") || agents.Default == "" {

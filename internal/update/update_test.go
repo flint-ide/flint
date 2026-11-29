@@ -98,6 +98,7 @@ func TestSafeURL(t *testing.T) {
 // the request so tests can check what Flint sends.
 func serve(t *testing.T, status int, body string) (*Client, *http.Request) {
 	t.Helper()
+	requireLoopback(t)
 	seen := new(http.Request)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		*seen = *r.Clone(context.Background())

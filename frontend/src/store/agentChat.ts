@@ -18,10 +18,10 @@ import { showToast } from './dialog'
 import { createDraftReporter, draftFlags } from '../lib/draftReport'
 import { createEventHold } from '../lib/eventHold'
 import { createReorderer, type Reorderer } from '../lib/reorder'
-import type { SavedChat } from '../lib/sessionSnapshot'
+import type { SavedChat, Shortened } from '../lib/sessionSnapshot'
 import { useEditor } from './editor'
 import { loadAgentDefs } from './agentDefs'
-import { savedEngine } from '../lib/agentDefs'
+import { savedEngine, type ProfileInfo } from '../lib/agentDefs'
 import { chatSignalled, setChatNoter, tabClosed } from './alerts'
 import { createChatAnnouncer } from '../lib/chatAnnouncer'
 
@@ -38,8 +38,14 @@ export interface ChatSession {
   attachments: Attachment[]
   /** Restored after a restart: the agent is reconnected on the next message. */
   dormant?: boolean
+  /** How its saved transcript was shortened to fit the session file; the chat says so (lib/sessionSnapshot.ts, fitSnapshot). */
+  shortened?: Shortened
   /** The chat whose agent started this one (start_agent); its turn ends are told to that parent, not to the user. */
   parent?: string
+  /** What a defined agent's chat may do (SessionInfo.profile); absent for none, or not known yet for a restored chat. */
+  profile?: ProfileInfo
+  /** Set when its agent runs in the OS sandbox (agentTasks.sandbox); none means it is not confined. */
+  sandbox?: agentsession.SandboxView
 }
 
 interface AgentChatState {
@@ -129,6 +135,8 @@ export const useAgentChat = createStore<AgentChatState>((set, get) => ({
     const session: ChatSession = {
       id: info.id, agent: info.agent, engine: info.engine, cwd: info.cwd, model: info.model, chat: emptyChat, draft: '', attachments: [],
       ...(opts?.parent ? { parent: opts.parent } : {}),
+      ...(info.profile ? { profile: info.profile } : {}),
+      ...(info.sandbox ? { sandbox: info.sandbox } : {}),
     }
     set((s) => ({ sessions: { ...s.sessions, [info.id]: session }, order: [...s.order, info.id] }))
     useEditor.getState().openChat(info.id, session.agent, opts?.background)
@@ -191,7 +199,9 @@ export const useAgentChat = createStore<AgentChatState>((set, get) => ({
 
   restore: (saved) => {
     if (get().sessions[saved.id]) return
-    const session: ChatSession = { ...saved, engine: savedEngine(saved), chat: settle(saved.chat), attachments: [], dormant: true }
+    // An unknown value (a file written by hand) reads as the stronger note.
+    const shortened: Shortened | undefined = saved.shortened === 'details' ? 'details' : saved.shortened ? 'messages' : undefined
+    const session: ChatSession = { ...saved, shortened, engine: savedEngine(saved), chat: settle(saved.chat), attachments: [], dormant: true }
     set((s) => ({ sessions: { ...s.sessions, [saved.id]: session }, order: [...s.order, saved.id] }))
     useEditor.getState().openChat(saved.id, saved.agent, true)
   },
@@ -226,7 +236,8 @@ async function wake(s: ChatSession): Promise<void> {
     }))
   }
   link(s.id, info.id)
-  update(s.id, (cs) => ({ ...cs, dormant: false, engine: info.engine || cs.engine, model: info.model || cs.model }))
+  // What the agent runs in now, not what it ran in before the restart.
+  update(s.id, (cs) => ({ ...cs, dormant: false, engine: info.engine || cs.engine, model: info.model || cs.model, profile: info.profile ?? undefined, sandbox: info.sandbox ?? undefined }))
 }
 
 /** A restored transcript is idle: nothing runs and unanswered questions expired. */

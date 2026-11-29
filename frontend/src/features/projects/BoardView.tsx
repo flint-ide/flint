@@ -19,7 +19,8 @@ import {
   type ItemInfo,
   type Status,
 } from './projects'
-import { followProjects, loadProject, openProject, openNewItem, openPlan, refreshProjects, setStatus, useProjects } from './store'
+import { followProjects, loadProject, openImportIssues, openProject, openNewItem, openPlan, refreshIssues, refreshProjects, setStatus, useProjects } from './store'
+import { Dropdown } from '../../components/ui/Dropdown'
 import { Button, IconButton, ViewToolbar } from '@flint-ide/ui'
 import { CountBadge, MarkerBadge } from '../../components/tasks/badges'
 import { Plus, RefreshCw } from '@flint-ide/ui/icons'
@@ -79,6 +80,17 @@ export function BoardView({ tab, active }: { tab: ContributedTab; active: boolea
           ✦ Plan with Agent…
         </Button>
         </span>
+        <Dropdown
+          align="end"
+          minWidth={190}
+          items={[
+            { label: 'Import Issues…', disabled: project.oldFormat, onSelect: () => openImportIssues(folder, 'board') },
+            { label: 'Refresh from Issues', disabled: project.oldFormat, onSelect: () => void refreshIssues(folder) },
+          ]}
+          trigger={(t) => (
+            <Button variant="ghost" size="sm" {...t} title="Import issues from GitHub, or update the linked items from them">Issues ⌄</Button>
+          )}
+        />
         <IconButton variant="ghost" size="sm" aria-label="Refresh" title="Refresh" onClick={() => void loadProject(folder)}>
           <RefreshCw />
         </IconButton>

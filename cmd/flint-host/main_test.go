@@ -110,6 +110,7 @@ type pipe struct {
 // its host, a terminal runs in it, and agent calls say agents are not
 // available.
 func TestRelayServesTerminalsAndRefusesAgents(t *testing.T) {
+	requirePTY(t)
 	if runtime.GOOS == "windows" {
 		t.Skip("unix only")
 	}
@@ -174,4 +175,15 @@ func TestRelayServesTerminalsAndRefusesAgents(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+// requirePTY skips a test when the environment forbids pseudo-terminals (a
+// sandbox without access to /dev/ptmx), so it reports a skip, not a failure.
+func requirePTY(t *testing.T) {
+	t.Helper()
+	f, err := os.OpenFile("/dev/ptmx", os.O_RDWR, 0)
+	if err != nil {
+		t.Skipf("no pseudo-terminals here: %v", err)
+	}
+	_ = f.Close()
 }

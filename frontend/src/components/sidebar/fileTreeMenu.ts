@@ -13,6 +13,7 @@ import { profileTestsInFile } from '../../store/profile'
 import { debugFile, debugTestsInFile } from '../../store/debug'
 import { testLang } from '../../lib/testFiles'
 import { extensionDebuggerFor, extensionTestRunnerFor } from '../../lib/extensionTools'
+import { builtinDebugger, canDebugFile, DEBUGGER_LABELS } from '../../lib/debugFiles'
 import { formatKeys } from '../../lib/commands'
 import { fileManagerName } from '../../lib/platform'
 import { fileMenuFor, useContributions } from '../../lib/contributions'
@@ -76,19 +77,18 @@ export function fileTreeMenu(roots: string[], targets: TreeEntry[], actions: Men
   const lang = single && !single.isDir ? testLang(single.path) : null
   if (lang) {
     items.push({ type: 'separator' }, { label: 'Run Tests', hint: single!.name, onSelect: () => void runTestsInFile(single!.path) })
-    if (lang === 'go') {
-      items.push(
-        { label: 'Debug Tests', hint: single!.name, onSelect: () => void debugTestsInFile(single!.path) },
-        { label: 'Profile Tests', hint: single!.name, onSelect: () => void profileTestsInFile(single!.path) },
-      )
-    }
+    items.push({ label: 'Debug Tests', hint: single!.name, onSelect: () => void debugTestsInFile(single!.path) })
+    if (lang === 'go') items.push({ label: 'Profile Tests', hint: single!.name, onSelect: () => void profileTestsInFile(single!.path) })
   }
   // Debuggers and test runners extensions add for the file's language.
   const runner = single && !single.isDir && extensionTestFile(single.path) ? extensionTestRunnerFor(single.path) : undefined
   const debuggerSpec = single && !single.isDir ? extensionDebuggerFor(single.path) : undefined
-  if (runner || debuggerSpec) items.push({ type: 'separator' })
+  // Python, JavaScript and TypeScript files debug with Flint's own debuggers when no extension claims them.
+  const builtin = single && !single.isDir && !debuggerSpec && canDebugFile(single.path, false) ? builtinDebugger(single.path) : null
+  const debugHint = debuggerSpec?.label ?? (builtin ? DEBUGGER_LABELS[builtin] : undefined)
+  if (runner || debugHint) items.push({ type: 'separator' })
   if (runner) items.push({ label: 'Run Tests', hint: runner.label, onSelect: () => void runTestsInFile(single!.path) })
-  if (debuggerSpec) items.push({ label: 'Debug File', hint: debuggerSpec.label, onSelect: () => void debugFile(single!.path) })
+  if (debugHint) items.push({ label: 'Debug File', hint: debugHint, onSelect: () => void debugFile(single!.path) })
   const history = single && !single.isDir && inRepo(root)
   if (history || changes.length > 0) items.push({ type: 'separator' })
   if (history) items.push({ label: 'Show History', onSelect: () => showFileHistory(single.path) })

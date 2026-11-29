@@ -9,6 +9,7 @@ import (
 // A shell that ignores SIGHUP survives Close; the manager kills its process
 // group once the grace period has passed, so its id is not held forever.
 func TestCloseKillsAShellThatIgnoresHangUp(t *testing.T) {
+	requirePTY(t)
 	rec := newRecorder()
 	m := NewManager(rec)
 	m.SetKillGrace(300 * time.Millisecond)
@@ -33,6 +34,7 @@ func TestCloseKillsAShellThatIgnoresHangUp(t *testing.T) {
 // The kill timer of a shell that left in time must not fire later at a
 // process id that may belong to someone else by then.
 func TestCloseDoesNotKillAShellThatLeavesInTime(t *testing.T) {
+	requirePTY(t)
 	rec := newRecorder()
 	m := NewManager(rec)
 	m.SetKillGrace(time.Hour)

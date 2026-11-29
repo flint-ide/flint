@@ -47,17 +47,18 @@ type BudgetStatus struct {
 	// task's when it runs in one.
 	Alerts []usage.Alert `json:"alerts"`
 	// Pause: new turns are refused while a not-overridden alert is listed.
+	// An agent's own budget (scope "agent") pauses whatever Pause says.
 	Pause bool `json:"pause"`
 }
 
 // Budget reports the spent budgets for the chat session sessionID.
 func (u *UsageAPI) Budget(sessionID string) BudgetStatus {
 	s := u.app.currentSettings().Usage
-	task := ""
+	task, limits := "", s.Limits()
 	if c, ok := u.app.usageChats.get(sessionID); ok {
-		task = u.app.taskByFolder(c.cwd)
+		task, limits = u.app.taskByFolder(c.cwd), c.limits(s)
 	}
-	alerts := u.app.usage.Over(s.Limits(), task, s.Prices)
+	alerts := u.app.usage.Over(limits, task, s.Prices)
 	if alerts == nil {
 		alerts = []usage.Alert{}
 	}
@@ -69,11 +70,11 @@ func (u *UsageAPI) Budget(sessionID string) BudgetStatus {
 // warning.
 func (u *UsageAPI) Override(sessionID string) error {
 	s := u.app.currentSettings().Usage
-	task := ""
+	task, limits := "", s.Limits()
 	if c, ok := u.app.usageChats.get(sessionID); ok {
-		task = u.app.taskByFolder(c.cwd)
+		task, limits = u.app.taskByFolder(c.cwd), c.limits(s)
 	}
-	if err := u.app.usage.Override(s.Limits(), task, s.Prices); err != nil {
+	if err := u.app.usage.Override(limits, task, s.Prices); err != nil {
 		return err
 	}
 	u.app.emit(eventUsageChanged)

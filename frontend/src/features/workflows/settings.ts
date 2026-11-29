@@ -25,6 +25,20 @@ export interface Schedule {
   days: Day[]
 }
 
+/** The values of sandboxNetwork (Go: workflows.NetworkMode). */
+export const SANDBOX_NETWORKS = ['off', 'loopback', 'on'] as const
+export type SandboxNetwork = (typeof SANDBOX_NETWORKS)[number]
+
+/**
+ * sandboxNetwork from untrusted JSON, as Go reads it: the boolean of older files (true is "on", false "loopback"),
+ * one of the three strings, a missing value as the default "loopback", anything else as "off".
+ */
+export function coerceSandboxNetwork(v: unknown): SandboxNetwork {
+  if (v === undefined || v === null) return 'loopback'
+  if (typeof v === 'boolean') return v ? 'on' : 'loopback'
+  return (SANDBOX_NETWORKS as readonly unknown[]).includes(v) ? (v as SandboxNetwork) : 'off'
+}
+
 export interface WorkflowSettings {
   /** How many times one step is taken before a failing check stops sending the work back (1 to 10). */
   maxAttempts: number
@@ -34,14 +48,20 @@ export interface WorkflowSettings {
   fallbackAgent: string
   /** Resume a run paused by a limit after this many minutes (0 to 720; 0 = wait for the user). */
   resumeAfterMinutes: number
-  /** Script steps run in a sandbox (on by default): they may write only in the run's worktree and temp folders. Agent steps are not affected. */
+  /** Script steps run in a sandbox (on by default): they may write only in the run's worktree, their own and the shared temp folders. Agent steps are not affected. */
   sandbox: 'off' | 'on'
-  /** The sandbox lets a script use the network. */
-  sandboxNetwork: boolean
+  /** What a sandboxed script may reach: nothing, its own loopback (local test servers; the default) or the network. */
+  sandboxNetwork: SandboxNetwork
+  /** The sandbox lets a script open Unix sockets (implied by the network). */
+  sandboxLocalSockets: boolean
+  /** The sandbox lets a script open pseudo-terminals. */
+  sandboxTerminals: boolean
   /** Extra folders a sandboxed script may write: absolute, or under ~/ (at most 10). */
   sandboxWritable: string[]
   /** Runs started at a time (at most 20). */
   schedules: Schedule[]
+  /** The largest file a step may leave (its artifacts), in KiB (1 to 16384). */
+  artifactMaxKiB: number
 }
 
 declare module '../../lib/settingsSections' {
@@ -57,9 +77,12 @@ export const DEFAULT_WORKFLOW_SETTINGS: WorkflowSettings = Object.freeze({
   fallbackAgent: '',
   resumeAfterMinutes: 0,
   sandbox: 'on',
-  sandboxNetwork: false,
+  sandboxNetwork: 'loopback',
+  sandboxLocalSockets: false,
+  sandboxTerminals: false,
   sandboxWritable: Object.freeze([]) as unknown as string[],
   schedules: Object.freeze([]) as unknown as Schedule[],
+  artifactMaxKiB: 1024,
 })
 
 const AGENT_NAME = /^[a-z][a-z0-9-]{0,31}$/
@@ -166,11 +189,14 @@ export function coerceWorkflowSettings(v: unknown): WorkflowSettings {
     nudges: intIn(o.nudges, 0, 5, DEFAULT_WORKFLOW_SETTINGS.nudges),
     fallbackAgent: typeof o.fallbackAgent === 'string' && AGENT_NAME.test(o.fallbackAgent) ? o.fallbackAgent : '',
     resumeAfterMinutes: intIn(o.resumeAfterMinutes, 0, 720, 0),
-    // The sandbox is on unless the file says a literal "off"; the network only for a literal true.
+    // The sandbox is on unless the file says a literal "off"; the switches only for a literal true.
     sandbox: o.sandbox === 'off' ? 'off' : 'on',
-    sandboxNetwork: o.sandboxNetwork === true,
+    sandboxNetwork: coerceSandboxNetwork(o.sandboxNetwork),
+    sandboxLocalSockets: o.sandboxLocalSockets === true,
+    sandboxTerminals: o.sandboxTerminals === true,
     sandboxWritable: coerceWritable(o.sandboxWritable),
     schedules: coerceSchedules(o.schedules),
+    artifactMaxKiB: intIn(o.artifactMaxKiB, 1, 16384, DEFAULT_WORKFLOW_SETTINGS.artifactMaxKiB),
   }
 }
 

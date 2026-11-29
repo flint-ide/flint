@@ -8,6 +8,7 @@ import (
 
 	as "flint/internal/agentsession"
 	"flint/internal/redact"
+	"flint/internal/settings"
 	"flint/internal/usage"
 )
 
@@ -37,21 +38,66 @@ type usageChat struct {
 	cwd   string
 	model string
 	label string // its first message
+	// profile is a defined agent's profile (its turn limit and budget); nil
+	// for none.
+	profile *as.Profile
+	// turnsBefore are the turns usage.json holds for chat when it was bound
+	// (a resumed chat's earlier turns).
+	turnsBefore int
+}
+
+// limits are the usage budgets of settings s for chat c: with its defined
+// agent's own daily budget when its profile has one.
+func (c usageChat) limits(s settings.Usage) usage.Limits {
+	return agentLimits(s.Limits(), c.agent, c.profile)
+}
+
+// agentLimits adds the daily budget of profile p (nil: none) of agent to l.
+func agentLimits(l usage.Limits, agent string, p *as.Profile) usage.Limits {
+	if p == nil || p.DailyUSD == 0 && p.DailyTokens == 0 {
+		return l
+	}
+	return l.ForAgent(agent, p.DailyUSD, p.DailyTokens)
 }
 
 // usageChats maps live session ids to their chats.
 type usageChats struct {
 	mu    sync.Mutex
 	chats map[string]usageChat
+	// turns counts each chat's turns since Flint started, from its first
+	// bind's turnsBefore, at every turn_end: the turns that report no usage
+	// (an error, a cancel) count for max-turns too, and a turn counts before
+	// the next prompt, whenever its usage is written.
+	turns map[string]int
 }
 
 func (u *usageChats) bind(sessionID string, c usageChat) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.chats == nil {
-		u.chats = map[string]usageChat{}
+		u.chats, u.turns = map[string]usageChat{}, map[string]int{}
 	}
 	u.chats[sessionID] = c
+	if _, ok := u.turns[c.chat]; !ok {
+		u.turns[c.chat] = c.turnsBefore
+	}
+}
+
+// turnEnded counts a turn of sessionID's chat.
+func (u *usageChats) turnEnded(sessionID string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if c, ok := u.chats[sessionID]; ok {
+		u.turns[c.chat]++
+	}
+}
+
+// turnCount is how many turns chat had: those counted since Flint started
+// or, when more, recorded (stored) in usage.json.
+func (u *usageChats) turnCount(chat string, stored int) int {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return max(u.turns[chat], stored)
 }
 
 func (u *usageChats) get(sessionID string) (usageChat, bool) {
@@ -101,6 +147,11 @@ func (a *App) closeUsage() {
 // observeUsage records a usage event off the agent's goroutine (the file is
 // written once per turn, never while events are being stamped).
 func (a *App) observeUsage(e as.Event) {
+	if e.Kind == as.KindTurnEnd {
+		// Synchronously: the next prompt's gate must see this turn.
+		a.usageChats.turnEnded(e.SessionID)
+		return
+	}
 	if e.Kind != as.KindUsage || e.Usage == nil || a.usage == nil {
 		return
 	}
@@ -128,7 +179,7 @@ func (a *App) recordUsage(sessionID string, c usageChat, u *as.Usage) {
 	}
 	a.emit(eventUsageChanged)
 	s := a.currentSettings().Usage
-	alerts, err := a.usage.Fire(s.Limits(), task, s.Prices)
+	alerts, err := a.usage.Fire(c.limits(s), task, s.Prices)
 	if err != nil {
 		a.logf("usage: %v", err)
 	}
@@ -168,14 +219,22 @@ func (a *App) taskTitle(id, scope string) string {
 }
 
 // usageGate refuses a new turn while a budget is spent, when the user asked
-// for that in settings and has not chosen to continue.
+// for that in settings and has not chosen to continue; and, whatever that
+// setting says, when a defined agent's chat reached its profile's turn
+// limit or the agent's own daily budget is spent (agentGate).
 func (a *App) usageGate(sessionID string) error {
-	s := a.currentSettings().Usage
-	if !s.PauseOverBudget || a.usage == nil {
+	if a.usage == nil {
 		return nil
 	}
 	c, ok := a.usageChats.get(sessionID)
 	if !ok {
+		return nil
+	}
+	s := a.currentSettings().Usage
+	if err := a.agentGate(s, c.agent, c.chat, c.profile); err != nil {
+		return err
+	}
+	if !s.PauseOverBudget {
 		return nil
 	}
 	blocked := a.usage.Blocked(s.Limits(), a.taskByFolder(c.cwd), s.Prices)
@@ -185,11 +244,49 @@ func (a *App) usageGate(sessionID string) error {
 	return fmt.Errorf("paused: %s. Choose Continue anyway in the budget warning above the chat, or raise the budget in Settings ▸ Usage", describeAlert(blocked[0]))
 }
 
+// agentGate refuses a turn of agent's chat (the id it started as; "" for
+// one that does not exist yet) under profile p (nil: none): the chat
+// reached max-turns, or the agent's daily budget is spent and not
+// overridden. Its own budget always pauses the agent, whatever
+// usage.pauseOverBudget says (setting it is asking for the pause), and only
+// that agent. workflows.LimitKind recognises both wordings as a hold
+// (TestUsageGateIsAWorkflowHold).
+func (a *App) agentGate(s settings.Usage, agent, chat string, p *as.Profile) error {
+	if p == nil || a.usage == nil {
+		return nil
+	}
+	if p.MaxTurns > 0 && chat != "" && a.usageChats.turnCount(chat, a.usage.Turns(chat)) >= p.MaxTurns {
+		turns := "turns"
+		if p.MaxTurns == 1 {
+			turns = "turn"
+		}
+		return fmt.Errorf("paused: this chat reached %s's limit of %d %s. Start a new chat with %s, or raise max-turns in its definition", agent, p.MaxTurns, turns, agent)
+	}
+	if p.DailyUSD == 0 && p.DailyTokens == 0 {
+		return nil
+	}
+	l := agentLimits(usage.Limits{CountCacheReads: s.CountCacheReads}, agent, p)
+	for _, al := range a.usage.Blocked(l, "", s.Prices) {
+		if al.Scope == usage.ScopeAgent {
+			key := "daily-usd"
+			if al.Kind == usage.KindTokens {
+				key = "daily-tokens"
+			}
+			return fmt.Errorf("paused: %s. Choose Continue anyway in the budget warning above the chat, or raise %s in its definition", describeAlert(al), key)
+		}
+	}
+	return nil
+}
+
 // describeAlert is one line about a spent budget.
 func describeAlert(al usage.Alert) string {
 	what := "today's budget"
-	if al.Scope == usage.ScopeTask {
+	switch al.Scope {
+	case usage.ScopeTask:
 		what = "this task's budget"
+	case usage.ScopeAgent:
+		_, agent, _ := strings.Cut(al.Key, "/")
+		what = agent + "'s daily budget"
 	}
 	if al.Kind == usage.KindTokens {
 		return fmt.Sprintf("%s of %.0f tokens is spent (%.0f)", what, al.Limit, al.Spent)

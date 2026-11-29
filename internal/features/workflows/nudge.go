@@ -32,21 +32,21 @@ func (o outcome) unanswered() bool {
 	return !o.pass && o.limit == "" && (o.reason == reasonNoResult || o.reason == reasonNoVerdict)
 }
 
-// nudge asks chat, which took r's current step, to finish when o is
+// nudge asks chat, which took r's step m, to finish when o is
 // unanswered and the attempt has asks left (workflows.nudges), and records
 // the ask through complete. It reports whether it asked: the caller then
 // waits for the chat's next turn instead of applying o.
-func (e *engine) nudge(ctx context.Context, r Run, chat string, o outcome, complete func(func(Run, policy, int64) Run) error) bool {
+func (e *engine) nudge(ctx context.Context, r Run, m int, chat string, o outcome, complete func(func(Run, int, policy, int64) Run) error) bool {
 	max := Section.Get(e.host.Settings()).Nudges
-	if !o.unanswered() || chat == "" || !r.valid() || r.Records[r.Current].Nudges >= max {
+	if !o.unanswered() || chat == "" || m < 0 || m >= len(r.Records) || r.Records[m].Nudges >= max {
 		return false
 	}
-	if err := e.host.PromptStepChat(ctx, chat, nudgeText(r.Steps[r.Current].Kind)); err != nil {
-		_ = complete(func(r Run, _ policy, now int64) Run {
-			return r.logged(now, r.Current, fmt.Sprintf("Could not ask %s to finish: %v", r.title(r.Current), err))
+	if err := e.host.PromptStepChat(ctx, chat, nudgeText(r.Steps[m].Kind)); err != nil {
+		_ = complete(func(r Run, m int, _ policy, now int64) Run {
+			return r.logged(now, m, fmt.Sprintf("Could not ask %s to finish: %v", r.title(m), err))
 		})
 		return false
 	}
-	_ = complete(func(r Run, _ policy, now int64) Run { return r.Nudged(max, now) })
+	_ = complete(func(r Run, m int, _ policy, now int64) Run { return r.Nudged(m, max, now) })
 	return true
 }

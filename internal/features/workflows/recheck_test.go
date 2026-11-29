@@ -1,6 +1,7 @@
 package workflows
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -49,7 +50,7 @@ func TestDecideMatchesTheFirstEvaluation(t *testing.T) {
 			if v.Pass {
 				want = passed(out)
 			}
-			if got := chatOutcome(kind, fin, out); got != want {
+			if got := chatOutcome(kind, fin, out); !reflect.DeepEqual(got, want) {
 				t.Errorf("%s %q: chatOutcome = %+v, Decide says %+v", kind, line, got, want)
 			}
 		}
@@ -151,7 +152,7 @@ func TestRechecked(t *testing.T) {
 
 func reflectEqualRuns(a, b Run) bool {
 	return a.State == b.State && a.Current == b.Current && a.Error == b.Error &&
-		slices.Equal(a.Records, b.Records) && len(a.Log) == len(b.Log)
+		reflect.DeepEqual(a.Records, b.Records) && len(a.Log) == len(b.Log)
 }
 
 func TestNotRecheckable(t *testing.T) {

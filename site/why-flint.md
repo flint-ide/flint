@@ -54,7 +54,7 @@ The editor and the Commit panel are there for this. The Commit panel, side-by-si
 Beyond the agents, Flint drives the CLIs you already use, with the same `PATH` and logins as your terminal:
 
 - **Git and GitHub**: commits, diffs and pull request review (`git`, and GitHub's API with your account).
-- **Run, test, debug and profile**: run configurations, a test tree, the Go debugger (Delve) and flame graphs.
+- **Run, test, debug and profile**: run configurations, a test tree, a debugger for Go, Python and JavaScript/TypeScript, and flame graphs.
 - **Databases**: PostgreSQL and ClickHouse with a visual EXPLAIN.
 - **An HTTP client** for `.http` files.
 - **Infrastructure**, as extensions you install: Docker and Compose, Kubernetes (apps by Flux, Argo CD and Helm, with *Diagnose with AI*), AWS profiles.
@@ -73,7 +73,7 @@ Elsewhere:
 - secrets are redacted before anything reaches an agent;
 - database passwords and API keys live in the system keyring (the macOS Keychain, or the Secret Service on Linux);
 - there is no telemetry;
-- the scripts of a workflow can run in the operating system's sandbox, which stops them reading your keys or writing outside their worktree (agent steps are not sandboxed by it).
+- the scripts of a workflow run in the operating system's sandbox, which stops them reading your keys or writing outside their worktree, and agent tasks' agents (workflow agent and review steps included) can run in it too, an opt-in setting; the network stays open for the agent's model provider.
 
 ### Open and simple
 
@@ -96,10 +96,10 @@ A rough guide, from Flint's point of view. Every tool here is good at what it wa
 - **You rely on a particular extension.** Flint has no extension marketplace: its [extensions](guides/extensions.md) come from one repository, [flint-ide/extensions](https://github.com/flint-ide/extensions), or from a folder, and there are only a few of them so far.
 - **You work on Windows.** Flint runs on macOS and Linux (x86_64 and arm64, with GTK 4 and WebKitGTK 6.0); Windows is planned.
 - **Your language isn't Go, TypeScript/JavaScript, Python or Rust.** Other languages get editing and search, but no language server out of the box.
-- **You need workflows that run steps in parallel or across several repositories.** A run takes its steps one after the other, in one repository, with a pass or fail result per step. Parallel steps, and a run across repositories, are not there yet; a [project item](guides/projects.md) can start one run per repository.
-- **You need agent steps confined.** The sandbox covers a workflow's script steps. Agents run with the approval policy of any chat, not in the sandbox.
+- **You need workflows that run across several repositories.** A run works in one repository. Checks and reviews can run at the same time, steps can be asked for files and run only when needed, but one run across repositories is not there yet; a [project item](guides/projects.md) can start one run per repository.
+- **You need every agent confined, or its network limited.** The [sandbox for agent tasks](guides/ai-agents.md#the-sandbox-for-agent-tasks) is opt-in and covers agents working in an agent task's worktree (workflow steps included), not chats in your workspace folders, and it leaves the network open: a confined agent can still send what it reads.
 - **You want AI completion as you type, above all.** Flint has optional ghost-text completion from a local model, but its focus is agents, not completion.
-- **You develop on a remote machine over SSH, or edit together in real time.** Neither is supported yet.
+- **You develop on a remote machine over SSH, or edit together in real time.** Neither is supported yet. On a server, the [headless build](how-to/run-flint-headless.md) runs workflows and agent tasks from the command line, but there is no remote editing.
 
 ## Next steps
 

@@ -1,8 +1,17 @@
-import type { ReactNode } from 'react'
-import { FileText, SquareTerminal } from '@flint-ide/ui/icons'
+import { useState, type ReactNode } from 'react'
+import { Button } from '@flint-ide/ui'
+import { FileText, Files, SquareTerminal } from '@flint-ide/ui/icons'
 import { KindLabel, KindTile, LookBadge, ReworkNote } from './StepParts'
 import type { StepLook } from './stepLook'
-import { attemptsText, noTextNote, onFailHint, outputLabel, stepWho, type StepInfo } from './workflows'
+import { artifactRows, attemptsText, conditionLabel, noTextNote, onFailHint, outputLabel, sizeText, stepWho, type StepInfo } from './workflows'
+
+/** What the run tab can do with a file a step left; omitted in the diagram of a definition. */
+export interface FileActions {
+  /** The kept copy as plain text, or a note why there is none. */
+  read: (path: string) => Promise<{ text: string; note: string }>
+  /** Opens the file as it is now in the run's worktree. */
+  open: (path: string) => void
+}
 
 interface Props {
   step: StepInfo
@@ -13,14 +22,16 @@ interface Props {
   look?: StepLook
   /** Buttons at the end of the head (Open chat, Open run tab). */
   actions?: ReactNode
+  files?: FileActions
 }
 
 /**
  * The step picked in the line, as a panel: its tile, title, kind and who takes it, its state; then what it is
  * told (prose) next to what it said or printed last (monospace). The diagram view and the run tab share it.
  */
-export function StepDetail({ step, index, steps, defaultAgent, look, actions }: Props) {
+export function StepDetail({ step, index, steps, defaultAgent, look, actions, files }: Props) {
   const fail = onFailHint(step, steps)
+  const cond = conditionLabel(step)
   const attempts = attemptsText(step)
   const said = outputLabel(step)
   const who = step.kind === 'script' && step.command ? step.command : stepWho(step, defaultAgent)
@@ -38,6 +49,8 @@ export function StepDetail({ step, index, steps, defaultAgent, look, actions }: 
             <span className={step.kind === 'script' && step.command ? 'fui-mono' : undefined}>{who}</span>
             {step.takenBy && step.agent && <span title="This agent reached its usage limit">instead of {step.agent}</span>}
             {attempts && <span>{attempts}</span>}
+            {cond && <span title="The step runs only when this holds">{cond.charAt(0).toUpperCase() + cond.slice(1)}</span>}
+            {step.parallel && <span title="These steps run at the same time">At the same time: {step.parallel}</span>}
             <ReworkNote text={fail} />
           </div>
         </div>
@@ -61,7 +74,50 @@ export function StepDetail({ step, index, steps, defaultAgent, look, actions }: 
             <pre className="wf-output fui-mono">{step.output}</pre>
           </div>
         )}
+        {(step.artifacts?.length ?? 0) > 0 && <FilesPane key={step.id} step={step} files={files} />}
       </div>
     </section>
+  )
+}
+
+/**
+ * The files a step must leave: each path and, after the step, its size, Show (the copy Flint keeps, as plain text:
+ * never rendered) and Open in worktree.
+ */
+function FilesPane({ step, files }: { step: StepInfo; files?: FileActions }) {
+  const [shown, setShown] = useState<{ path: string; text: string; note: string } | null>(null)
+  const show = async (path: string) => {
+    if (!files) return
+    if (shown?.path === path) return setShown(null)
+    setShown({ path, ...(await files.read(path)) })
+  }
+  return (
+    <div className="wf-pane">
+      <div className="wf-pane-head">
+        <Files aria-hidden />
+        Files it must leave
+      </div>
+      <ul className="wf-files">
+        {artifactRows(step).map(({ path, left }) => (
+          <li key={path} className="wf-file">
+            <span className="fui-mono truncate" title={path}>{path}</span>
+            {left && <span className="muted">{sizeText(left.size)}</span>}
+            {left && !left.kept && <span className="muted">{left.note}</span>}
+            {files && left?.kept && (
+              <Button variant="plain" size="sm" aria-pressed={shown?.path === path} onClick={() => void show(path)}>
+                {shown?.path === path ? 'Hide' : 'Show'}
+              </Button>
+            )}
+            {files && (
+              <Button variant="plain" size="sm" onClick={() => files.open(path)}>
+                Open in worktree
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {shown && (shown.note ? <p className="wf-prose muted">{shown.note}</p> : null)}
+      {shown && shown.text && <pre className="wf-output fui-mono" aria-label={`The copy of ${shown.path}`}>{shown.text}</pre>}
+    </div>
   )
 }

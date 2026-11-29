@@ -470,7 +470,8 @@ func TestMiscRequests(t *testing.T) {
 	if len(file.Diffs) != 1 || file.Diffs[0].NewText != "howdy\n" || !strings.Contains(file.Input, "write outside workspace") {
 		t.Fatalf("file permission = %+v", file)
 	}
-	if p := perms[1].Permission; p.ToolCall.Title != "Need network" || !strings.Contains(p.ToolCall.Input, "network") {
+	// Network access is the web: a profile without web refuses it.
+	if p := perms[1].Permission; p.ToolCall.Title != "Need network" || !strings.Contains(p.ToolCall.Input, "network") || p.ToolCall.Kind != agentsession.ToolFetch {
 		t.Fatalf("permissions request = %+v", p)
 	}
 	calls := h.rec.toolCalls()

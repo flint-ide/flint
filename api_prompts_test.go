@@ -151,6 +151,8 @@ func TestPromptsExpandGit(t *testing.T) {
 		t.Skip("git not installed")
 	}
 	api, root := promptsApp(t, true)
+	// The temporary folder may sit inside a repository (TMPDIR in a worktree): git must not look above it.
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(root))
 	if out, _ := api.Expand(root, "review", PromptInput{}); !strings.Contains(out, "(not a git repository)") {
 		t.Fatalf("outside git: %q", out)
 	}

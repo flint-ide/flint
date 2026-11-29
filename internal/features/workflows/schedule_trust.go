@@ -74,6 +74,16 @@ func (a *API) fingerprint(sc Schedule) (string, error) {
 	field("checkout", repo.Root)
 	for _, st := range steps {
 		field("step", st.ID, string(st.Kind), st.Agent, st.Run, st.OnFail, st.Text)
+		// The keys parallel, artifacts and if count only when set, so the
+		// fingerprint of a workflow without them stays what it was.
+		if st.Parallel != "" || len(st.Artifacts) > 0 || st.If != nil {
+			cond := ""
+			if st.If != nil {
+				raw, _ := json.Marshal(st.If)
+				cond = string(raw)
+			}
+			field(append([]string{"step-keys", st.Parallel, cond}, st.Artifacts...)...)
+		}
 		if st.Kind != KindScript {
 			continue
 		}

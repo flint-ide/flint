@@ -117,13 +117,35 @@ export function Delegate(folder: string, id: string, root: string): $Cancellable
 }
 
 /**
+ * ImportIssues makes an item from each of the issues numbers of the
+ * project's repository repo, linked to its issue. Go reads each issue
+ * again: what is written is the tracker's text. An issue already linked by
+ * a file of the project is skipped.
+ */
+export function ImportIssues(folder: string, repo: string, numbers: number[]): $CancellablePromise<$models.ImportResult> {
+    return $Call.ByID(2493140906, folder, repo, numbers).then(($result: any) => {
+        return $$createType4($result);
+    });
+}
+
+/**
+ * IssueSources lists the project's repositories whose issues can be
+ * imported, and why the others can't.
+ */
+export function IssueSources(folder: string): $CancellablePromise<$models.IssueSources> {
+    return $Call.ByID(3298995672, folder).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
+/**
  * Load reads a project with its items, problems, repositories and the
  * items' agent tasks. Items whose tasks moved on change status first (see
  * NextStatus).
  */
 export function Load(folder: string): $CancellablePromise<$models.Project> {
     return $Call.ByID(2913798303, folder).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType6($result);
     });
 }
 
@@ -146,7 +168,7 @@ export function Locate(folder: string, repo: string, dir: string): $CancellableP
  */
 export function NewItem(folder: string, title: string): $CancellablePromise<$models.ItemView> {
     return $Call.ByID(710887936, folder, title).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
     });
 }
 
@@ -156,7 +178,7 @@ export function NewItem(folder: string, title: string): $CancellablePromise<$mod
  */
 export function NewItemWith(folder: string, req: $models.NewItemRequest): $CancellablePromise<$models.ItemView> {
     return $Call.ByID(3441138136, folder, req).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
     });
 }
 
@@ -171,6 +193,14 @@ export function Open(folder: string): $CancellablePromise<$models.ProjectInfo> {
 }
 
 /**
+ * OpenIssue opens the issue of item id in the browser; the URL is built in
+ * Go from the reference and the configured host.
+ */
+export function OpenIssue(folder: string, id: string): $CancellablePromise<void> {
+    return $Call.ByID(3137444834, folder, id);
+}
+
+/**
  * PlanPrompt builds the prompt that asks an agent to split goal into items
  * of the project: the goal, the project's name, folder and repositories, the
  * item format with its limits, the agents available here, and how to use
@@ -181,7 +211,17 @@ export function Open(folder: string): $CancellablePromise<$models.ProjectInfo> {
  */
 export function PlanPrompt(folder: string, goal: string): $CancellablePromise<$models.PlanPrompt> {
     return $Call.ByID(2568547830, folder, goal).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType8($result);
+    });
+}
+
+/**
+ * PreviewIssues searches the issues of one of the project's repositories
+ * (q.Repo) and marks those already linked by an item.
+ */
+export function PreviewIssues(folder: string, q: $models.IssueQuery): $CancellablePromise<$models.IssuePreview> {
+    return $Call.ByID(1775144997, folder, q).then(($result: any) => {
+        return $$createType9($result);
     });
 }
 
@@ -191,7 +231,17 @@ export function PlanPrompt(folder: string, goal: string): $CancellablePromise<$m
  */
 export function Projects(): $CancellablePromise<$models.ProjectInfo[]> {
     return $Call.ByID(1687989125).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType10($result);
+    });
+}
+
+/**
+ * RefreshIssues updates the project's linked items from their issues
+ * (title, closed state) by SyncItem's rule. It never runs by itself.
+ */
+export function RefreshIssues(folder: string): $CancellablePromise<$models.RefreshResult> {
+    return $Call.ByID(3565087518, folder).then(($result: any) => {
+        return $$createType11($result);
     });
 }
 
@@ -208,12 +258,25 @@ export function RenameOldConfig(folder: string): $CancellablePromise<$models.Pro
 }
 
 /**
+ * ReportToIssue comments on the issue of item id with the item's delivered
+ * work, and closes it when the user chooses so, after a native question
+ * that shows the issue and the exact comment. Off unless
+ * projectIssues.writeBack is on; never in the background, never for an
+ * agent.
+ */
+export function ReportToIssue(folder: string, id: string): $CancellablePromise<$models.ReportResult> {
+    return $Call.ByID(91358051, folder, id).then(($result: any) => {
+        return $$createType12($result);
+    });
+}
+
+/**
  * SetStatus sets an item's status (the user's choice: any status to any
  * other), rewriting only its status line.
  */
 export function SetStatus(folder: string, id: string, status: string): $CancellablePromise<$models.ItemView> {
     return $Call.ByID(2865783975, folder, id, status).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
     });
 }
 
@@ -229,7 +292,17 @@ export function SetStatus(folder: string, id: string, status: string): $Cancella
  */
 export function StartWhenReady(folder: string, id: string, root: string): $CancellablePromise<$models.ItemView> {
     return $Call.ByID(1348452616, folder, id, root).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
+    });
+}
+
+/**
+ * TakeIssueTitle gives item id its issue's title (Use Issue Title, after a
+ * conflict) and a new sync base.
+ */
+export function TakeIssueTitle(folder: string, id: string): $CancellablePromise<$models.ItemView> {
+    return $Call.ByID(3665641311, folder, id).then(($result: any) => {
+        return $$createType7($result);
     });
 }
 
@@ -238,7 +311,12 @@ const $$createType0 = $models.ContextView.createFrom;
 const $$createType1 = $models.RepositoryView.createFrom;
 const $$createType2 = $models.ProjectInfo.createFrom;
 const $$createType3 = $models.DelegateResult.createFrom;
-const $$createType4 = $models.Project.createFrom;
-const $$createType5 = $models.ItemView.createFrom;
-const $$createType6 = $models.PlanPrompt.createFrom;
-const $$createType7 = $Create.Array($$createType2);
+const $$createType4 = $models.ImportResult.createFrom;
+const $$createType5 = $models.IssueSources.createFrom;
+const $$createType6 = $models.Project.createFrom;
+const $$createType7 = $models.ItemView.createFrom;
+const $$createType8 = $models.PlanPrompt.createFrom;
+const $$createType9 = $models.IssuePreview.createFrom;
+const $$createType10 = $Create.Array($$createType2);
+const $$createType11 = $models.RefreshResult.createFrom;
+const $$createType12 = $models.ReportResult.createFrom;

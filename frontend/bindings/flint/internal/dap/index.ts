@@ -4,6 +4,7 @@
 export {
     Breakpoint,
     EvaluateResult,
+    ExceptionInfo,
     Scope,
     Source,
     SourceBreakpoint,

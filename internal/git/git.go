@@ -147,7 +147,17 @@ func repoDriverOverrides(ctx context.Context, dir string) []string {
 // an archive can ship .git/hooks or point core.hooksPath at its own scripts.
 var Untrusted func(dir string) bool
 
+// Guard, when set (by the app), may refuse to run git in dir with args:
+// git there would follow links a confined agent could have rewritten to a
+// repository of its own (sandbox.GitLinks). Checked before anything runs.
+var Guard func(dir string, args []string) error
+
 func run(ctx context.Context, dir string, stdin []byte, args ...string) ([]byte, error) {
+	if Guard != nil {
+		if err := Guard(dir, args); err != nil {
+			return nil, &Error{Args: args, Msg: err.Error(), Err: err}
+		}
+	}
 	full := append(slices.Clone(safeConfig), repoDriverOverrides(ctx, dir)...)
 	if Untrusted != nil && Untrusted(dir) {
 		full = append(full, "-c", "core.hooksPath=/dev/null")

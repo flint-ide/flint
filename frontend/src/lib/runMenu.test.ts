@@ -30,6 +30,7 @@ describe('runWidgetMenu', () => {
     assert.equal(labels(items)[0], "Rerun 'web'")
     const debug = items[1]
     assert.ok('disabled' in debug && debug.disabled)
+    assert.equal('hint' in debug && debug.hint, 'Go, Python, npm and node only')
     const stop = items[2]
     assert.ok(!('disabled' in stop && stop.disabled))
   })

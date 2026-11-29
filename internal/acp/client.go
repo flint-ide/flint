@@ -79,6 +79,9 @@ type Options struct {
 	// ClientName and ClientVersion are sent as clientInfo (defaults
 	// "flint" / "0.0.0").
 	ClientName, ClientVersion string
+	// Wrap, when set, rewrites the resolved command line and environment
+	// before the agent starts (the sandbox launcher of a confined chat).
+	Wrap func(argv, env []string) ([]string, []string, error)
 }
 
 // Client is a connection to one agent subprocess.
@@ -108,6 +111,14 @@ func Start(ctx context.Context, opts Options, h Handler) (*Client, error) {
 	path, err := resolveCommand(opts.Command, env)
 	if err != nil {
 		return nil, err
+	}
+	if opts.Wrap != nil {
+		argv, wrapped, err := opts.Wrap(append([]string{path}, opts.Args...), env)
+		if err != nil {
+			return nil, err
+		}
+		path, env = argv[0], wrapped
+		opts.Args = argv[1:]
 	}
 	c, err := spawn(path, opts, env, h)
 	if err != nil {

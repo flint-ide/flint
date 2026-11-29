@@ -109,19 +109,20 @@ type App struct {
 	mcp        *mcpserver.Server // Flint's MCP server for its agents (api_mcp.go)
 	mcpSources *mcptools.Sources // what the MCP server's tools read
 	// actionGrants and configRuns serve the MCP tools that act (api_mcp_actions.go).
-	actionGrants actionGrants
-	configRuns   configRuns
-	orchGrants   orchGrants            // what the user allowed each chat to orchestrate (orch_grant.go)
-	notices      orchestrate.Notices   // what a chat's children have to tell it (chat_notify.go)
-	tasks        *agenttask.Tracker    // state of agent tasks from their chats
-	orch         *orchestrate.Registry // every chat's place in the tree, state and output (chat_open.go)
-	sessions     *restore.Store
-	usage        *usage.Store // agent usage per day (usage_state.go)
-	usageChats   usageChats
-	queue        taskQueue        // slots of agent tasks being started (tasks_queue.go)
-	files        fuzzy.Index      // quick-open file list of the open folder
-	http         *httpfile.Client // requests of .http files, sent only on demand
-	features     *feature.Set     // the feature modules (features.go)
+	actionGrants  actionGrants
+	configRuns    configRuns
+	orchGrants    orchGrants            // what the user allowed each chat to orchestrate (orch_grant.go)
+	notices       orchestrate.Notices   // what a chat's children have to tell it (chat_notify.go)
+	tasks         *agenttask.Tracker    // state of agent tasks from their chats
+	orch          *orchestrate.Registry // every chat's place in the tree, state and output (chat_open.go)
+	sessions      *restore.Store
+	usage         *usage.Store // agent usage per day (usage_state.go)
+	usageChats    usageChats
+	chatSandboxes chatSandboxes    // the confined chats' views (agents_sandbox.go)
+	queue         taskQueue        // slots of agent tasks being started (tasks_queue.go)
+	files         fuzzy.Index      // quick-open file list of the open folder
+	http          *httpfile.Client // requests of .http files, sent only on demand
+	features      *feature.Set     // the feature modules (features.go)
 
 	projMu   sync.Mutex
 	roots    []string                    // open project folders, the primary one first
@@ -199,9 +200,10 @@ func NewApp() (*App, error) {
 	a.debugEvents = newDebugEvents(a)
 	a.debugs = dap.NewManager(a.debugEvents)
 	a.lsp = lsp.NewManager()
-	a.lsp.Trusted = a.isTrusted
+	a.lsp.Trusted = a.runTrusted // not a confined agent's worktree
 	a.lsp.Config = func(language string) lsp.ServerConfig { return a.currentSettings().ServerConfig(language) }
-	git.Untrusted = func(dir string) bool { return !a.isTrusted(dir) }
+	git.Untrusted = func(dir string) bool { return !a.runTrusted(dir) }
+	git.Guard = a.gitGuard // a confined agent's worktree (agents_sandbox.go)
 	a.profiles = newProfiles()
 	// Before anything reads settings or state: their sections and keys.
 	if err := registerFeatures(); err != nil {

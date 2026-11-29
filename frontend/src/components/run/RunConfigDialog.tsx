@@ -8,7 +8,8 @@ import {
 import { formatEnv, joinArgs, parseEnv, splitArgs } from '../../lib/shellArgs'
 import { Modal } from '../layout/Modal'
 import { Select } from '../ui/Select'
-import { Alert, Button, Field, FieldDescription, FieldLabel, Form, FormActions, Input, Textarea } from '@flint-ide/ui'
+import { Alert, Button, Field, FieldDescription, FieldLabel, Form, FormActions, Input, Segment, Textarea } from '@flint-ide/ui'
+import { debuggerNote, formDebugger } from '../../lib/debugFiles'
 
 interface Props {
   editing: { config: RunConfig; replaces: string | null }
@@ -20,6 +21,7 @@ const TYPES: { value: RunType; label: string; hint: string }[] = [
   { value: 'command', label: 'Command', hint: 'program or shell line' },
   { value: 'go', label: 'Go', hint: 'go build + run' },
   { value: 'npm', label: 'npm script', hint: 'package.json' },
+  { value: 'python', label: 'Python', hint: 'script or module' },
   { value: 'make', label: 'Make', hint: 'Makefile target' },
 ]
 
@@ -30,8 +32,9 @@ export function RunConfigDialog({ editing }: Props) {
   const [buildFlags, setBuildFlags] = useState(joinArgs(editing.config.buildFlags))
   const [env, setEnv] = useState(formatEnv(editing.config.env))
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
-  const debuggable = useRun((s) => s.capabilities[editing.config.id]?.debug ?? editing.config.type === 'go')
+  const savedDebugger = useRun((s) => s.capabilities[editing.config.id]?.debugger)
   const type = config.type as RunType
+  const [pythonModule, setPythonModule] = useState(!!editing.config.module)
   const update = (patch: Partial<RunConfig>) => setConfig((c) => runconfig.Config.createFrom({ ...c, ...patch }))
 
   /** The configuration as saved: only the fields its type uses. */
@@ -51,6 +54,8 @@ export function RunConfigDialog({ editing }: Props) {
       buildFlags: type === 'go' ? list(buildFlags) : undefined,
       script: type === 'npm' ? config.script : undefined,
       target: type === 'make' ? config.target || undefined : undefined,
+      program: type === 'python' && !pythonModule ? config.program?.trim() : undefined,
+      module: type === 'python' && pythonModule ? config.module?.trim() : undefined,
       debug: config.debug,
       profileURL: config.profileURL?.trim() || undefined,
     })
@@ -115,6 +120,29 @@ export function RunConfigDialog({ editing }: Props) {
             <Input label="Arguments" wrapperClassName="grow" value={args} placeholder="--port 3000" onChange={(e) => setArgs(e.target.value)} />
           </div>
         )}
+        {type === 'python' && (
+          <>
+            <Field>
+              <FieldLabel>Runs</FieldLabel>
+              <Segment
+                size="sm"
+                aria-label="Python runs"
+                options={[{ value: 'script', label: 'Script' }, { value: 'module', label: 'Module' }]}
+                value={pythonModule ? 'module' : 'script'}
+                onValueChange={(v) => setPythonModule(v === 'module')}
+              />
+            </Field>
+            <div className="form-row">
+              {pythonModule ? (
+                <Input label="Module" wrapperClassName="grow" value={config.module ?? ''} placeholder="pytest or app.main" required onChange={(e) => update({ module: e.target.value })} />
+              ) : (
+                <Input label="Script" wrapperClassName="grow" value={config.program ?? ''} placeholder="app.py (relative to the working directory)" required onChange={(e) => update({ program: e.target.value })} />
+              )}
+              <Input label="Arguments" wrapperClassName="grow" value={args} placeholder={pythonModule ? 'tests/test_api.py::test_login -x' : '--port 8000'} onChange={(e) => setArgs(e.target.value)} />
+            </div>
+            <FieldDescription>Runs with the interpreter from Settings ▸ Debugger, else the folder’s .venv or venv, else python3.</FieldDescription>
+          </>
+        )}
         {type === 'make' && (
           <Input label="Target" value={config.target ?? ''} placeholder="default target" onChange={(e) => update({ target: e.target.value })} />
         )}
@@ -125,7 +153,7 @@ export function RunConfigDialog({ editing }: Props) {
         </div>
         <Textarea label="Environment" className="run-env" rows={3} value={env} placeholder={'KEY=value\nDEBUG=1'} spellCheck={false} onChange={(e) => setEnv(e.target.value)} />
         <Input label="Profile URL" value={config.profileURL ?? ''} placeholder="http://localhost:6060/debug/pprof/profile?seconds=10 (optional, net/http/pprof)" onChange={(e) => update({ profileURL: e.target.value })} />
-        {debuggable && type === 'go' && <FieldDescription>Debugging (dlv dap) will hook into this configuration.</FieldDescription>}
+        <FieldDescription>{debuggerNote(formDebugger(type, editing.config.type, savedDebugger))}</FieldDescription>
 
         {status.kind === 'error' && <Alert size="inline" variant="negative">{status.message}</Alert>}
         <FormActions align="start">

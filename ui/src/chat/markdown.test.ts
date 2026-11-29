@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { growth } from './growth'
 import { codeText, fenceParts, inlineTokens, parseLine } from './markdown'
 
 describe('fenceParts', () => {
@@ -42,11 +43,18 @@ describe('parseLine', () => {
   })
   it('stays linear on long runs of spaces (no ReDoS)', () => {
     const spaces = ' '.repeat(50_000)
-    const started = Date.now()
     assert.equal(parseLine(`* ${spaces}x`, false)?.kind, 'bullet')
     assert.equal(parseLine(`# ${spaces}`, false)?.kind, 'heading')
     assert.deepEqual(parseLine(`*${spaces}`, false), { kind: 'bullet', marker: '•', text: '' })
-    assert.ok(Date.now() - started < 200)
+    // How the cost grows, not how long it takes, so a busy machine does not
+    // fail it: 8× the spaces costs about 8× for linear matching and about 64×
+    // for the quadratic backtracking this guards against (at 32,000 spaces
+    // one such call takes about a second).
+    const shapes: ((s: string) => string)[] = [(s) => `* ${s}x`, (s) => `# ${s}`, (s) => `*${s}`]
+    for (const shape of shapes) {
+      const ratio = growth((n) => shape(' '.repeat(n)), (line) => parseLine(line, false), 4000, 8, () => performance.now())
+      assert.ok(ratio < 24, `${shape('…')}: 8× the spaces cost ${ratio.toFixed(1)}×`)
+    }
   })
 })
 

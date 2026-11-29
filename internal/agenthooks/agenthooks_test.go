@@ -77,6 +77,7 @@ func newStateRecorder() *stateRecorder               { return &stateRecorder{sta
 // child of the program in the terminal, output captured), produces the state
 // the terminal's scanner understands.
 func TestHookCommandsReachTheTerminalScanner(t *testing.T) {
+	requirePTY(t)
 	s := parse(t, ClaudeSettings())
 	for event, groups := range s.Hooks {
 		command := groups[0].Hooks[0].Command
@@ -215,4 +216,15 @@ func TestEnsureRefusesAnEmptyDirectory(t *testing.T) {
 	if _, err := Ensure(""); err == nil {
 		t.Error("Ensure(\"\") wrote somewhere relative")
 	}
+}
+
+// requirePTY skips a test when the environment forbids pseudo-terminals (a
+// sandbox without access to /dev/ptmx), so it reports a skip, not a failure.
+func requirePTY(t *testing.T) {
+	t.Helper()
+	f, err := os.OpenFile("/dev/ptmx", os.O_RDWR, 0)
+	if err != nil {
+		t.Skipf("no pseudo-terminals here: %v", err)
+	}
+	_ = f.Close()
 }

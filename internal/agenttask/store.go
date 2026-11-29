@@ -73,6 +73,12 @@ type Task struct {
 	// Empty for a task the user made, and in state files written before it.
 	// Set only by Go, never taken from the UI.
 	Origin string `json:"origin,omitempty"`
+	// Sandboxed marks a task whose worktree a confined agent has worked in
+	// (docs/design/agent-sandbox.md), and GitCommon is the repository's
+	// common git folder then: Flint checks the worktree's links to it before
+	// it runs git there (git.Guard). Set only by Go.
+	Sandboxed bool   `json:"sandboxed,omitempty"`
+	GitCommon string `json:"gitCommon,omitempty"`
 }
 
 // MaxOrigin bounds Task.Origin (bytes).

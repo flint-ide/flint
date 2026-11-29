@@ -254,3 +254,52 @@ func TestReadFiles(t *testing.T) {
 		}
 	}
 }
+
+// A caller that took the lock itself hands it to Start (Options.Unlock):
+// Start does not take it again, and releases it on failure and on Close.
+func TestSocketHeldLock(t *testing.T) {
+	reg, err := cli.NewRegistry(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	classify := func(int) cli.Caller { return cli.Caller{} }
+	for _, tc := range []struct {
+		name     string
+		registry *cli.Registry
+		wantErr  bool
+	}{
+		{"starts", reg, false},
+		{"fails", nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := PathsIn(shortDir(t))
+			if err := hostmode.PrepareRunDir(p.Dir); err != nil {
+				t.Fatal(err)
+			}
+			release, err := hostmode.AcquireLock(p.Lock)
+			if err != nil {
+				t.Fatal(err)
+			}
+			released := 0
+			srv, err := Start(Options{Paths: p, Registry: tc.registry, Classify: classify, Unlock: func() { released++; release() }})
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("Start: %v", err)
+			}
+			if srv != nil {
+				// Held all along: a second Flint is refused.
+				if _, err := Start(Options{Paths: p, Registry: reg, Classify: classify}); !errors.Is(err, hostmode.ErrAlreadyRunning) {
+					t.Errorf("a second Start: %v", err)
+				}
+				srv.Close()
+			}
+			if released != 1 {
+				t.Errorf("the lock was released %d times", released)
+			}
+			again, err := hostmode.AcquireLock(p.Lock)
+			if err != nil {
+				t.Fatalf("the lock is still held: %v", err)
+			}
+			again()
+		})
+	}
+}

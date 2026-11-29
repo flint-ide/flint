@@ -58,6 +58,29 @@ type Options struct {
 	// conversation (a defined agent's, internal/agentdefs): the
 	// developerInstructions of thread/start and thread/resume.
 	Instructions string
+	// Profile narrows what every session may do (a defined agent's,
+	// agentsession.Profile): see narrowed.
+	Profile agentsession.Profile
+}
+
+// Profile is the profile every session of d runs with
+// (agentsession.Profiled).
+func (d *Driver) Profile() agentsession.Profile { return d.opts.Profile }
+
+// narrowed is the approval policy and sandbox of a thread under profile p:
+// without edit tools the sandbox is read-only; without commands, or with
+// approvals narrowed or a scope, the policy is "untrusted", so Codex asks
+// before every edit and every command that is not one of its known reads
+// (with "on-request" it edits inside its workspace without asking, and a
+// scope could not be kept). It only ever tightens what it is given.
+func narrowed(p agentsession.Profile, approval, sandbox string) (string, string) {
+	if !p.Has(agentsession.ToolSetEdit) {
+		sandbox = "read-only"
+	}
+	if !p.Has(agentsession.ToolSetCommands) || p.NarrowsApproval() {
+		approval = "untrusted"
+	}
+	return approval, sandbox
 }
 
 // current returns the options for a new session.
@@ -156,8 +179,15 @@ func (d *Driver) start(ctx context.Context, cwd, resumeID string, sink agentsess
 		mcp.Revoke()
 		return agentsession.SessionInfo{}, fmt.Errorf("codex: %w", err)
 	}
+	// A confined chat (agentsession.WithConfiner) starts through the
+	// sandbox launcher; the supportsHTTPMCP probe above runs no agent code.
+	argv, env, err := agentsession.Confine(ctx, append([]string{path}, args...), env)
+	if err != nil {
+		mcp.Revoke()
+		return agentsession.SessionInfo{}, fmt.Errorf("codex: %w", err)
+	}
 	s := newSession(cwd, sink)
-	proc, err := startProcess(spawnSpec{path: path, args: args, dir: cwd, env: env}, s.handleRequest, s.handleNotification, s.onExit)
+	proc, err := startProcess(spawnSpec{path: argv[0], args: argv[1:], dir: cwd, env: env}, s.handleRequest, s.handleNotification, s.onExit)
 	if err != nil {
 		mcp.Revoke()
 		s.events.close()
@@ -172,7 +202,7 @@ func (d *Driver) start(ctx context.Context, cwd, resumeID string, sink agentsess
 	s.proc = proc
 	s.mu.Unlock()
 
-	info, err := s.handshake(ctx, opts, resumeID)
+	info, err := s.handshake(ctx, opts, resumeID, agentsession.Confined(ctx))
 	if err == nil {
 		err = d.register(info.ID, s)
 	}

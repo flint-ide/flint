@@ -212,11 +212,13 @@ func (h featureHost) RunConfiguration(ctx context.Context, taskID, name string, 
 		return feature.RunResult{}, err
 	}
 	var confine func(runconfig.Launch) (runconfig.Launch, string, error)
+	var sb *stepSandbox
 	if opts.Sandbox != nil {
-		sb, err := a.stepSandbox(task.Worktree, *opts.Sandbox)
+		sb, err = a.stepSandbox(task.Worktree, *opts.Sandbox)
 		if err != nil {
 			return feature.RunResult{}, err
 		}
+		defer sb.cleanup() // the run has ended, however it ended
 		confine = sb.confine
 	}
 	// What later steps run or read in the worktree (agent settings and
@@ -228,15 +230,25 @@ func (h featureHost) RunConfiguration(ctx context.Context, taskID, name string, 
 		return feature.RunResult{}, fmt.Errorf("Flint cannot check what the worktree holds for later steps, so the script did not run: %w", err)
 	}
 	id := stepRunPrefix + randomID()
-	res, err := a.runStepConfig(ctx, id, task.Worktree, cfg, confine)
+	// The tools come from the checkout, as RunLaunch's (what the user saw
+	// and approved, and a schedule's fingerprint): a .venv is gitignored,
+	// so the worktree has none.
+	res, err := a.runStepConfig(ctx, id, task.Worktree, cfg, a.toolsFor(task.Checkout, cfg), confine)
 	changed := sandbox.ChangedSince(task.Worktree, before)
 	if err != nil {
 		return feature.RunResult{ID: id, Changed: changed}, err
 	}
-	return feature.RunResult{
+	out := feature.RunResult{
 		ID: id, Code: res.Code, Stopped: res.Stopped, Error: res.Error,
 		Output: a.stepRunOutput(id, task.Worktree), Changed: changed,
-	}, nil
+	}
+	if sb != nil {
+		out.SandboxNetwork = sb.grantedNetwork()
+	}
+	if sb != nil && res.Code != 0 && !res.Stopped && res.Error == "" {
+		out.SandboxCauses = sb.causes(out.Output)
+	}
+	return out, nil
 }
 
 // RunLaunch resolves the configuration called name of checkout as
@@ -255,7 +267,7 @@ func (h featureHost) RunLaunch(checkout, name string) (feature.RunLaunch, error)
 	if err != nil {
 		return feature.RunLaunch{}, err
 	}
-	l, err := runconfig.Resolve(checkout, cfg)
+	l, err := h.a.resolveRun(checkout, cfg)
 	if err != nil {
 		return feature.RunLaunch{}, fmt.Errorf("run configuration %q: %w", name, err)
 	}
@@ -277,7 +289,11 @@ func runLaunch(checkout, name string, l runconfig.Launch) feature.RunLaunch {
 // ScriptSandbox is what this system can enforce for a script step.
 func (h featureHost) ScriptSandbox() feature.SandboxSupport {
 	s := probeSandbox()
-	return feature.SandboxSupport{Available: s.Available, Mechanism: s.Mechanism, Reason: s.Reason}
+	out := feature.SandboxSupport{Available: s.Available, Mechanism: s.Mechanism, Reason: s.Reason}
+	if s.Available {
+		out.Loopback, out.LoopbackReason = probeLoopback()
+	}
+	return out
 }
 
 // checkoutConfig finds the configuration called name in checkout: the saved
@@ -307,11 +323,11 @@ func checkoutConfig(checkout, name string) (runconfig.Config, error) {
 // runStepConfig starts cfg under id with root as its project folder, in a
 // run tab the UI adopts (as mcpActor.StartConfig does), and waits for its
 // end without polling. When ctx ends first the run is stopped. confine, when
-// set, rewrites the launch (startConfigWith).
-func (a *App) runStepConfig(ctx context.Context, id, root string, cfg runconfig.Config, confine func(runconfig.Launch) (runconfig.Launch, string, error)) (runner.Result, error) {
+// set, rewrites the launch (startConfigWith); cfg runs with tools.
+func (a *App) runStepConfig(ctx context.Context, id, root string, cfg runconfig.Config, tools runconfig.Tools, confine func(runconfig.Launch) (runconfig.Launch, string, error)) (runner.Result, error) {
 	ended := a.runEvents.await(id)
 	a.emit(eventRunAdopt, RunAdopt{ID: id, Kind: "config", Title: cfg.Name, Root: root, Config: &cfg})
-	if err := a.startConfigWith(id, root, cfg, mcptools.RunCols, mcptools.RunRows, confine); err != nil {
+	if err := a.startConfigWith(id, root, cfg, tools, mcptools.RunCols, mcptools.RunRows, confine); err != nil {
 		a.runEvents.failed(id, err)
 		return runner.Result{}, fmt.Errorf("run %q: %w", cfg.Name, err)
 	}
@@ -353,4 +369,13 @@ func shortText(s string, n int) string {
 
 // BudgetPause is budgetPause for no task: today's budget, which every new
 // turn is checked against.
-func (h featureHost) BudgetPause() error { return h.a.budgetPause("") }
+func (h featureHost) BudgetPause() error { return h.a.budgetPause("", "") }
+
+// GitHubIssues is the app's GitHub client (nil before it exists: never a
+// typed nil in the interface).
+func (h featureHost) GitHubIssues() feature.GitHubIssues {
+	if h.a.github == nil {
+		return nil
+	}
+	return h.a.github
+}

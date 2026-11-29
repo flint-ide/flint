@@ -81,7 +81,7 @@ The file is readable only by your user. It never contains secrets: database pass
     "contextLines": 100
   },
   "inlineEdit": { "contextLines": 60 },
-  "agentTasks": { "worktreeDir": "~/worktrees", "branchPrefix": "agent/", "maxParallel": 3 },
+  "agentTasks": { "worktreeDir": "~/worktrees", "branchPrefix": "agent/", "maxParallel": 3, "sandbox": "off", "sandboxWritable": ["~/.cache/go-build"], "sandboxLocalSockets": false },
   "orchestration": { "enabled": false, "maxChildren": 4, "maxDepth": 2, "maxWaitSeconds": 600, "notifyParent": true, "outputLines": 200, "maxAutoTurns": 40 },
   "usage": {
     "retentionDays": 90,
@@ -130,6 +130,7 @@ The file is readable only by your user. It never contains secrets: database pass
 | `prReview` | object | see below | Handing a pull request's review comments to the agent: threads per draft, code lines around a comment. See [prReview](#prreview). |
 | `github` | object | see below | The GitHub host, the OAuth App Sign in with GitHub uses, scopes and the retry wait. See [github](#github). |
 | `sessions` | object | see below | Background terminals: shells that keep running when Flint closes (off by default). See [sessions](#sessions). |
+| `debug` | object | see below | The programs that debug Python and Node: interpreter, js-debug, node. See [debug](#debug). |
 | `machines` | array | `[]` | Remote machines for terminals over SSH. See [machines](#machines). |
 <!-- include-rows _settings/*.md -->
 
@@ -300,6 +301,9 @@ Used by [agent tasks](../guides/ai-agents.md#agent-tasks-agents-in-parallel).
 | `worktreeDir` | string | `""` | Folder for task worktrees, which go to `<worktreeDir>/<repository>/<branch>`. An absolute path or one starting with `~/`, up to 1024 characters. Empty puts them in `<repository>.worktrees/<branch>` next to the main checkout, like **New Worktree…** in the branch widget. |
 | `branchPrefix` | string | `"agent/"` | Starts every task branch, followed by a name made from the task's first line. Letters, digits, `.`, `_`, `-` and `/`, up to 40 characters; may be empty. It may not start with `-`, `/` or `.`, or contain `..`, `//` or `/.`. |
 | `maxParallel` | integer | `3` | How many agent tasks may work at the same time, from 0 to 32. A task started beyond it waits in [the queue](../guides/ai-agents.md#the-queue) until a working task settles. `0` means no limit. A [joint group](../guides/ai-agents.md#joint-groups-one-agent-in-several-repositories) (one agent in several repositories) counts as one task. |
+| `sandbox` | string | `"off"` | `"on"` starts the agent of every chat in an agent task's worktree in the operating system's sandbox, and keeps those worktrees in Restricted Mode for what Flint runs outside it: see [The sandbox for agent tasks](../guides/ai-agents.md#the-sandbox-for-agent-tasks). Needs a `branchPrefix` with a folder (`agent/`). A missing value is off; an unknown value (from a newer Flint) reads as on and cannot be saved. |
+| `sandboxWritable` | string[] | `[]` | More folders a confined agent may write (a build cache, a custom agent's data folder), at most 10, each absolute or starting with `~/`, and existing when you save. A folder that is, holds or sits inside a protected place or an agent's or tool's configuration (`~/.claude`, `~/.claude.json`, `~/.codex`, `~/.config`, `~/.local/bin`, shell profiles) is not granted, and the chat's tooltip says so. |
+| `sandboxLocalSockets` | boolean | `false` | Lets a confined agent open Unix sockets (the Docker socket, `ssh-agent`). Linux only: on macOS they stay open while the network is. |
 
 Slashes in a branch name become dashes in the folder name. The tasks themselves are kept in `state.json`.
 
@@ -400,6 +404,20 @@ Background terminals: terminals run in a separate Flint process, so closing the 
 | `replayKiB` | integer (KiB) | 64–8192 | `1024` | How much recent output the host keeps per terminal for the window that reattaches. Applies to terminals started afterwards. |
 
 Out-of-range numbers are clamped; `0` or a missing number is the default. **Quit and Stop Background Sessions** (next to Quit in the menu) ends the background shells and the host. See [Background terminals](https://github.com/flint-ide/flint/blob/main/docs/FEATURES.md#background-terminals).
+
+### debug
+
+The programs Flint debugs Python and JavaScript/TypeScript with. Edited in **Settings ▸ Debugger**, which shows what Flint would use now. These are your settings only: a repository's files can't choose them. Each value is a name looked up on your `PATH`, an absolute path, or a path starting with `~/`; a path relative to the folder, or one starting with `-`, is refused.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `python` | string | `""` | The interpreter for `python` run configurations and for debugpy (which must be installed for it). Empty: the folder's `.venv/bin/python`, then `venv/bin/python`, then `python3` and `python` on your `PATH`. |
+| `jsDebug` | string | `""` | js-debug's DAP server: the path of `js-debug/src/dapDebugServer.js` from a [js-debug-dap release](https://github.com/microsoft/vscode-js-debug/releases), or of a program that starts it (Mason's `js-debug-adapter`). Empty: `js-debug-adapter` on your `PATH`, then Mason's default folder. |
+| `node` | string | `""` | The `node` that runs `dapDebugServer.js` and your program. Empty: `node` on your `PATH`. |
+
+```json
+"debug": { "python": "~/.pyenv/versions/3.12.4/bin/python", "jsDebug": "~/tools/js-debug/src/dapDebugServer.js" }
+```
 
 ### machines
 

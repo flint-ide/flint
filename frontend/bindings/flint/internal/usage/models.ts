@@ -10,12 +10,12 @@ import { Create as $Create } from "@wailsio/runtime";
  */
 export class Alert {
     /**
-     * ScopeDay or ScopeTask
+     * ScopeDay, ScopeTask or ScopeAgent
      */
     "scope": string;
 
     /**
-     * the day (YYYY-MM-DD) or the task id
+     * the day (YYYY-MM-DD), the task id or AgentKey
      */
     "key": string;
 

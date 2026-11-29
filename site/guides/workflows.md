@@ -107,7 +107,7 @@ Line by line:
 - **`type: review`** makes a new chat of another agent review the change. It passes when the reviewer ends with `RESULT: PASS`; otherwise its findings go back to `Implement`.
 - **`type: gate`** is a step for you. The run waits until you click Approve.
 
-A fifth kind, `type: workflow` with `workflow: <name>`, runs another workflow's steps in its place (at most 3 levels, no cycles). The limits: 30 steps after sub-workflows are put in, 64 KiB per file, 16,000 characters per step, and the first step must be an agent step. A file that breaks a rule is listed under **Problems** in the Workflows panel with the reason and is not offered.
+A fifth kind, `type: workflow` with `workflow: <name>`, runs another workflow's steps in its place (at most 3 levels, no cycles). Three more keys are optional: `parallel` ([Run checks at the same time](#run-checks-at-the-same-time)), `artifacts` ([Ask a step for a file](#ask-a-step-for-a-file)) and `if` ([Run a step only when it is needed](#run-a-step-only-when-it-is-needed)). The limits: 30 steps after sub-workflows are put in, 64 KiB per file, 16,000 characters per step, and the first step must be an agent step. A file that breaks a rule is listed under **Problems** in the Workflows panel with the reason and is not offered.
 
 A workflow file holds names, not commands: the agents and run configurations you already have. It cannot define a command line, an environment or a permission.
 
@@ -134,9 +134,74 @@ Flint reads the configuration from the checkout the run started from, not from t
 
 The first time you start a workflow with a script step in a repository, and you have switched the [sandbox](#the-sandbox) off, Flint asks whether to run scripts without a sandbox there. It shows the command line the step will run; your answer is kept for that repository. With the sandbox on, which is the default, Flint asks nothing.
 
-**First run in a Go or npm project.** The step runs in the [sandbox](#the-sandbox), which writes only in the run's folder and temp folders and has no network. A first failure is usually a build cache or a download. Add the cache folder under **Settings ▸ Workflows ▸ Extra folders a script may write**: `~/Library/Caches/go-build` (macOS) or `~/.cache/go-build` (Linux) for Go, `~/.npm` for npm. Turn on **Allow network in the sandbox** if the test downloads dependencies. A failed sandboxed step says so in the run's error.
+**First run in a Go or npm project.** The step runs in the [sandbox](#the-sandbox), which writes only in the run's folder, its own temporary folder and the shared temp folders, and reaches only its own loopback, so local test servers work. A first failure is usually a build cache or a download. Add the cache folder under **Settings ▸ Workflows ▸ Extra folders a script may write**: `~/Library/Caches/go-build` (macOS) or `~/.cache/go-build` (Linux) for Go, `~/.npm` for npm. Set **Network in the sandbox** to **Full network** if the test downloads dependencies, and turn on **Pseudo-terminals** or **Unix sockets** if its tests open them. A failed sandboxed step names what was refused, and the setting that allows it, in the run's error.
 
 `on-fail` decides what a failure does. With it, the work goes back to that agent step with the reason and the steps from there run again, until the step passes or has been taken `maxAttempts` times. Without it, a failed step makes the run Failed at once and waits for you.
+
+## Run checks at the same time
+
+Steps that only check the work can run side by side: give them the same `parallel` name and put them next to each other.
+
+```markdown
+## Test
+type: script
+run: test
+parallel: checks
+on-fail: Implement
+
+## Lint
+type: script
+run: lint
+parallel: checks
+on-fail: Implement
+
+## Review
+type: review
+parallel: checks
+on-fail: Implement
+```
+
+The three start together, each in its own run tab or chat, and the diagram draws them as one column under **At the same time**. When the last of them ends, Flint decides for the group:
+
+- **Every step passed** (or was left out by its condition): the run goes on after the group.
+- **A step failed and cannot send the work back** (a reviewer's `RESULT: BLOCKED` or no verdict, a script you stopped, a step without `on-fail`, or one that used up its attempts): the run is Failed and its error names every failed step. **Retry** takes again only the steps that did not pass; **Continue anyway** passes every failed step of the group (the dialog names them).
+- **Every failed step has `on-fail`** and attempts left: the work goes back once, to the earliest of their `on-fail` steps, and that agent is told what each failed step said, all at once.
+- **A step was stopped by a usage limit** and nothing failed: the run is paused by the limit, and **Resume** starts only that step.
+
+A failing step does not stop the others: what they find goes back to the agent too. Only `script` and `review` steps can run at the same time: two agents would edit the same worktree, and an approval waits for you alone. A group has 2 to 6 steps, its steps stand next to each other, and two scripts of one group cannot run the same configuration. A reviewer that runs next to a script is told that files may change while it reads.
+
+## Ask a step for a file
+
+`artifacts` names the files an agent or script step must leave in the worktree, separated by commas:
+
+```markdown
+## Plan
+artifacts: PLAN.md
+
+Write the plan to PLAN.md. Do not change code.
+
+## Test
+type: script
+run: test
+artifacts: reports/junit.xml
+on-fail: Implement
+```
+
+When the step would pass, Flint checks each file: it must be in the worktree (not a link, not outside it), not empty, and at most **Settings ▸ Workflows ▸ Largest file a step may leave** (1 MiB by default). A script step that misses one fails like a non-zero exit, so `on-fail` sends the work back with the reason ("the step did not leave reports/junit.xml"). An agent step that misses one waits for you: ask the agent in its chat to write the file and choose **Check again**, or choose **Retry**, whose new chat is told what was missing.
+
+Flint keeps a copy of each file with the run (at most 32 MiB per run, removed with the run). The step's detail in the run tab lists the files with their size: **Show** shows the copy as plain text, **Open in worktree** opens the file as it is now. Later steps are told which files earlier steps left ("PLAN.md (from Plan)"); they read them in the worktree. From the terminal, `flint run artifact <run> --step plan --path PLAN.md` prints the copy.
+
+## Run a step only when it is needed
+
+`if` makes a step run only when a condition holds. When it does not, the step is **Skipped**, with the reason, and the run goes on.
+
+- `if: changed docs/**, *.md`: the step runs when a file the task changed matches one of the patterns. "Changed" is everything the task's worktree changed since it branched: commits, uncommitted edits and new files that are not ignored. `*` and `?` match within a name, `**` across folders; a pattern without `/` matches a name in any folder, one with `/` matches from the top.
+- `if: not changed *.go`: the step runs when no changed file matches.
+- `if: Test continued`: the step runs when you chose **Continue anyway** past the earlier step `Test`. `passed` means the step passed by its own result, `skipped` that its own condition left it out; `not` before the step turns it round (`if: not Lint passed`).
+
+A condition is read each time the step starts, so after a send-back it looks at the new work. An approval step always waits for you, so it cannot have `if`; nor can the first step.
+
+**Use `changed` for extra checks, never for the check that must always run.** What changed is decided by the agent's work: an agent that puts its change outside a pattern leaves out a step that names it. When Flint cannot tell what changed (git fails, more than 20,000 files), the step runs, and the run's log says why.
 
 ## When the agent hits a usage limit
 
@@ -198,14 +263,33 @@ Schedules are only read from your settings, never from a repository file. When o
 A script step runs a run configuration of yours on code an agent wrote. **Settings ▸ Workflows ▸ Run script steps in a sandbox** (`workflows.sandbox`) is on by default, so Flint confines it with the operating system's own sandbox (`sandbox-exec` on macOS, Landlock and seccomp on Linux), the one [extensions](extensions.md) run in. A sandboxed script:
 
 - reads what you can read, except keys, credentials, shell history, keychains, browser profiles and Flint's own folder;
-- writes only in the run's worktree, the temporary folders and the folders you add under **Extra folders a script may write**;
-- uses the network only if you turn on **Allow network in the sandbox**.
+- writes only in the run's worktree, a temporary folder of its own, the shared temporary folders and the folders you add under **Extra folders a script may write**;
+- reaches what **Network in the sandbox** allows: **None**, **Its own loopback (local test servers)**, the default, or **Full network**;
+- opens Unix sockets and pseudo-terminals only if you turn them on.
+
+**Its own temporary folder.** Each sandboxed step gets a fresh folder such as `/tmp/flint-step-1234567890`, readable only by you (`0700`), outside any repository and outside Flint's folder. `TMPDIR`, `TMP` and `TEMP` point at it, so `go test`, `t.TempDir()`, pytest and npm put their files there; the path is short enough for Unix sockets. Flint removes it when the step ends. The shared temporary folders (`/tmp`, `$TMPDIR`, `/dev/shm` on Linux) are still granted where they can be, for tools that hard-code `/tmp`. When Flint's own folder sits under `/tmp`, `/tmp` itself is not granted (the run tab says so), but the step's own folder is, and Flint's folder stays unreadable.
+
+**Network in the sandbox** (`sandboxNetwork`):
+
+- **None** (`"off"`): no sockets at all.
+- **Its own loopback** (`"loopback"`, the default): enough for a test that starts a server on `127.0.0.1` or `[::1]` and talks to it. On Linux the step runs in a network namespace of its own, whose only interface is its loopback: nothing outside is reachable over any protocol, and neither are services on your computer's own `localhost` (a database in Docker, a dev server). A test that needs those needs **Full network**. Some systems do not allow the user namespace this needs (`user.max_user_namespaces=0`, or Ubuntu's AppArmor restriction on unprivileged user namespaces); there the step gets no network, and the run tab says why. On macOS the step can reach your computer's `localhost` and nothing else.
+- **Full network** (`"on"`): the Internet and Unix sockets, for a test that downloads dependencies.
+
+Why a namespace and not Landlock's network rules: Landlock filters TCP `bind` and `connect` by port only, never by address, so it cannot say "loopback only". It does not see UDP at all, and it cannot stop a connection to a Unix socket by path before Landlock ABI 9. seccomp cannot read the address a program connects to. A network namespace closes every protocol at once. The cost: an unprivileged user namespace exposes more kernel code to the script, which is why some distributions restrict them; choose **None** if you do not want that.
+
+**Unix sockets in the sandbox** (`sandboxLocalSockets`, off) lets a step connect to the Unix sockets it can reach, for tests that start their own. That can include Docker's socket (root on many machines), `ssh-agent`, `gpg-agent` and the session bus, so turn it on only when a test needs it. It adds Unix sockets only: with **None** the step still has no network. Sockets that are files (`/var/run/docker.sock`, the session bus under `/run/user`) stay reachable when it is on; abstract sockets of your other programs (X11's, some D-Bus buses) do not, on Linux 6.12 and newer. **Full network** includes it.
+
+**Pseudo-terminals in the sandbox** (`sandboxTerminals`, off) lets a step open `/dev/ptmx` and the terminals it makes (`/dev/pts/…` on Linux, `/dev/ttys…` on macOS), for terminal and pty tests. On Linux, where unprivileged user namespaces are allowed, the step gets pseudo-terminals of its own: a private `/dev/pts` that holds none of your terminals. Elsewhere, including macOS, the same folder holds your other terminals, and a step could read what you type in another terminal or print into it; the run tab says so when that is the case. That is why it is off.
+
+**When a sandboxed step fails**, Flint reads its output for what the sandbox refused and says so under the error, with the setting that allows it: a pseudo-terminal (`/dev/ptmx`), a network socket (`socket: permission denied`), a Unix socket, a host beyond its loopback (`network is unreachable`, `no such host`), or a write to a folder outside the ones it may write (with that folder). A refused key, credential or Flint's folder is named too, but no setting opens those.
 
 The first line of the run tab says what is confined. Where the system has no sandbox, the step fails instead of running unconfined, and says what to do: switch off **Run script steps in a sandbox** in Settings ▸ Workflows to run it without one (Flint asks you once per folder).
 
 If you switch the sandbox off, Flint asks you once per repository. The first time you start a workflow with a script step there, a dialog **Run scripts without a sandbox?** names the folder and each script's command line. **Run without a sandbox** remembers your answer for that repository; **Cancel** starts nothing. An agent cannot be the first: its `start_workflow` is refused until you have run such a workflow there yourself, and a schedule skips with a note in the panel. Run Workflow… shows when you allowed it, with **Take back**.
 
-Two honest limits. First, **agent steps are not sandboxed**: the setting confines script steps only. An agent still works under the approval policy of any chat. Second, build tools write global caches outside the worktree. A Go build needs `~/Library/Caches/go-build` (macOS) or `~/.cache/go-build` (Linux), and npm needs `~/.npm`. Add those folders under **Extra folders a script may write** (`sandboxWritable`), or the build fails with a permission error. A test that downloads dependencies also needs **Allow network in the sandbox**. A sandboxed step that fails shows a line telling you this. Folders that are, hold or sit inside a protected place (your home folder itself, `~/.ssh`, `~/.config`) are not granted, and the run tab says so.
+Two honest limits. First, this setting confines script steps only. Agent and review steps run in the [sandbox for agent tasks](ai-agents.md#the-sandbox-for-agent-tasks) when you switch that on (Settings ▸ Agents ▸ Agent tasks, off by default); otherwise an agent works under the approval policy of any chat. Second, build tools write global caches outside the worktree. A Go build needs `~/Library/Caches/go-build` (macOS) or `~/.cache/go-build` (Linux), and npm needs `~/.npm`. Add those folders under **Extra folders a script may write** (`sandboxWritable`), or the build fails with a permission error. A test that downloads dependencies also needs **Full network**. A sandboxed step that fails shows a line telling you which of these it ran into. Folders that are, hold or sit inside a protected place (your home folder itself, `~/.ssh`, `~/.config`) are not granted, and the run tab says so.
+
+**Going back to an older Flint.** Older versions stored **Network in the sandbox** as `true` or `false` and cannot read `"off"`, `"loopback"` or `"on"`: they fall back to their default settings. Set `sandboxNetwork` back to `true` or `false` in `settings.json` before you downgrade.
 
 ## From the terminal
 

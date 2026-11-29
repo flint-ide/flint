@@ -128,6 +128,8 @@ type Settings struct {
 	GitHub GitHub `json:"github"`
 	// Sessions configures background terminals (sessions.go).
 	Sessions Sessions `json:"sessions"`
+	// Debug configures the debuggers' programs (debug.go).
+	Debug Debug `json:"debug"`
 	// Machines are the remote machines terminals and agents can run on over
 	// ssh (machines.go).
 	Machines []Machine `json:"machines"`
@@ -248,6 +250,7 @@ func Normalize(s Settings) Settings {
 	out.PRReview = normalizePRReview(s.PRReview)
 	out.GitHub = normalizeGitHub(s.GitHub)
 	out.Sessions = normalizeSessions(s.Sessions)
+	out.Debug = normalizeDebug(s.Debug)
 	out.Machines, out.machineIssues = NormalizeMachines(s.Machines)
 	out.sections = normalizeSections(s)
 	return out
@@ -351,6 +354,9 @@ func Validate(s Settings) error {
 		return err
 	}
 	if err := CheckSessions(s.Sessions); err != nil {
+		return err
+	}
+	if err := CheckDebug(s.Debug); err != nil {
 		return err
 	}
 	if err := CheckMachines(s.Machines); err != nil {

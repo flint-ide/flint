@@ -98,8 +98,10 @@ func sh(script string) terminal.Options {
 }
 
 func runContract(t *testing.T, mk factory) {
+	// mkTerm is mk for the subtests that start a shell, which needs a pty.
+	mkTerm := func(t *testing.T) *env { requirePTY(t); return mk(t) }
 	t.Run("terminal output arrives in order, then the exit", func(t *testing.T) {
-		e := mk(t)
+		e := mkTerm(t)
 		o := sh("for i in 1 2 3 4 5 6 7 8; do echo line$i; done; exit 7")
 		o.Cwd = t.TempDir()
 		if err := e.terms.Start("t1", o); err != nil {
@@ -115,7 +117,7 @@ func runContract(t *testing.T, mk factory) {
 	})
 
 	t.Run("input reaches the shell", func(t *testing.T) {
-		e := mk(t)
+		e := mkTerm(t)
 		if err := e.terms.Start("t1", sh("read x; echo got:$x; exit 5")); err != nil {
 			t.Fatal(err)
 		}
@@ -129,7 +131,7 @@ func runContract(t *testing.T, mk factory) {
 	})
 
 	t.Run("resize changes the terminal's size", func(t *testing.T) {
-		e := mk(t)
+		e := mkTerm(t)
 		if err := e.terms.Start("t1", sh("read x; stty size; exit 0")); err != nil {
 			t.Fatal(err)
 		}
@@ -143,7 +145,7 @@ func runContract(t *testing.T, mk factory) {
 	})
 
 	t.Run("cwd is where the shell is", func(t *testing.T) {
-		e := mk(t)
+		e := mkTerm(t)
 		dir := t.TempDir()
 		o := sh("read x")
 		o.Cwd = dir
@@ -161,7 +163,7 @@ func runContract(t *testing.T, mk factory) {
 	})
 
 	t.Run("resume says nothing is running in a plain shell", func(t *testing.T) {
-		e := mk(t)
+		e := mkTerm(t)
 		if err := e.terms.Start("t1", sh("read x")); err != nil {
 			t.Fatal(err)
 		}
@@ -174,7 +176,7 @@ func runContract(t *testing.T, mk factory) {
 	})
 
 	t.Run("close hangs up and the exit is reported", func(t *testing.T) {
-		e := mk(t)
+		e := mkTerm(t)
 		if err := e.terms.Start("t1", sh("read x")); err != nil {
 			t.Fatal(err)
 		}
@@ -188,7 +190,7 @@ func runContract(t *testing.T, mk factory) {
 	})
 
 	t.Run("close all hangs up every terminal", func(t *testing.T) {
-		e := mk(t)
+		e := mkTerm(t)
 		for _, id := range []string{"a", "b", "c"} {
 			if err := e.terms.Start(id, sh("read x")); err != nil {
 				t.Fatal(err)
@@ -201,7 +203,7 @@ func runContract(t *testing.T, mk factory) {
 	})
 
 	t.Run("input larger than one message arrives whole and in order", func(t *testing.T) {
-		e := mk(t)
+		e := mkTerm(t)
 		dir := t.TempDir()
 		// More than the 1 MiB one term.write may carry, so the client has to
 		// split it. Raw mode, or the line discipline would cut it at 4 KiB.
@@ -226,7 +228,7 @@ func runContract(t *testing.T, mk factory) {
 	})
 
 	t.Run("a shell that ignores SIGHUP is killed after the grace period", func(t *testing.T) {
-		e := mk(t)
+		e := mkTerm(t)
 		if err := e.terms.Start("t1", sh("trap '' HUP; echo ready; while :; do sleep 1; done")); err != nil {
 			t.Fatal(err)
 		}
@@ -236,7 +238,7 @@ func runContract(t *testing.T, mk factory) {
 	})
 
 	t.Run("an id can be started again right after close", func(t *testing.T) {
-		e := mk(t)
+		e := mkTerm(t)
 		// The first shell ignores SIGHUP, so it is still there when its id
 		// is used again: closing must not keep the id.
 		if err := e.terms.Start("t1", sh("trap '' HUP; echo first; while :; do sleep 1; done")); err != nil {
@@ -278,7 +280,7 @@ func runContract(t *testing.T, mk factory) {
 	})
 
 	t.Run("a terminal can be started again once its shell ended", func(t *testing.T) {
-		e := mk(t)
+		e := mkTerm(t)
 		for range 2 {
 			if err := e.terms.Start("t1", sh("echo again; exit 0")); err != nil {
 				t.Fatal(err)
@@ -297,7 +299,7 @@ func runContract(t *testing.T, mk factory) {
 	})
 
 	t.Run("terminal errors", func(t *testing.T) {
-		e := mk(t)
+		e := mkTerm(t)
 		if err := e.terms.Write("nope", []byte("x")); err == nil {
 			t.Error("write to an unknown terminal succeeded")
 		}

@@ -4,10 +4,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"flint/internal/agent"
+	as "flint/internal/agentsession"
 )
 
 func TestParse(t *testing.T) {
@@ -58,7 +60,7 @@ func TestParse(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got != tt.want {
+			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("got %+v\nwant %+v", got, tt.want)
 			}
 		})
@@ -251,5 +253,82 @@ func TestCreate(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
 		t.Fatalf("wrote outside: %v", entries)
+	}
+}
+
+func TestParseProfile(t *testing.T) {
+	def := func(front string) []byte { return []byte("---\n" + front + "\n---\nDo the work.\n") }
+	for _, tc := range []struct {
+		name  string
+		front string
+		want  as.Profile
+		err   string // part of the error; "" for none
+	}{
+		{"no profile", "description: x", as.Profile{}, ""},
+		{"read-only", "tools: read", as.Profile{Agent: "r", Tools: []string{"read"}}, ""},
+		{"read implied, ordered, once", "tools: web, commands, web", as.Profile{Agent: "r", Tools: []string{"read", "commands", "web"}}, ""},
+		{"auto-approve", "auto-approve: edits, reads", as.Profile{Agent: "r", AutoApprove: []string{"reads", "edits"}}, ""},
+		{"auto-approve none", "auto-approve: none", as.Profile{Agent: "r", ApproveNone: true}, ""},
+		{"scope", "scope: internal/api/**, docs/**\noutside-scope: refuse", as.Profile{Agent: "r", Scope: []string{"internal/api/**", "docs/**"}, OutsideScope: "refuse"}, ""},
+		{"flint tools", "flint-tools: get_diagnostics, get_test_results", as.Profile{Agent: "r", FlintTools: []string{"get_diagnostics", "get_test_results"}}, ""},
+		{"flint tools none", "flint-tools: none", as.Profile{Agent: "r", NoFlintTools: true}, ""},
+		{"limits", "max-turns: 20\ndaily-usd: $3\ndaily-tokens: 2_000_000", as.Profile{Agent: "r", MaxTurns: 20, DailyUSD: 3, DailyTokens: 2000000}, ""},
+		{"unknown tool", "tools: read, write", as.Profile{}, `tools: "write"`},
+		{"empty tools", "tools:", as.Profile{}, "tools: empty"},
+		{"none not alone", "auto-approve: none, reads", as.Profile{}, "none stands alone"},
+		{"unknown approval", "auto-approve: all", as.Profile{}, "auto-approve"},
+		{"absolute glob", "scope: /etc/**", as.Profile{}, "scope"},
+		{"dotdot glob", "scope: ../x/**", as.Profile{}, "scope"},
+		{"brace glob", "scope: {a,b}/**", as.Profile{}, "scope"},
+		{"outside without scope", "outside-scope: refuse", as.Profile{}, "needs a scope"},
+		{"bad outside", "scope: a/**\noutside-scope: deny", as.Profile{}, "outside-scope"},
+		{"flint none not alone", "flint-tools: none, get_diagnostics", as.Profile{}, "none stands alone"},
+		{"bad tool name", "flint-tools: Get Diagnostics", as.Profile{}, "flint-tools"},
+		{"turns zero", "max-turns: 0", as.Profile{}, "max-turns"},
+		{"turns too many", "max-turns: 1001", as.Profile{}, "max-turns"},
+		{"usd zero", "daily-usd: 0", as.Profile{}, "daily-usd"},
+		{"usd nan", "daily-usd: NaN", as.Profile{}, "daily-usd"},
+		{"usd too much", "daily-usd: 1000001", as.Profile{}, "daily-usd"},
+		{"tokens negative", "daily-tokens: -5", as.Profile{}, "daily-tokens"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, err := Parse("r", def(tc.front))
+			if tc.err != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.err) {
+					t.Fatalf("Parse error = %v, want one containing %q", err, tc.err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(d.Profile, tc.want) {
+				t.Errorf("Profile = %+v, want %+v", d.Profile, tc.want)
+			}
+		})
+	}
+}
+
+func TestSameComparesProfiles(t *testing.T) {
+	a := Definition{Name: "r", Instructions: "x"}
+	b := a
+	if !a.Same(b) {
+		t.Fatal("equal definitions differ")
+	}
+	b.Profile = as.Profile{Agent: "r", MaxTurns: 3}
+	if a.Same(b) {
+		t.Error("a changed profile is the same definition")
+	}
+}
+
+// A file with a broken profile is a problem, never an agent without it.
+func TestBrokenProfileSkipsTheDefinition(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "r.md"), []byte("---\ntools: read, root\n---\nx\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	list, problems := LoadDir(dir, "", SourcePersonal)
+	if len(list) != 0 || len(problems) != 1 {
+		t.Errorf("list %+v, problems %q", list, problems)
 	}
 }

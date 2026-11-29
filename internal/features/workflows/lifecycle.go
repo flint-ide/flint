@@ -27,9 +27,10 @@ func (e *engine) start(ctx context.Context) {
 			changed = true // not a run this engine wrote
 			continue
 		}
-		next := r
+		next, over := boundKept(r)
+		changed = changed || over
 		if !byTask(r) {
-			next = restarted(r.Interrupted(now), now)
+			next = restarted(next.Interrupted(now), now)
 		}
 		changed = changed || next.State != r.State
 		kept = append(kept, next)
@@ -46,6 +47,7 @@ func (e *engine) start(ctx context.Context) {
 	for _, r := range kept {
 		e.syncTimer(r.ID) // a held run resumes at its stored time
 	}
+	e.sweepArtifacts() // copies of runs that are not stored any more
 	e.kick()
 }
 
@@ -73,10 +75,12 @@ func restarted(r Run, now int64) Run {
 func (e *engine) close() {
 	e.mu.Lock()
 	execs, timers := e.execs, e.timers
-	e.execs, e.timers, e.closed = map[string]execution{}, map[string]resumeTimer{}, true
+	e.execs, e.timers, e.closed = map[string][]execution{}, map[string]resumeTimer{}, true
 	e.mu.Unlock()
-	for _, x := range execs {
-		x.cancel()
+	for _, list := range execs {
+		for _, x := range list {
+			x.cancel()
+		}
 	}
 	for _, t := range timers {
 		t.stop()

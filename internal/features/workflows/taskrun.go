@@ -212,7 +212,8 @@ func (e *engine) taskRun(taskID string) (feature.TaskRun, bool) {
 	defer e.mu.Unlock()
 	for i := len(e.runs) - 1; i >= 0; i-- {
 		if r := e.runs[i]; r.Task == taskID {
-			return feature.TaskRun{ID: r.ID, Workflow: r.Workflow, State: r.State, AtLastStep: r.Current >= len(r.Steps)-1}, true
+			_, end := r.group(r.Current) // the end of the current group
+			return feature.TaskRun{ID: r.ID, Workflow: r.Workflow, State: r.State, AtLastStep: end >= len(r.Steps)}, true
 		}
 	}
 	return feature.TaskRun{}, false

@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  coerceSchedule, coerceSchedules, coerceWorkflowSettings, coerceWritable, DEFAULT_WORKFLOW_SETTINGS, hasProblem, normalizeDays, parseFolders,
+  coerceSandboxNetwork, coerceSchedule, coerceSchedules, coerceWorkflowSettings, coerceWritable, DEFAULT_WORKFLOW_SETTINGS, hasProblem, normalizeDays, parseFolders,
   firstProblem, scheduleProblems, writableProblem, type Schedule,
 } from './settings'
 
@@ -31,28 +31,53 @@ describe('sandbox folders under ~/', () => {
 describe('workflow settings', () => {
   it('has the defaults', () => {
     assert.equal(DEFAULT_WORKFLOW_SETTINGS.sandbox, 'on')
-    assert.equal(DEFAULT_WORKFLOW_SETTINGS.sandboxNetwork, false)
+    assert.equal(DEFAULT_WORKFLOW_SETTINGS.sandboxNetwork, 'loopback')
+    assert.equal(DEFAULT_WORKFLOW_SETTINGS.sandboxLocalSockets, false)
+    assert.equal(DEFAULT_WORKFLOW_SETTINGS.sandboxTerminals, false)
     assert.deepEqual(DEFAULT_WORKFLOW_SETTINGS.sandboxWritable, [])
     assert.deepEqual(DEFAULT_WORKFLOW_SETTINGS.schedules, [])
   })
   it('falls back to the defaults for anything that is not an object', () => {
     for (const v of [null, 'x', 3, [], undefined]) assert.deepEqual(coerceWorkflowSettings(v), DEFAULT_WORKFLOW_SETTINGS)
   })
-  it('switches the sandbox off only for a literal "off" and the network on only for true', () => {
-    const on = coerceWorkflowSettings({ sandbox: 'on', sandboxNetwork: true })
+  it('switches the sandbox off only for a literal "off"', () => {
+    const on = coerceWorkflowSettings({ sandbox: 'on', sandboxNetwork: 'on' })
     assert.equal(on.sandbox, 'on')
-    assert.equal(on.sandboxNetwork, true)
+    assert.equal(on.sandboxNetwork, 'on')
     assert.equal(coerceWorkflowSettings({ sandbox: 'off' }).sandbox, 'off')
     for (const v of [true, false, 'OFF', 'docker', '', null, undefined, 0]) assert.equal(coerceWorkflowSettings({ sandbox: v }).sandbox, 'on')
     assert.equal(coerceWorkflowSettings({}).sandbox, 'on')
     assert.equal(coerceWorkflowSettings(null).sandbox, 'on')
-    assert.equal(coerceWorkflowSettings({ sandboxNetwork: 'yes' }).sandboxNetwork, false)
+  })
+  it('reads sandboxNetwork as Go does: the old boolean, the three levels, the default and anything else as off', () => {
+    const cases: [unknown, string][] = [
+      [true, 'on'], [false, 'loopback'], ['off', 'off'], ['loopback', 'loopback'], ['on', 'on'],
+      [undefined, 'loopback'], [null, 'loopback'], ['yes', 'off'], ['ON', 'off'], ['', 'off'], [1, 'off'],
+    ]
+    for (const [v, want] of cases) {
+      assert.equal(coerceSandboxNetwork(v), want, String(v))
+      assert.equal(coerceWorkflowSettings({ sandboxNetwork: v }).sandboxNetwork, want, String(v))
+    }
+    assert.equal(coerceWorkflowSettings({}).sandboxNetwork, 'loopback')
+  })
+  it('opens Unix sockets and pseudo-terminals only for a literal true', () => {
+    const on = coerceWorkflowSettings({ sandboxLocalSockets: true, sandboxTerminals: true })
+    assert.deepEqual([on.sandboxLocalSockets, on.sandboxTerminals], [true, true])
+    for (const v of ['true', 1, null, undefined, false]) {
+      const s = coerceWorkflowSettings({ sandboxLocalSockets: v, sandboxTerminals: v })
+      assert.deepEqual([s.sandboxLocalSockets, s.sandboxTerminals], [false, false])
+    }
   })
   it('keeps the older keys', () => {
     const s = coerceWorkflowSettings({ maxAttempts: 5, nudges: 0, fallbackAgent: 'codex', resumeAfterMinutes: 30 })
     assert.deepEqual([s.maxAttempts, s.nudges, s.fallbackAgent, s.resumeAfterMinutes], [5, 0, 'codex', 30])
     assert.equal(coerceWorkflowSettings({ nudges: 9 }).nudges, 2)
     assert.equal(coerceWorkflowSettings({}).nudges, 2)
+  })
+  it('bounds the largest file a step may leave, defaulting an older file', () => {
+    assert.equal(coerceWorkflowSettings({}).artifactMaxKiB, 1024)
+    assert.equal(coerceWorkflowSettings({ artifactMaxKiB: 64 }).artifactMaxKiB, 64)
+    for (const v of [0, 16385, -1, 'big', 1.5]) assert.equal(coerceWorkflowSettings({ artifactMaxKiB: v }).artifactMaxKiB, 1024)
   })
   it('survives a save and a load', () => {
     const s = coerceWorkflowSettings({ sandbox: 'on', sandboxWritable: ['/a'], schedules: [schedule({ days: ['mon', 'fri'] })] })

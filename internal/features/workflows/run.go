@@ -74,6 +74,21 @@ type Record struct {
 	// Nudges counts how many times Flint asked this attempt's chat to
 	// finish after a turn without a result line (Nudged).
 	Nudges int `json:"nudges,omitempty"`
+	// Exec is the run's Exec of this step's start, for a step of a parallel
+	// group (0 for a step outside one: Run.Exec says which start is live).
+	Exec int `json:"exec,omitempty"`
+	// NotRun: the step's condition did not hold; it is done, with the
+	// reason as its output.
+	NotRun bool `json:"notRun,omitempty"`
+	// Reason and Rework are why a step of a parallel group failed and
+	// whether that failure may send the work back; Limit is the kind of
+	// limit that stopped it, until the group settles. Unused outside a
+	// group (Run.Error and Run.Hold say it there).
+	Reason string `json:"reason,omitempty"`
+	Rework bool   `json:"rework,omitempty"`
+	Limit  string `json:"limit,omitempty"`
+	// Artifacts are the files the step's latest attempt left (artifacts.go).
+	Artifacts []Artifact `json:"artifacts,omitempty"`
 }
 
 // Hold says why a run is paused by a limit rather than by the user: Flint's
@@ -180,6 +195,9 @@ func (r Run) NeedsUser() bool { return r.State == StateWaiting || r.State == Sta
 // Next is the step the engine must start now: only while the run is running
 // and its current step is pending.
 func (r Run) Next() (Step, bool) {
+	if r.grouped() {
+		return r.nextMember()
+	}
 	if r.State != StateRunning || r.Current >= len(r.Steps) || r.Records[r.Current].State != StepPending {
 		return Step{}, false
 	}
@@ -190,7 +208,7 @@ func (r Run) Next() (Step, bool) {
 
 // clone copies what a transition changes.
 func (r Run) clone() Run {
-	r.Records = slices.Clone(r.Records)
+	r.Records = slices.Clone(r.Records) // a record's Artifacts are never changed in place
 	r.Log = slices.Clone(r.Log)
 	return r
 }
@@ -242,6 +260,8 @@ func (r Run) resetFrom(from int) Run {
 		r.Records[i].State = StepPending
 		r.Records[i].Skipped = false
 		r.Records[i].Seen = false
+		r.Records[i].NotRun = false
+		r.Records[i].Reason, r.Records[i].Rework, r.Records[i].Limit = "", false, ""
 	}
 	r.Hold = nil
 	r.Current = from
@@ -275,6 +295,9 @@ func (r Run) Started(now int64) Run {
 		r.State = StateWaiting
 		return r.logged(now, r.Current, "Waiting for your approval: "+r.title(r.Current))
 	}
+	if r.grouped() {
+		return r.startGroup(now)
+	}
 	old := r.Records[r.Current]
 	r.Records[r.Current] = Record{State: StepRunning, Attempts: old.Attempts + 1, Agent: old.Agent, Holds: old.Holds}
 	r.Exec++
@@ -301,16 +324,16 @@ func (r Run) WithRunTab(id string) Run {
 	return r
 }
 
-// Nudged records that Flint asked the current step's chat, whose turn ended
-// without a result line, to finish: the nth of at most max times.
-func (r Run) Nudged(max int, now int64) Run {
-	if !r.valid() {
+// Nudged records that Flint asked step m's chat, whose turn ended without a
+// result line, to finish: the nth of at most max times.
+func (r Run) Nudged(m, max int, now int64) Run {
+	if m < 0 || m >= len(r.Records) {
 		return r
 	}
 	r = r.clone()
-	r.Records[r.Current].Nudges++
-	return r.logged(now, r.Current, fmt.Sprintf("%s ended its turn without a result line: Flint asked it to finish (%d of %d)",
-		r.title(r.Current), r.Records[r.Current].Nudges, max))
+	r.Records[m].Nudges++
+	return r.logged(now, m, fmt.Sprintf("%s ended its turn without a result line: Flint asked it to finish (%d of %d)",
+		r.title(m), r.Records[m].Nudges, max))
 }
 
 // WithSeen records that the first step's task was seen working.
@@ -396,6 +419,9 @@ func (r Run) SendBack(stepID, note string, now int64) (Run, error) {
 		id := agenttask.Slug(stepID)
 		target = slices.IndexFunc(r.Steps, func(s Step) bool { return s.ID == id })
 	}
+	if target >= 0 {
+		target, _ = r.group(target) // a group is taken again from its first step
+	}
 	switch {
 	case target < 0:
 		return r, fmt.Errorf("the run has no step %q", stepID)
@@ -428,6 +454,9 @@ func (r Run) Retry(now int64) (Run, error) {
 	if r.State != StateFailed || !r.valid() {
 		return r, errors.New("the run has not failed")
 	}
+	if r.grouped() {
+		return r.retryGroup(now), nil
+	}
 	return r.sentBack(r.Current, r.Feedback, "Taking "+r.title(r.Current)+" again", now), nil
 }
 
@@ -436,6 +465,9 @@ func (r Run) Retry(now int64) (Run, error) {
 func (r Run) Recheckable() bool {
 	if r.State != StateFailed || !r.valid() {
 		return false
+	}
+	if r.grouped() {
+		return len(r.recheckMembers()) > 0
 	}
 	k := r.Steps[r.Current].Kind
 	return (k == KindAgent || k == KindReview) && r.Records[r.Current].Chat != ""
@@ -448,7 +480,7 @@ func (r Run) Recheckable() bool {
 // as usual, with rework; BLOCKED or no result line leaves the run failed with
 // the same reason. Attempts are not counted.
 func (r Run) Rechecked(output string, maxAttempts int, now int64) (Run, error) {
-	if !r.Recheckable() {
+	if !r.Recheckable() || r.grouped() {
 		return r, errors.New("only a run that failed at an agent or review step with a chat can be checked again")
 	}
 	step := r.Steps[r.Current]
@@ -475,6 +507,9 @@ func (r Run) Skip(now int64) (Run, error) {
 	if r.State != StateFailed || !r.valid() {
 		return r, errors.New("the run has not failed")
 	}
+	if r.grouped() {
+		return r.skipGroup(now), nil
+	}
 	r = r.clone()
 	// A pause asked for before the failure is over: the run goes on.
 	r.Error, r.Paused = "", false
@@ -496,7 +531,7 @@ func (r Run) Pause(now int64) (Run, error) {
 	}
 	r = r.clone()
 	r.Paused = true
-	if r.valid() && r.Records[r.Current].State == StepPending {
+	if r.valid() && (r.grouped() && !r.groupRunning() || !r.grouped() && r.Records[r.Current].State == StepPending) {
 		r.State = StatePaused
 		return r.logged(now, r.Current, "Paused"), nil
 	}
@@ -525,8 +560,13 @@ func (r Run) Stop(reason string, now int64) (Run, error) {
 		return r, errors.New("the run is already over")
 	}
 	r = r.clone()
-	if r.valid() && r.Records[r.Current].State == StepRunning {
-		r.Records[r.Current].State = StepFailed
+	if r.valid() {
+		lo, hi := r.group(r.Current)
+		for i := lo; i < hi; i++ {
+			if r.Records[i].State == StepRunning {
+				r.Records[i].State = StepFailed
+			}
+		}
 	}
 	r.State, r.Paused, r.Hold = StateStopped, false, nil
 	text := "Stopped"
@@ -539,6 +579,9 @@ func (r Run) Stop(reason string, now int64) (Run, error) {
 // Interrupted is for the start of the app: a step that was running when
 // Flint quit has failed, and Retry takes it again. Other runs are unchanged.
 func (r Run) Interrupted(now int64) Run {
+	if r.grouped() && !r.Over() {
+		return r.interruptedGroup(now)
+	}
 	if !r.valid() || r.Records[r.Current].State != StepRunning || r.Over() {
 		return r
 	}
@@ -551,11 +594,15 @@ func (r Run) Interrupted(now int64) Run {
 
 // StepAgent is who takes the current step: its override (Record.Agent),
 // else the step's agent, else the run's.
-func (r Run) StepAgent() string {
-	if !r.valid() {
+func (r Run) StepAgent() string { return r.memberAgent(r.Current) }
+
+// memberAgent is who takes step i: its override, else its agent, else the
+// run's.
+func (r Run) memberAgent(i int) string {
+	if i < 0 || i >= len(r.Steps) {
 		return r.Agent
 	}
-	return cmp.Or(r.Records[r.Current].Agent, r.Steps[r.Current].Agent, r.Agent)
+	return cmp.Or(r.Records[i].Agent, r.Steps[i].Agent, r.Agent)
 }
 
 // unstarted puts the running current step back to pending, undoing the

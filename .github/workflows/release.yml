@@ -1,7 +1,8 @@
 name: Release
 
 # Publishes a GitHub release with a universal Flint.app (.zip and .dmg), Linux
-# archives (x86_64 and arm64), SHA-256 checksums and build provenance.
+# archives (x86_64 and arm64), the headless build for Linux (amd64 and arm64,
+# flint daemon), SHA-256 checksums and build provenance.
 #
 # A release starts in one of three ways:
 # - automatically, when CI passes on a push to main and the Conventional
@@ -304,9 +305,55 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The headless build (no window, no GTK or WebKit; site/how-to/run-flint-headless.md):
+  # pure Go, so one runner cross-compiles both architectures.
+  headless:
+    name: Build (Linux headless)
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # no cache poisoning across releases
+
+      - name: Test
+        run: |
+          go test -tags server,headless . ./internal/console/ ./internal/daemon/ ./internal/cli/...
+          scripts/headless-smoke.sh
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          for arch in amd64 arm64; do
+            name="flint-headless-$VERSION-linux-$arch"
+            mkdir -p "$RUNNER_TEMP/$name/bin"
+            GOARCH="$arch" go build -tags server,headless -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "$RUNNER_TEMP/$name/bin/flint" .
+            cp LICENSE "$RUNNER_TEMP/$name/"
+            tar -C "$RUNNER_TEMP" -czf "dist/Flint-headless-$VERSION-linux-$arch.tar.gz" "$name"
+          done
+          tar -tzf "dist/Flint-headless-$VERSION-linux-amd64.tar.gz"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-headless
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: Publish the release
-    needs: [plan, macos, linux]
+    needs: [plan, macos, linux, headless]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

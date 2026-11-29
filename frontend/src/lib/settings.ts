@@ -19,6 +19,7 @@ import { coerceOrchestration, DEFAULT_ORCHESTRATION, type OrchestrationSettings 
 import { coercePRReview, DEFAULT_PR_REVIEW, type PRReviewSettings } from './prAgent'
 import { coerceGitHub, DEFAULT_GITHUB, type GitHubSettings } from './githubSettings'
 import { coerceSessions, DEFAULT_SESSIONS, type SessionsSettings } from './sessionsSettings'
+import { coerceDebug, DEFAULT_DEBUG, type DebugSettings } from './debugSettings'
 import { coerceMachines, type Machine } from './machines'
 import { coerceSections, type FeatureSettings } from './settingsSections'
 import { TERMINAL_COLOR_NAMES } from './terminalTheme'
@@ -102,6 +103,8 @@ export interface CoreSettings {
   github: GitHubSettings
   /** Background terminals: kept running when Flint closes (lib/sessionsSettings.ts). */
   sessions: SessionsSettings
+  /** The debuggers' programs: Python interpreter, js-debug, node (lib/debugSettings.ts). */
+  debug: DebugSettings
   /** Remote machines whose terminals run over ssh (lib/machines.ts). */
   machines: Machine[]
 }
@@ -139,6 +142,7 @@ export const DEFAULT_SETTINGS: CoreSettings = Object.freeze({
   prReview: DEFAULT_PR_REVIEW,
   github: DEFAULT_GITHUB,
   sessions: DEFAULT_SESSIONS,
+  debug: DEFAULT_DEBUG,
   machines: Object.freeze([]) as unknown as Machine[],
 }) as CoreSettings
 
@@ -282,6 +286,7 @@ function coerceCore(v: Record<string, unknown>): CoreSettings {
     prReview: coercePRReview(v.prReview),
     github: coerceGitHub(v.github),
     sessions: coerceSessions(v.sessions),
+    debug: coerceDebug(v.debug),
     machines: coerceMachines(v.machines),
   }
 }

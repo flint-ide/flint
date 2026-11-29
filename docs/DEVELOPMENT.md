@@ -41,8 +41,10 @@ make dev
 make dev        # live reload (wails3 task dev)
 make build      # build/bin/flint.app (wails3 task package, Taskfile.yml)
 make server     # Flint as an HTTP server for a browser, no window (DEV ONLY, see below)
+make headless   # build/bin/flint-headless: flint daemon, no window, GTK or WebKit (Linux, Go only)
 make install    # copy to /Applications and install the `flint` command in ~/.local/bin
 make test       # Go (race) + frontend (tsc + node --test)
+make test-headless  # the headless build's tests (CGO_ENABLED=0, no -race)
 make lint       # go vet + gofmt check
 make vuln       # govulncheck + npm audit
 flint .         # open the current directory (after make install)
@@ -157,6 +159,8 @@ build/bin/flint .
 
 `package:linux` packs a prefix layout: `bin/flint`, `share/applications/io.github.flint_ide.flint.desktop` and the icon in `share/icons/hicolor/512x512/apps`. `tar -xzf build/bin/flint-dev-linux-amd64.tar.gz -C ~/.local` installs it for the current user (the launcher appears in the desktop's app list; `~/.local/bin` must be on `PATH`). The binary is the `flint` command: a second `flint <folder>` hands the folder to the running Flint, as on macOS.
 
+`make headless` builds the headless binary (`build/bin/flint-headless`, see [ARCHITECTURE.md](ARCHITECTURE.md#headless-build)) with Go alone: no C compiler, GTK headers or frontend. Its tests need the tags and no cgo, so `make test` (which uses `-race`, and so cgo) does not run them: `make test-headless` runs the whole root package and the daemon's packages (`internal/console`, `internal/daemon`, `internal/cli/...`) with `CGO_ENABLED=0 go test -tags server,headless`, without `-race`; and `scripts/headless-smoke.sh` builds it and drives a real daemon.
+
 `make dev`, `make server` and `make test` work as on macOS; `make build` and `make install` build the macOS app bundle, so use the tasks above.
 
 ### From macOS, in Docker
@@ -196,6 +200,7 @@ make test-db-down
 ```
 
 - `make test-go`: `go test ./internal/... -race -cover`.
+- `make test-headless`: `CGO_ENABLED=0 go test -tags server,headless` over the root package and the daemon's packages. No `-race`: the race detector needs cgo, and with cgo the headless build stops at its guard (`headless_guard.go`).
 - `make test-web`: `npm run typecheck` (`tsc --noEmit`) and `npm test` (`go run ../cmd/webbuild --test`, which compiles `src/**/*.test.ts(x)` to a temporary directory and runs `node --test`). Tests use `node:test` and `node:assert`; there is no jest or vitest.
 - `make test-integration`: Go tests with the `integration` build tag against throwaway Postgres 16 and ClickHouse 24.8 containers started by `make test-db-up`. Ports default to 55432 (Postgres) and 58123 (ClickHouse HTTP, the only ClickHouse port Flint uses) and can be changed with `PG_PORT` and `CH_HTTP_PORT`. The ClickHouse tests read `FLINT_TEST_CH_HTTP`. They cover exact 64-bit and Decimal values, per-console sessions, cancellation (checked in `system.processes`) and errors in the middle of a stream.
 - GitHub tests use `internal/github/githubtest`, a fake GitHub (REST, GraphQL, device flow and a separate host for redirected job logs) on a loopback `httptest` server, so they never contact GitHub. Account tests use a fake keyring, never the real Keychain.
@@ -211,7 +216,7 @@ make lint       # go vet ./... and gofmt -l (fails on unformatted files)
 make vuln       # govulncheck (pinned version, via go run) and npm audit of runtime dependencies
 ```
 
-CI (`.github/workflows/ci.yml`) runs on every pull request and on pushes to `main`. The macOS job runs the bindings staleness check, frontend tests and typecheck, gofmt, go vet, `go test -race ./...`, a build with the `production` and `server` tags, govulncheck, and `npm audit --omit=dev --audit-level=high`. The Linux jobs (Ubuntu 24.04, x86_64 and arm64) run the frontend tests, go vet, `go test -race ./...`, the `server` build and `wails3 task package:linux`. CodeQL (`.github/workflows/codeql.yml`) analyzes the Go and TypeScript code.
+CI (`.github/workflows/ci.yml`) runs on every pull request and on pushes to `main`. The macOS job runs the bindings staleness check, frontend tests and typecheck, gofmt, go vet, `go test -race ./...`, a build with the `production` and `server` tags, govulncheck, and `npm audit --omit=dev --audit-level=high`. The Linux jobs (Ubuntu 24.04, x86_64 and arm64) run the frontend tests, go vet, `go test -race ./...`, the `server` build and `wails3 task package:linux`. The headless job (Ubuntu, with no GTK, WebKit or Node installed, `CGO_ENABLED=0`) vets and builds `-tags server,headless` for amd64 and arm64, runs its tests (`make test-headless`'s command: the whole root package and the daemon's packages) and `scripts/headless-smoke.sh`. CodeQL (`.github/workflows/codeql.yml`) analyzes the Go and TypeScript code.
 
 ## npm policy
 
@@ -294,7 +299,7 @@ To see which version the next release would get: `go run ./cmd/nextversion` (it 
 The workflow then:
 
 1. Runs the tests and builds a universal (Apple silicon + Intel) `Flint.app` with `wails3 task package:universal VERSION=vX.Y.Z`, packed as `.zip` and `.dmg` (signed and notarized when the Apple secrets below are set).
-2. Builds the Linux archives on x86_64 and arm64 with `wails3 task package:linux VERSION=vX.Y.Z` (`Flint-vX.Y.Z-linux-amd64.tar.gz`, `Flint-vX.Y.Z-linux-arm64.tar.gz`).
+2. Builds the Linux archives on x86_64 and arm64 with `wails3 task package:linux VERSION=vX.Y.Z` (`Flint-vX.Y.Z-linux-amd64.tar.gz`, `Flint-vX.Y.Z-linux-arm64.tar.gz`), and cross-compiles the headless build for both on one runner (`Flint-headless-vX.Y.Z-linux-amd64.tar.gz`, `-arm64.tar.gz`, each `flint-headless-vX.Y.Z-linux-<arch>/bin/flint` and `LICENSE`) after its tests and smoke test.
 3. Writes `SHA256SUMS.txt`, attests build provenance for every file, creates the tag (unless it was pushed) and publishes the release with the notes described below, marked as the latest.
 4. Runs the `homebrew` job (on macOS), which also runs when someone publishes a release by hand: it downloads the release's `.zip`, checks it against `SHA256SUMS.txt`, checks that the app is notarized (a valid signature and a stapled ticket: `codesign --verify` and `xcrun stapler validate`), renders `packaging/homebrew/flint.rb` with the version and SHA-256, and pushes it to the tap as `Casks/flint.rb`. Prereleases, tags that aren't `vX.Y.Z` and releases that aren't notarized are skipped with a notice: an ad-hoc signed app installed by Homebrew would be blocked by Gatekeeper. The tap token is passed to the push step only.
 

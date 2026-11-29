@@ -18,8 +18,9 @@ import (
 	"flint/internal/jsonrpc"
 )
 
-// NotRunning is what the client says when no Flint answers.
-const NotRunning = "flint: Flint is not running: start it first (flint <folder>)"
+// NotRunning is what the client says when no Flint answers. The headless
+// build names its daemon instead (main_headless.go).
+var NotRunning = "flint: Flint is not running: start it first (flint <folder>)"
 
 // dialTimeout bounds connecting; the command itself may take as long as it
 // takes (a native question, run wait).

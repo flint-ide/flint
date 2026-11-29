@@ -243,6 +243,7 @@ func waitRemote(t *testing.T, what string, cond func() bool) {
 }
 
 func TestRemoteTerminalEndToEndThroughTheRouter(t *testing.T) {
+	requirePTY(t)
 	cfg, err := os.MkdirTemp("/tmp", "fr") // short: socket paths are limited
 	if err != nil {
 		t.Fatal(err)

@@ -22,6 +22,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"flint/internal/feature"
+	"flint/internal/settings"
 )
 
 // ID is the feature's id, also its key under settings.json's features.enabled.
@@ -31,7 +32,9 @@ const ID = "projects"
 var Module = feature.Module{
 	ID:       ID,
 	Optional: true,
-	State:    []string{stateProjects, stateCheckouts, stateTasks, stateWaiting},
+	State:    []string{stateProjects, stateCheckouts, stateTasks, stateWaiting, stateReported},
+	// projectIssues: Report to Issue… and the size of an import.
+	Settings: []settings.AnySection{IssuesSection},
 	New: func(h feature.Host) feature.Instance {
 		api := newAPI(h)
 		return feature.Instance{

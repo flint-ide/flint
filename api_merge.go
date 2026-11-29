@@ -73,12 +73,12 @@ type AgentText struct {
 // merge conflict's sides: credentials and the home directory are redacted, and
 // nothing of a secret file is passed on.
 func (g *GitAPI) RedactForAgent(path string, texts []string) AgentText {
-	if redact.SecretFile(path) {
+	if _, secret := redact.ForAgent(path, ""); secret {
 		return AgentText{SecretFile: true, Texts: []string{}}
 	}
 	out := make([]string, len(texts))
 	for i, t := range texts {
-		out[i] = redact.String(t)
+		out[i], _ = redact.ForAgent(path, t)
 	}
 	return AgentText{Texts: out}
 }

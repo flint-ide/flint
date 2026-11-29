@@ -5,7 +5,7 @@
 [![CI](https://github.com/flint-ide/flint/actions/workflows/ci.yml/badge.svg)](https://github.com/flint-ide/flint/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Flint is a fast, minimal workspace for AI-native work on macOS and Linux. Coding agents (Claude Code, Codex) do the work: in a built-in chat, in parallel agent tasks, and in workflows whose steps (plan, implement, test, review) are written down and end in a gate that only you can pass. A project board holds the work you plan to hand to them. A full editor, Git, run and debug, databases and an HTTP client sit around it, so you can understand, review and correct what the agents did without leaving the window. It is a single Go process with the system web view (WKWebView on macOS, WebKitGTK on Linux; Wails v3), not Electron, so it starts quickly and stays light on CPU and memory.
+Flint is a fast, minimal workspace for AI-native work on macOS and Linux, with a headless build for servers and CI. Coding agents (Claude Code, Codex) do the work: in a built-in chat, in parallel agent tasks, and in workflows whose steps (plan, implement, test, review) are written down and end in a gate that only you can pass. A project board holds the work you plan to hand to them. A full editor, Git, run and debug, databases and an HTTP client sit around it, so you can understand, review and correct what the agents did without leaving the window. It is a single Go process with the system web view (WKWebView on macOS, WebKitGTK on Linux; Wails v3), not Electron, so it starts quickly and stays light on CPU and memory.
 
 **Stack:** Go + [Wails v3](https://v3.wails.io) (system WebView, no Electron) · React 19 + TypeScript · CodeMirror 6 · xterm.js (WebGL)
 
@@ -41,16 +41,17 @@ The full comparison with VS Code, Cursor, Zed, JetBrains and terminal agents, an
 The full reference, with every detail and all keyboard shortcuts, is in [docs/FEATURES.md](docs/FEATURES.md).
 
 **AI agents**
-- Workflows: a Markdown file of steps (agent, script, independent review, your approval) that a run takes in order, with failures sent back to the step that fixes them, usage-limit holds with a fallback agent, schedules, an optional sandbox for script steps, and a run view that shows every step; see the [guide](site/guides/workflows.md)
-- Project board: work items as files in a project folder, for one or more repositories; Delegate starts agent tasks or workflow runs, an item's status follows the work, and agents can propose items for you to review
+- Workflows: a Markdown file of steps (agent, script, independent review, your approval) that a run takes in order, with failures sent back to the step that fixes them; checks and reviews that run at the same time (`parallel:`), files a step must produce (`artifacts:`) and steps that run only when needed (`if: changed …`); usage-limit holds with a fallback agent, schedules, a sandbox for script steps (private temp folder, loopback-only network, own terminals), and a run view that shows every step; see the [guide](site/guides/workflows.md)
+- Project board: work items as files in a project folder, for one or more repositories; Delegate starts agent tasks or workflow runs, an item's status follows the work, and agents can propose items for you to review; items can be imported from GitHub Issues, refreshed, and reported back to the issue
 - Agents can coordinate: with your yes to each call, an agent starts and steers workflow runs. It can never approve a gate or continue past a failed step
-- The `flint` command does what the panels do (`flint workflow run`, `flint run wait`, `flint task new`, `flint project add`), for scripts, with exit statuses
+- The `flint` command does what the panels do (`flint workflow run`, `flint run wait`, `flint task new`, `flint project add`), for scripts, with exit statuses; on a server, in CI or over SSH, the headless build's `flint daemon <folder>` serves it with no window, GTK or WebKit ([Run Flint headless](site/how-to/run-flint-headless.md))
 - Native Claude Code and Codex chat drivers, no npm: streamed responses, tool calls with mini diffs, plan, changed files, token usage and cost
 - Any other agent with an Agent Client Protocol mode (Gemini CLI, OpenCode, …), added in Settings with no code
-- *Fix with agent* on any LSP problem, `⌘L` to send a selection or terminal output to the chat
+- *Fix with agent* on any LSP problem, a failed run, SQL statement or HTTP request, or a debugger stopped on a panic, with secrets redacted; `⌘L` to send a selection or terminal output to the chat
 - Generated commit messages and agent-assisted merge conflict resolution
 - Agents see what Flint sees through its own MCP server: language server problems, open files and the selection, the last test results
-- Agent tasks: one click gives an agent its own branch and worktree, so several work in parallel; a panel shows their state and diff, with Merge and Create PR
+- Agent tasks: one click gives an agent its own branch and worktree, so several work in parallel; a panel shows their state and diff, with Merge and Create PR; optionally their agents run in the operating system's sandbox
+- Defined agents (planner, reviewer, …) with a permission profile that only narrows yours: tool set, edit scope, turn limit and daily budget
 
 **Editor and navigation**
 - One tab area for files, terminals, agent chats, SQL consoles and diffs, with IntelliJ-style back/forward history
@@ -65,9 +66,9 @@ The full reference, with every detail and all keyboard shortcuts, is in [docs/FE
 - Pull request review with your GitHub account (Sign in with GitHub, or the GitHub CLI's token in one click; GitHub Enterprise too): PR list with CI and review state, inline comment threads in the diff, replies, resolve, and submitting reviews
 
 **Run, debug, test and profile**
-- Run configurations in `.flint/run.json` (command, go, npm, make), with auto-detection
+- Run configurations in `.flint/run.json` (command, go, npm, make, python), with auto-detection
 - Gutter ▶ for Go and JS tests, a test tree with rerun of failed tests
-- Go debugger through Delve (`dlv dap`)
+- Debugger for Go (Delve), Python (debugpy, scripts and pytest) and JavaScript/TypeScript (js-debug), through Flint's own DAP client
 - Go CPU and memory profiling with a flame graph
 
 **Databases**
@@ -115,12 +116,17 @@ make install    # macOS: builds build/bin/flint.app, copies it to /Applications,
 
 On Linux, download `Flint-vX.Y.Z-linux-amd64.tar.gz` (or `-arm64`) from the releases page and unpack it into `~/.local`, or build it with `wails3 task package:linux` ([Building on Linux](docs/DEVELOPMENT.md#building-on-linux), [Installation](site/installation.md#linux)).
 
+### Headless (servers, CI, containers)
+
+`Flint-headless-vX.Y.Z-linux-amd64.tar.gz` (or `-arm64`) is one static binary with no window, GTK or WebKit: run `flint daemon <folder>` and use the `flint` command against it. Build it with Go alone: `make headless`. See [Installation](site/installation.md#headless-servers-ci-containers) and [Run Flint headless](site/how-to/run-flint-headless.md).
+
 ## Requirements
 
 To run Flint:
 
 - macOS 12 or later, or
-- Linux on x86_64 or arm64 with GTK 4 and WebKitGTK 6.0 (Ubuntu 24.04+, Debian 13+, Fedora 39+), and a Secret Service (GNOME Keyring or KWallet) for stored passwords
+- Linux on x86_64 or arm64 with GTK 4 and WebKitGTK 6.0 (Ubuntu 24.04+, Debian 13+, Fedora 39+), and a Secret Service (GNOME Keyring or KWallet) for stored passwords, or
+- for the headless build: Linux on x86_64 or arm64, nothing else (no GTK, WebKit or display)
 
 To build Flint:
 
@@ -133,7 +139,7 @@ Optional tools, used by the features that need them:
 
 - `ripgrep` (`brew install ripgrep`): fast search and `⌘P` (a slower Go fallback is used without it)
 - `docker`, `kubectl`, `aws` (and `saml2aws` if you use it): the Docker, Kubernetes and AWS Profiles extensions
-- `dlv`, language servers, `claude` / `codex`: debugging, LSP and agents
+- `dlv` (Go), `debugpy` (Python), js-debug (Node), language servers, `claude` / `codex`: debugging, LSP and agents
 
 Flint uses the tools already installed on your machine and launches them with your login shell's `PATH`, so authentication and configuration work the same as in your terminal.
 

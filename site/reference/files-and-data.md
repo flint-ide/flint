@@ -37,7 +37,7 @@ A session file in `sessions/` contains:
 - agent conversations: the last 200 transcript entries, token usage and cost;
 - the selected run configuration of each folder, and breakpoints.
 
-Sessions are written shortly after changes and when Flint quits, and are limited to 4 MB. Delete a folder's file from `sessions/` to reset its session.
+Sessions are written shortly after changes and when Flint quits, and are limited to 4 MB. A larger session is saved shortened: terminals keep less output and chats keep fewer of their older messages (the agent still remembers them), but every open tab is kept. A chat shortened this way says so above its transcript after a restart. If a session doesn't fit even then, Flint tells you once and keeps the last saved session. Delete a folder's file from `sessions/` to reset its session.
 
 ### Query history
 

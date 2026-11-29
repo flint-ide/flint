@@ -7,9 +7,11 @@ import { lazy } from 'react'
 import { lazyPreload } from '../../lib/lazyPreload'
 import { defineFeature } from '../../lib/features'
 import { BOARD_VIEW } from './projects'
-import { newProject, openProject, openNewItem, openPlan, showBoard, subscribeAutoStart, useProjects } from './store'
+import { newProject, openImportIssues, openProject, openNewItem, openPlan, refreshIssues, showBoard, subscribeAutoStart, useProjects } from './store'
+import { projectIssueSettings } from './settings'
 
 const ProjectsPanel = lazyPreload(() => import('./ProjectsPanel').then((m) => ({ default: m.ProjectsPanel })))
+const ProjectsSection = lazy(() => import('./ProjectsSection').then((m) => ({ default: m.ProjectsSection })))
 const BoardView = lazy(() => import('./BoardView').then((m) => ({ default: m.BoardView })))
 
 export default defineFeature({
@@ -35,7 +37,17 @@ export default defineFeature({
       run: () => openPlan(useProjects.getState().selected),
     },
     { id: 'projects.board', title: 'Show Project Board', category: 'Projects', keywords: 'kanban columns status drag', run: () => void showBoard() },
+    {
+      id: 'projects.importIssues', title: 'Import Issues…', category: 'Projects', keywords: 'github issues tracker import items',
+      run: () => openImportIssues(useProjects.getState().selected),
+    },
+    {
+      id: 'projects.refreshIssues', title: 'Refresh from Issues', category: 'Projects', keywords: 'github issues tracker sync update',
+      run: () => void refreshIssues(useProjects.getState().selected),
+    },
   ],
+  settings: [projectIssueSettings],
+  settingsPages: [{ id: 'projects', label: 'Projects', order: 124, component: ProjectsSection }],
   activate: subscribeAutoStart,
   tabKinds: [{ id: BOARD_VIEW, component: BoardView, icon: 'board', restore: true }],
 })

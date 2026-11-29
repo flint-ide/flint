@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"flint/internal/feature"
 	"flint/internal/settings"
 )
 
@@ -35,10 +36,15 @@ func TestSettings(t *testing.T) {
 		{base(func(s *Settings) { s.MaxAttempts, s.FallbackAgent = 2, "Codex CLI" }), base(func(s *Settings) { s.MaxAttempts = 2 }), true},
 		{base(func(s *Settings) { s.MaxAttempts, s.ResumeAfterMinutes = 2, -1 }), base(func(s *Settings) { s.MaxAttempts = 2 }), true},
 		{base(func(s *Settings) { s.MaxAttempts, s.ResumeAfterMinutes = 2, 721 }), base(func(s *Settings) { s.MaxAttempts = 2 }), true},
-		{base(func(s *Settings) { s.Sandbox, s.SandboxNetwork = SandboxOn, true }), base(func(s *Settings) { s.Sandbox, s.SandboxNetwork = SandboxOn, true }), false},
+		{base(func(s *Settings) { s.Sandbox, s.SandboxNetwork = SandboxOn, NetworkOn }), base(func(s *Settings) { s.Sandbox, s.SandboxNetwork = SandboxOn, NetworkOn }), false},
+		// sandboxNetwork: off, loopback (the default) or on; anything else is off, and refused when saved.
+		{base(func(s *Settings) { s.SandboxNetwork = NetworkOff }), base(func(s *Settings) { s.SandboxNetwork = NetworkOff }), false},
+		{base(func(s *Settings) { s.SandboxNetwork = "everything" }), base(func(s *Settings) { s.SandboxNetwork = NetworkOff }), true},
+		{base(func(s *Settings) { s.SandboxNetwork = "" }), base(func(s *Settings) { s.SandboxNetwork = NetworkOff }), true},
+		{base(func(s *Settings) { s.SandboxLocalSockets, s.SandboxTerminals = true, true }), base(func(s *Settings) { s.SandboxLocalSockets, s.SandboxTerminals = true, true }), false},
 		// On is the default: an unknown or missing value is on, an explicit off stays off.
 		{base(func(s *Settings) { s.Sandbox = SandboxOff }), base(func(s *Settings) { s.Sandbox = SandboxOff }), false},
-		{base(func(s *Settings) { s.Sandbox, s.SandboxNetwork = SandboxOff, true }), base(func(s *Settings) { s.Sandbox, s.SandboxNetwork = SandboxOff, true }), false},
+		{base(func(s *Settings) { s.Sandbox, s.SandboxNetwork = SandboxOff, NetworkOn }), base(func(s *Settings) { s.Sandbox, s.SandboxNetwork = SandboxOff, NetworkOn }), false},
 		{base(func(s *Settings) { s.Sandbox = "docker" }), base(nil), true},
 		{base(func(s *Settings) { s.Sandbox = "OFF" }), base(nil), true},
 		{base(func(s *Settings) { s.Sandbox = "" }), base(nil), true},
@@ -46,6 +52,11 @@ func TestSettings(t *testing.T) {
 		{base(func(s *Settings) { s.Nudges = 5 }), base(func(s *Settings) { s.Nudges = 5 }), false},
 		{base(func(s *Settings) { s.Nudges = 6 }), base(nil), true},
 		{base(func(s *Settings) { s.Nudges = -1 }), base(nil), true},
+		// artifactMaxKiB: 1 to 16384; 0 (a file from before the key) is the default.
+		{base(func(s *Settings) { s.ArtifactMaxKiB = 64 }), base(func(s *Settings) { s.ArtifactMaxKiB = 64 }), false},
+		{base(func(s *Settings) { s.ArtifactMaxKiB = 16384 }), base(func(s *Settings) { s.ArtifactMaxKiB = 16384 }), false},
+		{base(func(s *Settings) { s.ArtifactMaxKiB = 0 }), base(nil), true},
+		{base(func(s *Settings) { s.ArtifactMaxKiB = 16385 }), base(nil), true},
 		// Nil lists (an old file, JSON null) become empty ones.
 		{base(func(s *Settings) { s.SandboxWritable, s.Schedules = nil, nil }), base(nil), false},
 	}
@@ -57,7 +68,7 @@ func TestSettings(t *testing.T) {
 			t.Errorf("check(%+v) = %v", c.in, err)
 		}
 	}
-	if d := Section.Default(); !reflect.DeepEqual(d, Settings{MaxAttempts: 3, Nudges: 2, Sandbox: "on", SandboxWritable: []string{}, Schedules: []Schedule{}}) {
+	if d := Section.Default(); !reflect.DeepEqual(d, Settings{MaxAttempts: 3, Nudges: 2, Sandbox: "on", SandboxNetwork: "loopback", SandboxWritable: []string{}, Schedules: []Schedule{}, ArtifactMaxKiB: 1024}) {
 		t.Errorf("default %+v", d)
 	}
 }
@@ -145,13 +156,45 @@ func TestScriptOptions(t *testing.T) {
 	if opts := scriptOptions(base(func(s *Settings) { s.Sandbox, s.SandboxWritable = SandboxOff, []string{"/c"} }), "/home/me"); opts.Sandbox != nil {
 		t.Errorf("sandbox off runs sandboxed: %+v", opts)
 	}
-	if opts := scriptOptions(base(nil), "/home/me"); opts.Sandbox == nil || opts.Sandbox.Network || len(opts.Sandbox.Writable) != 0 {
-		t.Errorf("the default does not confine without network or extra folders: %+v", opts.Sandbox)
+	want := feature.Sandbox{Network: feature.NetworkLoopback, Writable: []string{}}
+	if opts := scriptOptions(base(nil), "/home/me"); opts.Sandbox == nil || !reflect.DeepEqual(*opts.Sandbox, want) {
+		t.Errorf("the default does not confine with its own loopback and no extra folders: %+v", opts.Sandbox)
 	}
 	opts := scriptOptions(base(func(s *Settings) {
-		s.Sandbox, s.SandboxNetwork, s.SandboxWritable = SandboxOn, true, []string{"~/.cache/go-build", "/opt/cache"}
+		s.Sandbox, s.SandboxNetwork, s.SandboxWritable = SandboxOn, NetworkOn, []string{"~/.cache/go-build", "/opt/cache"}
+		s.SandboxLocalSockets, s.SandboxTerminals = true, true
 	}), "/home/me")
-	if opts.Sandbox == nil || !opts.Sandbox.Network || !reflect.DeepEqual(opts.Sandbox.Writable, []string{"/home/me/.cache/go-build", "/opt/cache"}) {
+	want = feature.Sandbox{Network: feature.NetworkOn, LocalSockets: true, Terminals: true, Writable: []string{"/home/me/.cache/go-build", "/opt/cache"}}
+	if opts.Sandbox == nil || !reflect.DeepEqual(*opts.Sandbox, want) {
 		t.Errorf("options %+v", opts.Sandbox)
+	}
+}
+
+// sandboxNetwork as files have it: the boolean of before the loopback
+// level, each string, an unknown value and no key at all.
+func TestSandboxNetworkFromFile(t *testing.T) {
+	cases := map[string]NetworkMode{
+		`{"sandboxNetwork": true}`:       NetworkOn,
+		`{"sandboxNetwork": false}`:      NetworkLoopback,
+		`{"sandboxNetwork": "off"}`:      NetworkOff,
+		`{"sandboxNetwork": "loopback"}`: NetworkLoopback,
+		`{"sandboxNetwork": "on"}`:       NetworkOn,
+		`{"sandboxNetwork": "anything"}`: NetworkOff,
+		`{"sandboxNetwork": 1}`:          NetworkOff,
+		`{"sandboxNetwork": null}`:       NetworkLoopback,
+		`{}`:                             NetworkLoopback,
+	}
+	for raw, want := range cases {
+		s := defaultSettings()
+		if err := json.Unmarshal([]byte(raw), &s); err != nil {
+			t.Fatalf("%s: %v", raw, err)
+		}
+		if got := normalizeSettings(s); got.SandboxNetwork != want || got.SandboxLocalSockets || got.SandboxTerminals {
+			t.Errorf("%s: %q (sockets %v, terminals %v), want %q", raw, got.SandboxNetwork, got.SandboxLocalSockets, got.SandboxTerminals, want)
+		}
+	}
+	out, err := json.Marshal(base(nil))
+	if err != nil || !strings.Contains(string(out), `"sandboxNetwork":"loopback"`) {
+		t.Errorf("saved as %s (%v)", out, err)
 	}
 }

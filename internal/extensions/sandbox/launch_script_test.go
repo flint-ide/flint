@@ -24,7 +24,7 @@ type scriptPlace struct {
 
 func newScriptPlace(t *testing.T) scriptPlace {
 	t.Helper()
-	base, err := filepath.EvalSymlinks(t.TempDir())
+	base, err := filepath.EvalSymlinks(sandboxTempDir(t))
 	if err != nil {
 		t.Fatal(err)
 	}

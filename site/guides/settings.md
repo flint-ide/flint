@@ -88,13 +88,15 @@ See [AI in the editor](editor-and-navigation.md#ai-in-the-editor).
 
 ## Language Servers
 
-For Go, TypeScript / JavaScript, Python and Rust:
+For each built-in language (Go, TypeScript / JavaScript, Python, Rust, C / C++, Java, C#, Kotlin, Swift, Ruby, PHP, Zig, Lua, Bash, YAML and TOML), one row with its name and a switch, and a disclosure that is open when you changed something:
 
 - **Enabled**: turn the language's server off or on.
 - **Server**: empty tries the known servers in the order shown. Pick one by name (the field suggests them), give an absolute path to one, or name another server. A server Flint doesn't know starts only in trusted folders.
 - **Extra arguments**: one per line, added after the server's own arguments. Ignored in Restricted Mode.
 
-A change restarts that language's servers for the open files. Rust and Python servers run the folder's code and start only in trusted folders, whatever you choose here.
+A change restarts that language's servers for the open files. Servers that run the folder's code (Rust, Python, Java, C#, Kotlin, Swift, Ruby, PHP, Zig, Lua) or download what it names (YAML, TOML) start only in trusted folders, whatever you choose here.
+
+**Custom language servers** adds a server for any other language: its id, a name, the file extensions and file names it serves, a command and its arguments. Each field is checked as you type, and an invalid entry shows its error under it. A note says when Flint's own language or an extension's language takes some of an entry's file types. Custom servers start only in trusted folders. See [A language Flint doesn't know](editor-and-navigation.md#a-language-flint-doesnt-know).
 
 ## File Watching
 

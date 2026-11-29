@@ -239,17 +239,32 @@ func (e *engine) takeChat(ctx context.Context, r Run, s stepStart) {
 		e.dropChat(id, s, chat)
 		return
 	}
-	res, err := e.host.WaitChat(ctx, chat)
-	if err != nil {
-		if ctx.Err() == nil {
-			_ = e.completeStep(id, s, failed(reasonClosed, "", false).applyTo)
+	e.awaitChat(ctx, r, s, chat, kind)
+}
+
+// awaitChat waits for the end of the step's chat turn and applies its
+// outcome; a turn that ended without a result line is first asked to finish
+// (nudge), and the next turn is waited for.
+func (e *engine) awaitChat(ctx context.Context, r Run, s stepStart, chat string, kind Kind) {
+	id, m := r.ID, s.member
+	complete := func(fn func(Run, int, policy, int64) Run) error { return e.completeStep(id, s, fn) }
+	for {
+		res, err := e.host.WaitChat(ctx, chat)
+		if err != nil {
+			if ctx.Err() == nil {
+				_ = e.completeStep(id, s, failed(reasonClosed, "", false).applyTo)
+			}
+			return // Flint quits: the step is interrupted at the next start
 		}
-		return // Flint quits: the step is interrupted at the next start
+		o := chatOutcome(kind, res, e.host.ChatOutput(chat, outputLines))
+		if cur, ok := e.get(id); ok && cur.live(s) && e.nudge(ctx, cur, m, chat, o, complete) {
+			continue
+		}
+		o, release := e.withArtifacts(ctx, r, m, o)
+		_ = e.completeStep(id, s, o.applyTo)
+		release()
+		return
 	}
-	out := e.host.ChatOutput(chat, outputLines)
-	o, release := e.withArtifacts(ctx, r, m, chatOutcome(kind, res, out))
-	_ = e.completeStep(id, s, o.applyTo)
-	release()
 }
 
 // withArtifacts checks the files step m must leave when o would pass it:

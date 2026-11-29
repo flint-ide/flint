@@ -278,7 +278,6 @@ func (a *App) shutdown() {
 		func() { _ = a.mcp.Close() },
 		a.profiles.closeAll,
 		a.closeProject,
-		a.closeUsage,
 		a.closeCLI,
 	}, a.features.Closers()...) {
 		wg.Add(1)
@@ -288,6 +287,9 @@ func (a *App) shutdown() {
 		}(stop)
 	}
 	wg.Wait()
+	// After the agents stopped: their last results and turn ends are counted
+	// before the store closes (a result that still comes is settled either way).
+	a.closeUsage()
 }
 
 func (a *App) statePath() string { return filepath.Join(a.configDir, "state.json") }

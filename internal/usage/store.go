@@ -246,10 +246,14 @@ func (s *Store) Close() error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for turn, l := range s.ledgers { // quitting while turns run: they are cut
-		s.cutLocked(l)
-		delete(s.ledgers, turn)
-		s.dirty = true
+	// Quitting while turns run: they are cut. The ledgers stay (marked), so
+	// a result that still arrives replaces them instead of adding on top.
+	for _, l := range s.ledgers {
+		if !l.cut {
+			s.cutLocked(l)
+			l.cut = true
+			s.dirty = true
+		}
 	}
 	s.closed = true
 	return s.flushLocked()

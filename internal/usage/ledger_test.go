@@ -126,7 +126,7 @@ func TestCancelledTurnKeepsItsCallsAsAnEstimate(t *testing.T) {
 	if !sum.Estimated || sum.Unpriced || sum.CutTurns != 1 || sum.Today.EstimatedUSD <= 0 {
 		t.Errorf("summary: estimated=%v unpriced=%v cut=%d est=%v", sum.Estimated, sum.Unpriced, sum.CutTurns, sum.Today.EstimatedUSD)
 	}
-	want := (2*0.10 + 1*0.5 + 27781*0.01 + 5154*0.2) / 1e6
+	want := (2*0.10 + 1*0.5 + 27781*0.01 + 5154*0.125) / 1e6 // no 5m/1h split reported: the 5-minute rate
 	if !near(sum.Today.EstimatedUSD, want) {
 		t.Errorf("estimate = %v, want %v", sum.Today.EstimatedUSD, want)
 	}
@@ -220,4 +220,53 @@ func TestPerCallUsageIsWrittenAsItArrives(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("the call was not written by the debounced flush")
+}
+
+func TestResultAfterCloseDoesNotDoubleCount(t *testing.T) {
+	s, _, _ := newStore(t, "2026-11-01 10:00")
+	addCall(t, s, "s1", haiku, call(100, 10, 0, 0))
+	must(t, s.Close())
+	// A call after Close is not counted again (the turn is cut already).
+	addCall(t, s, "s1", haiku, call(5, 5, 0, 0))
+	if got := totalsOf(s); got.Tokens() != 110 || got.Turns != 1 || got.CutTurns != 1 {
+		t.Fatalf("after Close and a late call: %+v", got)
+	}
+	// The result arrives late: it replaces the calls, the turn is no longer cut.
+	tot := FromEvent(&as.Usage{InputTokens: 100, OutputTokens: 10, CostUSD: 0.01})
+	if !settle(t, s, "s1", haiku, tot) {
+		t.Fatal("totals not used")
+	}
+	if got := totalsOf(s); got != tot {
+		t.Errorf("rows %+v, want exactly %+v", got, tot)
+	}
+	// And a second result or end finds nothing to change.
+	must(t, s.EndTurn("s1"))
+	if got := totalsOf(s); got != tot {
+		t.Errorf("EndTurn changed %+v", got)
+	}
+}
+
+func TestCutByCloseStaysCutWhenTheLateResultIsEmpty(t *testing.T) {
+	s, _, _ := newStore(t, "2026-11-01 10:00")
+	addCall(t, s, "s1", haiku, call(100, 10, 0, 0))
+	must(t, s.Close())
+	if settle(t, s, "s1", haiku, FromEvent(&as.Usage{})) {
+		t.Fatal("zero totals replaced the calls")
+	}
+	if got := totalsOf(s); got.Tokens() != 110 || got.CutTurns != 1 {
+		t.Errorf("rows %+v: cut counted twice or lost", got)
+	}
+}
+
+func TestResultWithCostSettlesEvenWithFewerTokens(t *testing.T) {
+	s, _, _ := newStore(t, "2026-11-01 10:00")
+	addCall(t, s, "s1", haiku, call(100, 10, 0, 0))
+	addCall(t, s, "s1", haiku, call(100, 10, 0, 0))
+	tot := FromEvent(&as.Usage{InputTokens: 150, OutputTokens: 15, CostUSD: 0.02})
+	if !settle(t, s, "s1", haiku, tot) {
+		t.Fatal("a result with a reported cost was dropped")
+	}
+	if got := totalsOf(s); got != tot || got.CutTurns != 0 {
+		t.Errorf("rows %+v, want %+v", got, tot)
+	}
 }

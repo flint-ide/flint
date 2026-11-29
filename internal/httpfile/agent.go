@@ -161,7 +161,7 @@ var sentURL = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s"'<>` + "`" + `]
 // credentials: the header rule applied to names (X-Amz-Signature,
 // X-Amz-Credential and X-Amz-Security-Token included), plus the short names
 // APIs use for keys, signatures and OAuth codes.
-var sensitiveParam = regexp.MustCompile(`(?i)^(?:key|sig|code)$|token|secret|passw|pwd|api[-_]?key|access[-_]key|signature|credential|session|auth`)
+var sensitiveParam = regexp.MustCompile(`(?i)^(?:key|sig|code)$|token|secret|passw|pwd|api[-_]?key|access[-_]key|signature|credential|session|^(?:auth|authorization)$`)
 
 // writtenURL is a URL as written in the .http file, for the agent: the values
 // of parameters named like credentials and the user info are redacted when

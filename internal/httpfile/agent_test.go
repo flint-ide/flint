@@ -214,3 +214,15 @@ func TestWrittenURL(t *testing.T) {
 		}
 	}
 }
+
+// Parameter names that only contain "auth" are context, not credentials.
+func TestSensitiveParamNames(t *testing.T) {
+	for name, want := range map[string]bool{
+		"auth": true, "Authorization": true, "access_token": true, "api_key": true, "key": true,
+		"author": false, "authority": false, "page": false, "q": false,
+	} {
+		if got := sensitiveParam.MatchString(name); got != want {
+			t.Errorf("sensitiveParam(%q) = %v, want %v", name, got, want)
+		}
+	}
+}

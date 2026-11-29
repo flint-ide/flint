@@ -1,14 +1,14 @@
-package agenthost
+package seqring
 
 import (
 	"bytes"
 	"testing"
 )
 
-func seqs(items []item) []uint64 {
+func seqs(items []Item) []uint64 {
 	var out []uint64
 	for _, it := range items {
-		out = append(out, it.seq)
+		out = append(out, it.Seq)
 	}
 	return out
 }
@@ -26,9 +26,9 @@ func equalSeqs(a, b []uint64) bool {
 }
 
 func TestRingEvictsOldestByBytes(t *testing.T) {
-	r := newRing(10, 0)
+	r := New(10, 0)
 	for i := uint64(1); i <= 5; i++ {
-		r.add(i, bytes.Repeat([]byte{'x'}, 4))
+		r.Add(i, bytes.Repeat([]byte{'x'}, 4))
 	}
 	if r.bytes > 10 {
 		t.Errorf("bytes = %d, want at most 10", r.bytes)
@@ -39,9 +39,9 @@ func TestRingEvictsOldestByBytes(t *testing.T) {
 }
 
 func TestRingEvictsOldestByCount(t *testing.T) {
-	r := newRing(1<<20, 3)
+	r := New(1<<20, 3)
 	for i := uint64(1); i <= 10; i++ {
-		r.add(i, []byte("e"))
+		r.Add(i, []byte("e"))
 	}
 	if got := seqs(r.items); !equalSeqs(got, []uint64{8, 9, 10}) {
 		t.Errorf("kept %v, want [8 9 10]", got)
@@ -49,28 +49,28 @@ func TestRingEvictsOldestByCount(t *testing.T) {
 }
 
 func TestRingKeepsNewestEvenWhenItAloneIsTooBig(t *testing.T) {
-	r := newRing(4, 0)
-	r.add(1, []byte("ab"))
-	r.add(2, []byte("0123456789"))
+	r := New(4, 0)
+	r.Add(1, []byte("ab"))
+	r.Add(2, []byte("0123456789"))
 	if got := seqs(r.items); !equalSeqs(got, []uint64{2}) {
 		t.Errorf("kept %v, want [2]", got)
 	}
 }
 
 func TestRingIgnoresSeqThatDoesNotGrow(t *testing.T) {
-	r := newRing(100, 0)
-	r.add(5, []byte("a"))
-	r.add(5, []byte("b"))
-	r.add(3, []byte("c"))
+	r := New(100, 0)
+	r.Add(5, []byte("a"))
+	r.Add(5, []byte("b"))
+	r.Add(3, []byte("c"))
 	if got := seqs(r.items); !equalSeqs(got, []uint64{5}) {
 		t.Errorf("kept %v, want [5]", got)
 	}
 }
 
 func TestRingAfter(t *testing.T) {
-	r := newRing(1<<20, 5)
+	r := New(1<<20, 5)
 	for i := uint64(1); i <= 8; i++ { // keeps 4..8
-		r.add(i, []byte("0123456789"))
+		r.Add(i, []byte("0123456789"))
 	}
 	tests := []struct {
 		name      string
@@ -91,7 +91,7 @@ func TestRingAfter(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, reset, more := r.after(tt.after, tt.budget)
+			got, reset, more := r.After(tt.after, tt.budget)
 			if !equalSeqs(seqs(got), tt.want) || reset != tt.wantReset || more != tt.wantMore {
 				t.Errorf("after(%d) = %v reset=%v more=%v, want %v reset=%v more=%v",
 					tt.after, seqs(got), reset, more, tt.want, tt.wantReset, tt.wantMore)
@@ -101,7 +101,7 @@ func TestRingAfter(t *testing.T) {
 }
 
 func TestRingAfterOnEmptyRing(t *testing.T) {
-	items, reset, more := newRing(10, 0).after(0, 10)
+	items, reset, more := New(10, 0).After(0, 10)
 	if len(items) != 0 || reset || more {
 		t.Errorf("empty ring gave %v %v %v", items, reset, more)
 	}

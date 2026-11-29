@@ -54,10 +54,10 @@ func TestSettingsChangedAndReplaySize(t *testing.T) {
 	if err := p.call(t, MethodTermStart, TermStartParams{ID: "new"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.srv.term("old").ring.maxBytes; got != DefaultReplayKiB<<10 {
+	if got := r.srv.term("old").ring.MaxBytes(); got != DefaultReplayKiB<<10 {
 		t.Errorf("old ring = %d bytes", got)
 	}
-	if got := r.srv.term("new").ring.maxBytes; got != 1<<10 {
+	if got := r.srv.term("new").ring.MaxBytes(); got != 1<<10 {
 		t.Errorf("new ring = %d bytes", got)
 	}
 	r.srv.SetReplayKiB(0)

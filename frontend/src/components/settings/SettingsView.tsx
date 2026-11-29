@@ -20,7 +20,7 @@ import { NumberField, Row, TextField } from './fields'
 import { SettingsProblemBanner } from './SettingsFileNotes'
 import { Select } from '../ui/Select'
 import { openVSCodeImport } from '../../store/vscodeImport'
-import { checkShell, checkShellArgs, formatShellArgs, parseShellArgs } from '../../lib/terminalShell'
+import { checkShell, formatShellArgs, parseShellArgs, shellArgsFieldValid } from '../../lib/terminalShell'
 import { isMac } from '../../lib/platform'
 import { Button, Segment, Switch } from '@flint-ide/ui'
 
@@ -209,7 +209,7 @@ function TerminalSection() {
         <TextField
           value={formatShellArgs(terminal.shellArgs)}
           placeholder="Default"
-          valid={(v) => terminal.shell !== '' && checkShellArgs(parseShellArgs(v)) === ''}
+          valid={(v) => shellArgsFieldValid(terminal.shell, v)}
           onCommit={(v) => update({ terminal: { ...terminal, shellArgs: parseShellArgs(v) } })}
         />
       </Row>

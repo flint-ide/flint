@@ -25,6 +25,11 @@ export function checkShellArgs(args: string[]): string {
 }
 
 /** Splits an arguments field into words; "double quotes" keep spaces together. */
+/** Whether the Arguments field's text is acceptable for the configured shell: empty is always valid (the shell's usual arguments); anything else needs a shell. */
+export function shellArgsFieldValid(shell: string, text: string): boolean {
+  return text.trim() === '' || (shell !== '' && checkShellArgs(parseShellArgs(text)) === '')
+}
+
 export function parseShellArgs(text: string): string[] {
   const out: string[] = []
   const re = /"([^"]*)"|(\S+)/g

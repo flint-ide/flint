@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkShell, checkShellArgs, formatShellArgs, parseShellArgs } from './terminalShell'
+import { checkShell, checkShellArgs, formatShellArgs, parseShellArgs, shellArgsFieldValid } from './terminalShell'
 import { coerceSettings, DEFAULT_SETTINGS } from './settings'
 
 describe('terminal shell setting', () => {
@@ -42,5 +42,15 @@ describe('terminal shell setting', () => {
     assert.equal(bad.terminal.shell, '')
     assert.deepEqual(bad.terminal.shellArgs, [])
     assert.deepEqual(DEFAULT_SETTINGS.terminal.shellArgs, [])
+  })
+})
+
+describe('terminal arguments field', () => {
+  it('is valid when empty, and otherwise needs a shell', () => {
+    assert.equal(shellArgsFieldValid('', ''), true)
+    assert.equal(shellArgsFieldValid('', '   '), true)
+    assert.equal(shellArgsFieldValid('', '-l'), false)
+    assert.equal(shellArgsFieldValid('pwsh', '-NoLogo'), true)
+    assert.equal(shellArgsFieldValid('pwsh', 'a'.repeat(257)), false)
   })
 })

@@ -222,7 +222,7 @@ func (d *Driver) start(ctx context.Context, cwd, id string, resume bool, sink ag
 	// folder than an untrusted one: the code under review wrote it.
 	isolated := opts.Untrusted != nil && opts.Untrusted(cwd) || agentsession.Reviewer(ctx)
 	if agentsession.Reviewer(ctx) {
-		// Read and commands only, the default permission mode, and the
+		// Read only (no shell), the default permission mode, and the
 		// deny rules: what Flint decides and what the engine does agree.
 		opts.Profile = agentsession.ReviewerProfile(opts.Profile)
 		opts.reviewer = true
@@ -450,7 +450,7 @@ func buildArgs(sessionID string, resume bool, opts Options, untrusted bool, mcp 
 	if opts.reviewer {
 		// Its own reads inside its folder never ask Flint: keep them out
 		// of secret files and .git. One --disallowedTools list (the
-		// reviewer's profile always leaves edit and web tools out); the
+		// reviewer's profile always leaves edit, shell and web tools out); the
 		// option is variadic and Flint's next flag ends it.
 		if len(args) == 1 {
 			args = append(args, "--disallowedTools")

@@ -34,7 +34,7 @@ export function WorkflowsSection() {
       </Row>
       <Row
         label="Ask me for every tool call of a review step"
-        hint="Off by default: Flint answers a review step's tool calls itself. The reviewer may read files in the run's folder and run git diff, log, show, status and blame; anything else (an edit, another command, a fetch) is refused and the reviewer is told why. On: you answer every one, and the run waits for you."
+        hint="Off by default: Flint answers a review step's tool calls itself. The reviewer may read files in the run's folder and read git through Flint's own review tools; anything else (an edit, any command, a fetch) is refused and the reviewer is told why. On: you answer every one (commands stay refused), and the run waits for you."
       >
         <Switch checked={settings.reviewerAsks} onCheckedChange={(reviewerAsks) => set({ reviewerAsks })} />
       </Row>

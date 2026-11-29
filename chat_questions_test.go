@@ -40,7 +40,7 @@ func (d *askingDriver) Prompt(ctx context.Context, id, _ string, _ []as.Attachme
 	d.mu.Unlock()
 	sink(as.Event{SessionID: id, Kind: as.KindPermission, Permission: &as.PermissionRequest{
 		ID: "toolu_0123456789abcdef", ToolCall: as.ToolCall{ID: "t1", Kind: as.ToolExecute, Title: "Run: npm install left-pad",
-			Input: "npm install left-pad --token ghp_abcdefghijklmnopqrstuvwxyz0123456789", Shell: "npm install left-pad"},
+			Input: "npm install left-pad --token ghp_abcdefghijklmnopqrstuvwxyz0123456789"},
 		Options: []as.PermissionOption{{ID: "allow", Name: "Allow once", Kind: as.AllowOnce}, {ID: "always", Name: "Always allow", Kind: as.AllowAlways}, {ID: "reject", Name: "Reject", Kind: as.RejectOnce}},
 	}})
 	select {

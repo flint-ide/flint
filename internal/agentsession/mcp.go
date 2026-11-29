@@ -24,6 +24,12 @@ const MCPTokenEnv = "FLINT_MCP_TOKEN"
 // run_configuration, ...) are never in this list: see actions.go.
 var MCPReadTools = []string{"get_diagnostics", "get_editor_state", "get_test_results"}
 
+// MCPReviewTools are the tools of Flint's server through which a reviewer
+// chat reads git (mcptools.ReviewTools): Flint runs a hardened git for it,
+// read-only, in the reviewer's own worktree. Only reviewer chats are offered
+// them (ReviewerProfile); they count as reads inside the chat's folder.
+var MCPReviewTools = []string{"review_status", "review_diff", "review_log", "review_show", "review_blame"}
+
 // MCPServer is Flint's read-only MCP server (Streamable HTTP) as offered to
 // the agent of one session.
 type MCPServer struct {

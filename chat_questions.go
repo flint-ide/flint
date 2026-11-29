@@ -5,12 +5,10 @@ import (
 	"context"
 	"slices"
 	"strings"
-	"time"
 
 	as "flint/internal/agentsession"
 	"flint/internal/cli"
 	"flint/internal/feature"
-	"flint/internal/git"
 	"flint/internal/redact"
 )
 
@@ -103,15 +101,6 @@ func questionInput(in string) string {
 		in = strings.ToValidUTF8(in[:maxQuestionInput], "") + "…"
 	}
 	return in
-}
-
-// reviewGitRisks reads git's configuration for a reviewer chat's git
-// command (agentsession.ReviewGitRisks).
-func reviewGitRisks(ctx context.Context, dir string) (as.GitRisks, error) {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	r, err := git.ReviewRisks(ctx, dir)
-	return as.GitRisks{Program: r.Program, ShowSignature: r.ShowSignature, FSMonitor: r.FSMonitor}, err
 }
 
 // questionGone is a channel closed when the open question requestID of

@@ -128,7 +128,6 @@ func describeTool(id, name string, rawInput json.RawMessage, cwd string) agentse
 		tc.Kind = agentsession.ToolExecute
 		tc.Title = "Run: " + clip(firstLine(in.Command), maxTitleRunes)
 		tc.Input = in.Command
-		tc.Shell = in.Command
 	case "BashOutput", "KillShell", "KillBash", "Monitor":
 		tc.Kind = agentsession.ToolExecute
 	case "WebFetch":
@@ -159,7 +158,8 @@ func describeTool(id, name string, rawInput json.RawMessage, cwd string) agentse
 
 // flintTool reclassifies a call of Flint's own MCP server in a session that
 // was given it (flintMCP): the tools that only show the project's own state
-// (agentsession.MCPReadTools) become reads inside cwd, so the reads policy
+// (agentsession.MCPReadTools) and a reviewer's git tools
+// (agentsession.MCPReviewTools) become reads inside cwd, so the reads policy
 // decides about them; terminal output and cluster status keep asking. In a
 // session without Flint's server, a server named "flint" is someone else's
 // and nothing changes.
@@ -169,7 +169,7 @@ func flintTool(tc agentsession.ToolCall, name, cwd string, flintMCP bool) agents
 		return tc
 	}
 	tc.Title = "Flint: " + tool
-	if slices.Contains(agentsession.MCPReadTools, tool) {
+	if slices.Contains(agentsession.MCPReadTools, tool) || slices.Contains(agentsession.MCPReviewTools, tool) {
 		tc.Kind, tc.Paths = agentsession.ToolRead, nonEmpty(cwd)
 	}
 	return tc

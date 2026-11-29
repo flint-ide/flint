@@ -2,7 +2,6 @@ package agentsession
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -38,11 +37,9 @@ func reviewerDir(t *testing.T) (dir, outside string) {
 
 func TestReviewerDecide(t *testing.T) {
 	dir, outside := reviewerDir(t)
-	noRisk := func(context.Context, string) (GitRisks, error) { return GitRisks{}, nil }
 	for _, tc := range []struct {
 		name   string
 		req    PermissionRequest
-		risks  ReviewGitRisks
 		allow  bool
 		reason string // a part of the reason
 	}{
@@ -59,26 +56,16 @@ func TestReviewerDecide(t *testing.T) {
 		{name: "read a secret", req: req(ToolRead, filepath.Join(dir, ".env")), reason: "secret"},
 		{name: "one of two paths outside", req: req(ToolRead, filepath.Join(dir, "src", "a.go"), "/etc/passwd"), reason: "inside its own folder"},
 		{name: "Flint read tool", req: withFlint(req(ToolRead, dir), "get_diagnostics"), allow: true},
+		{name: "Flint review tool", req: withFlint(req(ToolRead, dir), "review_diff"), allow: true},
+		{name: "every review tool", req: withFlint(req(ToolRead, dir), "review_blame"), allow: true},
+		{name: "review tool classified as anything else", req: withFlint(req(ToolOther), "review_log"), reason: "review tools"},
 		{name: "Flint acting tool", req: withFlint(req(ToolOther), "run_tests"), reason: "Flint's tools that read"},
 		{name: "Flint tool classified as read but not one", req: withFlint(req(ToolRead, dir), "get_terminal_output"), reason: "Flint's tools that read"},
 		{name: "other server's tool", req: req(ToolOther), reason: "only read files"},
-		{name: "git diff", req: cmd("git diff --stat"), risks: noRisk, allow: true},
-		{name: "git in a folder inside", req: cmdIn("git status", filepath.Join(dir, "src")), risks: noRisk, allow: true},
-		{name: "git in a folder outside", req: cmdIn("git status", outside), risks: noRisk, reason: "its own folder"},
-		{name: "pipe", req: cmd("git diff | head"), risks: noRisk, reason: "as one command without pipes"},
-		{name: "another command", req: cmd("go test ./..."), risks: noRisk, reason: "is not git"},
-		{name: "command without text", req: cmd(""), risks: noRisk, reason: "empty command"},
-		{name: "no risk reader", req: cmd("git diff"), reason: "could not read git's configuration"},
-		{name: "risk reader fails", req: cmd("git diff"), risks: func(context.Context, string) (GitRisks, error) { return GitRisks{}, errors.New("boom") }, reason: "boom"},
-		{name: "textconv needs both flags", req: cmd("git diff --no-ext-diff"), risks: risky(GitRisks{Program: "diff.img.textconv"}), reason: "add --no-ext-diff --no-textconv"},
-		{name: "textconv with both flags", req: cmd("git log -p --no-ext-diff --no-textconv"), risks: risky(GitRisks{Program: "diff.img.textconv"}), allow: true},
-		{name: "blame with textconv", req: cmd("git blame src/a.go"), risks: risky(GitRisks{Program: "diff.img.textconv"}), reason: "add --no-textconv"},
-		{name: "blame with --no-textconv", req: cmd("git blame --no-textconv src/a.go"), risks: risky(GitRisks{Program: "diff.img.textconv"}), allow: true},
-		{name: "status ignores textconv", req: cmd("git status"), risks: risky(GitRisks{Program: "diff.external"}), allow: true},
-		{name: "show signature", req: cmd("git show HEAD"), risks: risky(GitRisks{ShowSignature: true}), reason: "--no-show-signature"},
-		{name: "show signature off by flag", req: cmd("git show --no-show-signature HEAD"), risks: risky(GitRisks{ShowSignature: true}), allow: true},
-		{name: "fsmonitor refuses status", req: cmd("git status"), risks: risky(GitRisks{FSMonitor: true}), reason: "core.fsmonitor"},
-		{name: "fsmonitor leaves diff", req: cmd("git -P diff HEAD"), risks: risky(GitRisks{FSMonitor: true}), allow: true},
+		// Every command is refused, git included: a repository's
+		// configuration can make git diff run a program.
+		{name: "git diff", req: req(ToolExecute), reason: "runs no commands"},
+		{name: "the refusal names the tools", req: req(ToolExecute), reason: "mcp__flint__review_diff"},
 		{name: "edit", req: req(ToolEdit, filepath.Join(dir, "src", "a.go")), reason: "does not change files"},
 		{name: "delete", req: req(ToolDelete, filepath.Join(dir, "src", "a.go")), reason: "does not change files"},
 		{name: "fetch", req: req(ToolFetch), reason: "does not fetch"},
@@ -86,7 +73,7 @@ func TestReviewerDecide(t *testing.T) {
 		{name: "widening grant", req: withGrant(req(ToolRead, dir)), reason: "widen its sandbox"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			allow, why := reviewerDecide(context.Background(), tc.req, dir, tc.risks)
+			allow, why := reviewerDecide(tc.req, dir)
 			if allow != tc.allow || !strings.Contains(why, tc.reason) {
 				t.Errorf("reviewerDecide = %v, %q; want %v, %q", allow, why, tc.allow, tc.reason)
 			}
@@ -98,18 +85,6 @@ func req(kind string, paths ...string) PermissionRequest {
 	return PermissionRequest{ID: "p1", ToolCall: ToolCall{Kind: kind, Paths: paths}}
 }
 
-func cmd(shell string) PermissionRequest {
-	r := req(ToolExecute)
-	r.ToolCall.Shell = shell
-	return r
-}
-
-func cmdIn(shell, dir string) PermissionRequest {
-	r := cmd(shell)
-	r.ToolCall.Dir = dir
-	return r
-}
-
 func withFlint(r PermissionRequest, tool string) PermissionRequest {
 	r.FlintTool = tool
 	return r
@@ -118,10 +93,6 @@ func withFlint(r PermissionRequest, tool string) PermissionRequest {
 func withGrant(r PermissionRequest) PermissionRequest {
 	r.ToolCall.Grants = []string{ToolSetEdit}
 	return r
-}
-
-func risky(r GitRisks) ReviewGitRisks {
-	return func(context.Context, string) (GitRisks, error) { return r, nil }
 }
 
 // refuser is a fake driver that also refuses with a reason.
@@ -146,7 +117,7 @@ func TestReviewerChatPolicy(t *testing.T) {
 		policy   Policy
 		kind     string
 		path     string
-		shell    string
+		flint    string // a tool of Flint's server
 		options  []PermissionOption
 		reviewer bool
 		asks     bool   // WithReviewerAsks
@@ -156,28 +127,27 @@ func TestReviewerChatPolicy(t *testing.T) {
 		{name: "not a reviewer: edit auto-approved", policy: DefaultPolicy(), kind: ToolEdit, path: file, want: "yes"},
 		{name: "read allowed once", policy: DefaultPolicy(), kind: ToolRead, path: file, reviewer: true, want: "yes"},
 		{name: "read allowed once, even when only always is offered first", policy: Policy{}, kind: ToolRead, path: file, reviewer: true, want: "yes"},
-		{name: "git allowed once", policy: Policy{}, kind: ToolExecute, shell: "git log --oneline -5", reviewer: true, want: "yes"},
-		{name: "git refused", policy: Policy{AutoApproveAll: true}, kind: ToolExecute, shell: "git push", reviewer: true, want: "no", refusal: "refused (review step): a reviewer runs only git"},
+		{name: "review tool allowed once", policy: Policy{}, kind: ToolRead, path: dir, flint: "review_log", reviewer: true, want: "yes"},
+		{name: "git refused", policy: Policy{AutoApproveAll: true}, kind: ToolExecute, reviewer: true, want: "no", refusal: "refused (review step): a reviewer runs no commands"},
 		{name: "secret refused", policy: DefaultPolicy(), kind: ToolRead, path: filepath.Join(dir, ".env"), reviewer: true, want: "no", refusal: "secret"},
-		{name: "edit refused by the profile", policy: Policy{AutoApproveAll: true}, kind: ToolEdit, path: file, reviewer: true, want: "no", refusal: "refused: reviewer may not edit files"},
-		{name: "fetch refused by the profile", policy: DefaultPolicy(), kind: ToolFetch, reviewer: true, want: "no", refusal: "may not use the web"},
+		{name: "edit refused by the profile", policy: Policy{AutoApproveAll: true}, kind: ToolEdit, path: file, reviewer: true, want: "no", refusal: "refused (review step): a reviewer does not change files"},
+		{name: "fetch refused by the profile", policy: DefaultPolicy(), kind: ToolFetch, reviewer: true, want: "no", refusal: "refused (review step): a reviewer does not fetch"},
 		{name: "no one-time allow: the user", policy: DefaultPolicy(), kind: ToolRead, path: file, reviewer: true,
 			options: []PermissionOption{{ID: "no", Kind: RejectOnce}, {ID: "always", Kind: AllowAlways}}},
-		{name: "refused without a reject option: the user", policy: DefaultPolicy(), kind: ToolExecute, shell: "make", reviewer: true,
-			options: []PermissionOption{{ID: "yes", Kind: AllowOnce}}, refusal: "is not git"},
+		{name: "refused without a reject option: the user", policy: DefaultPolicy(), kind: ToolExecute, reviewer: true,
+			options: []PermissionOption{{ID: "yes", Kind: AllowOnce}}, refusal: "runs no commands"},
 		{name: "asks: read reaches the user", policy: DefaultPolicy(), kind: ToolRead, path: file, reviewer: true, asks: true},
-		{name: "asks: command reaches the user", policy: Policy{AutoApproveAll: true}, kind: ToolExecute, shell: "git diff", reviewer: true, asks: true},
+		{name: "asks: a command is still refused", policy: Policy{AutoApproveAll: true}, kind: ToolExecute, reviewer: true, asks: true, want: "no", refusal: "runs no commands"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := &recorder{}
 			m := NewManager(rec.emit)
 			m.SetPolicy(tc.policy)
-			m.SetReviewGit(risky(GitRisks{}))
 			fake := newFake(tc.kind)
 			if tc.path != "" {
 				fake.paths = []string{tc.path}
 			}
-			fake.shell, fake.options = tc.shell, tc.options
+			fake.flintTool, fake.options = tc.flint, tc.options
 			m.Register("fake", fake)
 			ctx := context.Background()
 			if tc.reviewer {
@@ -241,7 +211,6 @@ func TestReviewerRefusalReachesTheAgent(t *testing.T) {
 	dir, _ := reviewerDir(t)
 	m := NewManager((&recorder{}).emit)
 	fake := &refuser{fakeDriver: newFake(ToolExecute), reasons: make(chan string, 1)}
-	fake.shell = "npm install left-pad"
 	m.Register("fake", fake)
 	info, err := m.Start(WithReviewer(context.Background()), "fake", dir)
 	if err != nil {
@@ -252,7 +221,7 @@ func TestReviewerRefusalReachesTheAgent(t *testing.T) {
 	}
 	select {
 	case why := <-fake.reasons:
-		if !strings.Contains(why, "a reviewer runs only git diff, log, show, status and blame") {
+		if !strings.Contains(why, "a reviewer runs no commands") || !strings.Contains(why, "mcp__flint__review_status") {
 			t.Errorf("reason = %q", why)
 		}
 	case <-time.After(3 * time.Second):
@@ -276,18 +245,19 @@ func TestReviewerChatProfile(t *testing.T) {
 }
 
 func TestReviewerProfile(t *testing.T) {
+	withReview := func(read ...string) []string { return append(slices.Clone(MCPReviewTools), read...) }
 	for _, tc := range []struct {
 		name string
 		in   Profile
 		want Profile
 	}{
-		{"none", Profile{}, Profile{Agent: "reviewer", Tools: []string{ToolSetRead, ToolSetCommands}, ApproveNone: true, FlintTools: MCPReadTools}},
+		{"none", Profile{}, Profile{Agent: "reviewer", Tools: []string{ToolSetRead}, ApproveNone: true, FlintTools: withReview(MCPReadTools...)}},
 		{"a defined agent keeps its name and limits", Profile{Agent: "critic", MaxTurns: 3, DailyUSD: 2, AutoApprove: []string{ApproveEdits}, Scope: []string{"src"}},
-			Profile{Agent: "critic", Tools: []string{ToolSetRead, ToolSetCommands}, ApproveNone: true, FlintTools: MCPReadTools, MaxTurns: 3, DailyUSD: 2}},
-		{"no commands stays without", Profile{Agent: "a", Tools: []string{ToolSetRead}}, Profile{Agent: "a", Tools: []string{ToolSetRead}, ApproveNone: true, FlintTools: MCPReadTools}},
-		{"flint tools narrowed", Profile{FlintTools: []string{"get_diagnostics", "run_tests"}}, Profile{Agent: "reviewer", Tools: []string{ToolSetRead, ToolSetCommands}, ApproveNone: true, FlintTools: []string{"get_diagnostics"}}},
-		{"no flint read tool left", Profile{FlintTools: []string{"run_tests"}}, Profile{Agent: "reviewer", Tools: []string{ToolSetRead, ToolSetCommands}, ApproveNone: true, NoFlintTools: true}},
-		{"no flint tools stays", Profile{NoFlintTools: true}, Profile{Agent: "reviewer", Tools: []string{ToolSetRead, ToolSetCommands}, ApproveNone: true, NoFlintTools: true}},
+			Profile{Agent: "critic", Tools: []string{ToolSetRead}, ApproveNone: true, FlintTools: withReview(MCPReadTools...), MaxTurns: 3, DailyUSD: 2}},
+		{"commands taken away", Profile{Agent: "a", Tools: []string{ToolSetRead, ToolSetCommands, ToolSetEdit}}, Profile{Agent: "a", Tools: []string{ToolSetRead}, ApproveNone: true, FlintTools: withReview(MCPReadTools...)}},
+		{"flint tools narrowed", Profile{FlintTools: []string{"get_diagnostics", "run_tests"}}, Profile{Agent: "reviewer", Tools: []string{ToolSetRead}, ApproveNone: true, FlintTools: withReview("get_diagnostics")}},
+		{"no flint read tool left: the review tools", Profile{FlintTools: []string{"run_tests"}}, Profile{Agent: "reviewer", Tools: []string{ToolSetRead}, ApproveNone: true, FlintTools: withReview()}},
+		{"no flint tools: the review tools", Profile{NoFlintTools: true}, Profile{Agent: "reviewer", Tools: []string{ToolSetRead}, ApproveNone: true, FlintTools: withReview()}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := ReviewerProfile(tc.in)
@@ -298,6 +268,9 @@ func TestReviewerProfile(t *testing.T) {
 			}
 			if !got.NarrowsApproval() || !got.KeepsAsking() {
 				t.Error("a reviewer's profile must keep the engine asking")
+			}
+			if got.Has(ToolSetCommands) {
+				t.Error("a reviewer's engine has a shell")
 			}
 		})
 	}

@@ -394,10 +394,11 @@ type StepChatOptions struct {
 	// --setting-sources user, which leaves out .claude/settings*.json, its
 	// hooks and the project's CLAUDE.md; Codex: AGENTS.md off), without the
 	// user's extra arguments (a relative path in them would resolve in the
-	// worktree), and its engine is narrowed to reading and commands. Flint
+	// worktree), and its engine is narrowed to reading (no shell). Flint
 	// answers its tool calls with the read-only reviewer policy
-	// (agentsession.WithReviewer): reads in the worktree and read-only git
-	// commands are allowed, everything else refused, nobody is asked.
+	// (agentsession.WithReviewer): reads in the worktree and Flint's review
+	// tools (a hardened git Flint runs) are allowed, every command and
+	// everything else refused, nobody is asked.
 	Reviewer bool
 	// ReviewerAsks (with Reviewer): the user answers every tool call of the
 	// chat instead (the setting workflows.reviewerAsks).

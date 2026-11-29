@@ -163,9 +163,6 @@ type Manager struct {
 	gate     ActionGate      // Flint's acting tools (actions.go)
 	actions  []pendingAction // their unanswered permission requests, oldest first
 	closed   bool            // Close ran; sessions that finish starting afterwards are stopped
-	// reviewGit reads git's configuration for a reviewer's git command
-	// (SetReviewGit); nil refuses every git command of a reviewer.
-	reviewGit ReviewGitRisks
 	// questionsHook is called after every change of the open questions
 	// (questions.go); questionSeq orders them.
 	questionsHook func()
@@ -297,14 +294,6 @@ func (m *Manager) SetPolicy(p Policy) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.policy = p
-}
-
-// SetReviewGit installs what reads git's configuration for a reviewer's
-// git command (git.ReviewRisks in Flint); without it a reviewer runs no git.
-func (m *Manager) SetReviewGit(fn ReviewGitRisks) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.reviewGit = fn
 }
 
 // ErrClosed is returned when a session would open after Close.
@@ -465,7 +454,11 @@ func (m *Manager) route(s *managed, e Event) {
 		decision, why = s.profile.Decide(e.Permission.ToolCall, s.cwd, s.folders, policy)
 		if decision == DecideRefuse {
 			// The definition says no: neither a grant nor the user can allow
-			// it from the chat.
+			// it from the chat. A reviewer is told what it may do instead.
+			if ok, rwhy := reviewerDecide(*e.Permission, s.cwd); s.reviewer && !ok {
+				m.refuse(s, e, reviewerRefusal+rwhy, rwhy)
+				return
+			}
 			m.refuse(s, e, "refused: "+why, why)
 			return
 		}
@@ -475,12 +468,9 @@ func (m *Manager) route(s *managed, e Event) {
 	}
 	if e.Kind == KindPermission && e.Permission != nil && s.reviewer && !s.asks {
 		// A reviewer chat: Flint answers with the reviewer policy, nobody
-		// is asked. Decided off the driver's goroutine: a git command
-		// reads git's configuration first.
-		m.mu.Lock()
-		risks := m.reviewGit
-		m.mu.Unlock()
-		go m.review(s, e, risks)
+		// is asked. Answered off the driver's goroutine: drivers may hold
+		// locks while emitting.
+		go m.review(s, e)
 		return
 	}
 	if e.Kind == KindPermission && e.Permission != nil && s.reviewer {
@@ -523,8 +513,8 @@ func (m *Manager) route(s *managed, e Event) {
 
 // review answers a reviewer chat's request with the reviewer policy:
 // allowed once, or refused with the reason.
-func (m *Manager) review(s *managed, e Event, risks ReviewGitRisks) {
-	allow, why := reviewerDecide(context.Background(), *e.Permission, s.cwd, risks)
+func (m *Manager) review(s *managed, e Event) {
+	allow, why := reviewerDecide(*e.Permission, s.cwd)
 	if !allow {
 		m.refuse(s, e, reviewerRefusal+why, why)
 		return

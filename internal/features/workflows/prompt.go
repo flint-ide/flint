@@ -62,8 +62,10 @@ const turnRules = "The step ends when your turn ends: Flint reads your last mess
 
 // reviewerRules say what Flint lets a reviewer do by itself (the reviewer
 // policy, agentsession.reviewerDecide), so it does not try the rest.
-const reviewerRules = "You may read and search files in this folder and run git diff, log, show, status and blame (one command, no pipes); " +
-	"you cannot edit files, run other commands or fetch anything, and you need not run the tests: a script step does that. " +
+const reviewerRules = "You may read and search files in this folder. You run no commands, not even git: " +
+	"read git through Flint's tools review_status, review_diff, review_log, review_show and review_blame " +
+	"(mcp__flint__review_diff with base set to the branch this one started from shows the whole change; review_log with base and head lists its commits). " +
+	"You cannot edit files, run commands or fetch anything, and you need not run the tests: a script step does that. " +
 	"The review ends when your turn ends: do not start background jobs or wait for them."
 
 // promptIntro is the fixed part: where the step is in the run, and the rules.

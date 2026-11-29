@@ -110,12 +110,6 @@ type ToolCall struct {
 	// granted roots). Such a request is answered automatically only under
 	// "approve everything", never in a chat whose profile narrows approvals.
 	Grants []string `json:"-"`
-	// Shell is the command text the agent's shell runs, for an execute
-	// call whose driver knows it (Claude Code's Bash command, Codex's
-	// command without its login-shell wrapper); the reviewer policy checks
-	// it. Dir is the folder the command runs in, when the request names one.
-	Shell string `json:"-"`
-	Dir   string `json:"-"`
 }
 
 // Diff is a file edit. OldText is empty for new files.

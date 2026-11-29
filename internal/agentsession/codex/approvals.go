@@ -70,9 +70,6 @@ func (s *session) commandApproval(id, params json.RawMessage) {
 	// The request type decides the kind, never the item it points at: a command
 	// approval must not inherit "edit"/"read" and slip through auto-approval.
 	tc.Kind = agentsession.ToolExecute
-	// The command as the shell runs it, for the reviewer policy; never
-	// what an earlier item said.
-	tc.Shell, tc.Dir = displayCommand(p.Command), p.Cwd
 	if p.Reason != "" {
 		tc.Input = joinNonEmpty(tc.Input, "Reason: "+p.Reason)
 	}

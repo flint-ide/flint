@@ -35,7 +35,6 @@ func newAgentManager(a *App) *as.Manager {
 		a.headlessEvent(e)    // the console answers what the chat would (daemon_headless.go)
 	})
 	m.SetActionGate(a.actionGate()) // Flint's tools that act always ask (api_mcp_actions.go)
-	m.SetReviewGit(reviewGitRisks)  // a reviewer's git commands (chat_questions.go)
 	m.SetQuestionsHook(func() { a.emit(eventChatQuestions) })
 	registerDrivers(m, a.untrusted, a.agentConfig, a.offerMCP)
 	syncCustomAgents(m, nil, a.currentSettings().CustomAgents, a.untrusted, a.offerMCP)

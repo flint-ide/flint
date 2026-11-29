@@ -54,7 +54,7 @@ func TestStepPromptReview(t *testing.T) {
 		for _, w := range []string{
 			"step 4 of 5", "Do not change any files", `"RESULT: PASS"`, `"RESULT: FAIL"`,
 			"Review the diff of this branch against its base", "4. Review (now)",
-			"run git diff, log, show, status and blame (one command, no pipes)", "you need not run the tests",
+			"You run no commands, not even git", "review_status, review_diff, review_log, review_show and review_blame", "you need not run the tests",
 			"The review ends when your turn ends: do not start background jobs",
 		} {
 			if !strings.Contains(got, w) {

@@ -19,7 +19,6 @@ type fakeDriver struct {
 	flintTool string             // the request is for this tool of Flint's MCP server
 	permKind  string             // tool kind of the permission request ("" = none)
 	paths     []string           // paths of that tool call
-	shell     string             // the command of an execute call
 	grants    []string           // tool sets the request would grant
 	options   []PermissionOption // the request's options (nil: reject, always, once)
 	release   chan struct{}      // closed to let the turn finish
@@ -51,7 +50,7 @@ func (f *fakeDriver) Prompt(ctx context.Context, id, text string, _ []Attachment
 			opts = []PermissionOption{{ID: "no", Kind: RejectOnce}, {ID: "always", Kind: AllowAlways}, {ID: "yes", Kind: AllowOnce}}
 		}
 		sink(Event{SessionID: id, Kind: KindPermission, Permission: &PermissionRequest{
-			ID: "p1", ToolCall: ToolCall{ID: "t1", Kind: f.permKind, Paths: f.paths, Shell: f.shell, Grants: f.grants},
+			ID: "p1", ToolCall: ToolCall{ID: "t1", Kind: f.permKind, Paths: f.paths, Grants: f.grants},
 			Options:   opts,
 			FlintTool: f.flintTool, FlintArgs: json.RawMessage(`{"path":"pkg"}`),
 		}})

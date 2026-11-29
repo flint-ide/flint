@@ -101,7 +101,7 @@ A name seen twice (a failure printed in the run and again in a summary) is kept 
 
 ### What the workflow keeps (`internal/features/workflows`)
 
-**`summary.go`** renders failures for the record and the feedback: `failureText(fs []testrun.Failure) string`: each failure as its name (and package in parentheses, `build failed: <pkg>` for a build), its detail indented four spaces; at most 20 failures ("and 7 more failures"), at most `MaxFailures` (4 KiB, cut at a line), passed through `textsafe.Plain`.
+**`output.go`** renders failures for the record and the feedback: `failureText(fs []testrun.Failure) string`: each failure as its name (and package in parentheses, `build failed: <pkg>` for a build), its detail indented four spaces; at most 20 failures ("and 7 more failures"), at most `MaxFailures` (4 KiB, cut at a line), passed through `textsafe.Plain`.
 
 **The record.** `Record` gains:
 
@@ -168,7 +168,7 @@ None. 1 MiB per attempt, 128 KiB of head, 5 attempts per step and the 32 MiB per
 - **Bounded everywhere.** Raw capture 128 KiB + 2 MiB per running step; stored 1 MiB per attempt, 5 attempts per step, 32 MiB per run shared with artifacts, 100 runs; failures 50 parsed, 20 shown, 20 detail lines of 300 bytes, 4 KiB stored; the feedback stays within `maxStoredLogText`. The recogniser is linear in the text and uses no backtracking-heavy patterns on whole lines it does not need.
 - **Narrow binding.** `API.StepOutput` takes a run id (checked against `runID`), a step id the run has and a number; it opens only `output-<n>.log` of an attempt the record lists as kept. No path from the caller.
 - **Plain text only.** The UI shows the output and the failures in `pre` elements; nothing is rendered as HTML or Markdown. The feedback passes through `textsafe.Plain` and `FenceSafe` as today, so output cannot break out of the prompt's block.
-- **Stored runs** are validated for the new fields: `failures` at most `MaxFailures` bytes, `outputs` at most 5 with attempts from 1 to the record's `Attempts`, unique, sizes from 0 to 1 MiB. A run that does not validate is dropped, as today. The 32 MiB sum with outputs counted is restored at start (`boundKept`, outputs past it marked not kept and their files removed), not refused.
+- **Stored runs** are validated for the new fields: `failures` at most `MaxFailures` bytes, `outputs` at most 5 with attempts from 1 to the record's `Attempts`, unique, sizes from 0 to 1 MiB. A run that does not validate is dropped, as today. The 32 MiB sum with outputs counted is restored at start (`boundKept`, outputs past it marked not kept: never served, their files removed with the run), not refused.
 - **Nothing new runs.** No command is executed because of the output; the recogniser only reads text. A script still cannot plant what later steps run (`RunResult.Changed`, unchanged).
 
 ## Tests
@@ -176,7 +176,7 @@ None. 1 MiB per attempt, 128 KiB of head, 5 attempts per step and the 32 MiB per
 - `internal/testrun/failures_test.go`, table-driven on real-looking outputs (each case a whole output and the expected failures): `go test ./...` with one failing test among many `ok` lines (the dogfooding case: the failure at the start of a long output); nested subtests (parent dropped); `t.Fatal` with multi-line messages; a panic in a test with its goroutine trace (bounded); `[build failed]` with `# pkg` and compiler errors; `go vet` errors; `[setup failed]`; `go test -v` output with `=== RUN` and `--- PASS` noise; TAP from `node --test --test-reporter=tap` with nested subtests and YAML blocks (parent "1 subtest failed" dropped), `# SKIP`/`# TODO` ignored; node's spec reporter "failing tests" section; pytest with the short test summary and an `E` section; jest with `●` blocks; vitest `FAIL … > …`; output with nothing recognised (nil); bounds (60 failures → 50, a 1,000-line detail → 20 lines, a 10 KB line → 300 bytes); a failure printed twice kept once.
 - `features_steps_log_test.go`: short output kept whole; head and tail with the left-out line; trimming only when past twice the bound; escape sequences and a cut half line at the tail's start; a secret redacted, including one in the head; the 1 MiB bound with multi-byte text cut at a rune.
 - `internal/features/workflows`:
-  - `summary_test.go`: `failureText` layout, the 20-failure and 4 KiB bounds, control characters made plain.
+  - `output_test.go`: `failureText` layout, the 20-failure and 4 KiB bounds, control characters made plain.
   - `run_test.go` / `group_test.go`: the feedback with failures (order, the budget cutting the tail first, the `flint run log` line), without (today's text plus the line), for a group's members; `Outputs` carried across a new start and a send-back, `Failures` cleared by a new start; at most 5 outputs.
   - `engine_test.go` (fake host returning `Log`): the file written at `output-<attempt>.log` with 0600, counted in the bound with artifacts (an artifact and an output that together pass 32 MiB: the later one not kept), the sixth attempt removing the first's file, removed with the run and at start; `engine.output` refuses an attempt not listed, a step of another run and a missing file.
   - `state_test.go` / validation: the new fields' bounds; an old stored run without them loads unchanged.

@@ -118,6 +118,7 @@ func (a *App) resumeChatWith(ctx context.Context, loaded loadedAgents, name, cwd
 	var info as.SessionInfo
 	if drv != nil || len(as.Folders(ctx)) > 0 || as.Reviewer(ctx) || as.Confined(ctx) { // as startChat
 		if a.agentMgr == nil {
+			sb.close()
 			return as.SessionInfo{}, errors.New("agent sessions are not available")
 		}
 		info, err = a.agentMgr.ResumeWith(ctx, name, cwd, sessionID, drv)
@@ -126,6 +127,8 @@ func (a *App) resumeChatWith(ctx context.Context, loaded loadedAgents, name, cwd
 	}
 	if err == nil {
 		a.confined(&info, sb)
+	} else {
+		sb.close()
 	}
 	return info, err
 }

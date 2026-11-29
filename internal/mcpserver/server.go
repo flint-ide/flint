@@ -378,3 +378,18 @@ func newToken() (string, error) {
 	}
 	return base64.RawURLEncoding.EncodeToString(b[:]), nil
 }
+
+// Port starts the listener if needed and returns its port, for a confined
+// agent whose sandbox must allow it (docs/design/agent-network.md). It
+// issues no token.
+func (s *Server) Port() (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return 0, ErrClosed
+	}
+	if err := s.listenLocked(); err != nil {
+		return 0, err
+	}
+	return s.port, nil
+}

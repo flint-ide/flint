@@ -151,11 +151,34 @@ func namespaceStage(spec launchSpec, env []string) error {
 		AmbientCaps:                caps,
 		Pdeathsig:                  syscall.SIGKILL,
 	}
+	var relayPair *os.File
+	if len(spec.Linux.Forward) > 0 {
+		parent, child, err := newRelayPair()
+		if err != nil {
+			return fmt.Errorf("%s: %w", relayFailure, err)
+		}
+		defer parent.Close()
+		cmd.ExtraFiles = []*os.File{child}
+		relayPair = parent
+		defer child.Close()
+	}
 	// Notify, not Ignore: an ignored signal stays ignored in the child.
 	signals := make(chan os.Signal, 8)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGTERM, syscall.SIGHUP)
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("%s: %w", namespaceFailure, err)
+	}
+	if relayPair != nil {
+		cmd.ExtraFiles[0].Close() // stage 2 has it now; a stage 2 that dies shows as EOF
+		go func() {
+			lns, err := receiveListeners(relayPair, len(spec.Linux.Forward))
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "flint: sandbox launcher: %s: %v\n", relayFailure, err)
+				_ = cmd.Process.Kill()
+				return
+			}
+			relay(lns, spec.Linux.Forward)
+		}()
 	}
 	go func() {
 		for sig := range signals {

@@ -578,6 +578,10 @@ type ChatResult struct {
 	State string
 	// Error is what the agent reported when it failed (redacted, short).
 	Error string
+	// NetworkRefused are the hosts the chat's sandbox refused (with
+	// agentTasks.sandboxNetwork "allowlist") since the last wait, as to add
+	// to agentTasks.sandboxAllowedHosts.
+	NetworkRefused []string
 }
 
 // RunResult is how a run configuration ended (Host.RunConfiguration).

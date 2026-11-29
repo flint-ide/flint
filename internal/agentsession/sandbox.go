@@ -107,6 +107,17 @@ type EngineHome struct {
 	Seed map[string]string
 }
 
+// NetworkHosts is implemented by a driver that knows where its engine
+// connects, for agentTasks.sandboxNetwork "allowlist"
+// (docs/design/agent-network.md). A driver without it (a custom ACP agent)
+// has no default hosts: the user adds its provider.
+type NetworkHosts interface {
+	// SandboxNetwork returns the hosts the engine needs (rules as in
+	// agentTasks.sandboxAllowedHosts) and the variables to add to its
+	// environment when its network is limited ("KEY=value").
+	SandboxNetwork() (hosts []string, env []string)
+}
+
 // maxSeed bounds a seed file copied into a private folder.
 const maxSeed = 32 << 20
 
@@ -212,4 +223,10 @@ type SandboxView struct {
 	// not granted.
 	Gaps  []string `json:"gaps,omitempty"`
 	Notes []string `json:"notes,omitempty"`
+	// Network is "open" or "allowlist" (agentTasks.sandboxNetwork). With
+	// the allowlist, Hosts is the effective list, the engine's first, and
+	// Forwarded what stays reachable on this computer ("Flint's MCP server").
+	Network   string   `json:"network"`
+	Hosts     []string `json:"hosts,omitempty"`
+	Forwarded []string `json:"forwarded,omitempty"`
 }

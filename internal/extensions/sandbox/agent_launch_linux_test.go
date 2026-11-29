@@ -103,7 +103,7 @@ func TestAgentSandbox(t *testing.T) {
 	}
 	results := tryAll(t, place{program: program}, policy(false), s, ops...)
 	unixDenied := "permission denied"
-	if !s.seccomp {
+	if !s.SocketFilter {
 		unixDenied = "ok"
 	}
 	denied := "permission denied"

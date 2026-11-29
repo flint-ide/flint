@@ -10,8 +10,8 @@ const maxCalls = 4096
 // callUsage is what one model call was seen to have used: the largest value
 // of each field (the output count of a streaming call grows).
 type callUsage struct {
-	input, write, read, output int
-	model                      string
+	input, write, write1h, read, output int
+	model                               string
 }
 
 // observeCall raises the stored figures of API message id to u's and emits
@@ -37,14 +37,15 @@ func (s *session) observeCall(id, model string, u *apiUsage) {
 	if model != "" {
 		c.model = model
 	}
+	w1 := max(min(u.CacheCreation.write1h(), u.CacheCreationInputTokens)-c.write1h, 0)
 	in, wr, rd, out := max(u.InputTokens-c.input, 0), max(u.CacheCreationInputTokens-c.write, 0),
 		max(u.CacheReadInputTokens-c.read, 0), max(u.OutputTokens-c.output, 0)
 	if in+wr+rd+out == 0 {
 		return
 	}
-	c.input, c.write, c.read, c.output = c.input+in, c.write+wr, c.read+rd, c.output+out
+	c.input, c.write, c.write1h, c.read, c.output = c.input+in, c.write+wr, c.write1h+w1, c.read+rd, c.output+out
 	s.emit(agentsession.Event{Kind: agentsession.KindUsageCall, Usage: &agentsession.Usage{
-		InputTokens: in + wr + rd, OutputTokens: out, CacheReadTokens: rd, CacheWriteTokens: wr, Model: c.model,
+		InputTokens: in + wr + rd, OutputTokens: out, CacheReadTokens: rd, CacheWriteTokens: wr, CacheWrite1hTokens: min(w1, wr), Model: c.model,
 	}})
 }
 

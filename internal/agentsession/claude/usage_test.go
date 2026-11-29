@@ -263,3 +263,24 @@ func TestCallMemoryIsCapped(t *testing.T) {
 	}
 	s.events.close()
 }
+
+func TestCacheWriteSplitByLifetime(t *testing.T) {
+	lines := [][]byte{
+		[]byte(`{"type":"assistant","parent_tool_use_id":null,"message":{"id":"m1","model":"main","content":[],"usage":{"input_tokens":1,"cache_creation_input_tokens":300,"cache_read_input_tokens":10,"output_tokens":2,"cache_creation":{"ephemeral_5m_input_tokens":100,"ephemeral_1h_input_tokens":200}}}}`),
+		// Another sighting of the same call: nothing new, nothing emitted.
+		[]byte(`{"type":"assistant","parent_tool_use_id":null,"message":{"id":"m1","model":"main","content":[],"usage":{"input_tokens":1,"cache_creation_input_tokens":300,"cache_read_input_tokens":10,"output_tokens":2,"cache_creation":{"ephemeral_5m_input_tokens":100,"ephemeral_1h_input_tokens":200}}}}`),
+		// A call without the split reports none.
+		[]byte(`{"type":"assistant","parent_tool_use_id":null,"message":{"id":"m2","model":"main","content":[],"usage":{"input_tokens":1,"cache_creation_input_tokens":50,"output_tokens":1}}}`),
+	}
+	var got []agentsession.Usage
+	for _, ev := range replay(t, lines) {
+		got = append(got, *ev.Usage)
+	}
+	if len(got) != 2 || got[0].CacheWriteTokens != 300 || got[0].CacheWrite1hTokens != 200 || got[1].CacheWriteTokens != 50 || got[1].CacheWrite1hTokens != 0 {
+		t.Errorf("increments = %+v", got)
+	}
+	r := result(t, `{"type":"result","usage":{"input_tokens":1,"cache_creation_input_tokens":300,"output_tokens":2,"cache_creation":{"ephemeral_5m_input_tokens":100,"ephemeral_1h_input_tokens":200}}}`)
+	if u := (&translator{}).usage(r); u.CacheWriteTokens != 300 || u.CacheWrite1hTokens != 200 {
+		t.Errorf("result usage = %+v", u)
+	}
+}

@@ -409,6 +409,14 @@ export class Totals {
      * UnpricedCacheWriteTokens is the cache-write part of the unpriced input.
      */
     "unpricedCacheWriteTokens"?: number;
+
+    /**
+     * UnpricedCacheWrite1hTokens is the part of UnpricedCacheWriteTokens
+     * written with the one-hour lifetime, when the agent reported the split
+     * (the rest is priced at the five-minute rate). Rows written before the
+     * split existed have none.
+     */
+    "unpricedCacheWrite1hTokens"?: number;
     "turns": number;
 
     /**

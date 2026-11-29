@@ -37,7 +37,12 @@ type Totals struct {
 	UnpricedCacheReadTokens int64 `json:"unpricedCacheReadTokens,omitempty"`
 	// UnpricedCacheWriteTokens is the cache-write part of the unpriced input.
 	UnpricedCacheWriteTokens int64 `json:"unpricedCacheWriteTokens,omitempty"`
-	Turns                    int   `json:"turns"`
+	// UnpricedCacheWrite1hTokens is the part of UnpricedCacheWriteTokens
+	// written with the one-hour lifetime, when the agent reported the split
+	// (the rest is priced at the five-minute rate). Rows written before the
+	// split existed have none.
+	UnpricedCacheWrite1hTokens int64 `json:"unpricedCacheWrite1hTokens,omitempty"`
+	Turns                      int   `json:"turns"`
 	// CutTurns are turns that ended without the agent's totals (stopped,
 	// failed, cut off by a quit): their tokens come from the per-call
 	// figures and their cost is estimated.
@@ -64,10 +69,11 @@ func (t Totals) add(o Totals) Totals {
 		UnpricedOutputTokens:    t.UnpricedOutputTokens + o.UnpricedOutputTokens,
 		UnpricedCacheReadTokens: t.UnpricedCacheReadTokens + o.UnpricedCacheReadTokens,
 
-		UnpricedCacheWriteTokens: t.UnpricedCacheWriteTokens + o.UnpricedCacheWriteTokens,
-		Turns:                    t.Turns + o.Turns,
-		CutTurns:                 t.CutTurns + o.CutTurns,
-		EstimatedUSD:             t.EstimatedUSD + o.EstimatedUSD,
+		UnpricedCacheWriteTokens:   t.UnpricedCacheWriteTokens + o.UnpricedCacheWriteTokens,
+		UnpricedCacheWrite1hTokens: t.UnpricedCacheWrite1hTokens + o.UnpricedCacheWrite1hTokens,
+		Turns:                      t.Turns + o.Turns,
+		CutTurns:                   t.CutTurns + o.CutTurns,
+		EstimatedUSD:               t.EstimatedUSD + o.EstimatedUSD,
 	}
 }
 
@@ -76,22 +82,23 @@ func (t Totals) add(o Totals) Totals {
 func (t Totals) sub(o Totals) Totals {
 	d := func(a, b int64) int64 { return max(a-b, 0) }
 	return Totals{
-		InputTokens:              d(t.InputTokens, o.InputTokens),
-		OutputTokens:             d(t.OutputTokens, o.OutputTokens),
-		CacheReadTokens:          d(t.CacheReadTokens, o.CacheReadTokens),
-		CacheWriteTokens:         d(t.CacheWriteTokens, o.CacheWriteTokens),
-		CostUSD:                  max(t.CostUSD-o.CostUSD, 0),
-		UnpricedInputTokens:      d(t.UnpricedInputTokens, o.UnpricedInputTokens),
-		UnpricedOutputTokens:     d(t.UnpricedOutputTokens, o.UnpricedOutputTokens),
-		UnpricedCacheReadTokens:  d(t.UnpricedCacheReadTokens, o.UnpricedCacheReadTokens),
-		UnpricedCacheWriteTokens: d(t.UnpricedCacheWriteTokens, o.UnpricedCacheWriteTokens),
-		Turns:                    int(d(int64(t.Turns), int64(o.Turns))),
-		CutTurns:                 int(d(int64(t.CutTurns), int64(o.CutTurns))),
-		EstimatedUSD:             t.EstimatedUSD,
+		InputTokens:                d(t.InputTokens, o.InputTokens),
+		OutputTokens:               d(t.OutputTokens, o.OutputTokens),
+		CacheReadTokens:            d(t.CacheReadTokens, o.CacheReadTokens),
+		CacheWriteTokens:           d(t.CacheWriteTokens, o.CacheWriteTokens),
+		CostUSD:                    max(t.CostUSD-o.CostUSD, 0),
+		UnpricedInputTokens:        d(t.UnpricedInputTokens, o.UnpricedInputTokens),
+		UnpricedOutputTokens:       d(t.UnpricedOutputTokens, o.UnpricedOutputTokens),
+		UnpricedCacheReadTokens:    d(t.UnpricedCacheReadTokens, o.UnpricedCacheReadTokens),
+		UnpricedCacheWriteTokens:   d(t.UnpricedCacheWriteTokens, o.UnpricedCacheWriteTokens),
+		UnpricedCacheWrite1hTokens: d(t.UnpricedCacheWrite1hTokens, o.UnpricedCacheWrite1hTokens),
+		Turns:                      int(d(int64(t.Turns), int64(o.Turns))),
+		CutTurns:                   int(d(int64(t.CutTurns), int64(o.CutTurns))),
+		EstimatedUSD:               t.EstimatedUSD,
 	}
 }
 
-func totals(in, out, cacheRead, cacheWrite int, cost float64, turns int) Totals {
+func totals(in, out, cacheRead, cacheWrite, write1h int, cost float64, turns int) Totals {
 	nonNeg := func(n int) int64 { return int64(max(n, 0)) }
 	t := Totals{
 		InputTokens:      nonNeg(in),
@@ -104,6 +111,7 @@ func totals(in, out, cacheRead, cacheWrite int, cost float64, turns int) Totals 
 		t.CostUSD = cost
 	} else {
 		t.UnpricedInputTokens, t.UnpricedOutputTokens, t.UnpricedCacheReadTokens, t.UnpricedCacheWriteTokens = t.InputTokens, t.OutputTokens, t.CacheReadTokens, t.CacheWriteTokens
+		t.UnpricedCacheWrite1hTokens = min(nonNeg(write1h), t.CacheWriteTokens)
 	}
 	return t
 }
@@ -113,7 +121,7 @@ func FromEvent(u *as.Usage) Totals {
 	if u == nil {
 		return Totals{}
 	}
-	return totals(u.InputTokens, u.OutputTokens, u.CacheReadTokens, u.CacheWriteTokens, u.CostUSD, 1)
+	return totals(u.InputTokens, u.OutputTokens, u.CacheReadTokens, u.CacheWriteTokens, u.CacheWrite1hTokens, u.CostUSD, 1)
 }
 
 // Part is the share of a turn one model used.
@@ -138,7 +146,7 @@ func Parts(u *as.Usage) []Part {
 		if i == 0 {
 			turns = 1
 		}
-		out = append(out, Part{Model: m.Model, Usage: totals(m.InputTokens, m.OutputTokens, m.CacheReadTokens, m.CacheWriteTokens, m.CostUSD, turns)})
+		out = append(out, Part{Model: m.Model, Usage: totals(m.InputTokens, m.OutputTokens, m.CacheReadTokens, m.CacheWriteTokens, m.CacheWrite1hTokens, m.CostUSD, turns)})
 	}
 	return out
 }

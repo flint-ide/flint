@@ -304,6 +304,7 @@ func (tr *translator) usage(r *resultMsg) *agentsession.Usage {
 		u.OutputTokens = r.Usage.OutputTokens
 		u.CacheReadTokens = r.Usage.CacheReadInputTokens
 		u.CacheWriteTokens = r.Usage.CacheCreationInputTokens
+		u.CacheWrite1hTokens = min(r.Usage.CacheCreation.write1h(), u.CacheWriteTokens)
 		u.ContextTokens = u.InputTokens
 		if n := len(r.Usage.Iterations); n > 0 {
 			it := r.Usage.Iterations[n-1]

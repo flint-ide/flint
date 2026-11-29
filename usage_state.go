@@ -185,7 +185,7 @@ func (a *App) recordUsageCall(e as.Event) {
 		return
 	}
 	u := e.Usage
-	t := usage.FromEvent(&as.Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens})
+	t := usage.FromEvent(&as.Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, CacheWrite1hTokens: u.CacheWrite1hTokens})
 	if err := a.usage.AddCall(e.SessionID, a.usageEntry(c, u.Model, t)); err != nil {
 		a.logf("usage: %v", err)
 	}

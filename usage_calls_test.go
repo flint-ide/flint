@@ -60,7 +60,7 @@ func (f usageFake) today(t *testing.T) usage.Totals {
 	return (&UsageAPI{app: f.a}).Summary(usage.Query{}).Summary.Today
 }
 
-const haikuCallCost = (2*0.10 + 1*0.5 + 27781*0.01 + 5154*0.2) / 1e6 // 2 fresh + 27781 read + 5154 written in, 1 out
+const haikuCallCost = (2*0.10 + 1*0.5 + 27781*0.01 + 5154*0.125) / 1e6 // 2 fresh + 27781 read + 5154 written (5-minute rate, no split reported) in, 1 out
 
 func near(a, b float64) bool { d := a - b; return d < 1e-9 && d > -1e-9 }
 
@@ -146,7 +146,7 @@ func TestCancelledTurnCountsForBudgetAndMaxTurns(t *testing.T) {
 }
 
 func TestCancelledTurnSpendPausesOnMoney(t *testing.T) {
-	f, _ := usageFakeApp(t, func(u *settings.Usage) { u.DailyBudgetUSD = 0.001; u.PauseOverBudget = true })
+	f, _ := usageFakeApp(t, func(u *settings.Usage) { u.DailyBudgetUSD = 0.0005; u.PauseOverBudget = true })
 	f.call("claude-haiku-5-5", 2, 1, 27781, 5154)
 	f.totals(&as.Usage{})
 	f.end(as.StopCancelled)

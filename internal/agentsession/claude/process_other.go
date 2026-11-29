@@ -3,29 +3,18 @@
 package claude
 
 import (
-	"errors"
 	"os"
 	"os/exec"
-	"runtime"
-	"strconv"
+
+	"flint/internal/proctree"
 )
 
-// isolateProcessTree is a no-op outside unix; trees are killed via taskkill.
-func isolateProcessTree(*exec.Cmd) {}
+// isolateProcessTree keeps the child from opening a console window; there is
+// no process group on Windows (proctree).
+func isolateProcessTree(cmd *exec.Cmd) { proctree.Isolate(cmd) }
 
-// terminateTree kills the CLI tree; there is no portable graceful signal.
-func terminateTree(p *os.Process) error { return killTree(p) }
+// terminateTree ends the CLI's tree; there is no portable graceful signal.
+func terminateTree(p *os.Process) error { return proctree.Terminate(p) }
 
-// killTree force-kills the CLI and, on Windows, its descendants.
-func killTree(p *os.Process) error {
-	if runtime.GOOS == "windows" {
-		if err := exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(p.Pid)).Run(); err == nil {
-			return nil
-		}
-	}
-	err := p.Kill()
-	if errors.Is(err, os.ErrProcessDone) {
-		return nil
-	}
-	return err
-}
+// killTree force-kills the CLI and its descendants (taskkill by absolute path).
+func killTree(p *os.Process) error { return proctree.Kill(p) }

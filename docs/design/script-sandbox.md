@@ -32,6 +32,8 @@ Everything else is unchanged. Keys, credentials, history and Flint's folder stay
 - **The hint is computed where the policy is known.** The main package knows the policy (what is writable and what is protected) and the step's output. A pure `sandbox.Explain` turns the two into causes. The workflows engine turns causes into sentences naming its own settings. Agent tasks can reuse `Explain` later.
 - **No new dependency, no cgo, no helper binary.** The namespace stage is the launcher's own (`golang.org/x/sys/unix` and `os/exec`'s `SysProcAttr`).
 
+On Windows, with no sandbox, a script step whose `workflows.sandbox` is on runs only after the user's script-step switch (Settings ▸ Windows), then like `workflows.sandbox` off with the per-checkout OK: see [windows.md](windows.md#precedence).
+
 ## What a sandboxed script step may do
 
 | | Allowed | Not allowed |

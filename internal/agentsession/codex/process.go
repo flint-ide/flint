@@ -6,15 +6,15 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"context"
 	"flint/internal/agentsession"
+	"flint/internal/execpath"
 )
 
 const (
@@ -83,9 +83,12 @@ type spawnSpec struct {
 // startProcess spawns the server in its own process group and starts the
 // connection. onExit runs once, after every message has been dispatched.
 func startProcess(spec spawnSpec, onRequest requestFunc, onNotify notificationFunc, onExit func(error)) (*process, error) {
-	cmd := exec.Command(spec.path, spec.args...)
+	launch, err := execpath.Resolve(spec.path, spec.args)
+	if err != nil {
+		return nil, fmt.Errorf("codex: %w", err)
+	}
+	cmd := launch.Command(context.Background(), spec.env)
 	cmd.Dir = spec.dir
-	cmd.Env = spec.env
 	cmd.WaitDelay = pipeWaitDelay
 	isolateProcessTree(cmd)
 
@@ -188,7 +191,8 @@ func (p *process) Close() {
 // when mcp is set.
 func buildEnv(extra []string, mcp *agentsession.MCPServer) []string {
 	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
-		return strings.HasPrefix(kv, agentsession.MCPTokenEnv+"=")
+		k, _, _ := strings.Cut(kv, "=")
+		return execpath.SameEnvKey(k, agentsession.MCPTokenEnv)
 	})
 	var token []string
 	if mcp != nil {
@@ -197,46 +201,19 @@ func buildEnv(extra []string, mcp *agentsession.MCPServer) []string {
 	return slices.Concat(env, extra, token)
 }
 
-func lookupEnv(env []string, key string) string {
-	prefix := key + "="
-	for i := len(env) - 1; i >= 0; i-- {
-		if v, ok := strings.CutPrefix(env[i], prefix); ok {
-			return v
-		}
-	}
-	return ""
-}
-
-// resolveCommand finds name using the PATH of the server's environment.
-// Relative PATH entries are ignored, mirroring os/exec's ErrDot protection.
+// resolveCommand finds name using the PATH of the server's environment (on
+// Windows through PATHEXT, and in npm's global folder). Relative PATH entries
+// are ignored, mirroring os/exec's ErrDot protection.
 func resolveCommand(name string, env []string) (string, error) {
 	if name == "" {
 		return "", errors.New("codex: empty binary path")
 	}
-	if strings.ContainsAny(name, `/\`) || runtime.GOOS == "windows" {
-		return lookPath(name)
-	}
-	for _, dir := range filepath.SplitList(lookupEnv(env, "PATH")) {
-		if !filepath.IsAbs(dir) {
-			continue
-		}
-		candidate := filepath.Join(dir, name)
-		if isExecutable(candidate) {
-			return candidate, nil
-		}
-	}
-	return lookPath(name)
-}
-
-func lookPath(name string) (string, error) {
-	path, err := exec.LookPath(name)
+	path, err := execpath.FindPath(name, execpath.EnvValue(env, "PATH"), execpath.DefaultCodexFallback())
 	if err != nil {
 		return "", fmt.Errorf("codex: find %q: %w", name, err)
 	}
 	return path, nil
 }
 
-func isExecutable(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0
-}
+// lookupEnv returns the last value of key in env.
+func lookupEnv(env []string, key string) string { return execpath.EnvValue(env, key) }

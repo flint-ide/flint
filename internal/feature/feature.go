@@ -557,10 +557,22 @@ type SandboxSupport struct {
 	// gets no network.
 	Loopback       bool
 	LoopbackReason string
+	// Unconfined: there is no sandbox here, but the user allowed script
+	// steps to run without one (Windows, Settings ▸ Windows), so a step
+	// that would be sandboxed runs unconfined. UnconfinedRefusal is why not
+	// (what the user turns on); both are empty on macOS and Linux, where a
+	// missing sandbox still fails the step closed.
+	Unconfined        bool
+	UnconfinedRefusal string
 }
 
 // RunOptions are how Host.RunConfiguration runs a configuration.
 type RunOptions struct {
+	// Unconfined: the step asked for the sandbox (workflows.sandbox on) and
+	// runs without one because the user allowed that on Windows
+	// (SandboxSupport.Unconfined); the host checks the permission again
+	// when the step starts.
+	Unconfined bool
 	// Sandbox, when set, runs every process of the configuration inside the
 	// operating system's sandbox (the one extensions run in).
 	Sandbox *Sandbox

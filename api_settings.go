@@ -42,7 +42,12 @@ func (s *SettingsAPI) Defaults() settings.Settings { return settings.Default() }
 // settings:changed, and its revision is never returned here as the base of
 // values the tab did not see.
 func (s *SettingsAPI) Save(next settings.Settings, base string) (SettingsView, error) {
-	return s.app.saveSettings(base, true, "ui", func(settings.Settings) settings.Settings { return next })
+	return s.app.saveSettings(base, true, "ui", func(cur settings.Settings) settings.Settings {
+		// The Windows switches change only through AllowUnconfined: a stale
+		// draft must not turn one back on (or off) through an unrelated save.
+		next.Windows = cur.Windows
+		return next
+	})
 }
 
 // Load returns the settings in use with the file's revision, its problem if
@@ -136,7 +141,8 @@ func (a *App) settingsApplied(prev, saved settings.Settings, view SettingsView) 
 	a.startQueuedTasks() // a higher agentTasks.maxParallel or budget frees slots
 	a.mcpSettingsChanged(prev.MCPServer, saved.MCPServer)
 	a.applyTerminalShell(saved.Terminal)
-	a.hostSettingsChanged() // the background host reads settings.json itself
+	a.applyUnconfined(saved) // before the host rereads settings.json and the confirmation
+	a.hostSettingsChanged()  // the background host reads settings.json itself
 	if a.remote != nil {
 		a.remote.SetMachines(saved.Machines) // a removed or changed machine loses its connection
 	}

@@ -27,7 +27,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -35,6 +34,7 @@ import (
 
 	"flint/internal/agent"
 	"flint/internal/agentsession"
+	"flint/internal/execpath"
 	"flint/internal/shellenv"
 )
 
@@ -514,7 +514,7 @@ func mcpConfig(url string) string {
 func buildEnv(extra []string, cwd string, mcp *agentsession.MCPServer) []string {
 	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		key, _, _ := strings.Cut(kv, "=")
-		return slices.Contains(inheritedEnvDrop, key) || key == agentsession.MCPTokenEnv
+		return slices.ContainsFunc(inheritedEnvDrop, func(d string) bool { return execpath.SameEnvKey(d, key) }) || execpath.SameEnvKey(key, agentsession.MCPTokenEnv)
 	})
 	var token []string
 	if mcp != nil {
@@ -525,44 +525,25 @@ func buildEnv(extra []string, cwd string, mcp *agentsession.MCPServer) []string 
 
 // resolveBinary finds the claude executable. Bare names are looked up on the
 // login-shell PATH (a GUI app starts with a minimal one), then in the
-// locations the native installer and package managers use.
+// locations the native installer and package managers use (on Windows
+// through PATHEXT: claude.exe, or npm's claude.cmd).
 func resolveBinary(name string) (string, error) {
 	if name == "" {
 		name = defaultBinary
 	}
 	if strings.ContainsAny(name, `/\`) {
-		if !isExecutable(name) {
+		p, err := execpath.Find(name, nil)
+		if err != nil {
 			return "", fmt.Errorf("claude: %s is not an executable file", name)
 		}
-		return name, nil
+		return p, nil
 	}
 	waitShellEnv()
-	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		if !filepath.IsAbs(dir) {
-			continue
-		}
-		if p := filepath.Join(dir, name); isExecutable(p) {
-			return p, nil
-		}
+	p, err := execpath.Find(name, execpath.DefaultClaudeFallback())
+	if err != nil {
+		return "", fmt.Errorf("claude: %q not found on PATH; install Claude Code (https://claude.com/claude-code) or set its path in settings", name)
 	}
-	if home, err := os.UserHomeDir(); err == nil && runtime.GOOS != "windows" {
-		for _, p := range []string{
-			filepath.Join(home, ".local", "bin", name),
-			filepath.Join(home, ".claude", "local", name),
-			filepath.Join("/opt/homebrew/bin", name),
-			filepath.Join("/usr/local/bin", name),
-		} {
-			if isExecutable(p) {
-				return p, nil
-			}
-		}
-	}
-	return "", fmt.Errorf("claude: %q not found on PATH; install Claude Code (https://claude.com/claude-code) or set its path in settings", name)
-}
-
-func isExecutable(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0
+	return p, nil
 }
 
 // resolveModel maps the requested model (or "default") to the full model

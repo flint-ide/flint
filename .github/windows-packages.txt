@@ -23,20 +23,20 @@ test flint/examples/extensions/notes
 test flint/examples/extensions/stats
 test flint/examples/extensions/todos
 test flint/internal/accounts
-skip flint/internal/acp c agents do not run on Windows yet
+test flint/internal/acp
 test flint/internal/acp/acptest
-skip flint/internal/agent c agent CLIs are fakes written as sh scripts
+test flint/internal/agent
 skip flint/internal/agentdefs - tests not yet run on Windows (candidates for a later widening)
-skip flint/internal/agenthooks c agents do not run on Windows yet
+skip flint/internal/agenthooks - hooks write to /dev/tty; a Windows hook is not in stage (c)
 test flint/internal/agenthost
 skip flint/internal/agenthost/client b contract tests run sh scripts in real terminals
 test flint/internal/agenthost/hostmode
-skip flint/internal/agentsession c agents do not run on Windows yet
-skip flint/internal/agentsession/acpdriver c agents do not run on Windows yet
-skip flint/internal/agentsession/claude c agents do not run on Windows yet
-skip flint/internal/agentsession/codex c agents do not run on Windows yet
-skip flint/internal/agentsession/confinetest c agents do not run on Windows yet
-skip flint/internal/agenttask c agent tasks do not run on Windows yet
+skip flint/internal/agentsession - the Manager and profile tests assert Unix paths (/w, /repo) and path globs; the code runs on Windows, its tests move in a later widening
+skip flint/internal/agentsession/acpdriver - drives sh-script fake agents; a helper mode of the test binary replaces them in a later widening (the code runs on Windows)
+test flint/internal/agentsession/claude
+test flint/internal/agentsession/codex
+skip flint/internal/agentsession/confinetest d tests the OS sandbox, which Windows does not have yet
+test flint/internal/agenttask
 skip flint/internal/cilog - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/cli b tests assert Unix paths (/home/u/proj)
 test flint/internal/cli/clisock
@@ -52,8 +52,9 @@ skip flint/internal/depdirs - tests not yet run on Windows (candidates for a lat
 skip flint/internal/desktop - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/diag - tests assert Unix file modes (0600)
 test flint/internal/egress
+test flint/internal/execpath
 skip flint/internal/extensions/catalog - tests not yet run on Windows (candidates for a later widening)
-skip flint/internal/extensions/host c extension programs do not run on Windows yet
+test flint/internal/extensions/host
 skip flint/internal/extensions/index - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/extensions/manifest - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/extensions/sandbox d the OS sandbox
@@ -66,7 +67,7 @@ skip flint/internal/features/extensions - tests not yet run on Windows (candidat
 skip flint/internal/features/projects - tests not yet run on Windows (candidates for a later widening)
 test flint/internal/features/todo
 test flint/internal/features/update
-skip flint/internal/features/workflows c workflows do not run on Windows yet
+skip flint/internal/features/workflows - newCLIFixture and the fixtures are darwin || linux; the code runs on Windows, its tests move in a later widening
 test flint/internal/fuzzy
 skip flint/internal/git - tests drive fake git scripts written for sh
 skip flint/internal/github - tests drive fake gh scripts written for sh
@@ -78,6 +79,7 @@ skip flint/internal/mcpserver - tests not yet run on Windows (candidates for a l
 skip flint/internal/mcptools - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/orchestrate - tests not yet run on Windows (candidates for a later widening)
 test flint/internal/osfile
+test flint/internal/pathcmp
 skip flint/internal/preview - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/prfeedback - not yet tried on Windows
 test flint/internal/proctree
@@ -106,6 +108,7 @@ test flint/internal/textdiff
 test flint/internal/textsafe
 skip flint/internal/todo - tests not yet run on Windows (candidates for a later widening)
 test flint/internal/tools
+test flint/internal/unconfined
 test flint/internal/update
 skip flint/internal/usage - tests assert Unix file modes (0600) and chmod
 skip flint/internal/vscodeimport - tests not yet run on Windows (candidates for a later widening)

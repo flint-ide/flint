@@ -52,6 +52,9 @@ func (g *GitAPI) inRepo(path string, fn func(context.Context, *git.Repo, string)
 	if _, err := g.app.rootOf(path); err != nil {
 		return err
 	}
+	if err := g.app.guardConfig(path); err != nil {
+		return err
+	}
 	return do(g, filepath.Dir(path), gitTimeout, func(ctx context.Context, r *git.Repo) error {
 		rel, err := r.Rel(path)
 		if err != nil {

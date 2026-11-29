@@ -417,6 +417,9 @@ func (e *engine) dropChat(id string, s stepStart, chat string) {
 func (e *engine) takeScript(ctx context.Context, r Run, s stepStart) {
 	id := r.ID
 	opts := scriptOptions(Section.Get(e.host.Settings()), userHome())
+	if sup := e.host.ScriptSandbox(); opts.Sandbox != nil && !sup.Available && sup.Unconfined {
+		opts.Sandbox, opts.Unconfined = nil, true // Windows, allowed: no sandbox to give
+	}
 	res, err := e.host.RunConfiguration(ctx, r.workTask(s.member), r.Steps[s.member].Run, opts)
 	if len(res.Changed) > 0 && e.alive(id, s) {
 		// The script planted what a later step would run (an agent's

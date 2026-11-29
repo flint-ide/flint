@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"flint/internal/shellenv"
+	"runtime"
 )
 
 // maxEmit caps how many bytes are coalesced into one output event.
@@ -51,9 +52,17 @@ type session struct {
 	agent      agentTracker
 }
 
-// DefaultKillGrace is how long a shell has to leave after SIGHUP before its
-// process group is killed.
-const DefaultKillGrace = 5 * time.Second
+// defaultKillGrace is how long a shell has to leave after SIGHUP before its
+// process group is killed: 5 s on macOS and Linux. On Windows, closing the
+// pseudo console gives console programs up to about 5 s to handle
+// CTRL_CLOSE_EVENT before Windows ends them; shells leave at once, so waiting
+// as long only makes a tab with a busy program take 5 s to close: 1 s.
+func defaultKillGrace(goos string) time.Duration {
+	if goos == "windows" {
+		return time.Second
+	}
+	return 5 * time.Second
+}
 
 // Manager owns all running terminal sessions.
 type Manager struct {
@@ -68,11 +77,11 @@ type Manager struct {
 
 // NewManager creates a manager that reports output through events.
 func NewManager(events Events) *Manager {
-	return &Manager{events: events, sessions: map[string]*session{}, streams: map[string]*streamSession{}, killGrace: DefaultKillGrace}
+	return &Manager{events: events, sessions: map[string]*session{}, streams: map[string]*streamSession{}, killGrace: defaultKillGrace(runtime.GOOS)}
 }
 
 // SetKillGrace changes how long a shell may outlive Close and CloseAll
-// (DefaultKillGrace); tests shorten it.
+// (defaultKillGrace); tests shorten it.
 func (m *Manager) SetKillGrace(d time.Duration) {
 	m.mu.Lock()
 	m.killGrace = d

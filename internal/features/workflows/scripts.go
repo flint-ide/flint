@@ -16,16 +16,33 @@ import (
 // this system has no sandbox (a script step then fails).
 const SandboxUnavailable = "unavailable"
 
-// sandboxState is how script steps run now: SandboxOn, SandboxOff or
-// SandboxUnavailable.
+// SandboxUnconfined is Listing.Sandbox when workflows.sandbox is on, this
+// system has no sandbox and the user allowed script steps to run without one
+// (Windows): they run like SandboxOff, after the per-checkout OK.
+const SandboxUnconfined = "unconfined"
+
+// sandboxState is how script steps run now: SandboxOn, SandboxOff,
+// SandboxUnconfined or SandboxUnavailable.
 func (a *API) sandboxState() string {
+	state, _ := a.sandboxStateWhy()
+	return state
+}
+
+// sandboxStateWhy is sandboxState and, for SandboxUnavailable, what the user
+// can turn on to run script steps anyway ("" where nothing can: a system
+// that has no sandbox keeps failing the step closed).
+func (a *API) sandboxStateWhy() (state, refusal string) {
 	if Section.Get(a.host.Settings()).Sandbox != SandboxOn {
-		return SandboxOff
+		return SandboxOff, ""
 	}
-	if !a.host.ScriptSandbox().Available {
-		return SandboxUnavailable
+	sup := a.host.ScriptSandbox()
+	switch {
+	case sup.Available:
+		return SandboxOn, ""
+	case sup.Unconfined:
+		return SandboxUnconfined, ""
 	}
-	return SandboxOn
+	return SandboxUnavailable, sup.UnconfinedRefusal
 }
 
 // scriptCommand is the command line the run configuration name of checkout
@@ -87,6 +104,8 @@ func (a *API) scriptLines(c checkedRun) string {
 	switch a.sandboxState() {
 	case SandboxOn:
 		b.WriteString("They run in the sandbox (workflows.sandbox is on).\n")
+	case SandboxUnconfined:
+		b.WriteString("They run WITHOUT a sandbox, with your rights: Flint has no sandbox for Windows and you allowed script steps to run without one (Settings ▸ Windows).\n")
 	case SandboxUnavailable:
 		b.WriteString("The sandbox is on but this system has none, so they will fail: switch off “Run script steps in a sandbox” in Settings ▸ Workflows to run them without one (Flint asks you once per folder).\n")
 	default:

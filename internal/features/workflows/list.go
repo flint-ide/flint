@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
-	"strings"
 
+	"flint/internal/pathcmp"
 	"flint/internal/prompts"
 )
 
@@ -108,8 +108,7 @@ func (a *API) workspaceDir(dir string) (root, clean string, err error) {
 
 // within reports whether path is dir or under it (both clean).
 func within(path, dir string) bool {
-	rel, err := filepath.Rel(dir, path)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+	return pathcmp.Within(dir, path)
 }
 
 // NewWorkflow writes a starter workflow, .flint/workflows/<name>.md, into

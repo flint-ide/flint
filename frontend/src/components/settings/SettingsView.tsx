@@ -9,6 +9,9 @@ import { AgentsSection } from './AgentsSection'
 import { LanguageServersSection } from './LanguageServersSection'
 import { DebuggerSection } from './DebuggerSection'
 import { WatchSection } from './WatchSection'
+import { WindowsSection } from './WindowsSection'
+import * as SettingsAPI from '../../../bindings/flint/settingsapi'
+import { showPage, type UnconfinedViewData } from '../../lib/windowsUnconfined'
 import { McpServerSection } from './McpServerSection'
 import { EditorAiSection } from './EditorAiSection'
 import { UsageSection } from './UsageSection'
@@ -24,7 +27,7 @@ import { checkShell, formatShellArgs, parseShellArgs, shellArgsFieldValid } from
 import { isMac } from '../../lib/platform'
 import { Button, Segment, Switch } from '@flint-ide/ui'
 
-type Section = 'appearance' | 'editor' | 'terminal' | 'machines' | 'accounts' | 'agents' | 'agentContext' | 'usage' | 'editorAi' | 'lsp' | 'debugger' | 'watch' | 'ci' | 'keymap' | 'import'
+type Section = 'windows' | 'appearance' | 'editor' | 'terminal' | 'machines' | 'accounts' | 'agents' | 'agentContext' | 'usage' | 'editorAi' | 'lsp' | 'debugger' | 'watch' | 'ci' | 'keymap' | 'import'
 
 // Flint's own pages. Feature modules add theirs between them by order (lib/features.ts:
 // TODO List 130, Updates 150), so keep the gaps.
@@ -58,7 +61,17 @@ export function SettingsView({ active, page: asked }: { active: boolean; page?: 
     if (asked) setSection(asked.id)
   }, [asked?.id, asked?.nonce])
   const contributed = useContributions((s) => s.settingsPages)
-  const pages = useMemo(() => byOrder<{ id: string; label: string; order: number }>([...SECTIONS, ...contributed]), [contributed])
+  // Settings ▸ Windows is listed only on Windows, as Go decides (the switches
+  // for running without a sandbox: lib/windowsUnconfined.ts).
+  const [unconfined, setUnconfined] = useState<UnconfinedViewData | null>(null)
+  const loadUnconfined = () => {
+    SettingsAPI.UnconfinedView()
+      .then((v) => setUnconfined(v))
+      .catch(() => {})
+  }
+  useEffect(loadUnconfined, [])
+  const windowsPage = showPage(unconfined) ? [{ id: 'windows', label: 'Windows', order: 150 }] : []
+  const pages = useMemo(() => byOrder<{ id: string; label: string; order: number }>([...SECTIONS, ...windowsPage, ...contributed]), [contributed, unconfined?.applies])
   const page = contributed.find((p) => p.id === section)
   return (
     <div className="settings-view">
@@ -83,6 +96,7 @@ export function SettingsView({ active, page: asked }: { active: boolean; page?: 
         {section === 'lsp' && <LanguageServersSection />}
         {section === 'debugger' && <DebuggerSection />}
         {section === 'watch' && <WatchSection />}
+        {section === 'windows' && unconfined && showPage(unconfined) && <WindowsSection view={unconfined} onChanged={loadUnconfined} />}
         {section === 'ci' && <CISection />}
         {section === 'keymap' && <KeymapSection active={active} />}
         {section === 'import' && <ImportSection />}

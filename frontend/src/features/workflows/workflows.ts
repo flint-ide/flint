@@ -776,7 +776,7 @@ export const SCHEDULE_CHANGED_NOTE = 'The workflow or a command it runs changed 
 // ---- script steps
 
 /** How script steps run (Listing.sandbox). */
-export type SandboxState = 'on' | 'off' | 'unavailable'
+export type SandboxState = 'on' | 'off' | 'unavailable' | 'unconfined'
 
 export interface ScriptLine {
   key: string
@@ -797,6 +797,7 @@ export interface ScriptNotice {
 const SANDBOX_TEXT: Record<SandboxState, string> = {
   on: "Script steps run in a sandbox: they can write only in the run's folder and temp folders, and reach only their own loopback unless you allow more in Settings ▸ Workflows.",
   off: 'Script steps run without a sandbox, with your access to this computer. The sandbox is switched off in Settings ▸ Workflows.',
+  unconfined: 'Script steps run without a sandbox, with your access to this computer: Flint has no sandbox for Windows and you allowed script steps to run without one (Settings ▸ Windows).',
   unavailable: 'The sandbox is not available on this computer, so script steps will fail: switch off “Run script steps in a sandbox” in Settings ▸ Workflows to run them without one (Flint asks you once per folder).',
 }
 
@@ -806,7 +807,7 @@ export const sandboxText = (sandbox: string): string => (sandbox in SANDBOX_TEXT
 /** With the sandbox off: what Flint does before the first run in a folder, or that the user already said yes there. */
 export const UNSANDBOXED_ASKS = 'Flint asks you once before the first such run in this folder.'
 export const UNSANDBOXED_ALLOWED = 'You allowed scripts without a sandbox in this folder.'
-export const consentText = (sandbox: string, allowed: boolean): string => (sandbox !== 'off' ? '' : allowed ? UNSANDBOXED_ALLOWED : UNSANDBOXED_ASKS)
+export const consentText = (sandbox: string, allowed: boolean): string => (sandbox !== 'off' && sandbox !== 'unconfined' ? '' : allowed ? UNSANDBOXED_ALLOWED : UNSANDBOXED_ASKS)
 
 /**
  * What the script steps of a workflow run, before the run starts: one line per script step, then the sandbox.

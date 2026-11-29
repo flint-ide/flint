@@ -38,6 +38,11 @@ const agentSandboxWorkspaceOff = "switch off “Confine chats in workspace folde
 //     for an existing one, and a missing marker counts as "off".
 //   - "auto" confines where sandboxAuto says the system can do it properly.
 func sandboxMode(value, installDefault, goos string, s sandbox.Support) (on bool, why string) {
+	if goos == "windows" {
+		// Flint has no Windows sandbox: no value confines (stage c); an agent
+		// runs unconfined only after the user's switch (internal/unconfined).
+		return false, "Flint has no sandbox for Windows"
+	}
 	if value == settings.SandboxDefault {
 		value = installDefault
 	}
@@ -358,7 +363,7 @@ func (a *App) inConfinedWorkspace(dir string) bool {
 	if _, _, ok := a.chatSandboxes.folders.containing(dir); ok {
 		return true
 	}
-	if !a.currentSettings().AgentTasks.WorkspaceConfined() {
+	if !a.workspaceChatsConfined() {
 		return false
 	}
 	_, inTask := taskContaining(a.taskStore(), dir)
@@ -402,7 +407,7 @@ func (a *App) plantedRepository(dir string) string {
 	dir = cleanFolder(dir)
 	top, _, running := a.chatSandboxes.folders.containing(dir)
 	if !running {
-		if !a.currentSettings().AgentTasks.WorkspaceConfined() {
+		if !a.workspaceChatsConfined() {
 			return ""
 		}
 		if _, inTask := taskContaining(a.taskStore(), dir); inTask {

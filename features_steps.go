@@ -305,6 +305,16 @@ func (h featureHost) RunConfiguration(ctx context.Context, taskID, name string, 
 	}
 	var confine func(runconfig.Launch) (runconfig.Launch, string, error)
 	var sb *stepSandbox
+	if opts.Unconfined {
+		// The setting may have changed since the run started: ask again.
+		on, err := scriptUnconfined()
+		if err != nil {
+			return feature.RunResult{}, err
+		}
+		if !on {
+			return feature.RunResult{}, errors.New("this script step is not allowed to run without a sandbox here")
+		}
+	}
 	if opts.Sandbox != nil {
 		sb, err = a.stepSandbox(task.Worktree, *opts.Sandbox)
 		if err != nil {
@@ -352,6 +362,9 @@ func (h featureHost) RunConfiguration(ctx context.Context, taskID, name string, 
 		Output: a.stepRunOutput(id, task.Worktree), Changed: changed,
 	}
 	out.Log, out.LogCut = log.Text()
+	if opts.Unconfined {
+		out.Log = unconfinedStepNote + "\n" + out.Log
+	}
 	if sb != nil {
 		out.SandboxNetwork = sb.grantedNetwork()
 	}
@@ -408,10 +421,26 @@ func runLaunch(checkout, name string, l runconfig.Launch) feature.RunLaunch {
 	return out
 }
 
+// unconfinedStepNote is the first line of a script step's log that ran
+// without a sandbox on Windows.
+const unconfinedStepNote = "Not sandboxed: Flint has no sandbox for Windows, and you allowed script steps to run without one (Settings ▸ Windows)"
+
+// scriptUnconfined is a variable so a test can make Windows allow or refuse
+// script steps without a sandbox.
+var scriptUnconfined = func() (bool, error) { return sandbox.Unconfined(sandbox.KindScriptSteps) }
+
 // ScriptSandbox is what this system can enforce for a script step.
 func (h featureHost) ScriptSandbox() feature.SandboxSupport {
 	s := probeSandbox()
 	out := feature.SandboxSupport{Available: s.Available, Mechanism: s.Mechanism, Reason: s.Reason}
+	if !s.Available {
+		switch on, err := scriptUnconfined(); {
+		case err != nil:
+			out.UnconfinedRefusal = err.Error()
+		case on:
+			out.Unconfined = true
+		}
+	}
 	if s.Available {
 		out.Loopback, out.LoopbackReason = probeLoopback()
 	}

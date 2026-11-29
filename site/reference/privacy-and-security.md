@@ -58,6 +58,10 @@ Query history masks passwords in `CREATE/ALTER ROLE … PASSWORD` and ClickHouse
 
 > **Note:** Redaction is pattern-based. Always review a bug report or an agent draft before sending it.
 
+## Running without a sandbox on Windows
+
+Flint has no sandbox for Windows. Agents, workflow script steps and extension programs run there only after you turn on the switch of that kind in Settings ▸ Windows and confirm it in a dialog of Flint's own, and they then run with all your rights: they can read and change any file you can (your other projects, your SSH keys, browser profiles), run any program and reach any address on the network, and the sandbox settings are not enforced. An agent can also change Flint's settings. The switches are off by default; an agent, a workflow file, an extension or a copied `settings.json` cannot turn one on, and turning one off works at once. A chat that runs this way says "Not sandboxed (Windows)". See [settings](settings.md#windows).
+
 ## Extensions
 
 [Extensions](../guides/extensions.md) are programs you install yourself, from the [flint-ide/extensions](https://github.com/flint-ide/extensions) repository in Settings ▸ Extensions (its signed index of prebuilt extensions, or its sources) or from a folder, after a confirmation that shows the program, its permissions and the tools it offers agents. Flint never installs, updates or enables one on its own, and sends nothing about them anywhere.

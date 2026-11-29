@@ -2838,6 +2838,103 @@ export class TitlebarMetrics {
 }
 
 /**
+ * UnconfinedKindView is one switch for the page.
+ */
+export class UnconfinedKindView {
+    "kind": string;
+
+    /**
+     * On is the setting; Confirmed this machine's record of the user's yes.
+     */
+    "on": boolean;
+    "confirmed": boolean;
+
+    /**
+     * Warning is what is not protected; Overridden the confinement settings
+     * the switch overrides.
+     */
+    "warning": string;
+    "overridden": string[];
+
+    /** Creates a new UnconfinedKindView instance. */
+    constructor($$source: Partial<UnconfinedKindView> = {}) {
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+        if (!("on" in $$source)) {
+            this["on"] = false;
+        }
+        if (!("confirmed" in $$source)) {
+            this["confirmed"] = false;
+        }
+        if (!("warning" in $$source)) {
+            this["warning"] = "";
+        }
+        if (!("overridden" in $$source)) {
+            this["overridden"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new UnconfinedKindView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): UnconfinedKindView {
+        const $$createField4_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("overridden" in $$parsedSource) {
+            $$parsedSource["overridden"] = $$createField4_0($$parsedSource["overridden"]);
+        }
+        return new UnconfinedKindView($$parsedSource as Partial<UnconfinedKindView>);
+    }
+}
+
+/**
+ * UnconfinedView is what Settings ▸ Windows shows.
+ */
+export class UnconfinedView {
+    /**
+     * Applies: this is Windows, where the page is shown.
+     */
+    "applies": boolean;
+    "kinds": UnconfinedKindView[];
+
+    /**
+     * Error: a switch turned off whose confirmation could not be forgotten
+     * (the page shows it; it stays until a later apply succeeds).
+     */
+    "error": string;
+
+    /** Creates a new UnconfinedView instance. */
+    constructor($$source: Partial<UnconfinedView> = {}) {
+        if (!("applies" in $$source)) {
+            this["applies"] = false;
+        }
+        if (!("kinds" in $$source)) {
+            this["kinds"] = [];
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new UnconfinedView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): UnconfinedView {
+        const $$createField1_0 = $$createType52;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("kinds" in $$parsedSource) {
+            $$parsedSource["kinds"] = $$createField1_0($$parsedSource["kinds"]);
+        }
+        return new UnconfinedView($$parsedSource as Partial<UnconfinedView>);
+    }
+}
+
+/**
  * UndoResult reports an UndoReplace.
  */
 export class UndoResult {
@@ -2896,7 +2993,7 @@ export class UsageView {
      * Creates a new UsageView instance from a string or object.
      */
     static createFrom($$source: any = {}): UsageView {
-        const $$createField0_0 = $$createType51;
+        const $$createField0_0 = $$createType53;
         const $$createField1_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("summary" in $$parsedSource) {
@@ -2961,4 +3058,6 @@ const $$createType47 = agenttask$0.FileRow.createFrom;
 const $$createType48 = $Create.Array($$createType47);
 const $$createType49 = agenttask$0.DiffLine.createFrom;
 const $$createType50 = $Create.Array($$createType49);
-const $$createType51 = usage$0.Summary.createFrom;
+const $$createType51 = UnconfinedKindView.createFrom;
+const $$createType52 = $Create.Array($$createType51);
+const $$createType53 = usage$0.Summary.createFrom;

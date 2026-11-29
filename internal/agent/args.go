@@ -3,8 +3,8 @@ package agent
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"unicode"
@@ -69,7 +69,11 @@ var reservedFlags = map[Kind][]string{
 var reservedCodexConfig = []string{"approval_policy", "sandbox", "projects", "profile", "dangerously", "mcp_servers.flint"}
 
 // CheckPath validates a Config.Path.
-func CheckPath(path string) error {
+func CheckPath(path string) error { return checkPath(runtime.GOOS, path) }
+
+// checkPath is CheckPath for the system goos, which decides what a path
+// separator and an absolute path are.
+func checkPath(goos, path string) error {
 	switch {
 	case path == "":
 		return nil
@@ -81,10 +85,33 @@ func CheckPath(path string) error {
 		return fmt.Errorf("path %q may not start with -", path)
 	// A relative path would be resolved in the project folder and run the
 	// project's file.
-	case strings.ContainsRune(path, '/') && !filepath.IsAbs(path):
+	case hasSeparator(goos, path) && !isAbs(goos, path):
 		return fmt.Errorf("path %q must be absolute (or a bare command name)", path)
 	}
 	return nil
+}
+
+// hasSeparator: the path names a folder. On Windows a backslash is a
+// separator too, and a colon makes a drive-relative name (C:claude).
+func hasSeparator(goos, path string) bool {
+	if goos == "windows" {
+		return strings.ContainsAny(path, `/\:`)
+	}
+	return strings.ContainsRune(path, '/')
+}
+
+// isAbs: on Windows a drive and a separator ("C:\x", "C:/x") or a UNC path;
+// a rooted path without a drive ("\x") depends on the current drive, so it is
+// not absolute.
+func isAbs(goos, path string) bool {
+	if goos != "windows" {
+		return strings.HasPrefix(path, "/")
+	}
+	if len(path) >= 3 && path[1] == ':' && (path[2] == '\\' || path[2] == '/') &&
+		(path[0] >= 'a' && path[0] <= 'z' || path[0] >= 'A' && path[0] <= 'Z') {
+		return true
+	}
+	return len(path) >= 3 && path[0] == '\\' && path[1] == '\\' && path[2] != '\\'
 }
 
 // CheckModel validates a Config.Model.

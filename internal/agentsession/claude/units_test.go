@@ -242,7 +242,7 @@ func TestResolveBinary(t *testing.T) {
 	defer func() { waitShellEnv = old }()
 
 	dir := t.TempDir()
-	bin := filepath.Join(dir, "flint-fake-claude")
+	bin := filepath.Join(dir, "flint-fake-claude"+exeSuffix)
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -435,13 +435,14 @@ func TestRingBufferAndLineReader(t *testing.T) {
 // arguments that would override Flint's flags stop the start.
 func TestConfigIsReadOnStart(t *testing.T) {
 	cfg := agent.Config{Path: "/nonexistent/from-settings"}
-	d := New(Options{Binary: "/bin/sh", Settings: func() agent.Config { return cfg }})
+	fake, _ := fakeOptions(t, "text")
+	d := New(Options{Binary: fake.Binary, Env: fake.Env, Settings: func() agent.Config { return cfg }})
 	defer d.Close()
 	sink := func(agentsession.Event) {}
 	if _, err := d.Start(context.Background(), t.TempDir(), sink); err == nil || !strings.Contains(err.Error(), "from-settings") {
 		t.Errorf("Start with configured path: %v", err)
 	}
-	cfg = agent.Config{Path: "/bin/sh", Args: []string{"--setting-sources", "user,project"}}
+	cfg = agent.Config{Path: fake.Binary, Args: []string{"--setting-sources", "user,project"}}
 	if _, err := d.Start(context.Background(), t.TempDir(), sink); err == nil || !strings.Contains(err.Error(), "--setting-sources") {
 		t.Errorf("Start with reserved extra argument: %v", err)
 	}

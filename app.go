@@ -118,6 +118,7 @@ type App struct {
 	sessions      *restore.Store
 	usage         *usage.Store // agent usage per day (usage_state.go)
 	usageChats    usageChats
+	usageAnnounce sync.WaitGroup // usageSettled runs, for tests to wait for
 	chatSandboxes chatSandboxes    // the confined chats' views (agents_sandbox.go)
 	queue         taskQueue        // slots of agent tasks being started (tasks_queue.go)
 	files         fuzzy.Index      // quick-open file list of the open folder

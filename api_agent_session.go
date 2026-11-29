@@ -44,6 +44,9 @@ func (a *App) agentEvent(e as.Event) {
 	// turn once they see a turn_end; counting it later let a defined agent's
 	// max-turns be passed by one.
 	a.observeUsage(e)
+	if e.Kind == as.KindUsageCall {
+		return // only counted: nothing else needs it, and a transcript stays as it is
+	}
 	a.emit(eventAgentEvent, e)
 	a.observeTaskStart(e) // before the tracker moves the queue (tasks_queue.go)
 	a.tasks.Observe(e)    // agent tasks follow their chats (tasks_state.go)

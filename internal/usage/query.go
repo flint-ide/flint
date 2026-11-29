@@ -69,8 +69,11 @@ type Summary struct {
 	Unpriced bool `json:"unpriced"`
 	// CacheLeftOut: cached input of a priced model without a cache-read
 	// price is not in the estimates.
-	CacheLeftOut  bool `json:"cacheLeftOut"`
-	RetentionDays int  `json:"retentionDays"`
+	CacheLeftOut bool `json:"cacheLeftOut"`
+	// CutTurns are the turns of the range that ended without the agent's
+	// totals (their cost is estimated).
+	CutTurns      int `json:"cutTurns"`
+	RetentionDays int `json:"retentionDays"`
 	// Problem says why usage is not being saved ("" when it is).
 	Problem string `json:"problem,omitempty"`
 }
@@ -127,6 +130,7 @@ func (s *Store) Summary(q Query, prices Prices) Summary {
 		if r.Day < start {
 			continue
 		}
+		out.CutTurns += r.CutTurns
 		out.Estimated = out.Estimated || p.estimated
 		out.Unpriced = out.Unpriced || p.unpriced
 		out.CacheLeftOut = out.CacheLeftOut || p.leftOut

@@ -18,6 +18,7 @@ type Usage struct {
 	RetentionDays int `json:"retentionDays"`
 	// Prices are per-model prices in USD per million tokens, used only for
 	// turns whose agent reported no cost; the result is labelled estimated.
+	// They override the built-in list prices of Claude models.
 	Prices map[string]usage.Price `json:"prices"`
 	// Budgets; zero turns one off. Daily covers all chats of the day, task
 	// one agent task's chats.
@@ -100,7 +101,7 @@ func checkPrice(model string, p usage.Price) error {
 		return errors.New("a model price needs a model name without surrounding spaces")
 	case len(model) > maxModelNameLen || strings.ContainsFunc(model, unicode.IsControl):
 		return fmt.Errorf("invalid model name %q", model)
-	case !validAmount(p.In, maxPrice) || !validAmount(p.Out, maxPrice) || !validAmount(p.CacheRead, maxPrice):
+	case !validAmount(p.In, maxPrice) || !validAmount(p.Out, maxPrice) || !validAmount(p.CacheRead, maxPrice) || !validAmount(p.CacheWrite, maxPrice):
 		return fmt.Errorf("price of %s out of range 0–%d per million tokens", model, maxPrice)
 	}
 	return nil

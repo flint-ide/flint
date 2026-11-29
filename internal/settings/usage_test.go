@@ -36,6 +36,8 @@ func TestUsageValidation(t *testing.T) {
 		"control in model":     ok(func(u *Usage) { u.Prices = map[string]usage.Price{"a\nb": {In: 1}} }),
 		"huge price":           ok(func(u *Usage) { u.Prices = map[string]usage.Price{"gpt": {Out: 1e9}} }),
 		"negative cache price": ok(func(u *Usage) { u.Prices = map[string]usage.Price{"gpt": {In: 1, CacheRead: -1}} }),
+		"negative cache write": ok(func(u *Usage) { u.Prices = map[string]usage.Price{"gpt": {In: 1, CacheWrite: -1}} }),
+		"huge cache write":     ok(func(u *Usage) { u.Prices = map[string]usage.Price{"gpt": {In: 1, CacheWrite: 1e9}} }),
 	}
 	for name, u := range bad {
 		if CheckUsage(u) == nil {
@@ -44,11 +46,14 @@ func TestUsageValidation(t *testing.T) {
 	}
 	good := ok(func(u *Usage) {
 		u.DailyBudgetUSD, u.DailyBudgetTokens, u.TaskBudgetUSD = 5, 2_000_000, 1.5
-		u.Prices = map[string]usage.Price{"gpt-5": {In: 1.25, Out: 10, CacheRead: 0.125}}
+		u.Prices = map[string]usage.Price{"gpt-5": {In: 1.25, Out: 10, CacheRead: 0.125, CacheWrite: 2.5}}
 		u.PauseOverBudget, u.CountCacheReads = true, true
 	})
 	if err := CheckUsage(good); err != nil {
 		t.Error(err)
+	}
+	if p := good.Prices["gpt-5"]; p.CacheWrite != 2.5 {
+		t.Errorf("cacheWrite not kept: %+v", p)
 	}
 	if l := good.Limits(); !l.CountCacheReads || l.DailyTokens != 2_000_000 {
 		t.Errorf("limits = %+v", l)
@@ -57,7 +62,7 @@ func TestUsageValidation(t *testing.T) {
 
 func TestUsageLoadIsForgivingAndSaveRoundTrips(t *testing.T) {
 	s, err := decode([]byte(`{"usage":{"retentionDays":2,"dailyBudgetUsd":-3,"taskBudgetTokens":1000,
-		"prices":{"gpt-5":{"in":1,"out":2}," bad":{"in":1}}}}`))
+		"prices":{"gpt-5":{"in":1,"out":2,"cacheWrite":3}," bad":{"in":1}}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +70,7 @@ func TestUsageLoadIsForgivingAndSaveRoundTrips(t *testing.T) {
 	if u.RetentionDays != usage.DefaultRetentionDays || u.DailyBudgetUSD != 0 || u.TaskBudgetTokens != 1000 {
 		t.Errorf("normalized = %+v", u)
 	}
-	if len(u.Prices) != 1 || u.Prices["gpt-5"].Out != 2 {
+	if len(u.Prices) != 1 || u.Prices["gpt-5"].Out != 2 || u.Prices["gpt-5"].CacheWrite != 3 {
 		t.Errorf("prices = %+v", u.Prices)
 	}
 	path := filepath.Join(t.TempDir(), FileName)

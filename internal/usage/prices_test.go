@@ -1,0 +1,78 @@
+package usage
+
+import "testing"
+
+func TestBuiltinPriceReproducesClaudeCodesCost(t *testing.T) {
+	// testdata/tasks.out.jsonl of the Claude driver: Haiku 5.5, total_cost_usd 0.00487324.
+	tot := Totals{
+		InputTokens: 10 + 177214 + 12453, OutputTokens: 1219, CacheReadTokens: 177214, CacheWriteTokens: 12453,
+		UnpricedInputTokens: 10 + 177214 + 12453, UnpricedOutputTokens: 1219,
+		UnpricedCacheReadTokens: 177214, UnpricedCacheWriteTokens: 12453,
+	}
+	got, ok, left := Prices(nil).estimate("claude-haiku-5-5", tot)
+	if !ok || left || !near(got, 0.00487324) {
+		t.Errorf("estimate = %v ok=%v leftOut=%v, want 0.00487324", got, ok, left)
+	}
+}
+
+func TestPriceLookup(t *testing.T) {
+	user := Prices{"My-Model": {In: 1, Out: 2}, "claude-opus-5-5": {In: 99, Out: 99}}
+	tests := []struct {
+		name   string
+		prices Prices
+		model  string
+		in     float64 // 0: unpriced
+	}{
+		{"longest prefix", nil, "claude-opus-5-5", 4},
+		{"shorter prefix", nil, "claude-opus-5-1", 5},
+		{"boundary", nil, "claude-opus-5x", 0},
+		{"provider prefix", nil, "us.anthropic.claude-sonnet-5-5", 2},
+		{"context suffix", nil, "claude-opus-5-5[1m]", 4},
+		{"date suffix", nil, "claude-haiku-4-5-20251001", 1},
+		{"at date suffix", nil, "claude-haiku-4-5@20251001", 1},
+		{"case", nil, "Claude-Haiku-5-5", 0.10},
+		{"unknown", nil, "gpt-5", 0},
+		{"empty", nil, "", 0},
+		{"user exact name wins", user, "claude-opus-5-5", 99},
+		{"user name ignores case", user, "my-model", 1},
+		{"user wins on the normalised name", user, "claude-opus-5-5[1m]", 99},
+		{"table still applies", user, "claude-haiku-5-5", 0.10},
+	}
+	for _, tt := range tests {
+		pr, ok := tt.prices.lookup(tt.model)
+		if ok != (tt.in != 0) || pr.In != tt.in {
+			t.Errorf("%s: lookup(%q) = %+v, %v; want input price %v", tt.name, tt.model, pr, ok, tt.in)
+		}
+	}
+}
+
+func TestEstimateKinds(t *testing.T) {
+	tot := Totals{UnpricedInputTokens: 1_000_000, UnpricedOutputTokens: 1_000_000, UnpricedCacheReadTokens: 500_000, UnpricedCacheWriteTokens: 200_000}
+	tests := []struct {
+		name  string
+		price Price
+		usd   float64
+		left  bool
+	}{
+		{"all four kinds", Price{In: 1, Out: 10, CacheRead: 0.1, CacheWrite: 2}, 0.3 + 10 + 0.05 + 0.4, false},
+		{"no cache write price: writes cost as input", Price{In: 1, Out: 10, CacheRead: 0.1}, 0.5 + 10 + 0.05, false},
+		{"no cache read price: reads left out", Price{In: 1, Out: 10, CacheWrite: 2}, 0.3 + 10 + 0.4, true},
+	}
+	for _, tt := range tests {
+		got, ok, left := Prices{"m": tt.price}.estimate("m", tot)
+		if !ok || left != tt.left || !near(got, tt.usd) {
+			t.Errorf("%s: %v ok=%v left=%v, want %v left=%v", tt.name, got, ok, left, tt.usd, tt.left)
+		}
+	}
+	if _, ok, _ := Prices(nil).estimate("gpt-5", tot); ok {
+		t.Error("an unknown model has no estimate")
+	}
+}
+
+func TestBuiltinPricesIsACopy(t *testing.T) {
+	p := BuiltinPrices()
+	delete(p, "claude-opus-5-5")
+	if _, ok := Prices(nil).lookup("claude-opus-5-5"); !ok {
+		t.Error("changing the copy changed the table")
+	}
+}

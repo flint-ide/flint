@@ -275,6 +275,12 @@ export class Summary {
      * price is not in the estimates.
      */
     "cacheLeftOut": boolean;
+
+    /**
+     * CutTurns are the turns of the range that ended without the agent's
+     * totals (their cost is estimated).
+     */
+    "cutTurns": number;
     "retentionDays": number;
 
     /**
@@ -319,6 +325,9 @@ export class Summary {
         }
         if (!("cacheLeftOut" in $$source)) {
             this["cacheLeftOut"] = false;
+        }
+        if (!("cutTurns" in $$source)) {
+            this["cutTurns"] = 0;
         }
         if (!("retentionDays" in $$source)) {
             this["retentionDays"] = 0;
@@ -395,11 +404,23 @@ export class Totals {
     "unpricedInputTokens"?: number;
     "unpricedOutputTokens"?: number;
     "unpricedCacheReadTokens"?: number;
+
+    /**
+     * UnpricedCacheWriteTokens is the cache-write part of the unpriced input.
+     */
+    "unpricedCacheWriteTokens"?: number;
     "turns": number;
 
     /**
-     * EstimatedUSD prices the unpriced tokens with the prices from settings.
-     * Computed for answers, never stored.
+     * CutTurns are turns that ended without the agent's totals (stopped,
+     * failed, cut off by a quit): their tokens come from the per-call
+     * figures and their cost is estimated.
+     */
+    "cutTurns"?: number;
+
+    /**
+     * EstimatedUSD prices the unpriced tokens with the built-in list prices
+     * or the prices from settings. Computed for answers, never stored.
      */
     "estimatedUsd"?: number;
 

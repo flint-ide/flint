@@ -334,7 +334,7 @@ func failure(err error) error {
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return err
 	}
-	msg := clean(err.Error(), remoteproto.MaxMessageText)
+	msg := clean(machineTrustHint(err.Error()), remoteproto.MaxMessageText)
 	slog.Debug("remote code request failed", "kind", errKind(err))
 	return &Error{Code: remoteproto.CodeRefused, Msg: msg, Data: map[string]string{"reason": msg}}
 }
@@ -347,4 +347,21 @@ func errKind(err error) string {
 		return "not installed"
 	}
 	return "error"
+}
+
+// UITrustHint is the desktop's way out of Restricted Mode (api_extension_tools.go
+// builds its refusals from it).
+const UITrustHint = "Run " + uiTrustTail
+
+const uiTrustTail = "Trust Folder from the command palette (or click Trust Folder in the Restricted Mode banner)"
+
+// machineTrustAction is what really trusts a folder on the machine: the
+// desktop's Trust Folder trusts a local folder only.
+const machineTrustAction = "trust the folder on this machine by starting its daemon with: flint daemon --trust <folder>"
+
+// machineTrustHint swaps the desktop's Trust Folder advice, which would
+// do nothing here, for the machine's own.
+func machineTrustHint(msg string) string {
+	msg = strings.ReplaceAll(msg, "Run "+uiTrustTail, strings.ToUpper(machineTrustAction[:1])+machineTrustAction[1:])
+	return strings.ReplaceAll(msg, lsp.UITrustAction, machineTrustAction)
 }

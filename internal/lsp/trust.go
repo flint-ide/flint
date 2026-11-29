@@ -62,3 +62,8 @@ func tsserverNextTo(bin string) string {
 	}
 	return ""
 }
+
+// UITrustAction is how to leave Restricted Mode in the desktop app's words.
+// A remote daemon swaps it for its own (internal/remotecode), because the
+// desktop's Trust Folder does not trust a folder on the machine.
+const UITrustAction = "run Trust Folder from the command palette (or click Trust Folder in the Restricted Mode banner)"

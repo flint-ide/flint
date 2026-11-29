@@ -445,7 +445,7 @@ func (m *Manager) commandFor(k key) ([]string, error) {
 	name := displayName(k.language)
 	switch {
 	case gated && !trusted:
-		return nil, fmt.Errorf("%w: %s. To get completion and go to definition for %s, run Trust Folder from the command palette (or click Trust Folder in the Restricted Mode banner)", ErrRestricted, reason, name)
+		return nil, fmt.Errorf("%w: %s. To get completion and go to definition for %s, %s", ErrRestricted, reason, name, UITrustAction)
 	case !ok && cfg.Command != "":
 		return nil, notInstalled(fmt.Sprintf("the %s language server set in Settings ▸ Language Servers (%q) wasn't found. Fix the path there, or clear it to use an installed default server", name, cfg.Command))
 	case !ok && customLang:

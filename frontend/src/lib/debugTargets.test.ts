@@ -30,7 +30,7 @@ it('sourceOpener opens remote addresses as remote files and local paths as local
 })
 
 it('sourceOpener refuses what is malformed or foreign', () => {
-  for (const p of [undefined, null, '', 'relative.py', 'file:///etc/passwd', 'flint-remote://box', 'flint-remote://box/%2Fsrv%2Fp/../x', 'flint-remote://box/%2Fsrv%2Fp/.git/config', 'FLINT-REMOTE://box/%2Fsrv%2Fp/a', 'C:\\x', '/a\0b', 'http://x/y']) {
+  for (const p of [undefined, null, '', 'relative.py', 'file:///etc/passwd', 'flint-remote://box', 'flint-remote://box/%2Fsrv%2Fp/../x', 'flint-remote://box/%2Fsrv%2Fp/.git/config', 'FLINT-REMOTE://box/%2Fsrv%2Fp/a', 'C:x', '/a\0b', 'http://x/y']) {
     assert.equal(sourceOpener(p), null, String(p))
   }
   assert.equal(sourceOpener(remoteUri({ machine: 'box', folder: '/srv/p', path: '' })!), null)
@@ -52,4 +52,14 @@ it('a toggled breakpoint is not synced to a session that has not started or has 
   assert.equal(syncTarget('/x.py', { status: 'starting' }), false)
   assert.equal(syncTarget('/x.py', { status: 'ended' }), false)
   assert.equal(syncTarget(a, { status: 'ended', remote: { machine: 'box', folder: '/srv/p' } }), false)
+})
+
+it('a local session keeps Windows drive and UNC paths, a remote one never does', () => {
+  const win = { 'C:\\proj\\a.go': [1], 'd:/proj/b.go': [2], '\\\\srv\\share\\c.go': [3], 'C:rel.go': [4] }
+  assert.deepEqual(breakpointsFor(win, {}), { 'C:\\proj\\a.go': [1], 'd:/proj/b.go': [2], '\\\\srv\\share\\c.go': [3] })
+  assert.deepEqual(breakpointsFor(win, { remote: { machine: 'box', folder: '/srv/p' } }), {})
+  assert.deepEqual(sourceOpener('C:\\proj\\a.go'), { kind: 'local', path: 'C:\\proj\\a.go' })
+  assert.deepEqual(sourceOpener('\\\\srv\\share\\c.go'), { kind: 'local', path: '\\\\srv\\share\\c.go' })
+  assert.equal(syncTarget('C:\\proj\\a.go', { status: 'running' }), true)
+  assert.equal(syncTarget('C:\\proj\\a.go', { status: 'running', remote: { machine: 'box', folder: '/srv/p' } }), false)
 })

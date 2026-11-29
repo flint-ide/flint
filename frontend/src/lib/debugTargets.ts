@@ -10,6 +10,11 @@ export interface DebugTarget {
   remote?: { machine: string; folder: string }
 }
 
+/** An absolute local path on any OS: POSIX, a Windows drive path or a UNC path. Remote addresses are handled before this is asked. */
+function isLocalAbsolute(path: string): boolean {
+  return !path.includes('\0') && (path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\'))
+}
+
 /** The breakpoints of a session: a local one gets the local paths, a remote one only the addresses of its machine and folder. */
 export function breakpointsFor<T>(map: Record<string, T>, target: DebugTarget): Record<string, T> {
   const out: Record<string, T> = {}
@@ -17,7 +22,7 @@ export function breakpointsFor<T>(map: Record<string, T>, target: DebugTarget): 
     if (isRemoteUri(path)) {
       const a = toAddress(path)
       if (target.remote && a && a.machine === target.remote.machine && a.folder === target.remote.folder && a.path !== '') out[path] = value
-    } else if (!target.remote && path.startsWith('/')) {
+    } else if (!target.remote && isLocalAbsolute(path)) {
       out[path] = value
     }
   }
@@ -33,7 +38,7 @@ export function sourceOpener(path: string | undefined | null): SourceOpener {
     const address = toAddress(path)
     return address && address.path !== '' ? { kind: 'remote', address } : null
   }
-  return path.startsWith('/') && !path.includes('\0') ? { kind: 'local', path } : null
+  return isLocalAbsolute(path) ? { kind: 'local', path } : null
 }
 
 /** Whether a breakpoint toggled in path goes to the session now running: its own kind of file only, and only while the program can take it. */

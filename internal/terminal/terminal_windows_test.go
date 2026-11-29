@@ -143,6 +143,10 @@ func TestTitleFollowsAChildOfTheShell(t *testing.T) {
 func TestCloseAll(t *testing.T) {
 	rec := newRecorder()
 	m := NewManager(rec)
+	// Windows gives a console program up to about 5 s after CTRL_CLOSE_EVENT,
+	// as long as DefaultKillGrace: a shorter grace makes the kill land inside
+	// waitExit's wait instead of racing it.
+	m.SetKillGrace(time.Second)
 	if err := m.Start("a", Options{Shell: cmdExe()}); err != nil {
 		t.Fatal(err)
 	}

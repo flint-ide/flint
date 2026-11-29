@@ -121,7 +121,7 @@ Line by line:
 - **`type: review`** makes a new chat of another agent review the change. It passes when the reviewer ends with `RESULT: PASS`; otherwise its findings go back to `Implement`.
 - **`type: gate`** is a step for you. The run waits until you click Approve.
 
-A fifth kind, `type: workflow` with `workflow: <name>`, runs another workflow's steps in its place (at most 3 levels, no cycles). Three more keys are optional: `parallel` ([Run checks at the same time](#run-checks-at-the-same-time)), `artifacts` ([Ask a step for a file](#ask-a-step-for-a-file)) and `if` ([Run a step only when it is needed](#run-a-step-only-when-it-is-needed)). The limits: 30 steps after sub-workflows are put in, 64 KiB per file, 16,000 characters per step, and the first step must be an agent step. A file that breaks a rule is listed under **Problems** in the Workflows panel with the reason and is not offered.
+A fifth kind, `type: workflow` with `workflow: <name>`, runs another workflow's steps in its place (at most 3 levels, no cycles). Five more keys are optional: `parallel` ([Run checks at the same time](#run-checks-at-the-same-time)), `artifacts` ([Ask a step for a file](#ask-a-step-for-a-file)), `if` ([Run a step only when it is needed](#run-a-step-only-when-it-is-needed)), and `repos` and `repo` ([Run across several repositories](#run-across-several-repositories)). The limits: 30 steps after sub-workflows are put in, 64 KiB per file, 16,000 characters per step, and the first step must be an agent step. A file that breaks a rule is listed under **Problems** in the Workflows panel with the reason and is not offered.
 
 A workflow file holds names, not commands: the agents and run configurations you already have. It cannot define a command line, an environment or a permission.
 
@@ -283,6 +283,7 @@ Flint never continues on its own:
 - a run you paused, or asked to pause: its step fails and waits for you;
 - a run waiting for your approval: a gate stays a gate;
 - a script step or a group of steps running together: they fail, and **Retry** runs them again;
+- a run across several repositories one of whose worktrees is gone: the whole run fails ([Run across several repositories](#run-across-several-repositories));
 - a step continued 3 times in the same attempt.
 
 When the chat cannot be continued (the agent cannot resume earlier conversations, the conversation is gone, the folder is no longer trusted), the step fails as before and the log says why: "Could not continue the step's chat after the restart (…): Retry takes it again". **Retry** then starts a new chat. When Flint's usage budget or the agent's usage limit refuses, the run pauses instead, as it does for a step that starts: **Resume** (or **Continue anyway**, or **Resume after**) takes the step again in a new chat, without counting an attempt.
@@ -290,6 +291,79 @@ When the chat cannot be continued (the agent cannot resume earlier conversations
 Some agents reopen a conversation under a new id. The continued chat then shows as a new tab, and the tab you had of the old conversation stays as it was.
 
 To turn this off, clear **Continue an agent step's chat after Flint restarts** in **Settings ▸ Workflows** (`workflows.resumeInterrupted`): a step that was running then fails at the next start, and Retry takes it again.
+
+## Run across several repositories
+
+One run can change an API and its client together: **one plan, one review and one approval for a change in 2 to 10 repositories**, each with its own branch, worktree and pull request. A run in one repository works as it always did, and a workflow file needs no change to run in one.
+
+**Start it** from any of three places:
+
+- **Run Workflow…** shows a **Repositories** row when other folders are open in the window. The folder you started from comes first; check the others. Flint checks each one: it must be trusted, in a git repository, and a repository of its own.
+- **`flint workflow run <name> --task … --repos <folder>,<folder>`** from the terminal. The first repository is `--folder` or the current directory; the others are resolved against it like `--folder`. A folder whose path contains a comma cannot be given here; use the dialog.
+- **A [project item](projects.md#one-agent-across-repositories) with `together: true` and `workflow:`** starts one run across the item's repositories when you Delegate it.
+
+Each repository gets an [agent task](ai-agents.md#agent-tasks-agents-in-parallel) of its own (a branch, a worktree, Merge, Create PR, Remove), made together as a group that takes one slot of the queue. The first repository is the lead. The group's first chat, the workflow's first step, works in every worktree at once, as one agent across repositories does.
+
+**Say where each step works** with `repos` on an agent or review step and `repo` on a script step. Names are repository names, comma-separated:
+
+```markdown
+## Plan
+
+Write PLAN.md: the endpoint in api and its caller in web.
+
+## Implement api
+repos: api
+
+Implement the endpoint described in PLAN.md. Commit.
+
+## Implement web
+repos: web, api
+
+Call the new endpoint from web; api is there to read. Commit in web.
+
+## Test api
+type: script
+run: test
+repo: api
+parallel: tests
+on-fail: Implement api
+
+## Test web
+type: script
+run: test
+repo: web
+parallel: tests
+on-fail: Implement web
+
+## Review web
+type: review
+repos: web
+on-fail: Implement web
+
+## Approve
+type: gate
+```
+
+- **`repos`** (agent and review steps, not the first) lists the repositories the step works in. Without it a step works in all of them. A step in **one** repository runs its agent in that repository's worktree alone: it sees no other. A step in several, or in all, is the group's chat: the agent is given every worktree of the run (Claude Code's `--add-dir`) and told in its message which repositories this step is about and which it must leave alone. That narrowing is an instruction, not a fence; only a step in one repository is confined to it.
+- **`repo`** (script steps) is the repository the script runs in. Its run configuration comes from that repository's checkout. It is **required** when the run has more than one repository, and the same configuration may run in two repositories at once in a [parallel group](#run-checks-at-the-same-time) (one worktree each).
+- **A review step reads one repository**, so it names exactly one with `repos`, and you write one review step per repository. (A reviewer across repositories is not built yet.)
+- The first step has no `repos`: it is the group's own first chat and works in all of them.
+
+**How names match.** A name is lowercase letters, digits and dashes, at most 40 characters. Flint matches it when the run starts, because the file cannot know which repositories a run gets. A repository answers to its project's repository name when the run comes from a project item, otherwise to the name of its checkout folder and to the last part of each of its remotes' URLs without `.git` (`git@github.com:acme/api.git` is `api`). The remote's name is the same on every teammate's machine, so a team's file can say `api` whatever the local folder is called. A name that matches no repository of the run is refused, with the repositories listed; a name that matches two, or two repositories with the same name, is refused too. A file that names a repository still runs in one repository if the name is that one.
+
+**Files and conditions.** A step's `artifacts` are relative to the first repository the step names (the lead's for a step in all of them), and later steps are told which repository a file is in. An `if: changed …` condition reads the changed files of the step's repositories, each against its own base. For "only when web changed", give the step `repos: web` with `if: changed **`.
+
+**Which agents.** A step in several repositories needs Claude Code, the only agent that can be given several folders. Codex and custom agents may take a step in **one** repository (`repos: web`); Flint refuses to start a run where such an agent would take a step in several, and says which step.
+
+**The run tab** gets a **Repositories** card: each repository's branch (from its base), how many commits and changed files it has, its task's state, **Show changes** (the Agent Tasks panel at that repository's task) and its pull request once there is one. Step cards say where the step works ("in api", "in web, api"), and the panel's row names the repositories ("api + web").
+
+**Pull requests.** When the run is not taking a step, **Create pull requests…** (or `flint run pr <run>`) opens one pull request for each repository whose branch has commits beyond its base and none yet. Flint asks once in its own dialog, listing every branch it will push and every repository it leaves out; No pushes nothing. Each description is the task with a note that the pull requests belong together, and when all are made, each gets a comment linking the others. A pull request cannot be taken back, so if one repository fails, the others still go on and the result says which failed.
+
+**If a worktree goes missing.** Removing one task of the group in the Agent Tasks panel stops the group's chat; the next step in that repository fails naming it. After Flint restarts, a run across several repositories first looks for every repository's task and worktree: if one is gone (or its task left the group) the run **fails** with the reason ("the worktree of web (…) is gone: this run cannot go on in all of its repositories"), and no step is continued. Restore the worktree and **Retry**, or remove the run. A run that is done or stopped is not looked at. A repository that is no longer trusted refuses the step that needs it, naming the folder.
+
+**Safety.** Every repository must be trusted, when the run starts and at every step. A step reaches only the worktrees its chat was given; with the [sandbox for agent tasks](ai-agents.md#the-sandbox-for-agent-tasks) on, each of them is writable and nothing else is. A script writes only its own worktree, but Flint watches **every** worktree of the group for what later steps read (`.claude`, `CLAUDE.md`, `.git`…): a script that plants one in another repository stops the run. Script steps that would run without a sandbox ask once for every checkout involved.
+
+**Not yet:** a run started by a schedule or by an agent's `start_workflow` works in one folder; a repository prefix in `artifacts` and `changed` patterns (`web:dist/x`); `repos` on a `workflow` step; a reviewer that reads several repositories; two agent steps at the same time; merging all repositories at once; naming repositories at the start (`--repos api=/src/x`); Codex across repositories.
 
 ## Run a workflow from a project item
 
@@ -305,7 +379,7 @@ The button does nothing. Done when the new test passes.
 
 **Delegate** then makes the item's agent tasks as usual, one per repository, and a run of the workflow takes each task. The item's text is the task. The item follows the run, not each turn of the agent: its task counts as working while the run is running or paused, as needing review while the run waits at a gate or is done, and as failed when the run failed or was stopped. The project panel shows "Workflow: bug-fix" on the item and **Open run** on its task.
 
-An item with `workflow` cannot also have `together: true`, because a run works in one repository. The workflow's steps come from the built-ins, your personal folder or the trusted checkout, never from the project's own folder, which may be untrusted.
+An item with `workflow` and `together: true` starts **one run across all of its repositories** instead ([Run across several repositories](#run-across-several-repositories)): Delegate makes one group of agent tasks, one per repository, and the item follows the run. Without `together`, each repository gets a run of its own, as above. The workflow's steps come from the built-ins, your personal folder or the trusted checkout, never from the project's own folder, which may be untrusted.
 
 ## Let an agent coordinate
 
@@ -413,12 +487,15 @@ flint run show 3f2a9c0d1e4b5a6f
 flint run log 3f2a9c0d1e4b5a6f
 flint run log 3f2a9c0d1e4b5a6f test --attempt 2
 
+# One run in several repositories (the folder you start from is the first)
+flint workflow run feature --task "Add the cart badge" --repos ../web,../docs
+
 # Wait until a run needs you (exit status 3), then approve it yourself
 flint run wait 3f2a9c0d1e4b5a6f; [ $? -eq 3 ] && flint run show 3f2a9c0d1e4b5a6f
 flint run approve 3f2a9c0d1e4b5a6f
 ```
 
-Add `--json` for scripts. `flint run send-back <run> --step <step> --note <text>`, `check`, `retry`, `continue`, `pause`, `resume`, `stop` and `remove` match the buttons. A coding agent you run outside Flint (Claude Code in your terminal, say) can start and steer runs with these commands only after you allow each call in Flint's dialog, and only while **Run and steer workflows** is on; `flint run approve`, `continue` and `check` are refused to every agent, so those decisions stay yours. Agents Flint started are refused every command that changes something. See [Agents ask you first](../reference/cli.md#agents-ask-you-first).
+Add `--json` for scripts. `flint run send-back <run> --step <step> --note <text>`, `check`, `retry`, `continue`, `pause`, `resume`, `stop` and `remove` match the buttons, and `flint run pr <run>` is Create pull requests… for a run in several repositories (an agent cannot run it). A coding agent you run outside Flint (Claude Code in your terminal, say) can start and steer runs with these commands only after you allow each call in Flint's dialog, and only while **Run and steer workflows** is on; `flint run approve`, `continue` and `check` are refused to every agent, so those decisions stay yours. Agents Flint started are refused every command that changes something. See [Agents ask you first](../reference/cli.md#agents-ask-you-first).
 
 ## How this stays safe
 

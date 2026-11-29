@@ -50,11 +50,15 @@ func watchFixture(t *testing.T, content string) (*App, *reloadEvents) {
 // watcher's batches come in order and a reload reads the file as it is now,
 // so every batch of the edits before it has been handled by then, and a
 // change those edits should not have made would have shown. It adds one
-// settings:changed.
-func settleWatch(t *testing.T, a *App) {
+// settings:changed, which it waits for (the values are installed before the
+// event is sent).
+func settleWatch(t *testing.T, a *App, ev *reloadEvents) {
 	t.Helper()
 	writeSettingsFile(t, a.configDir, `{"theme":"dark","editor":{"fontSize":21}}`)
-	waitUntil(t, "the last edit applied", func() bool { return a.currentSettings().Editor.FontSize == 21 })
+	waitUntil(t, "the last edit applied", func() bool {
+		views := ev.changed()
+		return len(views) > 0 && views[len(views)-1].Settings.Editor.FontSize == 21
+	})
 }
 
 func TestSettingsWatch(t *testing.T) {
@@ -115,7 +119,7 @@ func TestSettingsWatch(t *testing.T) {
 			if got := a.currentSettings().Theme; got != tt.theme {
 				t.Errorf("theme in use = %s, want %s", got, tt.theme)
 			}
-			settleWatch(t, a)
+			settleWatch(t, a, ev)
 			if n := len(ev.changed()); n != tt.changes+1 {
 				t.Errorf("settings:changed %d times, want %d and the last edit", n, tt.changes)
 			}
@@ -133,7 +137,7 @@ func TestSettingsWatchInvalidJSON(t *testing.T) {
 	if readSettingsFile(t, a.configDir) != broken || a.currentSettings().Theme != settings.ThemeSystem {
 		t.Fatal("the broken file was written or applied")
 	}
-	settleWatch(t, a) // the fix
+	settleWatch(t, a, ev) // the fix
 	if p := ev.problems(); len(p) != 1 || p[0].Problem.Line != 3 {
 		t.Fatalf("settings:problem = %+v, want one at line 3", p)
 	}
@@ -155,7 +159,7 @@ func TestSettingsWatchUISave(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The conflict: the tab loaded view.Revision, the file changes, the tab saves.
-	settleWatch(t, a)
+	settleWatch(t, a, ev)
 	if n := len(ev.changed()); n != 2 {
 		t.Fatalf("settings:changed %d times after one save and one edit, want 2", n)
 	}
@@ -233,7 +237,10 @@ func TestSettingsWatchSymlink(t *testing.T) {
 	if err := os.Rename(tmp, target); err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, "target edit applied", func() bool { return a.currentSettings().Theme == settings.ThemeLight })
+	waitUntil(t, "target edit applied", func() bool {
+		views := ev.changed()
+		return len(views) > 0 && views[len(views)-1].Settings.Theme == settings.ThemeLight
+	})
 	if n := len(ev.changed()); n != 2 {
 		t.Errorf("settings:changed %d times, want 2 (the link, the edit)", n)
 	}

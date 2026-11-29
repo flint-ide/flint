@@ -1,6 +1,6 @@
 # Windows: a staged port
 
-Status: stage (a), Flint builds for Windows and CI tests it, is implemented (the sections up to [Not yet](#not-yet)). Stage (b), terminals on ConPTY, shells and named pipes, is designed in [Stage (b)](#stage-b-terminals-shells-and-the-command-line) and not implemented yet. Stages (c) and (d) are designed here only in outline. This document is the contract for the implementation; where the code and this text disagree, fix one of them in the same pull request. Later stages get their own section here when they are designed.
+Status: stage (a), Flint builds for Windows and CI tests it, is implemented (the sections up to [Not yet](#not-yet)). Stage (b), terminals on ConPTY, shells and named pipes, is implemented ([Stage (b)](#stage-b-terminals-shells-and-the-command-line); [what was decided while building it](#implementation-notes-stage-b) and [what is left](#not-yet-stage-b)); it was written without a Windows machine and is verified by the Windows CI job, so its manual smoke test below is still to be run by a person. Stages (c) and (d) are designed here only in outline. This document is the contract for the implementation; where the code and this text disagree, fix one of them in the same pull request. Later stages get their own section here when they are designed.
 
 ## Problem
 
@@ -13,11 +13,11 @@ A port in one step would be large and half-done. Flint gets Windows in four stag
 | Stage | What it adds | What stays refused on Windows |
 |---|---|---|
 | **(a) Builds and is tested** (this design) | `GOOS=windows` builds and `go vet` for amd64 and arm64; Unix calls behind build tags with Windows implementations where they are simple and correct; a Windows CI job that tests the portable packages and builds the app unsigned; documentation of the preview | Terminals, the background session host, the command-line socket, agents, workflows, extension programs, the OS sandbox |
-| **(b) Terminals and the command line** | Terminals on ConPTY, a Windows shell default (PowerShell, `cmd.exe`, Git Bash), the login-shell `PATH` import replaced by the registry's environment, named pipes instead of Unix sockets for the background host and the `flint` command line (with the caller identified by the pipe's client process and token) | Agents, workflows, extension programs, the OS sandbox |
+| **(b) Terminals and the command line** (implemented) | Terminals on ConPTY, a Windows shell default (PowerShell, `cmd.exe`, Git Bash), the login-shell `PATH` import replaced by the registry's environment, named pipes instead of Unix sockets for the background host and the `flint` command line (with the caller identified by the pipe's client process and token) | Agents, workflows, extension programs, the OS sandbox |
 | **(c) Agents and workflows unconfined, with a warning** | Agent chats, agent tasks, workflows and extension programs run without a sandbox after the user acknowledged a clear warning; every setting that asks for a sandbox still fails closed | The OS sandbox |
 | **(d) A Windows sandbox** | An implementation of `internal/extensions/sandbox` for Windows (AppContainer or a restricted token with a job object; to be designed) | |
 
-Stage (a) is what this document designs in full. It deliberately adds no Windows feature a user would notice beyond "it builds and opens": its value is that the code stops drifting away from Windows, and that stages (b) to (d) each fill a seam this stage leaves, instead of reworking feature code.
+Stage (a) is what the first half of this document designs in full. It deliberately adds no Windows feature a user would notice beyond "it builds and opens": its value is that the code stops drifting away from Windows, and that stages (b) to (d) each fill a seam this stage leaves, instead of reworking feature code.
 
 ## What the user sees
 
@@ -258,10 +258,10 @@ No new UI. Errors appear where the action failed (the terminal tab, the chat's s
 
 Deliberately left out of stage (a), most of it planned for a later stage:
 
-- **Terminals** on ConPTY, a Windows shell default, the `PATH` from the registry instead of a login shell, background terminals, the background host and the `flint` command line on named pipes: stage (b).
+- ~~**Terminals** on ConPTY, a Windows shell default, the `PATH` from the registry instead of a login shell, background terminals, the background host and the `flint` command line on named pipes~~: done in stage (b), see [Stage (b)](#stage-b-terminals-shells-and-the-command-line).
 - **Agents, workflows and extension programs** without a sandbox, after a warning the user acknowledges: stage (c). **A Windows sandbox**: stage (d), including a job object for confined trees in `proctree`.
 - **File watching** (`ReadDirectoryChangesW`), **Move to Trash** (the Recycle Bin, `SHFileOperation` or `IFileOperation`), **Reveal in File Explorer** (`explorer /select,`), the colour scheme from the registry: small, independent follow-ups through the existing `_other.go` seams; not needed to build or test.
-- **Console windows of children not started through `proctree`**: `git` and other CLIs started with plain `exec.Command` may flash a console window in the GUI build. Fixing it means one exec helper with `CREATE_NO_WINDOW` for every child; it comes with stage (b), which touches process start-up anyway.
+- **Console windows of children not started through `proctree`**: `git` and other CLIs started with plain `exec.Command` may flash a console window in the GUI build. Fixing it means one exec helper with `CREATE_NO_WINDOW` for every child; stage (b) left it out too (terminals, the host and `proctree`'s children already open none), see [Not yet (stage b)](#not-yet-stage-b).
 - **Release builds**: no Windows artifact in the release workflow, no installer (NSIS files exist in `build/windows/installer`), no code signing, no `winget` or Scoop, no auto-update, no arm64 binary built on a runner.
 - **A `-race` Windows test run, and the root package's and skipped packages' tests on Windows.**
 - **Case-insensitive path comparison**: trust and the sandbox `within` helpers compare paths case-sensitively. On Windows they must become case-insensitive before stages (c) and (d) rely on deny-lists, or a differently cased path walks past one.
@@ -271,7 +271,7 @@ Deliberately left out of stage (a), most of it planned for a later stage:
 
 ## Stage (b): terminals, shells and the command line
 
-Status: designed, not implemented. Stage (a) left four refusals that this stage removes on Windows: terminals (`terminal.ErrUnsupported`), the background session host and the command-line socket (`hostmode.peerCredSupported` false), and the shell default (`shellenv.UserShell` has no Windows answer). It fills them through the seams stage (a) left, with no new module: everything Windows-specific is `golang.org/x/sys/windows` (and its `registry` package), already a dependency. Agents, workflows and extension programs stay refused (`sandbox.CheckUnconfined`, stage c), and nothing that a sandbox confines on macOS or Linux runs on Windows.
+Status: implemented. Stage (a) left four refusals that this stage removes on Windows: terminals (`terminal.ErrUnsupported`), the background session host and the command-line socket (`hostmode.peerCredSupported` false), and the shell default (`shellenv.UserShell` has no Windows answer). It fills them through the seams stage (a) left, with no new module: everything Windows-specific is `golang.org/x/sys/windows` (and its `registry` package), already a dependency. Agents, workflows and extension programs stay refused (`sandbox.CheckUnconfined`, stage c), and nothing that a sandbox confines on macOS or Linux runs on Windows.
 
 ### What the user sees
 
@@ -529,3 +529,14 @@ Deliberately left out, so that this stage is finished, tested and documented:
 - **Console windows of children started with plain `exec.Command`** (stage (a) planned it for this stage): one exec helper with `CREATE_NO_WINDOW` touches every package that starts a CLI and is better done on its own; terminals, the host and `proctree`'s children already open none.
 - **An installer that puts `flint.com` on `PATH`**, a signed build, and release artifacts: as in stage (a).
 - **Windows remote machines, the headless build and `flint-host` on Windows**: as in stage (a).
+
+### Implementation notes (stage b)
+
+Where the code differs from the design above, or decided what it left open (the code wins; this list is why):
+
+- **Names.** The transport functions are `hostmode.Listen(addr)`, `hostmode.DialAddr(ctx, addr)` (`Dial(ctx, configDir, cfg)` already exists), `hostmode.CheckPeer`, `hostmode.PeerPID` and `hostmode.RemoveSocket`; `SockAddr(dir, "host"|"cli")` is the address. `acceptLoop` takes no uid: it calls `checkPeer`. `terminal.ProgramNameOn(goos, args)` lets the classifier name programs by Windows rules in tests on any system, and `clisock.Facts.Windows` carries the one flag (instead of `NoSessions`) for both the naming and the session rule.
+- **Windows' ancestors that have ended.** Windows does not re-parent orphans, so the walk may meet a parent pid with no process. On Windows `Classify` treats that as the top of the tree (detached with the Windows reason), not as unknown; the result for an acting command is the same refusal, with a sentence that says what to do.
+- **The run directory's owner.** What an elevated process creates is owned by the Administrators group, not by the user, so `checkDescriptor` accepts the user, `BUILTIN\Administrators` and SYSTEM as owner of the run directory and its files, and still requires every access entry to be an allow entry for the user or SYSTEM (the directory's list protected).
+- **Readiness and `CREATE_NO_WINDOW`.** `--ready-fd` accepts handle values up to 2^24. `DETACHED_PROCESS` and `CREATE_NO_WINDOW` together mean the first (the second is ignored), which is harmless: the host is a GUI program.
+- **Settings.** `settings.Terminal` is `TerminalSettings` with `Font` inlined, `ShellArgs` is `[]string{}` by default (so the JSON stays `[]`), the frontend has the same shape (`lib/terminalShell.ts` for the checks) and the settings page has the two fields.
+- **Tests that could not be run here.** `internal/conpty`, `internal/winpipe` and the Windows files of `terminal`, `hostmode` and `proctree` were cross-compiled and vetted for amd64 and arm64 and their logic tested through the pure functions on Linux; the tests that run on `windows-latest` are the ones listed under Tests. `internal/agenthost/client` and `internal/cli` stay `skip` (their tests run `sh` scripts in terminals and assert Unix paths), `internal/runner` and `cmd/flint-host` stay `skip` as planned; every other package of the design's list is `test`.

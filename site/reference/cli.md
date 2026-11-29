@@ -14,6 +14,7 @@ Flint must be running: otherwise every command says `flint: Flint is not running
 - **macOS, Homebrew:** the cask links `flint` into your `PATH`.
 - **macOS, `make install`:** installs `scripts/flint` as `~/.local/bin/flint`.
 - **Linux:** the archive's `bin/flint` is Flint itself; the same binary runs the commands.
+- **Windows (preview):** `flint.com` next to `flint.exe` in `build\bin`; put that folder on your `PATH` ([Windows](#on-windows)).
 - **Linux, headless:** the headless archive's `bin/flint` runs the commands and `flint daemon` ([Run Flint headless](../how-to/run-flint-headless.md)).
 
 On macOS `flint` is a small script: `flint [folder]` opens a folder as before, and for a command it runs the app's own binary (`flint.app/Contents/MacOS/flint`), which sends the command and exits within milliseconds, without a window or a Dock icon.
@@ -201,6 +202,12 @@ flint chat questions
 flint chat deny 7c1e0a92 toolu_01
 ```
 
+## On Windows
+
+`build\bin\flint.com` is the program a terminal runs for `flint`: put `build\bin` on your `PATH` (`flint.exe` has no console of its own, so a terminal could not show its answers). `flint .` and `flint C:\src\app` open a folder in the app and return at once. Commands that only read work from any terminal. Commands that change something are accepted from Flint's own terminal tabs only: on Windows Flint cannot tell Windows Terminal or another console from a program running in the background, so it refuses them with "this command did not come from one of Flint's terminal tabs", and you run them in a Flint tab. Agents still follow the rules above.
+
 ## How it works
+
+On Windows the running Flint listens on a named pipe, `\\.\pipe\flint-<hash>-cli`, in a namespace shared by the whole machine; the name holds a hash of your user and your run directory (`%AppData%\flint\run\`), so users and configurations stay apart. Only your user (and the system) can open it, a process of a lower integrity level cannot write to it, and the `flint` command checks that the pipe's server runs as you before it sends anything. The token file is in the run directory, whose access list admits only you. The rest of this section describes the Unix socket; the token and the protocol are the same.
 
 The running Flint listens on a Unix socket, `cli.sock`, in its run directory (`~/Library/Application Support/flint/run/` on macOS, `$XDG_RUNTIME_DIR/flint-<hash>/` on Linux), next to a token file the `flint` command reads. When that path would be too long for a socket (a long `FLINT_CONFIG_DIR`), the run directory is `/tmp/flint-<uid>-<hash>/` instead. Both are private to your user, and each `FLINT_CONFIG_DIR` has its own. See [Privacy and security](privacy-and-security.md).

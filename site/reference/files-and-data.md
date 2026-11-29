@@ -26,7 +26,7 @@ Most of Flint's data lives in:
 | `extension-index/` | The signed [extension index](../extensions/index-format.md) as last downloaded (`index.json`, `index.json.sig`, and the address it came from), written when you click **Browse Extensions** or **Check for Updates**. Flint verifies the signature again each time it reads it. Safe to delete. |
 | `extension-sources/` | The verified indexes of the [sources](../guides/extensions.md#from-another-source) you added, one folder per source (named by a hash of its address). Removed when you remove the source. Safe to delete. |
 | `extension-data/` | Each extension's own data folder (`extension-data/<id>`), created before it starts. Kept when you uninstall the extension. |
-| `run/` | The [command line](cli.md)'s socket `cli.sock`, its token `cli.token` and its lock `cli.lock` while Flint runs, and the background session host's files when background terminals are on (on Linux this folder is `$XDG_RUNTIME_DIR/flint-<hash>/` instead). Private to your user; the socket and the token are removed when Flint quits. |
+| `run/` | The [command line](cli.md)'s socket `cli.sock`, its token `cli.token` and its lock `cli.lock` while Flint runs, and the background session host's files when background terminals are on (on Linux this folder is `$XDG_RUNTIME_DIR/flint-<hash>/` instead). Private to your user; the socket and the token are removed when Flint quits. On Windows this folder holds `cli.lock`, `cli.token`, `host.lock` and `host.token` (with an access list for you and the system only), and the sockets are named pipes, `\\.\pipe\flint-<hash>-cli` and `-host`, which exist while Flint or the host listens. |
 
 ### Window sessions
 

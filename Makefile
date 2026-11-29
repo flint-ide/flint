@@ -4,7 +4,7 @@ export GOPROXY ?= https://proxy.golang.org,direct
 PG_PORT ?= 55432
 CH_HTTP_PORT ?= 58123
 
-.PHONY: dev build server headless docs vuln test test-go test-headless test-web test-integration test-db-up test-db-down install lint
+.PHONY: dev build server headless docs vuln test test-go test-headless test-web test-integration test-db-up test-db-down install lint vet-windows
 
 dev: ## Run with live reload (Go rebuilds on change, the page reloads)
 	$(WAILS) task dev
@@ -46,6 +46,13 @@ test-integration: ## Requires `make test-db-up`
 lint:
 	go vet ./...
 	gofmt -l . | grep -v '^frontend/node_modules/' | (! grep .)
+
+vet-windows: ## Check that Flint compiles for Windows (amd64 and arm64) and every package is classified; needs a built frontend (go run ../cmd/webbuild in frontend/)
+	for arch in amd64 arm64; do \
+		GOOS=windows GOARCH=$$arch go vet ./... && \
+		GOOS=windows GOARCH=$$arch CGO_ENABLED=0 go build -tags production -o /dev/null . || exit 1; \
+	done
+	scripts/windows-packages.sh check
 
 docs: ## Build the user docs into _site/ and preview them at http://localhost:8090
 	go run ./cmd/docsite -serve :8090

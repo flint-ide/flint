@@ -1,7 +1,8 @@
-# Flint's build (Wails v3, macOS and Linux). Run with `wails3 task <name>`:
+# Flint's build (Wails v3, macOS and Linux; Windows is a preview). Run with `wails3 task <name>`:
 #   build          the flint binary in build/bin (for the system it runs on)
 #   package        build/bin/flint.app (ad-hoc signed; macOS)
 #   package:linux  build/bin/flint-<version>-linux-<arch>.tar.gz (Linux)
+#   package:windows  build/bin/flint.exe with its icon and manifest (Windows preview; unsigned)
 #   host:package   build/bin/flint-host-<os>-<arch>.tar.gz: the headless host for remote machines (HOST_OS=, HOST_ARCH=)
 #   host:package:all  the four release archives of it
 #   dev            the app with live reload of Go and the frontend
@@ -99,6 +100,22 @@ tasks:
       - install -m 644 build/linux/icon-512.png "{{.PKG}}/share/icons/hicolor/512x512/apps/{{.ID}}.png"
       - tar -C "{{.PKG}}" -czf "{{.ARCHIVE}}" bin share
       - rm -rf "{{.PKG}}"
+
+  package:windows:
+    summary: Builds build/bin/flint.exe with its icon and manifest (run on Windows; unsigned preview)
+    deps: [frontend]
+    env:
+      CGO_ENABLED: 0 # Wails v3 needs no cgo on Windows (WebView2)
+      GOOS: windows
+      GOARCH: '{{ARCH}}'
+    preconditions:
+      - sh: '[ "{{OS}}" = windows ]'
+        msg: package:windows runs on Windows (docs/design/windows.md); other systems can only check that Flint compiles for Windows with `make vet-windows`
+    cmds:
+      - mkdir -p {{.BIN_DIR}}
+      - wails3 generate syso -arch {{ARCH}} -icon build/windows/icon.ico -manifest build/windows/wails.exe.manifest -info build/windows/info.json -out flint_windows_{{ARCH}}.syso
+      - go build -tags production -trimpath -ldflags="{{.LDFLAGS}} -H windowsgui" -o {{.BIN_DIR}}/{{.APP_NAME}}.exe
+      - rm -f flint_windows_{{ARCH}}.syso
 
   host:package:
     summary: Packs build/bin/flint-host-<os>-<arch>.tar.gz, the headless host for remote machines (no cgo, no Wails; any OS can build any target)

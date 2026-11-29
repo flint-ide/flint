@@ -18,24 +18,30 @@ const remoteScheme = "flint-remote:"
 
 var errNotLocal = errors.New("not a path on this machine")
 
+// isRemoteAddress reports a remote workspace file's address.
+func isRemoteAddress(p string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(p)), remoteScheme)
+}
+
 // localPath reports whether p is an absolute path on this machine.
 func localPath(p string) error {
-	if p == "" || strings.HasPrefix(strings.ToLower(strings.TrimSpace(p)), remoteScheme) || !filepath.IsAbs(p) {
+	if p == "" || isRemoteAddress(p) || !filepath.IsAbs(p) {
 		return errNotLocal
 	}
 	return nil
 }
 
-// localEditor drops the entries of a snapshot that are not paths of this
-// machine.
+// localEditor drops the entries of a snapshot that are remote files'
+// addresses (the editor's own validation still refuses any other path that is
+// not absolute).
 func localEditor(s mcptools.EditorSnapshot) mcptools.EditorSnapshot {
 	out := mcptools.EditorSnapshot{Files: []mcptools.OpenFile{}, Active: s.Active, Selection: s.Selection}
 	for _, f := range s.Files {
-		if localPath(f.Path) == nil {
+		if !isRemoteAddress(f.Path) {
 			out.Files = append(out.Files, f)
 		}
 	}
-	if s.Active != "" && localPath(s.Active) != nil {
+	if isRemoteAddress(s.Active) {
 		out.Active, out.Selection = "", nil
 	}
 	return out

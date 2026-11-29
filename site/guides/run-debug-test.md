@@ -128,7 +128,7 @@ Settings ▸ Debugger shows, under each field, which program Flint would use now
 - "Debug Tests in File" in the palette, or **Debug Tests** in the file tree menu, for Go and JavaScript test files.
 - **Debug File** in the palette, the file tree menu or the ▶ menu: a Python file runs as a script, or under pytest when it is a test file (`test_*.py`, `*_test.py`); a JavaScript or TypeScript file runs with `node <file>`. If an extension adds a debugger for the language, Debug File uses that one.
 
-The debug console's first line says what starts ("Starting Dev with js-debug…"). A Node session follows every Node process the program starts (an `npm` script's `node`, a test runner's workers) and shows the one that stopped last.
+The debug console's first line says what starts ("Starting Dev with js-debug…"). A Node session follows every Node process the program starts (an `npm` script's `node`, a test runner's workers) and shows the one that stopped last; up to 16 processes are debugged at a time, and one that ended makes room for the next.
 
 Python and Node debugging start only in a trusted folder (see [Restricted Mode](terminals.md#restricted-mode)): your interpreter, the folder's virtualenv and its scripts all run the folder's code. In Restricted Mode Flint says so and starts nothing.
 

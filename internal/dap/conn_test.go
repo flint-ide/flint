@@ -16,7 +16,7 @@ func fakeAdapter(t *testing.T, handle func(m message) (body any, err string)) (*
 	t.Helper()
 	client, server := net.Pipe()
 	events := make(chan string, 8)
-	c := newConn(client, client, func(name string, _ json.RawMessage) { events <- name })
+	c := newConn(client, client, func(name string, _ json.RawMessage) { events <- name }, nil)
 	t.Cleanup(func() { _ = client.Close(); _ = server.Close() })
 	go func() {
 		r := bufio.NewReader(server)
@@ -79,7 +79,7 @@ func TestFailedResponseIsAnError(t *testing.T) {
 
 func TestRequestFailsWhenAdapterGoesAway(t *testing.T) {
 	client, server := net.Pipe()
-	c := newConn(client, client, func(string, json.RawMessage) {})
+	c := newConn(client, client, func(string, json.RawMessage) {}, nil)
 	go func() {
 		_, _ = readMessage(bufio.NewReader(server))
 		_ = server.Close()
@@ -130,6 +130,47 @@ func TestExceptionInfo(t *testing.T) {
 			}
 			if gotThread != 7 {
 				t.Errorf("threadId = %v, want 7", gotThread)
+			}
+		})
+	}
+}
+
+func TestReverseRequests(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		command   string
+		handler   func(string, json.RawMessage) error
+		wantOK    bool
+		wantError string
+	}{
+		{"no handler: refused", "startDebugging", nil, false, "not supported"},
+		{"handled", "startDebugging", func(cmd string, args json.RawMessage) error {
+			if cmd != "startDebugging" || string(args) != `{"request":"launch"}` {
+				return errors.New("wrong request")
+			}
+			return nil
+		}, true, ""},
+		{"handler fails", "startDebugging", func(string, json.RawMessage) error { return errors.New("too many") }, false, "too many"},
+		{"runInTerminal always refused", "runInTerminal", func(string, json.RawMessage) error { return nil }, false, "not supported"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client, server := net.Pipe()
+			t.Cleanup(func() { _ = client.Close(); _ = server.Close() })
+			_ = newConn(client, client, func(string, json.RawMessage) {}, tc.handler)
+			go func() {
+				_ = write(server, message{Seq: 1, Type: "request", Command: tc.command, Arguments: json.RawMessage(`{"request":"launch"}`)})
+			}()
+			body, err := readMessage(bufio.NewReader(server))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var m message
+			_ = json.Unmarshal(body, &m)
+			if m.Type != "response" || m.RequestSeq != 1 || m.Command != tc.command {
+				t.Fatalf("response = %+v", m)
+			}
+			if ok := m.Success != nil && *m.Success; ok != tc.wantOK || m.Message != tc.wantError {
+				t.Errorf("success = %v, message = %q; want %v, %q", ok, m.Message, tc.wantOK, tc.wantError)
 			}
 		})
 	}

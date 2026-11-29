@@ -19,6 +19,10 @@ func TestMain(m *testing.M) {
 		fakeStdioAdapter(mode)
 		os.Exit(0)
 	}
+	if mode := os.Getenv("FLINT_FAKE_DAP_SERVER"); mode != "" {
+		fakeServer(mode)
+		os.Exit(0)
+	}
 	os.Exit(m.Run())
 }
 
@@ -37,6 +41,7 @@ func fakeStdioAdapter(mode string) {
 	}
 	var launch message
 	line := 0
+	var handshake []string // mode "record": the requests, sent back as output
 	for {
 		body, err := readMessage(r)
 		if err != nil {
@@ -44,6 +49,22 @@ func fakeStdioAdapter(mode string) {
 		}
 		var m message
 		_ = json.Unmarshal(body, &m)
+		entry := m.Command
+		switch m.Command {
+		case "setBreakpoints":
+			var a struct {
+				Source Source `json:"source"`
+			}
+			_ = json.Unmarshal(m.Arguments, &a)
+			entry += ":" + a.Source.Path
+		case "setExceptionBreakpoints":
+			var a struct {
+				Filters []string `json:"filters"`
+			}
+			_ = json.Unmarshal(m.Arguments, &a)
+			entry += ":" + strings.Join(a.Filters, ",")
+		}
+		handshake = append(handshake, entry)
 		switch m.Command {
 		case "initialize":
 			reply(m, map[string]any{"supportsConfigurationDoneRequest": true})
@@ -68,9 +89,14 @@ func fakeStdioAdapter(mode string) {
 				line = b.Line
 			}
 			reply(m, map[string]any{"breakpoints": out})
+		case "setExceptionBreakpoints":
+			reply(m, nil)
 		case "configurationDone":
 			reply(m, nil)
 			reply(launch, nil)
+			if mode == "record" {
+				send(message{Type: "event", Event: "output", Body: mustJSON(OutputEvent{Category: "console", Output: strings.Join(handshake, " ")})})
+			}
 			send(message{Type: "event", Event: "stopped", Body: mustJSON(StoppedEvent{Reason: "breakpoint", ThreadID: 1})})
 		case "threads":
 			reply(m, map[string]any{"threads": []Thread{{ID: 1, Name: "main"}}})
@@ -146,5 +172,74 @@ func TestExtensionDebuggersSkipGoAndFirstWins(t *testing.T) {
 	}
 	if _, ok := ExtensionDebuggerFor("go"); ok {
 		t.Error("an extension took over Go debugging")
+	}
+}
+
+func TestHandshakeExceptionFiltersAndFileTypes(t *testing.T) {
+	bps := map[string][]SourceBreakpoint{"/p/app.py": {{Line: 3}}, "/p/main.go": {{Line: 5}}}
+	for _, tc := range []struct {
+		name        string
+		filters     []string
+		files       []string
+		want, never []string
+	}{
+		{
+			name: "extension adapter: unchanged",
+			want: []string{"launch", "setBreakpoints:/p/app.py", "setBreakpoints:/p/main.go"}, never: []string{"setExceptionBreakpoints"},
+		},
+		{
+			name: "debugpy", filters: []string{"uncaught"}, files: PythonFiles,
+			want: []string{"setBreakpoints:/p/app.py", "setExceptionBreakpoints:uncaught configurationDone"}, never: []string{"/p/main.go"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			events := make(chan Event, 64)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			a := fakeAdapterSpec(t, "record")
+			a.ExceptionFilters, a.Files = tc.filters, tc.files
+			s, err := StartAdapter(ctx, a, nil, bps, func(e Event) { events <- e })
+			must(t, err)
+			defer s.Stop()
+			waitEvent[OutputEvent](t, events, "output") // the launch arguments
+			log := waitEvent[OutputEvent](t, events, "output").Output
+			for _, w := range tc.want {
+				if !strings.Contains(log, w) {
+					t.Errorf("handshake %q lacks %q", log, w)
+				}
+			}
+			for _, n := range tc.never {
+				if strings.Contains(log, n) {
+					t.Errorf("handshake %q has %q", log, n)
+				}
+			}
+			// launch goes out alongside the breakpoints (the fake sends
+			// initialized at once), so only the ends have a fixed place.
+			if !strings.HasPrefix(log, "initialize ") || !strings.HasSuffix(log, " configurationDone") {
+				t.Errorf("handshake %q is out of order", log)
+			}
+		})
+	}
+}
+
+func TestForFiles(t *testing.T) {
+	bps := map[string][]SourceBreakpoint{"/a.py": {{Line: 1}}, "/b.TS": {{Line: 2}}, "/c.go": {{Line: 3}}}
+	for _, tc := range []struct {
+		exts []string
+		want []string
+	}{
+		{nil, []string{"/a.py", "/b.TS", "/c.go"}},
+		{PythonFiles, []string{"/a.py"}},
+		{JSFiles, []string{"/b.TS"}},
+	} {
+		got := ForFiles(bps, tc.exts)
+		if len(got) != len(tc.want) {
+			t.Errorf("ForFiles(%v) = %v", tc.exts, got)
+		}
+		for _, p := range tc.want {
+			if _, ok := got[p]; !ok {
+				t.Errorf("ForFiles(%v) lacks %s", tc.exts, p)
+			}
+		}
 	}
 }

@@ -1,6 +1,7 @@
 // Package dap is a client for the Debug Adapter Protocol: it starts a debug
-// adapter (Delve's `dlv dap` for Go), drives the launch handshake and exposes the
-// requests Flint's debugger needs — breakpoints, stepping, stack, variables.
+// adapter (Delve's `dlv dap` for Go, debugpy for Python, js-debug for Node,
+// or an extension's), drives the launch handshake and exposes the requests
+// Flint's debugger needs — breakpoints, stepping, stack, variables.
 package dap
 
 import (
@@ -43,10 +44,14 @@ type Error struct {
 func (e *Error) Error() string { return fmt.Sprintf("%s: %s", e.Command, e.Message) }
 
 // conn is a DAP connection with Content-Length framing. Events go to onEvent in
-// the order they arrive; reverse requests from the adapter are refused.
+// the order they arrive; reverse requests from the adapter go to onRequest,
+// or are refused without one.
 type conn struct {
 	w       io.Writer
 	onEvent func(event string, body json.RawMessage)
+	// onRequest handles a reverse request (js-debug's startDebugging); the
+	// response is sent once it returns: success when it returns nil.
+	onRequest func(command string, args json.RawMessage) error
 
 	writeMu sync.Mutex
 	seq     int
@@ -57,8 +62,8 @@ type conn struct {
 	done    chan struct{}
 }
 
-func newConn(r io.Reader, w io.Writer, onEvent func(string, json.RawMessage)) *conn {
-	c := &conn{w: w, onEvent: onEvent, pending: map[int]chan *message{}, done: make(chan struct{})}
+func newConn(r io.Reader, w io.Writer, onEvent func(string, json.RawMessage), onRequest func(string, json.RawMessage) error) *conn {
+	c := &conn{w: w, onEvent: onEvent, onRequest: onRequest, pending: map[int]chan *message{}, done: make(chan struct{})}
 	go c.readLoop(bufio.NewReaderSize(r, 64<<10))
 	return c
 }
@@ -142,13 +147,24 @@ func (c *conn) readLoop(r *bufio.Reader) {
 		case "event":
 			c.onEvent(m.Event, m.Body)
 		case "request":
-			// runInTerminal / startDebugging: Flint runs the debuggee itself.
-			f := false
-			go func() {
-				_, _ = c.send(message{Type: "response", RequestSeq: m.Seq, Command: m.Command, Success: &f, Message: "not supported"}, nil)
-			}()
+			// Off the read loop: a handler makes requests of its own.
+			go c.answer(m)
 		}
 	}
+}
+
+// answer responds to a reverse request: runInTerminal is always refused
+// (Flint runs the debuggee itself), others go to onRequest when there is one.
+func (c *conn) answer(m message) {
+	ok, text := false, "not supported"
+	if c.onRequest != nil && m.Command != "runInTerminal" {
+		if err := c.onRequest(m.Command, m.Arguments); err != nil {
+			text = err.Error()
+		} else {
+			ok, text = true, ""
+		}
+	}
+	_, _ = c.send(message{Type: "response", RequestSeq: m.Seq, Command: m.Command, Success: &ok, Message: text}, nil)
 }
 
 func (c *conn) shutdown() {

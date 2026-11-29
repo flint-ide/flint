@@ -68,7 +68,7 @@ function PricesField() {
   return (
     <Row
       label="Model prices"
-      hint={'One "model input output [cached]" per line, in USD per million tokens, for agents that report no cost (Codex). The model name must match the Usage panel. Without a cached-input price, cached tokens are left out of the estimate. Costs computed from these are marked as estimates.'}
+      hint={'One "model input output [cacheRead [cacheWrite]]" per line, in USD per million tokens. Claude models have built-in list prices that a line here overrides; add a line for agents that report no cost (Codex). The model name must match the Usage panel. Without a cache-read price, cached tokens are left out of the estimate; without a cache-write price, they cost as input. Costs computed from prices are marked as estimates.'}
     >
       <div className="settings-control settings-control-stack">
         <Textarea

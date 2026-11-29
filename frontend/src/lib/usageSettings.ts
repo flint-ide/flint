@@ -8,6 +8,8 @@ export interface ModelPrice {
   out: number
   /** USD per million cached input tokens; 0 or missing leaves them out of estimates. */
   cacheRead?: number
+  /** USD per million tokens written to the prompt cache; 0 or missing prices them as input. */
+  cacheWrite?: number
 }
 
 export interface UsageSettings {
@@ -63,9 +65,10 @@ export function coerceUsage(v: unknown): UsageSettings {
   if (isObject(v.prices)) {
     for (const [model, p] of Object.entries(v.prices)) {
       if (Object.keys(prices).length >= USAGE_LIMITS.prices) break
-      if (validModelName(model) && isObject(p) && validPrice(p.in ?? 0) && validPrice(p.out ?? 0) && validPrice(p.cacheRead ?? 0)) {
+      if (validModelName(model) && isObject(p) && validPrice(p.in ?? 0) && validPrice(p.out ?? 0) && validPrice(p.cacheRead ?? 0) && validPrice(p.cacheWrite ?? 0)) {
         const price: ModelPrice = { in: (p.in as number) ?? 0, out: (p.out as number) ?? 0 }
         if (typeof p.cacheRead === 'number' && p.cacheRead > 0) price.cacheRead = p.cacheRead
+        if (typeof p.cacheWrite === 'number' && p.cacheWrite > 0) price.cacheWrite = p.cacheWrite
         prices[model] = price
       }
     }
@@ -83,7 +86,7 @@ export function coerceUsage(v: unknown): UsageSettings {
 }
 
 /**
- * Prices from the editor's text, one "model in out [cached]" per line (USD per
+ * Prices from the editor's text, one "model in out [cacheRead [cacheWrite]]" per line (USD per
  * million tokens, "#" starts a comment). Returns the prices and the lines that are not valid.
  */
 export function parsePrices(text: string): { prices: Record<string, ModelPrice>; invalid: string[] } {
@@ -93,14 +96,18 @@ export function parsePrices(text: string): { prices: Record<string, ModelPrice>;
     const line = raw.replace(/#.*/, '').trim()
     if (!line) continue
     const parts = line.split(/\s+/)
-    const [model, inp, out, cached] = parts
+    const [model, inp, out, cached, written] = parts
     const pIn = Number(inp)
     const pOut = Number(out ?? '0')
     const pCache = Number(cached ?? '0')
-    if (parts.length > 4 || !model || !validModelName(model) || inp === undefined || !validPrice(pIn) || !validPrice(pOut) || !validPrice(pCache)) {
+    const pWrite = Number(written ?? '0')
+    if (parts.length > 5 || !model || !validModelName(model) || inp === undefined || !validPrice(pIn) || !validPrice(pOut) || !validPrice(pCache) || !validPrice(pWrite)) {
       invalid.push(raw.trim())
     } else if (Object.keys(prices).length < USAGE_LIMITS.prices) {
-      prices[model] = pCache > 0 ? { in: pIn, out: pOut, cacheRead: pCache } : { in: pIn, out: pOut }
+      const price: ModelPrice = { in: pIn, out: pOut }
+      if (pCache > 0) price.cacheRead = pCache
+      if (pWrite > 0) price.cacheWrite = pWrite
+      prices[model] = price
     } else {
       invalid.push(raw.trim())
     }
@@ -112,6 +119,11 @@ export function parsePrices(text: string): { prices: Record<string, ModelPrice>;
 export function formatPrices(prices: Record<string, ModelPrice>): string {
   return Object.keys(prices)
     .sort()
-    .map((m) => `${m} ${prices[m].in} ${prices[m].out}${prices[m].cacheRead ? ` ${prices[m].cacheRead}` : ''}`)
+    .map((m) => {
+      const p = prices[m]
+      // A cache-write price needs the cache-read column before it: 0 means "none".
+      const cached = p.cacheWrite ? ` ${p.cacheRead ?? 0} ${p.cacheWrite}` : p.cacheRead ? ` ${p.cacheRead}` : ''
+      return `${m} ${p.in} ${p.out}${cached}`
+    })
     .join('\n')
 }

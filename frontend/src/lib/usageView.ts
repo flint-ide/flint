@@ -13,7 +13,10 @@ export interface UsageTotals {
   unpricedInputTokens?: number
   unpricedOutputTokens?: number
   unpricedCacheReadTokens?: number
+  unpricedCacheWriteTokens?: number
   turns: number
+  /** Turns that ended without the agent's totals: counted per model call, cost estimated. */
+  cutTurns?: number
   estimatedUsd?: number
 }
 
@@ -56,6 +59,16 @@ export function totalsLabel(t: UsageTotals): string {
   return cost ? `${tokens} · ${cost}` : tokens
 }
 
+/** "1 turn ended without the agent's totals" for the tooltips. */
+export const cutTurnsLine = (n: number): string => `${n} ${n === 1 ? 'turn' : 'turns'} ended without the agent's totals`
+
+/** The Usage panel's sentence about stopped or cut-off turns ("" when there are none). */
+export function cutTurnsNote(n: number): string {
+  if (n <= 0) return ''
+  const turns = n === 1 ? '1 turn was' : `${n} turns were`
+  return `${turns} stopped or cut off: ${n === 1 ? 'its' : 'their'} tokens are counted from each model call and the cost is estimated. `
+}
+
 /** Detail lines for a tooltip. */
 export function totalsTooltip(t: UsageTotals): string {
   const lines = [
@@ -64,7 +77,8 @@ export function totalsTooltip(t: UsageTotals): string {
     `Turns: ${t.turns}`,
   ]
   if (t.costUsd > 0) lines.push(`Reported cost: ${formatCost(t.costUsd)}`)
-  if ((t.estimatedUsd ?? 0) > 0) lines.push(`Estimated from your prices: ${formatCost(t.estimatedUsd ?? 0)}`)
+  if ((t.estimatedUsd ?? 0) > 0) lines.push(`Estimated from list prices or your prices: ~${formatCost(t.estimatedUsd ?? 0)}`)
+  if ((t.cutTurns ?? 0) > 0) lines.push(cutTurnsLine(t.cutTurns ?? 0))
   if (hasUnpricedTokens(t)) lines.push('Some tokens have no reported cost and no price in Settings ▸ Usage')
   return lines.join('\n')
 }

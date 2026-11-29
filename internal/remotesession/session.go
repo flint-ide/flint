@@ -55,6 +55,10 @@ type Config struct {
 	// Files serves the stage (b) methods (internal/remotefs); nil serves
 	// none and lists none in hello.
 	Files Files
+	// Code makes the session's stage (c) service (language servers and
+	// debugging, internal/remotecode) after hello; notify sends a
+	// notification to the desktop. Nil serves none and lists none in hello.
+	Code func(notify func(method string, params any)) CodeService
 	// Clock is for tests.
 	Clock Clock
 }
@@ -74,6 +78,7 @@ type Session struct {
 	kick     chan struct{}
 	confirms map[int]context.CancelFunc
 	nextConf int
+	code     CodeService
 }
 
 // New starts a session: it waits HelloWait for the desktop's hello.
@@ -118,7 +123,11 @@ func (s *Session) Close() {
 		for _, cancel := range s.confirms {
 			cancel()
 		}
+		code := s.code
 		s.mu.Unlock()
+		if code != nil {
+			code.Close() // servers and adapters stop with their session
+		}
 	})
 }
 
@@ -135,6 +144,9 @@ func (s *Session) Request(ctx context.Context, method string, params json.RawMes
 	}
 	if s.cfg.Files != nil && slices.Contains(remoteproto.Methods, method) {
 		return s.handleFiles(ctx, method, params)
+	}
+	if remoteproto.IsCodeMethod(method) {
+		return s.handleCode(ctx, method, params)
 	}
 	return nil, jsonrpc.Errorf(jsonrpc.CodeMethodNotFound, "method not found: %s", method)
 }
@@ -158,8 +170,26 @@ func (s *Session) handleHello(params json.RawMessage) (any, error) {
 	}
 	s.mu.Lock()
 	first := !s.hello
+	if first && s.cfg.Code != nil && s.code == nil {
+		select {
+		case <-s.done: // closed meanwhile: no service
+		default:
+			s.code = s.cfg.Code(s.notifyCode)
+		}
+	}
+	code := s.code
 	s.hello, s.folders = true, slices.Clone(h.Folders)
 	s.mu.Unlock()
+	if code != nil {
+		// Stage (c) methods the daemon serves; a half list would leave the
+		// desktop with neither language features nor debugging, so a
+		// service lists each half or none.
+		for _, half := range [][]string{remoteproto.LSPMethods, remoteproto.DebugMethods} {
+			if allServed(code, half) {
+				h.Methods = append(h.Methods, half...)
+			}
+		}
+	}
 	// A session counts as open (and holds permission questions for its
 	// desktop) once it has said hello, not while it is only connected.
 	if first && s.cfg.Feed != nil {
@@ -172,6 +202,27 @@ func (s *Session) handleHello(params json.RawMessage) (any, error) {
 	}
 	slog.Info("remote session hello", "desktopVersion", redact.String(remoteproto.Cut(p.Version, 64)))
 	return h, nil
+}
+
+func allServed(c CodeService, methods []string) bool {
+	for _, m := range methods {
+		if !c.Serves(m) {
+			return false
+		}
+	}
+	return true
+}
+
+// notifyCode sends a stage (c) service's notification to the desktop.
+func (s *Session) notifyCode(method string, params any) {
+	select {
+	case <-s.done:
+		return
+	default:
+	}
+	if err := s.cfg.RPC.Notify(method, params); err != nil && !errors.Is(err, jsonrpc.ErrClosed) {
+		slog.Debug("remote notification not sent", "method", method, "error", err)
+	}
 }
 
 func (s *Session) handleCLI(ctx context.Context, params json.RawMessage) (any, error) {

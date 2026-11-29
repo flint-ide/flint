@@ -96,6 +96,8 @@ func TestTerminalShell(t *testing.T) {
 	win := fake("windows", []string{winPS}, map[string]string{"bash": `C:\Program Files\Git\bin\bash.exe`})
 	unix := fake("linux", []string{"/bin/bash"}, map[string]string{"fish": "/usr/bin/fish"})
 	unix.getenv = func(string) string { return "" }
+	zsh := fake("linux", nil, nil)
+	zsh.getenv = func(string) string { return "/opt/homebrew/bin/zsh" }
 	tests := []struct {
 		name    string
 		sys     system
@@ -104,6 +106,7 @@ func TestTerminalShell(t *testing.T) {
 		wantErr bool
 	}{
 		{"empty on Linux is the login shell", unix, Shell{}, Shell{"/bin/bash", []string{"-l"}}, false},
+		{"empty on Unix is $SHELL -l", zsh, Shell{}, Shell{"/opt/homebrew/bin/zsh", []string{"-l"}}, false},
 		{"empty on Windows", win, Shell{}, Shell{winPS, []string{"-NoLogo"}}, false},
 		{"absolute path, default args by kind", win, Shell{Path: `C:\Windows\System32\cmd.exe`}, Shell{`C:\Windows\System32\cmd.exe`, nil}, false},
 		{"bare name is looked up", win, Shell{Path: "bash"}, Shell{`C:\Program Files\Git\bin\bash.exe`, []string{"-l"}}, false},

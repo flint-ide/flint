@@ -34,6 +34,7 @@ import (
 	"flint/internal/config"
 	"flint/internal/sessions"
 	"flint/internal/settings"
+	"flint/internal/shellenv"
 	"flint/internal/terminal"
 )
 
@@ -252,9 +253,15 @@ func run(ctx context.Context, cfg runConfig) (err error) {
 		ReplayKiB: hostReplayKiB(cfg.ConfigDir),
 		// srv is assigned before the accept loop starts, the first moment a
 		// client can ask.
-		OnSettingsChanged: func() { srv.SetReplayKiB(hostReplayKiB(cfg.ConfigDir)) },
+		OnSettingsChanged: func() {
+			srv.SetReplayKiB(hostReplayKiB(cfg.ConfigDir))
+			if terms != nil {
+				terms.SetShell(hostShell(cfg.ConfigDir))
+			}
+		},
 		Terminals: func(ev terminal.Events) sessions.Terminals {
 			terms = terminal.NewManager(ev)
+			terms.SetShell(hostShell(cfg.ConfigDir))
 			return terms
 		},
 		Agents: agentsFactory,
@@ -312,6 +319,16 @@ func hostReplayKiB(configDir string) int {
 		slog.Warn("agent host: settings", "error", err)
 	}
 	return s.Sessions.ReplayKiB
+}
+
+// hostShell reads terminal.shell from settings.json: the host never takes a
+// shell from the wire, it reads the user's own file as the window does.
+func hostShell(configDir string) shellenv.Shell {
+	s, err := settings.Load(settings.Path(configDir))
+	if err != nil {
+		slog.Warn("agent host: settings", "error", err)
+	}
+	return shellenv.Shell{Path: s.Terminal.Shell, Args: s.Terminal.ShellArgs}
 }
 
 // closeSessions hangs up the terminals and stops the chats, for at most

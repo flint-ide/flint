@@ -11,7 +11,7 @@ func (m *Manager) ShellPIDs() map[int]string {
 	defer m.mu.Unlock()
 	out := make(map[int]string, len(m.sessions))
 	for id, s := range m.sessions {
-		if s.cmd == nil || s.cmd.Process == nil {
+		if s.con == nil {
 			continue
 		}
 		if s.gone != nil {
@@ -21,7 +21,7 @@ func (m *Manager) ShellPIDs() map[int]string {
 			default:
 			}
 		}
-		out[s.cmd.Process.Pid] = id
+		out[s.con.Pid()] = id
 	}
 	return out
 }

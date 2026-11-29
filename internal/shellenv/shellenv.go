@@ -102,8 +102,9 @@ func Wait() {
 // UserShell is the user's shell ($SHELL), else the system's default: zsh on
 // macOS, bash (or sh) on Linux. On Windows $SHELL is ignored (Git Bash sets
 // it in its own environment) and the default is PowerShell or cmd.exe.
-func UserShell() string {
-	sys := realSystem()
+func UserShell() string { return userShell(realSystem()) }
+
+func userShell(sys system) string {
 	if shell := sys.getenv("SHELL"); shell != "" && sys.goos != "windows" {
 		return shell
 	}

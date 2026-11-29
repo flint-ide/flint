@@ -7,6 +7,8 @@ import (
 	"flint/internal/mcptools"
 	"flint/internal/remote"
 	"flint/internal/sessions"
+	"flint/internal/settings"
+	"flint/internal/shellenv"
 	"flint/internal/terminal"
 )
 
@@ -20,6 +22,8 @@ import (
 // always run in process: they need the window's pipes.
 func (a *App) wireTerminals(events terminal.Events, dial, spawn hostOpener) {
 	local := terminal.NewManager(events)
+	a.localTerminals = local
+	a.applyTerminalShell(a.settings.Terminal)
 	var main sessions.Terminals = local
 	if a.settings.Sessions.Background {
 		a.background = newHostTerminals(hostTermConfig{
@@ -128,4 +132,12 @@ func (t *TerminalAPI) Attach(id string) error {
 		return err
 	}
 	return nil
+}
+
+// applyTerminalShell gives the in-process terminals the shell of the
+// terminal.shell setting (the background host reads settings.json itself).
+func (a *App) applyTerminalShell(t settings.TerminalSettings) {
+	if a.localTerminals != nil {
+		a.localTerminals.SetShell(shellenv.Shell{Path: t.Shell, Args: t.ShellArgs})
+	}
 }

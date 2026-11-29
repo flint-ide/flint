@@ -135,6 +135,7 @@ func (a *App) settingsApplied(prev, saved settings.Settings, view SettingsView) 
 	}
 	a.startQueuedTasks() // a higher agentTasks.maxParallel or budget frees slots
 	a.mcpSettingsChanged(prev.MCPServer, saved.MCPServer)
+	a.applyTerminalShell(saved.Terminal)
 	a.hostSettingsChanged() // the background host reads settings.json itself
 	if a.remote != nil {
 		a.remote.SetMachines(saved.Machines) // a removed or changed machine loses its connection

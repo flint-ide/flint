@@ -76,7 +76,7 @@ type TerminalAPI struct {
 	app *App
 }
 
-// Start launches the user's login shell in cwd (home when empty) with extra
+// Start launches the user's shell (terminal.shell, else the system's default) in cwd (home when empty) with extra
 // environment variables (e.g. AWS_PROFILE). The frontend picks the id.
 func (t *TerminalAPI) Start(id, cwd string, cols, rows int, env map[string]string) error {
 	if remote.IsRemoteID(id) {
@@ -138,6 +138,9 @@ func (t *TerminalAPI) Cwd(id string) string {
 // conversation, so the session can reopen it after a restart; the zero value
 // when there is nothing to resume.
 func (t *TerminalAPI) Resume(id string) terminal.Resume {
+	if checkUnconfined() != nil {
+		return terminal.Resume{} // Flint types no agent into a terminal where it would run unconfined
+	}
 	r, err := t.app.terminals.Resume(id)
 	if err != nil {
 		return terminal.Resume{}

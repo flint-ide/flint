@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
-	"strings"
 )
 
 // Resume says how to bring back the agent CLI a terminal was running, so a
@@ -50,15 +49,8 @@ func (m *Manager) Resume(id string) (Resume, error) {
 	if err != nil {
 		return Resume{}, err
 	}
-	rc, err := s.pty.SyscallConn() // not Fd(): that would switch the PTY to blocking reads
-	if err != nil {
-		return Resume{}, err
-	}
-	pgid, ferr := 0, error(nil)
-	if err := rc.Control(func(fd uintptr) { pgid, ferr = foregroundGroup(fd) }); err != nil {
-		return Resume{}, err
-	}
-	if ferr != nil || pgid <= 0 || pgid == s.cmd.Process.Pid {
+	pgid, err := s.con.Foreground()
+	if err != nil || pgid <= 0 || pgid == s.con.Pid() {
 		return Resume{}, nil
 	}
 	args, err := processArgs(pgid)
@@ -86,20 +78,6 @@ func resumeOf(args []string, pid int, sessionsDir string) Resume {
 		r.Session = claudeSession(sessionsDir, pid)
 	}
 	return r
-}
-
-// programName is the program a command line runs and its arguments:
-// "node /opt/homebrew/bin/claude --resume" is claude (see commandLabel).
-func programName(args []string) (string, []string) {
-	if len(args) == 0 {
-		return "", nil
-	}
-	name := strings.TrimPrefix(filepath.Base(args[0]), "-")
-	rest := args[1:]
-	if interpreters[strings.TrimRight(name, "0123456789.")] && len(rest) > 0 && strings.HasPrefix(rest[0], "/") && filepath.Ext(rest[0]) == "" {
-		name, rest = filepath.Base(rest[0]), rest[1:]
-	}
-	return name, rest
 }
 
 // claudeSessionsDir is where Claude Code records its running processes

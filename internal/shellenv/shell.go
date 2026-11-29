@@ -61,7 +61,7 @@ func TerminalShell(setting Shell) (Shell, error) {
 func terminalShell(sys system, setting Shell) (Shell, error) {
 	path := setting.Path
 	if path == "" {
-		path = defaultShell(sys)
+		path = userShell(sys)
 		return Shell{Path: path, Args: defaultArgs(sys.goos, path)}, nil
 	}
 	if !isAbs(sys.goos, path) {

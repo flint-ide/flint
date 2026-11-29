@@ -36,6 +36,7 @@ import (
 	"flint/internal/scratch"
 	"flint/internal/sessions"
 	"flint/internal/settings"
+	"flint/internal/terminal"
 	"flint/internal/usage"
 	"flint/internal/watcher"
 )
@@ -91,8 +92,9 @@ type App struct {
 	scratch   *scratch.Store
 	terminals sessions.Terminals // the router (terminals_router.go)
 	// termStreams starts Docker/extension stream sessions; same router as terminals.
-	termStreams streamStarter
-	termRouter  *terminalsRouter
+	termStreams    streamStarter
+	termRouter     *terminalsRouter
+	localTerminals *terminal.Manager // the in-process shells (terminal.shell applies to them)
 	// remote holds the connections to remote machines (api_machines.go); the
 	// router sends "<machineId>:<id>" terminal ids to it.
 	remote *remote.Hub

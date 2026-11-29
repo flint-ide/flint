@@ -80,6 +80,7 @@ func newTestStep(t *testing.T) testStep {
 	}
 	t.Cleanup(func() { os.RemoveAll(base) })
 	t.Setenv("TMPDIR", base) // newScriptPlace's t.TempDir: under /tmp
+	t.Setenv("GOTMPDIR", base)
 	st := testStep{scriptPlace: newScriptPlace(t)}
 	st.private, err = os.MkdirTemp("/tmp", "flint-step-")
 	if err != nil {

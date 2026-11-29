@@ -239,7 +239,8 @@ func TestSandboxedScriptCauses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.SandboxCauses) != 1 || res.SandboxCauses[0].Kind != sandbox.CauseWrite || res.SandboxCauses[0].Path != realPath(outside) && res.SandboxCauses[0].Path != outside {
+	home, _ := os.UserHomeDir()
+	if len(res.SandboxCauses) != 1 || res.SandboxCauses[0].Kind != sandbox.CauseWrite || res.SandboxCauses[0].Path != tildePath(outside, realPath(home)) {
 		t.Errorf("causes %+v\n%s", res.SandboxCauses, res.Output)
 	}
 	writeRunJSON(t, f.repo, "touch "+outside+"; exit 0")

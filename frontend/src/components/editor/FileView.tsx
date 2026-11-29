@@ -101,6 +101,7 @@ export function FileView({ tab, active }: Props) {
   // Language server features; the server boots in the background on first use.
   // Each workspace folder gets its own language server (gopls per module root etc.).
   const root = useWorkspace((s) => rootOf(s.roots, tab.path) ?? s.root)
+  const fileTypesVersion = useLsp((s) => s.fileTypesVersion)
   const lsp = useMemo(() => {
     if (!root || !lspSupported(tab.path)) return []
     const hooks: LspHooks = {
@@ -122,7 +123,7 @@ export function FileView({ tab, active }: Props) {
       },
     }
     return lspExtension(root, tab.path, hooks)
-  }, [root, tab.path])
+  }, [root, tab.path, fileTypesVersion])
 
   // Enter / Tab follow the file's own indentation (tabs for Go, detected otherwise).
   const indentation = useMemo(() => (file ? indentationFor(file.content, tab.path) : []), [file, tab.path])

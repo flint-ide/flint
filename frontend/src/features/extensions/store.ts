@@ -23,6 +23,7 @@ import { contributes, contributionKey, extensionParts, isTreeView, type Extensio
 import { ExtensionStatusItem } from './ExtensionStatusItem'
 import { deliverWebview, tabKeyOf } from './webviewEvents'
 import type { ContributedTab } from '../../lib/features'
+import { loadFileTypes } from '../../store/lsp'
 import { setExtensionLanguages } from '../../lib/extensionLanguages'
 import { setExtensionTools } from '../../lib/extensionTools'
 import { syncDecorationSets } from '../../lib/editorDecorations'
@@ -179,6 +180,7 @@ export function loadExtensions(rescan = false): Promise<void> {
       syncContributions(list)
       setExtensionLanguages(list.filter((i) => i.enabled && i.state !== 'invalid').flatMap((i) => i.languages ?? []))
       setExtensionTools(list)
+      void loadFileTypes() // an extension's language may have a server
       resyncDocuments() // an extension came, went or changed: who decorates which open file
     })
     .catch((err: unknown) => showToast(`Extensions: ${errorMessage(err)}`, 'error'))

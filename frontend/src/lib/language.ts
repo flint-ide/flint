@@ -30,8 +30,41 @@ const byExtension: Record<string, Loader> = {
   env: () => legacy(import('@codemirror/legacy-modes/mode/properties').then((m) => m.properties)),
   ini: () => legacy(import('@codemirror/legacy-modes/mode/properties').then((m) => m.properties)),
   xml: () => legacy(import('@codemirror/legacy-modes/mode/xml').then((m) => m.xml)),
+  c: clike('c'),
+  h: clike('c'),
+  cc: clike('cpp'),
+  cpp: clike('cpp'),
+  cxx: clike('cpp'),
+  hh: clike('cpp'),
+  hpp: clike('cpp'),
+  hxx: clike('cpp'),
+  java: clike('java'),
+  cs: clike('csharp'),
+  kt: clike('kotlin'),
+  kts: clike('kotlin'),
+  rb: () => ruby(),
+  rake: () => ruby(),
+  gemspec: () => ruby(),
+  ru: () => ruby(),
+  lua: () => legacy(import('@codemirror/legacy-modes/mode/lua').then((m) => m.lua)),
+  swift: () => legacy(import('@codemirror/legacy-modes/mode/swift').then((m) => m.swift)),
+  rs: () => legacy(import('@codemirror/legacy-modes/mode/rust').then((m) => m.rust)),
+  // No grammar for these without a new dependency: comment syntax only, so
+  // Toggle Comment works (the same fallback an extension language gets).
+  php: () => commentsOnly('php', '//', ['/*', '*/']),
+  zig: () => commentsOnly('zig', '//'),
+  zon: () => commentsOnly('zig', '//'),
   http: () => legacy(import('./httpLanguage').then((m) => m.httpRequests)),
   rest: () => legacy(import('./httpLanguage').then((m) => m.httpRequests)),
+}
+
+function clike(mode: 'c' | 'cpp' | 'java' | 'csharp' | 'kotlin'): Loader {
+  return () => legacy(import('@codemirror/legacy-modes/mode/clike').then((m) => m[mode]))
+}
+const ruby: Loader = () => legacy(import('@codemirror/legacy-modes/mode/ruby').then((m) => m.ruby))
+
+function commentsOnly(id: string, lineComment: string, blockComment?: readonly string[]): Promise<Extension> {
+  return extensionLanguage({ id, label: id, lineComment, blockComment })
 }
 
 const goMod: Loader = () => legacy(import('./gomod').then((m) => m.goMod))
@@ -50,12 +83,23 @@ const byName: Record<string, Loader> = {
   '.gitignore': shell,
   '.dockerignore': shell,
   '.npmrc': () => legacy(import('@codemirror/legacy-modes/mode/properties').then((m) => m.properties)),
+  Gemfile: ruby,
+  Rakefile: ruby,
+  '.bashrc': shell,
+  '.bash_profile': shell,
+  '.bash_aliases': shell,
   '.editorconfig': () => legacy(import('@codemirror/legacy-modes/mode/properties').then((m) => m.properties)),
 }
 
 function legacy(parser: Promise<StreamParser<unknown>>): Promise<Extension> {
   return parser.then((p) => StreamLanguage.define(p))
 }
+
+/** The file extensions Flint highlights itself (a test checks the languages that have a server). */
+export const highlightedExtensions = (): string[] => Object.keys(byExtension)
+
+/** The file names Flint highlights itself, beside the extensions. */
+export const highlightedNames = (): string[] => Object.keys(byName)
 
 /** Returns the lowercase extension of a path ("" if none). */
 export function extensionOf(path: string): string {

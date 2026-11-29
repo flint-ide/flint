@@ -8,6 +8,7 @@ import { useWorkspace } from '../../store/workspace'
 import { displayPath, rootLabels, rootOf } from '../../lib/workspaceRoots'
 import { useTerminal } from '../../store/terminal'
 import { useLsp } from '../../store/lsp'
+import { fileTypeFor } from '../../lib/fileTypes'
 import { showToast } from '../../store/dialog'
 import { useGit } from '../../store/git'
 import { showFileHistory, toggleBlame, useGitHistory } from '../../store/gitHistory'
@@ -128,15 +129,12 @@ function CompletionsWidget() {
   )
 }
 
-const LANG_BY_EXT: Record<string, string> = {
-  go: 'go', ts: 'typescript', tsx: 'typescript', mts: 'typescript', cts: 'typescript', js: 'typescript',
-  jsx: 'typescript', mjs: 'typescript', cjs: 'typescript', py: 'python', pyi: 'python', rs: 'rust',
-}
-
 /** Language server state for the active file; click shows details / install hint. */
 function LspWidget({ path }: { path: string | null }) {
   const statuses = useLsp((s) => s.statuses)
-  const lang = path ? LANG_BY_EXT[path.split('.').pop()?.toLowerCase() ?? ''] : undefined
+  useLsp((s) => s.fileTypesVersion) // the table behind fileTypeFor changed
+  const kind = path ? fileTypeFor(path) : undefined
+  const lang = kind?.server ? kind.language : undefined
   const st = lang ? statuses[lang] : undefined
   if (!st) return null
   const icon = st.state === 'ready' ? '●' : st.state === 'starting' ? '◌' : '⚠'

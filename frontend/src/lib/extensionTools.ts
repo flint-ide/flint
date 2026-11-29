@@ -5,6 +5,7 @@
 // commands to show. Flint's own tools win for their languages: Go debugging,
 // Go and JavaScript/TypeScript tests.
 import { extensionLanguageFor } from './extensionLanguages'
+import { fileTypeFor } from './fileTypes'
 
 export interface ToolSpec {
   readonly label: string
@@ -20,24 +21,12 @@ export interface ToolSource {
   readonly testRunners?: readonly ToolSpec[] | null
 }
 
-/** Flint's own languages by file extension (internal/lsp/languages.go). */
-const builtinLanguages: Readonly<Record<string, string>> = {
-  '.go': 'go',
-  '.ts': 'typescript', '.tsx': 'typescript', '.mts': 'typescript', '.cts': 'typescript',
-  '.js': 'typescript', '.jsx': 'typescript', '.mjs': 'typescript', '.cjs': 'typescript',
-  '.py': 'python', '.pyi': 'python',
-  '.rs': 'rust',
-}
-
 const builtinDebug = ['go']
 const builtinTests = ['go', 'typescript']
 
 /** The language id of a file: Flint's own first, then an extension's. */
 export function fileLanguage(path: string): string | undefined {
-  const base = path.slice(path.lastIndexOf('/') + 1)
-  const dot = base.lastIndexOf('.')
-  const builtin = dot > 0 ? builtinLanguages[base.slice(dot).toLowerCase()] : undefined
-  return builtin ?? extensionLanguageFor(path)?.id
+  return fileTypeFor(path)?.language ?? extensionLanguageFor(path)?.id
 }
 
 let debuggers: ReadonlyMap<string, ToolSpec> = new Map()

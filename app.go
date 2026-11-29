@@ -117,6 +117,7 @@ type App struct {
 	sessions      *restore.Store
 	usage         *usage.Store // agent usage per day (usage_state.go)
 	usageChats    usageChats
+	usageAnnounce sync.WaitGroup   // usageSettled runs, for tests to wait for
 	chatSandboxes chatSandboxes    // the confined chats' views (agents_sandbox.go)
 	reopened      reopenedChats    // the conversations resumeChat reopened, one at a time each (chat_open.go)
 	queue         taskQueue        // slots of agent tasks being started (tasks_queue.go)
@@ -294,7 +295,6 @@ func (a *App) shutdown() {
 		func() { _ = a.mcp.Close() },
 		a.profiles.closeAll,
 		a.closeProject,
-		a.closeUsage,
 		a.closeCLI,
 		a.closeSettingsWatch,
 	}, a.features.Closers()...) {
@@ -305,6 +305,9 @@ func (a *App) shutdown() {
 		}(stop)
 	}
 	wg.Wait()
+	// After the agents stopped: their last results and turn ends are counted
+	// before the store closes (a result that still comes is settled either way).
+	a.closeUsage()
 }
 
 func (a *App) statePath() string { return filepath.Join(a.configDir, "state.json") }

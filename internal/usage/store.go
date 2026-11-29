@@ -100,6 +100,7 @@ type Store struct {
 	maxChats   int
 	flushDelay time.Duration // 0 writes on every change
 	dirty      bool
+	ledgers    map[string]*ledger // running turns by live session id (ledger.go)
 	timer      *time.Timer
 	closed     bool
 	// readOnly says why nothing is written: the file could not be read, or
@@ -192,16 +193,8 @@ func (s *Store) Problem() string {
 func (s *Store) Add(e Entry) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	k := Key{
-		Day: s.today(), Project: clean(e.Project, maxField), Agent: clean(e.Agent, maxField),
-		Model: clean(e.Model, maxField), Task: clean(e.Task, maxField), Chat: clean(e.Chat, maxField),
-	}
-	if i, ok := s.index[k]; ok {
-		s.f.Rows[i].Totals = s.f.Rows[i].Totals.add(e.Usage)
-	} else {
-		s.index[k] = len(s.f.Rows)
-		s.f.Rows = append(s.f.Rows, Row{Key: k, Totals: e.Usage})
-	}
+	k := s.keyOf(e)
+	s.addRow(k, e.Usage)
 	s.touchChat(k, label(e.Label))
 	return s.changed()
 }
@@ -253,6 +246,15 @@ func (s *Store) Close() error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Quitting while turns run: they are cut. The ledgers stay (marked), so
+	// a result that still arrives replaces them instead of adding on top.
+	for _, l := range s.ledgers {
+		if !l.cut {
+			s.cutLocked(l)
+			l.cut = true
+			s.dirty = true
+		}
+	}
 	s.closed = true
 	return s.flushLocked()
 }

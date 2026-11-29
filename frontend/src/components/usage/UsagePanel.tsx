@@ -3,7 +3,7 @@ import * as UsageAPI from '../../../bindings/flint/usageapi'
 import * as models from '../../../bindings/flint/internal/usage/models'
 import { errorMessage } from '../../api/backend'
 import {
-  barHeights, chartMetric, costLabel, metricLabel, metricValue, projectName, shortDay, spentOf, tokensOf, totalsLabel, totalsTooltip,
+  barHeights, chartMetric, costLabel, cutTurnsNote, metricLabel, metricValue, projectName, shortDay, spentOf, tokensOf, totalsLabel, totalsTooltip,
   type ChartMetric, type UsageTotals,
 } from '../../lib/usageView'
 import { formatCost, formatTokens } from '../../lib/usage'
@@ -43,6 +43,7 @@ interface View {
     estimated: boolean
     unpriced: boolean
     cacheLeftOut: boolean
+    cutTurns: number
     retentionDays: number
     problem?: string
   }
@@ -136,11 +137,13 @@ export function UsagePanel() {
               <Tile label="30 days" t={sum.month} />
             </StatTiles>
             <Chart days={sum.days} metric={metric} />
-            {(sum.estimated || sum.unpriced) && (
+            {(sum.estimated || sum.unpriced || sum.cutTurns > 0 || sum.month.turns > 0) && (
               <p className="muted usage-note">
-                {sum.estimated && '~ marks costs estimated from your prices in Settings ▸ Usage. '}
+                {cutTurnsNote(sum.cutTurns)}
+                {sum.estimated && '~ marks costs estimated from list prices or your prices in Settings ▸ Usage. '}
                 {sum.cacheLeftOut && 'Cached input is left out of estimates for models without a cached-input price. '}
-                {sum.unpriced && 'Some agents (Codex) report no cost: their turns count as tokens only until you set a price.'}
+                {sum.unpriced && 'Some agents (Codex) report no cost: their turns count as tokens only until you set a price. '}
+                ACP agents have no per-call figures: a turn of theirs counts only by its final total, so a stopped one is not counted.
               </p>
             )}
             {sum.month.turns === 0 && sum.days.every((d) => d.totals.turns === 0) && (

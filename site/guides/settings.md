@@ -72,7 +72,7 @@ Agent usage and budgets (see [Usage and budgets](ai-agents.md#usage-and-budgets)
 - **Budget per agent task** and **Token budget per agent task**: for everything one agent task's chats used.
 - **Count cached input in token budgets**: off by default, so token budgets leave out input read from the prompt cache.
 - **Pause new turns over budget**: a chat over budget sends no new messages until you choose **Continue anyway** in its warning. Off by default.
-- **Model prices**: one `model input output [cached]` per line, in USD per million tokens, for agents that report no cost (Codex). Without a cached-input price, cached tokens are left out of estimates. Costs computed from them are marked as estimates.
+- **Model prices**: one `model input output [cacheRead [cacheWrite]]` per line, in USD per million tokens. Claude models have built-in list prices that a line here overrides; add a line for agents that report no cost (Codex). Without a cache-read price, cached tokens are left out of estimates; without a cache-write price, cache writes cost as input. Costs computed from prices are marked as estimates.
 
 ## AI in the Editor
 

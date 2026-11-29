@@ -144,40 +144,116 @@ func (a *App) closeUsage() {
 	}
 }
 
-// observeUsage records a usage event off the agent's goroutine (the file is
-// written once per turn, never while events are being stamped).
+// observeUsage counts an agent event's usage. Synchronously, on the event
+// goroutine: the store only changes memory under its lock (the file is
+// written by its timer), the next prompt's gate must see this turn, and a
+// turn's calls must be applied in order before its totals.
+//
+//	usage_call: one model call's tokens, added as unpriced tokens
+//	usage:      the turn's totals, replacing what its calls added
+//	turn_end:   a turn that got no totals keeps its calls, counted as cut
 func (a *App) observeUsage(e as.Event) {
-	if e.Kind == as.KindTurnEnd {
-		// Synchronously: the next prompt's gate must see this turn.
+	switch e.Kind {
+	case as.KindTurnEnd:
 		a.usageChats.turnEnded(e.SessionID)
-		return
+		a.endUsageTurn(e.SessionID)
+	case as.KindUsageCall:
+		a.recordUsageCall(e)
+	case as.KindUsage:
+		a.settleUsage(e)
 	}
-	if e.Kind != as.KindUsage || e.Usage == nil || a.usage == nil {
+}
+
+// usageEntry is the entry of chat c's usage u for model: attributed to its
+// project, agent and task, the model "" falling back to the chat's.
+func (a *App) usageEntry(c usageChat, model string, u usage.Totals) usage.Entry {
+	task := a.taskByFolder(c.cwd)
+	if model == "" {
+		model = c.model
+	}
+	return usage.Entry{
+		Chat: c.chat, Label: c.label, Project: a.usageProject(c.cwd, task), Agent: c.agent, Model: model, Task: task, Usage: u,
+	}
+}
+
+func (a *App) recordUsageCall(e as.Event) {
+	if e.Usage == nil || a.usage == nil {
 		return
 	}
 	c, ok := a.usageChats.get(e.SessionID)
 	if !ok {
 		return
 	}
-	go a.recordUsage(e.SessionID, c, e.Usage)
+	u := e.Usage
+	t := usage.FromEvent(&as.Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, CacheWrite1hTokens: u.CacheWrite1hTokens})
+	if err := a.usage.AddCall(e.SessionID, a.usageEntry(c, u.Model, t)); err != nil {
+		a.logf("usage: %v", err)
+	}
 }
 
-func (a *App) recordUsage(sessionID string, c usageChat, u *as.Usage) {
-	task := a.taskByFolder(c.cwd)
-	project := a.usageProject(c.cwd, task)
-	for _, p := range usage.Parts(u) {
-		model := p.Model
-		if model == "" {
-			model = c.model
-		}
-		err := a.usage.Add(usage.Entry{
-			Chat: c.chat, Label: c.label, Project: project, Agent: c.agent, Model: model, Task: task, Usage: p.Usage,
-		})
-		if err != nil {
-			a.logf("usage: %v", err)
-		}
+func (a *App) settleUsage(e as.Event) {
+	if e.Usage == nil || a.usage == nil {
+		return
 	}
+	c, ok := a.usageChats.get(e.SessionID)
+	if !ok {
+		return
+	}
+	a.settleTurn(e.SessionID, c, e.Usage)
+	a.announceUsage(e.SessionID, c)
+}
+
+// recordUsage settles a turn's totals and announces what they spent.
+func (a *App) recordUsage(sessionID string, c usageChat, u *as.Usage) {
+	a.settleTurn(sessionID, c, u)
+	a.usageSettled(sessionID, c)
+}
+
+// settleTurn stores a turn's totals in place of its per-call usage.
+func (a *App) settleTurn(sessionID string, c usageChat, u *as.Usage) {
+	var entries []usage.Entry
+	for _, p := range usage.Parts(u) {
+		entries = append(entries, a.usageEntry(c, p.Model, p.Usage))
+	}
+	if _, err := a.usage.Settle(sessionID, entries); err != nil {
+		a.logf("usage: %v", err)
+	}
+}
+
+// endUsageTurn closes a session's running ledger when it ends without
+// totals; a no-op after settleUsage.
+func (a *App) endUsageTurn(sessionID string) {
+	if a.usage == nil {
+		return
+	}
+	if !a.usage.Running(sessionID) {
+		return
+	}
+	c, ok := a.usageChats.get(sessionID)
+	if err := a.usage.EndTurn(sessionID); err != nil {
+		a.logf("usage: %v", err)
+	}
+	if ok {
+		a.announceUsage(sessionID, c)
+	}
+}
+
+// announceUsage runs usageSettled off the event goroutine (it takes
+// settings and may write).
+func (a *App) announceUsage(sessionID string, c usageChat) {
+	a.usageAnnounce.Add(1)
+	go func() {
+		defer a.usageAnnounce.Done()
+		a.usageSettled(sessionID, c)
+	}()
+}
+
+// usageSettled tells the UI the numbers changed and announces the budgets a
+// turn's usage spent. Per-call usage does not: budgets are checked when a
+// turn settles and at the next prompt (usageGate), which sees every call.
+func (a *App) usageSettled(sessionID string, c usageChat) {
 	a.emit(eventUsageChanged)
+	task := a.taskByFolder(c.cwd)
 	s := a.currentSettings().Usage
 	alerts, err := a.usage.Fire(c.limits(s), task, s.Prices)
 	if err != nil {

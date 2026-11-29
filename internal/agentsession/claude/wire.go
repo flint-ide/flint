@@ -71,8 +71,12 @@ type streamEvent struct {
 	Type    string `json:"type"`
 	Index   int    `json:"index"`
 	Message *struct {
-		ID string `json:"id"`
+		ID    string    `json:"id"`
+		Model string    `json:"model"`
+		Usage *apiUsage `json:"usage"`
 	} `json:"message"`
+	// Usage is the cumulative usage of the call, on message_delta.
+	Usage *apiUsage `json:"usage"`
 	Delta *struct {
 		Type     string `json:"type"`
 		Text     string `json:"text"`
@@ -80,9 +84,35 @@ type streamEvent struct {
 	} `json:"delta"`
 }
 
+// apiUsage is the usage of one model call as the Messages API reports it
+// (partial while the call streams: the output count grows).
+type apiUsage struct {
+	InputTokens              int            `json:"input_tokens"`
+	CacheCreationInputTokens int            `json:"cache_creation_input_tokens"`
+	CacheReadInputTokens     int            `json:"cache_read_input_tokens"`
+	OutputTokens             int            `json:"output_tokens"`
+	CacheCreation            *cacheCreation `json:"cache_creation"`
+}
+
+// cacheCreation splits the cache writes by lifetime.
+type cacheCreation struct {
+	Ephemeral5m int `json:"ephemeral_5m_input_tokens"`
+	Ephemeral1h int `json:"ephemeral_1h_input_tokens"`
+}
+
+// write1h is the one-hour part of the cache writes, 0 without a split.
+func (c *cacheCreation) write1h() int {
+	if c == nil {
+		return 0
+	}
+	return max(c.Ephemeral1h, 0)
+}
+
 // apiMessage is the "message" of assistant and user lines.
 type apiMessage struct {
 	ID      string          `json:"id"`
+	Model   string          `json:"model"`
+	Usage   *apiUsage       `json:"usage"`
 	Role    string          `json:"role"`
 	Content json.RawMessage `json:"content"` // string or []contentBlock
 }
@@ -121,10 +151,11 @@ type resultMsg struct {
 	Errors       json.RawMessage `json:"errors"`
 	TotalCostUSD float64         `json:"total_cost_usd"`
 	Usage        *struct {
-		InputTokens              int `json:"input_tokens"`
-		CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
-		CacheReadInputTokens     int `json:"cache_read_input_tokens"`
-		OutputTokens             int `json:"output_tokens"`
+		InputTokens              int            `json:"input_tokens"`
+		CacheCreationInputTokens int            `json:"cache_creation_input_tokens"`
+		CacheReadInputTokens     int            `json:"cache_read_input_tokens"`
+		OutputTokens             int            `json:"output_tokens"`
+		CacheCreation            *cacheCreation `json:"cache_creation"`
 		// Iterations has one entry per model call of the turn; the last one's
 		// input is the context fill (the totals above sum all calls).
 		Iterations []struct {

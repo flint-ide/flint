@@ -638,11 +638,11 @@ type AgentSandboxSupport struct {
 	// installation's default and the system together). DefaultOn: what the
 	// unset setting means here; DefaultReason says why it is off on this
 	// system when the setting is "auto" or the default is "auto".
-	TasksOn       bool   `json:"tasksOn"`
-	DefaultOn     bool   `json:"defaultOn"`
+	TasksOn   bool `json:"tasksOn"`
+	DefaultOn bool `json:"defaultOn"`
 	// AutoOn is what "auto" gives here; AutoReason says why it is off.
-	AutoOn     bool   `json:"autoOn"`
-	AutoReason string `json:"autoReason"`
+	AutoOn        bool   `json:"autoOn"`
+	AutoReason    string `json:"autoReason"`
 	DefaultReason string `json:"defaultReason"`
 	// Workspace: chats in workspace folders can be confined here (the
 	// sandbox with a read-only .git); WorkspaceReason says why not.

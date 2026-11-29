@@ -91,6 +91,9 @@ func (e *debugEvents) Ended(id string) {
 
 // finish sends what is pending and forgets a session that never started.
 func (e *debugEvents) finish(id string) {
+	if e == nil {
+		return
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.flushLocked(id)

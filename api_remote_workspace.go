@@ -67,8 +67,12 @@ type RemoteWorkspaceInfo struct {
 	Folders []RemoteFolder `json:"folders"`
 	Console bool           `json:"console"`
 	// Files: the daemon serves the folders' files, search and git (stage (b)).
-	Files  bool                   `json:"files"`
-	Status remote.WorkspaceStatus `json:"status"`
+	Files bool `json:"files"`
+	// Languages and Debug: the daemon serves language servers and debugging
+	// for the folders (stage (c)).
+	Languages bool                   `json:"languages"`
+	Debug     bool                   `json:"debug"`
+	Status    remote.WorkspaceStatus `json:"status"`
 }
 
 // Timeouts of a remote action. A human decision waits for the native dialog,
@@ -86,6 +90,8 @@ var stepIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$`)
 // RemoteWorkspaceAPI serves the remote workspace tab.
 type RemoteWorkspaceAPI struct {
 	app *App
+	// debugs are the remote debug sessions this API started (stage (c)).
+	debugs remoteDebugs
 }
 
 // wireRemoteWorkspace connects the Hub's workspace links to the window: their
@@ -96,6 +102,7 @@ func (a *App) workspaceHubConfig(cfg *remote.HubConfig) {
 	cfg.OnChanged = func(machine string, c remoteproto.Changed) {
 		a.emit(eventRemoteChanged, RemoteChanged{Machine: machine, Changed: c})
 	}
+	cfg.OnLanguage = a.remoteLanguageEvent
 	cfg.ConfirmQuestion = a.askRemote
 }
 
@@ -204,6 +211,7 @@ func (w *RemoteWorkspaceAPI) info(m settings.Machine, l *remote.DaemonLink) Remo
 	if h, ok := l.Hello(); ok {
 		out.Console = h.Console
 		out.Files = h.HasFiles()
+		out.Languages, out.Debug = h.HasLanguages(), h.HasDebug()
 		for _, f := range h.Folders {
 			out.Folders = append(out.Folders, RemoteFolder{Path: f.Path, Name: filepath.Base(f.Path), Trusted: f.Trusted})
 		}

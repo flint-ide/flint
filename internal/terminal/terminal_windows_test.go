@@ -74,6 +74,10 @@ func TestStartRunsAShellAndReportsItsExit(t *testing.T) {
 func TestResizeAndDuplicate(t *testing.T) {
 	rec := newRecorder()
 	m := NewManager(rec)
+	// Closing hangs up the console; a cmd.exe that lingers is killed after the
+	// grace period, which must be shorter than waitExit's wait (the default 5s
+	// grace equals it).
+	m.SetKillGrace(time.Second)
 	if err := m.Start("t3", Options{Shell: cmdExe(), Args: []string{"/d"}, Cols: 100, Rows: 30}); err != nil {
 		t.Fatal(err)
 	}

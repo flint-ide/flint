@@ -10,6 +10,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -76,7 +77,7 @@ func fallbackDirs(home string, exists func(string) bool) []string {
 	candidates := []string{"/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", "/usr/local/sbin"}
 	if home != "" {
 		for _, rel := range []string{".local/bin", "go/bin", ".cargo/bin", ".bun/bin", ".docker/bin"} {
-			candidates = append(candidates, home+"/"+rel)
+			candidates = append(candidates, filepath.Join(home, rel))
 		}
 	}
 	out := make([]string, 0, len(candidates))

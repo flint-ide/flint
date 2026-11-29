@@ -71,14 +71,17 @@ func TestClaudeSessionTrustsOnlyAValidRecord(t *testing.T) {
 }
 
 func TestClaudeSessionsDir(t *testing.T) {
-	t.Setenv("CLAUDE_CONFIG_DIR", "/custom/claude")
-	if got := claudeSessionsDir(); got != "/custom/claude/sessions" {
-		t.Errorf("claudeSessionsDir() = %q", got)
+	custom := filepath.Join(t.TempDir(), "claude")
+	t.Setenv("CLAUDE_CONFIG_DIR", custom)
+	if got, want := claudeSessionsDir(), filepath.Join(custom, "sessions"); got != want {
+		t.Errorf("claudeSessionsDir() = %q, want %q", got, want)
 	}
+	home := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
-	t.Setenv("HOME", "/home/someone")
-	if got := claudeSessionsDir(); got != "/home/someone/.claude/sessions" {
-		t.Errorf("claudeSessionsDir() = %q", got)
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir reads this on Windows
+	if got, want := claudeSessionsDir(), filepath.Join(home, ".claude", "sessions"); got != want {
+		t.Errorf("claudeSessionsDir() = %q, want %q", got, want)
 	}
 }
 

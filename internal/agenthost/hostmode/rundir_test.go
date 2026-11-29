@@ -3,8 +3,10 @@ package hostmode
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -53,7 +55,7 @@ func TestRunDir(t *testing.T) {
 			if got != tt.want {
 				t.Errorf("runDir = %q, want %q", got, tt.want)
 			}
-			if sock := filepath.Join(got, sockName); tt.goos != "windows" && len(sock) > maxSockPath {
+			if sock := path.Join(got, sockName); tt.goos != "windows" && len(sock) > maxSockPath {
 				t.Errorf("socket path %q is %d bytes, over %d", sock, len(sock), maxSockPath)
 			}
 		})
@@ -70,7 +72,14 @@ func TestRunDirDiffersPerConfigDir(t *testing.T) {
 
 func TestPathsAreInsideTheRunDir(t *testing.T) {
 	p := pathsIn("/r")
-	if p.Lock != "/r/host.lock" || p.Sock != "/r/host.sock" || p.Token != "/r/host.token" {
+	wantSock := "/r/host.sock"
+	if runtime.GOOS == "windows" {
+		wantSock = p.Sock // a named pipe by design
+		if !strings.HasPrefix(p.Sock, `\\.\pipe\flint-`) {
+			t.Errorf("sock = %q, want a named pipe", p.Sock)
+		}
+	}
+	if p.Dir != "/r" || p.Lock != filepath.Join("/r", "host.lock") || p.Sock != wantSock || p.Token != filepath.Join("/r", "host.token") {
 		t.Errorf("paths = %+v", p)
 	}
 }

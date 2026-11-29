@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -65,24 +66,25 @@ func runDir(goos, configDir, xdgRuntime string, uid int) string {
 		// no use for.
 		return strings.TrimRight(configDir, `\/`) + `\run`
 	}
-	configDir = filepath.Clean(configDir)
+	// Unix targets use forward-slash semantics whatever the host system is.
+	configDir = path.Clean(configDir)
 	sum := sha256.Sum256([]byte(configDir))
 	hash := hex.EncodeToString(sum[:4]) // 8 hex digits
 
 	var dir string
 	switch {
 	case goos == "linux" && xdgRuntime != "":
-		dir = filepath.Join(xdgRuntime, "flint-"+hash)
+		dir = path.Join(xdgRuntime, "flint-"+hash)
 	case goos == "linux":
 		// No per-user runtime directory (a minimal container, su without a session).
 	default:
-		dir = filepath.Join(configDir, "run")
+		dir = path.Join(configDir, "run")
 	}
-	if dir != "" && len(filepath.Join(dir, sockName)) <= maxSockPath {
+	if dir != "" && len(path.Join(dir, sockName)) <= maxSockPath {
 		return dir
 	}
 	// Literally /tmp, not $TMPDIR: on macOS that is a long per-user path.
-	return filepath.Join("/tmp", "flint-"+strconv.Itoa(uid)+"-"+hash)
+	return path.Join("/tmp", "flint-"+strconv.Itoa(uid)+"-"+hash)
 }
 
 // SockAddr is where the server called name ("host", "cli") in the run
@@ -99,7 +101,7 @@ func SockAddr(dir, name string) string {
 // every system.
 func sockAddr(goos, dir, sid, name string) string {
 	if goos != "windows" {
-		return filepath.Join(dir, name+".sock")
+		return path.Join(dir, name+".sock")
 	}
 	dir = strings.ToLower(strings.TrimRight(strings.ReplaceAll(dir, "/", `\`), `\`))
 	sum := sha256.Sum256([]byte(sid + "\x00" + dir))

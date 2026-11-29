@@ -193,9 +193,10 @@ jobs:
       - name: go test (portable packages, .github/windows-packages.txt)
         run: go test $(scripts/windows-packages.sh test)
 
-      # The version of the wails module in go.mod, which has `generate syso`.
+      # The version of the wails module in go.mod, which has `generate syso`;
+      # installed with @version so its own dependencies need not be in go.sum.
       - name: Install wails3
-        run: go install github.com/wailsapp/wails/v3/cmd/wails3
+        run: go install "github.com/wailsapp/wails/v3/cmd/wails3@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
 
       - name: Package (unsigned flint.exe)
         run: wails3 task package:windows

@@ -118,7 +118,8 @@ The file is readable only by your user. It never contains secrets: database pass
 | `keymap` | object | `{}` | Shortcut overrides: command id → shortcut. See [keymap](#keymap). |
 | `agents` | object | `{}` | Agent CLIs by name (`"claude"`, `"codex"`). See [agents](#agents). |
 | `customAgents` | array | `[]` | Other agents, spoken to over the Agent Client Protocol. See [customAgents](#customagents). |
-| `languageServers` | object | `{}` | Language servers by language (`"go"`, `"typescript"`, `"python"`, `"rust"`). See [languageServers](#languageservers). |
+| `languageServers` | object | `{}` | Language servers by language (`"go"`, `"typescript"`, `"python"`, `"rust"`, `"cpp"`, `"java"`, `"csharp"`, `"kotlin"`, `"swift"`, `"ruby"`, `"php"`, `"zig"`, `"lua"`, `"bash"`, `"yaml"`, `"toml"`). See [languageServers](#languageservers). |
+| `customLanguageServers` | array | `[]` | Language servers you add for languages Flint doesn't serve. See [customLanguageServers](#customlanguageservers). |
 | `mcpServer` | object | see below | What Flint's own MCP server tells the agents Flint starts. See [mcpServer](#mcpserver). |
 | `completions` | object | see below | Inline suggestions from a code model (off by default). See [completions](#completions). |
 | `inlineEdit` | object | see below | Edit with Agent (`⌘I`). See [inlineEdit](#inlineedit). |
@@ -241,10 +242,32 @@ Each entry configures the server of one language. A missing entry or key uses th
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `disabled` | boolean | `false` | Keep the language's server off. |
-| `command` | string | `""` | The server. Empty tries the known servers in order: `gopls`; `vtsls`, then `typescript-language-server`; `basedpyright-langserver`, `pyright-langserver`, then `pylsp`; `rust-analyzer`. A known server's name, or an absolute path whose file name is a known server, gets that server's own arguments (`--stdio`). Any other command is started as is and, because Flint can't know what it runs, only in trusted folders. A path relative to the folder is refused. |
+| `command` | string | `""` | The server. Empty tries the known servers in order: `gopls`; `vtsls`, then `typescript-language-server`; `basedpyright-langserver`, `pyright-langserver`, then `pylsp`; `rust-analyzer`; `clangd`; `jdtls`; `csharp-ls`, then `OmniSharp`; `kotlin-lsp`, then `kotlin-language-server`; `sourcekit-lsp`; `ruby-lsp`, then `solargraph`; `intelephense`, then `phpactor`; `zls`; `lua-language-server`; `bash-language-server`; `yaml-language-server`; `taplo`. A known server's name, or an absolute path whose file name is a known server, gets that server's own arguments (`--stdio`). Any other command is started as is and, because Flint can't know what it runs, only in trusted folders. A path relative to the folder is refused. |
 | `args` | array of strings | `[]` | Extra arguments, added after the server's own. Ignored in Restricted Mode. Same limits as agent arguments; `--tsserver-path` is refused, because typescript-language-server always uses its own TypeScript. |
 
-A change made in the Settings tab restarts that language's servers. Servers that run the folder's code (rust-analyzer, the Python servers) still start only in trusted folders, whatever this setting says.
+A change made in the Settings tab restarts that language's servers. Servers that run the folder's code (rust-analyzer, the Python servers, jdtls, the C#, Kotlin, Swift, Ruby, PHP, Zig and Lua servers) or download what it names (YAML, TOML) still start only in trusted folders, whatever this setting says. clangd and bash-language-server start without trust.
+
+### customLanguageServers
+
+A list of at most 16 language servers for languages Flint has no server for (or an extension's language with another server). Flint's own languages (the keys of `languageServers`) are changed there; an entry that names one of their ids or file types is ignored for it, and Settings says so.
+
+```json
+"customLanguageServers": [
+  { "language": "elixir", "label": "Elixir", "extensions": [".ex", ".exs"], "filenames": ["mix.lock"], "command": "elixir-ls", "args": [] }
+]
+```
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `language` | string | required | The id: lowercase letters, digits and dashes, starting with a letter, at most 32. Unique in the list. |
+| `label` | string | `""` | The name in messages, at most 64 characters. Empty uses the id with a capital. |
+| `languageId` | string | `""` | The LSP languageId sent to the server. Empty uses `language`. |
+| `extensions` | array of strings | `[]` | File types with the dot (`".ex"`), at most 16 characters after it, matched without regard to case. |
+| `filenames` | array of strings | `[]` | Exact file names without a slash (`"mix.lock"`). At least one extension or file name is needed, at most 32 together, and none may be in two entries. |
+| `command` | string | required | A name looked up on your login shell's `PATH`, or an absolute path. Never a relative path, never starting with `-`; it is started directly, not through a shell. |
+| `args` | array of strings | `[]` | Arguments after the command: at most 32, each one line and at most 512 characters. |
+
+A custom server starts only in trusted folders. A custom server wins over an extension's language for the same id or file type; Flint's own languages win over both. An invalid entry in a hand-edited file is reported in the Settings banner; at startup an invalid entry is dropped whole.
 
 ### mcpServer
 

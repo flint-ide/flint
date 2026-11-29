@@ -103,6 +103,9 @@ type Settings struct {
 	Agents map[string]AgentSettings `json:"agents"`
 	// CustomAgents are ACP agents added by the user (see CustomAgent).
 	CustomAgents []CustomAgent `json:"customAgents"`
+	// CustomLanguageServers are language servers the user added (see
+	// CustomLanguageServer); they start only in trusted folders.
+	CustomLanguageServers []CustomLanguageServer `json:"customLanguageServers"`
 	// LanguageServers configures language servers by language ("go", …).
 	LanguageServers map[string]LanguageServerSettings `json:"languageServers"`
 	// MCPServer configures what Flint's own MCP server tells agents.
@@ -156,28 +159,29 @@ func Default() Settings {
 			FontSize:   13,
 			LineHeight: 1.2,
 		},
-		NotifyInBackground: true,
-		NotifyOnApproval:   true,
-		Keymap:             map[string]string{},
-		WatchExclude:       defaultWatchExclude(),
-		Agents:             map[string]AgentSettings{},
-		CustomAgents:       []CustomAgent{},
-		LanguageServers:    map[string]LanguageServerSettings{},
-		MCPServer:          defaultMCPServer(),
-		Completions:        defaultCompletions(),
-		InlineEdit:         defaultInlineEdit(),
-		AgentTasks:         defaultAgentTasks(),
-		Usage:              defaultUsage(),
-		Prompts:            defaultPrompts(),
-		AgentReview:        defaultAgentReview(),
-		CI:                 defaultCI(),
-		Orchestration:      defaultOrchestration(),
-		PRReview:           defaultPRReview(),
-		GitHub:             defaultGitHub(),
-		Sessions:           defaultSessions(),
-		Machines:           []Machine{},
-		CustomTheme:        defaultCustomTheme(),
-		sections:           sectionDefaults(),
+		NotifyInBackground:    true,
+		NotifyOnApproval:      true,
+		Keymap:                map[string]string{},
+		WatchExclude:          defaultWatchExclude(),
+		Agents:                map[string]AgentSettings{},
+		CustomAgents:          []CustomAgent{},
+		CustomLanguageServers: []CustomLanguageServer{},
+		LanguageServers:       map[string]LanguageServerSettings{},
+		MCPServer:             defaultMCPServer(),
+		Completions:           defaultCompletions(),
+		InlineEdit:            defaultInlineEdit(),
+		AgentTasks:            defaultAgentTasks(),
+		Usage:                 defaultUsage(),
+		Prompts:               defaultPrompts(),
+		AgentReview:           defaultAgentReview(),
+		CI:                    defaultCI(),
+		Orchestration:         defaultOrchestration(),
+		PRReview:              defaultPRReview(),
+		GitHub:                defaultGitHub(),
+		Sessions:              defaultSessions(),
+		Machines:              []Machine{},
+		CustomTheme:           defaultCustomTheme(),
+		sections:              sectionDefaults(),
 	}
 }
 
@@ -240,6 +244,7 @@ func Normalize(s Settings) Settings {
 	out.WatchExclude = cleanWatchExcludes(s.WatchExclude)
 	out.Agents = normalizeAgents(s.Agents)
 	out.LanguageServers = normalizeLanguageServers(s.LanguageServers)
+	out.CustomLanguageServers = normalizeCustomLanguageServers(s.CustomLanguageServers)
 	out.MCPServer = normalizeMCPServer(s.MCPServer)
 	out.Completions = normalizeCompletions(s.Completions)
 	out.InlineEdit = normalizeInlineEdit(s.InlineEdit)
@@ -331,6 +336,7 @@ var checks = []struct {
 	{"watchExclude", func(s Settings) error { return validateWatchExcludes(s.WatchExclude) }},
 	{"agents", func(s Settings) error { return validateAgents(s.Agents) }},
 	{"languageServers", func(s Settings) error { return validateLanguageServers(s.LanguageServers) }},
+	{"customLanguageServers", func(s Settings) error { return validateCustomLanguageServers(s.CustomLanguageServers) }},
 	{"mcpServer", func(s Settings) error { return validateMCPServer(s.MCPServer) }},
 	{"completions", func(s Settings) error { return validateCompletions(s.Completions) }},
 	{"inlineEdit", func(s Settings) error { return validateInlineEdit(s.InlineEdit) }},

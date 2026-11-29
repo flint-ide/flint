@@ -6,6 +6,7 @@ export {
     CompletionItem,
     CompletionList,
     FileEdit,
+    FileType,
     LanguageInfo,
     Location,
     Parameter,

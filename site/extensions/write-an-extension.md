@@ -280,21 +280,20 @@ An extension can teach Flint a language it doesn't know: which files are in it, 
 
 ```json
 "languages": [{
-  "id": "ruby",
-  "label": "Ruby",
-  "extensions": [".rb", ".rake"],
-  "filenames": ["Gemfile", "Rakefile"],
+  "id": "elixir",
+  "label": "Elixir",
+  "extensions": [".ex", ".exs"],
+  "filenames": ["mix.lock"],
   "lineComment": "#",
-  "blockComment": ["=begin", "=end"],
   "server": {
-    "candidates": [["ruby-lsp"], ["solargraph", "stdio"]],
-    "install": "gem install ruby-lsp"
+    "candidates": [["elixir-ls"]],
+    "install": "see github.com/elixir-lsp/elixir-ls"
   },
   "grammar": { "states": {
     "start": [
       { "regex": "#.*", "token": "comment" },
       { "regex": "\"", "token": "string", "push": "string" },
-      { "regex": "\\b(?:def|end|class|module|if|elsif|else|unless|do|return)\\b", "token": "keyword" },
+      { "regex": "\\b(?:def|defmodule|end|if|else|do|fn|case|cond)\\b", "token": "keyword" },
       { "regex": "\\d+(?:\\.\\d+)?", "token": "number" }
     ],
     "string": [
@@ -311,7 +310,7 @@ An extension can teach Flint a language it doesn't know: which files are in it, 
 - **`server`**: Flint's own LSP client runs the first candidate it finds: completion, hover, go to definition, references and diagnostics, as for the built-in languages. A candidate's program is a name looked up on `PATH`, or a path inside your extension's folder starting with `./`. **`install`** is shown when none is installed. A server from an extension starts only in [trusted folders](../guides/restricted-mode.md), and the install confirmation lists it.
 - **`grammar`**: CodeMirror's simple mode as data. States hold rules tried in order. Each rule has a `regex` (JavaScript syntax, at most 500 characters) and a `token`. It can also `push` a state, `pop` back, switch to a state with `next`, or match only at the start of a line with `sol`. Tokens: `keyword`, `atom`, `number`, `def`, `variable`, `variable-2`, `variable-3`, `type`, `builtin`, `string`, `string-2`, `comment`, `meta`, `operator`, `punctuation`, `bracket`, `tag`, `attribute`, `property`, `qualifier`, `header`, `link`, `error`, `invalidchar`. A regex that repeats a repeated group (`(a+)+`) is refused, because it can freeze the editor. One that matches an empty string, or doesn't compile, turns highlighting off for the language.
 
-Flint's own languages (Go, TypeScript and JavaScript, Python, Rust, and the formats it highlights) always win: an extension can't take over their files.
+Flint's own languages (Go, TypeScript and JavaScript, Python, Rust, C and C++, Java, C#, Kotlin, Swift, Ruby, PHP, Zig, Lua, Bash, YAML, TOML, and the formats it highlights) always win: an extension can't take over their files or ids, so an extension for one of them (Ruby, say) keeps only its debugger and test runner. These refer to a language by id; for C and shell files that is the editor's id, `c`, `cpp` or `shellscript`. A custom language server the user set in `settings.json` also wins over an extension's, for the same id or file types.
 
 ## 13. A debugger and a test runner
 

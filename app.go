@@ -236,6 +236,7 @@ func NewApp() (*App, error) {
 	// A broken settings file must not keep Flint from starting: what can be
 	// read is used, and the file is left alone until the user fixes it.
 	a.loadStartupSettings()
+	lsp.SetCustomLanguages(a.settings.CustomLanguages())       // no server runs yet, so nothing restarts
 	a.wireTerminals(newTerminalEvents(a), dialHost, spawnHost) // after settings: sessions.background picks
 	a.openUsage()
 	a.wireAccounts()

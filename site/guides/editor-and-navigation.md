@@ -69,12 +69,24 @@ See [Search and replace](../how-to/search-and-replace.md) for step-by-step instr
 
 Flint starts a language server in the background when you open the first file of its language:
 
-| Language | Server |
-|---|---|
-| Go | `gopls` |
-| Rust | `rust-analyzer` |
-| TypeScript / JavaScript | `vtsls` or `typescript-language-server` |
-| Python | `basedpyright` or `pyright` |
+| Language | Server | Install |
+|---|---|---|
+| Go | `gopls` | `go install golang.org/x/tools/gopls@latest` |
+| TypeScript / JavaScript | `vtsls` or `typescript-language-server` | `npm i -g @vtsls/language-server` |
+| Python | `basedpyright`, `pyright` or `pylsp` | `pipx install basedpyright` |
+| Rust | `rust-analyzer` | `rustup component add rust-analyzer` |
+| C and C++ | `clangd` | `brew install llvm` (or `apt install clangd`) |
+| Java | `jdtls` | `brew install jdtls` |
+| C# | `csharp-ls` or `OmniSharp` | `dotnet tool install --global csharp-ls` |
+| Kotlin | `kotlin-lsp` or `kotlin-language-server` | `brew install JetBrains/utils/kotlin-lsp` |
+| Swift | `sourcekit-lsp` | comes with Xcode and the Swift toolchain |
+| Ruby | `ruby-lsp` or `solargraph` | `gem install ruby-lsp` |
+| PHP | `intelephense` or `phpactor` | `npm i -g intelephense` |
+| Zig | `zls` | `brew install zls` |
+| Lua | `lua-language-server` | `brew install lua-language-server` |
+| Bash | `bash-language-server` | `npm i -g bash-language-server` |
+| YAML | `yaml-language-server` | `npm i -g yaml-language-server` |
+| TOML | `taplo` | `brew install taplo` |
 
 You get completion, hover information, go to definition (`⌘`-click, `⌘B` or `F12`), find usages (`⌥F7` or `⇧F12`) and live diagnostics. `⇧⌘M` opens the problems list and `F8` jumps to the next problem.
 
@@ -98,7 +110,32 @@ The status bar shows each server's state. If a server isn't installed, it shows 
 
 On any error or warning, **Fix with agent** sends the problem (file, position, severity, source, message and the surrounding lines) to the agent chat. **Fix all N in file** (`⌥⇧⌘L`) sends every problem in the file at once.
 
-> **Note:** In [Restricted Mode](restricted-mode.md), rust-analyzer and the Python servers don't start, because they run code from the folder. They start as soon as you trust the folder.
+> **Note:** In [Restricted Mode](restricted-mode.md), the servers that run code from the folder (or download what it names) don't start: Rust, Python, Java, C#, Kotlin, Swift, Ruby, PHP, Zig, Lua, YAML and TOML, and every custom server. They start as soon as you trust the folder. Go, TypeScript / JavaScript, C / C++ and Bash start anyway.
+
+PHP and Zig files have a language server but no syntax highlighting yet (only the comment shortcut works).
+
+### A language Flint doesn't know
+
+For a language that isn't in the table, or a server you prefer over an extension's, add it in **Settings ▸ Language Servers ▸ Custom language servers**, or in `settings.json`:
+
+```json
+"customLanguageServers": [
+  {
+    "language": "elixir",
+    "label": "Elixir",
+    "extensions": [".ex", ".exs"],
+    "filenames": ["mix.lock"],
+    "command": "elixir-ls",
+    "args": []
+  }
+]
+```
+
+- `command` is a name on your login shell's `PATH`, or an absolute path. Flint starts it directly, never through a shell. A relative path is refused, because it would run a file of the folder.
+- The language's files get completion, hover, go to definition and diagnostics once the entry is saved, without restarting Flint.
+- A custom server starts **only in trusted folders**, because Flint can't know what it runs.
+- Flint's own languages always win for their file types and ids; to use another server for one of them, set it under that language above. A custom server wins over a server from an extension. Settings shows a note when an entry is partly or wholly not used, and an error when an entry is invalid.
+- If the command isn't found, the status bar says which command and where to fix it.
 
 ## AI in the editor
 

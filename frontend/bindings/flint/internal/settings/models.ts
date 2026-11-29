@@ -129,6 +129,118 @@ export class CustomAgent {
 }
 
 /**
+ * CustomLanguageCheck is the verdict on one entry for Settings: an Error
+ * refuses the save, a Note says the entry is partly or wholly not used.
+ */
+export class CustomLanguageCheck {
+    "error": string;
+    "note": string;
+
+    /** Creates a new CustomLanguageCheck instance. */
+    constructor($$source: Partial<CustomLanguageCheck> = {}) {
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("note" in $$source)) {
+            this["note"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CustomLanguageCheck instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CustomLanguageCheck {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CustomLanguageCheck($$parsedSource as Partial<CustomLanguageCheck>);
+    }
+}
+
+/**
+ * CustomLanguageServer is a language server the user adds without code
+ * ("customLanguageServers"): a language Flint has no server for, or an
+ * extension's language with another server. It starts only in trusted
+ * folders. Flint's own languages are changed in "languageServers" instead.
+ */
+export class CustomLanguageServer {
+    /**
+     * Language is the id ("elixir"): the status bar and the process use it.
+     */
+    "language": string;
+
+    /**
+     * Label is how messages name it ("Elixir"); empty uses the id capitalized.
+     */
+    "label": string;
+
+    /**
+     * LanguageID is the LSP languageId; empty uses Language.
+     */
+    "languageId": string;
+
+    /**
+     * Extensions are file types with the dot (".ex"); Filenames are exact names.
+     */
+    "extensions": string[];
+    "filenames": string[];
+
+    /**
+     * Command is a bare name looked up on the login PATH or an absolute path,
+     * never a relative one (it would run a file of the project).
+     */
+    "command": string;
+    "args": string[];
+
+    /** Creates a new CustomLanguageServer instance. */
+    constructor($$source: Partial<CustomLanguageServer> = {}) {
+        if (!("language" in $$source)) {
+            this["language"] = "";
+        }
+        if (!("label" in $$source)) {
+            this["label"] = "";
+        }
+        if (!("languageId" in $$source)) {
+            this["languageId"] = "";
+        }
+        if (!("extensions" in $$source)) {
+            this["extensions"] = [];
+        }
+        if (!("filenames" in $$source)) {
+            this["filenames"] = [];
+        }
+        if (!("command" in $$source)) {
+            this["command"] = "";
+        }
+        if (!("args" in $$source)) {
+            this["args"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CustomLanguageServer instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CustomLanguageServer {
+        const $$createField3_0 = $$createType0;
+        const $$createField4_0 = $$createType0;
+        const $$createField6_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("extensions" in $$parsedSource) {
+            $$parsedSource["extensions"] = $$createField3_0($$parsedSource["extensions"]);
+        }
+        if ("filenames" in $$parsedSource) {
+            $$parsedSource["filenames"] = $$createField4_0($$parsedSource["filenames"]);
+        }
+        if ("args" in $$parsedSource) {
+            $$parsedSource["args"] = $$createField6_0($$parsedSource["args"]);
+        }
+        return new CustomLanguageServer($$parsedSource as Partial<CustomLanguageServer>);
+    }
+}
+
+/**
  * LanguageServerSettings configures one language's server ("languageServers"
  * → "go" / "typescript" / "python" / "rust"). A change restarts the server.
  */

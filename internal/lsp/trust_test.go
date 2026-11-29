@@ -1,8 +1,10 @@
 package lsp
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -101,4 +103,92 @@ func waitFor(t *testing.T, ok func() bool) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+func TestCustomServerTrustRule(t *testing.T) {
+	setCustom(t, CustomLanguage{Language: "elixir", Label: "Elixir", Extensions: []string{".ex"}, Command: []string{"gopls", "--stdio"}})
+	have := map[string]bool{"gopls": true, "clangd": true, "bash-language-server": true, "jdtls": true, "ruby-lsp": true, "yaml-language-server": true}
+	tests := []struct {
+		name     string
+		language string
+		trusted  bool
+		wantErr  error  // nil: starts
+		wantText string // in the error
+	}{
+		// A custom server is gated even when its command is a known server.
+		{"custom untrusted", "elixir", false, ErrRestricted, customServerReason},
+		{"custom trusted", "elixir", true, nil, ""},
+		{"java untrusted", "java", false, ErrRestricted, "Gradle or Maven"},
+		{"ruby untrusted", "ruby", false, ErrRestricted, "Bundler"},
+		{"yaml untrusted", "yaml", false, ErrRestricted, "schemas"},
+		{"ruby trusted", "ruby", true, nil, ""},
+		{"cpp untrusted", "cpp", false, nil, ""},
+		{"bash untrusted", "bash", false, nil, ""},
+		{"go untrusted", "go", false, nil, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := NewManager()
+			m.lookPath = func(name string) (string, error) {
+				if have[name] {
+					return "/bin/" + name, nil
+				}
+				return "", os.ErrNotExist
+			}
+			m.Trusted = func(string) bool { return tt.trusted }
+			argv, err := m.commandFor(key{root: "/r", language: tt.language})
+			if tt.wantErr != nil {
+				if !errors.Is(err, tt.wantErr) || !strings.Contains(err.Error(), tt.wantText) {
+					t.Fatalf("err = %v, want %v containing %q", err, tt.wantErr, tt.wantText)
+				}
+				return
+			}
+			if err != nil || len(argv) == 0 {
+				t.Fatalf("commandFor() = %v, %v", argv, err)
+			}
+			if tt.language == "elixir" && !slices.Equal(argv, []string{"/bin/gopls", "--stdio"}) {
+				t.Errorf("argv = %v", argv)
+			}
+		})
+	}
+}
+
+func TestCustomServerNotFoundNamesSettings(t *testing.T) {
+	setCustom(t, CustomLanguage{Language: "elixir", Label: "Elixir", Extensions: []string{".ex"}, Command: []string{"elixir-ls"}})
+	m := NewManager()
+	m.lookPath = func(string) (string, error) { return "", os.ErrNotExist }
+	_, err := m.commandFor(key{root: "/r", language: "elixir"})
+	if !errors.Is(err, ErrNotInstalled) {
+		t.Fatalf("err = %v, want ErrNotInstalled", err)
+	}
+	for _, want := range []string{"Elixir", "Custom language servers", `"elixir-ls"`} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("message %q lacks %q", err, want)
+		}
+	}
+}
+
+// Trusting the folder starts a custom server Restricted Mode held back.
+func TestRetrustStartsCustomServer(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "started")
+	srv := filepath.Join(dir, "els")
+	if err := os.WriteFile(srv, []byte("#!/bin/sh\ntouch "+marker+"\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	setCustom(t, CustomLanguage{Language: "elixir", Extensions: []string{".ex"}, Command: []string{srv}})
+	root := t.TempDir()
+	trusted := false
+	m := NewManager()
+	m.Trusted = func(string) bool { return trusted }
+	defer m.Shutdown()
+
+	m.Open(root, filepath.Join(root, "a.ex"), "IO.puts 1")
+	waitFor(t, func() bool { return hasState(m, "restricted") })
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("a custom server started in an untrusted folder")
+	}
+	trusted = true
+	m.Retrust(root)
+	waitFor(t, func() bool { _, err := os.Stat(marker); return err == nil })
 }

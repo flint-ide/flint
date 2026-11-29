@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"flint/internal/feature"
+	"flint/internal/lsp"
 	"flint/internal/settings"
 )
 
@@ -384,5 +385,36 @@ func TestSettingsReloadAfterClose(t *testing.T) {
 	a.reload(true)
 	if a.currentSettings().Theme != settings.ThemeDark || len(ev.changed())+len(ev.problems()) != 0 {
 		t.Fatal("a reload applied settings after closeSettingsWatch")
+	}
+}
+
+// Saving a changed customLanguageServers hands the list to the language
+// servers' registry, and removing it takes the language away again.
+func TestSettingsApplyCustomLanguageServers(t *testing.T) {
+	a, _ := reloadFixture(t, `{"theme":"dark"}`)
+	t.Cleanup(func() { lsp.SetCustomLanguages(nil) })
+	has := func() bool {
+		for _, f := range lsp.FileTypes() {
+			if f.Language == "flintcustomx" {
+				return f.Server
+			}
+		}
+		return false
+	}
+	save := func(list []settings.CustomLanguageServer) {
+		t.Helper()
+		next := a.currentSettings()
+		next.CustomLanguageServers = list
+		if _, err := (&SettingsAPI{app: a}).Save(next, a.settingsView("").Revision); err != nil {
+			t.Fatalf("Save() = %v", err)
+		}
+	}
+	save([]settings.CustomLanguageServer{{Language: "flintcustomx", Extensions: []string{".flintcx"}, Command: "flint-no-such-server"}})
+	if !has() {
+		t.Fatal("the saved custom server is not registered")
+	}
+	save(nil)
+	if has() {
+		t.Error("the removed custom server is still registered")
 	}
 }

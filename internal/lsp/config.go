@@ -25,6 +25,8 @@ type ServerConfig struct {
 // LanguageInfo describes a language Flint runs a server for (for Settings).
 type LanguageInfo struct {
 	Language string `json:"language"`
+	// Label is the language's name for people ("Ruby").
+	Label string `json:"label"`
 	// Servers are the known servers, in the order they are tried.
 	Servers []string `json:"servers"`
 	// NeedsTrust: the servers run the project's code, so they start only in
@@ -65,8 +67,7 @@ func Languages() []LanguageInfo {
 		for _, c := range s.Candidates {
 			names = append(names, c[0])
 		}
-		_, gated := needsTrust[s.Language]
-		out = append(out, LanguageInfo{Language: s.Language, Servers: names, NeedsTrust: gated, Install: s.Install})
+		out = append(out, LanguageInfo{Language: s.Language, Label: s.Label, Servers: names, NeedsTrust: s.Trust != "", Install: s.Install})
 	}
 	return out
 }
@@ -105,7 +106,7 @@ func CheckArgs(args []string) error {
 // command resolves the server to run for cfg: the configured command (with
 // a known server's own arguments when it names one) or the first installed
 // known server. custom reports a server Flint doesn't know, which is held
-// back in Restricted Mode like the servers in needsTrust.
+// back in Restricted Mode like the servers with a Trust reason.
 func (s serverSpec) command(cfg ServerConfig, lookPath func(string) (string, error)) (argv []string, custom, ok bool) {
 	if cfg.Command == "" {
 		argv, ok = s.resolveCommand(lookPath)

@@ -5824,3 +5824,9 @@ body.file-drop-target-active::after {
   font-size: 11px;
   white-space: pre-wrap;
 }
+.settings-details > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted, inherit);
+  margin: 6px 0;
+}

@@ -16,7 +16,7 @@ Four things cause this:
    
    A busy agent chat is mostly tool calls: file reads and command output near 8 KB each, edits with diffs. 200 such items come to roughly 0.5–2 MB, against roughly 20–80 KB for a terminal. A dozen chats is well over 4 MiB. Chat transcripts are what makes a session large. The test below measures this on a synthetic session.
 2. **Go makes the document bigger than the frontend measured.** `redactJSONStrings` re-encodes with `json.Marshal`, which escapes `<`, `>` and `&` as `<` etc. (6 bytes for 1). Code in diffs and tool output is full of them. The frontend also counts UTF-16 code units, not bytes.
-3. **A refused save returns an error, and Wails logs every error a bound method returns** (`transport_http.go`, `httpError`). The debounced autosave runs at least every 10 s while agents stream. So the log line repeats while the toast is shown only once (`saveFailed`).
+3. **A refused save returns an error, and Wails logs every error a bound method returns** (`transport_http.go`, `httpError`). The debounced autosave runs at least every 10 s while agents stream. So the log line repeats while the toast is shown only once.
 4. **Nothing tells the user** that later saves are failing, apart from that one toast.
 
 The old file is never overwritten by a refused save: `Store.Save` checks before it writes, and `config.WriteFileAtomic` renames a complete temporary file. That stays true and gets a test.
@@ -25,8 +25,8 @@ The old file is never overwritten by a refused save: `Store.Save` checks before 
 
 - Nothing, in almost every case. A session that would pass the limit is saved shortened. Every open tab is kept: file tabs, terminals, chats and extension tabs, with each chat's draft, agent, model and folder. Only *replay* is shortened: older transcript items of chats and terminal scrollback. Agents keep their own history and resume from it (`claude --resume`, codex `thread/resume`), so a shortened chat continues where it was.
 - While Flint runs, chats and terminals show everything as before. Fitting changes only what is written to disk.
-- After a restart, a chat whose transcript was shortened to fit shows one line above its first item: *Earlier messages were not kept, to keep the saved session under 4 MB.* This is the one loss a user would notice (scrolling up in a chat they were using). Shortened terminal scrollback gets no note: it is already shown dimmed as "earlier output".
-- If even the shortest form does not fit (hundreds of tabs, or huge drafts), nothing is written, the last saved session stays on disk, and one toast says: *Open tabs are no longer being saved: the session is 4.6 MB even after shortening chats (limit 4 MB). The last saved session is kept.* It is shown again only after a save has succeeded in between.
+- After a restart, a chat whose transcript was shortened to fit shows one line above its first item. When older items were left out: *Earlier messages were not kept here, to keep the saved session under 4 MB; claude still remembers them.* When every item was kept but long text was cut and diffs left out: *Long messages and tool output were cut and diffs left out here, to keep the saved session under 4 MB; claude still has them.* This is the one loss a user would notice (scrolling up in a chat they were using). Shortened terminal scrollback gets no note: it is already shown dimmed as "earlier output".
+- If even the shortest form does not fit (hundreds of tabs, or huge drafts), nothing is written, the last saved session stays on disk, and one toast says: *Open tabs are no longer being saved: the session is 4.6 MB even after shortening chats (limit 4 MB). The last saved session is kept.* It is shown again only after a save has succeeded in between. A save that fails for another reason (an error) has its own toast, also once until a save succeeds, so neither hides the other.
 - The log gets one line when shortening starts for a project (`session: /…/project shortened to fit 4 MB: 3 chats, 5 terminals`), and one line when a session cannot be saved. Neither repeats on every save.
 
 ## How it is built
@@ -54,7 +54,7 @@ export function fitSnapshot(snap: Snapshot, budget: number, dormant?: ReadonlySe
 
 Dormancy is not part of the snapshot, so `capture` passes the ids of the dormant chats in `dormant`.
 
-The function is pure and does not mutate `snap`. It measures each tab once (`utf8Length(JSON.stringify(tab))`) plus the rest of the document. It re-measures only the tab it has just changed, so a pass costs one stringify per changed tab, not one of the whole document. It goes through these steps in order and stops as soon as the total is within the budget:
+The function is pure and does not mutate `snap`. It adds up the size of the document from its parts: the rest of the document once, and each tab (`tabSize`). A chat tab is measured as its frame plus its transcript, and the transcript's size is cached per `ChatState` in a `WeakMap` (states are immutable, and `trimChat` and the levels below are cached per state too), so an autosave stringifies only the transcripts that changed since the last one. It re-measures only the tab it has just changed. The whole document is stringified once, at the end, and that string is returned as `json` for `saveSession` to send; it is not made when the size is over the `limit` argument (it would not be sent). So an autosave costs one stringify of the document plus the changed chats, whether or not the session is over the limit. It goes through these steps in order and stops as soon as the total is within the budget:
 
 | Step | What | Applied to |
 | --- | --- | --- |
@@ -77,14 +77,14 @@ Never changed by fitting: which tabs there are, their order, the active index, d
 
 The levels are applied to the already trimmed chat (`trimChat`). They are cached per `ChatState` and level in a `WeakMap`, like `trimChat`, so a session that stays over the limit costs little on each autosave.
 
-- A chat changed by steps 2, 3 or 5 gets `shortened: true` on its `SavedChat`.
+- A chat changed by steps 2, 3 or 5 gets `shortened` on its `SavedChat`: `'messages'` when items were left out (now, or in an earlier save: it keeps that value), `'details'` when every item was kept and only long text was cut and diffs dropped. The note says which.
 - `fitted` counts the chats and terminals changed. The returned snapshot carries it as a top-level `fitted` field, so the saved file itself shows that it was shortened.
 - When step 5 is done and the total is still over the budget, the function returns that shortest form with its size. The caller decides not to send it.
 
 ### The flag on the chat
 
-- `SavedChat.shortened?: boolean` and `ChatSession.shortened?: boolean`. Both are optional, so older snapshots are unchanged and `SNAPSHOT_VERSION` stays 1.
-- `agentChat.restore` copies the flag along with the rest of the saved chat.
+- `SavedChat.shortened?: 'messages' | 'details'` and the same on `ChatSession`. Both are optional, so older snapshots are unchanged and `SNAPSHOT_VERSION` stays 1.
+- `agentChat.restore` copies the flag along with the rest of the saved chat (any other value reads as `'messages'`).
 - `capture` writes `shortened: s.shortened` back, so the note survives later saves and restarts until the chat is closed.
 - `ChatItems.tsx` (or the chat view above it) draws the note when `shortened` is set: one muted line before the first item, not a chat item. It is never sent to the agent and never counted as a message.
 - A chat that is only cut by the ordinary trim (`trimChat`, 200 items) does not get the flag. That behaviour is unchanged.
@@ -92,11 +92,15 @@ The levels are applied to the already trimmed chat (`trimChat`). They are cached
 ### `saveSession`
 
 ```ts
-const json = JSON.stringify(await capture(root))   // capture calls fitSnapshot(snap, SESSION_BUDGET)
+await save(root, () => capture(root))   // capture: fitSnapshot(snap, SESSION_BUDGET, dormant, SESSION_LIMIT)
 ```
 
-- `capture` returns the fitted snapshot. When `fitSnapshot` reports a size over the budget, `saveSession` does not call Go: it shows the toast above once (per `saveFailed`), reports it once to the log (`DiagnosticsAPI.LogFrontend('session', …)`, already rate-limited), and returns. `lastSaved` is unchanged, so the next change tries again.
-- Otherwise it calls `SessionAPI.Save` as today and handles its result (below).
+The send path is `sessionSaver` in `lib/sessionSave.ts` (tested without the stores and bindings):
+
+- When the fitted session is over `SESSION_LIMIT` (no `json`), Go is not called: the toast above is shown once, and reported once to the log (`DiagnosticsAPI.LogFrontend('session', …)`, already rate-limited). The next change tries again.
+- Between the budget and the limit it is sent: Go decides after redaction, and the toast never quotes a limit the frontend applied on its own.
+- A `json` equal to the last one written, or to the last one Go refused as too large, is not sent again (a refused 4 MB document would otherwise be resent, parsed and redacted on every autosave).
+- "Too large" and "could not save" (an error) are two flags, each toast shown once until a save succeeds.
 
 ### `SessionAPI.Save`
 
@@ -117,7 +121,7 @@ func (s *SessionAPI) Save(root, data string) (SessionSaveResult, error)
 - **Other errors** (root not absolute, invalid JSON, disk) stay errors, as today.
 - The per-root flags live in a small mutex-guarded map on `SessionAPI` (`noted map[string]noteState`). `Forget` drops the entry.
 - `restore.Store.Save` still refuses over `MaxSize` before writing. It also writes its wrapper without HTML escaping: `json.Marshal` escaped `<>&` inside the `json.RawMessage` too. Its error is what `SessionAPI` turns into `Saved: false`, matched with a sentinel `restore.ErrTooLarge` (wrapped by `errors.Is`), not by its text.
-- The frontend treats `Saved: false` like a frontend-detected overflow: the toast once, using the sizes from the result.
+- The frontend treats `Saved: false` like a frontend-detected overflow: the toast once, using the sizes from the result, and that JSON is not sent again.
 - Bindings are regenerated (`wails3 task bindings`) for the new return type.
 
 ### Settings and stored files
@@ -144,7 +148,8 @@ func (s *SessionAPI) Save(root, data string) (SessionSaveResult, error)
     - level 2 is reached only after every chat has level 1;
     - terminal output dropped before any chat goes to level 3.
   - Never changed: tab count, order, kinds, active index, drafts, file, diff, scratch and contrib tabs, breakpoints, roots.
-  - `shortened` is set exactly on the chats changed by steps 2, 3 and 5, and `fitted` counts match.
+  - `shortened` is set exactly on the chats changed by steps 2, 3 and 5 (`'messages'` or `'details'`), and `fitted` counts match.
+  - An unchanged transcript is not stringified again (`JSON.stringify` counted), and `json` is the snapshot's JSON.
   - Determinism: the same input gives byte-identical JSON twice. The input is not mutated (deep-frozen input).
   - A session that cannot fit (many tabs with large drafts) returns its shortest form with a size over the budget.
   - Multi-byte text (CJK, emoji) is measured in UTF-8 bytes, not characters.
@@ -156,7 +161,8 @@ func (s *SessionAPI) Save(root, data string) (SessionSaveResult, error)
   - the "shortened" and "not saved" log lines appear once over repeated saves (log captured with `log.SetOutput`), again after a reset;
   - `Forget` clears the state;
   - a source test checks that `SESSION_LIMIT` in `sessionSnapshot.ts` equals `restore.MaxSize`.
-- **Store wiring** (`store/session.ts` has no unit tests today; the logic it calls is pure and tested above): manual check with a synthetic large session in the dev build. The note shows in a shortened chat after restart; one toast and one log line when it cannot fit.
+- **`lib/sessionSave.test.ts`** (table-driven over sequences of autosaves): a session over the limit is never sent and its toast appears once; one between budget and limit is sent; a JSON Go refused is not resent but a changed one is; "too large" and "could not save" are each told once and do not hide each other; both are told again after a successful save.
+- **Store wiring** (`store/session.ts` only connects the stores and bindings to the above): manual check with a synthetic large session in the dev build. The note shows in a shortened chat after restart.
 
 ## Documentation
 

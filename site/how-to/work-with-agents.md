@@ -60,7 +60,7 @@ Press `Esc` in the message box, or click **■ Stop**.
 
 The agent picks the conversation up where it left off. If it can't, Flint starts a new conversation and tells you.
 
-With many busy chats open, the saved session can pass its 4 MB limit. Flint then keeps fewer of the older messages of chats you were not using; such a chat says *Earlier messages were not kept* above its transcript. The agent still has the whole conversation.
+With many busy chats open, the saved session can pass its 4 MB limit. Flint then keeps fewer of the older messages of chats you were not using, and cuts long messages and tool output; such a chat says above its transcript what was not kept (*Earlier messages were not kept here…* or *Long messages and tool output were cut…*). The agent still has the whole conversation.
 
 ## Review what the agent changed
 

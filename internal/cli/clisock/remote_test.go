@@ -162,7 +162,9 @@ func TestRemoteRefusals(t *testing.T) {
 			o.RemoteWho = func(int) (cli.Caller, error) { return cli.Caller{}, errors.New("the bridge runs under an agent") }
 		}, "the bridge runs under an agent"},
 		{"a bridge that cannot be pinned", func(o *Options) {
-			o.PinPeer = func(*net.UnixConn, int) (Pinned, error) { return nil, errors.New("Flint cannot pin the bridge's process") }
+			o.PinPeer = func(*net.UnixConn, int) (Pinned, error) {
+				return nil, errors.New("Flint cannot pin the bridge's process")
+			}
 		}, "cannot pin"},
 		{"a bridge that ends during the walk", func(o *Options) {
 			pin := &fakePin{}

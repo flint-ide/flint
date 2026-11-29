@@ -102,7 +102,7 @@ tasks:
       - rm -rf "{{.PKG}}"
 
   package:windows:
-    summary: Builds build/bin/flint.exe with its icon and manifest (run on Windows; unsigned preview)
+    summary: Builds build/bin/flint.exe with its icon and manifest, and build/bin/flint.com, the command for terminals (run on Windows; unsigned preview)
     deps: [frontend]
     vars:
       # file properties want a numeric version; a dev build has none
@@ -121,6 +121,9 @@ tasks:
       - wails3 generate syso -arch {{ARCH}} -icon build/windows/icon.ico -manifest build/windows/wails.exe.manifest -info build/bin/windows-info.json -out flint_windows_{{ARCH}}.syso
       - go build -tags production -trimpath -ldflags="{{.LDFLAGS}} -H windowsgui" -o {{.BIN_DIR}}/{{.APP_NAME}}.exe
       - rm -f flint_windows_{{ARCH}}.syso
+      # The `flint` command for terminals: a console program (flint.exe has no console).
+      # .com is just a name for a PE file; PATHEXT lists .COM before .EXE.
+      - go build -trimpath -ldflags="{{.LDFLAGS}}" -o {{.BIN_DIR}}/flint.com ./cmd/flint-console
 
   host:package:
     summary: Packs build/bin/flint-host-<os>-<arch>.tar.gz, the headless host for remote machines (no cgo, no Wails; any OS can build any target)

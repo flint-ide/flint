@@ -18,6 +18,13 @@ import (
 	"flint/internal/cli"
 )
 
+// projDir and rootDir are absolute directories for the system's own rules
+// ("/work/proj" and "/" on Unix, on the temp directory's drive on Windows).
+var (
+	rootDir = filepath.VolumeName(os.TempDir()) + string(filepath.Separator)
+	projDir = filepath.Join(rootDir, "work", "proj")
+)
+
 // shortDir is a run directory whose socket path fits the kernel's limit
 // (t.TempDir is too long on macOS).
 func shortDir(t *testing.T) string {
@@ -84,7 +91,7 @@ func startTestServer(t *testing.T) *testServer {
 func (ts *testServer) run(t *testing.T, stdin string, args ...string) (string, string, int) {
 	t.Helper()
 	var out, errb bytes.Buffer
-	code := RunIn(t.Context(), ts.paths, args, "/work/proj", strings.NewReader(stdin), &out, &errb)
+	code := RunIn(t.Context(), ts.paths, args, projDir, strings.NewReader(stdin), &out, &errb)
 	return out.String(), errb.String(), code
 }
 
@@ -97,7 +104,7 @@ func TestSocketRoundTrip(t *testing.T) {
 		t.Fatalf("task list --json = %d %q", code, out)
 	}
 	// A command that acts asks who connected: this test process.
-	if out, _, code := ts.run(t, "", "task", "new", "--description", "fix it"); code != 0 || out != "fix it in /work/proj\n" {
+	if out, _, code := ts.run(t, "", "task", "new", "--description", "fix it"); code != 0 || out != "fix it in "+projDir+"\n" {
 		t.Fatalf("task new = %d %q", code, out)
 	}
 	if got := ts.pid.Load(); got != int64(os.Getpid()) {
@@ -126,10 +133,10 @@ func TestSocketFilesAreReadByTheClient(t *testing.T) {
 	if err := os.WriteFile(file, []byte("from a file"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if out, _, code := ts.run(t, "", "task", "new", "--description-file", file); code != 0 || out != "from a file in /work/proj\n" {
+	if out, _, code := ts.run(t, "", "task", "new", "--description-file", file); code != 0 || out != "from a file in "+projDir+"\n" {
 		t.Errorf("--description-file = %d %q", code, out)
 	}
-	if out, _, code := ts.run(t, "from stdin", "task", "new", "--description-file=-"); code != 0 || out != "from stdin in /work/proj\n" {
+	if out, _, code := ts.run(t, "from stdin", "task", "new", "--description-file=-"); code != 0 || out != "from stdin in "+projDir+"\n" {
 		t.Errorf("--description-file - = %d %q", code, out)
 	}
 	if _, errs, code := ts.run(t, "", "task", "new", "--description-file", t.TempDir()); code != cli.ExitFailed || !strings.Contains(errs, "is not a regular file") {
@@ -158,7 +165,7 @@ func TestSocketCancelsACommandWhenTheClientLeaves(t *testing.T) {
 	done := make(chan int, 1)
 	go func() {
 		var out, errb bytes.Buffer
-		done <- RunIn(ctx, ts.paths, []string{"run", "wait"}, "/", nil, &out, &errb)
+		done <- RunIn(ctx, ts.paths, []string{"run", "wait"}, rootDir, nil, &out, &errb)
 	}()
 	select {
 	case <-ts.waits:
@@ -179,7 +186,7 @@ func TestSocketCancelsACommandWhenTheClientLeaves(t *testing.T) {
 func TestSocketNotRunning(t *testing.T) {
 	p := PathsIn(shortDir(t))
 	var out, errb bytes.Buffer
-	if code := RunIn(t.Context(), p, []string{"task", "list"}, "/", nil, &out, &errb); code != 1 || errb.String() != NotRunning+"\n" {
+	if code := RunIn(t.Context(), p, []string{"task", "list"}, rootDir, nil, &out, &errb); code != 1 || errb.String() != NotRunning+"\n" {
 		t.Fatalf("no run directory: %d %q", code, errb.String())
 	}
 	// A token left by a Flint that crashed, and nobody listening.
@@ -190,7 +197,7 @@ func TestSocketNotRunning(t *testing.T) {
 		t.Fatal(err)
 	}
 	errb.Reset()
-	if code := RunIn(t.Context(), p, []string{"task", "list"}, "/", nil, &out, &errb); code != 1 || errb.String() != NotRunning+"\n" {
+	if code := RunIn(t.Context(), p, []string{"task", "list"}, rootDir, nil, &out, &errb); code != 1 || errb.String() != NotRunning+"\n" {
 		t.Fatalf("a stale token: %d %q", code, errb.String())
 	}
 }

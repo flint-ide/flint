@@ -10,6 +10,7 @@ package execpath
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -186,8 +187,8 @@ func ClaudeFallback(goos, home, appData string) []string {
 		return []string{"/opt/homebrew/bin", "/usr/local/bin"}
 	}
 	return []string{
-		filepath.Join(home, ".local", "bin"),
-		filepath.Join(home, ".claude", "local"),
+		path.Join(home, ".local", "bin"), // "/" whatever the host: goos is the target
+		path.Join(home, ".claude", "local"),
 		"/opt/homebrew/bin",
 		"/usr/local/bin",
 	}

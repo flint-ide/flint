@@ -11,7 +11,7 @@
 package pathcmp
 
 import (
-	"path/filepath"
+	"path"
 	"runtime"
 	"strings"
 )
@@ -43,11 +43,11 @@ func Rel(root, p string) (rel string, ok bool) { return relInside(runtime.GOOS, 
 
 func relInside(goos, root, p string) (string, bool) {
 	if goos != "windows" {
-		rel, err := filepath.Rel(root, p)
-		if err != nil || escapes(goos, rel) {
+		rel, ok := unixRel(root, p)
+		if !ok || escapes(goos, rel) {
 			return "", false
 		}
-		return filepath.ToSlash(rel), true
+		return rel, true
 	}
 	vr, cr, okr := winSplit(root)
 	vp, cp, okp := winSplit(p)
@@ -62,7 +62,7 @@ func relInside(goos, root, p string) (string, bool) {
 
 func same(goos, a, b string) bool {
 	if goos != "windows" {
-		return a != "" && b != "" && filepath.Clean(a) == filepath.Clean(b)
+		return a != "" && b != "" && path.Clean(a) == path.Clean(b)
 	}
 	va, ca, oka := winSplit(a)
 	vb, cb, okb := winSplit(b)
@@ -77,7 +77,7 @@ func within(goos, root, p string) bool {
 		if root == "" || p == "" {
 			return false
 		}
-		root, p = filepath.Clean(root), filepath.Clean(p)
+		root, p = path.Clean(root), path.Clean(p)
 		if root == p {
 			return true
 		}
@@ -100,6 +100,46 @@ func escapes(goos, rel string) bool {
 	}
 	rel = strings.ReplaceAll(rel, "/", `\`)
 	return rel == ".." || strings.HasPrefix(rel, `..\`) || strings.HasPrefix(rel, `\`) || len(rel) >= 2 && rel[1] == ':'
+}
+
+// unixRel is filepath.Rel with "/" semantics on every host: both paths are
+// cleaned, must be both absolute or both relative, and the result is lexical.
+func unixRel(base, targ string) (string, bool) {
+	base, targ = path.Clean(base), path.Clean(targ)
+	if base == targ {
+		return ".", true
+	}
+	if base == "." {
+		base = ""
+	}
+	if path.IsAbs(base) != path.IsAbs(targ) {
+		return "", false
+	}
+	bs, ts := strings.Split(strings.Trim(base, "/"), "/"), strings.Split(strings.Trim(targ, "/"), "/")
+	if bs[0] == "" {
+		bs = nil
+	}
+	if ts[0] == "" {
+		ts = nil
+	}
+	i := 0
+	for i < len(bs) && i < len(ts) && bs[i] == ts[i] {
+		i++
+	}
+	for _, c := range bs[i:] {
+		if c == ".." {
+			return "", false
+		}
+	}
+	out := make([]string, 0, len(bs)-i+len(ts)-i)
+	for range bs[i:] {
+		out = append(out, "..")
+	}
+	out = append(out, ts[i:]...)
+	if len(out) == 0 {
+		return ".", true
+	}
+	return strings.Join(out, "/"), true
 }
 
 func equalFoldSlices(a, b []string) bool {

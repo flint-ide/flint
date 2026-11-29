@@ -42,7 +42,7 @@ See [Git and GitHub](guides/git-and-github.md).
 
 ### Run, test, debug and profile
 
-- Run configurations, gutter buttons for Go and JavaScript tests, a Go debugger and a CPU/memory flame graph.
+- Run configurations, gutter buttons for Go and JavaScript tests, a debugger for Go, Python and JavaScript/TypeScript, and a CPU/memory flame graph.
 
 See [Run, debug and test](guides/run-debug-test.md).
 

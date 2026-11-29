@@ -143,7 +143,9 @@ The check only runs each tool's version command, outside your folders, and insta
 | `vtsls` or `typescript-language-server` | TypeScript and JavaScript language features (`npm i -g @vtsls/language-server`, or `npm i -g typescript-language-server typescript`). |
 | `basedpyright` or `pyright` | Python language features (`pipx install basedpyright`, or `npm i -g pyright`). |
 | `dlv` (Delve) | The Go debugger (`go install github.com/go-delve/delve/cmd/dlv@latest`). |
-| `node` (`brew install node`) | Only needed for the language servers installed with `npm`. |
+| `debugpy` | The Python debugger, installed for your project's interpreter (`python -m pip install debugpy`, inside the virtualenv). |
+| js-debug | The JavaScript and TypeScript debugger; set the path to its `dapDebugServer.js` in Settings ▸ Debugger (see [Run, debug and test](guides/run-debug-test.md#requirements)). |
+| `node` (`brew install node`) | Language servers installed with `npm`, and js-debug. |
 
 Installing an extension written in Go from Settings ▸ Extensions needs `go` (`brew install go`), since Flint builds it on your machine. The Docker, Kubernetes and AWS Profiles extensions need `docker`, `kubectl` and `aws` respectively; see [Docker](guides/docker.md), [Kubernetes](guides/kubernetes.md) and [AWS](guides/aws.md).
 

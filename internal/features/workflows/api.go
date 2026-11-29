@@ -121,8 +121,8 @@ func (a *API) Runs() []RunView {
 	var ids []string
 	for _, r := range runs {
 		// A finished run across several repositories is asked too: its
-		// pull requests are offered once it is done.
-		if !r.Over() || r.multi() && r.State == StateDone {
+		// pull requests are offered once it is over, however it ended.
+		if !r.Over() || r.multi() {
 			ids = append(ids, r.tasks()...)
 		}
 	}

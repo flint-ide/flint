@@ -215,6 +215,10 @@ func TestRunViewRepos(t *testing.T) {
 	if v := withRepos(runView(r, ""), r, tasks); !slices.Contains(v.Actions, ActionPullRequests) {
 		t.Errorf("a done run: actions %v", v.Actions)
 	}
+	r.State = StateStopped
+	if v := withRepos(runView(r, ""), r, tasks); !slices.Contains(v.Actions, ActionPullRequests) || v.Repos[1].Branch == "" {
+		t.Errorf("a stopped run: actions %v, repos %+v", v.Actions, v.Repos)
+	}
 	r.State = StateWaiting
 	tasks["0000000000000002"] = feature.AgentTask{Ahead: 2, PullRequest: "https://x/y/pull/1"}
 	if v := withRepos(runView(r, "working"), r, tasks); slices.Contains(v.Actions, ActionPullRequests) {

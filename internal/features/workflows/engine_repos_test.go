@@ -176,6 +176,19 @@ func TestRunAcrossTwoRepositories(t *testing.T) {
 	if views := f.api.Runs(); len(views) != 1 || !slices.Contains(views[0].Actions, ActionPullRequests) {
 		t.Errorf("a done run: %+v", views)
 	}
+
+	// A stopped run shows its repositories and offers them too.
+	v2 := f.startMulti("multi", web)
+	r2, _ := f.e.get(v2.ID)
+	f.h.UpdateAgentTask(r2.Repos[1].Task, func(a *feature.AgentTask) { a.Ahead = 1 })
+	if err := f.api.Stop(v2.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, view := range f.api.Runs() {
+		if view.ID == v2.ID && (view.State != StateStopped || view.Repos[1].Branch == "" || !slices.Contains(view.Actions, ActionPullRequests)) {
+			t.Errorf("a stopped run: %+v", view)
+		}
+	}
 }
 
 func TestRunCostAcrossRepositories(t *testing.T) {

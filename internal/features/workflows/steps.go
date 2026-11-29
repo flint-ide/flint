@@ -2,8 +2,9 @@ package workflows
 
 import (
 	"context"
-	"flint/internal/agent"
 	"slices"
+
+	"flint/internal/agent"
 )
 
 // advance starts the run's next step, if it has one to start now (change

@@ -224,13 +224,16 @@ func reposBlock(r Run, m int, tasks map[string]feature.AgentTask) string {
 			}
 			b.WriteString(line(i, here))
 		}
+		if !slices.Contains(idx, 0) { // the chat still runs in the lead's worktree
+			b.WriteString(line(0, " (your working directory, not part of this step: do not change it)"))
+		}
 		if r.Steps[m].Kind == KindAgent {
 			b.WriteString("Commit in each folder on its own branch.\n")
 		}
 	}
 	var others []string
 	for i := range r.Repos {
-		if !slices.Contains(idx, i) {
+		if !slices.Contains(idx, i) && (i != 0 || len(idx) == 1) {
 			others = append(others, textsafe.FenceSafe(r.Repos[i].Name))
 		}
 	}

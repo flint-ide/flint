@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"flint/internal/extensions/sandbox"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -12,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"flint/internal/extensions/sandbox"
 )
 
 // Policy decides which permission requests are answered without asking the user.

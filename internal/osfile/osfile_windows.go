@@ -34,6 +34,10 @@ func OpenRegular(path string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
+	if t, err := windows.GetFileType(h); err != nil || t != windows.FILE_TYPE_DISK {
+		windows.CloseHandle(h)
+		return nil, fmt.Errorf("%w: %s", ErrNotRegular, path) // a pipe or a device
+	}
 	var fi windows.ByHandleFileInformation
 	if err := windows.GetFileInformationByHandle(h, &fi); err != nil {
 		windows.CloseHandle(h)

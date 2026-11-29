@@ -84,6 +84,8 @@ skip flint/internal/prompts - tests not yet run on Windows (candidates for a lat
 test flint/internal/redact
 test flint/internal/release
 skip flint/internal/remote - tests drive fake ssh scripts written for sh
+test flint/internal/remoteproto
+skip flint/internal/remotesession b the remote daemon session: Unix sockets and ssh bridges
 skip flint/internal/restore - tests assert Unix file modes (0600)
 skip flint/internal/review - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/ripgrep - tests drive fake rg scripts written for sh
@@ -91,6 +93,7 @@ skip flint/internal/runconfig - tests not yet run on Windows (candidates for a l
 skip flint/internal/runner b tests run sh programs and terminals
 skip flint/internal/scratch - tests assert Unix file modes (0600)
 skip flint/internal/search - tests not yet run on Windows (candidates for a later widening)
+test flint/internal/seqring
 test flint/internal/sessions
 skip flint/internal/settings - tests assert Unix file modes and use HOME
 skip flint/internal/shellenv b tests run a sh login shell

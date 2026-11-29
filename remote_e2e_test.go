@@ -437,6 +437,12 @@ func TestRemoteWorkspaceQuestions(t *testing.T) {
 func TestRemoteWorkspaceAllowDeclinedAnswersNothing(t *testing.T) {
 	a, d, chat := askingApp(t)
 	folder := a.agentMgr.Questions()[0].Cwd
+	// The chat is the folder's, as in the app: the remote session lets a
+	// command touch only a chat its folder's chat list names.
+	a.orch = orchestrate.New()
+	if err := a.orch.Register(orchestrate.Node{ID: chat, Agent: "fake", Cwd: folder}); err != nil {
+		t.Fatal(err)
+	}
 	a.roots = []string{folder}
 	cmds := &AgentChatAPI{app: a}
 	reg, _ := cli.NewRegistry(append(cmds.cliCommands(), cmds.viewCommands()...))

@@ -42,8 +42,8 @@ skip flint/internal/cli b tests assert Unix paths (/home/u/proj)
 test flint/internal/cli/clisock
 test flint/internal/clickhouse
 test flint/internal/completions
-test flint/internal/conpty
 skip flint/internal/config - tests assert Unix file modes and use HOME
+test flint/internal/conpty
 test flint/internal/console
 test flint/internal/daemon
 skip flint/internal/dap - tests run sh and Unix debug adapters
@@ -86,6 +86,7 @@ skip flint/internal/prompts - tests not yet run on Windows (candidates for a lat
 test flint/internal/redact
 test flint/internal/release
 skip flint/internal/remote - tests drive fake ssh scripts written for sh
+skip flint/internal/remotefs - the remote daemon side: served from Unix machines (remote workspaces)
 test flint/internal/remoteproto
 skip flint/internal/remotesession b the remote daemon session: Unix sockets and ssh bridges
 skip flint/internal/restore - tests assert Unix file modes (0600)

@@ -139,6 +139,8 @@ A run can start by itself at a time the user wrote into their **own** settings (
 
 ## Sandbox
 
+(The private temporary folder per step, the `"off"` / `"loopback"` / `"on"` network levels, Unix sockets, pseudo-terminals and the failure hint that names the cause are designed in [script-sandbox.md](script-sandbox.md).)
+
 A script step runs a run configuration of the user's on code an agent wrote. With `workflows.sandbox: "on"`, the default (a missing or unknown value is on; only an explicit `"off"` turns it off), it runs confined, in the operating system's sandbox that extensions already run in (`internal/extensions/sandbox`; no Docker, no new dependency, works offline):
 
 - **What a sandboxed script may do.** Read what the user can read, except the places `sandbox.ProtectedPaths` lists for extensions (SSH and GPG keys, cloud and registry credentials, `.netrc`, password stores, shell and tool history, keychains and browser profiles, Flint's own folder) and the background session host's run directory. Write only inside the task's worktree, the system's temporary folders (`$TMPDIR`, `/tmp`, and `/dev/shm` on Linux) and the folders in `workflows.sandboxWritable`, plus its terminal. Run any program it can read. Use the network (Internet and local sockets alike) only when `workflows.sandboxNetwork` is true.

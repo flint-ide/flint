@@ -34,6 +34,10 @@ var (
 // Load starts resolving the login-shell PATH in the background. Safe to call repeatedly.
 func Load() {
 	once.Do(func() {
+		if !importLoginPath(runtime.GOOS) {
+			close(done)
+			return
+		}
 		go func() {
 			defer close(done)
 			current := os.Getenv("PATH")
@@ -48,6 +52,11 @@ func Load() {
 		}()
 	})
 }
+
+// importLoginPath: whether goos has a login shell whose PATH is worth
+// importing. A GUI process on Windows inherits the user's whole environment
+// from the registry, and its PATH has colons in it ("C:\...").
+func importLoginPath(goos string) bool { return goos != "windows" }
 
 // fallbackDirs lists the common tool directories that exist on this machine,
 // in the order a typical login shell would put them.

@@ -21,6 +21,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -198,7 +199,7 @@ func run(ctx context.Context, cfg runConfig) (err error) {
 	closeReady := sync.OnceFunc(func() { closeQuietly(cfg.Ready) })
 	defer closeReady() // a failure before "ready" still wakes the starter
 	if !peerCredSupported {
-		return errors.New("this platform cannot identify the peers of a Unix socket, so the host will not start")
+		return errors.New(NoPeerCredMessage(runtime.GOOS, "the background host will not start"))
 	}
 	if cfg.Idle <= 0 {
 		cfg.Idle = DefaultIdle

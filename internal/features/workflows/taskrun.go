@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 
+	"flint/internal/extensions/sandbox"
 	"flint/internal/feature"
 )
 
@@ -82,6 +83,9 @@ func (c checkedRun) firstAgent() string { return cmp.Or(c.steps[0].Agent, c.agen
 // repository's own only when its workspace folder is trusted) that
 // resolves; a task text; agents that can start. It changes nothing.
 func (a *API) checkRun(req runRequest) (checkedRun, error) {
+	if err := checkUnconfined(); err != nil {
+		return checkedRun{}, err
+	}
 	root, dir, err := a.workspaceDir(req.dir)
 	if err != nil {
 		return checkedRun{}, err
@@ -415,3 +419,6 @@ func (e *engine) taskRun(taskID string) (feature.TaskRun, bool) {
 	}
 	return feature.TaskRun{}, false
 }
+
+// checkUnconfined is a variable so a test can make the system refuse.
+var checkUnconfined = sandbox.CheckUnconfined

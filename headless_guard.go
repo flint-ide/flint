@@ -1,4 +1,4 @@
-//go:build headless && (cgo || !server)
+//go:build headless && (cgo || !server || windows)
 
 package main
 

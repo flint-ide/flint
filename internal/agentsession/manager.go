@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"flint/internal/extensions/sandbox"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -340,6 +341,9 @@ func (m *Manager) ResumeWith(ctx context.Context, agent, cwd, sessionID string, 
 // CallerSlot that is filled with the session id as soon as the driver
 // returns it, so MCP tokens issued during the start resolve to it.
 func (m *Manager) open(ctx context.Context, agent string, d Driver, cwd string, fn func(context.Context, Driver, Sink) (SessionInfo, error)) (SessionInfo, error) {
+	if err := checkUnconfined(); err != nil {
+		return SessionInfo{}, err
+	}
 	m.mu.Lock()
 	if d == nil {
 		d = m.drivers[agent]
@@ -789,3 +793,6 @@ func (m *Manager) get(id string) (*managed, error) {
 	}
 	return s, nil
 }
+
+// checkUnconfined is a variable so a test can make the system refuse.
+var checkUnconfined = sandbox.CheckUnconfined

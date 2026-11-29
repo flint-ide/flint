@@ -39,3 +39,12 @@ func Listen(path string) (*net.UnixListener, error) { return listen(path) }
 
 // PeerUID is the uid of the process at the other end of c.
 func PeerUID(c *net.UnixConn) (uint32, error) { return peerUID(c) }
+
+// NoPeerCredMessage says why a socket is not served where peers cannot be
+// identified; consequence is what follows from it ("no command line").
+func NoPeerCredMessage(goos, consequence string) string {
+	if goos == "windows" {
+		return "not supported on Windows yet: " + consequence
+	}
+	return "this system cannot identify a socket's peer: " + consequence
+}

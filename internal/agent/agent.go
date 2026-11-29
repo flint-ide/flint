@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"flint/internal/extensions/sandbox"
 	"flint/internal/proctree"
 	"flint/internal/redact"
 	"flint/internal/shellenv"
@@ -50,6 +51,9 @@ func Valid(k Kind) bool {
 	return false
 }
 
+// checkUnconfined is a variable so a test can make the system refuse.
+var checkUnconfined = sandbox.CheckUnconfined
+
 // Headless runs a one-shot prompt in dir and returns the agent's final answer.
 // input is extra context (e.g. a diff) that is piped or appended to the prompt.
 // In an untrusted folder Claude loads only the user's settings: the project's
@@ -59,6 +63,9 @@ func Valid(k Kind) bool {
 // argument (Claude Code's --append-system-prompt, Codex's
 // developer_instructions), never parsed as a flag and never through a shell.
 func Headless(ctx context.Context, k Kind, cfg Config, dir, prompt, input, instructions string, untrusted bool) (string, error) {
+	if err := checkUnconfined(); err != nil {
+		return "", err
+	}
 	shellenv.Wait()
 	args, stdin, err := headlessArgs(k, cfg, prompt, input, instructions, untrusted)
 	if err != nil {
@@ -177,6 +184,9 @@ func HeadlessDenyRules() []string {
 // (--add-dir a b) cannot swallow it; in Restricted Mode they are left out, as
 // for every agent run.
 func InteractiveCommand(k Kind, cfg Config, prompt string, untrusted bool) (string, error) {
+	if err := checkUnconfined(); err != nil {
+		return "", err
+	}
 	if !Valid(k) {
 		return "", fmt.Errorf("unsupported agent %q", k)
 	}

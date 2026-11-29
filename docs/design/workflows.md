@@ -318,6 +318,8 @@ A key given to a step kind it is not for is refused like `run` on an agent step 
 
 **Seen in the run tab and from the command line.** `StepView.artifacts` are the declared paths, `StepView.kept` the record's (`ArtifactView{path, size, kept, note}`). `API.Artifact(run, step, path)` returns the kept copy of a path the record lists (nothing else; text up to 1 MiB with `cut`, or `binary` with the size), shown as plain text in the step's detail; **Open in worktree** opens the worktree's file in the editor while the worktree exists. `flint run artifact <run> --step <s> --path <p>` writes the kept copy to standard output (a reading command: agents may use it, as `run show`); `run show --json` and `get_workflow_runs` list the artifacts with the step.
 
+**A script step's whole output** is kept in the same folder and the same 32 MiB per run, with the failures recognised in it: [script-output.md](script-output.md).
+
 ### Conditions
 
 **The rule of the format.** One `if` per step, one of:

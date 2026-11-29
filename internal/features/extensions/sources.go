@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -99,6 +100,18 @@ type sourceSet struct {
 	indexes map[string]*indexStore
 	// stateMu serializes read-modify-write of the state key.
 	stateMu sync.Mutex
+	// installMu makes check-origin, confirm and set-origin one step for any
+	// extension id, and keeps changed() from deleting a clone that an
+	// install is preparing or building. One lock for every install is
+	// enough: they are user actions, one dialog at a time.
+	installMu sync.Mutex
+}
+
+// lockInstalls serializes installs (and removing a source's folders); the
+// result unlocks.
+func (s *sourceSet) lockInstalls() func() {
+	s.installMu.Lock()
+	return s.installMu.Unlock
 }
 
 func (s *sourceSet) configured() []sources.Source { return s.settings().Sources }
@@ -152,8 +165,9 @@ func (s *sourceSet) indexStore(src sources.Source) *indexStore {
 		host: s.host, settings: s.settings, client: s.client,
 		dir:     filepath.Join(s.indexDir, hashDir(src.ID())),
 		address: func() (string, string, bool) { return src.Index, src.PublicKey, true },
-		label:   src.Label(),
-		gate:    func(e index.Entry) error { return s.admit(src, e.ID) },
+		where:   src.Where(),
+		named:   strings.TrimSpace(src.Name),
+		gate:    func(ctx context.Context, e index.Entry) error { return s.admit(ctx, src, e.ID) },
 	}
 	s.indexes[key] = st
 	return st
@@ -262,10 +276,15 @@ func (s *sourceSet) origins() map[string]string {
 }
 
 // admit is every check of an install from src, in order, before anything is
-// downloaded or built: Flint's id rules, the origin of what is installed,
-// and, once per source, the user's trust.
-func (s *sourceSet) admit(src sources.Source, extID string) error {
-	for _, e := range s.listAll().entriesOf(src) {
+// downloaded or built: Flint's id rules (against the default catalogs'
+// ids, loaded now if they are not cached: it never fails open), the origin
+// of what is installed, and, once per source, the user's trust.
+func (s *sourceSet) admit(ctx context.Context, src sources.Source, extID string) error {
+	defaults, err := s.loadDefaults(ctx)
+	if err != nil {
+		return fmt.Errorf("Flint cannot check the default catalog right now, so it cannot install from %s: %w", src.Where(), err)
+	}
+	for _, e := range s.listWith(defaults).entriesOf(src) {
 		if e.ID == extID && e.Refused != "" {
 			return errors.New(e.Refused)
 		}
@@ -276,13 +295,20 @@ func (s *sourceSet) admit(src sources.Source, extID string) error {
 	if s.trusted(src) {
 		return nil
 	}
-	title := fmt.Sprintf("Trust extensions from %s?", src.Label())
-	msg := fmt.Sprintf("%s (%s) is a source you added in Settings ▸ Extensions. Flint checks its extensions' manifests", src.Label(), src.Where())
+	// The address comes first: the name is the user's own text, and can
+	// imitate Flint.
+	where := src.Where()
+	title := fmt.Sprintf("Trust extensions from %s?", where)
+	msg := fmt.Sprintf("%s is a source you added in Settings ▸ Extensions", where)
+	if name := strings.TrimSpace(src.Name); name != "" {
+		msg += fmt.Sprintf(" (you named it %q; the name says nothing about who publishes it)", name)
+	}
+	msg += ". Flint checks its extensions' manifests"
 	if src.Kind() == sources.KindIndex {
 		msg += " (and its signature and every download's SHA-256)"
 	}
 	msg += ", but nobody at Flint has reviewed them, and an extension you install runs as a program on your computer. You'll still confirm each install."
-	if !s.fh.Confirm(title, msg, "Trust "+src.Label()) {
+	if !s.fh.Confirm(title, msg, "Trust "+where) {
 		return host.ErrCancelled
 	}
 	s.trust(src)
@@ -305,7 +331,10 @@ func (l listing) entriesOf(src sources.Source) []SourceEntry {
 
 // listAll reads each source's clone or verified index cache (no request)
 // and decides every entry with sources.Merge.
-func (s *sourceSet) listAll() listing {
+func (s *sourceSet) listAll() listing { return s.listWith(s.defaultIDs()) }
+
+// listWith is listAll against these default catalog ids.
+func (s *sourceSet) listWith(defaults map[string]bool) listing {
 	var out listing
 	var offers []sources.Offer
 	order := []string{}
@@ -319,7 +348,7 @@ func (s *sourceSet) listAll() listing {
 			}
 		}
 	}
-	verdicts := sources.Merge(s.defaultIDs(), offers, order)
+	verdicts := sources.Merge(defaults, offers, order)
 	next := 0
 	for i := range out.statuses {
 		for j, e := range out.statuses[i].Entries {
@@ -355,6 +384,44 @@ func (s *sourceSet) defaultIDs() map[string]bool {
 		}
 	}
 	return ids
+}
+
+// loadDefaults are the ids of Flint's own catalogs for an install from a
+// source: what is cached, and what is not cached is fetched now (the
+// repository is cloned, the index downloaded). When that fails the answer
+// is an error, never a smaller set: a source must not get an id the default
+// catalog ships. A default index with no key to verify it is no catalog.
+func (s *sourceSet) loadDefaults(ctx context.Context) (map[string]bool, error) {
+	ids := map[string]bool{}
+	if s.defCatalog != nil {
+		l, err := s.defCatalog.List(ctx) // clones first when never fetched
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range l.Entries {
+			if e.Error == "" {
+				ids[e.ID] = true
+			}
+		}
+	}
+	if s.defIndex != nil {
+		if _, key, _ := s.defIndex.addr(); key != "" {
+			ix, _ := s.defIndex.current()
+			if ix == nil {
+				if _, err := s.defIndex.fetch(ctx); err != nil {
+					return nil, err
+				}
+				ix, _ = s.defIndex.current()
+			}
+			if ix == nil {
+				return nil, errors.New("the extension index is not available")
+			}
+			for _, e := range ix.Extensions {
+				ids[e.ID] = true
+			}
+		}
+	}
+	return ids, nil
 }
 
 // cached describes src from what is on disk.
@@ -432,6 +499,8 @@ func (s *sourceSet) refresh(ctx context.Context, id string) (SourceStatus, error
 // a build; the install confirmation then names the source. ErrCancelled
 // when the user said no to either dialog.
 func (s *sourceSet) install(ctx context.Context, id, key string) (host.Info, error) {
+	unlock := s.lockInstalls()
+	defer unlock()
 	src, err := s.find(id)
 	if err != nil {
 		return host.Info{}, err
@@ -464,7 +533,7 @@ func (s *sourceSet) installFromRepo(ctx context.Context, src sources.Source, fol
 	if listed.Error != "" {
 		return host.Info{}, fmt.Errorf("%s can't be installed because its description in the repository is broken (%s)", listed.Name, listed.Error)
 	}
-	if err := s.admit(src, listed.ID); err != nil {
+	if err := s.admit(ctx, src, listed.ID); err != nil {
 		return host.Info{}, err
 	}
 	dir, prepared, release, err := c.Prepare(ctx, folder)
@@ -475,7 +544,7 @@ func (s *sourceSet) installFromRepo(ctx context.Context, src sources.Source, fol
 	if prepared.ID != listed.ID {
 		return host.Info{}, fmt.Errorf("the repository now lists %s in this folder instead of %s; nothing was installed", prepared.ID, listed.ID)
 	}
-	note := fmt.Sprintf("From %s (%s), a source you added.", src.Label(), src.Where())
+	note := fmt.Sprintf("From %s%s, a source you added.", src.Where(), namedNote(strings.TrimSpace(src.Name)))
 	return s.host.InstallExpected(dir, host.Expected{ID: prepared.ID, Version: prepared.Version, Note: note})
 }
 
@@ -499,8 +568,11 @@ func (s *sourceSet) changed(prev, next Settings) {
 		delete(s.indexes, src.TrustKey())
 		s.mu.Unlock()
 		if !keepID[src.ID()] {
+			// Not under an install that is preparing or building the clone.
+			unlock := s.lockInstalls()
 			_ = os.RemoveAll(filepath.Join(s.reposDir, hashDir(src.ID())))
 			_ = os.RemoveAll(filepath.Join(s.indexDir, hashDir(src.ID())))
+			unlock()
 		}
 	}
 	s.update(func(st *sourceState) { st.Trusted = sources.Trust(st.Trusted).Prune(next.Sources) })

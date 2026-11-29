@@ -9,6 +9,7 @@
 package extensions
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"os"
@@ -57,7 +58,7 @@ var Module = feature.Module{
 			defCatalog: cat, defIndex: store, client: store.client, before: shellenv.Wait,
 			reposDir: sourcesCacheDir(h), indexDir: filepath.Join(h.ConfigDir(), "extension-sources"),
 		}
-		store.gate = func(e index.Entry) error { return srcs.checkOrigin("", e.ID) }
+		store.gate = func(_ context.Context, e index.Entry) error { return srcs.checkOrigin("", e.ID) }
 		api := &API{host: hst, catalog: cat, fh: h, langs: langs, index: store, sources: srcs}
 		if req, ok := RequestOf(os.Args[1:], ""); ok {
 			api.pending = &req

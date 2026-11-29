@@ -13,7 +13,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"flint/internal/extensions/catalog"
 	"flint/internal/extensions/host"
 	"flint/internal/extensions/index"
 	"flint/internal/extensions/sources"
@@ -183,7 +185,7 @@ func TestTrustIsAskedOncePerSource(t *testing.T) {
 		t.Fatalf("trust asked %d times for the first install, want 1", n)
 	}
 	asked := f.app.lastAsked()
-	for _, want := range []string{"From Acme (github.com/acme/exts), a source you added.", "Colors"} {
+	for _, want := range []string{"From github.com/acme/exts (named \"Acme\" by you), a source you added.", "Colors"} {
 		if !strings.Contains(asked, want) {
 			t.Errorf("install confirmation lacks %q:\n%s", want, asked)
 		}
@@ -291,7 +293,7 @@ func TestTrustComesBeforeAnyDownload(t *testing.T) {
 	if n := f.archiveRequests(); n != 1 {
 		t.Errorf("%d archive requests after trusting, want 1", n)
 	}
-	if got := f.app.lastAsked(); !strings.Contains(got, "From Acme (127.0.0.1") || !strings.Contains(got, "SHA-256") {
+	if got := f.app.lastAsked(); !strings.Contains(got, "From 127.0.0.1") || !strings.Contains(got, "SHA-256") {
 		t.Errorf("confirmation = %q", got)
 	}
 }
@@ -489,5 +491,350 @@ func TestSourcesSettings(t *testing.T) {
 	}
 	if clone := cloneSettings(s); &clone.Sources[0] == &s.Sources[0] {
 		t.Error("cloneSettings shares the sources slice")
+	}
+}
+
+// defaultRepo is a default catalog (a local git repository, not yet cloned)
+// with one folder per manifest.
+func (f *srcFixture) defaultRepo(folders map[string]string) *catalog.Catalog {
+	f.t.Helper()
+	f.repoSource("flint/default", folders)
+	return catalog.New(catalog.Options{
+		Dir: filepath.Join(f.fh.Dir, "defcat"),
+		URL: filepath.Join(f.fh.Dir, "git", "flint_default"),
+	})
+}
+
+// defaultIndexStore is a default index store over the fixture's server.
+func (f *srcFixture) defaultIndexStore(url string) *indexStore {
+	f.settings.IndexURL, f.settings.IndexPublicKey = url, f.pub
+	return &indexStore{host: f.host, settings: func() Settings { return f.settings }, client: f.set.client, dir: f.t.TempDir()}
+}
+
+const cannotCheck = "Flint cannot check the default catalog right now, so it cannot install from github.com/acme/exts"
+
+func TestSourceInstallLoadsTheDefaultCatalogFirst(t *testing.T) {
+	cases := []struct {
+		name    string
+		setup   func(f *srcFixture)
+		wantErr string // "" installs
+	}{
+		{"default repository never cloned", func(f *srcFixture) {
+			f.set.defCatalog = f.defaultRepo(map[string]string{"colors": colorsV1})
+		}, "also in Flint's catalog"},
+		{"default index never fetched", func(f *srcFixture) {
+			f.publish(extFolder(t, colorsV1, false))
+			f.set.defIndex = f.defaultIndexStore(f.srv.URL + "/index.json")
+		}, "also in Flint's catalog"},
+		{"an id the default catalogs do not ship", func(f *srcFixture) {
+			f.set.defCatalog = f.defaultRepo(map[string]string{"other": otherV1})
+		}, ""},
+		{"default repository unreachable", func(f *srcFixture) {
+			f.set.defCatalog = catalog.New(catalog.Options{Dir: filepath.Join(f.fh.Dir, "defcat"), URL: filepath.Join(f.fh.Dir, "nowhere")})
+		}, cannotCheck},
+		{"default index unreachable", func(f *srcFixture) {
+			f.set.defIndex = f.defaultIndexStore("https://127.0.0.1:1/index.json")
+		}, cannotCheck},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newSrcFixture(t)
+			repo := f.repoSource("acme/exts", map[string]string{"colors": colorsV1})
+			c.setup(f)
+			f.settings.Sources = []sources.Source{repo}
+			info, err := f.install(repo, "colors")
+			if c.wantErr == "" {
+				if err != nil || info == nil {
+					t.Fatalf("install = %v, %v", info, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+				t.Fatalf("install = %v, want %q", err, c.wantErr)
+			}
+			if f.installedVersion("me.colors") != "" || f.trustAsks() != 0 {
+				t.Error("a refused install installed something or asked for trust")
+			}
+		})
+	}
+}
+
+func TestIndexSourceInstallLoadsTheDefaultCatalogFirst(t *testing.T) {
+	f := newSrcFixture(t)
+	f.publish(extFolder(t, otherV1, false))
+	f.set.defIndex = f.defaultIndexStore("https://127.0.0.1:1/index.json") // unreachable
+	idx := f.indexSource("Acme")
+	f.settings.Sources = []sources.Source{idx}
+	_, err := f.install(idx, "me.other")
+	if err == nil || !strings.Contains(err.Error(), "Flint cannot check the default catalog right now") || f.archiveRequests() != 0 {
+		t.Fatalf("install = %v (%d downloads)", err, f.archiveRequests())
+	}
+}
+
+func TestSourceNameNeverLeadsTheDialogs(t *testing.T) {
+	cases := []struct {
+		name  string
+		build func(f *srcFixture) sources.Source
+		where string
+	}{
+		{"repository", func(f *srcFixture) sources.Source {
+			r := f.repoSource("acme/exts", map[string]string{"colors": colorsV1})
+			r.Name = "Flint (official)"
+			return r
+		}, "github.com/acme/exts"},
+		{"index", func(f *srcFixture) sources.Source {
+			f.publish(extFolder(t, colorsV1, false))
+			return f.indexSource("Flint (official)")
+		}, "127.0.0.1"},
+		{"no name", func(f *srcFixture) sources.Source {
+			r := f.repoSource("acme/exts", map[string]string{"colors": colorsV1})
+			r.Name = ""
+			return r
+		}, "github.com/acme/exts"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newSrcFixture(t)
+			src := c.build(f)
+			f.settings.Sources = []sources.Source{src}
+			key := "colors"
+			if src.Kind() == sources.KindIndex {
+				key = "me.colors"
+			}
+			mustInstall(t, f, src, key)
+			var trust string
+			for _, q := range f.fh.Asked() {
+				if strings.HasPrefix(q, "Trust extensions from") {
+					trust = q
+				}
+			}
+			note := f.app.lastAsked()
+			for what, text := range map[string]string{"trust dialog": trust, "install note": note} {
+				at := strings.Index(text, c.where)
+				if at < 0 {
+					t.Fatalf("%s lacks the address %q:\n%s", what, c.where, text)
+				}
+				name := strings.Index(text, "Flint (official)")
+				if src.Name == "" {
+					if name >= 0 || strings.Contains(text, "named") {
+						t.Errorf("%s shows a name that was never set:\n%s", what, text)
+					}
+					continue
+				}
+				if name < at {
+					t.Errorf("%s: name at %d, address at %d; the address must come first:\n%s", what, name, at, text)
+				}
+			}
+			if !strings.HasPrefix(trust, "Trust extensions from "+c.where) {
+				t.Errorf("the trust dialog's title does not start with the address: %q", trust)
+			}
+			if !strings.Contains(note, "From "+c.where) {
+				t.Errorf("the install note does not start with the address:\n%s", note)
+			}
+		})
+	}
+}
+
+func TestChangedWaitsForAnInstallInFlight(t *testing.T) {
+	f := newSrcFixture(t)
+	repo := f.repoSource("acme/exts", map[string]string{"colors": colorsV1})
+	f.settings.Sources = []sources.Source{repo}
+	if _, err := f.set.refresh(context.Background(), repo.ID()); err != nil {
+		t.Fatal(err)
+	}
+	clone := filepath.Join(f.set.reposDir, hashDir(repo.ID()))
+	done := make(chan struct{})
+	var removedDuringInstall bool
+	f.fh.OnConfirm = func() { // the user is reading the trust question
+		f.fh.OnConfirm = nil
+		go func() {
+			f.set.changed(Settings{Sources: []sources.Source{repo}}, Settings{})
+			close(done)
+		}()
+		select {
+		case <-done:
+			removedDuringInstall = true
+		case <-time.After(200 * time.Millisecond):
+		}
+		if _, err := os.Stat(clone); err != nil {
+			removedDuringInstall = true
+		}
+	}
+	if info, err := f.api.InstallFromSource(repo.ID(), "colors"); err != nil || info == nil {
+		t.Fatalf("install = %v, %v", info, err)
+	}
+	if removedDuringInstall {
+		t.Error("the clone was removed while an install from it was in flight")
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("changed never finished after the install")
+	}
+	if _, err := os.Stat(clone); err == nil {
+		t.Error("the removed source's clone is still there")
+	}
+}
+
+func TestInstallsOfOneIDAreSerialized(t *testing.T) {
+	f := newSrcFixture(t)
+	repo := f.repoSource("acme/exts", map[string]string{"colors": colorsV1})
+	f.settings.Sources = []sources.Source{repo}
+	if _, err := f.set.refresh(context.Background(), repo.ID()); err != nil {
+		t.Fatal(err)
+	}
+	// While the first install waits on its dialog, a folder install of the
+	// same id must not slip between its origin check and its origin record.
+	second := make(chan struct{})
+	var overlapped bool
+	f.fh.OnConfirm = func() {
+		f.fh.OnConfirm = nil
+		go func() {
+			_, _ = f.api.Install(extFolder(t, colorsV1, false))
+			close(second)
+		}()
+		select {
+		case <-second:
+			overlapped = true
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	if _, err := f.api.InstallFromSource(repo.ID(), "colors"); err != nil {
+		t.Fatal(err)
+	}
+	<-second
+	if overlapped {
+		t.Error("a folder install ran inside a source install")
+	}
+	// The folder install came last: it is the origin now.
+	if got := f.set.origins(); len(got) != 0 {
+		t.Errorf("origins = %v, want none after the later folder install", got)
+	}
+}
+
+func TestDefaultInstallsRefuseWhatASourceInstalled(t *testing.T) {
+	f := newSrcFixture(t)
+	repo := f.repoSource("acme/exts", map[string]string{"colors": colorsV1})
+	f.settings.Sources = []sources.Source{repo}
+	mustInstall(t, f, repo, "colors")
+
+	cases := []struct {
+		name string
+		call func() (*host.Info, error)
+	}{
+		{"InstallFromCatalog", func() (*host.Info, error) {
+			f.api.catalog = f.defaultRepo(map[string]string{"colors": colorsV1})
+			if _, err := f.api.RefreshCatalog(); err != nil {
+				t.Fatal(err)
+			}
+			return f.api.InstallFromCatalog("colors")
+		}},
+		{"InstallFromIndex", func() (*host.Info, error) {
+			f.publish(extFolder(t, colorsV1, false))
+			st := f.defaultIndexStore(f.srv.URL + "/index.json")
+			st.gate = func(_ context.Context, e index.Entry) error { return f.set.checkOrigin("", e.ID) }
+			if _, err := st.fetch(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			f.api.index = st
+			return f.api.InstallFromIndex("me.colors")
+		}},
+	}
+	for _, c := range cases {
+		before := len(f.app.asked)
+		info, err := c.call()
+		if err == nil || info != nil || !strings.Contains(err.Error(), "installed from Acme") || !strings.Contains(err.Error(), "Uninstall it first") {
+			t.Errorf("%s = %v, %v", c.name, info, err)
+		}
+		if len(f.app.asked) != before {
+			t.Errorf("%s asked the user before refusing", c.name)
+		}
+		if got := f.set.origins(); got["me.colors"] != "Acme" {
+			t.Errorf("%s changed the origin: %v", c.name, got)
+		}
+	}
+	if n := f.archiveRequests(); n != 0 {
+		t.Errorf("InstallFromIndex downloaded %d archives before refusing", n)
+	}
+}
+
+func TestRemovingASourceKeepsItsInstallsBlockedForTheDefaults(t *testing.T) {
+	f := newSrcFixture(t)
+	repo := f.repoSource("acme/exts", map[string]string{"colors": colorsV1})
+	f.settings.Sources = []sources.Source{repo}
+	mustInstall(t, f, repo, "colors")
+	clone := filepath.Join(f.set.reposDir, hashDir(repo.ID()))
+
+	prev := f.settings
+	f.settings.Sources = nil
+	f.set.changed(prev, f.settings)
+
+	if _, err := os.Stat(clone); err == nil {
+		t.Error("the removed source's clone is still on disk")
+	}
+	if f.installedVersion("me.colors") != "1.0.0" {
+		t.Error("removing a source uninstalled its extension")
+	}
+	if st := f.set.loadState(); len(st.Trusted) != 0 {
+		t.Errorf("trust survived the source: %v", st.Trusted)
+	}
+	// What the user sees: the extension is marked as coming from a source that is gone.
+	if got := f.api.SourceOrigins(); got["me.colors"] != "a source you removed" {
+		t.Errorf("SourceOrigins = %v", got)
+	}
+	// A default catalog still may not replace it.
+	f.api.catalog = f.defaultRepo(map[string]string{"colors": colorsV1})
+	if _, err := f.api.RefreshCatalog(); err != nil {
+		t.Fatal(err)
+	}
+	info, err := f.api.InstallFromCatalog("colors")
+	if err == nil || info != nil || !strings.Contains(err.Error(), "installed from a source you removed") || !strings.Contains(err.Error(), "Uninstall it first") {
+		t.Errorf("InstallFromCatalog = %v, %v", info, err)
+	}
+	// Uninstalling frees the id.
+	if ok, err := f.api.Uninstall("me.colors"); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if info, err := f.api.InstallFromCatalog("colors"); err != nil || info == nil {
+		t.Errorf("InstallFromCatalog after uninstall = %v, %v", info, err)
+	}
+}
+
+func TestInsecureIndexSourcesAreRefusedThroughTheSourcePath(t *testing.T) {
+	f := newSrcFixture(t)
+	f.publish(extFolder(t, otherV1, false))
+	https := strings.TrimPrefix(f.srv.URL, "https://")
+	cases := map[string]string{
+		"http":              "http://" + https + "/index.json",
+		"http loopback":     "http://127.0.0.1:1/index.json",
+		"user and password": "https://user:secret@" + https + "/index.json",
+		"user only":         "https://token@" + https + "/index.json",
+	}
+	for name, addr := range cases {
+		t.Run(name, func(t *testing.T) {
+			src := sources.Source{Index: addr, PublicKey: f.pub, Name: "Acme"}
+			if err := check(Settings{Sources: []sources.Source{src}}); err == nil || !strings.Contains(err.Error(), "sources[0]") {
+				t.Errorf("check = %v", err)
+			}
+			// The settings file, as the web view may have written it.
+			raw, _ := json.Marshal(map[string]any{"sources": []sources.Source{src}})
+			var loaded Settings
+			if err := json.Unmarshal(raw, &loaded); err != nil || len(loaded.Sources) != 0 {
+				t.Fatalf("loaded = %+v, %v", loaded.Sources, err)
+			}
+			f.settings = loaded
+			if _, err := f.api.RefreshSource(src.ID()); err == nil {
+				t.Error("refresh of a rejected source worked")
+			}
+			if _, err := f.api.InstallFromSource(src.ID(), "me.other"); err == nil || errors.Is(err, host.ErrCancelled) {
+				t.Errorf("install from a rejected source = %v", err)
+			}
+			f.mu.Lock()
+			n := len(f.requests)
+			f.mu.Unlock()
+			if n != 0 || f.trustAsks() != 0 || f.installedVersion("me.other") != "" {
+				t.Errorf("a rejected source reached the network (%d requests), a dialog or the extensions folder", n)
+			}
+		})
 	}
 }

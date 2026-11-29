@@ -72,10 +72,13 @@ type indexStore struct {
 	// the settings' (a source, see sources.go); label then names that
 	// source, and the install confirmation says so.
 	address func() (url, key string, own bool)
-	label   string
+	// where is the source's address and named the name its user gave it
+	// ("" for the default index): the install confirmation shows the
+	// address first, as a name can imitate Flint's.
+	where, named string
 	// gate, when set, runs in install after the entry is found and before
 	// anything is downloaded: a refusal or the trust question of a source.
-	gate func(e index.Entry) error
+	gate func(ctx context.Context, e index.Entry) error
 
 	mu     sync.Mutex
 	loaded bool // the cache was read
@@ -273,7 +276,7 @@ func (s *indexStore) install(ctx context.Context, id string) (host.Info, error) 
 		return host.Info{}, err
 	}
 	if s.gate != nil {
-		if err := s.gate(e); err != nil {
+		if err := s.gate(ctx, e); err != nil {
 			return host.Info{}, err
 		}
 	}
@@ -309,15 +312,23 @@ func (s *indexStore) installedVersion(id string) string {
 // note opens the confirmation of an install from this store's index.
 func (s *indexStore) note(indexURL string, e index.Entry) string {
 	installed := s.installedVersion(e.ID)
-	if s.label == "" {
+	if s.where == "" {
 		return installNote(indexURL, e, installed)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "From %s (%s), a source you added: the index's signature and this download's SHA-256 were checked.", s.label, hostOf(indexURL))
+	fmt.Fprintf(&b, "From %s%s, a source you added: the index's signature and this download's SHA-256 were checked.", s.where, namedNote(s.named))
 	if order, ok := update.Compare(e.Version, installed); ok && order < 0 {
 		fmt.Fprintf(&b, "\nThis is an older version (%s) than the one installed (%s).", e.Version, installed)
 	}
 	return b.String()
+}
+
+// namedNote is the secondary mention of the name the user gave a source.
+func namedNote(name string) string {
+	if name == "" {
+		return ""
+	}
+	return fmt.Sprintf(" (named %q by you)", name)
 }
 
 // installNote opens the confirmation of an install from the index.
@@ -342,6 +353,8 @@ func (a *API) FetchIndex() (IndexStatus, error) { return a.index.fetch(a.ctx()) 
 // index, then installs it like Install (native confirmation); nil when the
 // user cancelled.
 func (a *API) InstallFromIndex(id string) (*host.Info, error) {
+	unlock := a.sources.lockInstalls()
+	defer unlock()
 	info, err := a.index.install(a.ctx(), id)
 	if errors.Is(err, host.ErrCancelled) {
 		return nil, nil

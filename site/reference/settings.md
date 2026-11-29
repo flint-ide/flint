@@ -336,7 +336,7 @@ Used by the [Usage panel and budgets](../guides/ai-agents.md#usage-and-budgets).
 | `taskBudgetTokens` | integer | 0–10¹² | `0` | Tokens one agent task's chats may use. |
 | `countCacheReads` | boolean | | `false` | Token budgets also count input read from the prompt cache. |
 | `pauseOverBudget` | boolean | | `false` | Refuse new turns while a budget is reached, until **Continue anyway** in the chat's warning. |
-| `prices` | object | up to 200 models | `{}` | Model name (exactly as the Usage panel shows it, case ignored) → `{ "in": …, "out": …, "cacheRead": … }` in USD per million tokens, 0–10,000; `cacheRead` is optional (without it, cached input is left out of estimates). Used only for turns whose agent reported no cost; the result is shown as an estimate. |
+| `prices` | object | up to 200 models | `{}` | Model name (exactly as the Usage panel shows it, case ignored) → `{ "in": …, "out": …, "cacheRead": …, "cacheWrite": … }` in USD per million tokens, 0–10,000; `cacheRead` and `cacheWrite` are optional (without `cacheRead`, cached input is left out of estimates; without `cacheWrite`, cache writes cost as input). Used only for turns whose agent reported no cost (stopped or cut-off turns, Codex); the result is shown as an estimate. A price here overrides the built-in list price of a Claude model (matched by the longest model-id prefix, ignoring a provider prefix, a `[1m]` suffix and a date); a Claude model you give no price uses the built-in one, any other model is unpriced. |
 
 ### prompts
 

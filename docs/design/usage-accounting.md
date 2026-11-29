@@ -1,6 +1,6 @@
 # Usage accounting: every turn counts, also the ones that never finish
 
-Status: design. Where the code and this text disagree, fix one of them in the same pull request.
+Status: implemented. Where the code and this text disagree, fix one of them in the same pull request.
 
 ## Problem
 

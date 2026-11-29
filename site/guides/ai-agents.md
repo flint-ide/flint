@@ -540,7 +540,7 @@ A change applies to chats started or resumed afterwards; a running chat keeps wh
 
 ## Usage and budgets
 
-Flint records what every agent turn of Claude Code and Codex used, as it happens: input tokens (with the cached part, when the agent reports it), output tokens, and the cost in USD when the agent reports one. Claude Code reports a cost; Codex usually doesn't, so its turns count as tokens only. Flint never makes up a price: if you want a cost for those turns, give the model a price in Settings ▸ Usage (USD per million input, output and, optionally, cached input tokens), and every cost computed from it is marked as an estimate (`~$0.40 est.`). Without a cached-input price, cached tokens are left out of the estimate (the panel says so) rather than priced as fresh input. When Claude Code reports a turn per model (a sub-agent on another model), each model's share is counted under that model. Custom ACP agents don't report usage, so their chats aren't recorded.
+Flint records what every agent turn of Claude Code and Codex used, as it happens: input tokens (with the cached part, when the agent reports it), output tokens, and the cost in USD when the agent reports one. Every model call counts when it happens, also in a turn you stopped, that failed, or that was cut off because Flint quit or the agent crashed: those turns would otherwise report nothing, although most of their tokens were spent. When the agent reports the turn's own totals, those replace the per-call figures (nothing is counted twice). A turn that ended without them keeps the per-call tokens and its cost is an estimate (`~$0.40 est.`), as is the cost of Codex turns, which report none. Flint prices estimates from a built-in table of list prices for Claude models (input, output, cache read and cache write), or from the price you give a model in Settings ▸ Usage (USD per million input, output and, optionally, cache-read and cache-write tokens), which wins over the table. A model with no price stays tokens only ("unpriced"). Without a cache-read price, cached tokens are left out of the estimate (the panel says so) rather than priced as fresh input. When Claude Code reports a turn per model (a sub-agent on another model), each model's share is counted under that model. Custom ACP agents don't report usage, so their chats aren't recorded.
 
 The **Usage** panel (∑ in the activity bar, or **Show Agent Usage** in the palette) shows:
 
@@ -550,15 +550,17 @@ The **Usage** panel (∑ in the activity bar, or **Show Agent Usage** in the pal
 - the chats that used the most in the range, with the first message as their name. Click an open one to show it;
 - **⇩** exports the daily totals (with the current filter) as CSV: one row per day, folder (the `project` column), agent, model and task, with tokens, the reported cost and the estimated cost in separate columns.
 
+The note under the chart says how many turns were stopped or cut off and that their cost is estimated; the tooltips of the totals split the reported and the estimated part. Estimates are what the same tokens would cost at list prices: a subscription bills differently.
+
 A chat in an [agent task](#agent-tasks-agents-in-parallel) counts for the task and for the repository it was started from.
 
 ### Budgets
 
-In Settings ▸ Usage you can set a daily budget (in USD, tokens or both, for all chats of the day) and a budget per agent task (everything the task's chats used). When a turn reaches one, the chat shows a warning under its header and Flint tells you once: a short message when Flint is in front, a desktop notification when it isn't (if notifications are on), and the message again when you are back. Each budget is reported once per day or per task; raising it arms it again.
+In Settings ▸ Usage you can set a daily budget (in USD, tokens or both, for all chats of the day) and a budget per agent task (everything the task's chats used). Stopped and cut-off turns count, with their estimated cost, so a budget cannot be passed by stopping a turn. When a turn reaches one, the chat shows a warning under its header and Flint tells you once: a short message when Flint is in front, a desktop notification when it isn't (if notifications are on), and the message again when you are back. Each budget is reported once per day or per task; raising it arms it again.
 
 The warning never stops you typing. If you turn on **Pause new turns over budget**, a chat over budget doesn't send new messages and says why; **Continue anyway** in the warning lets that day (and that task) go on for another budget's worth, after which it pauses again. Raising a budget also starts it over. A [defined agent](#what-an-agent-may-do) can have a daily budget of its own (`daily-usd` or `daily-tokens`), which always pauses that agent when it is spent. Token budgets count input and output but leave out input read from the prompt cache, which a long Claude Code chat re-reads on every call; turn on **Count cached input in token budgets** to include it.
 
-Usage is kept for 90 days by default (Settings ▸ Usage ▸ Keep daily totals for) in `usage.json` in Flint's data folder, on your Mac only. It is written a couple of seconds after each turn and when Flint quits. See [Files and data](../reference/files-and-data.md).
+Usage is kept for 90 days by default (Settings ▸ Usage ▸ Keep daily totals for) in `usage.json` in Flint's data folder, on your Mac only. It is written a couple of seconds after each model call and when Flint quits; if Flint crashes, at most those last seconds are lost. See [Files and data](../reference/files-and-data.md).
 
 ## Notifications
 

@@ -680,7 +680,7 @@ export interface ScriptNotice {
 }
 
 const SANDBOX_TEXT: Record<SandboxState, string> = {
-  on: "Script steps run in a sandbox: they can write only in the run's folder and temp folders, and have no network unless you allow it in Settings ▸ Workflows.",
+  on: "Script steps run in a sandbox: they can write only in the run's folder and temp folders, and reach only their own loopback unless you allow more in Settings ▸ Workflows.",
   off: 'Script steps run without a sandbox, with your access to this computer. The sandbox is switched off in Settings ▸ Workflows.',
   unavailable: 'The sandbox is not available on this computer, so script steps will fail: switch off “Run script steps in a sandbox” in Settings ▸ Workflows to run them without one (Flint asks you once per folder).',
 }

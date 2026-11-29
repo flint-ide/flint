@@ -57,7 +57,7 @@ The full reference, with every detail and all keyboard shortcuts, is in [docs/FE
 - One tab area for files, terminals, agent chats, SQL consoles and diffs, with IntelliJ-style back/forward history
 - File tree with in-place rename, Move to Trash and a full context menu; several folders in one window
 - `⌘P` go to file and workspace-wide search and replace, powered by ripgrep, with no up-front indexing
-- Language servers for Go, TypeScript/JavaScript, Python, Rust, C/C++, Java, C#, Kotlin, Swift, Ruby, PHP, Zig, Lua, Bash, YAML and TOML (gopls, rust-analyzer, vtsls, basedpyright, clangd, jdtls, …; they start when installed), and any other server you add in Settings: completion, hover and parameter info, go to definition, implementations and symbols, find usages, rename, quick fixes and refactorings, formatting (also on save), live diagnostics
+- Language servers for Go, TypeScript/JavaScript, Python and Rust (gopls, vtsls / typescript-language-server, basedpyright / pyright, rust-analyzer) out of the box; other languages come as extensions from the catalog (Flint suggests the right one when you open a file it doesn't know), and any other server can be set in Settings: completion, hover and parameter info, go to definition, implementations and symbols, find usages, rename, quick fixes and refactorings, formatting (also on save), live diagnostics
 - Files edited by agents reload in place as they change
 - `⌘I` *Edit with Agent* on the selection, optional ghost-text completions from a local model (Ollama or any OpenAI-compatible server), and a Vim mode
 

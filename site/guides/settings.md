@@ -145,7 +145,7 @@ You can also edit `settings.json` itself: in a Flint editor tab, in another edit
 - **Deleting the file** gives the default settings, once it has stayed deleted for a second (editors that delete and recreate the file are fine).
 - **The Settings tab doesn't overwrite your edit.** If the file changed since the Settings tab last read it, a change made in the tab is not saved: the tab shows the file, and a message names what was not saved, so you can make that change again. While the file has an error, changes in the tab are not saved: fix the file first.
 - **Some values need a restart.** `sessions.background` takes effect the next time Flint starts, and `watchExclude` applies to folders opened afterwards. When one of them differs from what Flint uses, Settings shows *Takes effect after restart* (or *when a folder is opened again*) next to it.
-- **A symlinked file is followed**: if `settings.json` links into a dotfiles repository, an edit or a `git pull` there applies too. (Saving from the Settings tab replaces the link with a regular file.)
+- **A symlinked file is followed**: if `settings.json` links into a dotfiles repository, an edit or a `git pull` there applies too, and saving from the Settings tab writes to the linked file, so the link stays.
 - Only this file is ever read as your settings. Files in a repository, such as `.vscode/settings.json` or `.flint/`, are never applied as settings.
 
 ## Import

@@ -4,6 +4,7 @@ package clisock
 
 import (
 	"errors"
+	"flint/internal/agenthost/hostmode"
 	"net"
 	"os"
 	"os/exec"
@@ -83,7 +84,7 @@ func TestPinPeerOfASocket(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	pid, err := peerPID(c)
+	pid, err := hostmode.PeerPID(c)
 	if err != nil || pid != os.Getpid() {
 		t.Fatalf("peer = %d, %v", pid, err)
 	}

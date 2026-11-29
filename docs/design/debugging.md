@@ -133,6 +133,8 @@ No test needs debugpy, js-debug or Node; fake adapters speak DAP, as in `interna
 
 ## Unverified behaviour to check before the step that relies on it
 
+Checked during implementation with debugpy 1.8.22 and js-debug-dap 1.97.1 (the `integration` tests): port 0 and the listening line, `startDebugging` with `launch` and `__pendingTargetId`, breakpoints on the root, debugpy's output events, a node command line given as `runtimeArgs` only (no `program`) and an npm script whose `node` is a nested child all work as assumed. Two surprises: js-debug numbers stack frames from 0, so "no frame" for evaluate is now -1; Python quotes the module in `No module named 'debugpy'`. A `command` configuration running `node` passes all of its arguments as `runtimeArgs` rather than splitting out `program`, so flags with values (`-r ts-node/register`) need no parsing. TypeScript through `node <file>` was not checked (Node 22 here).
+
 - **js-debug's server with port 0.** That `dapDebugServer.js 0 127.0.0.1` listens on a free port and prints `Debug server listening at 127.0.0.1:<port>` on stdout (the current source does `server.listen(port, host)` and logs `server.address()`); if not, Flint picks a free port itself and passes it.
 - **The child request.** That `startDebugging` asks for `launch` or `attach` with a configuration carrying `__pendingTargetId`, and that the child accepts it after `initialize` without `supportsStartDebuggingRequest`. nvim-dap does exactly this.
 - **Breakpoints on the root.** That the root js-debug session accepts and ignores `setBreakpoints` and `configurationDone`; if it refuses them, they go to children only.

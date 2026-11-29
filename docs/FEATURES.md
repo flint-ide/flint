@@ -65,7 +65,7 @@ Files, terminals, agent chats, SQL consoles and diffs share one tab area, with f
 ### File tree
 
 - Virtualized tree with selection (click, `⌘`+click, `⇧`+click, arrow keys).
-- Right-click opens a context menu: New File / New Folder and Rename, edited in place (`F2` / `↵`); Move to Trash (`⌘⌫` / Delete, with confirmation, also for multiple selected items); Copy Path / Copy Relative Path; Reveal in Finder; Open in Terminal; Find in Folder; Add to Agent Chat. On test files it adds Run Tests (and Debug Tests for Go); inside a repository, Show History; on changed files, Show Diff and Rollback.
+- Right-click opens a context menu: New File / New Folder and Rename, edited in place (`F2` / `↵`); Move to Trash (`⌘⌫` / Delete, with confirmation, also for multiple selected items); Copy Path / Copy Relative Path; Reveal in Finder; Open in Terminal; Find in Folder; Add to Agent Chat. On test files it adds Run Tests and Debug Tests (and Profile Tests for Go); on Python, JavaScript and TypeScript files, Debug File; inside a repository, Show History; on changed files, Show Diff and Rollback.
 - This is the same context menu used by the terminal and the editor gutter (`openContextMenu`).
 - Open tabs (including file history tabs) and breakpoints follow a rename. Tabs of deleted files are closed.
 
@@ -365,13 +365,15 @@ PR review inside the IDE through GitHub's REST and GraphQL APIs (`internal/githu
   - `command`: a program with arguments, or a shell line;
   - `go`: build a package or file, then run the binary;
   - `npm`: a `package.json` script; the package manager is chosen from the lockfile;
-  - `make`.
+  - `make`;
+  - `python`: a script (`program`, relative to the working directory) or a module (`module`, e.g. `pytest` with `args: ["tests/test_api.py::test_login", "-x"]`), run with the interpreter from Settings ▸ Debugger, else the folder's `.venv`/`venv`, else `python3` (Run and Debug use the same one).
 - Working directory, environment variables and a "before launch" step.
 - Without configurations Flint detects Go `main` packages, `Makefile` targets and `package.json` scripts on its own (they are written to the file only after you edit them).
 - Selector with ▶ Run / ↻ Rerun / ■ Stop in the title bar. Output goes to a tab with xterm.js and clickable `path:line`.
 - The process runs in a PTY in its own process group, so Stop (SIGINT, then SIGKILL after 3 s) also ends child processes (`go run`, `npm run`).
 - A run that ends with a non-zero exit code, is killed by a signal you did not send with Stop, or fails to start shows **Fix with agent** in its tab ("Fix Failed Run with Agent" in the palette: the active run tab, else the last run): the draft gets the configuration's name and type, its command line, the working directory, the **names** (never the values) of the environment variables it sets, how it ended and the last 80 lines of output (colours and progress redraws removed, lines cut at 500 characters).
-- The `debug` field is reserved for the DAP debugger (`dlv dap`), and `profileURL` points at the program's `net/http/pprof` endpoint for profiling (see [Profiling](#profiling-go)).
+- Which configurations debug (`runconfig.DebugTargetOf`, shown under the configuration editor): `go` with Delve; `python`, and `command` configurations running `python…` with a script or `-m module`, with debugpy; `npm`, and `command` configurations running `node`, with js-debug. A `command` given as a shell line counts only when it is plain words (no quotes, variables or operators); interpreter flags before a Python script (`-u`) make it run-only. `make` and other commands are run-only.
+- The `debug` field tunes debugging: `adapter` (`dlv`, `debugpy` or `js-debug`, a name never a program, and it must match), `stopOnEntry`, and `args` (Delve only; debugpy and js-debug ignore them, so a committed file can't add adapter arguments). `profileURL` points at the program's `net/http/pprof` endpoint for profiling (see [Profiling](#profiling-go)).
 
 ### Tests
 
@@ -384,13 +386,18 @@ PR review inside the IDE through GitHub's REST and GraphQL APIs (`internal/githu
 
 ### Debugger
 
-- Go through Delve (`dlv dap`; the DAP client is written in Go: `internal/dap`).
-- The bug button next to ▶ in the title bar (`⌃D`) debugs the selected `go` configuration; `⇧`-click on ▶ next to a test debugs that test.
-- Breakpoints: click in the gutter of `.go` files, or `⌘F8`. They move with edits and are part of the saved session.
+- Go through Delve (`dlv dap`), Python through debugpy (`python -m debugpy.adapter`, on stdio), JavaScript and TypeScript through js-debug's DAP server (`dapDebugServer.js`, over a loopback TCP port, one child session per Node process it starts); the DAP client is written in Go (`internal/dap`). Extensions can add more (`contributes.debuggers`).
+- The bug button next to ▶ in the title bar (`⌃D`) debugs the selected configuration when it can be debugged (see [Run configurations](#run-configurations-intellij-style)); `⇧`-click on ▶ next to a Go or JavaScript test debugs that test (node:test selects it by name; jest and vitest run the whole file, as their runs do), and "Debug Tests in File" debugs a test file's tests.
+- **Debug File** (palette, file tree, ▶ menu) runs a `.py` file as a script, or under pytest when it is a test file (`test_*.py`, `*_test.py`), and a `.js` `.mjs` `.cjs` `.ts` `.mts` `.cts` file with `node <file>` (TypeScript needs a Node that strips types, 22.18 or later). An enabled extension debugger for the file's language keeps Debug File for that language; configurations and tests always use the built-in debuggers.
+- Breakpoints: click in the gutter of `.go`, `.py`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts` files and of files an enabled extension debugs, or `⌘F8`. They move with edits and are part of the saved session; a session gets only its debugger's file types. Python and Node sessions stop on uncaught exceptions (so **Fix with agent** shows, as on a Go panic).
+- A Node session follows the process that stopped last (an `npm` script's `node`, a test runner's workers), at most 16 processes per session.
 - When stopped, the editor shows the current line, and the *Debug* tab shows stack frames, variables (expanded lazily) and a console with program output and expression evaluation.
 - Stepping: `F9` resume, `F8` step over, `F7` step into, `⇧F8` step out, `⌘F2` stop.
 - While paused the toolbar has **Fix with agent** (stopped on a panic or exception) or **Ask agent** (a breakpoint or step); "Ask Agent about Debugger Stop" in the palette. The draft gets the stop reason, the adapter's text and the exception's description (DAP `exceptionInfo`, cut at 4 KiB), the top 10 frames as `function (path:line)`, and the shown frame's top-level variables (at most 40, values cut at 120 characters, not expanded), with the frame's line attached. Nothing is evaluated, so asking does not change the program's state.
-- Requires `dlv` (`go install github.com/go-delve/delve/cmd/dlv@latest`) and macOS developer mode (`sudo DevToolsSecurity -enable`).
+- Requires, for Go, `dlv` (`go install github.com/go-delve/delve/cmd/dlv@latest`) and macOS developer mode (`sudo DevToolsSecurity -enable`); for Python, debugpy installed for the interpreter (`<python> -m pip install debugpy`; the console says so when it is missing); for JavaScript and TypeScript, js-debug: `js-debug-dap-<version>.tar.gz` from [its releases](https://github.com/microsoft/vscode-js-debug/releases), unpacked, with Settings ▸ Debugger ▸ js-debug set to `js-debug/src/dapDebugServer.js`, or Mason's `js-debug-adapter` on `PATH` or in its default folder. Flint downloads neither.
+- **Settings ▸ Debugger** (`debug.python`, `debug.jsDebug`, `debug.node` in `settings.json`, never in project files): a name on `PATH`, an absolute path or one under `~/`; each shows what Flint would use now.
+- **Restricted Mode**: Python and Node debugging (configurations, Debug File, tests) start only in a trusted folder and never in a confined agent's worktree, checked before anything is looked up, because the interpreter, the `.venv` and the scripts are the folder's code. Go debugging is unchanged.
+- Not yet: the Python test gutter (debug pytest through a `python` configuration or Debug File), picking a test by name in jest and vitest, detected Python configurations, a process picker for Node sessions and Python subprocesses, attaching to a running process or a remote one, browser debugging, choosing exception breakpoints and `justMyCode`, conditional breakpoints and logpoints in the UI, tool check rows for debugpy and js-debug, debugging from `flint` or the headless daemon.
 
 ### Profiling (Go)
 
@@ -572,6 +579,7 @@ A folder opened for the first time is untrusted until you click **Trust Folder**
 - lists the folder's `.flint/prompts` marked "untrusted repo", and never lets them replace a built-in or personal prompt of the same name;
 - loads no repository agent definitions (`.flint/agents`) and only counts them, so Settings ▸ Agents can say how many were ignored;
 - refuses the Projects feature's **Delegate** for a repository checkout in the folder (reading a project is not restricted), so no agent starts there until you trust it; a project in the folder is left out of `get_project`, refused by Plan with Agent…, Add Project Context… and `add_project_item`, and Delegate of its items (also a waiting start, with its own wording) asks first in a native dialog that shows what will be sent, its `PROJECT.md` included; its agents get only what that dialog showed; a joint group needs every repository and worktree trusted; a clone into an untrusted folder is untrusted until trusted, and a clone into a trusted folder (trusted at once) is refused for an untrusted project and announced for a trusted one;
+- does not start Python or Node debugging (debugpy runs the folder's `.venv` interpreter and scripts; js-debug runs its npm scripts and programs) nor an extension's debugger; Go debugging is unchanged;
 - runs Git without hooks, even on commit and push (`core.hooksPath=/dev/null`).
 
 Regardless of trust:

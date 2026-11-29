@@ -20,12 +20,13 @@ Flint still runs the tools you installed: `git`, and the agent CLIs (`claude`, `
 ## Start the daemon
 
 ```sh
-flint daemon [--trust] [--allow-detached] [--no-console] <folder>…
+flint daemon [--trust] [--allow-detached] [--allow-desktop] [--no-console] <folder>…
 ```
 
 - **Folders.** One to 16. The first is the primary folder, the others are added to the workspace, as with **Open Folder** and **Add Folder to Workspace**.
 - **`--trust`** trusts the folders, recorded like the **Trust** button, so the desktop app sees the same trust afterwards. Without it a folder stays in [Restricted Mode](../guides/restricted-mode.md) (no workflows or agent tasks there), unless you trusted it before. Flint never trusts a folder by itself.
 - **`--allow-detached`** lets commands that change something come from processes without a terminal: a CI step, a cron job. See [CI](#ci).
+- **`--allow-desktop`** lets Flint's desktop app on another computer drive this daemon over ssh: its runs, agent tasks and chats, with gates approved in that window. See [Work on a remote machine](work-on-a-remote-machine.md). Use it only where agents on this machine run sandboxed or are trusted with your SSH access.
 - **`--no-console`** asks nothing on the daemon's terminal: every question is refused.
 
 The daemon prints its version, each folder with "trusted" or "Restricted Mode", where its log is, whether it asks on this terminal, and `ready`. It runs until Ctrl-C, `SIGTERM` or `SIGHUP`, then stops like quitting the app: running agent turns are interrupted and recorded, and runs resume at the next start.

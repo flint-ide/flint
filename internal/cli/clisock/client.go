@@ -32,6 +32,7 @@ const dialTimeout = 5 * time.Second
 // window and shows no Dock icon.
 func Main() {
 	args := os.Args[1:]
+	bridgeMain(args)
 	if msg := joined(args); msg != "" {
 		fmt.Fprintln(os.Stderr, msg)
 		os.Exit(cli.ExitUsage)

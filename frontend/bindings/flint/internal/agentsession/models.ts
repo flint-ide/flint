@@ -74,6 +74,153 @@ export class Diff {
 }
 
 /**
+ * Event is one update streamed to the UI. Only the fields relevant to Kind are set.
+ */
+export class Event {
+    "sessionId": string;
+
+    /**
+     * Seq numbers events per session (from 1) so the UI can restore order when the
+     * transport delivers them out of order (Wails' dev server does).
+     */
+    "seq": number;
+    "kind": string;
+    "text"?: string;
+    "toolCall"?: ToolCall | null;
+    "plan"?: PlanEntry[];
+    "permission"?: PermissionRequest | null;
+
+    /**
+     * RequestID identifies the permission request a KindPermissionSettled refers to.
+     */
+    "requestId"?: string;
+    "stopReason"?: string;
+    "usage"?: Usage | null;
+
+    /**
+     * Origin is set on a KindUserMessage that did not come from the person
+     * at the keyboard but from another chat (orchestration): the UI shows it
+     * as "from <agent>". Messages typed in the chat itself carry none.
+     */
+    "origin"?: Origin | null;
+
+    /** Creates a new Event instance. */
+    constructor($$source: Partial<Event> = {}) {
+        if (!("sessionId" in $$source)) {
+            this["sessionId"] = "";
+        }
+        if (!("seq" in $$source)) {
+            this["seq"] = 0;
+        }
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Event instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Event {
+        const $$createField4_0 = $$createType1;
+        const $$createField5_0 = $$createType3;
+        const $$createField6_0 = $$createType5;
+        const $$createField9_0 = $$createType7;
+        const $$createField10_0 = $$createType9;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("toolCall" in $$parsedSource) {
+            $$parsedSource["toolCall"] = $$createField4_0($$parsedSource["toolCall"]);
+        }
+        if ("plan" in $$parsedSource) {
+            $$parsedSource["plan"] = $$createField5_0($$parsedSource["plan"]);
+        }
+        if ("permission" in $$parsedSource) {
+            $$parsedSource["permission"] = $$createField6_0($$parsedSource["permission"]);
+        }
+        if ("usage" in $$parsedSource) {
+            $$parsedSource["usage"] = $$createField9_0($$parsedSource["usage"]);
+        }
+        if ("origin" in $$parsedSource) {
+            $$parsedSource["origin"] = $$createField10_0($$parsedSource["origin"]);
+        }
+        return new Event($$parsedSource as Partial<Event>);
+    }
+}
+
+/**
+ * ModelUsage is one model's part of a turn. InputTokens includes the cache.
+ */
+export class ModelUsage {
+    "model": string;
+    "inputTokens": number;
+    "outputTokens": number;
+    "cacheReadTokens"?: number;
+    "cacheWriteTokens"?: number;
+
+    /**
+     * CacheWrite1hTokens is the one-hour part of CacheWriteTokens, when split.
+     */
+    "cacheWrite1hTokens"?: number;
+    "costUsd": number;
+
+    /** Creates a new ModelUsage instance. */
+    constructor($$source: Partial<ModelUsage> = {}) {
+        if (!("model" in $$source)) {
+            this["model"] = "";
+        }
+        if (!("inputTokens" in $$source)) {
+            this["inputTokens"] = 0;
+        }
+        if (!("outputTokens" in $$source)) {
+            this["outputTokens"] = 0;
+        }
+        if (!("costUsd" in $$source)) {
+            this["costUsd"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ModelUsage instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ModelUsage {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ModelUsage($$parsedSource as Partial<ModelUsage>);
+    }
+}
+
+/**
+ * Origin says which chat sent a message that did not come from the web view.
+ */
+export class Origin {
+    "sessionId": string;
+    "agent": string;
+    "role"?: string;
+
+    /** Creates a new Origin instance. */
+    constructor($$source: Partial<Origin> = {}) {
+        if (!("sessionId" in $$source)) {
+            this["sessionId"] = "";
+        }
+        if (!("agent" in $$source)) {
+            this["agent"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Origin instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Origin {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Origin($$parsedSource as Partial<Origin>);
+    }
+}
+
+/**
  * PermissionOption is one answer to a PermissionRequest.
  */
 export class PermissionOption {
@@ -137,7 +284,7 @@ export class PermissionRequest {
      */
     static createFrom($$source: any = {}): PermissionRequest {
         const $$createField1_0 = $$createType0;
-        const $$createField2_0 = $$createType2;
+        const $$createField2_0 = $$createType11;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("toolCall" in $$parsedSource) {
             $$parsedSource["toolCall"] = $$createField1_0($$parsedSource["toolCall"]);
@@ -146,6 +293,46 @@ export class PermissionRequest {
             $$parsedSource["options"] = $$createField2_0($$parsedSource["options"]);
         }
         return new PermissionRequest($$parsedSource as Partial<PermissionRequest>);
+    }
+}
+
+/**
+ * PlanEntry is one item of the agent's plan / todo list.
+ */
+export class PlanEntry {
+    "content": string;
+
+    /**
+     * pending | in_progress | completed
+     */
+    "status": string;
+
+    /**
+     * high | medium | low (optional)
+     */
+    "priority": string;
+
+    /** Creates a new PlanEntry instance. */
+    constructor($$source: Partial<PlanEntry> = {}) {
+        if (!("content" in $$source)) {
+            this["content"] = "";
+        }
+        if (!("status" in $$source)) {
+            this["status"] = "";
+        }
+        if (!("priority" in $$source)) {
+            this["priority"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PlanEntry instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PlanEntry {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new PlanEntry($$parsedSource as Partial<PlanEntry>);
     }
 }
 
@@ -258,10 +445,10 @@ export class Profile {
      * Creates a new Profile instance from a string or object.
      */
     static createFrom($$source: any = {}): Profile {
-        const $$createField1_0 = $$createType3;
-        const $$createField2_0 = $$createType3;
-        const $$createField4_0 = $$createType3;
-        const $$createField6_0 = $$createType3;
+        const $$createField1_0 = $$createType12;
+        const $$createField2_0 = $$createType12;
+        const $$createField4_0 = $$createType12;
+        const $$createField6_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tools" in $$parsedSource) {
             $$parsedSource["tools"] = $$createField1_0($$parsedSource["tools"]);
@@ -411,11 +598,11 @@ export class SandboxView {
      * Creates a new SandboxView instance from a string or object.
      */
     static createFrom($$source: any = {}): SandboxView {
-        const $$createField1_0 = $$createType3;
-        const $$createField3_0 = $$createType3;
-        const $$createField4_0 = $$createType3;
-        const $$createField6_0 = $$createType3;
-        const $$createField7_0 = $$createType3;
+        const $$createField1_0 = $$createType12;
+        const $$createField3_0 = $$createType12;
+        const $$createField4_0 = $$createType12;
+        const $$createField6_0 = $$createType12;
+        const $$createField7_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("writes" in $$parsedSource) {
             $$parsedSource["writes"] = $$createField1_0($$parsedSource["writes"]);
@@ -490,8 +677,8 @@ export class SessionInfo {
      * Creates a new SessionInfo instance from a string or object.
      */
     static createFrom($$source: any = {}): SessionInfo {
-        const $$createField5_0 = $$createType6;
-        const $$createField6_0 = $$createType8;
+        const $$createField5_0 = $$createType14;
+        const $$createField6_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("profile" in $$parsedSource) {
             $$parsedSource["profile"] = $$createField5_0($$parsedSource["profile"]);
@@ -545,8 +732,8 @@ export class ToolCall {
      * Creates a new ToolCall instance from a string or object.
      */
     static createFrom($$source: any = {}): ToolCall {
-        const $$createField4_0 = $$createType3;
-        const $$createField7_0 = $$createType10;
+        const $$createField4_0 = $$createType12;
+        const $$createField7_0 = $$createType18;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("paths" in $$parsedSource) {
             $$parsedSource["paths"] = $$createField4_0($$parsedSource["paths"]);
@@ -558,15 +745,93 @@ export class ToolCall {
     }
 }
 
+/**
+ * Usage reports consumption, when known.
+ */
+export class Usage {
+    "inputTokens": number;
+    "outputTokens": number;
+    "costUsd": number;
+
+    /**
+     * ContextTokens is the context fill after the turn (the last model call's
+     * input incl. cache) and ContextWindow the model's limit; zero when unknown.
+     */
+    "contextTokens"?: number;
+    "contextWindow"?: number;
+
+    /**
+     * CacheReadTokens and CacheWriteTokens are the part of InputTokens read
+     * from or written to the prompt cache, when the agent reports them.
+     */
+    "cacheReadTokens"?: number;
+    "cacheWriteTokens"?: number;
+
+    /**
+     * CacheWrite1hTokens is the part of CacheWriteTokens written with the
+     * one-hour cache lifetime, when the agent reports the split (the rest
+     * is the five-minute lifetime, or unsplit).
+     */
+    "cacheWrite1hTokens"?: number;
+
+    /**
+     * Model is the model that answered the turn, when the agent says.
+     */
+    "model"?: string;
+
+    /**
+     * Models splits the turn by model when the agent reports that (Claude
+     * Code's sub-agents may use another model); empty otherwise.
+     */
+    "models"?: ModelUsage[];
+
+    /** Creates a new Usage instance. */
+    constructor($$source: Partial<Usage> = {}) {
+        if (!("inputTokens" in $$source)) {
+            this["inputTokens"] = 0;
+        }
+        if (!("outputTokens" in $$source)) {
+            this["outputTokens"] = 0;
+        }
+        if (!("costUsd" in $$source)) {
+            this["costUsd"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Usage instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Usage {
+        const $$createField9_0 = $$createType20;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("models" in $$parsedSource) {
+            $$parsedSource["models"] = $$createField9_0($$parsedSource["models"]);
+        }
+        return new Usage($$parsedSource as Partial<Usage>);
+    }
+}
+
 // Private type creation functions
 const $$createType0 = ToolCall.createFrom;
-const $$createType1 = PermissionOption.createFrom;
-const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = $Create.Array($Create.Any);
+const $$createType1 = $Create.Nullable($$createType0);
+const $$createType2 = PlanEntry.createFrom;
+const $$createType3 = $Create.Array($$createType2);
 const $$createType4 = PermissionRequest.createFrom;
-const $$createType5 = Profile.createFrom;
-const $$createType6 = $Create.Nullable($$createType5);
-const $$createType7 = SandboxView.createFrom;
-const $$createType8 = $Create.Nullable($$createType7);
-const $$createType9 = Diff.createFrom;
-const $$createType10 = $Create.Array($$createType9);
+const $$createType5 = $Create.Nullable($$createType4);
+const $$createType6 = Usage.createFrom;
+const $$createType7 = $Create.Nullable($$createType6);
+const $$createType8 = Origin.createFrom;
+const $$createType9 = $Create.Nullable($$createType8);
+const $$createType10 = PermissionOption.createFrom;
+const $$createType11 = $Create.Array($$createType10);
+const $$createType12 = $Create.Array($Create.Any);
+const $$createType13 = Profile.createFrom;
+const $$createType14 = $Create.Nullable($$createType13);
+const $$createType15 = SandboxView.createFrom;
+const $$createType16 = $Create.Nullable($$createType15);
+const $$createType17 = Diff.createFrom;
+const $$createType18 = $Create.Array($$createType17);
+const $$createType19 = ModelUsage.createFrom;
+const $$createType20 = $Create.Array($$createType19);

@@ -12,6 +12,7 @@ import {
   type CheckResult,
   type Machine,
 } from '../../lib/machines'
+import { openMachineWorkspace } from '../../features/remoteworkspace/store'
 import { checkMachine, checkMachineList, MachinesAPI, refreshMachines, useMachines } from '../../store/machines'
 import { errorMessage } from '../../api/backend'
 import { showToast } from '../../store/dialog'
@@ -40,7 +41,10 @@ export function MachinesSection() {
         Terminals can run on another computer over your own ssh: key-based login only (ssh runs in BatchMode, so it never asks for a
         password), using your ssh configuration, agent and known hosts. Flint stores no credential and installs nothing there. Open one
         with "New Terminal on Machine…". Closing a tab ends its shell; closing Flint leaves it running on the machine. Files, the editor, git
-        and search stay on this computer, and agent chats on a machine are not available yet.
+        and search stay on this computer. "Open Remote Workspace…" (the button below, or the command palette) drives Flint's headless daemon
+        on a machine: its workflow runs, agent tasks and agent chats, with gates approved in this window. Start the daemon there with{' '}
+        <code>flint daemon --allow-desktop --trust &lt;folder&gt;</code>; files, search, git and language servers there are not in this
+        window yet.
       </p>
       {issues.length > 0 && (
         <div className="settings-note error" role="alert">
@@ -109,6 +113,9 @@ function MachineRows({ machine, index, list }: { machine: Machine; index: number
       <div className="settings-actions">
         <Button variant="plain" onClick={() => void runCheck()} disabled={probe?.busy} title="Runs the command with --version over ssh and reads the answer">
           Check
+        </Button>
+        <Button variant="plain" onClick={() => openMachineWorkspace(machine.id)} title="Shows the folders of Flint's daemon on the machine, after asking you to confirm the ssh command">
+          Open Remote Workspace…
         </Button>
         <Button variant="plain" onClick={remove}>Remove {machineLabel(machine)}</Button>
         {probe?.busy && <span className="muted">Asking the machine…</span>}

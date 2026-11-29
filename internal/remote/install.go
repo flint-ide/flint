@@ -99,3 +99,46 @@ func Install(settings.Machine) InstallInstructions {
 		},
 	}
 }
+
+// The headless build's archive, which remote workspaces need (the host-only
+// archive above has no daemon): releases publish it as
+// Flint-headless-vX.Y.Z-linux-<arch>.tar.gz (docs/design/remote-workspaces.md).
+const (
+	// HeadlessArtifactFormat is the archive name for a version and an
+	// architecture.
+	HeadlessArtifactFormat = "Flint-headless-v%s-linux-%s.tar.gz"
+	// DaemonCommand starts the daemon the desktop app can drive; <folder> is
+	// the folder to serve.
+	DaemonCommand = "flint daemon --allow-desktop --trust <folder>"
+)
+
+// HeadlessArtifact is the headless archive's name.
+func HeadlessArtifact(version, goarch string) string {
+	return fmt.Sprintf(HeadlessArtifactFormat, version, goarch)
+}
+
+// InstallDaemon returns the steps that install the headless build and start
+// its daemon for remote workspaces. They are text only: nothing runs, and the
+// archive's checksum is the user's to check.
+func InstallDaemon() InstallInstructions {
+	names := []string{HeadlessArtifact("X.Y.Z", "amd64"), HeadlessArtifact("X.Y.Z", "arm64")}
+	const example = "Flint-headless-vX.Y.Z-linux-<arch>.tar.gz"
+	return InstallInstructions{
+		ReleasesURL: ReleasesURL, Artifacts: names, Command: InstalledCommand,
+		Steps: []InstallStep{
+			{Title: "Find the machine's architecture", Command: "uname -m", Note: "x86_64 is amd64, aarch64 is arm64. Remote workspaces need a Linux machine."},
+			{Title: "Download the headless archive for it from the releases page, onto the machine", Note: ReleasesURL + " (" + example + "), the same version as this Flint."},
+			{
+				Title:   "Check the SHA-256 of the archive against the one on the releases page",
+				Command: fmt.Sprintf("echo \"%s  %s\" | sha256sum -c -", Sha256Placeholder, example),
+				Note:    "Do not go on if it does not say OK.",
+			},
+			{Title: "Unpack it into " + InstallDir, Command: fmt.Sprintf("mkdir -p %s && tar -xzf %s -C %s", InstallDir, example, InstallDir)},
+			{
+				Title: "Start the daemon for the folders you want to drive, in tmux or as a systemd user service", Command: InstalledCommand + " daemon --allow-desktop --trust <folder>",
+				Note: "Use --allow-desktop only where agents on that machine run sandboxed or are trusted with your ssh access. Questions the daemon asks are shown in this window.",
+			},
+			{Title: "Set this machine's command and open the workspace", Note: fmt.Sprintf("Set Command to %s if a non-interactive ssh shell does not have %s on its PATH, then Open Remote Workspace….", InstalledCommand, InstallDir)},
+		},
+	}
+}

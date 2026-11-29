@@ -175,3 +175,42 @@ func TestNewCommandResolvesSSHAtCallTime(t *testing.T) {
 		t.Error("newCommand accepted a vector that is not ssh's")
 	}
 }
+
+func TestDaemonArgvGolden(t *testing.T) {
+	tests := []struct {
+		name string
+		m    settings.Machine
+		want []string
+	}{
+		{"no port", machine(nil), append(slices.Clone(fixedOptions), "--", "me@dev.example.com", "flint", "--remote-stdio")},
+		{"with port and path command", machine(func(m *settings.Machine) { m.Port = 2222; m.Command = "~/.local/bin/flint" }),
+			append(slices.Clone(fixedOptions), "-p", "2222", "--", "me@dev.example.com", "~/.local/bin/flint", "--remote-stdio")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := DaemonArgv(tt.m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("argv\n got  %q\n want %q", got, tt.want)
+			}
+			// Nothing the user supplied can be taken for an option, and
+			// nothing secret is on the line.
+			dash := slices.Index(got, "--")
+			if dash < 0 || got[dash+1] != tt.m.Target || got[len(got)-1] != "--remote-stdio" {
+				t.Errorf("argv %q: user values must follow --", got)
+			}
+		})
+	}
+	for _, bad := range []settings.Machine{
+		machine(func(m *settings.Machine) { m.Target = "-oProxyCommand=evil" }),
+		machine(func(m *settings.Machine) { m.Command = "flint; rm -rf ~" }),
+		machine(func(m *settings.Machine) { m.Port = 70000 }),
+		machine(func(m *settings.Machine) { m.ID = "" }),
+	} {
+		if got, err := DaemonArgv(bad); err == nil {
+			t.Errorf("DaemonArgv(%+v) = %q, want an error", bad, got)
+		}
+	}
+}

@@ -84,6 +84,9 @@ func (a *API) cliCommands() []cli.Command {
 				for _, f := range c.List("repos") {
 					req.repos = append(req.repos, c.Path(f))
 				}
+				if who, ok := cli.CallerFrom(ctx); ok && who.Remote {
+					req.by = "Run started " + cli.RemoteBy
+				}
 				if who, ok := cli.CallerFrom(ctx); ok && who.Agent {
 					// An agent's start the user approved: like start_workflow, its
 					// script steps without a sandbox are refused, never asked.

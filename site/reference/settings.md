@@ -449,7 +449,7 @@ The programs Flint debugs Python and JavaScript/TypeScript with. Edited in **Set
 
 ### machines
 
-Remote machines whose terminals run over your own `ssh` (terminals only: files, editor, git, language servers and search stay local, and agent chats on a machine are not available yet). Edited in **Settings ▸ Machines**, which also has a Check button per machine and shows entries that were left out with the reason. See [Remote terminals](https://github.com/flint-ide/flint/blob/main/docs/FEATURES.md#remote-terminals). Flint starts `ssh` with `BatchMode`, so it never asks for a password: authenticate with a key or the SSH agent, and put hosts that need more (jump hosts, other keys) in `~/.ssh/config` under an alias used as the `target`. Flint stores no secret.
+Remote machines whose terminals run over your own `ssh` (for terminals, and for [remote workspaces](../how-to/work-on-a-remote-machine.md), which drive Flint's headless daemon there; files, editor, git, language servers and search stay local). Edited in **Settings ▸ Machines**, which also has a Check button per machine and shows entries that were left out with the reason. See [Remote terminals](https://github.com/flint-ide/flint/blob/main/docs/FEATURES.md#remote-terminals). Flint starts `ssh` with `BatchMode`, so it never asks for a password: authenticate with a key or the SSH agent, and put hosts that need more (jump hosts, other keys) in `~/.ssh/config` under an alias used as the `target`. Flint stores no secret.
 
 ```json
 "machines": [{ "id": "dev-box", "name": "Dev box", "target": "me@dev.example.com", "port": 22, "command": "flint" }]

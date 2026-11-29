@@ -15,6 +15,7 @@ import (
 	"flint/internal/agenthost/hostmode"
 	as "flint/internal/agentsession"
 	"flint/internal/agentsession/acpdriver"
+	"flint/internal/cli/clisock"
 	"flint/internal/extensions/sandbox"
 	"flint/internal/settings"
 )
@@ -23,6 +24,9 @@ import (
 // in these tests run os.Executable()) and as the background host
 // (background_e2e_test.go spawns os.Executable() --agent-host).
 func TestMain(m *testing.M) {
+	if len(os.Args) == 2 && os.Args[1] == "--remote-stdio" {
+		clisock.Main() // the bridge ssh starts, in the remote workspace tests (remote_e2e_test.go); exits
+	}
 	sandbox.Main() // the launcher of sandboxed script steps (features_steps_sandbox_test.go)
 	acptest.RunIfAgent()
 	if os.Getenv("FLINT_TEST_ECHO_LOOPBACK") == "1" {

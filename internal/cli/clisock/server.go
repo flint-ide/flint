@@ -30,6 +30,7 @@ import (
 	"flint/internal/agenthost/hostmode"
 	"flint/internal/cli"
 	"flint/internal/jsonrpc"
+	"flint/internal/remoteproto"
 )
 
 // Names of the command line's files in the run directory.
@@ -81,6 +82,17 @@ type Options struct {
 	// and Start. Start then does not take the lock again, and it calls
 	// Unlock when it fails or on Close.
 	Unlock func()
+	// Remote serves a remote session (a bridge's remote.open, accepted after
+	// the token and RemoteWho); nil refuses every one with RemoteOff.
+	Remote func(RemoteOpen) RemoteSession
+	// RemoteWho decides whether the bridge's process comes from an ssh
+	// server (ViaSSH with the system's tree); its error is the refusal.
+	RemoteWho func(pid int) (cli.Caller, error)
+	// RemoteOff is the refusal's sentence when Remote is nil ("" is
+	// RefusedDesktop).
+	RemoteOff string
+	// PinPeer pins the bridge's process (nil: PinPeer, the system's).
+	PinPeer func(c *net.UnixConn, pid int) (Pinned, error)
 }
 
 // Server serves the command line until Close.
@@ -92,10 +104,11 @@ type Server struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	open  atomic.Int32
-	mu    sync.Mutex
-	conns map[net.Conn]struct{}
-	wg    sync.WaitGroup
+	open    atomic.Int32
+	remotes atomic.Int32
+	mu      sync.Mutex
+	conns   map[net.Conn]struct{}
+	wg      sync.WaitGroup
 }
 
 // Start prepares the run directory, takes the lock (unless o.Unlock says
@@ -113,6 +126,9 @@ func Start(o Options) (*Server, error) {
 	}
 	if o.Registry == nil || o.Classify == nil {
 		return refuse(errors.New("clisock: Registry and Classify are required"))
+	}
+	if o.Remote != nil && o.RemoteWho == nil {
+		return refuse(errors.New("clisock: Remote needs RemoteWho"))
 	}
 	p := o.Paths
 	unlock := o.Unlock
@@ -219,18 +235,26 @@ func (s *Server) untrack(c net.Conn) {
 	_ = c.Close()
 }
 
-// serve answers one request on c, then closes it. The connection stays
-// read while the command runs, so a client that goes away (Ctrl-C) ends
+// serve answers one request on c, then closes it, or serves a remote
+// session when the first line is the bridge's remote.open. The connection
+// stays read while the command runs, so a client that goes away (Ctrl-C) ends
 // the command's context: a wait stops.
 func (s *Server) serve(c *net.UnixConn) {
 	pid, perr := peerPID(c)
 	_ = c.SetReadDeadline(time.Now().Add(requestWait))
-	var served atomic.Bool
+	var served, opened atomic.Bool
+	var session atomic.Pointer[RemoteSession]
 	var rpc *jsonrpc.Conn
 	rpc = jsonrpc.New(c, jsonrpc.Options{
 		MaxMessage:    cli.MaxMessage,
-		MaxConcurrent: 1,
+		MaxConcurrent: remoteproto.MaxInFlight,
 		OnRequest: func(ctx context.Context, method string, params json.RawMessage) (any, error) {
+			if rs := session.Load(); rs != nil {
+				return (*rs).Request(ctx, method, params)
+			}
+			if opened.Load() {
+				return nil, jsonrpc.Errorf(jsonrpc.CodeMethodNotFound, "the session is not open")
+			}
 			if method != cli.Method || served.Swap(true) {
 				return nil, jsonrpc.Errorf(jsonrpc.CodeMethodNotFound, "one %s per connection", cli.Method)
 			}
@@ -250,12 +274,40 @@ func (s *Server) serve(c *net.UnixConn) {
 			}
 			return cli.DispatchWith(ctx, s.o.Registry, req, cli.Env{Who: who, Confirm: s.o.Confirm, ConfirmAgent: s.o.ConfirmAgent}), nil
 		},
+		OnNotify: func(method string, params json.RawMessage) {
+			if rs := session.Load(); rs != nil {
+				(*rs).Notify(method, params)
+				return
+			}
+			// Only the bridge's one notification may come first, and only
+			// before a request: anything else ends the connection.
+			if method != remoteproto.MethodOpen || served.Load() || opened.Swap(true) {
+				rpc.Close(errors.New("unexpected first message"))
+				_ = c.Close()
+				return
+			}
+			rs := s.openRemote(c, pid, perr, rpc, params)
+			if rs == nil {
+				rpc.Close(errors.New("remote session refused"))
+				_ = c.Close()
+				return
+			}
+			session.Store(&rs)
+		},
 		AfterReply: func(string) {
+			if session.Load() != nil {
+				return
+			}
 			rpc.Close(nil)
 			_ = c.Close()
 		},
 	})
 	_ = rpc.Serve(c)
+	if rs := session.Load(); rs != nil {
+		(*rs).Close()
+		s.remotes.Add(-1)
+		s.logRemote("closed", "pid", pid)
+	}
 }
 
 // decode checks a request: the token first, then the bounds.

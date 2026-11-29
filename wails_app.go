@@ -32,6 +32,7 @@ func (l *lifecycle) ServiceShutdown() error {
 
 // emit sends an event to the frontend; a no-op before the application runs.
 func (a *App) emit(name string, data ...any) {
+	a.observeRemote(name, data)
 	if a.emitHook != nil {
 		a.emitHook(name, data...)
 		return

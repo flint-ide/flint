@@ -39,6 +39,7 @@ func TestParse(t *testing.T) {
 		{name: "one folder", args: []string{a}, want: Options{Folders: []string{a}}},
 		{name: "flags in any order", args: []string{a, "--trust", b, "--no-console", "--allow-detached"},
 			want: Options{Folders: []string{a, b}, Trust: true, NoConsole: true, AllowDetached: true}},
+		{name: "allow desktop", args: []string{"--allow-desktop", a, "--trust"}, want: Options{Folders: []string{a}, Trust: true, AllowDesktop: true}},
 		{name: "relative to cwd", args: []string{"a", "./b/"}, want: Options{Folders: []string{a, b}}},
 		{name: "after --", args: []string{"--trust", "--", "--trust"}, want: Options{Folders: []string{dash}, Trust: true}},
 		{name: "help", args: []string{"--help"}, want: Options{Help: true}},
@@ -73,5 +74,13 @@ func TestParse(t *testing.T) {
 func TestParseRelativeWithoutCwd(t *testing.T) {
 	if _, err := Parse([]string{"a"}, ""); err == nil {
 		t.Fatal("a relative folder without a working directory was accepted")
+	}
+}
+
+func TestUsageNamesAllowDesktop(t *testing.T) {
+	for _, want := range []string{"--allow-desktop", "ssh", "sandboxed"} {
+		if !strings.Contains(Usage, want) {
+			t.Errorf("the usage does not mention %q", want)
+		}
 	}
 }

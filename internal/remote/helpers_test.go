@@ -24,6 +24,9 @@ import (
 // --stdio") and the host it starts ("--agent-host --ready-fd=3") are this
 // same binary, run by the fake ssh below.
 func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "--remote-stdio" {
+		fakeDaemonMain() // never returns
+	}
 	if len(os.Args) > 1 && os.Args[1] == "--agent-host" {
 		hostmode.Main(hostmode.Options{Version: "remote-test", AllowShell: true}) // never returns
 		os.Exit(99)

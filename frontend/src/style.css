@@ -5847,3 +5847,89 @@ body.file-drop-target-active::after {
   outline: 2px solid var(--accent, currentColor);
   outline-offset: 2px;
 }
+
+/* ---------- remote workspaces (the tab of a folder on another machine) ---------- */
+.rw-page {
+  height: 100%;
+  overflow: auto;
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 24px 28px 48px;
+  line-height: 1.5;
+}
+.rw-page h1 {
+  margin: 0 0 12px;
+  font-size: 20px;
+  font-weight: 600;
+}
+.rw-page h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 22px 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  font-weight: 600;
+}
+.rw-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.rw-banner.error {
+  border-color: var(--danger, #d33);
+}
+.rw-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.rw-row.on {
+  background: var(--hover, rgba(127, 127, 127, 0.12));
+}
+.rw-grow {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.rw-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+}
+.rw-form,
+.rw-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 8px 0;
+}
+.rw-detail,
+.rw-chat {
+  margin: 8px 0 8px 12px;
+}
+.rw-steps {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+.rw-steps pre,
+.rw-log {
+  max-height: 240px;
+  overflow: auto;
+  margin: 4px 0;
+  white-space: pre-wrap;
+  user-select: text;
+}

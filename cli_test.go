@@ -21,6 +21,7 @@ import (
 	"flint/internal/features/projects"
 	"flint/internal/features/workflows"
 	"flint/internal/orchestrate"
+	"flint/internal/remoteproto"
 )
 
 // cliApp is a task fixture with the Projects and Workflows features built,
@@ -50,8 +51,8 @@ func TestCLICommandKinds(t *testing.T) {
 		"project start-when-ready", "project cancel-start", "project context", "project locate", "project clone",
 		"project cancel-clone", "project rename-config",
 		"project import-issues", "project refresh-issues", "project use-issue-title", "project report",
-		"task new", "task start", "task update", "task merge", "task pr", "task remove",
-		"chat questions", "chat allow", "chat deny",
+		"task new", "task start", "task update", "task merge", "task pr", "task remove", "task stop",
+		"chat questions", "chat allow", "chat deny", "chat list", "chat show", "chat send", "chat stop",
 	}
 	reads := []string{
 		"workflow list", "workflow show", "workflow coordinate",
@@ -360,5 +361,31 @@ func TestFlintScriptTellsAQuotedCommandLine(t *testing.T) {
 	out, _ := cmd.CombinedOutput()
 	if s := string(out); strings.Contains(s, "is one argument") || !strings.Contains(s, "task list") && !strings.Contains(s, "is not installed") {
 		t.Errorf("a folder named like a command was not opened: %s", out)
+	}
+}
+
+// Every command a remote workspace may run is a registered command, and none
+// of them lets an agent ask: a remote session is a person's, and these
+// commands are the desktop's panels.
+func TestRemoteCommandsAreRegistered(t *testing.T) {
+	_, reg := cliApp(t)
+	have := map[string]cli.Command{}
+	for _, c := range reg.Commands() {
+		have[c.Path] = c
+	}
+	for _, p := range remoteproto.Commands {
+		c, ok := have[p]
+		if !ok {
+			t.Errorf("remoteproto lists %q, which is not a command", p)
+			continue
+		}
+		if p != "workflow run" && p != "task new" && c.Agents == cli.AgentAsks && c.Kind == cli.Reads {
+			t.Errorf("%q", p)
+		}
+	}
+	for _, refused := range []string{"run continue", "run wait", "project list", "workflow new", "task remove", "task merge"} {
+		if remoteproto.Allowed(strings.Fields(refused)) == nil {
+			t.Errorf("%q is available to a remote workspace", refused)
+		}
 	}
 }

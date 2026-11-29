@@ -51,6 +51,8 @@ var headless struct {
 	console *console.Console
 	// allowDetached: --allow-detached.
 	allowDetached bool
+	// allowDesktop: --allow-desktop, remote workspaces may drive this daemon.
+	allowDesktop bool
 	// unlock releases the command line's lock, which the core takes before
 	// it reads any state and hands to the socket (cliLock); nil once handed.
 	unlock func()
@@ -241,6 +243,7 @@ func runCore(args []string) int {
 		return status
 	}
 	headless.allowDetached = o.AllowDetached
+	headless.allowDesktop = o.AllowDesktop
 	// Before NewApp: what the core starts for an agent inherits this
 	// environment.
 	scrubMultiplexerEnv()
@@ -302,6 +305,9 @@ func runCore(args []string) int {
 	}
 	if o.AllowDetached {
 		say("commands from processes without a terminal are allowed (--allow-detached)\n")
+	}
+	if o.AllowDesktop {
+		say("desktop: Flint's desktop app may drive this daemon over ssh (flint --remote-stdio)\n")
 	}
 	say("ready: flint help lists the commands\n")
 

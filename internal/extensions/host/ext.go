@@ -33,6 +33,10 @@ const (
 // backoffBase is the delay after the first crash (a variable for tests).
 var backoffBase = time.Second
 
+// startedHook, when set (tests only), runs between a process's handshake and
+// it becoming the running one.
+var startedHook func()
+
 // ext is one installed extension and its process, if any.
 type ext struct {
 	h       *Host
@@ -44,10 +48,13 @@ type ext struct {
 	mu       sync.Mutex
 	proc     *proc         // the running process, else nil
 	starting chan struct{} // closed when the start in progress ends
-	crashes  []time.Time
-	lastErr  string // why it last stopped on its own
-	failed   bool
-	visible  map[string]bool // its panels on screen
+	// stops counts calls to stop: a start in progress when stop is called
+	// does not become the running process (see session).
+	stops   int
+	crashes []time.Time
+	lastErr string // why it last stopped on its own
+	failed  bool
+	visible map[string]bool // its panels on screen
 	// docs are the open documents it was told about (editor/opened), with
 	// the sets that apply (documentKey); they keep it running like a panel.
 	docs     map[string]string
@@ -124,16 +131,37 @@ func (e *ext) session(ctx context.Context) (*proc, error) {
 		wait := e.backoff(time.Now())
 		ch := make(chan struct{})
 		e.starting = ch
+		stops := e.stops
 		e.stopTimer(&e.restart)
 		e.mu.Unlock()
 		e.h.changed()
 
 		p, err := e.startAfter(ctx, wait)
+		if startedHook != nil {
+			startedHook()
+		}
+		var cancelled error // stopped, turned off or quitting during the start
+		if err == nil {
+			cancelled = e.usable()
+		}
 		e.mu.Lock()
-		if err == nil && p.hasExited() {
+		if err == nil && cancelled == nil && e.stops != stops {
+			cancelled = errors.New("stopped while starting")
+		}
+		if err == nil && cancelled == nil && p.hasExited() {
 			err = errors.New("exited right after starting")
 		}
 		e.starting = nil
+		if cancelled != nil {
+			close(ch)
+			e.mu.Unlock()
+			e.log.add("flint", "start cancelled: "+cancelled.Error())
+			p.stop(e.h.o.StopTimeout)
+			// It may have drawn decorations since its handshake.
+			e.h.o.App.Emit(EventDecorationsCleared, ClearDecorationsEvent{Extension: e.id})
+			e.h.changed()
+			return nil, fmt.Errorf("%s did not start: %w", e.name(), cancelled)
+		}
 		close(ch)
 		var docs map[string]string
 		if err == nil {
@@ -274,6 +302,7 @@ func (e *ext) exited(p *proc, reason string) {
 func (e *ext) stop(why string) {
 	e.mu.Lock()
 	p := e.proc
+	e.stops++ // a start in progress ends with its process stopped
 	e.stopTimer(&e.idle)
 	e.stopTimer(&e.restart)
 	e.mu.Unlock()

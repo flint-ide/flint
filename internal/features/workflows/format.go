@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"flint/internal/agent"
 	"flint/internal/agentdefs"
 	"flint/internal/agenttask"
 	"flint/internal/prompts"
@@ -75,6 +76,9 @@ type Step struct {
 	Artifacts []string `json:"artifacts,omitempty"`
 	// If is when the step runs (nil = always).
 	If *Condition `json:"if,omitempty"`
+	// Model is the model of an agent or review step: a tier (fast, balanced,
+	// strong) or a model name, which needs Agent ("" = the agent's own).
+	Model string `json:"model,omitempty"`
 }
 
 // Source says where a workflow comes from.
@@ -98,7 +102,7 @@ type Workflow struct {
 }
 
 var (
-	stepKeys = []string{"type", "agent", "run", "on-fail", "workflow", "parallel", "artifacts", "if"}
+	stepKeys = []string{"type", "agent", "run", "on-fail", "workflow", "parallel", "artifacts", "if", "model"}
 	keyLine  = regexp.MustCompile(`^([A-Za-z][A-Za-z-]*):(.*)$`)
 )
 
@@ -248,6 +252,14 @@ func (s *Step) set(key, value string) error {
 			return fmt.Errorf("workflow %q is not a workflow's name", value)
 		}
 		s.Workflow = value
+	case "model":
+		if value == "" {
+			return errors.New("model needs a tier (fast, balanced or strong) or a model name")
+		}
+		if err := agent.CheckModel(value); err != nil {
+			return fmt.Errorf("model: %w (a tier is fast, balanced or strong)", err)
+		}
+		s.Model = value
 	case "parallel", "artifacts", "if":
 		return s.setNew(key, value)
 	}
@@ -284,6 +296,10 @@ func (s Step) check() error {
 			errs = append(errs, errors.New("a workflow step needs workflow: the name of a workflow"))
 		}
 		errs = append(errs, deny(s.Agent != "", "agent"), deny(s.Run != "", "run"), deny(s.OnFail != "", "on-fail"), deny(s.Text != "", "text"))
+	}
+	errs = append(errs, deny(s.Model != "" && s.Kind != KindAgent && s.Kind != KindReview, "model"))
+	if s.Model != "" && !agent.IsTier(s.Model) && s.Agent == "" && (s.Kind == KindAgent || s.Kind == KindReview) {
+		errs = append(errs, fmt.Errorf("model %s needs agent: model names belong to one engine (or use a tier: fast, balanced or strong)", s.Model))
 	}
 	errs = append(errs, s.checkNew())
 	return errors.Join(errs...)

@@ -79,10 +79,11 @@ func compatTrace(t *testing.T, w Workflow, find func(string) (Workflow, bool)) s
 }
 
 // compatGolden are compatTrace's hashes of the built-ins and the design's example, taken before the
-// keys parallel, artifacts and if were added.
+// keys parallel, artifacts and if were added; the built-ins' hashes were taken again when they got
+// their model tiers (TestBuiltinTiers pins the only difference).
 var compatGolden = map[string]string{
-	"bug-fix": "c488f9319eea48a5e4c2956674bcf8a33633966832a29bd56e58c5491241a2a6",
-	"feature": "21b6221dd7c399e8019eb0f6ab1b7da1dc31c809a0b80e0f44dca71d2b99ea2d",
+	"bug-fix": "dca699dae834a6e9145fd9203a9d8a910ccc617f412d0d9a51978519edf9861d",
+	"feature": "14da551ef00deb8170c4c3e72644516edf497120008b3b37075224faa21709ad",
 	"example": "2dfc9e02277faae3ffff073e0effa5a3be9198a6e1cc64c69e9fe47dcd91d38d",
 }
 
@@ -99,6 +100,31 @@ func TestBuiltinsBehaveAsBefore(t *testing.T) {
 		got := compatTrace(t, w, Find(list))
 		if want, ok := compatGolden[w.Name]; !ok || got != want {
 			t.Errorf("%s: trace %s, want %s", w.Name, got, want)
+		}
+	}
+}
+
+// TestBuiltinTiers pins the built-ins' model choice: the plan, the
+// reproduction and the review decide whether the work is right (strong),
+// implementing a written plan is the bulk of the tokens (balanced).
+func TestBuiltinTiers(t *testing.T) {
+	list, problems := Builtins()
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	want := map[string]map[string]string{
+		"feature": {"plan": "strong", "implement": "balanced", "review": "strong", "approve": ""},
+		"bug-fix": {"reproduce": "strong", "fix": "balanced", "review": "strong", "approve": ""},
+	}
+	for _, w := range list {
+		tiers, ok := want[w.Name]
+		if !ok {
+			continue
+		}
+		for _, s := range w.Steps {
+			if s.Model != tiers[s.ID] {
+				t.Errorf("%s/%s: model %q, want %q", w.Name, s.ID, s.Model, tiers[s.ID])
+			}
 		}
 	}
 }

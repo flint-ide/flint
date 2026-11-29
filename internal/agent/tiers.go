@@ -60,3 +60,51 @@ func TierModels(k Kind, settings map[string]string) map[string]string {
 	maps.DeleteFunc(out, func(_, model string) bool { return model == "" })
 	return out
 }
+
+// The layers ChooseModel decides between (ModelChoice.From).
+const (
+	// FromStep: the workflow step's own model.
+	FromStep = "step"
+	// FromAgent: the defined agent's model.
+	FromAgent = "agent"
+	// FromSettings: the engine's model from Settings ▸ Agents.
+	FromSettings = "settings"
+	// FromCLI: none set; the CLI's own default.
+	FromCLI = "cli"
+)
+
+// ModelChoice is the model a chat runs on and the layer that chose it.
+type ModelChoice struct {
+	// Model is the model to pass; "" leaves it to the CLI.
+	Model string
+	From  string
+}
+
+// ChooseModel decides the model of a chat on engine k with settings c.
+// Precedence, first that applies: step (a tier mapped on k, or a model name
+// when the step's agent pins engine stepEngine == k), defined (the same for a
+// defined agent's model, definedEngine its pinned engine), then c.Model, then
+// the CLI's own. A tier without a model on k does not apply.
+func ChooseModel(k Kind, c Config, step string, stepEngine Kind, defined string, definedEngine Kind) ModelChoice {
+	if m := layerModel(k, c, step, stepEngine); m != "" {
+		return ModelChoice{Model: m, From: FromStep}
+	}
+	if m := layerModel(k, c, defined, definedEngine); m != "" {
+		return ModelChoice{Model: m, From: FromAgent}
+	}
+	if c.Model != "" {
+		return ModelChoice{Model: c.Model, From: FromSettings}
+	}
+	return ModelChoice{From: FromCLI}
+}
+
+// layerModel is the model a layer's value names on engine k ("" = none).
+func layerModel(k Kind, c Config, value string, pinned Kind) string {
+	switch {
+	case IsTier(value):
+		return c.Tiers[value]
+	case value != "" && pinned == k:
+		return value
+	}
+	return ""
+}

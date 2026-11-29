@@ -43,6 +43,11 @@ type outcome struct {
 	// the note an agent step gets when it failed for one (Retry tells it).
 	kept     []Artifact
 	feedback string
+	// script: a script step's end, which records its kept output (out,
+	// when its attempt is set) and the failures read in it.
+	script   bool
+	out      OutputFile
+	failures string
 }
 
 func passed(output string) outcome { return outcome{pass: true, output: output} }
@@ -84,6 +89,9 @@ func (o outcome) apply(r Run, p policy, now int64) Run {
 func (o outcome) applyTo(r Run, m int, p policy, now int64) Run {
 	if o.pass && o.kept != nil {
 		r = r.withKept(m, o.kept)
+	}
+	if o.script {
+		r = r.withOutput(m, o.out, o.failures)
 	}
 	if !r.grouped() {
 		r = o.apply(r, p, now)
@@ -306,7 +314,13 @@ func (e *engine) takeScript(ctx context.Context, r Run, s stepStart) {
 	if err != nil {
 		o = failed(err.Error(), res.Output, false)
 	}
+	out, releaseOut := e.keepOutput(r, s.member, r.Records[s.member].Attempts, res.Log, res.LogCut)
+	defer releaseOut()
 	o, release := e.withArtifacts(ctx, r, s.member, o)
+	o.script, o.out = true, out
+	if err == nil && !res.Stopped && res.Error == "" && res.Code != 0 {
+		o.failures = scriptFailures(res.Log, res.Output)
+	}
 	_ = e.completeStep(id, s, func(r Run, m int, p policy, now int64) Run {
 		if res.ID != "" {
 			r = r.withRunTab(m, res.ID)

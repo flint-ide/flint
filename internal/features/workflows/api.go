@@ -214,6 +214,20 @@ func (a *API) Artifact(id, step, path string) (ArtifactContent, error) {
 	return a.engine.artifact(r, step, path)
 }
 
+// StepOutput returns the whole output Flint keeps of attempt n (0: the
+// latest kept) of the script step of run id ("" for the step that failed
+// last). Only a file the step's record lists as kept is read.
+func (a *API) StepOutput(id, step string, n int) (OutputContent, error) {
+	r, err := a.run(id)
+	if err != nil {
+		return OutputContent{}, err
+	}
+	if len(step) > maxArg || n < 0 {
+		return OutputContent{}, errors.New("Flint keeps no such output")
+	}
+	return a.engine.output(r, step, n)
+}
+
 // Remove forgets a run that is over; its agent task stays.
 func (a *API) Remove(id string) error {
 	if _, err := a.run(id); err != nil {

@@ -120,6 +120,7 @@ func (h featureHost) CreatePullRequests(ctx context.Context, ids []string, title
 	if !a.askUser(fmt.Sprintf("Create %d pull requests?", len(todo)), msg.String(), "Push and Create") {
 		return nil, errPRDeclined
 	}
+	created := map[string]bool{}
 	for _, p := range todo {
 		t := p.task
 		url, err := h.createOne(ctx, api, t, title, len(plans))
@@ -128,6 +129,7 @@ func (h featureHost) CreatePullRequests(ctx context.Context, ids []string, title
 			continue
 		}
 		p.res = &feature.PullRequestResult{Task: t.ID, URL: url}
+		created[url] = true
 	}
 	a.tasksChanged()
 	var links []string
@@ -137,7 +139,7 @@ func (h featureHost) CreatePullRequests(ctx context.Context, ids []string, title
 			links = append(links, p.res.URL)
 		}
 	}
-	h.linkPullRequests(ctx, hub, links)
+	h.linkPullRequests(ctx, hub, links, created)
 	return out, nil
 }
 
@@ -171,12 +173,18 @@ func (h featureHost) createOne(ctx context.Context, api *TaskAPI, t agenttask.Ta
 }
 
 // linkPullRequests comments on each pull request of urls with the others'
-// links. A failure is logged: the pull requests exist and are in the result.
-func (h featureHost) linkPullRequests(ctx context.Context, hub prHub, urls []string) {
+// links, but only on those in created (opened by this call), so a second
+// attempt after a partial failure does not repeat the comment on pull
+// requests that already have it. A failure is logged: the pull requests exist
+// and are in the result.
+func (h featureHost) linkPullRequests(ctx context.Context, hub prHub, urls []string, created map[string]bool) {
 	if len(urls) < 2 {
 		return
 	}
 	for i, u := range urls {
+		if !created[u] {
+			continue
+		}
 		owner, name, number, ok := parsePullURL(u)
 		if !ok {
 			continue

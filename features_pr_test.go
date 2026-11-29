@@ -109,6 +109,11 @@ func TestCreatePullRequestsForAJointGroup(t *testing.T) {
 	if err != nil || len(hub.prs) != prs+1 || asked != 1 || res[0].URL == "" || res[1].URL == "" || res[2].URL == "" {
 		t.Fatalf("again: %+v, %v (asked %d, %d new)", res, err, asked, len(hub.prs)-prs)
 	}
+	// Only the new pull request is commented on; the first two already have the comment.
+	if len(hub.comments) != 3 || !strings.Contains(hub.comments[2], "r3#43") ||
+		!strings.Contains(hub.comments[2], res[0].URL) || !strings.Contains(hub.comments[2], res[1].URL) {
+		t.Errorf("comments after the second call %q", hub.comments)
+	}
 }
 
 func TestCreatePullRequestsFailureInOneGoesOn(t *testing.T) {
@@ -169,4 +174,32 @@ func TestCreatePullRequestsRefusals(t *testing.T) {
 		t.Errorf("parsePullURL = %s %s %d %v", o, n, num, ok)
 	}
 	var _ feature.Host = h
+}
+
+func TestCreatePullRequestsRetryDoesNotRepeatComments(t *testing.T) {
+	j := newJointFixture(t, 3, 0)
+	made := j.createJoint("Add a flag")
+	h := featureHost{j.app}
+	hub := &fakeHub{fail: map[string]bool{made[2].Worktree: true}}
+	j.app.prHub = hub
+	j.app.ask = func(_, _, _ string) bool { return true }
+	ids := []string{made[0].ID, made[1].ID, made[2].ID}
+	for i, task := range made {
+		bare := filepath.Join(t.TempDir(), fmt.Sprintf("o%d.git", i))
+		gitT(t, task.Checkout, "init", "-q", "--bare", "-b", "main", bare)
+		gitT(t, task.Checkout, "remote", "add", "origin", bare)
+		commitT(t, task.Worktree, "b.txt", "b\n", "work")
+	}
+	res, err := h.CreatePullRequests(context.Background(), ids, "T")
+	if err != nil || res[2].URL != "" || len(hub.comments) != 2 {
+		t.Fatalf("first attempt: %+v, %v, comments %q", res, err, hub.comments)
+	}
+	hub.fail = nil
+	res, err = h.CreatePullRequests(context.Background(), ids, "T")
+	if err != nil || res[2].URL == "" {
+		t.Fatalf("second attempt: %+v, %v", res, err)
+	}
+	if len(hub.comments) != 3 || !strings.Contains(hub.comments[2], "#"+fmt.Sprint(res[2].URL[strings.LastIndex(res[2].URL, "/")+1:])+":") {
+		t.Errorf("comments %q: the existing pull requests must not be commented again", hub.comments)
+	}
 }

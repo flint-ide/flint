@@ -149,7 +149,7 @@ func CheckName(n string) error {
 
 // checkEntryName is CheckName for a listed entry: one element, no separator,
 // control or bidi character. (".git" is hidden by the daemon, never listed.)
-func checkEntryName(n string) error {
+func CheckEntryName(n string) error {
 	if strings.ContainsAny(n, `/\`) || !utf8.ValidString(n) {
 		return errors.New("entry name")
 	}
@@ -209,7 +209,7 @@ func (r *ListResult) Check() error {
 	}
 	kept := r.Entries[:0]
 	for _, e := range r.Entries {
-		if checkEntryName(e.Name) != nil || !slices.Contains(entryKinds, e.Kind) || e.Size < 0 {
+		if CheckEntryName(e.Name) != nil || !slices.Contains(entryKinds, e.Kind) || e.Size < 0 {
 			r.Dropped++
 			continue
 		}

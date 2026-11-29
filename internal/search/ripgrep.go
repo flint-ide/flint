@@ -45,6 +45,10 @@ func ripgrepArgs(opts Options) []string {
 		args = append(args, "--word-regexp")
 	}
 	for _, g := range splitGlobs(opts.Include) {
+		if strings.HasPrefix(g, "-") {
+			args = append(args, "--glob="+g) // a value that cannot be read as a flag
+			continue
+		}
 		args = append(args, "--glob", g)
 	}
 	for _, g := range splitGlobs(opts.Exclude) {

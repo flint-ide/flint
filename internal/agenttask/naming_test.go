@@ -70,3 +70,36 @@ func TestWorktreePath(t *testing.T) {
 		t.Errorf("absolute = %q", got)
 	}
 }
+
+func TestSafeFolder(t *testing.T) {
+	for _, tc := range []struct{ goos, in, want string }{
+		{"windows", "con", "con-task"},
+		{"windows", "NUL.txt", "NUL.txt-task"},
+		{"windows", "com1", "com1-task"},
+		{"windows", "lpt9", "lpt9-task"},
+		{"windows", "Com0", "Com0-task"},
+		{"windows", "name.", "name.-task"},
+		{"windows", "name ", "name -task"},
+		{"windows", "console", "console"},
+		{"windows", "com10", "com10"},
+		{"windows", "com", "com"},
+		{"windows", "fix-login", "fix-login"},
+		{"linux", "con", "con"},
+		{"linux", "name.", "name."},
+		{"darwin", "nul", "nul"},
+	} {
+		if got := safeFolder(tc.goos, tc.in); got != tc.want {
+			t.Errorf("safeFolder(%s, %q) = %q, want %q", tc.goos, tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestWorktreePathForTheSystem(t *testing.T) {
+	// filepath is the host's, so compare the last element only.
+	if got := filepath.Base(worktreePath("windows", "", "", "/src/app", "Nul")); got != "Nul-task" {
+		t.Errorf("windows: %q", got)
+	}
+	if got := worktreePath("linux", "", "", "/src/app", "nul"); got != "/src/app.worktrees/nul" {
+		t.Errorf("linux: %q", got)
+	}
+}

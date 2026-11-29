@@ -13,10 +13,14 @@ import (
 	"time"
 
 	"flint/internal/agentsession"
+	"flint/internal/extensions/sandbox"
 	"flint/internal/shellenv"
 )
 
 func TestMain(m *testing.M) {
+	// On Windows agents run only when the user allowed them; these tests start
+	// fake agents, so they install that choice (no-op elsewhere).
+	sandbox.SetUnconfinedPolicy(func(sandbox.Kind) bool { return true })
 	if count := os.Getenv(envFakeProbe); count != "" && len(os.Args) > 3 && os.Args[1] == "mcp" {
 		os.Exit(runHelpProbe(count))
 	}

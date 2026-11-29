@@ -5,7 +5,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
+
+	"flint/internal/extensions/sandbox"
 )
 
 // Where the system refuses to run agents (Windows today), Start spawns nothing.
@@ -25,5 +28,19 @@ func TestStartRefusedWhereAgentsMayNotRun(t *testing.T) {
 	}
 	if _, err := os.Stat(ran); err == nil {
 		t.Error("the agent ran")
+	}
+}
+
+// Where Flint has no sandbox (Windows), an agent starts only when the user
+// allowed agents; the product check itself is not bypassed.
+func TestStartRefusedUntilAllowedOnWindows(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("agents are confined, not refused, on this system")
+	}
+	sandbox.SetUnconfinedPolicy(nil)
+	t.Cleanup(func() { sandbox.SetUnconfinedPolicy(func(sandbox.Kind) bool { return true }) })
+	_, err := Start(context.Background(), Options{Command: filepath.Join(t.TempDir(), "agent.exe")}, newTestHandler())
+	if !errors.Is(err, &sandbox.NotAllowedError{Kind: sandbox.KindAgents}) {
+		t.Fatalf("Start = %v, want the not-allowed refusal", err)
 	}
 }

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"flint/internal/agentsession"
+	"flint/internal/pathcmp"
 )
 
 // recorder collects events; hook (optional) runs inside the sink, so it may
@@ -264,7 +265,9 @@ func TestTextTurn(t *testing.T) {
 			t.Errorf("args %q lack %q", joined, want)
 		}
 	}
-	if string(log[0]["todoEnv"]) != `"1"` || string(log[0]["pwd"]) != `"`+h.cwd+`"` || string(log[0]["claudecode"]) != `""` {
+	var pwd string
+	_ = json.Unmarshal(log[0]["pwd"], &pwd) // a JSON string: backslashes are escaped on Windows
+	if string(log[0]["todoEnv"]) != `"1"` || !pathcmp.Same(pwd, h.cwd) || string(log[0]["claudecode"]) != `""` {
 		t.Errorf("env = %s", log[0])
 	}
 	var user struct {

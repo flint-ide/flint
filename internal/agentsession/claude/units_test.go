@@ -18,19 +18,24 @@ import (
 
 func TestDescribeTool(t *testing.T) {
 	cwd := t.TempDir()
+	// Paths are host paths (an agent on Windows reports Windows paths), so the
+	// inputs are JSON-encoded and the expectations built with filepath.
+	q := func(s string) string { b, _ := json.Marshal(s); return string(b) }
+	j := func(elem ...string) string { return filepath.Join(append([]string{cwd}, elem...)...) }
+	outside := filepath.Join(t.TempDir(), "etc", "hosts")
 	tests := []struct {
 		name, input   string
 		kind, title   string
 		paths         []string
 		input0, diff0 string // expected Input prefix / first diff NewText
 	}{
-		{"Read", `{"file_path":"` + cwd + `/a/b.go"}`, agentsession.ToolRead, "Read a/b.go", []string{cwd + "/a/b.go"}, "", ""},
-		{"Read", `{"file_path":"/etc/hosts"}`, agentsession.ToolRead, "Read /etc/hosts", []string{"/etc/hosts"}, "", ""},
+		{"Read", `{"file_path":` + q(j("a", "b.go")) + `}`, agentsession.ToolRead, "Read a/b.go", []string{j("a", "b.go")}, "", ""},
+		{"Read", `{"file_path":` + q(outside) + `}`, agentsession.ToolRead, "Read " + outside, []string{outside}, "", ""},
 		{"Glob", `{"pattern":"**/*.go"}`, agentsession.ToolSearch, "Find **/*.go", nil, "", ""},
-		{"Grep", `{"pattern":"x","path":"` + cwd + `"}`, agentsession.ToolSearch, `Search "x" in .`, []string{cwd}, "", ""},
-		{"LS", `{"path":"sub"}`, agentsession.ToolSearch, "List sub", []string{cwd + "/sub"}, "", ""},
-		{"MultiEdit", `{"file_path":"m.go","edits":[{"old_string":"a","new_string":"b"},{"old_string":"c","new_string":"d"}]}`, agentsession.ToolEdit, "Edit m.go", []string{cwd + "/m.go"}, "", "b"},
-		{"NotebookEdit", `{"notebook_path":"n.ipynb","new_source":"print(1)"}`, agentsession.ToolEdit, "Edit n.ipynb", []string{cwd + "/n.ipynb"}, "", "print(1)"},
+		{"Grep", `{"pattern":"x","path":` + q(cwd) + `}`, agentsession.ToolSearch, `Search "x" in .`, []string{cwd}, "", ""},
+		{"LS", `{"path":"sub"}`, agentsession.ToolSearch, "List sub", []string{j("sub")}, "", ""},
+		{"MultiEdit", `{"file_path":"m.go","edits":[{"old_string":"a","new_string":"b"},{"old_string":"c","new_string":"d"}]}`, agentsession.ToolEdit, "Edit m.go", []string{j("m.go")}, "", "b"},
+		{"NotebookEdit", `{"notebook_path":"n.ipynb","new_source":"print(1)"}`, agentsession.ToolEdit, "Edit n.ipynb", []string{j("n.ipynb")}, "", "print(1)"},
 		{"Bash", `{"command":"go test ./...\necho done","description":"test"}`, agentsession.ToolExecute, "Run: go test ./... …", nil, "go test ./...\necho done", ""},
 		{"BashOutput", `{"bash_id":"1"}`, agentsession.ToolExecute, "BashOutput", nil, "{\n  \"bash_id\"", ""},
 		{"WebSearch", `{"query":"go 1.26"}`, agentsession.ToolFetch, "Search the web: go 1.26", nil, "", ""},
@@ -117,8 +122,9 @@ func TestTruncateAndClip(t *testing.T) {
 	if firstNonEmpty("", " ", "x") != "x" || firstNonEmpty() != "" {
 		t.Error("firstNonEmpty")
 	}
-	if displayPath("", "/w") != "." || displayPath("../x", "/w/a") != "/w/x" {
-		t.Errorf("displayPath: %q %q", displayPath("", "/w"), displayPath("../x", "/w/a"))
+	w := t.TempDir()
+	if displayPath("", w) != "." || displayPath("../x", filepath.Join(w, "a")) != filepath.Join(w, "x") {
+		t.Errorf("displayPath: %q %q", displayPath("", w), displayPath("../x", filepath.Join(w, "a")))
 	}
 }
 

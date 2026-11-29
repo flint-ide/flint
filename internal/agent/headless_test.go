@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"flint/internal/extensions/sandbox"
 )
 
 // The test binary doubles as the agent CLI: started with FLINT_FAKE_AGENT=1 it
@@ -17,6 +19,9 @@ import (
 const fakeAgentEnv = "FLINT_FAKE_AGENT"
 
 func TestMain(m *testing.M) {
+	// On Windows agents run only when the user allowed them; these tests start
+	// fake agents, so they install that choice (no-op elsewhere).
+	sandbox.SetUnconfinedPolicy(func(sandbox.Kind) bool { return true })
 	if os.Getenv(fakeAgentEnv) == "1" {
 		in, _ := io.ReadAll(os.Stdin)
 		cwd, _ := os.Getwd()

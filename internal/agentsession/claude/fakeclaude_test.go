@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"flint/internal/extensions/sandbox"
 )
 
 // The test binary doubles as a fake `claude`: re-executed with fakeEnv=1 it
@@ -29,6 +31,9 @@ const (
 )
 
 func TestMain(m *testing.M) {
+	// On Windows agents run only when the user allowed them; these tests start
+	// fake agents, so they install that choice (no-op elsewhere).
+	sandbox.SetUnconfinedPolicy(func(sandbox.Kind) bool { return true })
 	if os.Getenv(fakeEnv) == "1" {
 		os.Exit(runFake())
 	}

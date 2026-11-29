@@ -59,15 +59,20 @@ func TestUnique(t *testing.T) {
 }
 
 func TestWorktreePath(t *testing.T) {
-	main := "/src/flint"
-	if got := WorktreePath("", "/home/me", main, "agent/fix-x"); got != "/src/flint.worktrees/agent-fix-x" {
-		t.Errorf("default = %q", got)
+	// A host path: built with filepath, so the expectations use host-valid
+	// absolute paths.
+	root := t.TempDir()
+	main := filepath.Join(root, "src", "flint")
+	home := filepath.Join(root, "home")
+	if got, want := WorktreePath("", home, main, "agent/fix-x"), filepath.Join(root, "src", "flint.worktrees", "agent-fix-x"); got != want {
+		t.Errorf("default = %q, want %q", got, want)
 	}
-	if got := WorktreePath("~/worktrees", "/home/me", main, "agent/fix-x"); got != filepath.FromSlash("/home/me/worktrees/flint/agent-fix-x") {
-		t.Errorf("home = %q", got)
+	if got, want := WorktreePath("~/worktrees", home, main, "agent/fix-x"), filepath.Join(home, "worktrees", "flint", "agent-fix-x"); got != want {
+		t.Errorf("home = %q, want %q", got, want)
 	}
-	if got := WorktreePath("/tmp/wt/", "/home/me", main, "b"); got != "/tmp/wt/flint/b" {
-		t.Errorf("absolute = %q", got)
+	wt := filepath.Join(root, "wt")
+	if got, want := WorktreePath(wt+string(filepath.Separator), home, main, "b"), filepath.Join(wt, "flint", "b"); got != want {
+		t.Errorf("absolute = %q, want %q", got, want)
 	}
 }
 

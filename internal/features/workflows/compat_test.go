@@ -79,11 +79,13 @@ func compatTrace(t *testing.T, w Workflow, find func(string) (Workflow, bool)) s
 }
 
 // compatGolden are compatTrace's hashes of the built-ins and the design's example, taken before the
-// keys parallel, artifacts and if were added.
+// keys parallel, artifacts and if were added, and taken again (prompts only) when the step
+// instruction gained the rules of a step's turn and a reviewer's tools (and again when
+// a reviewer's git moved to Flint's review tools).
 var compatGolden = map[string]string{
-	"bug-fix": "c488f9319eea48a5e4c2956674bcf8a33633966832a29bd56e58c5491241a2a6",
-	"feature": "21b6221dd7c399e8019eb0f6ab1b7da1dc31c809a0b80e0f44dca71d2b99ea2d",
-	"example": "2dfc9e02277faae3ffff073e0effa5a3be9198a6e1cc64c69e9fe47dcd91d38d",
+	"bug-fix": "71c6cf3484202e4a199193a8c4d24be81276864c780b0a53088aed45fcee4b24",
+	"feature": "90f1741e05247323e8e35a57f9574cabc9f52f696877b6f59afb9b549dbfa192",
+	"example": "5e1cc7e20913eedaf9977e708c33abbc7b5bcc9ac6de71af235dd5e45c042069",
 }
 
 func TestBuiltinsBehaveAsBefore(t *testing.T) {

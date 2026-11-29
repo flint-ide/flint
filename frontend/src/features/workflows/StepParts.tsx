@@ -48,6 +48,7 @@ const STATUS_ICONS: Record<StepStatus, LucideIcon | null> = {
   none: null,
   pending: Circle,
   running: LoaderCircle,
+  asking: Hand,
   queued: Clock,
   waiting: Hand,
   paused: Pause,

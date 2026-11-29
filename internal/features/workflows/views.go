@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"flint/internal/agenttask"
+	"flint/internal/feature"
 )
 
 // The actions a run view offers (RunView.Actions), as the UI names its
@@ -88,11 +89,27 @@ type StepView struct {
 	// why). Kept are the files its latest attempt left.
 	NotRun bool           `json:"notRun"`
 	Kept   []ArtifactView `json:"kept"`
+	// Question is the oldest open permission question of a running step's
+	// chat (nil for none): the step waits for the user's answer.
+	Question *QuestionView `json:"question"`
 	// Command is what a script step runs, as the folder's checkout
 	// resolves its run configuration ("npm run test"); CommandProblem why
 	// it cannot be resolved. Set by List only (scripts.go).
 	Command        string `json:"command,omitempty"`
 	CommandProblem string `json:"commandProblem,omitempty"`
+}
+
+// QuestionView is the permission question a running step's chat waits on
+// (feature.Host.ChatQuestions): the run tab shows it with its options as
+// buttons, which answer it through the chat (AgentChatAPI.Respond).
+type QuestionView struct {
+	Chat    string                       `json:"chat"`
+	Request string                       `json:"request"`
+	Title   string                       `json:"title"`
+	Kind    string                       `json:"kind"`
+	Input   string                       `json:"input"`
+	Since   int64                        `json:"since"`
+	Options []feature.ChatQuestionOption `json:"options"`
 }
 
 // ArtifactView is a file a step left: its size, whether Flint keeps a copy
@@ -190,6 +207,27 @@ func stepViews(steps []Step) []StepView {
 		out[i] = stepView(s, steps)
 	}
 	return out
+}
+
+// withQuestions sets the question each running step's chat waits on
+// (questions: Host.ChatQuestions), the oldest of them.
+func withQuestions(v RunView, questions func(chat string) []feature.ChatQuestion) RunView {
+	if v.State != StateRunning {
+		return v
+	}
+	for i, s := range v.Steps {
+		if s.State != StepRunning || s.Chat == "" {
+			continue
+		}
+		if qs := questions(s.Chat); len(qs) > 0 {
+			q := qs[0]
+			v.Steps[i].Question = &QuestionView{
+				Chat: s.Chat, Request: q.Request, Title: q.Title, Kind: q.Kind, Input: q.Input, Since: q.Since,
+				Options: slices.Clone(q.Options),
+			}
+		}
+	}
+	return v
 }
 
 // runView shows r; taskState is its agent task's state ("" when gone).

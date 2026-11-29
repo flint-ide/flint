@@ -47,11 +47,21 @@ export function DraftChanged(sessionID: string, open: boolean): $CancellableProm
 }
 
 /**
+ * Live lists the chats open in this process and whether each works, so a
+ * page restores a chat that is still open as live instead of dormant.
+ */
+export function Live(): $CancellablePromise<$models.LiveChat[]> {
+    return $Call.ByID(2109943309).then(($result: any) => {
+        return $$createType2($result);
+    });
+}
+
+/**
  * Policy returns which permission requests are answered automatically.
  */
 export function Policy(): $CancellablePromise<agentsession$0.Policy> {
     return $Call.ByID(818634841).then(($result: any) => {
-        return $$createType1($result);
+        return $$createType3($result);
     });
 }
 
@@ -63,13 +73,24 @@ export function Prompt(sessionID: string, text: string, attachments: agentsessio
 }
 
 /**
+ * Questions are the open permission questions of every chat, oldest first:
+ * a page that opened after a question was asked shows it with its buttons
+ * (they answer through Respond).
+ */
+export function Questions(): $CancellablePromise<agentsession$0.Question[]> {
+    return $Call.ByID(3885292480).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
+/**
  * RedactContext redacts what askAgent is about to put in a draft: every hand-off
  * to an agent passes through here (redact.ForAgent), so one rule applies to
  * all of them. Paths stay as they are: the agent needs them.
  */
 export function RedactContext($in: $models.ChatContext): $CancellablePromise<$models.ChatContext> {
     return $Call.ByID(988007957, $in).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType6($result);
     });
 }
 
@@ -88,7 +109,7 @@ export function Respond(sessionID: string, requestID: string, optionID: string):
  */
 export function Resume(agent: string, cwd: string, sessionID: string, engine: string): $CancellablePromise<agentsession$0.SessionInfo> {
     return $Call.ByID(2087199420, agent, cwd, sessionID, engine).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType7($result);
     });
 }
 
@@ -104,7 +125,7 @@ export function SetPolicy(p: agentsession$0.Policy): $CancellablePromise<void> {
  */
 export function Start(agent: string, cwd: string): $CancellablePromise<agentsession$0.SessionInfo> {
     return $Call.ByID(3723444173, agent, cwd).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType7($result);
     });
 }
 
@@ -118,6 +139,10 @@ export function Stop(sessionID: string): $CancellablePromise<void> {
 
 // Private type creation functions
 const $$createType0 = $Create.Array($Create.Any);
-const $$createType1 = agentsession$0.Policy.createFrom;
-const $$createType2 = $models.ChatContext.createFrom;
-const $$createType3 = agentsession$0.SessionInfo.createFrom;
+const $$createType1 = $models.LiveChat.createFrom;
+const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = agentsession$0.Policy.createFrom;
+const $$createType4 = agentsession$0.Question.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = $models.ChatContext.createFrom;
+const $$createType7 = agentsession$0.SessionInfo.createFrom;

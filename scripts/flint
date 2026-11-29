@@ -3,7 +3,7 @@
 # Flint takes it over (single instance) and comes to the front.
 # flint --install-extension <folder> — asks Flint to install the extension in
 # that folder; Flint shows its usual confirmation first.
-# flint <workflow|run|project|task|help> … — the command line: runs the app's
+# flint <workflow|run|project|task|chat|help> … — the command line: runs the app's
 # own binary, which talks to the running Flint and exits (no window).
 set -eu
 
@@ -26,11 +26,12 @@ case "${1:-}" in
 	echo "  flint run list|show|wait|approve|send-back|…    workflow runs"
 	echo "  flint project list|show|items|add|status|…      projects and their boards"
 	echo "  flint task list|show|new|start|diff|merge|pr|…  agent tasks"
+	echo "  flint chat questions|allow|deny                 permission questions agents wait on"
 	echo
 	echo "A folder named like a command opens with a path: flint ./task"
 	exit 0
 	;;
-workflow[[:space:]]* | run[[:space:]]* | project[[:space:]]* | task[[:space:]]* | help[[:space:]]*)
+workflow[[:space:]]* | run[[:space:]]* | project[[:space:]]* | task[[:space:]]* | chat[[:space:]]* | help[[:space:]]*)
 	# `flint "workflow list"`: one quoted argument, not a folder (unless one
 	# of that name exists, which opens below).
 	if [ ! -d "$1" ]; then
@@ -42,7 +43,7 @@ workflow[[:space:]]* | run[[:space:]]* | project[[:space:]]* | task[[:space:]]* 
 		exit 2
 	fi
 	;;
-workflow | run | project | task | help)
+workflow | run | project | task | chat | help)
 	if [ -z "$app" ]; then
 		echo "flint: Flint.app is not installed (run \`make install\` in the flint repo)" >&2
 		exit 1

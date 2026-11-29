@@ -52,6 +52,19 @@ Two cases need more explanation.
 
 **An agent step asks a question.** An agent step passes when the agent ends with `RESULT: DONE`. If it ends with `RESULT: BLOCKED`, or with no result line (it may simply have asked you something), the run waits with the agent's last lines. Answer in that step's chat, then click **Check again**: Flint reads the end of the chat once more and, when it now ends with `RESULT: DONE`, the step passes and the run goes on. **Retry** starts a new chat that has not seen your answer; **Continue anyway** counts the step as passed without checking.
 
+**A step waits for your answer.** Sometimes an agent asks before it does something (a command your settings do not allow by themselves, say). The step's card then reads **Waiting for your answer**, the run counts as needing you in the Workflows panel, and the step's detail shows what the agent wants to do with **Allow once** and **Reject**. The same question shows in the step's chat, also in a window you opened later. From a terminal:
+
+```sh
+$ flint chat questions
+CHAT      AGENT   REQUEST   WAITING  WHAT
+7c1e0a92  claude  toolu_01  4m       Run: npm install left-pad   (~/src/app/.flint-worktrees/fix-login)
+$ flint chat deny 7c1e0a92 toolu_01
+Denied.
+$ flint chat allow 7c1e0a92 toolu_02   # Flint asks you first, in its own dialog
+```
+
+`flint run show` names the question a run waits on, with the command that answers it.
+
 When the run is Done, click **Show changes**. The result is a normal agent task: review the diff, then Merge or Create PR from the Agent Tasks panel.
 
 ## Look at a workflow before you run it
@@ -289,6 +302,28 @@ Two honest limits. First, this setting confines script steps only. Agent and rev
 
 **Going back to an older Flint.** Older versions stored **Network in the sandbox** as `true` or `false` and cannot read `"off"`, `"loopback"` or `"on"`: they fall back to their default settings. Set `sandboxNetwork` back to `true` or `false` in `settings.json` before you downgrade.
 
+## Let reviews run by themselves
+
+A `review` step needs nobody at the screen. Flint answers its agent's tool calls itself, with a fixed read-only rule:
+
+- It may **read and search files in the run's folder**, but not inside `.git`, not secret files (`.env`, keys, credentials) and nothing outside the folder.
+- It reads git through **Flint's review tools**: `review_status`, `review_diff`, `review_log`, `review_show` and `review_blame`. Flint runs git for it, read-only, with a configuration the worktree cannot change: no hooks, filters, external diffs, text conversions, signature checks, pagers or network. A repository whose git configuration defines a filter program is refused, and so is a worktree whose `.git` file no longer points at the task's repository. Secret files are refused as paths, and their patches are left out of diffs and logs ("the patch of a secret file is not shown to a reviewer").
+- **It runs no commands, not even `git`**, because the agent under review can set up the repository so that even `git diff` runs a program of its own. Everything else is refused at once too, and the reviewer is told why: an edit, any command (the tests too: a `script` step runs them, in its sandbox), a web fetch, a tool that acts. The run goes on; the reviewer says in its findings what it could not check.
+
+The review tools come through Flint's MCP server (on by default, Settings ▸ Agents); with it switched off a reviewer can only read files.
+
+The reviewer still starts without the project's own agent settings, hooks and instruction files (`CLAUDE.md`, `AGENTS.md`), which the agent under review could have written.
+
+To watch every step of a review yourself instead, switch on **Settings ▸ Workflows ▸ Ask me for every tool call of a review step** (`workflows.reviewerAsks`). The run then waits for your answer to each call. Commands stay refused.
+
+**Review steps do not run on Codex.** Codex runs the commands it considers read-only (`cat`, `rg`, `git status`, `git diff`, `git log`…) without asking anyone, so Flint never sees them, and Codex has no switch to take its shell away. A Codex reviewer's own `git diff` could run a program that the worktree's git configuration names (the agent under review can write that configuration), and its commands can read files outside the worktree and print them into the review; Codex's read-only sandbox only keeps them from writing and from the network. So a `review` step whose agent is Codex does not start, whether you named `codex`, a defined agent that runs on Codex, or Codex is the fallback agent after a usage limit. The run stops at that step with the reason: "a review step does not run on codex: … Choose Claude Code or an ACP agent for review steps, or set workflows.codexReview to "allow" …". Pick Claude Code or an ACP agent for the step (its `agent:` key, or the run's agent), then click **Retry**.
+
+If you accept that risk, for changes you trust, switch on **Settings ▸ Workflows ▸ Let review steps run on Codex** (`workflows.codexReview: "allow"`, off by default). Codex reviewers then start as before.
+
+## The step ends with the turn
+
+Flint tells every agent step that the step ends when its turn ends: it must not start a job in the background and wait for a notification, and it commits its work before its result line. An agent that ended its turn "waiting for CI" used to leave its work unfinished and the run failed without a result line.
+
 ## From the terminal
 
 Everything the panel and the run tab do is also a command. Flint must be running. The full list is in the [command line reference](../reference/cli.md).
@@ -321,7 +356,7 @@ Add `--json` for scripts. `flint run send-back <run> --step <step> --note <text>
 - A project item names a workflow, it never defines one. Steps are read from the built-ins, your folder or the trusted checkout.
 - A run uses a copy of its workflow. An agent that edits `.flint/workflows` in its worktree changes nothing about the run it is part of.
 - A script step runs a run configuration read from your checkout, not from the worktree, and with the sandbox on (the default) it cannot read your keys or write outside its worktree.
-- A workflow grants nothing: a step's chat asks for permission like any chat. A loop is bounded by `maxAttempts`, your usage budget and **Stop**.
+- A workflow grants nothing: a step's chat asks for permission like any chat, and a review step's chat may only read (Flint refuses everything else). Only you see and answer permission questions: `flint chat questions`, `deny` and `allow` are refused to agents, and `allow` asks you in Flint first. A loop is bounded by `maxAttempts`, your usage budget and **Stop**.
 - Your task text and what flows between steps are redacted, bounded and fenced, so a script's output cannot pretend to be Flint's own instructions.
 
 ## Related

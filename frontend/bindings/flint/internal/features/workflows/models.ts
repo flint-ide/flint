@@ -5,6 +5,10 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as feature$0 from "../../feature/models.js";
+
 /**
  * ArtifactContent is a kept copy as the run view shows it: plain text (at
  * most 1 MiB, Cut when longer), or Binary with its size.
@@ -279,6 +283,60 @@ export class LogEntry {
 }
 
 /**
+ * QuestionView is the permission question a running step's chat waits on
+ * (feature.Host.ChatQuestions): the run tab shows it with its options as
+ * buttons, which answer it through the chat (AgentChatAPI.Respond).
+ */
+export class QuestionView {
+    "chat": string;
+    "request": string;
+    "title": string;
+    "kind": string;
+    "input": string;
+    "since": number;
+    "options": feature$0.ChatQuestionOption[];
+
+    /** Creates a new QuestionView instance. */
+    constructor($$source: Partial<QuestionView> = {}) {
+        if (!("chat" in $$source)) {
+            this["chat"] = "";
+        }
+        if (!("request" in $$source)) {
+            this["request"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+        if (!("input" in $$source)) {
+            this["input"] = "";
+        }
+        if (!("since" in $$source)) {
+            this["since"] = 0;
+        }
+        if (!("options" in $$source)) {
+            this["options"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new QuestionView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): QuestionView {
+        const $$createField6_0 = $$createType4;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("options" in $$parsedSource) {
+            $$parsedSource["options"] = $$createField6_0($$parsedSource["options"]);
+        }
+        return new QuestionView($$parsedSource as Partial<QuestionView>);
+    }
+}
+
+/**
  * RunView is a run as the run view and the Workflows panel show it.
  */
 export class RunView {
@@ -436,10 +494,10 @@ export class RunView {
      * Creates a new RunView instance from a string or object.
      */
     static createFrom($$source: any = {}): RunView {
-        const $$createField16_0 = $$createType4;
+        const $$createField16_0 = $$createType6;
         const $$createField17_0 = $$createType2;
-        const $$createField18_0 = $$createType6;
-        const $$createField19_0 = $$createType8;
+        const $$createField18_0 = $$createType8;
+        const $$createField19_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("hold" in $$parsedSource) {
             $$parsedSource["hold"] = $$createField16_0($$parsedSource["hold"]);
@@ -651,6 +709,12 @@ export class StepView {
     "kept": ArtifactView[];
 
     /**
+     * Question is the oldest open permission question of a running step's
+     * chat (nil for none): the step waits for the user's answer.
+     */
+    "question": QuestionView | null;
+
+    /**
      * Command is what a script step runs, as the folder's checkout
      * resolves its run configuration ("npm run test"); CommandProblem why
      * it cannot be resolved. Set by List only (scripts.go).
@@ -717,6 +781,9 @@ export class StepView {
         if (!("kept" in $$source)) {
             this["kept"] = [];
         }
+        if (!("question" in $$source)) {
+            this["question"] = null;
+        }
 
         Object.assign(this, $$source);
     }
@@ -726,13 +793,17 @@ export class StepView {
      */
     static createFrom($$source: any = {}): StepView {
         const $$createField15_0 = $$createType2;
-        const $$createField18_0 = $$createType10;
+        const $$createField18_0 = $$createType12;
+        const $$createField19_0 = $$createType14;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("artifacts" in $$parsedSource) {
             $$parsedSource["artifacts"] = $$createField15_0($$parsedSource["artifacts"]);
         }
         if ("kept" in $$parsedSource) {
             $$parsedSource["kept"] = $$createField18_0($$parsedSource["kept"]);
+        }
+        if ("question" in $$parsedSource) {
+            $$parsedSource["question"] = $$createField19_0($$parsedSource["question"]);
         }
         return new StepView($$parsedSource as Partial<StepView>);
     }
@@ -791,7 +862,7 @@ export class WorkflowView {
      * Creates a new WorkflowView instance from a string or object.
      */
     static createFrom($$source: any = {}): WorkflowView {
-        const $$createField4_0 = $$createType6;
+        const $$createField4_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField4_0($$parsedSource["steps"]);
@@ -804,11 +875,15 @@ export class WorkflowView {
 const $$createType0 = WorkflowView.createFrom;
 const $$createType1 = $Create.Array($$createType0);
 const $$createType2 = $Create.Array($Create.Any);
-const $$createType3 = Hold.createFrom;
-const $$createType4 = $Create.Nullable($$createType3);
-const $$createType5 = StepView.createFrom;
-const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = LogEntry.createFrom;
+const $$createType3 = feature$0.ChatQuestionOption.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = Hold.createFrom;
+const $$createType6 = $Create.Nullable($$createType5);
+const $$createType7 = StepView.createFrom;
 const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = ArtifactView.createFrom;
+const $$createType9 = LogEntry.createFrom;
 const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = ArtifactView.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = QuestionView.createFrom;
+const $$createType14 = $Create.Nullable($$createType13);

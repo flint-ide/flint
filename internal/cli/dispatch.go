@@ -280,7 +280,20 @@ func decide(ctx context.Context, c Command, call *Call, caller Caller, confirm f
 	}
 	asked := q
 	asked.Message = strings.TrimRight(q.Message, "\n") + fmt.Sprintf("\n\nAsked from the command line (pid %d, %s).", caller.PID, program)
-	if confirm == nil || !confirm(ctx, asked) {
+	cctx := ctx
+	if q.Done != nil {
+		var cancel context.CancelFunc
+		cctx, cancel = context.WithCancel(ctx)
+		defer cancel()
+		go func() {
+			select {
+			case <-q.Done:
+				cancel()
+			case <-cctx.Done():
+			}
+		}()
+	}
+	if confirm == nil || !confirm(cctx, asked) {
 		return Response{Stderr: "flint: " + NotApproved + "\n", Exit: ExitFailed}, false
 	}
 	again, err := c.Ask(ctx, call)

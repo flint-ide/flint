@@ -929,6 +929,34 @@ export class FrontEvent {
 }
 
 /**
+ * LiveChat is a chat open in this process.
+ */
+export class LiveChat {
+    "id": string;
+    "busy": boolean;
+
+    /** Creates a new LiveChat instance. */
+    constructor($$source: Partial<LiveChat> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("busy" in $$source)) {
+            this["busy"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LiveChat instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LiveChat {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new LiveChat($$parsedSource as Partial<LiveChat>);
+    }
+}
+
+/**
  * LiveTerminal is a terminal the host holds: its id and whether its shell
  * still runs. Nothing else: the tab that attaches learns the rest from the
  * terminal itself.

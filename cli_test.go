@@ -51,6 +51,7 @@ func TestCLICommandKinds(t *testing.T) {
 		"project cancel-clone", "project rename-config",
 		"project import-issues", "project refresh-issues", "project use-issue-title", "project report",
 		"task new", "task start", "task update", "task merge", "task pr", "task remove",
+		"chat questions", "chat allow", "chat deny",
 	}
 	reads := []string{
 		"workflow list", "workflow show", "workflow coordinate",

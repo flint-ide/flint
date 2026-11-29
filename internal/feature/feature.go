@@ -326,6 +326,11 @@ type Host interface {
 	// StopChat ends the chat and the agents it started; an unknown or empty
 	// id is a no-op.
 	StopChat(chat string) error
+	// ChatQuestions are the chat's open permission questions, oldest first
+	// (agentsession.Manager.Questions): what its agent waits for the user
+	// to answer. Input is redacted and bounded, Title one line; nothing for
+	// an unknown chat or one with none.
+	ChatQuestions(chat string) []ChatQuestion
 	// RunConfiguration runs the run configuration called name (exactly) in
 	// the worktree of the agent task taskID, shows it in a run tab, waits
 	// for it and returns how it ended. The configuration is read from the
@@ -389,9 +394,42 @@ type StepChatOptions struct {
 	// --setting-sources user, which leaves out .claude/settings*.json, its
 	// hooks and the project's CLAUDE.md; Codex: AGENTS.md off), without the
 	// user's extra arguments (a relative path in them would resolve in the
-	// worktree), and no tool call of it is approved by the approval policy:
-	// every edit, read and command asks.
+	// worktree), and its engine is narrowed to reading (no shell). Flint
+	// answers its tool calls with the read-only reviewer policy
+	// (agentsession.WithReviewer): reads in the worktree and Flint's review
+	// tools (a hardened git Flint runs) are allowed, every command and
+	// everything else refused, nobody is asked.
 	Reviewer bool
+	// ReviewerAsks (with Reviewer): the user answers every tool call of the
+	// chat instead (the setting workflows.reviewerAsks).
+	ReviewerAsks bool
+	// CodexReview (with Reviewer) lets the chat run on Codex, which runs
+	// the commands it considers read-only without asking Flint; without
+	// it a reviewer on Codex (directly, a defined agent's engine, the
+	// fallback agent) is refused (the setting workflows.codexReview).
+	CodexReview bool
+}
+
+// ChatQuestion is an open permission question of a chat (Host.ChatQuestions).
+type ChatQuestion struct {
+	// Request is the request's id, answered with one of Options' ids.
+	Request string `json:"request"`
+	// Title is the tool call in one line ("Run: npm install"), Kind its
+	// kind (read, edit, execute…), Input the call's input (redacted, at
+	// most 1,500 bytes).
+	Title string `json:"title"`
+	Kind  string `json:"kind"`
+	Input string `json:"input"`
+	// Since is when it was asked, unix milliseconds.
+	Since   int64                `json:"since"`
+	Options []ChatQuestionOption `json:"options"`
+}
+
+// ChatQuestionOption is one answer to a ChatQuestion.
+type ChatQuestionOption struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Kind string `json:"kind"`
 }
 
 // RunLaunch is a run configuration's resolved launch (Host.RunLaunch).

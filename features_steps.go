@@ -52,8 +52,10 @@ var stepOrigin = as.Origin{Agent: "Flint", Role: "workflow"}
 // WaitChat right after this never sees the idle state of before the prompt.
 // A reviewer's chat (opts.Reviewer) is marked on its context
 // (as.WithReviewer): its driver loads none of the worktree's project
-// settings or instruction files where the engine can leave them out, and the
-// approval policy answers none of its requests.
+// settings or instruction files where the engine can leave them out, and
+// Flint answers its requests with the reviewer policy (or the user every
+// one, opts.ReviewerAsks). A reviewer whose agent resolves to Codex is
+// refused unless opts.CodexReview (as.ReviewerEngineError).
 func (h featureHost) StartStepChat(ctx context.Context, taskID, agent, prompt string, opts feature.StepChatOptions) (string, error) {
 	a := h.a
 	if err := checkStepPrompt(prompt); err != nil {
@@ -73,6 +75,15 @@ func (h featureHost) StartStepChat(ctx context.Context, taskID, agent, prompt st
 	defer cancel()
 	if opts.Reviewer {
 		sctx = as.WithReviewer(sctx)
+		if opts.ReviewerAsks {
+			sctx = as.WithReviewerAsks(sctx)
+		}
+		if opts.CodexReview {
+			// The user accepted that Codex runs its read-only commands
+			// unseen; otherwise the manager refuses a Codex reviewer
+			// (as.UnaskedCommander), whichever name led to Codex.
+			sctx = as.WithUnaskedReviewer(sctx)
+		}
 	}
 	origin := stepOrigin
 	info, err := a.openChat(sctx, ChatRequest{

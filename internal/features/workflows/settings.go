@@ -50,7 +50,21 @@ type Settings struct {
 	Schedules []Schedule `json:"schedules"`
 	// ArtifactMaxKiB bounds each file a step must leave (artifacts.go).
 	ArtifactMaxKiB int `json:"artifactMaxKiB"`
+	// ReviewerAsks: the user answers every tool call of a review step's
+	// chat, instead of Flint's read-only reviewer policy (the default).
+	ReviewerAsks bool `json:"reviewerAsks"`
+	// CodexReview is "allow" to let a review step run on Codex (directly,
+	// as a defined agent's engine or as the fallback agent); "" (the
+	// default, also for an unknown value) refuses it: Codex runs the
+	// commands it considers read-only without asking, so Flint cannot keep
+	// a repository's git configuration from running a program for the
+	// reviewer (agentsession.UnaskedCommander).
+	CodexReview string `json:"codexReview"`
 }
+
+// CodexReviewAllow is the value of Settings.CodexReview that lets a review
+// step run on Codex.
+const CodexReviewAllow = "allow"
 
 // The values of Settings.Sandbox.
 const (
@@ -159,6 +173,9 @@ func normalizeSettings(s Settings) Settings {
 	if checkArtifactKiB(s.ArtifactMaxKiB) != nil {
 		s.ArtifactMaxKiB = defaultArtifactKiB
 	}
+	if checkCodexReview(s.CodexReview) != nil {
+		s.CodexReview = ""
+	}
 	s.SandboxWritable = settings.NormalizeSandboxWritable(s.SandboxWritable)
 	s.Schedules = normalizeSchedules(s.Schedules)
 	return s
@@ -184,6 +201,9 @@ func checkSettings(s Settings) error {
 		return err
 	}
 	if err := checkArtifactKiB(s.ArtifactMaxKiB); err != nil {
+		return err
+	}
+	if err := checkCodexReview(s.CodexReview); err != nil {
 		return err
 	}
 	return checkSchedules(s.Schedules)
@@ -227,6 +247,13 @@ func checkSandbox(v string) error {
 func checkNetwork(v NetworkMode) error {
 	if v != NetworkOff && v != NetworkLoopback && v != NetworkOn {
 		return fmt.Errorf("workflows.sandboxNetwork must be %q, %q or %q", NetworkOff, NetworkLoopback, NetworkOn)
+	}
+	return nil
+}
+
+func checkCodexReview(v string) error {
+	if v != "" && v != CodexReviewAllow {
+		return fmt.Errorf("workflows.codexReview must be %q or empty", CodexReviewAllow)
 	}
 	return nil
 }

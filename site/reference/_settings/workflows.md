@@ -13,6 +13,8 @@
 | `sandboxTerminals` | boolean | | `false` | Lets a sandboxed script open pseudo-terminals (`/dev/ptmx` and `/dev/pts` on Linux, `/dev/ttys*` on macOS), for terminal tests. On Linux, where unprivileged user namespaces are allowed, the script gets pseudo-terminals of its own (a private `devpts`) and cannot see your other terminals. Elsewhere, including macOS, it can then also open your other terminals: read what you type there and print into them. The run tab says which. |
 | `sandboxWritable` | string[] | at most 10 | `[]` | More folders a sandboxed script may write, e.g. a build cache (`~/Library/Caches/go-build`, `~/.cache/go-build`, `~/.npm`). Each is absolute or starts with `~/`, is clean, and must be an existing folder when you save. A folder that is, holds or sits inside a protected place (the home folder itself, `~/.ssh`, `~/.config`…) is not granted, and the run tab says so. |
 | `schedules` | object[] | at most 20 | `[]` | Runs Flint starts by itself at a time of day; see below. |
+| `reviewerAsks` | boolean | | `false` | Settings ▸ Workflows ▸ **Ask me for every tool call of a review step**. Off: Flint answers a `review` step's tool calls itself: reads in the run's folder (not `.git`, not secret files) and Flint's review tools (`review_diff`, `review_log`, `review_show`, `review_status`, `review_blame`: Flint runs git for the reviewer) are allowed, every command and everything else is refused and the reviewer is told why, so a review runs with nobody at the screen. On: you answer every one (commands stay refused), and the run waits for you. |
+| `codexReview` | string | `""`, `"allow"` | `""` | Settings ▸ Workflows ▸ **Let review steps run on Codex**. Empty (the default): a `review` step whose agent is Codex (named directly, a defined agent that runs on Codex, or the fallback agent) does not start, and the run stops at it with the reason. Codex runs the commands it considers read-only (`git diff`, `git log`, `cat`…) without asking Flint, so a repository's git configuration can make them run a program, and they can read files outside the worktree into the review (no writes, no network: Codex's read-only sandbox). `"allow"` accepts that risk. Use Claude Code or an ACP agent for review steps instead. |
 | `artifactMaxKiB` | integer | 1–16384 | `1024` | The largest file a step may leave (the files its `artifacts` key names), in KiB. A larger file fails the step. Flint keeps a copy of each file with the run, at most 32 MiB per run. |
 
 A value out of range is replaced with its default; a bad entry of a list is dropped.
@@ -38,7 +40,7 @@ Agents can start and steer runs (never approve them) only when `mcpServer.action
   "maxAttempts": 3, "fallbackAgent": "codex", "resumeAfterMinutes": 60,
   "sandbox": "on", "sandboxNetwork": "loopback", "sandboxLocalSockets": false, "sandboxTerminals": false,
   "sandboxWritable": ["~/Library/Caches/go-build"],
-  "artifactMaxKiB": 1024,
+  "artifactMaxKiB": 1024, "reviewerAsks": false, "codexReview": "",
   "schedules": [
     { "name": "nightly-deps", "workflow": "feature", "folder": "/Users/me/code/app",
       "task": "Update the dependencies and fix what breaks.", "agent": "", "at": "02:30",

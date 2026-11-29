@@ -217,9 +217,16 @@ func (e *engine) takeChat(ctx context.Context, r Run, s stepStart) {
 	id, m := r.ID, s.member
 	kind := r.Steps[m].Kind
 	// A reviewer reads the implementer's worktree: it starts without that
-	// worktree's project settings and instruction files, and asks for every
-	// edit and command (feature.StepChatOptions).
-	chat, err := e.host.StartStepChat(ctx, r.Task, r.memberAgent(m), stepPrompt(r, m, true), feature.StepChatOptions{Reviewer: kind == KindReview})
+	// worktree's project settings and instruction files, and Flint answers
+	// its tool calls with the read-only reviewer policy, or the user every
+	// one with workflows.reviewerAsks (feature.StepChatOptions).
+	// A reviewer on Codex is refused unless workflows.codexReview allows
+	// it: Codex runs its read-only commands without asking Flint.
+	set := Section.Get(e.host.Settings())
+	opts := feature.StepChatOptions{Reviewer: kind == KindReview}
+	opts.ReviewerAsks = opts.Reviewer && set.ReviewerAsks
+	opts.CodexReview = opts.Reviewer && set.CodexReview == CodexReviewAllow
+	chat, err := e.host.StartStepChat(ctx, r.Task, r.memberAgent(m), stepPrompt(r, m, true), opts)
 	e.addChat(id, chat)
 	if err != nil {
 		if ctx.Err() != nil { // Flint quits, or the run was stopped

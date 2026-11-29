@@ -15,11 +15,13 @@ import (
 type fakeDriver struct {
 	mu        sync.Mutex
 	sinks     map[string]Sink
-	responses map[string]string // request id → option id
-	flintTool string            // the request is for this tool of Flint's MCP server
-	permKind  string            // tool kind of the permission request ("" = none)
-	paths     []string          // paths of that tool call
-	release   chan struct{}     // closed to let the turn finish
+	responses map[string]string  // request id → option id
+	flintTool string             // the request is for this tool of Flint's MCP server
+	permKind  string             // tool kind of the permission request ("" = none)
+	paths     []string           // paths of that tool call
+	grants    []string           // tool sets the request would grant
+	options   []PermissionOption // the request's options (nil: reject, always, once)
+	release   chan struct{}      // closed to let the turn finish
 	stopped   []string
 	answered  chan string
 }
@@ -43,9 +45,13 @@ func (f *fakeDriver) Prompt(ctx context.Context, id, text string, _ []Attachment
 	sink := f.sinks[id]
 	f.mu.Unlock()
 	if f.permKind != "" {
+		opts := f.options
+		if opts == nil {
+			opts = []PermissionOption{{ID: "no", Kind: RejectOnce}, {ID: "always", Kind: AllowAlways}, {ID: "yes", Kind: AllowOnce}}
+		}
 		sink(Event{SessionID: id, Kind: KindPermission, Permission: &PermissionRequest{
-			ID: "p1", ToolCall: ToolCall{ID: "t1", Kind: f.permKind, Paths: f.paths},
-			Options:   []PermissionOption{{ID: "no", Kind: RejectOnce}, {ID: "always", Kind: AllowAlways}, {ID: "yes", Kind: AllowOnce}},
+			ID: "p1", ToolCall: ToolCall{ID: "t1", Kind: f.permKind, Paths: f.paths, Grants: f.grants},
+			Options:   opts,
 			FlintTool: f.flintTool, FlintArgs: json.RawMessage(`{"path":"pkg"}`),
 		}})
 	}
@@ -96,6 +102,19 @@ func (r *recorder) kinds() []string {
 	out := make([]string, len(r.events))
 	for i, e := range r.events {
 		out[i] = e.Kind
+	}
+	return out
+}
+
+// texts are the Text of the recorded events of kind.
+func (r *recorder) texts(kind string) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []string
+	for _, e := range r.events {
+		if e.Kind == kind {
+			out = append(out, e.Text)
+		}
 	}
 	return out
 }

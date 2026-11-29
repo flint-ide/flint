@@ -67,6 +67,13 @@ type Options struct {
 // (agentsession.Profiled).
 func (d *Driver) Profile() agentsession.Profile { return d.opts.Profile }
 
+// RunsCommandsUnasked implements agentsession.UnaskedCommander: Codex runs
+// the commands it considers read-only (git status, diff, log, show …)
+// without asking, even under "untrusted", and has no verified switch that
+// takes its shell away, so a reviewer chat does not start on it unless the
+// user opted in (workflows.codexReview).
+func (d *Driver) RunsCommandsUnasked() bool { return true }
+
 // narrowed is the approval policy and sandbox of a thread under profile p:
 // without edit tools the sandbox is read-only; without commands, or with
 // approvals narrowed or a scope, the policy is "untrusted", so Codex asks
@@ -174,6 +181,8 @@ func (d *Driver) start(ctx context.Context, cwd, resumeID string, sink agentsess
 	args, err := buildArgs(opts, opts.Untrusted != nil && opts.Untrusted(cwd), mcp)
 	if err == nil && agentsession.Reviewer(ctx) {
 		args, err = reviewerArgs(opts, mcp)
+		// Read-only sandbox, approval "untrusted" (narrowed).
+		opts.Profile = agentsession.ReviewerProfile(opts.Profile)
 	}
 	if err != nil {
 		mcp.Revoke()

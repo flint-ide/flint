@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { Button } from '@flint-ide/ui'
-import { FileText, Files, SquareTerminal } from '@flint-ide/ui/icons'
+import { FileText, Files, Hand, SquareTerminal } from '@flint-ide/ui/icons'
 import { KindLabel, KindTile, LookBadge, ReworkNote } from './StepParts'
 import type { StepLook } from './stepLook'
-import { artifactRows, attemptsText, conditionLabel, noTextNote, onFailHint, outputLabel, sizeText, stepWho, type StepInfo } from './workflows'
+import { artifactRows, attemptsText, conditionLabel, noTextNote, onFailHint, outputLabel, questionButtons, sizeText, stepWho, type QuestionInfo, type StepInfo } from './workflows'
 
 /** What the run tab can do with a file a step left; omitted in the diagram of a definition. */
 export interface FileActions {
@@ -23,13 +23,15 @@ interface Props {
   /** Buttons at the end of the head (Open chat, Open run tab). */
   actions?: ReactNode
   files?: FileActions
+  /** Answers the question the step's chat waits on (the run tab); omitted, the question shows without buttons. */
+  onAnswer?: (q: QuestionInfo, option: { id: string; name: string }) => void | Promise<void>
 }
 
 /**
  * The step picked in the line, as a panel: its tile, title, kind and who takes it, its state; then what it is
  * told (prose) next to what it said or printed last (monospace). The diagram view and the run tab share it.
  */
-export function StepDetail({ step, index, steps, defaultAgent, look, actions, files }: Props) {
+export function StepDetail({ step, index, steps, defaultAgent, look, actions, files, onAnswer }: Props) {
   const fail = onFailHint(step, steps)
   const cond = conditionLabel(step)
   const attempts = attemptsText(step)
@@ -58,6 +60,7 @@ export function StepDetail({ step, index, steps, defaultAgent, look, actions, fi
         {actions && <div className="wf-detail-actions">{actions}</div>}
       </header>
       <div className="wf-detail-grid">
+        {step.question && <QuestionPane question={step.question} onAnswer={onAnswer} />}
         <div className="wf-pane">
           <div className="wf-pane-head">
             <FileText aria-hidden />
@@ -77,6 +80,42 @@ export function StepDetail({ step, index, steps, defaultAgent, look, actions, fi
         {(step.artifacts?.length ?? 0) > 0 && <FilesPane key={step.id} step={step} files={files} />}
       </div>
     </section>
+  )
+}
+
+/**
+ * The permission question the step's chat waits on: the tool call and its input as plain text (never rendered),
+ * and its options as buttons, which answer it through the chat.
+ */
+function QuestionPane({ question, onAnswer }: { question: QuestionInfo; onAnswer?: Props['onAnswer'] }) {
+  const [busy, setBusy] = useState(false)
+  const answer = async (option: { id: string; name: string }) => {
+    if (!onAnswer || busy) return
+    setBusy(true)
+    try {
+      await onAnswer(question, option)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="wf-pane" role="group" aria-label="Waiting for your answer">
+      <div className="wf-pane-head">
+        <Hand aria-hidden />
+        Waiting for your answer
+      </div>
+      <p className="wf-prose">{question.title}</p>
+      {question.input && <pre className="wf-output fui-mono">{question.input}</pre>}
+      {onAnswer && (
+        <div className="wf-detail-actions">
+          {questionButtons(question).map((o) => (
+            <Button key={o.id} variant={o.primary ? 'primary' : 'plain'} size="sm" disabled={busy} onClick={() => void answer(o)}>
+              {o.name}
+            </Button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 

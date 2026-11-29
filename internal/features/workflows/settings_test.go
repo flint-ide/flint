@@ -53,6 +53,12 @@ func TestSettings(t *testing.T) {
 		{base(func(s *Settings) { s.ArtifactMaxKiB = 16384 }), base(func(s *Settings) { s.ArtifactMaxKiB = 16384 }), false},
 		{base(func(s *Settings) { s.ArtifactMaxKiB = 0 }), base(nil), true},
 		{base(func(s *Settings) { s.ArtifactMaxKiB = 16385 }), base(nil), true},
+		// reviewerAsks: off by default, kept when on.
+		{base(func(s *Settings) { s.ReviewerAsks = true }), base(func(s *Settings) { s.ReviewerAsks = true }), false},
+		// codexReview: refused ("") by default, "allow" kept, anything else refused.
+		{base(func(s *Settings) { s.CodexReview = CodexReviewAllow }), base(func(s *Settings) { s.CodexReview = CodexReviewAllow }), false},
+		{base(func(s *Settings) { s.CodexReview = "yes" }), base(nil), true},
+		{base(func(s *Settings) { s.CodexReview = "Allow" }), base(nil), true},
 		// Nil lists (an old file, JSON null) become empty ones.
 		{base(func(s *Settings) { s.SandboxWritable, s.Schedules = nil, nil }), base(nil), false},
 	}

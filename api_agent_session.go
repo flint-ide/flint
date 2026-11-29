@@ -28,6 +28,7 @@ type AgentChatAPI struct {
 func newAgentManager(a *App) *as.Manager {
 	m := as.NewManager(a.agentEvent)
 	m.SetActionGate(a.actionGate()) // Flint's tools that act always ask (api_mcp_actions.go)
+	m.SetQuestionsHook(func() { a.emit(eventChatQuestions) })
 	registerDrivers(m, a.untrusted, a.agentConfig, a.offerMCP)
 	syncCustomAgents(m, nil, a.currentSettings().CustomAgents, a.untrusted, a.offerMCP)
 	if p, ok := a.agentPolicy(); ok {

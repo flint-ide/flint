@@ -77,6 +77,7 @@ type Host struct {
 	results    map[string]feature.ChatResult
 	finished   map[string]chan struct{} // closed by FinishChat
 	outputs    map[string]string
+	questions  map[string][]feature.ChatQuestion
 	taskChats  map[string]string
 	stopped    []string
 	runResults map[string]runScript
@@ -96,8 +97,9 @@ type Host struct {
 type StepChat struct {
 	Task, Agent, Prompt string
 	Chat                string
-	// Reviewer is the call's StepChatOptions.Reviewer.
-	Reviewer bool
+	// Reviewer, ReviewerAsks and CodexReview are the call's
+	// StepChatOptions.
+	Reviewer, ReviewerAsks, CodexReview bool
 }
 
 // RunCall is one RunConfiguration call; Sandbox is its options' (a copy).
@@ -125,7 +127,7 @@ func New(ctx context.Context) *Host {
 		tasks: map[string]feature.AgentTask{}, repos: map[string]feature.Repository{},
 		origins: map[string]string{}, chats: map[string]string{},
 		results: map[string]feature.ChatResult{}, finished: map[string]chan struct{}{},
-		outputs: map[string]string{}, taskChats: map[string]string{}, runResults: map[string]runScript{},
+		outputs: map[string]string{}, questions: map[string][]feature.ChatQuestion{}, taskChats: map[string]string{}, runResults: map[string]runScript{},
 		launches: map[string]feature.RunLaunch{}, sandbox: feature.SandboxSupport{Available: true, Mechanism: "fake"},
 	}
 }
@@ -697,7 +699,7 @@ func (h *Host) SetAgents(def string, available ...string) {
 func (h *Host) StartStepChat(ctx context.Context, taskID, agent, prompt string, opts feature.StepChatOptions) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	call := StepChat{Task: taskID, Agent: agent, Prompt: prompt, Reviewer: opts.Reviewer}
+	call := StepChat{Task: taskID, Agent: agent, Prompt: prompt, Reviewer: opts.Reviewer, ReviewerAsks: opts.ReviewerAsks, CodexReview: opts.CodexReview}
 	err := h.stepErr
 	switch {
 	case err != nil:
@@ -818,6 +820,20 @@ func (h *Host) SetChatOutput(chat, output string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.outputs[chat] = output
+}
+
+// ChatQuestions is what SetChatQuestions set for the chat.
+func (h *Host) ChatQuestions(chat string) []feature.ChatQuestion {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.questions[chat])
+}
+
+// SetChatQuestions sets what ChatQuestions returns for the chat.
+func (h *Host) SetChatQuestions(chat string, qs []feature.ChatQuestion) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.questions[chat] = slices.Clone(qs)
 }
 
 // StopChat records the chat and ends its waits with "closed" (an unknown

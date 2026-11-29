@@ -8,7 +8,7 @@ import { actionHint, primaryAction, runStateLabel, stepBadge, stoppedStep, type 
  * The state treatment of a step block. 'none' is a step of a definition (a preview: no run, no state).
  * 'waiting', 'paused' and 'queued' are the run's state shown on the step it is at.
  */
-export type StepStatus = 'none' | 'pending' | 'running' | 'queued' | 'waiting' | 'paused' | 'done' | 'failed' | 'stopped' | 'skipped'
+export type StepStatus = 'none' | 'pending' | 'running' | 'asking' | 'queued' | 'waiting' | 'paused' | 'done' | 'failed' | 'stopped' | 'skipped'
 
 export interface StepLook {
   status: StepStatus
@@ -22,12 +22,17 @@ type RunState = Pick<RunInfo, 'state' | 'current' | 'queued' | 'hold'>
 
 const NONE: StepLook = { status: 'none', label: '', tone: 'grey' }
 
+/** The label of a step whose chat waits for the user's answer. */
+export const WAITING_FOR_ANSWER = 'Waiting for your answer'
+
 /**
  * The look of step `index`. The step a run is at carries the run's own state when the run waits for the user, is
  * paused or queued (Go keeps such a step "pending": drawn as "Not started" it would hide that the run needs you).
  */
-export function stepLook(run: RunState | null, index: number, step: Pick<StepInfo, 'state' | 'skipped' | 'notRun'>): StepLook {
+export function stepLook(run: RunState | null, index: number, step: Pick<StepInfo, 'state' | 'skipped' | 'notRun'> & Partial<Pick<StepInfo, 'question'>>): StepLook {
   if (!run) return NONE
+  // A running step whose chat waits for a permission answer: the run needs you there.
+  if (step.state === 'running' && step.question && run.state === 'running') return { status: 'asking', label: WAITING_FOR_ANSWER, tone: 'indigo' }
   const here = index === run.current
   if (here && run.state === 'waiting') return { status: 'waiting', label: runStateLabel(run), tone: 'indigo' }
   if (here && (run.hold || run.state === 'paused') && step.state !== 'done' && step.state !== 'failed') {

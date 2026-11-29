@@ -43,6 +43,18 @@ export function WorkflowsSection() {
       <Row label="Largest file a step may leave" hint="A step that must leave a file (artifacts: in its workflow) fails when the file is larger. Flint keeps a copy with the run, at most 32 MiB per run.">
         <NumberField value={settings.artifactMaxKiB} min={1} max={16384} step={256} suffix="KiB" onCommit={(artifactMaxKiB) => set({ artifactMaxKiB })} />
       </Row>
+      <Row
+        label="Ask me for every tool call of a review step"
+        hint="Off by default: Flint answers a review step's tool calls itself. The reviewer may read files in the run's folder and read git through Flint's own review tools; anything else (an edit, any command, a fetch) is refused and the reviewer is told why. On: you answer every one (commands stay refused), and the run waits for you."
+      >
+        <Switch checked={settings.reviewerAsks} onCheckedChange={(reviewerAsks) => set({ reviewerAsks })} />
+      </Row>
+      <Row
+        label="Let review steps run on Codex"
+        hint="Off by default: a review step whose agent is Codex (directly, as a defined agent's engine, or as the fallback agent) does not start. Codex runs the commands it considers read-only (git diff, git log, cat …) without asking Flint, so a repository's git configuration written by the agent under review can make them run a program, and they can read files outside the run's folder into the review (Codex's read-only sandbox still keeps them from writing and from the network). Use Claude Code or an ACP agent for review steps; turn this on only for changes you trust."
+      >
+        <Switch checked={settings.codexReview === 'allow'} onCheckedChange={(on) => set({ codexReview: on ? 'allow' : '' })} />
+      </Row>
       <h3>Sandbox</h3>
       <Row label="Run script steps in a sandbox" hint="On by default. A script step can write only in the run's folder, a temporary folder of its own (TMPDIR) and the shared temp folders, and reaches only its own loopback. If a build or test needs a cache folder, the network, Unix sockets or a terminal, allow it below. Agent steps are not affected.">
         <Switch checked={settings.sandbox === 'on'} onCheckedChange={(on) => set({ sandbox: on ? 'on' : 'off' })} />

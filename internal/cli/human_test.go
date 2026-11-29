@@ -184,3 +184,37 @@ func waitFull(t *testing.T, reg *Registry) {
 	}
 	t.Fatalf("%d places taken, want %d", len(reg.waiting), MaxWaiting)
 }
+
+// A question whose Done closes ends the confirmation's context: the dialog
+// is withdrawn and nothing runs.
+func TestHumanDecisionWithdrawnWhenDone(t *testing.T) {
+	done := make(chan struct{})
+	var ran atomic.Int32
+	reg, err := NewRegistry([]Command{{
+		Path: "run approve", Summary: "Approve", Kind: Acts, Human: true, Args: []Arg{{Name: "run"}},
+		Ask: func(context.Context, *Call) (Question, error) {
+			return Question{Title: "Allow?", Key: "k", Done: done}, nil
+		},
+		Run: func(context.Context, *Call) (Result, error) { ran.Add(1); return Result{}, nil },
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := Env{
+		Who: func() Caller { return Caller{PID: 1} },
+		Confirm: func(ctx context.Context, _ Question) bool {
+			close(done) // answered elsewhere while the dialog is up
+			select {
+			case <-ctx.Done():
+				return false
+			case <-time.After(3 * time.Second):
+				t.Error("the confirmation's context did not end")
+				return true
+			}
+		},
+	}
+	res := DispatchWith(t.Context(), reg, Request{Args: []string{"run", "approve", "x"}}, env)
+	if res.Exit != ExitFailed || ran.Load() != 0 || !strings.Contains(res.Stderr, NotApproved) {
+		t.Errorf("withdrawn decision = %+v, ran %d", res, ran.Load())
+	}
+}

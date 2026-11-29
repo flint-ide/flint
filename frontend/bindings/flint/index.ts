@@ -82,6 +82,7 @@ export {
     FileComparison,
     FileHistory,
     FrontEvent,
+    LiveChat,
     LiveTerminal,
     LiveTerminals,
     MergeResult,

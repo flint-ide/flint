@@ -3612,7 +3612,7 @@ button.keymap-chord:hover {
 }
 :is(.wf-node, .wf-mark, .wf-dot, .wf-node-state, .wf-detail)[data-status='done'] { --wf-tone: var(--ok); }
 :is(.wf-node, .wf-mark, .wf-dot, .wf-node-state, .wf-detail)[data-status='running'] { --wf-tone: var(--info); }
-:is(.wf-node, .wf-mark, .wf-dot, .wf-node-state, .wf-detail)[data-status='waiting'] { --wf-tone: var(--accent); }
+:is(.wf-node, .wf-mark, .wf-dot, .wf-node-state, .wf-detail):is([data-status='waiting'], [data-status='asking']) { --wf-tone: var(--accent); }
 :is(.wf-node, .wf-mark, .wf-dot, .wf-node-state, .wf-detail)[data-status='failed'] { --wf-tone: var(--danger); }
 :is(.wf-node, .wf-mark, .wf-dot, .wf-node-state, .wf-detail):is([data-status='paused'], [data-status='queued'], [data-status='skipped']) {
   --wf-tone: var(--warn);
@@ -3750,7 +3750,7 @@ button.keymap-chord:hover {
 .wf-node[data-status='running'] {
   border-color: color-mix(in srgb, var(--info) 45%, var(--border));
 }
-.wf-node[data-status='waiting'] {
+.wf-node:is([data-status='waiting'], [data-status='asking']) {
   border-color: color-mix(in srgb, var(--accent) 70%, var(--border));
   background: color-mix(in srgb, var(--accent) 8%, var(--bg-raised));
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
@@ -3779,10 +3779,10 @@ button.wf-node[data-status='stopped']:hover {
 .wf-node {
   --wf-ring: var(--fg-muted);
 }
-.wf-node:is([data-status='waiting'], [data-status='failed'], [data-status='running']) {
+.wf-node:is([data-status='waiting'], [data-status='asking'], [data-status='failed'], [data-status='running']) {
   --wf-ring: var(--wf-tone);
 }
-.wf-node[data-status='waiting'][data-selected] {
+.wf-node:is([data-status='waiting'], [data-status='asking'])[data-selected] {
   box-shadow: inset 0 0 0 1px var(--wf-ring), 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 button.wf-node:focus-visible {
@@ -3903,7 +3903,7 @@ button.wf-node:focus-visible {
   color: var(--bg);
   background: var(--wf-tone);
 }
-.wf-mark[data-status='waiting'] {
+.wf-mark:is([data-status='waiting'], [data-status='asking']) {
   color: var(--accent-fg);
   background: var(--accent);
 }

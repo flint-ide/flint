@@ -39,6 +39,14 @@ describe('stepLook', () => {
     assert.equal(stepLook(run({ state: 'paused' }), 1, step({ state: 'failed' })).status, 'failed')
   })
 
+  it('shows "Waiting for your answer" on a running step whose chat waits on a question', () => {
+    const question = { chat: 'c', request: 'r', title: 'Run: make', kind: 'execute', input: 'make', since: 1, options: [] }
+    assert.deepEqual(stepLook(run(), 1, step({ state: 'running', question })), { status: 'asking', label: 'Waiting for your answer', tone: 'indigo' })
+    // Only while it runs: a stopped run's step is not asking.
+    assert.equal(stepLook(run({ state: 'stopped' }), 1, step({ state: 'failed', question })).status, 'stopped')
+    assert.equal(stepLook(run(), 1, step({ state: 'running', question: null })).status, 'running')
+  })
+
   it('tells a failed step from the one a stop interrupted, and a step continued anyway', () => {
     assert.deepEqual(stepLook(run({ state: 'failed' }), 1, step({ state: 'failed' })), { status: 'failed', label: 'Failed', tone: 'red' })
     assert.deepEqual(stepLook(run({ state: 'stopped' }), 1, step({ state: 'failed' })), { status: 'stopped', label: 'Stopped', tone: 'grey' })

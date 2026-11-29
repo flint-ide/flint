@@ -26,7 +26,7 @@ export function WindowsSection({ view, onChanged }: { view: UnconfinedViewData; 
       <h2>Windows</h2>
       <h3>Run without a sandbox</h3>
       <p className="settings-hint">
-        Flint has no sandbox for Windows yet. Until it has, agents, workflow script steps and extension programs run only if you allow it here, and then with all your rights. Turning a switch on asks you to confirm.
+        Flint has no sandbox for Windows yet. Until it has, agents, workflow script steps and extension programs run only if you allow it here, and then with all your rights. Turning a switch on asks you to confirm. Whatever you allow can also change Flint's settings, including turning on the other switches, without asking.
       </p>
       {view.kinds.map((k) => {
         const state = switchState(k)

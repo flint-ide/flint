@@ -22,11 +22,11 @@ import (
 func unconfinedWarning(k sandbox.Kind) string {
 	switch k {
 	case sandbox.KindAgents:
-		return "Flint has no sandbox on Windows. An agent you start runs with all your rights: it can read and change any file you can (your other projects, your SSH keys and browser profiles), run any program, and reach any address on the network. Settings that ask for a sandbox (Agent tasks ▸ Sandbox, Confine chats in workspace folders, Only listed hosts) are not enforced on this computer. An agent can also change these settings."
+		return "Flint has no sandbox on Windows. An agent you start runs with all your rights: it can read and change any file you can (your other projects, your SSH keys and browser profiles), run any program, and reach any address on the network. Settings that ask for a sandbox (Agent tasks ▸ Sandbox, Confine chats in workspace folders, Only listed hosts) are not enforced on this computer. An agent can also change Flint's settings and turn on the other switches here (script steps, extension programs) without asking you."
 	case sandbox.KindScriptSteps:
-		return "Flint has no sandbox on Windows. A script step runs a run configuration on code an agent wrote, with all your rights: it can read and change any file you can, run any program, and reach any address on the network. Flint still asks once per checkout before script steps run without a sandbox."
+		return "Flint has no sandbox on Windows. A script step runs a run configuration on code an agent wrote, with all your rights: it can read and change any file you can, run any program, and reach any address on the network. A step can also change Flint's settings and turn on the other switches here (agents, extension programs) without asking you. Flint still asks once per checkout before script steps run without a sandbox."
 	case sandbox.KindExtensions:
-		return "Flint has no sandbox on Windows. An extension's program runs with all your rights, whatever sandbox its manifest asks for: it can read and change any file you can, run any program, and reach any address on the network. Themes, grammars, snippets and other declarative extensions load either way."
+		return "Flint has no sandbox on Windows. An extension's program runs with all your rights, whatever sandbox its manifest asks for: it can read and change any file you can, run any program, and reach any address on the network. An extension's program can also change Flint's settings and turn on the other switches here (agents, script steps) without asking you. Themes, grammars, snippets and other declarative extensions load either way."
 	}
 	return ""
 }

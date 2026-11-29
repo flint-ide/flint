@@ -350,7 +350,7 @@ Slashes in a branch name become dashes in the folder name. The tasks themselves 
 
 ### windows
 
-Flint has no sandbox for Windows. These switches say, per kind of process, that you want it to run without one there. The object is read and kept on every system, so one `settings.json` can be shared between machines, and is honoured on Windows only. Use **Settings ▸ Windows ▸ Run without a sandbox** to change them: turning one on asks you in a dialog of Flint's own and records your answer on this computer (`unconfined.json`, see [Files and data](files-and-data.md)). A `true` written into the file or saved by anything else does nothing until you confirm it there; a `false` takes effect at once.
+Flint has no sandbox for Windows. These switches say, per kind of process, that you want it to run without one there. The object is read and kept on every system, so one `settings.json` can be shared between machines, and is honoured on Windows only. Use **Settings ▸ Windows ▸ Run without a sandbox** to change them: turning one on asks you in a dialog of Flint's own and records your answer on this computer (`unconfined.json`, see [Files and data](files-and-data.md)). A `true` written into the file or saved by anything else does nothing until you confirm it there; a `false` takes effect at once. Whatever a switch lets run has all your rights, so it can also change Flint's settings and turn on the other switches without asking you.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|

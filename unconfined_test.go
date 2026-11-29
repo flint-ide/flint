@@ -274,3 +274,14 @@ func TestRunConfigurationUnconfinedStep(t *testing.T) {
 		t.Errorf("a normal step's log: %v\n%s", err, res.Log)
 	}
 }
+
+// Each warning says that what it allows can change Flint's settings and turn
+// on the other switches.
+func TestUnconfinedWarningsSayTheOtherSwitches(t *testing.T) {
+	for _, k := range sandbox.Kinds {
+		w := unconfinedWarning(k)
+		if !strings.Contains(w, "change Flint's settings") || !strings.Contains(w, "turn on the other switches") || !strings.Contains(w, "all your rights") {
+			t.Errorf("%s: %q", k, w)
+		}
+	}
+}

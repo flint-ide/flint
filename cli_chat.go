@@ -16,10 +16,10 @@ import (
 
 // The agent chats' commands of the flint command line (`flint chat …`):
 // the permission questions agents wait on, listed and answered
-// (docs/design/unattended-runs.md, "The command line"). Listing is a
-// reading command, open to agents too; denying needs a human caller
-// (the caller classification refuses agents, detached and unknown
-// callers); allowing is a human decision asked in Flint's own dialog (the
+// (docs/design/unattended-runs.md, "The command line"). Listing and
+// denying need a human caller (Kind Acts: the caller classification refuses
+// agents, detached and unknown callers; a list of every chat's questions,
+// with their folders and inputs, is not an agent's to read); allowing is a human decision asked in Flint's own dialog (the
 // daemon: on its console). This file is the only caller of Manager.Answer.
 
 // minIDPrefix is the shortest prefix of a chat's or a request's id the
@@ -30,8 +30,9 @@ func (c *AgentChatAPI) cliCommands() []cli.Command {
 	idArgs := []cli.Arg{{Name: "chat", Max: 128}, {Name: "request", Max: 256}}
 	return []cli.Command{
 		{
-			Path: "chat questions", Summary: "List the permission questions agents wait on", Kind: cli.Reads,
-			Help: "CHAT and REQUEST are the first 8 characters of the ids, which chat allow and chat deny take.\n" +
+			Path: "chat questions", Summary: "List the permission questions agents wait on", Kind: cli.Acts,
+			Help: "Only a person in a terminal can list them: agents, and processes that did not come from a terminal, are refused.\n" +
+				"CHAT and REQUEST are the first 8 characters of the ids, which chat allow and chat deny take.\n" +
 				"With --json: the full ids, the tool call's kind, its input (redacted) and the options.",
 			Run: c.cliQuestions,
 		},

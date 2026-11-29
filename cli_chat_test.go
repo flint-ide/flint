@@ -23,14 +23,13 @@ func chatRegistry(t *testing.T, a *App) *cli.Registry {
 func TestCLIChatQuestions(t *testing.T) {
 	a, _, chat := askingApp(t)
 	reg := chatRegistry(t, a)
-	// An agent may list (a reading command).
-	agent := cli.Env{Who: func() cli.Caller { return cli.Caller{Agent: true, What: "claude", InFlint: true} }}
-	res := cli.DispatchWith(t.Context(), reg, cli.Request{Args: []string{"chat", "questions"}}, agent)
+	person := cli.Env{Who: func() cli.Caller { return cli.Caller{PID: 1, Program: "zsh"} }}
+	res := cli.DispatchWith(t.Context(), reg, cli.Request{Args: []string{"chat", "questions"}}, person)
 	if res.Exit != 0 || !strings.HasPrefix(res.Stdout, "CHAT") || !strings.Contains(res.Stdout, "7c1e0a92  fake") ||
 		!strings.Contains(res.Stdout, "toolu_01") || !strings.Contains(res.Stdout, "Run: npm install left-pad") {
 		t.Fatalf("chat questions = %+v", res)
 	}
-	res = cli.DispatchWith(t.Context(), reg, cli.Request{Args: []string{"chat", "questions", "--json"}}, agent)
+	res = cli.DispatchWith(t.Context(), reg, cli.Request{Args: []string{"chat", "questions", "--json"}}, person)
 	var lines []questionLine
 	if err := json.Unmarshal([]byte(res.Stdout), &lines); err != nil || len(lines) != 1 {
 		t.Fatalf("--json = %v %q", err, res.Stdout)
@@ -42,6 +41,38 @@ func TestCLIChatQuestions(t *testing.T) {
 	}
 	if strings.Contains(res.Stdout, "ghp_") {
 		t.Error("a token reached the command line")
+	}
+}
+
+// Every caller but a person is refused the list of questions: an agent
+// (Flint's own included, outside Flint too) would read every chat's open
+// questions, their folders and inputs.
+func TestCLIChatQuestionsAreAPersons(t *testing.T) {
+	a, _, _ := askingApp(t)
+	reg := chatRegistry(t, a)
+	for _, who := range []cli.Caller{
+		{Agent: true, What: "claude", InFlint: true},
+		{Agent: true, What: "claude"},
+		{Detached: true, What: "it has no terminal"},
+		{Unknown: true, What: "?"},
+	} {
+		env := cli.Env{
+			Who: func() cli.Caller { return who },
+			ConfirmAgent: func(context.Context, cli.AgentRequest) error {
+				t.Errorf("asked about an agent %+v", who)
+				return nil
+			},
+		}
+		for _, args := range [][]string{{"chat", "questions"}, {"chat", "questions", "--json"}} {
+			res := cli.DispatchWith(t.Context(), reg, cli.Request{Args: args}, env)
+			if res.Exit != cli.ExitFailed || strings.Contains(res.Stdout, "toolu_01") || strings.Contains(res.Stdout, "npm install") {
+				t.Errorf("%v for %+v = %+v", args, who, res)
+			}
+		}
+	}
+	// Nobody said who calls: refused too.
+	if res := cli.DispatchWith(t.Context(), reg, cli.Request{Args: []string{"chat", "questions"}}, cli.Env{}); res.Exit != cli.ExitFailed {
+		t.Errorf("unclassified caller = %+v", res)
 	}
 }
 

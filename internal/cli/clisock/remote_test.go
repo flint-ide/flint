@@ -310,14 +310,19 @@ func TestViaSSH(t *testing.T) {
 	}
 }
 
-// A user who logs in as root runs under the same uid as the ssh server: the
-// server is still recognised, by its name and by being root's.
+// A daemon that runs as root refuses every bridge: a root login runs under the
+// server's uid, and any root process can rename itself sshd.
 func TestViaSSHAsRoot(t *testing.T) {
 	facts := Facts{Self: 100, UID: root, Agents: AgentNames()}
 	sshd := fakeProc{ppid: 1, uid: root, args: []string{"/usr/sbin/sshd"}}
 	ok := fakeTree{10: sshd, 13: {ppid: 10, uid: root, args: []string{"flint", "--remote-stdio"}}}
-	if c, err := ViaSSH(13, ok, facts); err != nil || !c.Remote {
+	if c, err := ViaSSH(13, ok, facts); err == nil || c.Remote || !strings.Contains(err.Error(), "runs as root") {
 		t.Errorf("root under sshd: %+v, %v", c, err)
+	}
+	// The renamed process of an agent: detached, named sshd, child of init.
+	forged := fakeTree{10: {ppid: 1, uid: root, args: []string{"sshd"}}, 13: {ppid: 10, uid: root, args: []string{"flint", "--remote-stdio"}}}
+	if c, err := ViaSSH(13, forged, facts); err == nil || c.Remote {
+		t.Errorf("a root process renamed sshd was accepted: %+v", c)
 	}
 	noSSH := fakeTree{10: {ppid: 1, uid: root, args: []string{"/usr/sbin/cron"}}, 13: {ppid: 10, uid: root, args: []string{"flint", "--remote-stdio"}}}
 	if _, err := ViaSSH(13, noSSH, facts); err == nil {

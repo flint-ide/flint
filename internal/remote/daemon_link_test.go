@@ -174,6 +174,10 @@ func TestDaemonLinkReconnects(t *testing.T) {
 	f.setMode("deny")
 	f.clock.fire()
 	eventually(t, "a failed attempt", func() bool { return f.link.Status().Attempt == 1 })
+	// Still supervised: the banner says reconnecting (with why), not failed.
+	if st := f.link.Status(); st.State == StateFailed || st.Kind != KindSSH || st.Err == "" {
+		t.Errorf("after a failed retry: %+v", st)
+	}
 	if d := f.clock.nextAsked(t); d != 2*time.Second {
 		t.Fatalf("second retry in %v, want 2s", d)
 	}
@@ -192,7 +196,7 @@ func TestDaemonLinkReconnects(t *testing.T) {
 		seen[s.State] = true
 	}
 	f.mu.Unlock()
-	for _, s := range []State{StateConnecting, StateConnected, StateReconnecting, StateFailed} {
+	for _, s := range []State{StateConnecting, StateConnected, StateReconnecting} {
 		if !seen[s] {
 			t.Errorf("state %s was never shown", s)
 		}
@@ -265,5 +269,47 @@ func TestDaemonLinkDeliversCheckedChanges(t *testing.T) {
 func TestDaemonLinkRefusesAMachineThatFailsTheChecks(t *testing.T) {
 	if _, err := NewDaemonLink(DaemonConfig{Machine: testMachineWith("-oProxyCommand=x")}); err == nil {
 		t.Fatal("a target that looks like an option was accepted")
+	}
+}
+
+// Retry while reconnecting cuts the backoff short instead of failing.
+func TestDaemonLinkRetryCutsBackoffShort(t *testing.T) {
+	f := newLinkFixture(t)
+	if err := f.link.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	f.killSSH()
+	f.waitState(StateReconnecting)
+	f.clock.nextAsked(t)
+	_ = f.link.Connect() // the Retry button: the clock never fires
+	f.waitState(StateConnected)
+	if len(f.pids()) != 2 {
+		t.Errorf("ssh ran %d times, want 2", len(f.pids()))
+	}
+}
+
+// A failure that retrying cannot fix ends the supervisor: failed, and Connect
+// tries again by the user's hand.
+func TestDaemonLinkPermanentFailureStopsRetrying(t *testing.T) {
+	for _, mode := range []string{"refused", "old"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newLinkFixture(t)
+			if err := f.link.Connect(); err != nil {
+				t.Fatal(err)
+			}
+			f.setMode(mode)
+			f.killSSH()
+			f.waitState(StateReconnecting)
+			f.clock.nextAsked(t)
+			f.clock.fire()
+			want := map[string]string{"refused": KindRefused, "old": KindTooOld}[mode]
+			eventually(t, "a permanent failure", func() bool { return f.link.Status().State == StateFailed && f.link.Status().Kind == want })
+			f.clock.noneAsked(t)
+			f.setMode("")
+			if err := f.link.Connect(); err != nil {
+				t.Fatalf("Retry after a permanent failure = %v", err)
+			}
+			f.waitState(StateConnected)
+		})
 	}
 }

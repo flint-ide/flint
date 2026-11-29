@@ -9,6 +9,8 @@ import {
   REMOTE_WORKSPACE_VIEW,
   remoteTabKey,
   workspaceTitle,
+  machinesWithTabs,
+  machinesWithoutTabs,
   type Changed,
   type RemoteFolder,
   type WorkspaceStatus,
@@ -50,9 +52,18 @@ export function subscribeRemoteEvents(): () => void {
   const offChanged = EventsOn('remote:changed', (c: Changed & { machine: string }) => {
     for (const fn of listeners) fn(c.machine, c)
   })
+  // The link reconnects only while a tab of the machine is open: closing the last one ends it.
+  let open = machinesWithTabs(useEditor.getState().tabs)
+  const offTabs = useEditor.subscribe((s) => {
+    const now = machinesWithTabs(s.tabs)
+    const gone = machinesWithoutTabs(open, now)
+    open = now
+    for (const m of gone) void RemoteWorkspaceAPI.Disconnect(m).catch(() => undefined)
+  })
   return () => {
     offStatus()
     offChanged()
+    offTabs()
   }
 }
 

@@ -319,3 +319,19 @@ export const chatAcceptsMessages = (live: boolean, state: string): boolean => li
  * Deny, whatever options the agent sent. "Always" is the machine's own decision.
  */
 export const QUESTION_BUTTONS = ['Allow once…', 'Deny'] as const
+
+/** The machines that have a remote workspace tab (a folder picker of a machine counts) among tabs. */
+export function machinesWithTabs(tabs: readonly { kind: string; view?: string; data?: unknown }[]): Set<string> {
+  const out = new Set<string>()
+  for (const t of tabs) {
+    if (t.kind !== 'contrib' || t.view !== REMOTE_WORKSPACE_VIEW) continue
+    const d = coerceTabData(t.data)
+    if (d && d.machine) out.add(d.machine)
+  }
+  return out
+}
+
+/** The machines that had a tab in before and have none in after: their links are no longer needed. */
+export function machinesWithoutTabs(before: ReadonlySet<string>, after: ReadonlySet<string>): string[] {
+  return [...before].filter((m) => !after.has(m))
+}

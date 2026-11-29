@@ -64,7 +64,7 @@ func (c *AgentChatAPI) viewCommands() []cli.Command {
 			Path: "chat show", Summary: "Show a chat's events", Kind: cli.Acts, Args: chatArg,
 			Flags: []cli.Flag{{Name: "after", Value: "<n>", Usage: "only the events after this number", Max: 20}},
 			Help: "The events the chat view shows, from the transcript this daemon keeps (started with --allow-desktop;\n" +
-				"it holds the newest 2,000 events and nothing from before the daemon started). At most 512 KiB.\n" +
+				"it holds the newest 2,000 events and nothing from before the daemon started). At most 128 KiB.\n" +
 				"With --json: the events, the newest number, and whether the transcript was reset or cut.",
 			Run: c.cliChatShow,
 		},

@@ -7,6 +7,8 @@ import {
   emptyTranscript,
   errorTitle,
   folderRows,
+  machinesWithTabs,
+  machinesWithoutTabs,
   mergeTranscript,
   readTranscript,
   QUESTION_BUTTONS,
@@ -242,5 +244,18 @@ describe('buttons and labels', () => {
   })
   it('a question offers Allow once and Deny only', () => {
     assert.deepEqual([...QUESTION_BUTTONS], ['Allow once…', 'Deny'])
+  })
+})
+
+describe('machines with tabs', () => {
+  const tab = (machine: string, folder = '') => ({ kind: 'contrib', view: 'remote-workspace', data: { machine, folder } })
+  it('lists the machines of remote workspace tabs only', () => {
+    const got = machinesWithTabs([tab('a'), tab('a', '/x'), tab('b', '/y'), tab(''), { kind: 'editor' }, { kind: 'contrib', view: 'other', data: { machine: 'c', folder: '' } }])
+    assert.deepEqual([...got].sort(), ['a', 'b'])
+  })
+  it('finds the machines whose last tab closed', () => {
+    assert.deepEqual(machinesWithoutTabs(new Set(['a', 'b']), new Set(['b'])), ['a'])
+    assert.deepEqual(machinesWithoutTabs(new Set(['a']), new Set(['a', 'b'])), [])
+    assert.deepEqual(machinesWithoutTabs(new Set(), new Set(['a'])), [])
   })
 })

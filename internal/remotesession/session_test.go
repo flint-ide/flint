@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -401,6 +402,12 @@ func TestFeedCountsSessions(t *testing.T) {
 	defer b.Close()
 	rpc := jsonrpc.New(a, jsonrpc.Options{})
 	s := New(Config{RPC: rpc, Feed: feed, Clock: &fakeClock{}, Hello: func() remoteproto.HelloResult { return remoteproto.HelloResult{} }})
+	if feed.Count() != 0 {
+		t.Errorf("a session that has not said hello counts: %d", feed.Count())
+	}
+	if _, err := s.Request(context.Background(), remoteproto.MethodHello, json.RawMessage(`{"protocol":`+strconv.Itoa(remoteproto.Protocol)+`,"version":"t"}`)); err != nil {
+		t.Fatal(err)
+	}
 	if feed.Count() != 1 {
 		t.Errorf("count = %d", feed.Count())
 	}

@@ -78,9 +78,6 @@ func New(cfg Config) *Session {
 	}
 	go s.helloDeadline()
 	go s.pushLoop()
-	if cfg.Feed != nil {
-		cfg.Feed.attach(s)
-	}
 	return s
 }
 
@@ -109,7 +106,7 @@ func (s *Session) Close() {
 	s.once.Do(func() {
 		close(s.done)
 		if s.cfg.Feed != nil {
-			s.cfg.Feed.detach(s)
+			s.cfg.Feed.detach(s) // a no-op for a session that never said hello
 		}
 		s.mu.Lock()
 		for _, cancel := range s.confirms {
@@ -147,8 +144,19 @@ func (s *Session) handleHello(params json.RawMessage) (any, error) {
 	h.Protocol = remoteproto.Protocol
 	h.Commands = slices.Clone(remoteproto.Commands)
 	s.mu.Lock()
+	first := !s.hello
 	s.hello, s.folders = true, slices.Clone(h.Folders)
 	s.mu.Unlock()
+	// A session counts as open (and holds permission questions for its
+	// desktop) once it has said hello, not while it is only connected.
+	if first && s.cfg.Feed != nil {
+		s.cfg.Feed.attach(s)
+		select {
+		case <-s.done: // closed meanwhile
+			s.cfg.Feed.detach(s)
+		default:
+		}
+	}
 	slog.Info("remote session hello", "desktopVersion", redact.String(remoteproto.Cut(p.Version, 64)))
 	return h, nil
 }
@@ -383,10 +391,11 @@ func (f *Feed) attach(s *Session) {
 
 func (f *Feed) detach(s *Session) {
 	f.mu.Lock()
+	_, was := f.sessions[s]
 	delete(f.sessions, s)
 	n := len(f.sessions)
 	f.mu.Unlock()
-	if f.onCount != nil {
+	if was && f.onCount != nil {
 		f.onCount(n)
 	}
 }

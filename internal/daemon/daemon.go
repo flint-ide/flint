@@ -59,6 +59,8 @@ yes to approve. Without a terminal every question is refused.
                     sandboxed (no access to your ssh keys or the network)
                     or where you trust them with that: one that can ssh
                     into this machine as you could do what the desktop can.
+                    A daemon that runs as root refuses the desktop app:
+                    run it as an unprivileged user.
   --no-console      ask nothing on this terminal: refuse every question
   -h, --help        show this help
 `

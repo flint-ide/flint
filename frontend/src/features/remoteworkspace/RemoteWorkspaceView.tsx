@@ -311,7 +311,7 @@ function Workspace({ machine, folder }: { machine: string; folder: string }) {
   )
 }
 
-function NewRun({ enabled, workflows, onStart }: { enabled: boolean; workflows: string[]; onStart: (workflow: string, task: string, agent: string) => Promise<unknown> }) {
+function NewRun({ enabled, workflows, onStart }: { enabled: boolean; workflows: string[]; onStart: (workflow: string, task: string, agent: string) => Promise<boolean> }) {
   const [open, setOpen] = useState(false)
   const [workflow, setWorkflow] = useState('')
   const [task, setTask] = useState('')
@@ -319,7 +319,7 @@ function NewRun({ enabled, workflows, onStart }: { enabled: boolean; workflows: 
   if (!open) return <Button size="sm" variant="plain" disabled={!enabled} onClick={() => setOpen(true)}>Run Workflow…</Button>
   const chosen = workflow || workflows[0] || ''
   return (
-    <form className="rw-form" onSubmit={(e) => { e.preventDefault(); void onStart(chosen, task, agent).then(() => { setOpen(false); setTask('') }) }}>
+    <form className="rw-form" onSubmit={(e) => { e.preventDefault(); void onStart(chosen, task, agent).then((ok) => { if (ok) { setOpen(false); setTask('') } }) }}>
       <label>Workflow <select value={chosen} onChange={(e) => setWorkflow(e.target.value)}>{workflows.map((w) => <option key={w} value={w}>{w}</option>)}</select></label>
       <Textarea aria-label="Task" placeholder="What should the run deliver?" value={task} onChange={(e) => setTask(e.target.value)} />
       <Input aria-label="Agent (optional)" placeholder="Agent (optional)" value={agent} onChange={(e) => setAgent(e.target.value)} />
@@ -329,13 +329,13 @@ function NewRun({ enabled, workflows, onStart }: { enabled: boolean; workflows: 
   )
 }
 
-function NewTask({ enabled, onCreate }: { enabled: boolean; onCreate: (description: string, agent: string) => Promise<unknown> }) {
+function NewTask({ enabled, onCreate }: { enabled: boolean; onCreate: (description: string, agent: string) => Promise<boolean> }) {
   const [open, setOpen] = useState(false)
   const [description, setDescription] = useState('')
   const [agent, setAgent] = useState('')
   if (!open) return <Button size="sm" variant="plain" disabled={!enabled} onClick={() => setOpen(true)}>New Agent Task…</Button>
   return (
-    <form className="rw-form" onSubmit={(e) => { e.preventDefault(); void onCreate(description, agent).then(() => { setOpen(false); setDescription('') }) }}>
+    <form className="rw-form" onSubmit={(e) => { e.preventDefault(); void onCreate(description, agent).then((ok) => { if (ok) { setOpen(false); setDescription('') } }) }}>
       <Textarea aria-label="Description" placeholder="What should the agent do?" value={description} onChange={(e) => setDescription(e.target.value)} />
       <Input aria-label="Agent (optional)" placeholder="Agent (optional)" value={agent} onChange={(e) => setAgent(e.target.value)} />
       <Button type="submit" size="sm" variant="primary" disabled={!enabled || description.trim() === ''}>Create</Button>
@@ -350,7 +350,7 @@ function RunDetail({ machine, folder, run, enabled, guard, onChanged }: {
   const a = runActions(run.actions ?? [])
   const [log, setLog] = useState<{ step: string; text: string } | null>(null)
   const [back, setBack] = useState<{ step: string; note: string } | null>(null)
-  const act = (fn: () => Promise<unknown>) => void guard(() => fn().then(onChanged))
+  const act = (fn: () => Promise<unknown>) => guard(() => fn().then(onChanged))
   return (
     <div className="rw-detail">
       {run.error && <Alert size="inline" variant="negative">{run.error}</Alert>}
@@ -369,12 +369,12 @@ function RunDetail({ machine, folder, run, enabled, guard, onChanged }: {
         ))}
       </ol>
       <div className="rw-actions">
-        {a.approve && <Button size="sm" variant="primary" disabled={!enabled} onClick={() => act(() => RemoteWorkspaceAPI.Approve(machine, folder, run.id))}>Approve…</Button>}
-        {a.retry && <Button size="sm" variant="plain" disabled={!enabled} onClick={() => act(() => RemoteWorkspaceAPI.Retry(machine, folder, run.id))}>Retry</Button>}
-        {a.stop && <Button size="sm" variant="plain" disabled={!enabled} onClick={() => act(() => RemoteWorkspaceAPI.StopRun(machine, folder, run.id))}>Stop</Button>}
+        {a.approve && <Button size="sm" variant="primary" disabled={!enabled} onClick={() => void act(() => RemoteWorkspaceAPI.Approve(machine, folder, run.id))}>Approve…</Button>}
+        {a.retry && <Button size="sm" variant="plain" disabled={!enabled} onClick={() => void act(() => RemoteWorkspaceAPI.Retry(machine, folder, run.id))}>Retry</Button>}
+        {a.stop && <Button size="sm" variant="plain" disabled={!enabled} onClick={() => void act(() => RemoteWorkspaceAPI.StopRun(machine, folder, run.id))}>Stop</Button>}
       </div>
       {back && (
-        <form className="rw-form" onSubmit={(e) => { e.preventDefault(); act(() => RemoteWorkspaceAPI.SendBack(machine, folder, run.id, back.step, back.note)); setBack(null) }}>
+        <form className="rw-form" onSubmit={(e) => { e.preventDefault(); void act(() => RemoteWorkspaceAPI.SendBack(machine, folder, run.id, back.step, back.note)).then((ok) => { if (ok) setBack(null) }) }}>
           <Textarea aria-label="Note" placeholder="What should the step's agent change?" value={back.note} onChange={(e) => setBack({ ...back, note: e.target.value })} />
           <Button type="submit" size="sm" variant="primary" disabled={!enabled}>Send back</Button>
           <Button type="button" size="sm" variant="plain" onClick={() => setBack(null)}>Cancel</Button>
@@ -393,7 +393,7 @@ function RunDetail({ machine, folder, run, enabled, guard, onChanged }: {
 
 /** A chat's transcript with the local chat's look; a composer, Stop, and nothing opened on this computer. */
 function ChatPane({ machineName, transcript, chat, enabled, onSend, onStop }: {
-  machineName: string; transcript: Transcript; chat: Chat | undefined; enabled: boolean; onSend: (text: string) => Promise<unknown>; onStop: () => Promise<boolean>
+  machineName: string; transcript: Transcript; chat: Chat | undefined; enabled: boolean; onSend: (text: string) => Promise<boolean>; onStop: () => Promise<boolean>
 }) {
   const [text, setText] = useState('')
   const items = useMemo(() => transcript.chat.items, [transcript])
@@ -423,7 +423,7 @@ function ChatPane({ machineName, transcript, chat, enabled, onSend, onStop }: {
             return null
         }
       })}
-      <form className="rw-form" onSubmit={(e) => { e.preventDefault(); const t = text; setText(''); void onSend(t) }}>
+      <form className="rw-form" onSubmit={(e) => { e.preventDefault(); const t = text; setText(''); void onSend(t).then((ok) => { if (!ok) setText((cur) => cur || t) }) }}>
         <Textarea aria-label="Message" placeholder={canSend ? 'Message the agent' : 'The agent is working or waiting for you'} value={text} disabled={!canSend} onChange={(e) => setText(e.target.value)} />
         <Button type="submit" size="sm" variant="primary" disabled={!canSend || text.trim() === ''}>Send</Button>
         <Button type="button" size="sm" variant="plain" disabled={!enabled || !chat?.live} onClick={() => void onStop().then((ok) => { if (ok) showToast('Chat stopped', 'info') })}>Stop</Button>

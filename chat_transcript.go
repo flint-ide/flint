@@ -20,8 +20,12 @@ const (
 	transcriptEvents = 2000
 	transcriptBytes  = 4 << 20
 	transcriptChats  = 64
-	// showBudget bounds the events one chat show returns.
-	showBudget = 512 << 10
+	// showBudget bounds the events one chat show returns, counted as compact
+	// JSON. The command line prints them indented and the remote.cli reply
+	// escapes that text again (backslashes and quotes double), so the reply
+	// stays under the wire limit (1 MiB) with room to spare even for a
+	// transcript heavy in code or escapes.
+	showBudget = 128 << 10
 )
 
 type transcripts struct {

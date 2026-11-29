@@ -125,8 +125,10 @@ func (s *Server) openRemote(c *net.UnixConn, pid int, perr error, rpc *jsonrpc.C
 //     user (or an unprivileged sshd child of the server, named so) and none
 //     is an agent CLI or Flint.
 //
-// The error is the sentence for remote.refused. The limit is stated in the
-// design: a process of this user that can ssh into this machine passes too.
+// A daemon that runs as root refuses every bridge: the server's uid is the
+// user's own then, and a root process can rename itself sshd. The error is the
+// sentence for remote.refused. The limit is stated in the design: a process of
+// this user that can ssh into this machine passes too.
 func ViaSSH(pid int, t Tree, f Facts) (cli.Caller, error) {
 	c := Classify(pid, t, f)
 	switch {
@@ -147,9 +149,13 @@ func ViaSSH(pid int, t Tree, f Facts) (cli.Caller, error) {
 			}
 			args, aerr := t.Args(cur)
 			switch {
-			case aerr == nil && sshServer(args) && (p.UID != f.UID || p.UID == 0):
-				// The ssh server: another user's, or root's (a user who logs in
-				// as root runs under the same uid as the server).
+			case aerr == nil && sshServer(args) && p.UID == f.UID && p.UID == 0:
+				// A process of root named sshd cannot be told from the real
+				// server (any root process can rename itself), so a daemon that
+				// runs as root is not driven remotely.
+				return cli.Caller{}, errors.New("the daemon runs as root: a root login cannot be told from a root process named sshd, so remote workspaces are refused; run the daemon as an unprivileged user")
+			case aerr == nil && sshServer(args) && p.UID != f.UID:
+				// The ssh server: another user's (the server's, root's).
 				return cli.Caller{Remote: true, PID: pid, Program: "flint", What: RemoteWhat}, nil
 			case p.UID != f.UID:
 				return cli.Caller{}, fmt.Errorf("the bridge runs under a process of another user (%d) that is not an ssh server", p.UID)

@@ -49,6 +49,7 @@ type DaemonLink struct {
 	hello       remoteproto.HelloResult
 	supervising bool
 	dialing     bool
+	kick        chan struct{} // cuts a backoff wait short
 	closed      bool
 	calls       int
 }
@@ -163,7 +164,7 @@ func NewDaemonLink(cfg DaemonConfig) (*DaemonLink, error) {
 		cfg.HelloTimeout = defaultHelloTimeout
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &DaemonLink{cfg: cfg, ctx: ctx, cancel: cancel, state: StateIdle, tail: &tail{}}, nil
+	return &DaemonLink{cfg: cfg, ctx: ctx, cancel: cancel, state: StateIdle, tail: &tail{}, kick: make(chan struct{}, 1)}, nil
 }
 
 // Status is the current state.
@@ -208,7 +209,16 @@ func (l *DaemonLink) Connect() error {
 	case l.cur != nil:
 		l.mu.Unlock()
 		return nil
-	case l.supervising || l.dialing:
+	case l.supervising:
+		// A retry while the link is reconnecting: do not wait out the backoff.
+		select {
+		case l.kick <- struct{}{}:
+		default:
+		}
+		err := l.notConnectedLocked()
+		l.mu.Unlock()
+		return err
+	case l.dialing:
 		err := l.notConnectedLocked()
 		l.mu.Unlock()
 		return err
@@ -285,11 +295,11 @@ func (l *DaemonLink) connectOnce(show State, fromSupervisor bool) error {
 
 	argv, err := DaemonArgv(l.cfg.Machine) // built and validated again every time
 	if err != nil {
-		return l.fail(&DaemonError{Kind: KindOther, Message: err.Error(), ExitCode: -1})
+		return l.fail(&DaemonError{Kind: KindOther, Message: err.Error(), ExitCode: -1}, fromSupervisor)
 	}
 	p, err := startSSH(argv, t)
 	if err != nil {
-		return l.fail(&DaemonError{Kind: KindOther, Message: err.Error(), ExitCode: -1})
+		return l.fail(&DaemonError{Kind: KindOther, Message: err.Error(), ExitCode: -1}, fromSupervisor)
 	}
 	stopWatch := make(chan struct{})
 	defer close(stopWatch)
@@ -321,7 +331,7 @@ func (l *DaemonLink) connectOnce(show State, fromSupervisor bool) error {
 		remoteproto.Sanitize(&h)
 	}
 	if err != nil {
-		return l.fail(l.abandon(dc, err))
+		return l.fail(l.abandon(dc, err), fromSupervisor)
 	}
 
 	l.mu.Lock()
@@ -408,13 +418,32 @@ func classify(code int, stderr, refused string, cause error) *DaemonError {
 	return e
 }
 
-func (l *DaemonLink) fail(de *DaemonError) error {
+// permanent says whether retrying cannot help: the machine refused this
+// window, speaks another protocol, or has no usable Flint.
+func (e *DaemonError) permanent() bool {
+	switch e.Kind {
+	case KindRefused, KindProtocol, KindTooOld:
+		return true
+	}
+	return false
+}
+
+// fail records a failed attempt. While the supervisor retries (supervised) the
+// state stays reconnecting, unless the failure is permanent: then the
+// supervisor stops and the state is failed.
+func (l *DaemonLink) fail(de *DaemonError, supervised bool) error {
 	l.mu.Lock()
 	if l.closed {
 		l.mu.Unlock()
 		return ErrClosed
 	}
 	l.state, l.lastErr, l.kind = StateFailed, de.Error(), de.Kind
+	if supervised && !de.permanent() {
+		l.state = StateReconnecting
+	}
+	if supervised && de.permanent() {
+		l.supervising = false
+	}
 	l.mu.Unlock()
 	l.emit()
 	slog.Warn("remote workspace connection failed", "machine", l.cfg.Machine.ID, "kind", de.Kind, "ssh exit", de.ExitCode)
@@ -515,6 +544,10 @@ func (l *DaemonLink) watch(dc *daemonConn) {
 func (l *DaemonLink) supervise() {
 	defer l.wg.Done()
 	for {
+		select { // a Retry that came during the last attempt is spent
+		case <-l.kick:
+		default:
+		}
 		l.mu.Lock()
 		d := l.jittered(backoff(l.attempt))
 		l.retryIn = d
@@ -522,6 +555,7 @@ func (l *DaemonLink) supervise() {
 		l.emit()
 		select {
 		case <-l.cfg.Clock.After(d):
+		case <-l.kick:
 		case <-l.ctx.Done():
 			return
 		}
@@ -530,6 +564,10 @@ func (l *DaemonLink) supervise() {
 		l.mu.Unlock()
 		err := l.connectOnce(StateReconnecting, true)
 		if err == nil || errors.Is(err, ErrClosed) {
+			return
+		}
+		var de *DaemonError
+		if errors.As(err, &de) && de.permanent() {
 			return
 		}
 		l.mu.Lock()

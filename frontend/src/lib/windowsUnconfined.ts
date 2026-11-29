@@ -26,9 +26,9 @@ export function switchState(k: Pick<UnconfinedKind, 'on' | 'confirmed'>): Switch
   return k.confirmed ? 'on' : 'unconfirmed'
 }
 
-/** What a click on the switch asks Go for: it turns on from off and from unconfirmed (which asks), and off from on. */
+/** What a click on the switch asks Go for: on from off (which asks); off from on and from unconfirmed, so a value in settings.json can always be cleared here (turn it on again to confirm it). */
 export function requestedValue(state: SwitchState): boolean {
-  return state !== 'on'
+  return state === 'off'
 }
 
 export const KIND_TEXT: Record<string, { title: string; detail: string }> = {
@@ -60,7 +60,7 @@ export function stateText(state: SwitchState): string {
     case 'on':
       return 'On: runs without a sandbox'
     case 'unconfirmed':
-      return 'On in settings.json, not confirmed: it does nothing until you confirm it'
+      return 'On in settings.json, not confirmed: it does nothing until you confirm it. The switch clears it'
     default:
       return 'Off: refused until you allow it'
   }

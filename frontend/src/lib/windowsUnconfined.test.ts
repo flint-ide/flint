@@ -9,9 +9,9 @@ describe('windows unconfined switches', () => {
     assert.equal(switchState({ on: true, confirmed: true }), 'on')
     assert.equal(switchState({ on: true, confirmed: false }), 'unconfirmed')
   })
-  it('asks Go to turn on from off and from unconfirmed, and off from on', () => {
+  it('asks Go to turn on from off, and off from on and from unconfirmed (so a value in settings.json can be cleared)', () => {
     assert.equal(requestedValue('off'), true)
-    assert.equal(requestedValue('unconfirmed'), true)
+    assert.equal(requestedValue('unconfirmed'), false)
     assert.equal(requestedValue('on'), false)
   })
   it('says what each state means', () => {

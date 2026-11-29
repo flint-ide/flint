@@ -110,7 +110,7 @@ func (r Run) ReposLost(reason string, now int64) Run {
 		return r
 	}
 	r = r.clone()
-	r.State, r.Paused, r.Error = StateFailed, false, reason
+	r.State, r.Error = StateFailed, reason
 	return r.logged(now, r.Current, reason)
 }
 

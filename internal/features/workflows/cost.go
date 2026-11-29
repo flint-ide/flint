@@ -120,5 +120,35 @@ func (a *API) RunCost(id string) (RunCost, error) {
 	if err != nil {
 		return RunCost{}, err
 	}
-	return runCost(r, a.host.TaskUsage(r.Task)), nil
+	u := a.host.TaskUsage(r.Task)
+	for _, t := range r.tasks()[1:] { // a run across several: every repository's task
+		u = mergeUsage(u, a.host.TaskUsage(t))
+	}
+	return runCost(r, u), nil
+}
+
+// mergeUsage adds the chats of more that base does not have to base: a chat
+// shared by a joint group's tasks has rows under each of them and counts
+// once.
+func mergeUsage(base, more usage.TaskUsage) usage.TaskUsage {
+	chats := make(map[string]usage.Totals, len(base.Chats))
+	for c, t := range base.Chats {
+		chats[c] = t
+	}
+	models := make(map[string][]string, len(base.ChatModels))
+	for c, m := range base.ChatModels {
+		models[c] = m
+	}
+	base.Chats, base.ChatModels = chats, models
+	for c, t := range more.Chats {
+		if _, seen := base.Chats[c]; seen {
+			continue
+		}
+		base.Chats[c] = t
+		base.ChatModels[c] = more.ChatModels[c]
+		base.Total = addTotals(base.Total, t)
+	}
+	base.Estimated = base.Estimated || more.Estimated
+	base.Unpriced = base.Unpriced || more.Unpriced
+	return base
 }

@@ -284,6 +284,7 @@ func TestDropUnlistedOutput(t *testing.T) {
 	writeFile(t, filepath.Join(ProjectDir(f.root), "tested.md"), "## Code\n\nCode it.\n\n## Test\ntype: script\nrun: test\non-fail: Code\n")
 	v := f.start("tested")
 	r, err := f.e.change(v.ID, func(r Run) (Run, error) {
+		r = r.clone() // the stored run is shared: change it on a copy
 		r.Records[1].Artifacts = []Artifact{{Path: "report.txt", Size: maxRunArtifacts - 10, Kept: true}}
 		return r, nil
 	})

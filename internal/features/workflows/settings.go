@@ -14,7 +14,7 @@ import (
 
 // Settings is the "workflows" key of settings.json:
 //
-//	"workflows": { "maxAttempts": 3, "fallbackAgent": "codex", "resumeAfterMinutes": 60,
+//	"workflows": { "maxAttempts": 3, "fallbackAgent": "codex", "resumeAfterMinutes": 60, "resumeInterrupted": true,
 //	  "sandbox": "on", "sandboxNetwork": "loopback", "sandboxLocalSockets": false, "sandboxTerminals": false,
 //	  "sandboxWritable": ["~/Library/Caches/go-build"],
 //	  "schedules": [{ "name": "nightly-deps", "workflow": "feature", "folder": "/abs/repo",
@@ -30,6 +30,10 @@ type Settings struct {
 	// ResumeAfterMinutes resumes a run held by a limit after this many
 	// minutes (0 = it waits for the user).
 	ResumeAfterMinutes int `json:"resumeAfterMinutes"`
+	// ResumeInterrupted continues, at launch, the chat of an agent or
+	// review step that was running when Flint quit, instead of failing the
+	// step (lifecycle.go). On by default; a missing key keeps it on.
+	ResumeInterrupted bool `json:"resumeInterrupted"`
 	// Sandbox is "on" (the default, also for a missing or unknown value) to
 	// run script steps in the operating system's sandbox; "off" runs them
 	// as the user's own runs, after the user's OK once per folder.
@@ -120,7 +124,7 @@ var Section = &settings.Section[Settings]{
 
 func defaultSettings() Settings {
 	return Settings{
-		MaxAttempts: defaultMaxAttempts, Sandbox: SandboxOn, SandboxNetwork: NetworkLoopback,
+		MaxAttempts: defaultMaxAttempts, ResumeInterrupted: true, Sandbox: SandboxOn, SandboxNetwork: NetworkLoopback,
 		SandboxWritable: []string{}, Schedules: []Schedule{}, ArtifactMaxKiB: defaultArtifactKiB,
 	}
 }

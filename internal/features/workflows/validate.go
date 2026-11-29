@@ -211,6 +211,8 @@ func validRecord(rec Record) error {
 		return fmt.Errorf("state %q", rec.State)
 	case rec.Attempts < 0 || rec.Holds < 0:
 		return errors.New("negative count")
+	case rec.Restarts < 0 || rec.Restarts > maxRestarts:
+		return errors.New("restarts over their bound")
 	case len(rec.Chat) > maxStoredChat || hasHidden(rec.Chat) || len(rec.RunTab) > maxStoredChat || hasHidden(rec.RunTab):
 		return errors.New("invalid chat or run tab")
 	case rec.Agent != "" && !agentdefs.ValidName(rec.Agent):

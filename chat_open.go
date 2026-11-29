@@ -174,6 +174,24 @@ func describeAgent(name, engine string) string {
 	return name + " (" + engine + ")"
 }
 
+// resumeChat reopens conversation sessionID of agent in cwd (a defined
+// agent on engine, "" resolving it now) with the definitions read now, and
+// makes it known as a chat the user reopens is: bound to its task and its
+// usage record, and registered for orchestration. AgentChatAPI.Resume and
+// a workflow step continued after a restart (ContinueStepChat) take it.
+func (a *App) resumeChat(ctx context.Context, agent, cwd, sessionID, engine string) (as.SessionInfo, error) {
+	// A definition added, changed or removed since: read now, and resumed on
+	// exactly what this read found.
+	info, err := a.resumeChatWith(ctx, a.loadDefinedAgents(), agent, cwd, sessionID, engine)
+	if err != nil {
+		return info, err
+	}
+	a.bindTaskChat(info, cwd, true, sessionID)
+	a.usageChats.bind(info.ID, usageChat{chat: sessionID, agent: info.Agent, cwd: cwd, model: info.Model, profile: info.Profile, turnsBefore: a.usage.Turns(sessionID)})
+	a.adoptChat(info, cwd)
+	return info, nil
+}
+
 // adoptChat registers a chat reopened by Resume: the UI already has its tab.
 func (a *App) adoptChat(info as.SessionInfo, cwd string) {
 	if err := a.orch.Register(orchestrate.Node{ID: info.ID, Agent: info.Agent, Cwd: cwd}); err != nil {

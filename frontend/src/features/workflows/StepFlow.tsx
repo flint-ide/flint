@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from '@flint-ide/ui/icons'
 import { centredScroll, flowLayout, LINK_WIDTH, NODE_MAX, NODE_MIN, scrollEdges, stepForKey } from './flowLayout'
 import { KindTile, ReworkNote, StatusMark } from './StepParts'
 import { columnLinkState, stepLook, type StepLook } from './stepLook'
-import { artifactsLabel, attemptsText, conditionLabel, flowColumns, onFailHint, stepKind, stepWho, type RunInfo, type StepInfo } from './workflows'
+import { artifactsLabel, attemptsText, conditionLabel, flowColumns, modelKey, onFailHint, stepKind, stepWho, type RunInfo, type StepInfo } from './workflows'
 
 interface Props {
   steps: readonly StepInfo[]
@@ -16,6 +16,8 @@ interface Props {
   selected?: number
   onSelect?: (index: number) => void
   label: string
+  /** What to say about a step's model (and cost), by step id; without an entry a definition shows the file's "model: …" key. */
+  notes?: Readonly<Record<string, string>>
 }
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -43,7 +45,7 @@ function useWidth<T extends HTMLElement>() {
  * only: the diagram view and the Run Workflow dialog) and for a run (state, attempts, selection), so a workflow
  * looks the same before and during a run.
  */
-export function StepFlow({ steps, defaultAgent, run, selected = -1, onSelect, label }: Props) {
+export function StepFlow({ steps, defaultAgent, run, selected = -1, onSelect, label, notes }: Props) {
   const { ref: frame, width } = useWidth<HTMLDivElement>()
   const line = useRef<HTMLOListElement>(null)
   // A parallel group is one column of stacked blocks: the layout counts columns, not steps.
@@ -118,6 +120,7 @@ export function StepFlow({ steps, defaultAgent, run, selected = -1, onSelect, la
               selected={!!onSelect && i === selected}
               tabIndex={i === focusable ? 0 : -1}
               onSelect={onSelect}
+              note={notes?.[steps[i].id] ?? (run ? '' : modelKey(steps[i]))}
             />
           )
           const members = Array.from({ length: col.end - col.start }, (_, k) => col.start + k)
@@ -162,13 +165,15 @@ interface NodeProps {
   selected: boolean
   tabIndex: number
   onSelect?: (index: number) => void
+  /** The step's model (and cost): "strong · opus", "opus · 412k tokens · $3.10". */
+  note: string
 }
 
 /**
  * One step as a block: the kind's tile, the title (strongest), the kind's name and who or what takes it, the state
  * mark, and a foot with the state in words, the attempt and where a failure sends the work back.
  */
-function StepNode({ step, index, look, steps, defaultAgent, current, selected, tabIndex, onSelect }: NodeProps) {
+function StepNode({ step, index, look, steps, defaultAgent, current, selected, tabIndex, onSelect, note }: NodeProps) {
   const kind = stepKind(step.kind)
   const command = step.kind === 'script' && step.command ? step.command : ''
   const who = command || stepWho(step, defaultAgent)
@@ -176,7 +181,7 @@ function StepNode({ step, index, look, steps, defaultAgent, current, selected, t
   const fail = onFailHint(step, steps)
   const cond = conditionLabel(step)
   const leaves = artifactsLabel(step)
-  const foot = !!look.label || !!attempts || !!fail || !!cond || !!leaves
+  const foot = !!look.label || !!attempts || !!fail || !!cond || !!leaves || !!note
   const body = (
     <>
       <span className="wf-node-head">
@@ -199,6 +204,7 @@ function StepNode({ step, index, look, steps, defaultAgent, current, selected, t
           {attempts && <span className="wf-node-attempt">{attempts}</span>}
           {cond && <span className="wf-node-note truncate" title={step.notRun && step.output ? step.output : cond}>{cond}</span>}
           {leaves && <span className="wf-node-note truncate" title={(step.artifacts ?? []).join(', ')}>{leaves}</span>}
+          {note && <span className="wf-node-note truncate" title={note}>{note}</span>}
           <ReworkNote text={fail} />
         </span>
       )}

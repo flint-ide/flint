@@ -60,6 +60,8 @@ export interface WorkflowSettings {
   schedules: Schedule[]
   /** The largest file a step may leave (its artifacts), in KiB (1 to 16384). */
   artifactMaxKiB: number
+  /** A step's model: key chooses the model of its chat (on by default); off, every step runs on the run's agent and its model. */
+  useStepModels: boolean
 }
 
 declare module '../../lib/settingsSections' {
@@ -80,6 +82,7 @@ export const DEFAULT_WORKFLOW_SETTINGS: WorkflowSettings = Object.freeze({
   sandboxWritable: Object.freeze([]) as unknown as string[],
   schedules: Object.freeze([]) as unknown as Schedule[],
   artifactMaxKiB: 1024,
+  useStepModels: true,
 })
 
 const AGENT_NAME = /^[a-z][a-z0-9-]{0,31}$/
@@ -193,6 +196,8 @@ export function coerceWorkflowSettings(v: unknown): WorkflowSettings {
     sandboxWritable: coerceWritable(o.sandboxWritable),
     schedules: coerceSchedules(o.schedules),
     artifactMaxKiB: intIn(o.artifactMaxKiB, 1, 16384, DEFAULT_WORKFLOW_SETTINGS.artifactMaxKiB),
+    // On unless the file says a literal false (Go: the section is decoded over its default).
+    useStepModels: o.useStepModels !== false,
   }
 }
 

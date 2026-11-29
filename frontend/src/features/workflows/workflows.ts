@@ -5,6 +5,7 @@
 
 import type { ScheduleView } from '../../../bindings/flint/internal/features/workflows/models'
 import { RUN_VIEW, runStateText, runStateTone, type RunTone } from '../../lib/workflowRuns'
+import { formatCost, formatTokens } from '../../lib/usage'
 
 /** The run tab's view id (a TabKind). */
 export { RUN_VIEW }
@@ -46,6 +47,10 @@ export interface StepInfo {
   /** In a run: its condition did not hold (output says why); the files its latest attempt left. */
   notRun?: boolean
   kept?: ArtifactInfo[]
+  /** The step's model: key ('' none); in a run the model its latest attempt was asked to run on and the layer that chose it. */
+  model?: string
+  modelUsed?: string
+  modelFrom?: string
 }
 
 export interface ArtifactInfo {
@@ -785,4 +790,95 @@ export function noTextNote(kind: string): string {
   if (kind === 'script') return 'A script step has no text: it runs the command shown on its card.'
   if (kind === 'gate') return 'An approval step has no text: the run waits here until you approve.'
   return 'This step has no text of its own: the task is what the agent gets.'
+}
+
+// ---- models and cost (Go: models.go, cost.go)
+
+/** The model a step would run on now (API.StepModels). */
+export interface StepModelInfo {
+  step: string
+  agent: string
+  engine: string
+  /** '' = the agent's own default. */
+  model: string
+  /** The layer that chose it: step, agent, settings or cli. */
+  from: string
+  note: string
+  /** Per-step models are off (workflows.useStepModels): the step's own model is left out. */
+  off: boolean
+}
+
+/** The usage totals the cost view needs (the Go usage.Totals). */
+export interface CostTotals {
+  inputTokens: number
+  outputTokens: number
+  costUsd: number
+  estimatedUsd?: number
+  turns: number
+}
+
+export interface StepCostInfo {
+  step: string
+  totals: CostTotals
+  chats: number
+  models: string[]
+  estimated: boolean
+}
+
+export interface RunCostInfo {
+  steps: StepCostInfo[]
+  other: CostTotals
+  total: CostTotals
+  estimated: boolean
+  unpriced: boolean
+  partial: boolean
+}
+
+/** What a step's model is as the file says it, for the diagram: "model: strong" ('' without one). */
+export const modelKey = (step: Pick<StepInfo, 'model'>): string => (step.model ? `model: ${step.model}` : '')
+
+/**
+ * The model of a step in a run: the model its latest attempt was asked to run on, else the file's key
+ * ('' when the step names none: it runs on its agent's own).
+ */
+export const modelLabel = (step: Pick<StepInfo, 'model' | 'modelUsed'>): string => step.modelUsed || step.model || ''
+
+/**
+ * What a step will run on, for Run Workflow…: the tier (or name) it asked for and the model that gives on the
+ * agent: "strong · opus", "balanced · sonnet", "gpt-5-codex" (the agent's own), "the agent's default".
+ */
+export function previewModel(m: StepModelInfo, stepModel: string): string {
+  if (m.engine === '' && m.from === 'cli') return stepModel ? "the agent's own model" : ''
+  if (m.off || !stepModel) return m.model ? `the agent's model · ${m.model}` : "the agent's default"
+  const asked = stepModel === m.model ? '' : `${stepModel} · `
+  if (m.from === 'step') return `${asked}${m.model}`
+  return m.model ? `the agent's model · ${m.model}` : "the agent's default"
+}
+
+/** The tooltip of a preview: why the step's model did not apply, or that per-step models are off. */
+export const previewNote = (m: StepModelInfo): string =>
+  m.off ? 'Per-step models are off (Settings ▸ Workflows): this step runs on the agent\'s model.' : m.note
+
+/** "412k tokens · $3.10"; "≈$3.10" when some money is an estimate; '' for nothing spent. */
+export function costLabel(t: CostTotals, estimated: boolean): string {
+  const tokens = t.inputTokens + t.outputTokens
+  if (tokens === 0 && t.costUsd === 0 && !t.estimatedUsd) return ''
+  const spent = t.costUsd + (t.estimatedUsd ?? 0)
+  const money = spent > 0 ? `${estimated ? '≈' : ''}${formatCost(spent)}` : ''
+  return [tokens > 0 ? `${formatTokens(tokens)} tokens` : '', money].filter(Boolean).join(' · ')
+}
+
+/** The cost of one step in a run ('' when it has none). */
+export function stepCostLabel(cost: RunCostInfo | null | undefined, id: string): string {
+  const c = cost?.steps.find((s) => s.step === id)
+  return c ? costLabel(c.totals, c.estimated) : ''
+}
+
+/** What to say, in words, about the cost's quality: partial, estimated, unpriced. */
+export function costNotes(c: Pick<RunCostInfo, 'estimated' | 'unpriced' | 'partial'>): string[] {
+  const notes: string[] = []
+  if (c.estimated) notes.push('≈ marks an estimate from the prices in Settings ▸ Usage: the agent reported no cost.')
+  if (c.unpriced) notes.push('Some tokens have no price (Settings ▸ Usage), so the cost is more than shown.')
+  if (c.partial) notes.push('Partial: the run forgot its oldest chats, so a step may have cost more.')
+  return notes
 }

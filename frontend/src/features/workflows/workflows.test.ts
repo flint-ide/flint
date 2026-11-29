@@ -7,7 +7,8 @@ import {
   MAX_TASK_BYTES, stepBadge, stoppedStep, outputLabel, capitalize, stepCount, stepKind, stepWho, taskProblem, usable, workflowMeta,
   daysText, goalProblem, isRestrictedError, lastRunText, nextText, SCHEDULE_CHANGED_NOTE, scheduleLines, scheduleWhen, scriptNotice, sandboxText, skippedText, consentText, UNSANDBOXED_ASKS, UNSANDBOXED_ALLOWED,
   runTooltip, workflowViewTitle, workflowViewData, workflowViewKey, workflowHeader, workflowViewState, WORKFLOW_GONE, clampStep, noTextNote, isWorkflowFile, workflowForPath, workflowFileRoot,
-  workflowHistory,
+  workflowHistory, modelKey, modelLabel, previewModel, previewNote, costLabel, stepCostLabel, costNotes,
+  type StepModelInfo, type RunCostInfo,
   type RunInfo, type StepInfo, type WorkflowInfo,
 } from './workflows'
 
@@ -530,5 +531,49 @@ describe('workflowHistory', () => {
   })
   it('is empty for a workflow that never ran', () => {
     assert.deepEqual(workflowHistory(runs, '/w', 'never'), [])
+  })
+})
+
+describe('models and cost', () => {
+  const m = (over: Partial<StepModelInfo> = {}): StepModelInfo => ({ step: 's', agent: 'claude', engine: 'claude', model: 'opus', from: 'step', note: '', off: false, ...over })
+  const totals = (over = {}) => ({ inputTokens: 400_000, outputTokens: 12_000, costUsd: 3.1, turns: 2, ...over })
+
+  it('shows the key and the model a step ran on', () => {
+    assert.equal(modelKey(step({ model: 'strong' })), 'model: strong')
+    assert.equal(modelKey(step()), '')
+    assert.equal(modelLabel(step({ model: 'strong', modelUsed: 'opus' })), 'opus')
+    assert.equal(modelLabel(step({ model: 'strong' })), 'strong')
+    assert.equal(modelLabel(step()), '')
+  })
+
+  it('words the preview of Run Workflow…', () => {
+    assert.equal(previewModel(m(), 'strong'), 'strong · opus')
+    assert.equal(previewModel(m({ model: 'claude-haiku-4-5' }), 'claude-haiku-4-5'), 'claude-haiku-4-5')
+    assert.equal(previewModel(m({ engine: 'codex', model: 'gpt-5-codex', from: 'settings', note: 'strong has no model on codex' }), 'strong'), "the agent's model · gpt-5-codex")
+    assert.equal(previewModel(m({ engine: 'codex', model: '', from: 'cli' }), 'strong'), "the agent's default")
+    assert.equal(previewModel(m({ engine: '', model: '', from: 'cli' }), 'strong'), "the agent's own model")
+    assert.equal(previewModel(m({ model: 'sonnet', from: 'settings', off: true }), 'strong'), "the agent's model · sonnet")
+    assert.equal(previewModel(m({ model: '', from: 'cli' }), ''), "the agent's default")
+    assert.match(previewNote(m({ off: true })), /off/)
+    assert.equal(previewNote(m({ note: 'why' })), 'why')
+  })
+
+  it('words the cost: tokens, money, estimates, nothing', () => {
+    assert.equal(costLabel(totals(), false), '412k tokens · $3.10')
+    assert.equal(costLabel(totals({ costUsd: 0, estimatedUsd: 3.1 }), true), '412k tokens · ≈$3.10')
+    assert.equal(costLabel(totals({ costUsd: 0 }), false), '412k tokens')
+    assert.equal(costLabel(totals({ inputTokens: 0, outputTokens: 0, costUsd: 0 }), false), '')
+  })
+
+  it('finds the cost of a step and says what is partial or estimated', () => {
+    const cost: RunCostInfo = {
+      steps: [{ step: 'plan', totals: totals(), chats: 1, models: ['opus'], estimated: false }],
+      other: totals({ inputTokens: 0, outputTokens: 0, costUsd: 0 }), total: totals(), estimated: true, unpriced: true, partial: true,
+    }
+    assert.equal(stepCostLabel(cost, 'plan'), '412k tokens · $3.10')
+    assert.equal(stepCostLabel(cost, 'review'), '')
+    assert.equal(stepCostLabel(null, 'plan'), '')
+    assert.equal(costNotes(cost).length, 3)
+    assert.deepEqual(costNotes({ estimated: false, unpriced: false, partial: false }), [])
   })
 })

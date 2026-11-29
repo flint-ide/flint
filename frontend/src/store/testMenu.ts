@@ -18,9 +18,9 @@ function testMarkItems(path: string, mark: TestMark): DropdownItem[] {
     return [
       { label: `Run Tests in ${file}`, onSelect: () => void runTestsInFile(path) },
       { label: go ? 'Run Package Tests' : 'Run All Tests', onSelect: () => void runTestsInPackage(path) },
+      { label: `Debug Tests in ${file}`, hint: go ? undefined : 'js-debug', onSelect: () => debugTestMark(path, mark) },
       ...(go
         ? ([
-            { label: `Debug Tests in ${file}`, onSelect: () => debugTestMark(path, mark) },
             { type: 'separator' },
             { label: `Profile Tests in ${file}`, hint: 'CPU + memory', onSelect: () => void profileTestsInFile(path) },
             { label: 'Profile Package Tests', onSelect: () => void profileTestsInPackage(path) },
@@ -30,9 +30,9 @@ function testMarkItems(path: string, mark: TestMark): DropdownItem[] {
   }
   return [
     { label: `Run ${mark.name}`, onSelect: () => void runTestAt(path, mark.name) },
+    { label: `Debug ${mark.name}`, hint: go ? undefined : 'js-debug', onSelect: () => debugTestMark(path, mark) },
     ...(go
       ? ([
-          { label: `Debug ${mark.name}`, onSelect: () => debugTestMark(path, mark) },
           { label: `Profile ${mark.name}`, hint: 'CPU + memory', onSelect: () => void profileTestAt(path, mark.name) },
         ] satisfies DropdownItem[])
       : []),

@@ -7,6 +7,7 @@ import * as RunAPI from '../../bindings/flint/runapi'
 import type { TestStatus } from './runTree'
 import { testLang, type TestGutterHooks, type TestMark } from './testFiles'
 import { modifierName } from './platform'
+import { canDebugTests } from './debugFiles'
 
 export { testLang, type TestGutterHooks, type TestMark }
 
@@ -33,8 +34,8 @@ class TestMarker extends GutterMarker {
   constructor(
     readonly mark: TestMark,
     readonly status: TestStatus | undefined,
-    /** Debuggable (Go): the tooltip mentions ⇧-click. */
-    readonly go: boolean,
+    /** Debuggable (Go, JavaScript): the tooltip mentions ⇧-click. */
+    readonly debuggable: boolean,
   ) {
     super()
   }
@@ -47,8 +48,8 @@ class TestMarker extends GutterMarker {
     el.textContent = ICONS[this.status ?? 'idle']
     el.title =
       this.mark.kind === 'file'
-        ? `Run tests in file (${modifierName('Alt')}-click: whole package${this.go ? `, ${modifierName('Shift')}-click: debug` : ''})`
-        : `Run ${this.mark.name}${this.status ? ` — last run: ${this.status}` : ''}${this.go ? ` (${modifierName('Shift')}-click: debug, right click: more)` : ''}`
+        ? `Run tests in file (${modifierName('Alt')}-click: whole package${this.debuggable ? `, ${modifierName('Shift')}-click: debug` : ''})`
+        : `Run ${this.mark.name}${this.status ? ` — last run: ${this.status}` : ''}${this.debuggable ? ` (${modifierName('Shift')}-click: debug, right click: more)` : ''}`
     return el
   }
 }
@@ -106,9 +107,9 @@ export function testGutter(path: string, hooks: TestGutterHooks): Extension {
         const prev = this.drawn
         if (prev && prev.marks === this.marks && prev.statuses.every((s, i) => s === statuses[i])) return
         this.drawn = { marks: this.marks, statuses }
-        const go = !!hooks.debug && testLang(path) === 'go'
+        const debuggable = !!hooks.debug && canDebugTests(path)
         const ranges = this.marks.flatMap((m, i) =>
-          m.line >= 1 && m.line <= doc.lines ? [new TestMarker(m, statuses[i], go).range(doc.line(m.line).from)] : [],
+          m.line >= 1 && m.line <= doc.lines ? [new TestMarker(m, statuses[i], debuggable).range(doc.line(m.line).from)] : [],
         )
         this.view.dispatch({ effects: setMarkers.of(RangeSet.of(ranges, true)) })
       }
@@ -131,7 +132,7 @@ export function testGutter(path: string, hooks: TestGutterHooks): Extension {
           const found = markAt(view, line.from)
           const e = event as MouseEvent
           if (!found || e.button !== 0 || e.ctrlKey) return false // ⌃-click is a right click on macOS
-          if (e.shiftKey && hooks.debug && testLang(path) === 'go') hooks.debug(path, found)
+          if (e.shiftKey && hooks.debug && canDebugTests(path)) hooks.debug(path, found)
           else hooks.run(path, found, e.altKey)
           return true
         },

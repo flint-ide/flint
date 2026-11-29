@@ -13,6 +13,8 @@ import { gitGutter, setGitBaseline } from '../../lib/gitGutter'
 import { testGutter } from '../../lib/testGutter'
 import { testGutterHooks } from '../../store/run'
 import { breakpointGutter } from '../../lib/breakpointGutter'
+import { canSetBreakpoints } from '../../lib/debugFiles'
+import { extensionDebuggerFor } from '../../lib/extensionTools'
 import { breakpointHooks, debugTestMark } from '../../store/debug'
 import { testMarkMenu } from '../../store/testMenu'
 import { mainGutter } from '../../lib/mainGutter'
@@ -127,7 +129,10 @@ export function FileView({ tab, active }: Props) {
 
   const tests = useMemo(() => testGutter(tab.path, { ...testGutterHooks, debug: debugTestMark, menu: testMarkMenu }), [tab.path])
   const program = useMemo(() => mainGutter(tab.path, mainGutterHooks), [tab.path])
-  const breakpoints = useMemo(() => (tab.path.endsWith('.go') ? breakpointGutter(tab.path, breakpointHooks) : []), [tab.path])
+  const breakpoints = useMemo(
+    () => (canSetBreakpoints(tab.path, !!extensionDebuggerFor(tab.path)) ? breakpointGutter(tab.path, breakpointHooks) : []),
+    [tab.path],
+  )
   const http = useHttpEditor(tab.path)
   const ai = useMemo(() => editorAi(tab.path), [tab.path])
   // Marks from features and extensions (gutter markers, underlines, hints, quick fixes).

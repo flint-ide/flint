@@ -10,13 +10,15 @@ import { showToast } from './dialog'
 import { fileTabId, useEditor, viewFor } from './editor'
 import { selectedRunConfig, useRun, type RunConfig } from './run'
 import * as RunAPI from '../../bindings/flint/runapi'
-import type { TestMark } from '../lib/testFiles'
+import { testLang, type TestMark } from '../lib/testFiles'
+import { builtinDebugger, DEBUGGER_LABELS, debuggableType, formDebugger, notDebuggable, startLine } from '../lib/debugFiles'
 import { rootFor } from './activeRoot'
 import { extensionDebuggerFor } from '../lib/extensionTools'
 import { askAgent } from '../lib/askAgent'
 import { DEBUG_VARIABLES, debugStopPrompt, isExceptionStop } from '../lib/failurePrompts'
 
-// One debug session at a time (Go via Delve), shown in the "debug" tab: the
+// One debug session at a time (Go via Delve, Python via debugpy, Node via
+// js-debug, or an extension's debugger), shown in the "debug" tab: the
 // adapter's events drive it, requests go through DebugAPI.
 
 export type DebugStatus = 'starting' | 'running' | 'paused' | 'ended'
@@ -151,7 +153,7 @@ const launchBreakpoints = () =>
 export function debugSelected(): Promise<void> {
   const config = selectedRunConfig()
   if (!config) {
-    showToast('Select a Go run configuration to debug')
+    showToast('Select a Go, Python, npm or node run configuration to debug')
     return Promise.resolve()
   }
   return debugConfiguration(config)
@@ -160,18 +162,20 @@ export function debugSelected(): Promise<void> {
 export function canDebug(config: RunConfig | null = selectedRunConfig()): boolean {
   if (!config) return false
   const caps = useRun.getState().capabilities[config.id]
-  // Not loaded (another folder's, or one built for ▶ next to func main): Go is debuggable.
-  return caps ? !!caps.debug : config.type === 'go'
+  // Not loaded (another folder's, or one built for ▶ next to func main): Go decides at start.
+  return caps ? !!caps.debug : debuggableType(config.type)
 }
 
 /** Debugs config of root (default: the folder whose configurations are shown). */
 export function debugConfiguration(config: RunConfig, root: string | null = useRun.getState().root): Promise<void> {
   if (!root) return Promise.resolve()
   if (!canDebug(config)) {
-    showToast(`${config.name} can't be debugged (only Go configurations)`)
+    showToast(notDebuggable(config.name))
     return Promise.resolve()
   }
-  const run = () => start(`Debug ${config.name}`, (id) => DebugAPI.Start(id, root, config, launchBreakpoints()), run)
+  const debuggerId = useRun.getState().capabilities[config.id]?.debugger || formDebugger(config.type, '', undefined)
+  const run = () =>
+    start(`Debug ${config.name}`, (id) => DebugAPI.Start(id, root, config, launchBreakpoints()), run, startLine(config.name, debuggerId))
   return run()
 }
 
@@ -189,8 +193,21 @@ export function debugTestAt(path: string, name: string): Promise<void> {
   return debugTests(dirOf(path), [name], name)
 }
 
-/** Debugs the tests of one Go file (its top-level tests; the package when none are found). */
+/** Debugs JavaScript tests of a file with js-debug: the named ones where the runner can select them. */
+export function debugJSTests(path: string, tests: string[]): Promise<void> {
+  const root = rootFor(path)
+  const title = tests.length === 1 ? tests[0] : baseOf(path)
+  if (!root) {
+    showToast(`Can't debug ${title}: it isn't inside an open folder. Open its folder, then try again.`)
+    return Promise.resolve()
+  }
+  const run = () => start(`Debug ${title}`, (id) => DebugAPI.StartJSTest(id, root, path, tests, launchBreakpoints()), run, startLine(title, 'js-debug'))
+  return run()
+}
+
+/** Debugs the tests of one file: Go's top-level tests (the package when none are found), or a JavaScript test file. */
 export async function debugTestsInFile(path: string): Promise<void> {
+  if (testLang(path) === 'js') return debugJSTests(path, [])
   const view = viewFor(fileTabId(path))
   const content = view?.state.doc.toString() ?? ''
   const marks = ((await RunAPI.TestMarks(path, content).catch(() => [])) ?? []) as TestMark[]
@@ -198,21 +215,26 @@ export async function debugTestsInFile(path: string): Promise<void> {
   return debugTests(dirOf(path), names, baseOf(path))
 }
 
-/** Debugs a file with the debugger an extension adds for its language (in a trusted folder). */
+/** Debugs a file with the debugger an extension adds for its language, else debugpy or js-debug (in a trusted folder). */
 export function debugFile(path: string): Promise<void> {
   const root = rootFor(path)
   if (!root) {
     showToast(`Can't debug ${baseOf(path)}: it isn't inside an open folder. Open its folder, then try again.`)
     return Promise.resolve()
   }
-  const label = extensionDebuggerFor(path)?.label ?? 'the debugger'
+  const builtin = builtinDebugger(path)
+  const label = extensionDebuggerFor(path)?.label ?? (builtin ? DEBUGGER_LABELS[builtin] : 'the debugger')
   const run = () =>
     start(`Debug ${baseOf(path)}`, (id) => DebugAPI.StartFile(id, root, path, launchBreakpoints()), run, `Starting ${baseOf(path)} with ${label}…`)
   return run()
 }
 
-/** Test gutter shift-click: debug instead of run (Go only). */
+/** Test gutter shift-click: debug instead of run (Go and JavaScript tests). */
 export function debugTestMark(path: string, mark: TestMark): void {
+  if (testLang(path) === 'js') {
+    void debugJSTests(path, mark.kind === 'file' || !mark.name ? [] : [mark.name])
+    return
+  }
   void (mark.kind === 'file' ? debugTestsInFile(path) : debugTestAt(path, mark.name))
 }
 

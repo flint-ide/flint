@@ -163,14 +163,18 @@ function Workspace({ machine, folder }: { machine: string; folder: string }) {
   shown.current = transcript.last
   const transcriptRef = useRef<Transcript>(emptyTranscript)
 
-  const guard = useCallback(async (fn: () => Promise<unknown>) => {
+  const guard = useCallback(async (fn: () => Promise<unknown>): Promise<boolean> => {
     try {
       await fn()
       setError('')
+      return true
     } catch (err) {
       setError(errorMessage(err))
+      return false
     }
   }, [])
+  // Transcript reads run one at a time, each from the transcript as it is when it starts, so an older read never replaces a newer one.
+  const transcriptQueue = useRef<Promise<unknown>>(Promise.resolve())
 
   const read = useCallback(
     async (r: Reads) => {
@@ -181,15 +185,17 @@ function Workspace({ machine, folder }: { machine: string; folder: string }) {
       if (r.questions) jobs.push(RemoteWorkspaceAPI.Questions(machine, folder).then((v) => setQuestions((v ?? []) as unknown as Question[])))
       const chat = chatRef.current
       if (r.transcript && chat) {
-        jobs.push(
-          readTranscript(transcriptRef.current, (after) =>
+        const job = transcriptQueue.current.catch(() => undefined).then(async () => {
+          if (chatRef.current !== chat) return // another chat was opened meanwhile
+          const t = await readTranscript(transcriptRef.current, (after) =>
             RemoteWorkspaceAPI.ChatEvents(machine, folder, chat, after).then((v) => v as unknown as ChatEventsReply),
-          ).then((t) => {
-            if (chatRef.current !== chat) return // another chat was opened meanwhile
-            transcriptRef.current = t
-            setTranscript(t)
-          }),
-        )
+          )
+          if (chatRef.current !== chat) return
+          transcriptRef.current = t
+          setTranscript(t)
+        })
+        transcriptQueue.current = job
+        jobs.push(job)
       }
       await guard(() => Promise.all(jobs))
     },
@@ -277,6 +283,7 @@ function Workspace({ machine, folder }: { machine: string; folder: string }) {
           <ChatPermission
             key={`${q.chat}/${q.request}`}
             kind={q.kind}
+            disabled={!enabled}
             title={q.title}
             input={q.input}
             options={[{ id: 'allow', name: QUESTION_BUTTONS[0], kind: 'allow_once' }, { id: 'deny', name: QUESTION_BUTTONS[1], kind: 'reject_once' }]}
@@ -304,7 +311,7 @@ function Workspace({ machine, folder }: { machine: string; folder: string }) {
   )
 }
 
-function NewRun({ enabled, workflows, onStart }: { enabled: boolean; workflows: string[]; onStart: (workflow: string, task: string, agent: string) => Promise<void> }) {
+function NewRun({ enabled, workflows, onStart }: { enabled: boolean; workflows: string[]; onStart: (workflow: string, task: string, agent: string) => Promise<unknown> }) {
   const [open, setOpen] = useState(false)
   const [workflow, setWorkflow] = useState('')
   const [task, setTask] = useState('')
@@ -322,7 +329,7 @@ function NewRun({ enabled, workflows, onStart }: { enabled: boolean; workflows: 
   )
 }
 
-function NewTask({ enabled, onCreate }: { enabled: boolean; onCreate: (description: string, agent: string) => Promise<void> }) {
+function NewTask({ enabled, onCreate }: { enabled: boolean; onCreate: (description: string, agent: string) => Promise<unknown> }) {
   const [open, setOpen] = useState(false)
   const [description, setDescription] = useState('')
   const [agent, setAgent] = useState('')
@@ -338,7 +345,7 @@ function NewTask({ enabled, onCreate }: { enabled: boolean; onCreate: (descripti
 }
 
 function RunDetail({ machine, folder, run, enabled, guard, onChanged }: {
-  machine: string; folder: string; run: Run; enabled: boolean; guard: (fn: () => Promise<unknown>) => Promise<void>; onChanged: () => Promise<void>
+  machine: string; folder: string; run: Run; enabled: boolean; guard: (fn: () => Promise<unknown>) => Promise<boolean>; onChanged: () => Promise<void>
 }) {
   const a = runActions(run.actions ?? [])
   const [log, setLog] = useState<{ step: string; text: string } | null>(null)
@@ -386,7 +393,7 @@ function RunDetail({ machine, folder, run, enabled, guard, onChanged }: {
 
 /** A chat's transcript with the local chat's look; a composer, Stop, and nothing opened on this computer. */
 function ChatPane({ machineName, transcript, chat, enabled, onSend, onStop }: {
-  machineName: string; transcript: Transcript; chat: Chat | undefined; enabled: boolean; onSend: (text: string) => Promise<void>; onStop: () => Promise<void>
+  machineName: string; transcript: Transcript; chat: Chat | undefined; enabled: boolean; onSend: (text: string) => Promise<unknown>; onStop: () => Promise<boolean>
 }) {
   const [text, setText] = useState('')
   const items = useMemo(() => transcript.chat.items, [transcript])
@@ -419,7 +426,7 @@ function ChatPane({ machineName, transcript, chat, enabled, onSend, onStop }: {
       <form className="rw-form" onSubmit={(e) => { e.preventDefault(); const t = text; setText(''); void onSend(t) }}>
         <Textarea aria-label="Message" placeholder={canSend ? 'Message the agent' : 'The agent is working or waiting for you'} value={text} disabled={!canSend} onChange={(e) => setText(e.target.value)} />
         <Button type="submit" size="sm" variant="primary" disabled={!canSend || text.trim() === ''}>Send</Button>
-        <Button type="button" size="sm" variant="plain" disabled={!enabled || !chat?.live} onClick={() => void onStop().then(() => showToast('Chat stopped', 'info'))}>Stop</Button>
+        <Button type="button" size="sm" variant="plain" disabled={!enabled || !chat?.live} onClick={() => void onStop().then((ok) => { if (ok) showToast('Chat stopped', 'info') })}>Stop</Button>
       </form>
     </div>
   )

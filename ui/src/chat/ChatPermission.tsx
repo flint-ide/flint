@@ -16,6 +16,8 @@ export type ChatPermissionProps = {
   settled?: boolean
   /** The chosen option's name; null shows "Cancelled". */
   answer?: string | null
+  /** The buttons cannot be pressed (the connection behind the question is down). */
+  disabled?: boolean
   onAnswer: (optionId: string, optionName: string) => void
 }
 
@@ -26,7 +28,7 @@ function variantOf(kind: string): 'primary' | 'plain' | 'destructive' {
 }
 
 /** A question from the agent with its options; a settled one shows the answer instead. */
-export const ChatPermission = memo(function ChatPermission({ kind, title, input, options, settled, answer, onAnswer }: ChatPermissionProps) {
+export const ChatPermission = memo(function ChatPermission({ kind, title, input, options, settled, answer, disabled, onAnswer }: ChatPermissionProps) {
   return (
     <Card variant="outlined" size="sm" className="fui-chat-permission" data-settled={settled || undefined}>
       <CardHeader leading={<ToolKindIcon kind={kind} />}>
@@ -42,7 +44,7 @@ export const ChatPermission = memo(function ChatPermission({ kind, title, input,
           <span className="fui-muted">{answer ?? 'Cancelled'}</span>
         ) : (
           options.map((o) => (
-            <Button key={o.id} size="sm" variant={variantOf(o.kind)} onClick={() => onAnswer(o.id, o.name)}>
+            <Button key={o.id} size="sm" variant={variantOf(o.kind)} disabled={disabled} onClick={() => onAnswer(o.id, o.name)}>
               {o.name}
             </Button>
           ))

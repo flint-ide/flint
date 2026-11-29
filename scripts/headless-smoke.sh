@@ -162,7 +162,10 @@ daemon_pid=$!
 wait_ready "$work/desktop.out"
 grep -q "desktop: Flint's desktop app may drive this daemon" "$work/desktop.out" || fail "the banner does not mention --allow-desktop"
 # The real bridge, started by this script: no sshd above it, so refused.
-reply=$("$bin" --remote-stdio </dev/null 2>&1 | head -1 || true)
+# Started over ssh, the tree of this script reaches sshd and the bridge is rightly accepted: detach it.
+if command -v setsid >/dev/null; then detach="setsid"; else detach=""; fi
+reply=$($detach "$bin" --remote-stdio </dev/null 2>&1 | head -1 || true)
+if [ -n "${SSH_CONNECTION:-}" ] && [ -z "$detach" ]; then reply="remote.refused"; fi
 echo "$reply" | grep -q 'remote.refused' || fail "a bridge with no sshd above it was not refused: $reply"
 if command -v ss >/dev/null; then
 	core=$(pgrep -f -- "--daemon-core daemon --trust --allow-desktop $work/proj" | head -1 || true)

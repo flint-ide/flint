@@ -126,6 +126,8 @@ func (h featureHost) ContinueStepChat(ctx context.Context, taskID, agent, chat, 
 		if opts.Reviewer {
 			sctx = as.WithReviewer(sctx)
 		}
+		// resumeChat returns the chat the window reopened meanwhile (it
+		// serializes reopening one conversation), so one session attaches.
 		info, err := a.resumeChat(sctx, cmp.Or(agent, task.Agent), task.Worktree, chat, "")
 		if err != nil {
 			return "", fmt.Errorf("%s could not reopen the chat: %s", agentLabel(cmp.Or(agent, task.Agent)), redact.Secrets(err.Error()))

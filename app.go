@@ -119,6 +119,7 @@ type App struct {
 	usage         *usage.Store // agent usage per day (usage_state.go)
 	usageChats    usageChats
 	chatSandboxes chatSandboxes    // the confined chats' views (agents_sandbox.go)
+	reopened      reopenedChats    // the conversations resumeChat reopened, one at a time each (chat_open.go)
 	queue         taskQueue        // slots of agent tasks being started (tasks_queue.go)
 	files         fuzzy.Index      // quick-open file list of the open folder
 	http          *httpfile.Client // requests of .http files, sent only on demand

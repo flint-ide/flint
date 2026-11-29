@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"strconv"
 
+	"flint/internal/remoteproto"
 	"flint/internal/settings"
 )
 
@@ -95,4 +96,13 @@ func newCommand(argv []string) (*exec.Cmd, error) {
 		return nil, fmt.Errorf("%w (%v)", ErrNoSSH, err)
 	}
 	return exec.Command(path, argv[1:]...), nil
+}
+
+// DaemonArgv is the argument vector that reaches the headless daemon of
+// machine m for a remote workspace (docs/design/remote-workspaces.md): the
+// same fixed options, "--" and checks as HostArgv, then the bridge's flag.
+//
+//	ssh -T -e none -o BatchMode=yes … [-p <port>] -- <target> <command> --remote-stdio
+func DaemonArgv(m settings.Machine) ([]string, error) {
+	return argv(m, remoteproto.Flag)
 }

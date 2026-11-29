@@ -55,3 +55,22 @@ func TestInstallInstructionsInventNoURLAndRunNothing(t *testing.T) {
 }
 
 func agenthostLine() string { return fmt.Sprintf("host-protocol %d", agenthost.Protocol) }
+
+func TestInstallDaemonStepsNameTheFlagAndShowTheArchive(t *testing.T) {
+	got := InstallDaemon()
+	if len(got.Steps) < 5 || len(got.Artifacts) != 2 || got.Artifacts[0] != "Flint-headless-vX.Y.Z-linux-amd64.tar.gz" {
+		t.Fatalf("steps = %+v", got)
+	}
+	text := ""
+	for _, s := range got.Steps {
+		text += s.Title + "\n" + s.Command + "\n" + s.Note + "\n"
+	}
+	for _, want := range []string{"sha256sum -c", "--allow-desktop", "tmux", "~/.local/bin", "Flint-headless-vX.Y.Z-linux-<arch>.tar.gz"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the steps do not mention %q", want)
+		}
+	}
+	if HeadlessArtifact("1.2.3", "arm64") != "Flint-headless-v1.2.3-linux-arm64.tar.gz" {
+		t.Error("HeadlessArtifact")
+	}
+}

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { coerceWindows, DEFAULT_WINDOWS, kindTitle, overriddenLines, requestedValue, showPage, stateText, switchState, unconfinedChip, unconfinedTitle } from './windowsUnconfined'
+import { coerceWindows, DEFAULT_WINDOWS, kindTitle, overriddenLines, requestedValue, showPage, stateText, switchState, unconfinedChip, unconfinedTitle, withoutWindows } from './windowsUnconfined'
 
 describe('windows unconfined switches', () => {
   it('derives each switch state', () => {
@@ -56,5 +56,12 @@ describe('the chat chip tooltip', () => {
   it('lists the settings that are not enforced', () => {
     assert.ok(!/Not enforced/.test(unconfinedTitle([])))
     assert.match(unconfinedTitle(['agentTasks.sandbox is “on”', 'agentTasks.sandboxNetwork is “allowlist”']), /Not enforced here: agentTasks.sandbox is “on”; agentTasks.sandboxNetwork is “allowlist”\./)
+  })
+  it('never sends the windows switches with a save, so a stale draft cannot turn one back on', () => {
+    const draft = { theme: 'dark', windows: { allowUnconfined: { agents: true, scriptSteps: true, extensions: false } } }
+    const sent = withoutWindows(draft)
+    assert.deepEqual(sent, { theme: 'dark' })
+    assert.ok(!('windows' in sent))
+    assert.equal(draft.windows.allowUnconfined.agents, true) // the draft itself is untouched
   })
 })

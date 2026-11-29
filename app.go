@@ -87,6 +87,10 @@ type App struct {
 	taskStateMu sync.Mutex
 	configDir   string
 	argFolder   string
+	// unconfinedErr: the last apply could not forget a confirmation
+	// (applyUnconfined, unconfined.go).
+	unconfinedErrMu sync.Mutex
+	unconfinedErr   string
 	// opened are files opened from outside Flint (open_files.go).
 	opened openedFiles
 

@@ -16,6 +16,8 @@ export interface UnconfinedKind {
 export interface UnconfinedViewData {
   applies: boolean
   kinds: UnconfinedKind[]
+  /** A switch turned off whose confirmation Go could not forget ("" when none). */
+  error?: string
 }
 
 /** off; on (setting and confirmation); unconfirmed: on in settings.json only, which does nothing. */
@@ -81,7 +83,7 @@ export function unconfinedChip(unconfined: string | undefined): string | null {
   return unconfined ? 'Not sandboxed (Windows)' : null
 }
 
-/** windows in settings.json. The frontend only carries it through a save: the switches change it through Go (AllowUnconfined). */
+/** windows in settings.json, as read. A save never sends it (withoutWindows): the switches change it through Go (AllowUnconfined). */
 export interface WindowsSettings {
   allowUnconfined: { agents: boolean; scriptSteps: boolean; extensions: boolean }
 }
@@ -92,6 +94,17 @@ export function coerceWindows(v: unknown): WindowsSettings {
   const a = (v as { allowUnconfined?: Record<string, unknown> } | null | undefined)?.allowUnconfined
   const flag = (k: string) => a != null && typeof a === 'object' && a[k] === true
   return { allowUnconfined: { agents: flag('agents'), scriptSteps: flag('scriptSteps'), extensions: flag('extensions') } }
+}
+
+/**
+ * What a settings save sends: the draft without `windows`, so a stale draft
+ * (taken before a switch was turned off) cannot turn it back on through an
+ * unrelated save. Go keeps the section on disk either way.
+ */
+export function withoutWindows<T extends { windows?: unknown }>(s: T): Omit<T, 'windows'> {
+  const { windows, ...rest } = s
+  void windows
+  return rest
 }
 
 /** The chip's tooltip: what is not protected, and the settings that are not enforced for this chat. */

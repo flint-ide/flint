@@ -50,6 +50,7 @@ export function WindowsSection({ view, onChanged }: { view: UnconfinedViewData; 
           </Row>
         )
       })}
+      {view.error && <span className="error">{view.error}</span>}
       {error && <span className="error">{error}</span>}
     </section>
   )

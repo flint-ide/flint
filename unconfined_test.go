@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -135,6 +136,9 @@ func TestSaveCannotConfirm(t *testing.T) {
 	}
 	if unconfined.Load(a.configDir, a.currentSettings()).Has(sandbox.KindAgents) || len(unconfined.Confirmed(a.configDir)) != 0 {
 		t.Error("Save confirmed")
+	}
+	if settingOn(a, "agents") {
+		t.Error("Save carried the draft's windows switch")
 	}
 	if len(l.asked) != 0 {
 		t.Error("Save asked")
@@ -283,5 +287,70 @@ func TestUnconfinedWarningsSayTheOtherSwitches(t *testing.T) {
 		if !strings.Contains(w, "change Flint's settings") || !strings.Contains(w, "turn on the other switches") || !strings.Contains(w, "all your rights") {
 			t.Errorf("%s: %q", k, w)
 		}
+	}
+}
+
+// A stale draft (taken while a switch was on) cannot turn it back on, or
+// off, through an unrelated save: Save keeps the windows section on disk.
+func TestSaveKeepsTheWindowsSwitches(t *testing.T) {
+	a, _ := unconfinedApp(t, "", true, true)
+	s := &SettingsAPI{app: a}
+	if err := s.AllowUnconfined("agents", true); err != nil {
+		t.Fatal(err)
+	}
+	stale := a.currentSettings() // agents on
+	if err := s.AllowUnconfined("agents", false); err != nil {
+		t.Fatal(err)
+	}
+	stale.Theme = "light"
+	if _, err := s.Save(stale, s.Load().Revision); err != nil {
+		t.Fatal(err)
+	}
+	if settingOn(a, "agents") || a.currentSettings().Theme != "light" {
+		t.Errorf("after the save: agents=%v theme=%q", settingOn(a, "agents"), a.currentSettings().Theme)
+	}
+
+	// And the other way: on stays on through a draft with it off.
+	if err := s.AllowUnconfined("scriptSteps", true); err != nil {
+		t.Fatal(err)
+	}
+	draft := a.currentSettings()
+	draft.Windows.AllowUnconfined.ScriptSteps = false
+	if _, err := s.Save(draft, s.Load().Revision); err != nil {
+		t.Fatal(err)
+	}
+	if !settingOn(a, "scriptSteps") || !unconfined.Confirmed(a.configDir)[sandbox.KindScriptSteps] {
+		t.Error("a draft turned a switch off")
+	}
+}
+
+// A confirmation that cannot be forgotten is reported (turning off, and on
+// the page after any apply), never ignored.
+func TestRevokeFailureIsSurfaced(t *testing.T) {
+	a, _ := unconfinedApp(t, "", true)
+	s := &SettingsAPI{app: a}
+	if err := s.AllowUnconfined("agents", true); err != nil {
+		t.Fatal(err)
+	}
+	held := errors.New("being used by another process")
+	orig := revokeUnconfined
+	t.Cleanup(func() { revokeUnconfined = orig })
+	revokeUnconfined = func(string, sandbox.Kind) error { return held }
+
+	if err := s.AllowUnconfined("agents", false); !errors.Is(err, held) {
+		t.Errorf("turning off: err = %v", err)
+	}
+	if v := a.unconfinedView(); !strings.Contains(v.Error, "could not be forgotten") || !strings.Contains(v.Error, held.Error()) {
+		t.Errorf("view error = %q", v.Error)
+	}
+	if unconfined.Load(a.configDir, a.currentSettings()).Has(sandbox.KindAgents) {
+		t.Error("the switch still allows")
+	}
+
+	// Once forgetting works, the next apply clears the message.
+	revokeUnconfined = orig
+	a.applyUnconfined(a.currentSettings())
+	if v := a.unconfinedView(); v.Error != "" || unconfined.Confirmed(a.configDir)[sandbox.KindAgents] {
+		t.Errorf("after a working apply: %q, %v", v.Error, unconfined.Confirmed(a.configDir))
 	}
 }

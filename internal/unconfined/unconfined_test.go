@@ -1,8 +1,10 @@
 package unconfined
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"flint/internal/extensions/sandbox"
@@ -90,3 +92,74 @@ func TestConfirmRevoke(t *testing.T) {
 }
 
 func runtimeUnixPerm() bool { return filepath.Separator == '/' }
+
+// A revoke whose delete or atomic replace fails (a file held open on
+// Windows) still forgets the kind, or reports why it could not.
+func TestRevokeWhenTheFileCannotBeReplaced(t *testing.T) {
+	stub := func(t *testing.T, remove func(string) error, save func(string, any) error, re func(string, []byte) error) {
+		t.Helper()
+		r, s, w := removeFile, saveJSON, rewrite
+		t.Cleanup(func() { removeFile, saveJSON, rewrite = r, s, w })
+		if remove != nil {
+			removeFile = remove
+		}
+		if save != nil {
+			saveJSON = save
+		}
+		if re != nil {
+			rewrite = re
+		}
+	}
+	held := errors.New("the process cannot access the file because it is being used by another process")
+	fail := func(string) error { return held }
+	failSave := func(string, any) error { return held }
+	failRewrite := func(string, []byte) error { return held }
+
+	t.Run("delete fails: written with nothing confirmed", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := Confirm(dir, sandbox.KindAgents); err != nil {
+			t.Fatal(err)
+		}
+		stub(t, fail, nil, nil)
+		if err := Revoke(dir, sandbox.KindAgents); err != nil {
+			t.Fatal(err)
+		}
+		if c := Confirmed(dir); len(c) != 0 {
+			t.Errorf("stale confirmation: %v", c)
+		}
+	})
+	t.Run("delete and atomic replace fail: rewritten in place", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := Confirm(dir, sandbox.KindAgents); err != nil {
+			t.Fatal(err)
+		}
+		stub(t, fail, failSave, nil)
+		if err := Revoke(dir, sandbox.KindAgents); err != nil {
+			t.Fatal(err)
+		}
+		if c := Confirmed(dir); len(c) != 0 {
+			t.Errorf("stale confirmation: %v", c)
+		}
+	})
+	t.Run("one of two kinds, replace fails: rewritten in place", func(t *testing.T) {
+		dir := t.TempDir()
+		_ = Confirm(dir, sandbox.KindAgents)
+		_ = Confirm(dir, sandbox.KindExtensions)
+		stub(t, nil, failSave, nil)
+		if err := Revoke(dir, sandbox.KindAgents); err != nil {
+			t.Fatal(err)
+		}
+		if c := Confirmed(dir); c[sandbox.KindAgents] || !c[sandbox.KindExtensions] {
+			t.Errorf("after revoke: %v", c)
+		}
+	})
+	t.Run("nothing works: the error is returned", func(t *testing.T) {
+		dir := t.TempDir()
+		_ = Confirm(dir, sandbox.KindAgents)
+		stub(t, fail, failSave, failRewrite)
+		err := Revoke(dir, sandbox.KindAgents)
+		if !errors.Is(err, held) || !strings.Contains(err.Error(), FileName) {
+			t.Errorf("err = %v", err)
+		}
+	})
+}

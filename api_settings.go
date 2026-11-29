@@ -42,7 +42,12 @@ func (s *SettingsAPI) Defaults() settings.Settings { return settings.Default() }
 // settings:changed, and its revision is never returned here as the base of
 // values the tab did not see.
 func (s *SettingsAPI) Save(next settings.Settings, base string) (SettingsView, error) {
-	return s.app.saveSettings(base, true, "ui", func(settings.Settings) settings.Settings { return next })
+	return s.app.saveSettings(base, true, "ui", func(cur settings.Settings) settings.Settings {
+		// The Windows switches change only through AllowUnconfined: a stale
+		// draft must not turn one back on (or off) through an unrelated save.
+		next.Windows = cur.Windows
+		return next
+	})
 }
 
 // Load returns the settings in use with the file's revision, its problem if

@@ -29,6 +29,7 @@ import {
   type RestartNote,
   type SettingsProblem,
 } from '../lib/settingsFile'
+import { withoutWindows } from '../lib/windowsUnconfined'
 import { showToast } from './dialog'
 import { saveTab, useEditor } from './editor'
 
@@ -188,7 +189,8 @@ export function flushSettings(): Promise<void> {
   saving = saving.then(async () => {
     try {
       if (seq !== externalSeq) throw new Error('settings-changed: replaced while this save waited')
-      const view = (await SettingsAPI.Save(next, useSettings.getState().revision)) as SettingsView
+      // The Windows switches change only through AllowUnconfined: never sent.
+      const view = (await SettingsAPI.Save(withoutWindows(next) as unknown as Parameters<typeof SettingsAPI.Save>[0], useSettings.getState().revision)) as SettingsView
       lastSaved = next
       writeCache(next)
       useSettings.setState({ revision: view.revision, restart: view.restart ?? [], problem: null })

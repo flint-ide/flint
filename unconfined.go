@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"log"
 	"runtime"
 
 	"flint/internal/extensions/sandbox"
@@ -80,6 +81,9 @@ type UnconfinedView struct {
 	// Applies: this is Windows, where the page is shown.
 	Applies bool                 `json:"applies"`
 	Kinds   []UnconfinedKindView `json:"kinds"`
+	// Error: a switch turned off whose confirmation could not be forgotten
+	// (the page shows it; it stays until a later apply succeeds).
+	Error string `json:"error"`
 }
 
 // UnconfinedView returns the state of the three switches.
@@ -88,7 +92,7 @@ func (s *SettingsAPI) UnconfinedView() UnconfinedView { return s.app.unconfinedV
 func (a *App) unconfinedView() UnconfinedView {
 	cur := a.currentSettings()
 	confirmed := unconfined.Confirmed(a.configDir)
-	v := UnconfinedView{Applies: runtime.GOOS == "windows", Kinds: []UnconfinedKindView{}}
+	v := UnconfinedView{Applies: runtime.GOOS == "windows", Kinds: []UnconfinedKindView{}, Error: a.unconfinedError()}
 	for _, k := range sandbox.Kinds {
 		v.Kinds = append(v.Kinds, UnconfinedKindView{
 			Kind: string(k), On: cur.Windows.AllowUnconfined.Kind(string(k)), Confirmed: confirmed[k],
@@ -123,7 +127,7 @@ func (a *App) allowUnconfined(kind string, on bool) error {
 		if err := set(false); err != nil {
 			return err
 		}
-		return unconfined.Revoke(a.configDir, k)
+		return revokeUnconfined(a.configDir, k)
 	}
 	if serverBuild {
 		return errors.New("running without a sandbox can only be turned on in the desktop app")
@@ -151,7 +155,9 @@ func (a *App) allowUnconfined(kind string, on bool) error {
 		return err
 	}
 	if err := set(true); err != nil {
-		_ = unconfined.Revoke(a.configDir, k)
+		if rerr := revokeUnconfined(a.configDir, k); rerr != nil {
+			return errors.Join(err, rerr)
+		}
 		return err
 	}
 	return nil
@@ -172,12 +178,32 @@ func unconfinedTitle(k sandbox.Kind) string {
 // file takes effect at once and forgets the yes). Called at startup and by
 // every settings apply.
 func (a *App) applyUnconfined(s settings.Settings) {
+	var errs []error
 	for _, k := range sandbox.Kinds {
 		if !s.Windows.AllowUnconfined.Kind(string(k)) {
-			_ = unconfined.Revoke(a.configDir, k)
+			if err := revokeUnconfined(a.configDir, k); err != nil {
+				log.Printf("unconfined: %s: %v", k, err)
+				errs = append(errs, fmt.Errorf("%s: %w", unconfinedTitle(k), err))
+			}
 		}
 	}
+	msg := ""
+	if err := errors.Join(errs...); err != nil {
+		msg = "A switch you turned off could not be forgotten on this computer, so turning it on in settings.json would allow it again without asking. Close other programs that may hold unconfined.json open and turn the switch off again. " + err.Error()
+	}
+	a.unconfinedErrMu.Lock()
+	a.unconfinedErr = msg
+	a.unconfinedErrMu.Unlock()
 	unconfined.Install(a.configDir, s)
+}
+
+// revokeUnconfined is a variable so a test can make forgetting fail.
+var revokeUnconfined = unconfined.Revoke
+
+func (a *App) unconfinedError() string {
+	a.unconfinedErrMu.Lock()
+	defer a.unconfinedErrMu.Unlock()
+	return a.unconfinedErr
 }
 
 // workspaceChatsConfined says whether chats outside agent tasks are confined:

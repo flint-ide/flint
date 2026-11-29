@@ -7,6 +7,7 @@ package unconfined
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -100,12 +101,48 @@ func update(configDir string, k sandbox.Kind, on bool) error {
 	slices.Sort(names)
 	path := filepath.Join(configDir, FileName)
 	if len(names) == 0 {
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			return err
+		err := removeFile(path)
+		if err == nil || os.IsNotExist(err) {
+			return nil
+		}
+		// Windows refuses to delete a file another process holds open
+		// without FILE_SHARE_DELETE: write it with nothing confirmed instead.
+		if werr := write(path, record{Confirmed: []string{}}); werr != nil {
+			return fmt.Errorf("forget the confirmation in %s: %w", FileName, errors.Join(err, werr))
 		}
 		return nil
 	}
-	return config.SaveJSON(path, record{Confirmed: names})
+	if err := write(path, record{Confirmed: names}); err != nil {
+		return fmt.Errorf("record the confirmation in %s: %w", FileName, err)
+	}
+	return nil
+}
+
+// File operations, variables for tests.
+var (
+	removeFile = os.Remove
+	saveJSON   = config.SaveJSON
+	rewrite    = func(path string, data []byte) error {
+		return os.WriteFile(path, data, 0o600) // truncates in place
+	}
+)
+
+// write replaces the file atomically or, when that fails (a rename over a
+// file held open on Windows), rewrites it in place. Revoking must never
+// leave a stale confirmation behind.
+func write(path string, r record) error {
+	err := saveJSON(path, r)
+	if err == nil {
+		return nil
+	}
+	data, merr := json.Marshal(r)
+	if merr != nil {
+		return merr
+	}
+	if werr := rewrite(path, data); werr != nil {
+		return errors.Join(err, werr)
+	}
+	return nil
 }
 
 // Install loads what is allowed and installs it as the sandbox package's

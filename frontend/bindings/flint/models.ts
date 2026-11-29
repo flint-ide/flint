@@ -2655,6 +2655,12 @@ export class UnconfinedView {
     "applies": boolean;
     "kinds": UnconfinedKindView[];
 
+    /**
+     * Error: a switch turned off whose confirmation could not be forgotten
+     * (the page shows it; it stays until a later apply succeeds).
+     */
+    "error": string;
+
     /** Creates a new UnconfinedView instance. */
     constructor($$source: Partial<UnconfinedView> = {}) {
         if (!("applies" in $$source)) {
@@ -2662,6 +2668,9 @@ export class UnconfinedView {
         }
         if (!("kinds" in $$source)) {
             this["kinds"] = [];
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
         }
 
         Object.assign(this, $$source);

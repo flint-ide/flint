@@ -13,6 +13,8 @@ Flint's terminals are real terminals: each one runs your login shell in a pseudo
 
 With several folders in the window, the `+` menu has a section per folder so you can choose where the terminal starts.
 
+A terminal can also run on another computer over your own SSH (**Settings ▸ Machines**, then **New Terminal on Machine…**). To drive that machine's workflow runs, agent tasks and agent chats too, see [Work on a remote machine](../how-to/work-on-a-remote-machine.md).
+
 ## Tab names
 
 A terminal tab is named after its current directory, or after the program running in it. A terminal an extension opens keeps the title it was given, for example the AWS Profiles extension's `aws:<profile>`.
@@ -50,3 +52,4 @@ Settings ▸ Terminal sets the font family, size and line height for terminals a
 ## Related
 
 - [Use terminals](../how-to/use-terminals.md)
+- [Work on a remote machine](../how-to/work-on-a-remote-machine.md)

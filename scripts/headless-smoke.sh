@@ -140,4 +140,38 @@ fi
 ok "--allow-detached lets the caller in, and approves nothing"
 stop
 
+# Remote workspaces (docs/design/remote-workspaces.md): the bridge exits 3 with
+# no daemon; a daemon without --allow-desktop refuses it and says how to start
+# the daemon; with the flag it still holds no TCP socket, and a bridge that this
+# script starts, with no sshd above it, is refused.
+[ "$(run bridge-none "$bin" --remote-stdio)" = 3 ] || fail "flint --remote-stdio without a daemon: want exit 3"
+grep -q "no Flint daemon runs on this machine" "$work/bridge-none.out" || fail "the bridge says nothing about the missing daemon"
+ok "the bridge exits 3 when no daemon runs"
+
+"$bin" daemon --trust "$work/proj" >"$work/noflag.out" 2>&1 </dev/null &
+daemon_pid=$!
+wait_ready "$work/noflag.out"
+reply=$("$bin" --remote-stdio </dev/null 2>&1 | head -1 || true)
+echo "$reply" | grep -q 'remote.refused' || fail "a daemon without --allow-desktop did not refuse the bridge: $reply"
+echo "$reply" | grep -q -- '--allow-desktop' || fail "the refusal does not say how to start the daemon: $reply"
+ok "a daemon without --allow-desktop refuses the desktop app and says how to start it"
+stop
+
+"$bin" daemon --trust --allow-desktop "$work/proj" >"$work/desktop.out" 2>&1 </dev/null &
+daemon_pid=$!
+wait_ready "$work/desktop.out"
+grep -q "desktop: Flint's desktop app may drive this daemon" "$work/desktop.out" || fail "the banner does not mention --allow-desktop"
+# The real bridge, started by this script: no sshd above it, so refused.
+reply=$("$bin" --remote-stdio </dev/null 2>&1 | head -1 || true)
+echo "$reply" | grep -q 'remote.refused' || fail "a bridge with no sshd above it was not refused: $reply"
+if command -v ss >/dev/null; then
+	core=$(pgrep -f -- "--daemon-core daemon --trust --allow-desktop $work/proj" | head -1 || true)
+	if [ -n "$core" ] && ss -Hltnp 2>/dev/null | grep -q "pid=$core,"; then
+		fail "the daemon with --allow-desktop listens on TCP"
+	fi
+	ok "no TCP listener with --allow-desktop"
+fi
+ok "a bridge that no ssh server started is refused"
+stop
+
 echo "headless smoke test passed"

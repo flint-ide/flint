@@ -176,6 +176,10 @@ Flint's own frame and the cleaning make a spoofed question visibly different onl
 - `docs/FEATURES.md`: an entry under the command line.
 - `docs/DEVELOPMENT.md`: `make headless` next to `make server`.
 
+## Driving the daemon from the desktop app
+
+`flint daemon --allow-desktop <folder>…` lets Flint's desktop app on another computer drive this daemon over the user's own ssh ([remote-workspaces.md](remote-workspaces.md)): the bridge `flint --remote-stdio` that ssh starts relays to the command-line socket, the daemon accepts it only from an ssh server's tree, keeps chat transcripts in memory, keeps a permission question open for the desktop to answer when it has no console, and asks human decisions in the desktop's native dialog. Without the flag the daemon behaves as before, apart from the new `chat list`, `chat show`, `chat send`, `chat stop` and `task stop` commands, which a person at the terminal gets too. Use the flag only where agents on the machine run sandboxed or are trusted with the user's ssh access.
+
 ## Not yet
 
 - **macOS and Windows headless.** On macOS the file watcher (`fsnotify/fsevents`) needs cgo, so `CGO_ENABLED=0` does not build. On Windows the socket cannot identify its peer, so there is no command line at all.

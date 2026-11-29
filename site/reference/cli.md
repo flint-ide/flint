@@ -177,6 +177,7 @@ flint project delegate rate-limit --project Acme --folder ~/src/api
 | `flint task update <task>` | | **Update from base**: merges the base into the task's branch; lists conflicts (status 1). |
 | `flint task merge <task>` | | Merges the task's branch into its base; lists conflicts (status 1). |
 | `flint task pr <task>` | | Pushes the branch and opens a pull request, after Flint's own dialog. |
+| `flint task stop <task>` | | Stops the task's running chats and keeps its worktree and the task (the Stop button of the panel). |
 | `flint task remove <task>` | | Stops the task's chats, deletes its worktree and forgets it. Uncommitted or ignored files, and a branch with commits its base lacks, are asked about in Flint first. |
 
 ```sh
@@ -186,13 +187,17 @@ flint task list --json | jq -r '.[] | select(.state == "finished") | .id'
 
 ## Agent chats
 
-The permission questions agents wait on: a step of a run, a chat in a window you closed, the headless daemon's agents.
+The permission questions agents wait on (a step of a run, a chat in a window you closed, the headless daemon's agents), and the chats themselves: list them, read one, send a message, stop it. The desktop app's [remote workspaces](../how-to/work-on-a-remote-machine.md) use these commands on the machine.
 
 | Command | | What it does |
 |---|---|---|
 | `flint chat questions` | | Lists the open questions: the chat and the request (their first 8 characters), the agent, how long it waits, the tool call and its folder. `--json` gives the full ids, the kind, the input (redacted) and the options. Only a person in a terminal: agents, and processes that did not come from a terminal, are refused. |
 | `flint chat deny <chat> <request>` | | Refuses the question (its reject option, or ends the agent's turn when it has none). Only a person in a terminal: agents, and processes that did not come from a terminal, are refused. |
 | `flint chat allow <chat> <request>` | your decision | Allows this one call, never "always". Flint asks you first in its own dialog (the daemon: on its console), with the tool call and its folder; when the question is answered elsewhere meanwhile, the dialog is withdrawn and nothing is done. |
+| `flint chat list [--all]` | reads, folder | The chats in the folder or in one of its tasks' worktrees (`--all`: every chat): id, agent, state, task, folder. `--json` adds the newest event number and whether the chat is open. Only a person in a terminal. |
+| `flint chat show <chat> [--after <n>]` | | The chat's events (the assistant's text and the tools' titles; `--json`: the events, the newest number, and whether the transcript was reset or cut). The headless daemon keeps the newest 2,000 events of each chat in memory when it was started with `--allow-desktop`, and nothing from before it started. Only a person in a terminal. |
+| `flint chat send <chat> --text <text>` | file | Sends a message, as typing in the chat. Refused while the chat waits for a permission answer or works on the previous message. Only a person in a terminal. |
+| `flint chat stop <chat>` | | Ends the chat and the agents it started. Only a person in a terminal. |
 
 `<chat>` and `<request>` are the ids or unique prefixes of at least 8 characters, as `flint chat questions` prints them. No agent can list or answer questions, through the command line or Flint's tools.
 

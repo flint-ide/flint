@@ -1,6 +1,6 @@
 # Remote workspaces, stage (a): drive a remote Flint daemon from the desktop app
 
-Status: design. This document is the contract for the implementation. Where the code and this text disagree, fix one of them in the same pull request.
+Status: stage (a) implemented. This document is the contract; where the code and this text disagree, fix one of them in the same pull request. Differences found while implementing are marked as such below (**as built**).
 
 Remote development comes in three stages, and each one can ship on its own:
 
@@ -116,7 +116,7 @@ A remote session is a caller of the command line, so the command line's rules ap
   - "this daemon does not accept the desktop app: restart it with --allow-desktop"
 - **Who the bridge is.** At `remote.open` the daemon classifies the bridge's pid with `clisock.Classify`, unchanged, and with the new `clisock.ViaSSH(pid, tree, facts)`. The session is accepted only when:
   - the bridge is not an agent's caller and not unknown. A bridge started by sshd has no terminal (`-T`), so it is expected to be `Detached`;
-  - and its walk up reaches an ssh server process: a process of another uid named `sshd` or `sshd-session`, with every process between it and the bridge of this user and none of them an agent CLI or Flint.
+  - and its walk up reaches an ssh server process: a process named `sshd` or `sshd-session` of another uid (the server's, root's), with every process between it and the bridge of this user (or an unprivileged `sshd: user@notty` child of the server) and none of them an agent CLI or Flint. **As built:** a process named `sshd…` that is root's also counts when the user is root, whose uid is the server's own; OpenSSH's post-authentication child runs as the user and is named `sshd: user@notty`, so it may sit between.
 
   Otherwise the session gets `remote.refused` with the classifier's reason:
   - an agent (on the remote) that runs `flint --remote-stdio` itself, under the daemon or under an agent CLI;
@@ -163,7 +163,7 @@ All of these are in the headless build only, unless a line says otherwise.
 
 These are added to the command line, so a person in a terminal on the server gets them too. They close part of headless.md's "Not yet: reading or answering a chat". All of them are `Kind: cli.Acts` with `Agents: cli.AgentRefused`, like `chat questions`. A chat's transcript and the list of chats are not an agent's to read: orchestration has its own tools and grants for that.
 
-- **`chat list [--folder] [--json]`.** The live chats and those with a transcript: id, agent, folder, state (`agenttask.Live`), task id, and last seq. With `--folder` only those in the folder or in one of its tasks' worktrees.
+- **`chat list [--folder <path>] [--all] [--json]`.** The live chats and those with a transcript: id, agent, folder, state (`agenttask.Live`), task id, last seq and whether the chat is open (live). **As built:** like every command with a folder it lists the chats in the folder (`--folder`, else the working directory) or in one of its tasks' worktrees; `--all` lists every chat.
 - **`chat show <chat> [--after <seq>] [--json]`.** The chat's events after `seq` from the ring, at most 512 KiB, with `reset` (events between `seq` and the oldest kept were dropped, or `seq` is ahead) and `more`. The events are those the local chat view gets (`as.Event`). The text form prints the assistant text and the tool titles.
 - **`chat send <chat> --text <text> | --text-file <path>`.** Sends a message through the same function as `AgentChatAPI.Prompt` (usage gate, `tasks.Prompted`, the draft guard of orchestration). It sends text only, no attachments. It is refused while the chat waits for approval or is busy, with the reason.
 - **`chat stop <chat>`.** `AgentChatAPI.Stop`.
@@ -200,7 +200,7 @@ These are added to the command line, so a person in a terminal on the server get
   Text goes in `files` (`--task-file`, `--text-file`, `--note-file` equivalents carried as text), never as a word that could look like a flag.
 - **What comes back is checked.** `remoteproto` decodes each command's `--json` into narrow types: unknown fields are ignored, the reply is bounded, ids must match their patterns, and states must be from the known lists. Every string is cleaned (`cli.Clean`: control characters other than tab and newline, and bidi controls, are removed) and bounded. A reply that does not decode is an error "Flint on <machine> answered something this Flint does not understand: update one of them", logged without the reply. A command's non-zero exit shows its stderr, cleaned, as the action's error.
 - **Events.** `DaemonLink` turns `remote.changed` into the frontend event `remote:changed` `{machine, runs, tasks, chats, questions, chatSeqs}`, and link states into `machine:workspace` (`remote.WorkspaceStatus`: state, error, stderr redacted, retry, remote version).
-- **The native question.** A `ui.confirm` is shown by `askNative` with the title "<machine name>: <title>", the message "Flint on <machine name> asks:\n\n<message>" and the remote's `ok` as the button. Cancel is the default. One dialog is shown at a time per machine. When the link drops, the pending question answers no.
+- **The native question.** A `ui.confirm` is shown by `askNative` with the title "On <machine name>: <title>" (**as built**), the message "Flint on <machine name> asks:\n\n<message>" and the remote's `ok` as the button. Cancel is the default. One dialog is shown at a time per machine. When the link drops, the pending question answers no.
 - **Logs.** The desktop logs every remote action (machine, command path, ids, exit) and every link state change, through `internal/redact`. It never logs texts, notes, transcripts or replies.
 
 ## Frontend

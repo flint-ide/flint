@@ -222,7 +222,7 @@ func customLanguages(list []CustomLanguageServer) []lsp.CustomLanguage {
 		if l.LanguageID == "" {
 			l.LanguageID = c.Language
 		}
-		if l.Label == "" {
+		if l.Label == "" && c.Language != "" { // an empty id is an error reported elsewhere
 			l.Label = strings.ToUpper(c.Language[:1]) + c.Language[1:]
 		}
 		out[i] = l

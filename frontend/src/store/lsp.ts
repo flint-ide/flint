@@ -2,7 +2,7 @@ import { createStore } from '../lib/store'
 import { EventsOn } from '../wails/runtime'
 import * as LSP from '../../bindings/flint/lspapi'
 import type { lsp } from '../wails/models'
-import { setFileTypes } from '../lib/fileTypes'
+import { currentFileTypes, sameFileTypes, setFileTypes } from '../lib/fileTypes'
 
 // Event payload, not part of a bound method signature, so Wails doesn't generate it.
 export interface Diagnostic {
@@ -76,6 +76,7 @@ export function diagnosticTotals(): { errors: number; warnings: number } {
 export function loadFileTypes(): Promise<void> {
   return LSP.FileTypes().then(
     (list) => {
+      if (sameFileTypes(currentFileTypes(), list)) return // a save that changed nothing here must not reopen every document
       setFileTypes(list)
       useLsp.setState((s) => ({ fileTypesVersion: s.fileTypesVersion + 1 }))
     },

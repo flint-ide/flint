@@ -30,6 +30,14 @@ export function setFileTypes(list: readonly FileType[] | null | undefined): void
   table = list ?? []
 }
 
+/** Whether two answers from Go describe the same table. */
+export function sameFileTypes(a: readonly FileType[] | null | undefined, b: readonly FileType[] | null | undefined): boolean {
+  return JSON.stringify(a ?? []) === JSON.stringify(b ?? [])
+}
+
+/** The table in use (for comparing with a new answer). */
+export const currentFileTypes = (): readonly FileType[] => table
+
 function find(list: readonly FileType[], base: string, ext: string): FileType | undefined {
   return (
     list.find((t) => t.filenames?.includes(base)) ??

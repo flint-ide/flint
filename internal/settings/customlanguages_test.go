@@ -99,6 +99,7 @@ func TestValidateCustomLanguageServers(t *testing.T) {
 		{"repeated extension, other case", []CustomLanguageServer{elixir(), other(".EX")}, ".EX is used by two"},
 		{"repeated file name", []CustomLanguageServer{elixir(), {Language: "other", Filenames: []string{"mix.lock"}, Command: "x"}}, "mix.lock is used by two"},
 		{"same name as another's extension is fine", []CustomLanguageServer{elixir(), {Language: "other", Filenames: []string{"ex"}, Command: "x"}}, ""},
+		{"empty id", []CustomLanguageServer{{Extensions: []string{".x"}, Command: "x"}}, "language"},
 		{"broken entry", []CustomLanguageServer{{Language: "a", Extensions: []string{".a"}, Command: "-x"}}, "may not start with -"},
 	}
 	for _, tt := range tests {
@@ -178,6 +179,9 @@ func TestCheckCustomLanguageServersGivesNotesAndErrors(t *testing.T) {
 		{Language: "bad", Extensions: []string{".b"}, Command: "bin/x"},
 		{Language: "elixir", Extensions: []string{".zzz"}, Command: "x"},
 	}
+	if got := CheckCustomLanguageServers([]CustomLanguageServer{{Extensions: []string{".x"}, Command: "x"}}); len(got) != 1 || got[0].Error == "" {
+		t.Errorf("an entry without a language = %+v, want an error", got)
+	}
 	got := CheckCustomLanguageServers(list)
 	if len(got) != 4 || got[0] != (CustomLanguageCheck{}) {
 		t.Fatalf("got %+v", got)
@@ -197,5 +201,13 @@ func TestCheckCustomLanguageServersGivesNotesAndErrors(t *testing.T) {
 	s.CustomLanguageServers = list[1:2]
 	if err := Validate(s); err != nil {
 		t.Errorf("Validate() = %v", err)
+	}
+}
+
+func TestParseCustomLanguageWithoutLanguage(t *testing.T) {
+	_, err := Parse([]byte(`{"customLanguageServers":[{"command":"x","extensions":[".x"]}]}`))
+	var p *Problem
+	if !errors.As(err, &p) || p.Key != "customLanguageServers" {
+		t.Fatalf("Parse() error = %v, want a Problem for customLanguageServers", err)
 	}
 }

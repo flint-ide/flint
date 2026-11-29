@@ -51,11 +51,18 @@ const byExtension: Record<string, Loader> = {
   rs: () => legacy(import('@codemirror/legacy-modes/mode/rust').then((m) => m.rust)),
   // No grammar for these without a new dependency: comment syntax only, so
   // Toggle Comment works (the same fallback an extension language gets).
-  php: () => commentsOnly('php', '//', ['/*', '*/']),
-  zig: () => commentsOnly('zig', '//'),
-  zon: () => commentsOnly('zig', '//'),
+  php: phpLoader,
+  zig: zigLoader,
+  zon: zigLoader,
   http: () => legacy(import('./httpLanguage').then((m) => m.httpRequests)),
   rest: () => legacy(import('./httpLanguage').then((m) => m.httpRequests)),
+}
+
+function phpLoader(): Promise<Extension> {
+  return commentsOnly('php', '//', ['/*', '*/'])
+}
+function zigLoader(): Promise<Extension> {
+  return commentsOnly('zig', '//')
 }
 
 function clike(mode: 'c' | 'cpp' | 'java' | 'csharp' | 'kotlin'): Loader {
@@ -112,8 +119,9 @@ export function extensionOf(path: string): string {
 export async function languageFor(path: string): Promise<Extension> {
   const base = path.split('/').pop() ?? ''
   const loader = byName[base] ?? (base.startsWith('Dockerfile') ? byName.Dockerfile : undefined) ?? (base.startsWith('.env') ? byName['.env'] : undefined) ?? byExtension[extensionOf(path)]
-  if (loader) return loader()
   const spec = extensionLanguageFor(path)
+  // Comment-only entries give way to an extension's grammar.
+  if (loader && !(spec?.grammar && (loader === phpLoader || loader === zigLoader))) return loader()
   return spec ? extensionLanguage(spec) : []
 }
 

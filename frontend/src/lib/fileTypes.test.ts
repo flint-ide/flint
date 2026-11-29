@@ -1,6 +1,6 @@
 import { afterEach, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { fileTypeFor, setFileTypes, type FileType } from './fileTypes'
+import { fileTypeFor, sameFileTypes, setFileTypes, type FileType } from './fileTypes'
 
 const table: FileType[] = [
   { language: 'go', label: 'Go', extensions: ['.go'], server: true, builtin: true },
@@ -47,5 +47,13 @@ describe('fileTypeFor', () => {
   it('reports a language without a server', () => {
     setFileTypes(table)
     assert.deepEqual(fileTypeFor('/p/a.nl'), { language: 'nolsp', label: 'No server', server: false })
+  })
+})
+
+describe('sameFileTypes', () => {
+  it('compares tables by content', () => {
+    assert.equal(sameFileTypes(table, table.map((t) => ({ ...t }))), true)
+    assert.equal(sameFileTypes(null, []), true)
+    assert.equal(sameFileTypes(table, table.slice(1)), false)
   })
 })

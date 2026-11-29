@@ -16,6 +16,7 @@ import (
 	"flint/internal/jsonrpc"
 	"flint/internal/proctree"
 	"flint/internal/shellenv"
+	"runtime"
 )
 
 // Limits on a process's output.
@@ -213,15 +214,27 @@ func closeAll(files ...*os.File) {
 
 // envKeep are the variables an extension inherits; everything else (tokens,
 // agent keys, Flint's own variables) stays out.
-var envKeep = []string{
-	"PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "TZ", "LANG", "LC_ALL", "LC_CTYPE",
-	"HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy",
+func envKeep(goos string) []string {
+	if goos == "windows" {
+		// Without SystemRoot many Windows programs (Go's and Node's
+		// networking among them) fail. Names are case-insensitive there.
+		return []string{
+			"Path", "PATHEXT", "SystemRoot", "windir", "SystemDrive", "ComSpec", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+			"ProgramData", "ProgramFiles", "ProgramFiles(x86)", "TEMP", "TMP", "USERNAME", "PROCESSOR_ARCHITECTURE",
+			"NUMBER_OF_PROCESSORS", "OS", "TZ", "LANG",
+			"HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY",
+		}
+	}
+	return []string{
+		"PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "TZ", "LANG", "LC_ALL", "LC_CTYPE",
+		"HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy",
+	}
 }
 
 // MinimalEnv is the environment extensions get: envKeep from Flint's own.
 func MinimalEnv() []string {
 	var out []string
-	for _, k := range envKeep {
+	for _, k := range envKeep(runtime.GOOS) {
 		if v, ok := os.LookupEnv(k); ok {
 			out = append(out, k+"="+v)
 		}

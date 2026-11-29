@@ -56,6 +56,20 @@ func (h *Host) support() sandbox.Support {
 
 func (h *Host) requireSandbox() bool { return h.o.RequireSandbox != nil && h.o.RequireSandbox() }
 
+// unconfinedExt says extension programs run without a sandbox because the
+// user allowed that on Windows (always false on macOS and Linux). A variable
+// so a test can allow it.
+var unconfinedExt = func() bool {
+	on, _ := sandbox.Unconfined(sandbox.KindExtensions)
+	return on
+}
+
+// UnconfinedSummary is the card's line for a program that runs without a
+// sandbox on Windows, and what requireSandbox does not enforce meanwhile.
+const UnconfinedSummary = "Not sandboxed: Flint has no sandbox for Windows; you allowed extension programs to run without one"
+
+const requireSandboxNotEnforced = "extensions.requireSandbox is on, and is not enforced on Windows while extension programs are allowed to run without a sandbox."
+
 // describeSandbox is the sandbox of m's program on a system with support s;
 // notes are grants the policy refused (known once the folders are).
 func describeSandbox(m *manifest.Manifest, s sandbox.Support, notes []string) SandboxInfo {
@@ -127,6 +141,13 @@ func (e *ext) sandboxInfo() SandboxInfo {
 		}
 	}
 	in := describeSandbox(e.m, s, notes)
+	if in.State != SandboxOn && in.State != SandboxNone && unconfinedExt() {
+		in.Summary = UnconfinedSummary
+		if e.h.requireSandbox() {
+			in.Details = append(in.Details, requireSandboxNotEnforced)
+		}
+		return in
+	}
 	if in.State != SandboxOn && in.State != SandboxNone && e.h.requireSandbox() {
 		in.Refused = true
 		in.Details = append(in.Details, "Flint doesn't start it: Settings ▸ Extensions only runs sandboxed extensions.")
@@ -137,7 +158,7 @@ func (e *ext) sandboxInfo() SandboxInfo {
 // sandboxRefusal is why the extension may not start at all: the user only
 // runs sandboxed extensions and this one would run unconfined.
 func (e *ext) sandboxRefusal() error {
-	if !e.m.HasProgram() || !e.h.requireSandbox() {
+	if !e.m.HasProgram() || !e.h.requireSandbox() || unconfinedExt() {
 		return nil
 	}
 	if in := describeSandbox(e.m, e.h.support(), nil); in.State != SandboxOn {
@@ -227,6 +248,13 @@ func (e *ext) confine(cmd *exec.Cmd) (*confined, error) {
 	e.sandboxed = in.State == SandboxOn
 	e.mu.Unlock()
 	if in.State != SandboxOn {
+		if unconfinedExt() {
+			e.log.add("flint", lowerFirst(UnconfinedSummary))
+			if e.h.requireSandbox() {
+				e.log.add("flint", requireSandboxNotEnforced)
+			}
+			return nil, nil
+		}
 		if e.h.requireSandbox() {
 			return nil, e.sandboxRefusal()
 		}

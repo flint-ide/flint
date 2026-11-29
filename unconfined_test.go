@@ -7,8 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"context"
 	as "flint/internal/agentsession"
 	"flint/internal/extensions/sandbox"
+	"flint/internal/feature"
 	"flint/internal/settings"
 	"flint/internal/unconfined"
 	"runtime"
@@ -235,5 +237,40 @@ func TestConfinedMarksAnUnconfinedChat(t *testing.T) {
 	a.confined(&info, nil)
 	if info.Unconfined != "Windows: no sandbox" || !slices.Equal(info.UnconfinedNotes, []string{"agentTasks.sandbox is “on”", "agentTasks.sandboxNetwork is “allowlist”"}) {
 		t.Errorf("info = %+v", info)
+	}
+}
+
+// A script step that asked for the sandbox and runs without one (Windows,
+// allowed) is checked again when it starts, and its log says so first.
+func TestRunConfigurationUnconfinedStep(t *testing.T) {
+	requirePTY(t)
+	f := newStepFixture(t)
+	writeRunJSON(t, f.repo, "echo hi")
+	old := scriptUnconfined
+	t.Cleanup(func() { scriptUnconfined = old })
+
+	scriptUnconfined = func() (bool, error) { return false, &sandbox.NotAllowedError{Kind: sandbox.KindScriptSteps} }
+	_, err := f.h.RunConfiguration(context.Background(), f.task.ID, "test", feature.RunOptions{Unconfined: true})
+	if err == nil || !strings.Contains(err.Error(), "Settings ▸ Windows") {
+		t.Fatalf("refused step: %v", err)
+	}
+
+	scriptUnconfined = func() (bool, error) { return false, nil } // not allowed, no error: still not run
+	if _, err := f.h.RunConfiguration(context.Background(), f.task.ID, "test", feature.RunOptions{Unconfined: true}); err == nil {
+		t.Fatal("a step ran unconfined where the system does not allow it")
+	}
+
+	scriptUnconfined = func() (bool, error) { return true, nil }
+	res, err := f.h.RunConfiguration(context.Background(), f.task.ID, "test", feature.RunOptions{Unconfined: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(res.Log, unconfinedStepNote+"\n") {
+		t.Errorf("log does not start with the warning:\n%s", res.Log)
+	}
+	// Without the option the log has no such line.
+	res, err = f.h.RunConfiguration(context.Background(), f.task.ID, "test", feature.RunOptions{})
+	if err != nil || strings.Contains(res.Log, "Not sandboxed") {
+		t.Errorf("a normal step's log: %v\n%s", err, res.Log)
 	}
 }

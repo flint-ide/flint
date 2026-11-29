@@ -34,7 +34,10 @@ func TestOpen(t *testing.T) {
 	})
 
 	t.Run("not a repository", func(t *testing.T) {
-		_, err := Open(ctx, t.TempDir())
+		dir := t.TempDir()
+		// The temporary folder may sit inside a repository (TMPDIR in a worktree): git must not look above it.
+		t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(dir))
+		_, err := Open(ctx, dir)
 		if !errors.Is(err, ErrNotRepository) {
 			t.Fatalf("err = %v, want ErrNotRepository", err)
 		}

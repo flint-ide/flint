@@ -27,6 +27,14 @@ func TestStrictProfileOnLinux(t *testing.T) {
 	pl := newPlace(t)
 	addr := listener(t)
 	sock := filepath.Join(pl.outside, "sock")
+	if len(sock) > 100 { // a Unix socket's path has at most 107 bytes (TMPDIR in a worktree)
+		short, err := os.MkdirTemp("/tmp", "s")
+		if err != nil {
+			t.Skipf("the temporary folder's path is too long for a Unix socket: %s", sock)
+		}
+		t.Cleanup(func() { os.RemoveAll(short) })
+		sock = filepath.Join(short, "sock")
+	}
 	ul, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)

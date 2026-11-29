@@ -667,7 +667,7 @@ Until now a run worked in one repository. Work that spans an API and its client 
 
 - **The run tab** gets a **Repositories** card: each repository's name, branch (from its base), its task's state, how many files changed, **Show changes** (the Agent Tasks panel at that repository's task) and its pull request once there is one. Step cards say where the step works ("in api", "in web, api"; nothing when it works in all). The Workflows panel's row names the repositories ("api + web").
 - **Pull requests.** **Create pull requests…** (the run tab, `flint run pr <run>`) opens one pull request per repository whose branch has commits beyond its base, after one native confirmation that lists them all, and links each to the others. Repositories without commits are left out and said so.
-- **A run in one repository works exactly as today**: same dialog result, same tasks, same prompts, same stored run. A workflow file needs no change to run in one repository or in several.
+- **A run in one repository works exactly as today**: same dialog result, same tasks, same prompts, same stored run. A workflow file needs no change to run in one repository or in several. The one exception: a workflow with `repo:` or `repos:` started in a single repository needs that repository to be named (or aliased) accordingly, otherwise the start is refused (the names are checked even though the keys are then dropped).
 
 ### The file: `repos` and `repo`
 

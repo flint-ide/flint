@@ -1,19 +1,22 @@
 package workflows
 
 import (
-	"flint/internal/agentdefs"
+	"encoding/json"
 	"fmt"
 	"os"
 	"slices"
 
+	"flint/internal/agentdefs"
 	"flint/internal/agenttask"
+	"flint/internal/feature"
 	"flint/internal/settings"
 )
 
 // Settings is the "workflows" key of settings.json:
 //
 //	"workflows": { "maxAttempts": 3, "fallbackAgent": "codex", "resumeAfterMinutes": 60,
-//	  "sandbox": "on", "sandboxNetwork": false, "sandboxWritable": ["~/Library/Caches/go-build"],
+//	  "sandbox": "on", "sandboxNetwork": "loopback", "sandboxLocalSockets": false, "sandboxTerminals": false,
+//	  "sandboxWritable": ["~/Library/Caches/go-build"],
 //	  "schedules": [{ "name": "nightly-deps", "workflow": "feature", "folder": "/abs/repo",
 //	    "task": "Update the dependencies.", "agent": "", "at": "02:30", "days": ["mon", "fri"] }] }
 type Settings struct {
@@ -31,8 +34,15 @@ type Settings struct {
 	// run script steps in the operating system's sandbox; "off" runs them
 	// as the user's own runs, after the user's OK once per folder.
 	Sandbox string `json:"sandbox"`
-	// SandboxNetwork lets a sandboxed script use the network.
-	SandboxNetwork bool `json:"sandboxNetwork"`
+	// SandboxNetwork is what a sandboxed script may reach: "off", its own
+	// "loopback" (the default) or the network ("on"). The boolean of older
+	// files is still read.
+	SandboxNetwork NetworkMode `json:"sandboxNetwork"`
+	// SandboxLocalSockets lets a sandboxed script open Unix sockets
+	// (implied by SandboxNetwork "on").
+	SandboxLocalSockets bool `json:"sandboxLocalSockets"`
+	// SandboxTerminals lets a sandboxed script open pseudo-terminals.
+	SandboxTerminals bool `json:"sandboxTerminals"`
 	// SandboxWritable are more folders a sandboxed script may write
 	// (absolute, or starting with ~/), e.g. a build cache.
 	SandboxWritable []string `json:"sandboxWritable"`
@@ -47,6 +57,42 @@ const (
 	SandboxOff = "off"
 	SandboxOn  = "on"
 )
+
+// NetworkMode is the value of sandboxNetwork.
+type NetworkMode string
+
+// The values of Settings.SandboxNetwork.
+const (
+	NetworkOff      NetworkMode = feature.NetworkOff
+	NetworkLoopback NetworkMode = feature.NetworkLoopback
+	NetworkOn       NetworkMode = feature.NetworkOn
+)
+
+// UnmarshalJSON reads a string, or the boolean sandboxNetwork was before
+// the loopback level: true is "on", false "loopback" (it was the default
+// and the only way to say "no Internet"; a loopback does not open the
+// Internet). Any other value reads as an unknown string, which
+// normalizeSettings turns into "off": for the network the closed value is
+// the safe one.
+func (m *NetworkMode) UnmarshalJSON(data []byte) error {
+	var v any
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	switch v := v.(type) {
+	case nil: // null: keep the value so far, as for other keys
+	case bool:
+		*m = NetworkLoopback
+		if v {
+			*m = NetworkOn
+		}
+	case string:
+		*m = NetworkMode(v)
+	default:
+		*m = NetworkOff
+	}
+	return nil
+}
 
 // Bounds of the section.
 const (
@@ -73,7 +119,10 @@ var Section = &settings.Section[Settings]{
 }
 
 func defaultSettings() Settings {
-	return Settings{MaxAttempts: defaultMaxAttempts, Sandbox: SandboxOn, SandboxWritable: []string{}, Schedules: []Schedule{}, ArtifactMaxKiB: defaultArtifactKiB}
+	return Settings{
+		MaxAttempts: defaultMaxAttempts, Sandbox: SandboxOn, SandboxNetwork: NetworkLoopback,
+		SandboxWritable: []string{}, Schedules: []Schedule{}, ArtifactMaxKiB: defaultArtifactKiB,
+	}
 }
 
 func cloneSettings(s Settings) Settings {
@@ -104,6 +153,9 @@ func normalizeSettings(s Settings) Settings {
 	if checkSandbox(s.Sandbox) != nil {
 		s.Sandbox = SandboxOn
 	}
+	if checkNetwork(s.SandboxNetwork) != nil {
+		s.SandboxNetwork = NetworkOff
+	}
 	if checkArtifactKiB(s.ArtifactMaxKiB) != nil {
 		s.ArtifactMaxKiB = defaultArtifactKiB
 	}
@@ -123,6 +175,9 @@ func checkSettings(s Settings) error {
 		return err
 	}
 	if err := checkSandbox(s.Sandbox); err != nil {
+		return err
+	}
+	if err := checkNetwork(s.SandboxNetwork); err != nil {
 		return err
 	}
 	if err := checkWritable(s.SandboxWritable, userHome()); err != nil {
@@ -165,6 +220,13 @@ func checkArtifactKiB(n int) error {
 func checkSandbox(v string) error {
 	if v != SandboxOff && v != SandboxOn {
 		return fmt.Errorf("workflows.sandbox must be %q or %q", SandboxOff, SandboxOn)
+	}
+	return nil
+}
+
+func checkNetwork(v NetworkMode) error {
+	if v != NetworkOff && v != NetworkLoopback && v != NetworkOn {
+		return fmt.Errorf("workflows.sandboxNetwork must be %q, %q or %q", NetworkOff, NetworkLoopback, NetworkOn)
 	}
 	return nil
 }

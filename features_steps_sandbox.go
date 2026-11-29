@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"flint/internal/agenthost/hostmode"
 	"flint/internal/extensions/sandbox"
 	"flint/internal/feature"
+	"flint/internal/redact"
 	"flint/internal/runconfig"
 )
 
@@ -24,9 +26,23 @@ import (
 // probeSandbox is what this system can enforce (tests replace it).
 var probeSandbox = sandbox.Probe
 
+// probeLoopback says whether a step can have a loopback of its own here
+// (tests replace it). It runs once, the first time a step asks for one.
+var probeLoopback = sandbox.ProbeLoopback
+
 // sandboxLauncher is the program that confines a process: Flint's own
 // executable (tests replace it).
 var sandboxLauncher = sandbox.Launcher
+
+// stepTempBase is where a step's own temporary folder is made: /tmp, short
+// and outside any repository, or the system's temporary folder without it
+// (tests replace it).
+var stepTempBase = func() string {
+	if isDir("/tmp") {
+		return "/tmp"
+	}
+	return os.TempDir()
+}
 
 // stepSandbox is the sandbox of one script step.
 type stepSandbox struct {
@@ -34,11 +50,19 @@ type stepSandbox struct {
 	policy   sandbox.Policy
 	launcher string
 	home     string
+	// network is what the step asked for (feature.Network*), which the
+	// policy may not give: its own loopback where none can be made.
+	network string
+	// private is the step's own temporary folder (TMPDIR), removed by
+	// cleanup.
+	private string
 }
 
-// stepSandbox builds the sandbox of a script step that runs in worktree. It
-// fails, so the step fails and nothing runs unconfined, when this system has
-// no sandbox or the worktree cannot be granted.
+// stepSandbox builds the sandbox of a script step that runs in worktree,
+// with a temporary folder of its own. It fails, so the step fails and
+// nothing runs unconfined, when this system has no sandbox, or the worktree
+// or the temporary folder cannot be granted. The caller calls cleanup once
+// the run has ended.
 func (a *App) stepSandbox(worktree string, sb feature.Sandbox) (*stepSandbox, error) {
 	s := probeSandbox()
 	if !s.Available {
@@ -49,22 +73,64 @@ func (a *App) stepSandbox(worktree string, sb feature.Sandbox) (*stepSandbox, er
 		return nil, fmt.Errorf("the sandbox cannot run this step: %w", err)
 	}
 	home = realPath(home)
+	network := sb.Network
+	if network != feature.NetworkLoopback && network != feature.NetworkOn {
+		network = feature.NetworkOff
+	}
+	if network == feature.NetworkLoopback {
+		s.Loopback, s.LoopbackReason = probeLoopback()
+	}
+	private, err := os.MkdirTemp(stepTempBase(), "flint-step-")
+	if err != nil {
+		return nil, fmt.Errorf("the sandbox cannot run this step: its temporary folder: %w", err)
+	}
+	private = realPath(private)
+	step := &stepSandbox{support: s, home: home, network: network, private: private}
 	// The background host's run directory is derived from the
 	// configuration folder as the host sees it, links not resolved.
 	runDir := hostmode.RunDir(a.configDir)
-	policy, err := sandbox.BuildScript(sandbox.ScriptRequest{
+	step.policy, err = sandbox.BuildScript(sandbox.ScriptRequest{
 		GOOS: runtime.GOOS, Home: home, ConfigDir: realPath(a.configDir), RunDir: runDir,
-		Worktree: worktree, TempDirs: scriptTempDirs(), Writable: sb.Writable, Network: sb.Network,
+		Worktree: worktree, PrivateTemp: private, TempDirs: scriptTempDirs(), Writable: sb.Writable,
+		Network: network == feature.NetworkOn, Loopback: network == feature.NetworkLoopback && s.Loopback,
+		LocalSockets: sb.LocalSockets, Terminals: sb.Terminals,
 		Resolve: filepath.EvalSymlinks, ReadDir: sandbox.DirNames,
 	})
 	if err != nil {
+		step.cleanup()
 		return nil, fmt.Errorf("the sandbox cannot run this step: %w", err)
 	}
-	launcher, err := sandboxLauncher()
-	if err != nil {
+	if network == feature.NetworkLoopback && !s.Loopback {
+		step.policy.Notes = append(step.policy.Notes, fmt.Sprintf("network: its own loopback is not available here (%s): the step has no network", s.LoopbackReason))
+	}
+	if step.launcher, err = sandboxLauncher(); err != nil {
+		step.cleanup()
 		return nil, fmt.Errorf("the sandbox cannot run this step: %w", err)
 	}
-	return &stepSandbox{support: s, policy: policy, launcher: launcher, home: home}, nil
+	return step, nil
+}
+
+// cleanup removes the step's temporary folder (RemoveAll removes links, it
+// does not follow them). A failure is logged and changes nothing else.
+func (sb *stepSandbox) cleanup() {
+	if err := os.RemoveAll(sb.private); err != nil {
+		slog.Warn("workflows: remove a script step's temporary folder", "error", redact.Secrets(err.Error()))
+	}
+}
+
+// causes are what a failed step most likely ran into, read from its output
+// (sandbox.Explain), paths shown with ~, and why a socket was refused where
+// its own loopback was asked for but cannot be made.
+func (sb *stepSandbox) causes(output string) []feature.SandboxCause {
+	var out []feature.SandboxCause
+	for _, c := range sandbox.Explain(sb.policy, output) {
+		fc := feature.SandboxCause{Kind: c.Kind, Path: tildePath(c.Path, sb.home)}
+		if c.Kind == sandbox.CauseSocket && sb.network == feature.NetworkLoopback && !sb.policy.Loopback {
+			fc.Note = sb.support.LoopbackReason
+		}
+		out = append(out, fc)
+	}
+	return out
 }
 
 func realPath(p string) string {
@@ -92,7 +158,9 @@ func scriptTempDirs() []string {
 }
 
 // confine rewrites each command of the launch to start through the sandbox
-// launcher, keeping its label, and returns the line the run tab shows first.
+// launcher, keeping its label, with TMPDIR, TMP and TEMP the step's own
+// temporary folder (after the configuration's own, so they win), and
+// returns the line the run tab shows first.
 func (sb *stepSandbox) confine(l runconfig.Launch) (runconfig.Launch, string, error) {
 	steps := make([]runconfig.Command, len(l.Steps))
 	for i, c := range l.Steps {
@@ -104,6 +172,7 @@ func (sb *stepSandbox) confine(l runconfig.Launch) (runconfig.Launch, string, er
 		if err != nil {
 			return runconfig.Launch{}, "", fmt.Errorf("the sandbox cannot run %s: %w", c.Label, err)
 		}
+		env = append(env, "TMPDIR="+sb.private, "TMP="+sb.private, "TEMP="+sb.private)
 		steps[i] = runconfig.Command{Label: c.Label, Program: args[0], Args: args[1:], Env: append(append([]string{}, c.Env...), env...)}
 	}
 	out := l
@@ -131,8 +200,9 @@ func programPath(program, cwd string) (string, error) {
 	return found, nil
 }
 
-// banner says that the step runs sandboxed, where it may write, whether it
-// has the network, and what was asked for but not granted.
+// banner says that the step runs sandboxed, where it may write, what
+// network, sockets and terminals it has, and what was asked for but not
+// granted.
 func (sb *stepSandbox) banner() string {
 	p := sb.policy
 	var where []string
@@ -140,17 +210,32 @@ func (sb *stepSandbox) banner() string {
 		switch {
 		case w == p.ExtensionDir:
 			where = append(where, "the worktree")
+		case w == sb.private:
+			where = append(where, "its temporary folder "+w)
 		case strings.HasPrefix(w, "/dev/"):
 		default:
 			where = append(where, tildePath(w, sb.home))
 		}
 	}
-	network := "no network"
-	if p.Network {
-		network = "network allowed"
+	var has []string
+	switch {
+	case p.Network:
+		has = append(has, "network allowed")
+	case p.Loopback && runtime.GOOS == "darwin":
+		has = append(has, "this computer's localhost only")
+	case p.Loopback:
+		has = append(has, "its own loopback only")
+	default:
+		has = append(has, "no network")
+	}
+	if p.LocalSockets && !p.Network {
+		has = append(has, "Unix sockets allowed")
+	}
+	if p.Terminals {
+		has = append(has, "pseudo-terminals allowed")
 	}
 	lines := []string{fmt.Sprintf("Sandboxed (%s, workflows.sandbox): writes only to %s; %s. Keys, credentials, shell history and Flint's folder cannot be read.",
-		sb.support.Mechanism, strings.Join(where, ", "), network)}
+		sb.support.Mechanism, strings.Join(where, ", "), strings.Join(has, ", "))}
 	if runtime.GOOS == "linux" {
 		for _, gap := range sb.support.Gaps {
 			lines = append(lines, "sandbox: "+gap)

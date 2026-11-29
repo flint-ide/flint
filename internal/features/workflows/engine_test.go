@@ -413,7 +413,7 @@ func TestScriptSteps(t *testing.T) {
 				t.Fatalf("state %s current %d error %q", r.State, r.Current, r.Error)
 			}
 			runs := f.h.Runs()
-			if len(runs) != 1 || runs[0].Task != v.Task || runs[0].Name != "test" || runs[0].Sandbox == nil || runs[0].Sandbox.Network || len(runs[0].Sandbox.Writable) != 0 {
+			if len(runs) != 1 || runs[0].Task != v.Task || runs[0].Name != "test" || runs[0].Sandbox == nil || runs[0].Sandbox.Network != feature.NetworkLoopback || len(runs[0].Sandbox.Writable) != 0 {
 				t.Errorf("runs %+v", runs)
 			}
 			if c.res != nil && r.Records[1].RunTab != "run-1" {
@@ -460,7 +460,8 @@ func TestScriptStepSandboxedFailureHint(t *testing.T) {
 	f.finishFirst(v.ID, "RESULT: DONE")
 	f.chatOf(v.ID, 0)
 	r, _ := f.e.get(v.ID)
-	if !slices.ContainsFunc(r.Log, func(e LogEntry) bool { return e.Text == sandboxHintText }) {
+	hint := sandboxHint(&feature.Sandbox{Network: feature.NetworkLoopback}, feature.RunResult{Code: 1})
+	if !slices.ContainsFunc(r.Log, func(e LogEntry) bool { return e.Text == hint }) {
 		t.Errorf("log lacks the hint: %+v", r.Log)
 	}
 	if strings.Contains(r.Feedback, "sandbox") || strings.Contains(r.Error, "sandbox") {
@@ -483,7 +484,7 @@ func TestScriptStepSandbox(t *testing.T) {
 		t.Fatalf("state %s current %d error %q", r.State, r.Current, r.Error)
 	}
 	runs := f.h.Runs()
-	if len(runs) != 1 || runs[0].Sandbox == nil || runs[0].Sandbox.Network || !slices.Equal(runs[0].Sandbox.Writable, []string{"/opt/cache"}) {
+	if len(runs) != 1 || runs[0].Sandbox == nil || runs[0].Sandbox.Network != feature.NetworkLoopback || !slices.Equal(runs[0].Sandbox.Writable, []string{"/opt/cache"}) {
 		t.Errorf("runs %+v", runs)
 	}
 }

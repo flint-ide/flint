@@ -149,20 +149,61 @@ func scriptOutcome(res feature.RunResult) outcome {
 	return passed(res.Output)
 }
 
-// sandboxHintText is the line after the failure of a sandboxed script: the
-// first thing a new user meets is a tool that writes a cache or needs the
-// network.
-const sandboxHintText = "This step ran in a sandbox: it can write only in the run's folder and temp folders, and has no network. " +
-	"If the command needs a cache folder or the network, add the folder or allow the network in Settings ▸ Workflows."
-
-// sandboxHint is the line to show after a script step that ran sandboxed
-// and exited with a non-zero code; "" otherwise (not sandboxed, passed,
-// stopped by the user, or failed to start).
-func sandboxHint(sandboxed bool, res feature.RunResult) string {
-	if !sandboxed || res.Stopped || res.Error != "" || res.Code == 0 {
+// sandboxHint is what to show after a script step that ran sandboxed and
+// exited with a non-zero code; "" otherwise (not sandboxed, passed, stopped
+// by the user, or failed to start). With causes read from the output
+// (RunResult.SandboxCauses) it names each and the setting that allows it;
+// without, it says what the sandbox allows. The first thing a new user
+// meets is a tool that writes a cache or needs the network.
+func sandboxHint(sb *feature.Sandbox, res feature.RunResult) string {
+	if sb == nil || res.Stopped || res.Error != "" || res.Code == 0 {
 		return ""
 	}
-	return sandboxHintText
+	if len(res.SandboxCauses) == 0 {
+		return fmt.Sprintf("This step ran in a sandbox: it writes only in the run's folder, its temporary folder and the folders you added, and its network is %s. "+
+			"If the command needs a cache folder, the network, Unix sockets or a terminal, allow it in Settings ▸ Workflows.", networkName(sb.Network))
+	}
+	lines := []string{"This step ran in a sandbox."}
+	for _, c := range res.SandboxCauses {
+		if line := causeLine(c); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// networkName is how the hint names a sandbox's network.
+func networkName(network string) string {
+	switch NetworkMode(network) {
+	case NetworkOn:
+		return "full"
+	case NetworkLoopback:
+		return "its own loopback"
+	}
+	return "none"
+}
+
+// causeLine says what a cause was and which setting allows it.
+func causeLine(c feature.SandboxCause) string {
+	switch c.Kind {
+	case "terminal":
+		return "It could not open a pseudo-terminal (/dev/ptmx): turn on “Pseudo-terminals in the sandbox” (workflows.sandboxTerminals) in Settings ▸ Workflows."
+	case "socket":
+		if c.Note != "" {
+			return fmt.Sprintf("It could not open a network socket: its own loopback is not available here (%s), so only “Full network” (sandboxNetwork: \"on\") allows it.", c.Note)
+		}
+		return "It could not open a network socket: with “Network in the sandbox” set to None it has none. " +
+			"“Its own loopback” (sandboxNetwork: \"loopback\") allows local test servers, “Full network” downloads."
+	case "network":
+		return "It tried to reach beyond its own loopback (the network, or a service on this computer's localhost): that needs “Full network” (sandboxNetwork: \"on\")."
+	case "unixSocket":
+		return "It could not open a Unix socket: turn on “Unix sockets in the sandbox” (sandboxLocalSockets)."
+	case "write":
+		return fmt.Sprintf("It could not write %s, outside the folders it may write: add that folder under “Extra folders a script may write” (sandboxWritable).", c.Path)
+	case "protected":
+		return fmt.Sprintf("It could not use %s: keys, credentials, history and Flint's folder stay closed to a sandboxed step, whatever the settings.", c.Path)
+	}
+	return ""
 }
 
 // takeChat takes an agent or review step: a new chat in the task's worktree
@@ -256,7 +297,7 @@ func (e *engine) takeScript(ctx context.Context, r Run, s stepStart) {
 		return // stopped (Stop decides) or Flint quits (interrupted at the next start)
 	}
 	o := scriptOutcome(res)
-	o.hint = sandboxHint(opts.Sandbox != nil, res)
+	o.hint = sandboxHint(opts.Sandbox, res)
 	if err != nil {
 		o = failed(err.Error(), res.Output, false)
 	}
@@ -284,7 +325,8 @@ func changedReason(paths []string) string {
 }
 
 // scriptOptions are how a script step runs under the settings s: in the
-// sandbox, with its network and the user's folders (~ expanded with home),
+// sandbox, with its network, Unix sockets, terminals and the user's folders
+// (~ expanded with home),
 // when workflows.sandbox is on.
 func scriptOptions(s Settings, home string) feature.RunOptions {
 	if s.Sandbox != SandboxOn {
@@ -294,5 +336,7 @@ func scriptOptions(s Settings, home string) feature.RunOptions {
 	for i, dir := range s.SandboxWritable {
 		writable[i] = expandHome(dir, home)
 	}
-	return feature.RunOptions{Sandbox: &feature.Sandbox{Network: s.SandboxNetwork, Writable: writable}}
+	return feature.RunOptions{Sandbox: &feature.Sandbox{
+		Network: string(s.SandboxNetwork), LocalSockets: s.SandboxLocalSockets, Terminals: s.SandboxTerminals, Writable: writable,
+	}}
 }

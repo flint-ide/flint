@@ -4,8 +4,8 @@ import {
 } from '@flint-ide/ui'
 import type { ContributedTab } from '../../lib/features'
 import {
-  EARLIER_NOTE, QUESTION_BUTTONS, actionsEnabled, chatAcceptsMessages, coerceTabData, emptyTranscript, errorTitle, folderRows, readTranscript,
-  readAll, readsFor, runActions, runStateLabel, showsInstallSteps, taskStoppable, workspaceBanner,
+  EARLIER_NOTE, QUESTION_BUTTONS, TRANSCRIPT_CUT_NOTE, actionsEnabled, chatAcceptsMessages, coerceTabData, emptyTranscript, errorTitle, folderRows,
+  readCoalescer, readTranscript, readAll, readsFor, runActions, runStateLabel, showsInstallSteps, taskStoppable, workspaceBanner,
   type ChatEventsReply, type Reads, type Transcript, type WorkspaceStatus,
 } from '../../lib/remoteWorkspace'
 import { errorMessage } from '../../api/backend'
@@ -176,7 +176,7 @@ function Workspace({ machine, folder }: { machine: string; folder: string }) {
   // Transcript reads run one at a time, each from the transcript as it is when it starts, so an older read never replaces a newer one.
   const transcriptQueue = useRef<Promise<unknown>>(Promise.resolve())
 
-  const read = useCallback(
+  const readNow = useCallback(
     async (r: Reads) => {
       const jobs: Promise<unknown>[] = []
       if (r.runs) jobs.push(RemoteWorkspaceAPI.Runs(machine, folder).then((v) => setRuns((v ?? []) as unknown as Run[])))
@@ -201,6 +201,8 @@ function Workspace({ machine, folder }: { machine: string; folder: string }) {
     },
     [machine, folder, guard],
   )
+  // One read set in flight per tab, and one merged set after it, however many remote:changed arrive.
+  const read = useMemo(() => readCoalescer(readNow), [readNow])
 
   // After a connect or a reconnect the tab reads everything again; open chats continue from the last event shown.
   useEffect(() => {
@@ -400,7 +402,8 @@ function ChatPane({ machineName, transcript, chat, enabled, onSend, onStop }: {
   const canSend = enabled && !!chat && chatAcceptsMessages(chat.live, chat.state)
   return (
     <div className="rw-chat">
-      {transcript.earlier && <ChatNotice variant="divider">{EARLIER_NOTE(machineName)}</ChatNotice>}
+      {transcript.cut && <ChatNotice variant="divider">{TRANSCRIPT_CUT_NOTE}</ChatNotice>}
+      {transcript.earlier && !transcript.cut && <ChatNotice variant="divider">{EARLIER_NOTE(machineName)}</ChatNotice>}
       {items.map((it, i) => {
         switch (it.type) {
           case 'user':

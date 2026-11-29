@@ -302,28 +302,8 @@ func (s *Session) pushLoop() {
 	}
 }
 
-// Merge combines two Changed: the topics are or-ed, a chat's number is the
-// newest, and with more than MaxChatSeqs chats the numbers are dropped and
-// Chats set, so the desktop reads the list.
-func Merge(a, b remoteproto.Changed) remoteproto.Changed {
-	out := remoteproto.Changed{
-		Runs: a.Runs || b.Runs, Tasks: a.Tasks || b.Tasks, Chats: a.Chats || b.Chats, Questions: a.Questions || b.Questions,
-	}
-	if len(a.ChatSeqs)+len(b.ChatSeqs) > 0 {
-		out.ChatSeqs = map[string]uint64{}
-		for _, m := range []map[string]uint64{a.ChatSeqs, b.ChatSeqs} {
-			for id, seq := range m {
-				if seq > out.ChatSeqs[id] {
-					out.ChatSeqs[id] = seq
-				}
-			}
-		}
-		if len(out.ChatSeqs) > remoteproto.MaxChatSeqs {
-			out.ChatSeqs, out.Chats = nil, true
-		}
-	}
-	return out
-}
+// Merge combines two Changed (remoteproto.Merge).
+func Merge(a, b remoteproto.Changed) remoteproto.Changed { return remoteproto.Merge(a, b) }
 
 func strictDecode(raw json.RawMessage, v any) error {
 	if len(raw) == 0 {

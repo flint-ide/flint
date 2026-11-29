@@ -199,7 +199,7 @@ These are added to the command line, so a person in a terminal on the server get
 
   Text goes in `files` (`--task-file`, `--text-file`, `--note-file` equivalents carried as text), never as a word that could look like a flag.
 - **What comes back is checked.** `remoteproto` decodes each command's `--json` into narrow types: unknown fields are ignored, the reply is bounded, ids must match their patterns, and states must be from the known lists. Every string is cleaned (`cli.Clean`: control characters other than tab and newline, and bidi controls, are removed) and bounded. A reply that does not decode is an error "Flint on <machine> answered something this Flint does not understand: update one of them", logged without the reply. A command's non-zero exit shows its stderr, cleaned, as the action's error.
-- **Events.** `DaemonLink` turns `remote.changed` into the frontend event `remote:changed` `{machine, runs, tasks, chats, questions, chatSeqs}`, and link states into `machine:workspace` (`remote.WorkspaceStatus`: state, error, stderr redacted, retry, remote version).
+- **Events.** `DaemonLink` turns `remote.changed` into the frontend event `remote:changed` `{machine, runs, tasks, chats, questions, chatSeqs}`, merged and at most one every 200 ms (`ChangedEvery`) per link, whatever the remote sends: the first at once, the rest of a burst once at its end. Link states into `machine:workspace` (`remote.WorkspaceStatus`: state, error, stderr redacted, retry, remote version).
 - **The native question.** A `ui.confirm` is shown by `askNative` with the title "On <machine name>: <title>" (**as built**), the message "Flint on <machine name> asks:\n\n<message>" and the remote's `ok` as the button. Cancel is the default. It takes its turn with every other confirmation of the app (`askUserCtx`, `App.confirmMu`), so it never overlaps a local permission dialog or another machine's question. When the link drops, the remote cancels the question (`$/cancelRequest`) or its call ends, the question answers no. A native dialog on screen cannot be taken back: it stays until the user closes it, its late answer is ignored, and the link shows no other question until it has closed. So a remote that asks, cancels and asks again only waits behind the first dialog; it never stacks dialogs or leaves goroutines behind.
 - **Logs.** The desktop logs every remote action (machine, command path, ids, exit) and every link state change, through `internal/redact`. It never logs texts, notes, transcripts or replies.
 
@@ -207,7 +207,7 @@ These are added to the command line, so a person in a terminal on the server get
 
 - `frontend/src/lib/remoteWorkspace.ts` (pure, `node:test`) holds the tab's state machine:
   - connection banner and disabled actions per link state;
-  - which reads a `remote:changed` triggers;
+  - which reads a `remote:changed` triggers, and their coalescing (**as built**, `readCoalescer`): a tab has one read set in flight at a time; the sets asked for meanwhile are merged and read once after it, so a burst of events costs at most two read sets per tab;
   - merging a chat's events after a seq, and a reset;
   - the folder picker's rows (trust, Restricted Mode text);
   - the error sentences for each `ConnectError` kind.
@@ -221,7 +221,7 @@ These are added to the command line, so a person in a terminal on the server get
   Its Go side is in package main beside `api_machines.go`, because it uses the App's `Hub`, as remote terminals do.
 - **The tab.**
   - Runs, Tasks and Chats are lists with detail panes. Text from the remote is rendered as React text nodes.
-  - A chat transcript uses the local chat's reducer (`lib/agentReducer.ts`) and its message components. Assistant Markdown goes through the same Go renderer as a local chat's, without raw HTML. Paths in the transcript are shown and never opened locally: they name files on the remote, and opening them is stage (b).
+  - A chat transcript uses the local chat's reducer (`lib/agentReducer.ts`) and its message components. The tab keeps at most 2,000 entries or about 4 MiB of a transcript, what the daemon keeps itself; past that the oldest entries go and the chat says "older messages are not shown". One read follows `more` at most 16 times. Assistant Markdown goes through the same Go renderer as a local chat's, without raw HTML. Paths in the transcript are shown and never opened locally: they name files on the remote, and opening them is stage (b).
   - A permission question in a remote chat offers only **Allow once…** and **Deny**, whatever options the agent sent.
   - Nothing from the remote is rendered as HTML, used as a URL without the usual `openURL` checks, or run locally.
   - Attachments are not offered in a remote composer.
@@ -298,6 +298,7 @@ Stage (a) fixes the pieces that the later stages reuse, so they add and do not c
   - Exit 2 before hello: too old or host-only. Exit 3: no daemon. Exit 255 with stderr: ssh's message, redacted. `remote.refused`: its reason.
   - Reconnect: the fake ssh is killed, the state goes to `reconnecting` with backoff 1, 2, 4 s, then to `connected`, and a call while down returns `ErrNotConnected`. Nothing is queued.
   - A `ui.confirm` with no call in flight, or during a read, is answered no without asking. A question cancelled while its dialog is on screen keeps the next one waiting until it closes (never two dialogs); a question queued behind a dialog whose call ended meanwhile is never shown.
+  - A flood of `remote.changed` makes a bounded number of `remote:changed` events.
   - Closing the link leaves no ssh process.
 - **End to end** (package main, headless tag, `make test-headless`):
   - **Set-up.** A test daemon core is started with `--allow-desktop`: a trusted temporary repository with a workflow `gate` (one script step `true`, then an approval step), the fake agent driver the session tests use, and its socket in a temporary `FLINT_CONFIG_DIR`. The fake `ssh` on `PATH` runs the test binary as the bridge (the helper-process pattern). For the test, `ViaSSH`'s tree is a fake that puts an sshd above the bridge.

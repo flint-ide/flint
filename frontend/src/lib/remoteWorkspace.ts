@@ -2,7 +2,7 @@
 // a folder on a configured machine, whose workflow runs, agent tasks and chats
 // run in the headless Flint daemon there. Pure, so it is testable with
 // node:test; Go owns the connection and every decision (trust, approval).
-import { addUserMessage, applyEvents, emptyChat, type AgentEvent, type ChatState } from './agentReducer'
+import { addUserMessage, applyEvents, emptyChat, type AgentEvent, type ChatItem, type ChatState } from './agentReducer'
 
 /** The tab kind (ContributedTab.view). */
 export const REMOTE_WORKSPACE_VIEW = 'remote-workspace'
@@ -196,6 +196,55 @@ export function readsFor(c: Changed, openChat: string, shown: number): Reads {
 /** Every read, as after a reconnect: the tab reads everything again. */
 export const readAll = (): Reads => ({ runs: true, tasks: true, chats: true, questions: true, transcript: true })
 
+/** Two read sets as one: each read either wants. */
+export const mergeReads = (a: Reads, b: Reads): Reads => ({
+  runs: a.runs || b.runs,
+  tasks: a.tasks || b.tasks,
+  chats: a.chats || b.chats,
+  questions: a.questions || b.questions,
+  transcript: a.transcript || b.transcript,
+})
+
+const anyRead = (r: Reads): boolean => r.runs || r.tasks || r.chats || r.questions || r.transcript
+
+/**
+ * Runs a tab's read sets one at a time. A set asked for while one is in
+ * flight waits, merged with every other set asked for meanwhile, and runs
+ * once after it: however many remote:changed a machine sends, a tab has at
+ * most one read set in flight and one waiting. The returned promise resolves
+ * when a read set that covers the request has finished (run reports its own
+ * errors; a failure does not stop the next set).
+ */
+export function readCoalescer(run: (r: Reads) => Promise<void>): (r: Reads) => Promise<void> {
+  let busy = false
+  let next: Reads | null = null
+  let waiters: (() => void)[] = []
+  const pump = async () => {
+    busy = true
+    while (next) {
+      const r = next
+      const done = waiters
+      next = null
+      waiters = []
+      try {
+        await run(r)
+      } catch {
+        // run shows its own errors
+      }
+      for (const w of done) w()
+    }
+    busy = false
+  }
+  return (r) => {
+    if (!anyRead(r)) return Promise.resolve()
+    return new Promise<void>((resolve) => {
+      next = next ? mergeReads(next, r) : r
+      waiters.push(resolve)
+      if (!busy) void pump()
+    })
+  }
+}
+
 // ---------- a chat's transcript ----------
 
 export interface Transcript {
@@ -204,9 +253,64 @@ export interface Transcript {
   last: number
   /** The machine has nothing from before its daemon started. */
   earlier: boolean
+  /** Older entries were dropped here to keep the transcript within MAX_TRANSCRIPT_ITEMS / MAX_TRANSCRIPT_CHARS. */
+  cut: boolean
 }
 
-export const emptyTranscript: Transcript = { chat: emptyChat, last: 0, earlier: false }
+export const emptyTranscript: Transcript = { chat: emptyChat, last: 0, earlier: false, cut: false }
+
+/**
+ * What a tab keeps of a remote chat's transcript: about what the daemon keeps
+ * itself (2,000 events or 4 MiB), so a machine that keeps sending cannot grow
+ * the tab without bound. Past it the oldest entries go and the tab says so.
+ */
+export const MAX_TRANSCRIPT_ITEMS = 2000
+export const MAX_TRANSCRIPT_CHARS = 4 << 20
+
+function itemSize(it: ChatItem): number {
+  switch (it.type) {
+    case 'user':
+    case 'assistant':
+    case 'thought':
+    case 'error':
+      return it.text.length + 16
+    case 'tool': {
+      const c = it.call
+      let n = 16 + (c.title?.length ?? 0) + (c.input?.length ?? 0) + (c.output?.length ?? 0)
+      for (const p of c.paths ?? []) n += p.length
+      for (const d of c.diffs ?? []) n += d.path.length + d.oldText.length + d.newText.length
+      return n
+    }
+    case 'permission':
+      return 64 + JSON.stringify(it.request ?? '').length
+    default:
+      return 64
+  }
+}
+
+/** Keeps the tail of the transcript within the bounds; cut says something was dropped. */
+export function capTranscript(t: Transcript): Transcript {
+  const items = t.chat.items
+  let total = 0
+  let from = items.length
+  while (from > 0) {
+    const size = itemSize(items[from - 1])
+    if (items.length - from >= MAX_TRANSCRIPT_ITEMS || (from < items.length && total + size > MAX_TRANSCRIPT_CHARS)) break
+    total += size
+    from--
+  }
+  let kept = from === 0 ? items : items.slice(from)
+  const last = kept.at(-1)
+  // One entry larger than the bound (an answer streamed without end) keeps its end.
+  if (kept.length === 1 && last && total > MAX_TRANSCRIPT_CHARS && 'text' in last && typeof last.text === 'string') {
+    kept = [{ ...last, text: last.text.slice(-MAX_TRANSCRIPT_CHARS) } as ChatItem]
+    from = Math.max(from, 1)
+  }
+  if (from === 0) return t
+  return { ...t, chat: { ...t.chat, items: kept }, cut: true }
+}
+
+export const TRANSCRIPT_CUT_NOTE = 'older messages are not shown: this tab keeps only the latest part of the transcript'
 
 /** What chat show answered (Go: remoteproto.ChatEvents). */
 export interface ChatEventsReply {
@@ -251,23 +355,29 @@ export function applyRemoteEvents(chat: ChatState, events: readonly AgentEvent[]
 export function mergeTranscript(prev: Transcript, reply: ChatEventsReply): Transcript {
   const events = [...reply.events].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0))
   if (reply.reset) {
-    return { chat: applyRemoteEvents(emptyChat, events), last: events.at(-1)?.seq ?? 0, earlier: reply.earlier }
+    return capTranscript({ chat: applyRemoteEvents(emptyChat, events), last: events.at(-1)?.seq ?? 0, earlier: reply.earlier, cut: false })
   }
   const fresh = events.filter((e) => (e.seq ?? 0) > prev.last)
   if (fresh.length === 0) return prev
-  return { chat: applyRemoteEvents(prev.chat, fresh), last: Math.max(prev.last, fresh.at(-1)?.seq ?? 0), earlier: prev.earlier || reply.earlier }
+  return capTranscript({
+    chat: applyRemoteEvents(prev.chat, fresh),
+    last: Math.max(prev.last, fresh.at(-1)?.seq ?? 0),
+    earlier: prev.earlier || reply.earlier,
+    cut: prev.cut,
+  })
 }
 
 /**
  * Reads a chat's transcript until the machine has nothing more: a read is cut
  * at a size bound (`more`), and the next one continues from the last event
  * received. `read` asks for the events after a number. Bounded, so a machine
- * that keeps answering `more` cannot hold the tab.
+ * that keeps answering `more` cannot hold the tab: 16 reads of at most 1 MiB
+ * cover the 4 MiB a daemon keeps of a chat several times over.
  */
 export async function readTranscript(
   prev: Transcript,
   read: (after: number) => Promise<ChatEventsReply>,
-  maxReads = 64,
+  maxReads = 16,
 ): Promise<Transcript> {
   let t = prev
   for (let i = 0; i < maxReads; i++) {

@@ -139,6 +139,29 @@ func (c Changed) Empty() bool {
 	return !c.Runs && !c.Tasks && !c.Chats && !c.Questions && len(c.ChatSeqs) == 0
 }
 
+// Merge combines two Changed: the topics are or-ed, a chat's number is the
+// newest, and with more than MaxChatSeqs chats the numbers are dropped and
+// Chats set, so the desktop reads the list.
+func Merge(a, b Changed) Changed {
+	out := Changed{
+		Runs: a.Runs || b.Runs, Tasks: a.Tasks || b.Tasks, Chats: a.Chats || b.Chats, Questions: a.Questions || b.Questions,
+	}
+	if len(a.ChatSeqs)+len(b.ChatSeqs) > 0 {
+		out.ChatSeqs = map[string]uint64{}
+		for _, m := range []map[string]uint64{a.ChatSeqs, b.ChatSeqs} {
+			for id, seq := range m {
+				if seq > out.ChatSeqs[id] {
+					out.ChatSeqs[id] = seq
+				}
+			}
+		}
+		if len(out.ChatSeqs) > MaxChatSeqs {
+			out.ChatSeqs, out.Chats = nil, true
+		}
+	}
+	return out
+}
+
 // Refused is the parameters of NotifyRefused.
 type Refused struct {
 	Reason string `json:"reason"`

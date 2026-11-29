@@ -106,6 +106,11 @@ func fakeCommand(ctx context.Context, rpc *jsonrpc.Conn, p remoteproto.CLIParams
 			answer = strconv.FormatBool(res.Yes)
 		}
 		return remoteproto.CLIResult{Stdout: "answer=" + answer + "\n"}
+	case "task list": // a flood of remote.changed
+		for i := range 1000 {
+			_ = rpc.Notify(remoteproto.NotifyChanged, remoteproto.Changed{Tasks: i%2 == 0, Runs: i%2 == 1, ChatSeqs: map[string]uint64{"abcdefgh": uint64(i)}})
+		}
+		return remoteproto.CLIResult{Stdout: "[]"}
 	case "workflow run":
 		return remoteproto.CLIResult{Stdout: "started with " + p.Files["task"] + " in " + p.Folder + "\n"}
 	case "chat list":

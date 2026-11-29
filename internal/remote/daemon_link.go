@@ -42,6 +42,12 @@ type DaemonLink struct {
 	// question was cancelled meanwhile.
 	asking chan struct{}
 
+	// changeMu guards pending, the remote.changed merged since the last
+	// OnChanged; changeKick wakes changedLoop.
+	changeMu   sync.Mutex
+	pending    remoteproto.Changed
+	changeKick chan struct{}
+
 	mu          sync.Mutex
 	state       State
 	lastErr     string
@@ -81,6 +87,9 @@ type DaemonConfig struct {
 	// only when its dialog has closed (or was never shown); the link shows
 	// no other question meanwhile, even after it answered a cancelled one no.
 	Confirm func(ctx context.Context, q remoteproto.ConfirmParams) bool
+	// ChangedEvery is the least time between two OnChanged calls
+	// (remoteproto.ChangedEvery when zero).
+	ChangedEvery time.Duration
 	// Clock, Jitter and HelloTimeout are for tests (see Config).
 	Clock        Clock
 	Jitter       func() float64
@@ -216,10 +225,15 @@ func NewDaemonLink(cfg DaemonConfig) (*DaemonLink, error) {
 	if cfg.HelloTimeout <= 0 {
 		cfg.HelloTimeout = defaultHelloTimeout
 	}
+	if cfg.ChangedEvery <= 0 {
+		cfg.ChangedEvery = remoteproto.ChangedEvery
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	l := &DaemonLink{cfg: cfg, ctx: ctx, cancel: cancel, state: StateIdle, tail: &tail{}, kick: make(chan struct{}, 1),
 		slots: make(chan struct{}, remoteproto.MaxInFlight), interactive: make(chan struct{}, remoteproto.MaxInFlight-2),
-		asking: make(chan struct{}, 1)}
+		asking: make(chan struct{}, 1), changeKick: make(chan struct{}, 1)}
+	l.wg.Add(1)
+	go l.changedLoop()
 	return l, nil
 }
 
@@ -601,6 +615,8 @@ func (l *DaemonLink) onRequest(ctx context.Context, dc *daemonConn, method strin
 	}
 }
 
+// onNotify handles the daemon's notifications on the reading goroutine.
+// remote.changed is checked and merged; changedLoop delivers it.
 func (l *DaemonLink) onNotify(refused *refusal, method string, params json.RawMessage) {
 	switch method {
 	case remoteproto.NotifyRefused:
@@ -622,7 +638,41 @@ func (l *DaemonLink) onNotify(refused *refusal, method string, params json.RawMe
 				c.Chats = true
 			}
 		}
-		l.cfg.OnChanged(c)
+		l.changeMu.Lock()
+		l.pending = remoteproto.Merge(l.pending, c)
+		l.changeMu.Unlock()
+		select {
+		case l.changeKick <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// changedLoop delivers the merged remote.changed at most every ChangedEvery,
+// whatever the remote sends: the first at once, the rest of a burst once at
+// its end. Each delivery makes the open tabs read again.
+func (l *DaemonLink) changedLoop() {
+	defer l.wg.Done()
+	for {
+		select {
+		case <-l.changeKick:
+		case <-l.ctx.Done():
+			return
+		}
+		l.changeMu.Lock()
+		c := l.pending
+		l.pending = remoteproto.Changed{}
+		l.changeMu.Unlock()
+		if !c.Empty() {
+			l.cfg.OnChanged(c)
+		}
+		t := time.NewTimer(l.cfg.ChangedEvery)
+		select {
+		case <-t.C:
+		case <-l.ctx.Done():
+			t.Stop()
+			return
+		}
 	}
 }
 

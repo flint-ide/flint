@@ -3,7 +3,9 @@ package remote
 import (
 	"context"
 	"errors"
+	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -127,5 +129,47 @@ func TestDaemonLinkQueuedQuestionOfAnEndedCallIsNotShown(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	if shown, _ := d.counts(); shown != 1 {
 		t.Errorf("the question of an ended call was shown (%d dialogs)", shown)
+	}
+}
+
+func TestDaemonLinkCoalescesAFloodOfChanges(t *testing.T) {
+	f := newLinkFixture(t)
+	var events atomic.Int32
+	f.link.cfg.OnChanged = func(c remoteproto.Changed) {
+		events.Add(1)
+		f.mu.Lock()
+		f.changed = append(f.changed, c)
+		f.mu.Unlock()
+	}
+	if err := f.link.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	before := runtime.NumGoroutine()
+	start := time.Now()
+	if _, err := f.call("task", "list"); err != nil {
+		t.Fatal(err)
+	}
+	// The last of the burst arrives once, after at most ChangedEvery.
+	eventually(t, "the last change", func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		n := len(f.changed)
+		return n > 0 && f.changed[n-1].ChatSeqs["abcdefgh"] == 999
+	})
+	elapsed := time.Since(start)
+	limit := int32(elapsed/remoteproto.ChangedEvery) + 2
+	if n := events.Load(); n > limit {
+		t.Errorf("1000 notifications in %v made %d events, want at most %d", elapsed, n, limit)
+	}
+	// Nothing is left waiting per notification.
+	eventually(t, "no goroutine per notification", func() bool { return runtime.NumGoroutine() <= before+5 })
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var tasks, runs bool
+	for _, c := range f.changed {
+		tasks, runs = tasks || c.Tasks, runs || c.Runs
+	}
+	if !tasks || !runs {
+		t.Errorf("topics lost in the merge: %+v", f.changed)
 	}
 }

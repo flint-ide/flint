@@ -22,7 +22,13 @@ import {
   workspaceBanner,
   workspaceLine,
   workspaceTitle,
+  capTranscript,
+  mergeReads,
+  readCoalescer,
+  MAX_TRANSCRIPT_CHARS,
+  MAX_TRANSCRIPT_ITEMS,
   type ChatEventsReply,
+  type Reads,
   type WorkspaceStatus,
 } from './remoteWorkspace'
 import type { AgentEvent } from './agentReducer'
@@ -257,5 +263,100 @@ describe('machines with tabs', () => {
     assert.deepEqual(machinesWithoutTabs(new Set(['a', 'b']), new Set(['b'])), ['a'])
     assert.deepEqual(machinesWithoutTabs(new Set(['a']), new Set(['a', 'b'])), [])
     assert.deepEqual(machinesWithoutTabs(new Set(), new Set(['a'])), [])
+  })
+})
+
+describe('read coalescing', () => {
+  const only = (over: Partial<Reads>): Reads => ({ runs: false, tasks: false, chats: false, questions: false, transcript: false, ...over })
+  const tick = () => new Promise((r) => setTimeout(r, 0))
+
+  it('runs one read set at a time and merges a burst into one more', async () => {
+    const ran: Reads[] = []
+    let inFlight = 0
+    let maxInFlight = 0
+    const gates: (() => void)[] = []
+    const request = readCoalescer(async (r) => {
+      ran.push(r)
+      inFlight++
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      await new Promise<void>((resolve) => gates.push(resolve))
+      inFlight--
+    })
+    const first = request(only({ runs: true }))
+    const burst = Array.from({ length: 100 }, (_, i) => request(only(i % 2 ? { tasks: true } : { transcript: true })))
+    await tick()
+    assert.equal(ran.length, 1)
+    gates.shift()!()
+    await first
+    await tick()
+    assert.equal(ran.length, 2)
+    assert.deepEqual(ran[1], only({ tasks: true, transcript: true }))
+    gates.shift()!()
+    await Promise.all(burst)
+    assert.equal(ran.length, 2)
+    assert.equal(maxInFlight, 1)
+  })
+
+  it('a failed read does not stop the next', async () => {
+    let n = 0
+    const request = readCoalescer(async () => {
+      n++
+      if (n === 1) throw new Error('down')
+    })
+    await Promise.all([request(only({ runs: true })), request(only({ chats: true }))])
+    await request(only({ runs: true }))
+    assert.equal(n, 3)
+  })
+
+  it('a request for nothing reads nothing', async () => {
+    let n = 0
+    await readCoalescer(async () => void n++)(only({}))
+    assert.equal(n, 0)
+  })
+
+  it('mergeReads wants each read either wants', () => {
+    assert.deepEqual(mergeReads(only({ runs: true }), only({ questions: true })), only({ runs: true, questions: true }))
+  })
+})
+
+describe('the kept transcript', () => {
+  const msg = (seq: number, text: string): AgentEvent => ({ sessionId: 'c1', seq, kind: 'user_message', text })
+  const reply = (events: AgentEvent[], over: Partial<ChatEventsReply> = {}): ChatEventsReply => ({
+    events, last: events.at(-1)?.seq ?? 0, reset: false, more: false, earlier: false, ...over,
+  })
+
+  it('keeps the tail and says older entries were dropped', () => {
+    const n = MAX_TRANSCRIPT_ITEMS + 50
+    const t = mergeTranscript(emptyTranscript, reply(Array.from({ length: n }, (_, i) => msg(i + 1, `m${i + 1}`))))
+    assert.equal(t.chat.items.length, MAX_TRANSCRIPT_ITEMS)
+    assert.equal(t.cut, true)
+    const last = t.chat.items.at(-1)
+    assert.ok(last && last.type === 'user' && last.text === `m${n}`)
+    assert.equal(t.last, n)
+    // The note stays on later reads.
+    assert.equal(mergeTranscript(t, reply([msg(n + 1, 'x')])).cut, true)
+  })
+
+  it('bounds the kept size', () => {
+    const big = 'y'.repeat(1 << 20)
+    const t = mergeTranscript(emptyTranscript, reply(Array.from({ length: 8 }, (_, i) => msg(i + 1, big))))
+    const size = t.chat.items.reduce((n, it) => n + ('text' in it ? it.text.length : 0), 0)
+    assert.ok(size <= MAX_TRANSCRIPT_CHARS, `kept ${size}`)
+    assert.equal(t.cut, true)
+  })
+
+  it('a short transcript is not cut', () => {
+    const t = mergeTranscript(emptyTranscript, reply([msg(1, 'a')]))
+    assert.equal(t.cut, false)
+    assert.equal(capTranscript(t), t)
+  })
+
+  it('a machine that keeps answering more is read a bounded number of times', async () => {
+    let n = 0
+    await readTranscript(emptyTranscript, async (after) => {
+      n++
+      return reply([msg(after + 1, 'z')], { more: true })
+    })
+    assert.equal(n, 16)
   })
 })

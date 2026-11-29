@@ -81,7 +81,7 @@ func TestRunConfigurationIsScripted(t *testing.T) {
 	if res, err := h.RunConfiguration(ctx, "t1", "test", feature.RunOptions{}); err != nil || res.Code != 1 || res.Output != "FAIL" {
 		t.Errorf("RunConfiguration = %+v, %v", res, err)
 	}
-	sb := &feature.Sandbox{Network: true, Writable: []string{"/cache"}}
+	sb := &feature.Sandbox{Network: feature.NetworkOn, Writable: []string{"/cache"}}
 	if _, err := h.RunConfiguration(ctx, "t1", "lint", feature.RunOptions{Sandbox: sb}); err == nil {
 		t.Error("an unscripted configuration ran")
 	}
@@ -90,7 +90,7 @@ func TestRunConfigurationIsScripted(t *testing.T) {
 		t.Fatalf("Runs = %+v", got)
 	}
 	sb.Writable[0] = "/changed"
-	if s := got[1].Sandbox; s == nil || s == sb || !s.Network || s.Writable[0] != "/cache" {
+	if s := got[1].Sandbox; s == nil || s == sb || s.Network != feature.NetworkOn || s.Writable[0] != "/cache" {
 		t.Errorf("the sandbox was not recorded as asked: %+v", s)
 	}
 }

@@ -192,11 +192,13 @@ func (h featureHost) RunConfiguration(ctx context.Context, taskID, name string, 
 		return feature.RunResult{}, err
 	}
 	var confine func(runconfig.Launch) (runconfig.Launch, string, error)
+	var sb *stepSandbox
 	if opts.Sandbox != nil {
-		sb, err := a.stepSandbox(task.Worktree, *opts.Sandbox)
+		sb, err = a.stepSandbox(task.Worktree, *opts.Sandbox)
 		if err != nil {
 			return feature.RunResult{}, err
 		}
+		defer sb.cleanup() // the run has ended, however it ended
 		confine = sb.confine
 	}
 	// What later steps run or read in the worktree (agent settings and
@@ -213,10 +215,17 @@ func (h featureHost) RunConfiguration(ctx context.Context, taskID, name string, 
 	if err != nil {
 		return feature.RunResult{ID: id, Changed: changed}, err
 	}
-	return feature.RunResult{
+	out := feature.RunResult{
 		ID: id, Code: res.Code, Stopped: res.Stopped, Error: res.Error,
 		Output: a.stepRunOutput(id, task.Worktree), Changed: changed,
-	}, nil
+	}
+	if sb != nil {
+		out.SandboxNetwork = sb.grantedNetwork()
+	}
+	if sb != nil && res.Code != 0 && !res.Stopped && res.Error == "" {
+		out.SandboxCauses = sb.causes(out.Output)
+	}
+	return out, nil
 }
 
 // RunLaunch resolves the configuration called name of checkout as
@@ -257,7 +266,11 @@ func runLaunch(checkout, name string, l runconfig.Launch) feature.RunLaunch {
 // ScriptSandbox is what this system can enforce for a script step.
 func (h featureHost) ScriptSandbox() feature.SandboxSupport {
 	s := probeSandbox()
-	return feature.SandboxSupport{Available: s.Available, Mechanism: s.Mechanism, Reason: s.Reason}
+	out := feature.SandboxSupport{Available: s.Available, Mechanism: s.Mechanism, Reason: s.Reason}
+	if s.Available {
+		out.Loopback, out.LoopbackReason = probeLoopback()
+	}
+	return out
 }
 
 // checkoutConfig finds the configuration called name in checkout: the saved

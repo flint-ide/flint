@@ -206,12 +206,12 @@ func TestLinuxRules(t *testing.T) {
 	}
 	p.Network, p.LocalSockets = false, true
 	r = p.LinuxRules(7, true)
-	if !r.SocketFilter || !slices.Equal(r.SocketFamilies, []uint32{afUnix}) || r.HandledNet != netBindTCP|netConnectTCP || r.Scoped != scopeSignal {
+	if !r.SocketFilter || !slices.Equal(r.SocketFamilies, []uint32{afUnix}) || r.HandledNet != netBindTCP|netConnectTCP || r.Scoped != scopeSignal|scopeAbstractUnix {
 		t.Errorf("local sockets: filter %v %v, net %#x, scoped %#x", r.SocketFilter, r.SocketFamilies, r.HandledNet, r.Scoped)
 	}
 	p.Network, p.ExecAny = true, true
 	r = p.LinuxRules(7, true)
-	if r.SocketFilter || r.HandledNet != 0 || r.Scoped != scopeSignal {
+	if r.SocketFilter || r.HandledNet != 0 || r.Scoped != scopeSignal|scopeAbstractUnix {
 		t.Errorf("network and local sockets: filter %v, net %#x, scoped %#x", r.SocketFilter, r.HandledNet, r.Scoped)
 	}
 	for _, path := range []string{"/usr", "/home/me/in", "/home/me/out"} {
@@ -404,11 +404,11 @@ func TestDarwinProfile(t *testing.T) {
 		t.Errorf("profile:\n%s\nwant:\n%s", got, want)
 	}
 
-	// Local sockets can't be allowed without the Internet here: either one
-	// opens both.
+	// Local sockets are allowed as an exception to the denied network,
+	// which stays denied.
 	p.LocalSockets = true
-	if got, _ := p.DarwinProfile(); strings.Contains(got, "network") {
-		t.Errorf("local sockets are still blocked:\n%s", got)
+	if got, _ := p.DarwinProfile(); !strings.Contains(got, "(deny network*)\n"+darwinLocalSockets) {
+		t.Errorf("local sockets without the network:\n%s", got)
 	}
 	p.LocalSockets = false
 

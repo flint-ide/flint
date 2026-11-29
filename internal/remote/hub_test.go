@@ -160,6 +160,7 @@ func TestHubRefusesIDsThatAreNotRemoteOrNotConfigured(t *testing.T) {
 }
 
 func TestHubDeclinedDialogMeansNoConnection(t *testing.T) {
+	requirePTY(t)
 	f := newHubFixture(t)
 	f.setAnswer(false)
 	err := f.hub.Start("box:t1", terminal.Options{})
@@ -184,6 +185,7 @@ func TestHubDeclinedDialogMeansNoConnection(t *testing.T) {
 
 // The dialog shows exactly the command that runs, and only once per run.
 func TestHubAsksOncePerMachineWithTheExactCommand(t *testing.T) {
+	requirePTY(t)
 	f := newHubFixture(t)
 	f.start("box:t1")
 	f.start("box:t2")
@@ -199,6 +201,7 @@ func TestHubAsksOncePerMachineWithTheExactCommand(t *testing.T) {
 }
 
 func TestHubStartsInTheRemoteHomeAndSendsNoLocalCwdOrEnv(t *testing.T) {
+	requirePTY(t)
 	f := newHubFixture(t)
 	home := os.Getenv("HOME")
 	t.Setenv("AWS_PROFILE", "")
@@ -218,6 +221,7 @@ func TestHubStartsInTheRemoteHomeAndSendsNoLocalCwdOrEnv(t *testing.T) {
 }
 
 func TestHubAgentStateTitleAndExitFlowThroughTheRoute(t *testing.T) {
+	requirePTY(t)
 	f := newHubFixture(t)
 	f.start("box:t1")
 	f.say("box:t1", `printf '\033]6977;state=waiting\007'; echo RAN$((1+2)); sleep 0.3; exit 3`)
@@ -244,6 +248,7 @@ func TestPrefixedEventsAddTheMachineToEveryID(t *testing.T) {
 }
 
 func TestHubReconnectsAndReattachesAfterTheWindowClosed(t *testing.T) {
+	requirePTY(t)
 	f := newHubFixture(t)
 	f.start("box:t1")
 	f.say("box:t1", "echo FIRST$((1+0))")
@@ -301,6 +306,7 @@ func TestHubReconnectsAndReattachesAfterTheWindowClosed(t *testing.T) {
 }
 
 func TestHubReportsASessionTheMachineLost(t *testing.T) {
+	requirePTY(t)
 	f := newHubFixture(t)
 	f.start("box:t1")
 	f.say("box:t1", "echo UP$((1+0))")
@@ -314,6 +320,7 @@ func TestHubReportsASessionTheMachineLost(t *testing.T) {
 }
 
 func TestHubSettingsChangeTearsDownTheConnection(t *testing.T) {
+	requirePTY(t)
 	f := newHubFixture(t)
 	f.start("box:t1")
 	f.say("box:t1", "echo UP$((1+0))")
@@ -363,6 +370,7 @@ func TestHubSettingsChangeTearsDownTheConnection(t *testing.T) {
 }
 
 func TestHubDetachLeavesNoSSHAndRefusesNewConnections(t *testing.T) {
+	requirePTY(t)
 	f := newHubFixture(t)
 	f.start("box:t1")
 	f.say("box:t1", "echo UP$((1+0))")

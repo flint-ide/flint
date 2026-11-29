@@ -393,7 +393,7 @@ describe('script steps before a run', () => {
   it('puts the command in its own part, for <code>', () => {
     const n = scriptNotice([step(), script({ command: 'npm test' })], 'on')
     assert.deepEqual(n?.lines, [{ key: 'test:1', before: 'Test runs ', command: 'npm test', after: ' on the code the agent wrote.' }])
-    assert.equal(n?.sandbox, "Script steps run in a sandbox: they can write only in the run's folder and temp folders, and have no network unless you allow it in Settings ▸ Workflows.")
+    assert.equal(n?.sandbox, "Script steps run in a sandbox: they can write only in the run's folder and temp folders, and reach only their own loopback unless you allow more in Settings ▸ Workflows.")
     assert.equal(n?.warn, false)
   })
   it('shows the problem in place of the command', () => {
@@ -416,7 +416,7 @@ describe('script steps before a run', () => {
     assert.equal(consentText('off', true), UNSANDBOXED_ALLOWED)
     assert.equal(consentText('on', true), '')
     assert.equal(consentText('unavailable', false), '')
-    assert.match(sandboxText('on'), /^Script steps run in a sandbox: .*no network unless you allow it in Settings ▸ Workflows\.$/)
+    assert.match(sandboxText('on'), /^Script steps run in a sandbox: .*only their own loopback unless you allow more in Settings ▸ Workflows\.$/)
     assert.match(sandboxText('off'), /without a sandbox.*The sandbox is switched off in Settings ▸ Workflows\.$/)
     assert.ok(!sandboxText('off').includes('You can switch'))
     assert.match(sandboxText('unavailable'), /not available on this computer, so script steps will fail: switch off “Run script steps in a sandbox” in Settings ▸ Workflows to run them without one \(Flint asks you once per folder\)\.$/)

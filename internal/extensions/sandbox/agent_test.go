@@ -160,7 +160,7 @@ func TestBuildAgent(t *testing.T) {
 				t.Errorf("TCP is closed: %+v", rules)
 			}
 			unix := slices.Contains(rules.SocketFamilies, afUnix) || !rules.SocketFilter
-			if unix != tt.localSockets || tt.localSockets && rules.Scoped&scopeAbstractUnix != 0 {
+			if unix != tt.localSockets || rules.Scoped&scopeAbstractUnix == 0 {
 				t.Errorf("local sockets %v, want %v: %+v", unix, tt.localSockets, rules)
 			}
 			if !tt.localSockets && !slices.Contains(rules.SocketFamilies, afInet) {

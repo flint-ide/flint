@@ -71,6 +71,9 @@ type Record struct {
 	Agent string `json:"agent,omitempty"`
 	// Holds counts the holds of the step (Held) since it last passed.
 	Holds int `json:"holds,omitempty"`
+	// Nudges counts how many times Flint asked this attempt's chat to
+	// finish after a turn without a result line (Nudged).
+	Nudges int `json:"nudges,omitempty"`
 	// Exec is the run's Exec of this step's start, for a step of a parallel
 	// group (0 for a step outside one: Run.Exec says which start is live).
 	Exec int `json:"exec,omitempty"`
@@ -378,6 +381,18 @@ func (r Run) WithRunTab(id string) Run {
 	r = r.clone()
 	r.Records[r.Current].RunTab = id
 	return r
+}
+
+// Nudged records that Flint asked step m's chat, whose turn ended without a
+// result line, to finish: the nth of at most max times.
+func (r Run) Nudged(m, max int, now int64) Run {
+	if m < 0 || m >= len(r.Records) {
+		return r
+	}
+	r = r.clone()
+	r.Records[m].Nudges++
+	return r.logged(now, m, fmt.Sprintf("%s ended its turn without a result line: Flint asked it to finish (%d of %d)",
+		r.title(m), r.Records[m].Nudges, max))
 }
 
 // WithSeen records that the first step's task was seen working.

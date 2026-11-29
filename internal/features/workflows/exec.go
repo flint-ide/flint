@@ -309,24 +309,34 @@ func (e *engine) continueChat(ctx context.Context, r Run, s stepStart) {
 // followChat waits for the end of the turn of chat, the step's, and
 // records the step's end: the one judging of an agent or review step's
 // chat, for a new chat (takeChat) and a continued one (continueChat).
+// A turn without a result line is first asked to finish (nudge).
 func (e *engine) followChat(ctx context.Context, r Run, s stepStart, chat string, continued bool) {
 	id, m := r.ID, s.member
 	kind := r.Steps[m].Kind
-	res, err := e.host.WaitChat(ctx, chat)
-	if err != nil {
-		if ctx.Err() == nil {
-			_ = e.completeStep(id, s, failed(reasonClosed, "", false).applyTo)
+	complete := func(fn func(Run, int, policy, int64) Run) error { return e.completeStep(id, s, fn) }
+	for {
+		res, err := e.host.WaitChat(ctx, chat)
+		if err != nil {
+			if ctx.Err() == nil {
+				_ = e.completeStep(id, s, failed(reasonClosed, "", false).applyTo)
+			}
+			return // Flint quits: the step is continued or interrupted at the next start
 		}
-		return // Flint quits: the step is continued or interrupted at the next start
+		out := e.host.ChatOutput(chat, outputLines)
+		o := chatOutcome(kind, res, out)
+		if continued && res.State == agenttask.Failed && o.limit == "" {
+			o.reason = reasonNotContinued + o.reason
+		}
+		// A turn that ended without its result line is asked to finish
+		// first (nudge), and the next turn is waited for.
+		if cur, ok := e.get(id); ok && cur.live(s) && e.nudge(ctx, cur, m, chat, o, complete) {
+			continue
+		}
+		o, release := e.withArtifacts(ctx, r, m, o)
+		_ = e.completeStep(id, s, o.applyTo)
+		release()
+		return
 	}
-	out := e.host.ChatOutput(chat, outputLines)
-	o := chatOutcome(kind, res, out)
-	if continued && res.State == agenttask.Failed && o.limit == "" {
-		o.reason = reasonNotContinued + o.reason
-	}
-	o, release := e.withArtifacts(ctx, r, m, o)
-	_ = e.completeStep(id, s, o.applyTo)
-	release()
 }
 
 // withArtifacts checks the files step m must leave when o would pass it:

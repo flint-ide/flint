@@ -105,7 +105,16 @@ func (e *engine) firstStep(ctx context.Context, r Run, t feature.AgentTask) {
 			return
 		}
 		out := e.host.ChatOutput(chat, outputLines)
-		o, release := e.withArtifacts(ctx, r, 0, chatOutcome(r.Steps[0].Kind, feature.ChatResult{State: agenttask.Finished}, out))
+		o := chatOutcome(r.Steps[0].Kind, feature.ChatResult{State: agenttask.Finished}, out)
+		nctx, cancel := context.WithTimeout(e.baseCtx(), tasksTimeout)
+		defer cancel()
+		byTask := func(fn func(Run, int, policy, int64) Run) error {
+			return e.completeByTask(r, func(r Run, p policy, now int64) Run { return fn(r, 0, p, now) })
+		}
+		if e.nudge(nctx, r, 0, chat, o, byTask) {
+			return // the task works again; its next finish is read the same way
+		}
+		o, release := e.withArtifacts(ctx, r, 0, o)
 		_ = e.completeByTask(r, func(r Run, p policy, now int64) Run { return o.applyTo(r, 0, p, now) })
 		release()
 	case agenttask.Failed, agenttask.Interrupted:

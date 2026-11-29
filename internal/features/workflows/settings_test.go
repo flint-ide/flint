@@ -48,6 +48,10 @@ func TestSettings(t *testing.T) {
 		{base(func(s *Settings) { s.Sandbox = "docker" }), base(nil), true},
 		{base(func(s *Settings) { s.Sandbox = "OFF" }), base(nil), true},
 		{base(func(s *Settings) { s.Sandbox = "" }), base(nil), true},
+		{base(func(s *Settings) { s.Nudges = 0 }), base(func(s *Settings) { s.Nudges = 0 }), false},
+		{base(func(s *Settings) { s.Nudges = 5 }), base(func(s *Settings) { s.Nudges = 5 }), false},
+		{base(func(s *Settings) { s.Nudges = 6 }), base(nil), true},
+		{base(func(s *Settings) { s.Nudges = -1 }), base(nil), true},
 		// artifactMaxKiB: 1 to 16384; 0 (a file from before the key) is the default.
 		{base(func(s *Settings) { s.ArtifactMaxKiB = 64 }), base(func(s *Settings) { s.ArtifactMaxKiB = 64 }), false},
 		{base(func(s *Settings) { s.ArtifactMaxKiB = 16384 }), base(func(s *Settings) { s.ArtifactMaxKiB = 16384 }), false},
@@ -70,7 +74,7 @@ func TestSettings(t *testing.T) {
 			t.Errorf("check(%+v) = %v", c.in, err)
 		}
 	}
-	if d := Section.Default(); !reflect.DeepEqual(d, Settings{MaxAttempts: 3, ResumeInterrupted: true, Sandbox: "on", SandboxNetwork: "loopback", SandboxWritable: []string{}, Schedules: []Schedule{}, ArtifactMaxKiB: 1024, UseStepModels: true}) {
+	if d := Section.Default(); !reflect.DeepEqual(d, Settings{MaxAttempts: 3, Nudges: 2, ResumeInterrupted: true, Sandbox: "on", SandboxNetwork: "loopback", SandboxWritable: []string{}, Schedules: []Schedule{}, ArtifactMaxKiB: 1024, UseStepModels: true}) {
 		t.Errorf("default %+v", d)
 	}
 }

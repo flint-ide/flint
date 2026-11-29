@@ -75,8 +75,10 @@ describe('workflow settings', () => {
     for (const v of [true, null, undefined]) assert.equal(coerceWorkflowSettings({ resumeInterrupted: v }).resumeInterrupted, true)
   })
   it('keeps the older keys', () => {
-    const s = coerceWorkflowSettings({ maxAttempts: 5, fallbackAgent: 'codex', resumeAfterMinutes: 30 })
-    assert.deepEqual([s.maxAttempts, s.fallbackAgent, s.resumeAfterMinutes], [5, 'codex', 30])
+    const s = coerceWorkflowSettings({ maxAttempts: 5, nudges: 0, fallbackAgent: 'codex', resumeAfterMinutes: 30 })
+    assert.deepEqual([s.maxAttempts, s.nudges, s.fallbackAgent, s.resumeAfterMinutes], [5, 0, 'codex', 30])
+    assert.equal(coerceWorkflowSettings({ nudges: 9 }).nudges, 2)
+    assert.equal(coerceWorkflowSettings({}).nudges, 2)
   })
   it('bounds the largest file a step may leave, defaulting an older file', () => {
     assert.equal(coerceWorkflowSettings({}).artifactMaxKiB, 1024)

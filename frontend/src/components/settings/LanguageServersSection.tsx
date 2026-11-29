@@ -17,8 +17,7 @@ export function LanguageServersSection() {
     <section>
       <h2>Language Servers</h2>
       <p className="muted settings-note">
-        A change restarts that language's servers. Servers that run the folder's code (rust-analyzer, the Python servers, Gradle and Maven
-        based ones…) and servers Flint doesn't know start only in trusted folders; extra arguments are ignored in Restricted Mode.
+        A change restarts that language's servers. Servers that run the folder's code (rust-analyzer, the Python servers) and servers Flint doesn't know start only in trusted folders; extra arguments are ignored in Restricted Mode.
       </p>
       {languages.map((l) => (
         <ServerRows key={l.language} info={l} />

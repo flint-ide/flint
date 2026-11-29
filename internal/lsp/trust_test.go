@@ -107,7 +107,7 @@ func waitFor(t *testing.T, ok func() bool) {
 
 func TestCustomServerTrustRule(t *testing.T) {
 	setCustom(t, CustomLanguage{Language: "elixir", Label: "Elixir", Extensions: []string{".ex"}, Command: []string{"gopls", "--stdio"}})
-	have := map[string]bool{"gopls": true, "clangd": true, "bash-language-server": true, "jdtls": true, "ruby-lsp": true, "yaml-language-server": true}
+	have := map[string]bool{"gopls": true, "vtsls": true, "rust-analyzer": true, "pyright-langserver": true}
 	tests := []struct {
 		name     string
 		language string
@@ -118,13 +118,11 @@ func TestCustomServerTrustRule(t *testing.T) {
 		// A custom server is gated even when its command is a known server.
 		{"custom untrusted", "elixir", false, ErrRestricted, customServerReason},
 		{"custom trusted", "elixir", true, nil, ""},
-		{"java untrusted", "java", false, ErrRestricted, "Gradle or Maven"},
-		{"ruby untrusted", "ruby", false, ErrRestricted, "Bundler"},
-		{"yaml untrusted", "yaml", false, ErrRestricted, "schemas"},
-		{"ruby trusted", "ruby", true, nil, ""},
-		{"cpp untrusted", "cpp", false, ErrRestricted, "compile_commands.json"},
-		{"cpp trusted", "cpp", true, nil, ""},
-		{"bash untrusted", "bash", false, nil, ""},
+		{"rust untrusted", "rust", false, ErrRestricted, "build scripts"},
+		{"rust trusted", "rust", true, nil, ""},
+		{"python untrusted", "python", false, ErrRestricted, "interpreter"},
+		{"python trusted", "python", true, nil, ""},
+		{"typescript untrusted", "typescript", false, nil, ""},
 		{"go untrusted", "go", false, nil, ""},
 	}
 	for _, tt := range tests {

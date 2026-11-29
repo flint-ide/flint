@@ -26,6 +26,11 @@ type Status struct {
 	Root     string `json:"root"`
 	State    string `json:"state"`
 	Message  string `json:"message"`
+	// Extension and ExtensionName: for a file no language serves, the
+	// extension of the default catalog that adds one (an id such as
+	// "flint.cpp"); the status bar offers to open it in Settings ▸ Extensions.
+	Extension     string `json:"extension,omitempty"`
+	ExtensionName string `json:"extensionName,omitempty"`
 }
 
 type key struct{ root, language string }
@@ -102,7 +107,7 @@ func Supported(path string) bool {
 func (m *Manager) Open(root, path, text string) Status {
 	language, languageID, ok := languageFor(path)
 	if !ok {
-		return Status{State: StateUnavailable, Message: "Flint has no language server for this file type, so there's no completion or go to definition here. Add a server in Settings ▸ Language Servers ▸ Custom language servers, or install an extension that adds one (Settings ▸ Extensions ▸ Repository)"}
+		return noServerStatus(path)
 	}
 	k := key{root: root, language: language}
 	m.mu.Lock()

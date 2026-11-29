@@ -59,6 +59,7 @@ var Module = feature.Module{
 			reposDir: sourcesCacheDir(h), indexDir: filepath.Join(h.ConfigDir(), "extension-sources"),
 		}
 		store.gate = func(_ context.Context, e index.Entry) error { return srcs.checkOrigin("", e.ID) }
+		lsp.SetOfferSource(newOfferSource(cat, store, hst).offers) // cached only: no request for a suggestion
 		api := &API{host: hst, catalog: cat, fh: h, langs: langs, index: store, sources: srcs}
 		if req, ok := RequestOf(os.Args[1:], ""); ok {
 			api.pending = &req

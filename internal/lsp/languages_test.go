@@ -1,7 +1,6 @@
 package lsp
 
 import (
-	"errors"
 	"os"
 	"slices"
 	"strings"
@@ -11,13 +10,12 @@ import (
 func TestSpecsAreComplete(t *testing.T) {
 	seenLang := map[string]bool{}
 	seenExt := map[string]string{}
-	seenName := map[string]string{}
 	for _, s := range specs {
 		if seenLang[s.Language] {
 			t.Errorf("language %q listed twice", s.Language)
 		}
 		seenLang[s.Language] = true
-		if s.Label == "" || len(s.Candidates) == 0 || s.Install == "" || len(s.Extensions)+len(s.Filenames) == 0 {
+		if s.Label == "" || len(s.Candidates) == 0 || s.Install == "" || len(s.Extensions) == 0 {
 			t.Errorf("%s: spec is incomplete: %+v", s.Language, s)
 		}
 		for e := range s.Extensions {
@@ -29,15 +27,10 @@ func TestSpecsAreComplete(t *testing.T) {
 			}
 			seenExt[e] = s.Language
 		}
-		for f := range s.Filenames {
-			if other, dup := seenName[f]; dup {
-				t.Errorf("%s claims %s, which %s has", s.Language, f, other)
-			}
-			seenName[f] = s.Language
-		}
 	}
-	if len(specs) != 16 {
-		t.Errorf("%d built-in languages, want 16", len(specs))
+	// Languages beyond these four come from extensions, not the core.
+	if len(specs) != 4 {
+		t.Errorf("%d built-in languages, want 4", len(specs))
 	}
 }
 
@@ -51,7 +44,7 @@ func TestOnlyReviewedLanguagesRunWithoutTrust(t *testing.T) {
 		}
 	}
 	slices.Sort(free)
-	if want := []string{"bash", "go", "typescript"}; !slices.Equal(free, want) {
+	if want := []string{"go", "typescript"}; !slices.Equal(free, want) {
 		t.Errorf("languages without a Trust reason = %v, want %v", free, want)
 	}
 }
@@ -59,26 +52,13 @@ func TestOnlyReviewedLanguagesRunWithoutTrust(t *testing.T) {
 func TestLanguageForBuiltinFileTypes(t *testing.T) {
 	tests := []struct{ path, language, id string }{
 		{"/p/a.go", "go", "go"},
+		{"/p/a.ts", "typescript", "typescript"},
 		{"/p/a.tsx", "typescript", "typescriptreact"},
 		{"/p/a.js", "typescript", "javascript"},
-		{"/p/a.h", "cpp", "c"},
-		{"/p/a.c", "cpp", "c"},
-		{"/p/a.hpp", "cpp", "cpp"},
-		{"/p/A.CPP", "cpp", "cpp"},
-		{"/p/A.java", "java", "java"},
-		{"/p/a.cs", "csharp", "csharp"},
-		{"/p/a.kts", "kotlin", "kotlin"},
-		{"/p/a.swift", "swift", "swift"},
-		{"/p/Gemfile", "ruby", "ruby"},
-		{"/p/Rakefile", "ruby", "ruby"},
-		{"/p/a.gemspec", "ruby", "ruby"},
-		{"/p/a.php", "php", "php"},
-		{"/p/build.zig.zon", "zig", "zig"},
-		{"/p/a.lua", "lua", "lua"},
-		{"/p/run.sh", "bash", "shellscript"},
-		{"/home/u/.bashrc", "bash", "shellscript"},
-		{"/p/a.yml", "yaml", "yaml"},
-		{"/p/Cargo.toml", "toml", "toml"},
+		{"/p/a.jsx", "typescript", "javascriptreact"},
+		{"/p/a.PY", "python", "python"},
+		{"/p/a.pyi", "python", "python"},
+		{"/p/a.rs", "rust", "rust"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
@@ -88,76 +68,23 @@ func TestLanguageForBuiltinFileTypes(t *testing.T) {
 			}
 		})
 	}
-	for _, p := range []string{"/p/a.txt", "/p/a.md", "/p/Makefile", "/p/a.ex"} {
+	// These come from extensions (github.com/flint-ide/extensions), not the core.
+	for _, p := range []string{"/p/a.txt", "/p/a.md", "/p/Makefile", "/p/a.c", "/p/a.cpp", "/p/A.java", "/p/a.rb", "/p/Gemfile", "/p/a.php", "/p/run.sh", "/p/a.yml", "/p/Cargo.toml"} {
 		if _, _, ok := languageFor(p); ok {
-			t.Errorf("languageFor(%s) has a server", p)
+			t.Errorf("languageFor(%s) has a built-in server", p)
 		}
 	}
 }
 
-func TestResolveCommandOfNewSpecs(t *testing.T) {
-	tests := []struct {
-		language string
-		only     string // the one binary installed ("" none)
-		want     []string
-	}{
-		{"cpp", "clangd", []string{"/bin/clangd"}},
-		{"java", "jdtls", []string{"/bin/jdtls"}},
-		{"csharp", "csharp-ls", []string{"/bin/csharp-ls"}},
-		{"csharp", "OmniSharp", []string{"/bin/OmniSharp", "-lsp"}},
-		{"kotlin", "kotlin-lsp", []string{"/bin/kotlin-lsp", "--stdio"}},
-		{"kotlin", "kotlin-language-server", []string{"/bin/kotlin-language-server"}},
-		{"swift", "sourcekit-lsp", []string{"/bin/sourcekit-lsp"}},
-		{"ruby", "ruby-lsp", []string{"/bin/ruby-lsp"}},
-		{"ruby", "solargraph", []string{"/bin/solargraph", "stdio"}},
-		{"php", "intelephense", []string{"/bin/intelephense", "--stdio"}},
-		{"php", "phpactor", []string{"/bin/phpactor", "language-server"}},
-		{"zig", "zls", []string{"/bin/zls"}},
-		{"lua", "lua-language-server", []string{"/bin/lua-language-server"}},
-		{"bash", "bash-language-server", []string{"/bin/bash-language-server", "start"}},
-		{"yaml", "yaml-language-server", []string{"/bin/yaml-language-server", "--stdio"}},
-		{"toml", "taplo", []string{"/bin/taplo", "lsp", "stdio"}},
-		{"ruby", "", nil},
-		{"cpp", "gopls", nil},
-	}
-	for _, tt := range tests {
-		t.Run(tt.language+"/"+tt.only, func(t *testing.T) {
-			spec, ok := builtinSpec(tt.language)
-			if !ok {
-				t.Fatalf("no spec for %s", tt.language)
-			}
-			got, found := spec.resolveCommand(func(name string) (string, error) {
-				if name == tt.only {
-					return "/bin/" + name, nil
-				}
-				return "", os.ErrNotExist
-			})
-			if found != (tt.want != nil) || !slices.Equal(got, tt.want) {
-				t.Errorf("resolveCommand() = %v, %v; want %v", got, found, tt.want)
-			}
-		})
-	}
-}
-
-// The first candidate wins when both are installed.
+// The first candidate wins when several are installed.
 func TestResolveCommandPrefersFirstCandidate(t *testing.T) {
-	spec, _ := builtinSpec("ruby")
+	spec, _ := builtinSpec("typescript")
 	got, _ := spec.resolveCommand(func(name string) (string, error) { return "/bin/" + name, nil })
-	if !slices.Equal(got, []string{"/bin/ruby-lsp"}) {
+	if !slices.Equal(got, []string{"/bin/vtsls", "--stdio"}) {
 		t.Errorf("got %v", got)
 	}
-}
-
-func TestMissingNewServerShowsInstallHint(t *testing.T) {
-	m := NewManager()
-	m.lookPath = func(string) (string, error) { return "", os.ErrNotExist }
-	_, err := m.commandFor(key{root: t.TempDir(), language: "ruby"})
-	if !errors.Is(err, ErrNotInstalled) {
-		t.Fatalf("err = %v, want ErrNotInstalled", err)
-	}
-	for _, want := range []string{"Ruby", "gem install ruby-lsp"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("message %q lacks %q", err, want)
-		}
+	got, ok := spec.resolveCommand(func(string) (string, error) { return "", os.ErrNotExist })
+	if ok || got != nil {
+		t.Errorf("nothing installed: got %v, %v", got, ok)
 	}
 }

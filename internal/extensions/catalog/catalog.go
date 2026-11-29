@@ -387,3 +387,37 @@ func clip(out []byte) string {
 	}
 	return s
 }
+
+// Cached reads the manifests of the clone that is already on disk, and
+// nothing else: it never clones or fetches, so it is safe to call where a
+// request would be unwelcome. It is nil without a clone, or when the clone
+// was made from another URL than this catalog's. A broken manifest is left
+// out.
+func (c *Catalog) Cached(ctx context.Context) []*manifest.Manifest {
+	if !c.Fetched() || c.origin(ctx) != c.o.URL {
+		return nil
+	}
+	c.files.RLock()
+	defer c.files.RUnlock()
+	dirs, err := os.ReadDir(c.o.Dir)
+	if err != nil {
+		return nil
+	}
+	var out []*manifest.Manifest
+	for _, d := range dirs {
+		if !d.IsDir() || strings.HasPrefix(d.Name(), ".") {
+			continue
+		}
+		if len(out) >= c.o.MaxEntries {
+			break
+		}
+		data, err := os.ReadFile(filepath.Join(c.o.Dir, d.Name(), manifest.FileName))
+		if err != nil {
+			continue
+		}
+		if m, err := manifest.Parse(data); err == nil {
+			out = append(out, m)
+		}
+	}
+	return out
+}

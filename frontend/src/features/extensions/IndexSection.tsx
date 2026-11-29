@@ -1,4 +1,5 @@
 import { Button, Card, CardContent } from '@flint-ide/ui'
+import { useFocusedExtensionCard } from '../../store/extensionFocus'
 import { useEffect } from 'react'
 import { useSettings } from '../../store/settings'
 import { Row, TextField } from '../../components/settings/fields'
@@ -89,8 +90,10 @@ function NotConfigured({ status }: { status: IndexStatus }) {
 function IndexCard({ row }: { row: CatalogRow<IndexEntry> }) {
   const { entry, status, installedVersion } = row
   const busy = useIndex((s) => s.busy.includes(entry.id))
+  const { elementId, ref, focused } = useFocusedExtensionCard(entry.id)
   const size = formatSize(entry.size)
   return (
+    <div id={elementId} ref={ref} className={focused ? 'extension-focused' : undefined}>
     <Card className="extension-card"><CardContent>
       <div className="extension-head">
         <strong>{entry.name}</strong>
@@ -124,5 +127,6 @@ function IndexCard({ row }: { row: CatalogRow<IndexEntry> }) {
         )}
       </div>
     </CardContent></Card>
+    </div>
   )
 }

@@ -48,9 +48,8 @@ describe('extension languages', () => {
   })
 
   it('highlights a file with the grammar and knows its comments', async () => {
-    // .rb is Flint's own Ruby now: use a file type no built-in language has.
-    setExtensionLanguages([{ ...ruby, extensions: ['.rbx'] }])
-    const ext = await languageFor('/p/app.rbx')
+    setExtensionLanguages([ruby])
+    const ext = await languageFor('/p/app.rb')
     const state = EditorState.create({ doc: '# note\nputs "hi"\n', extensions: [ext] })
     const tree = ensureSyntaxTree(state, state.doc.length, 5000)
     assert.ok(tree && tree.length === state.doc.length, 'parsed the whole document')

@@ -5841,3 +5841,9 @@ body.file-drop-target-active::after {
   color: var(--muted, inherit);
   margin: 6px 0;
 }
+
+/* The card of an extension a suggestion asked for in Settings ▸ Extensions. */
+.extension-focused > .extension-card {
+  outline: 2px solid var(--accent, currentColor);
+  outline-offset: 2px;
+}

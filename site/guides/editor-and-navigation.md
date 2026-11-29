@@ -67,7 +67,7 @@ See [Search and replace](../how-to/search-and-replace.md) for step-by-step instr
 
 ## Language servers
 
-Flint starts a language server in the background when you open the first file of its language:
+Flint has language servers of its own for four languages, and starts one in the background when you open the first file of its language:
 
 | Language | Server | Install |
 |---|---|---|
@@ -75,18 +75,8 @@ Flint starts a language server in the background when you open the first file of
 | TypeScript / JavaScript | `vtsls` or `typescript-language-server` | `npm i -g @vtsls/language-server` |
 | Python | `basedpyright`, `pyright` or `pylsp` | `pipx install basedpyright` |
 | Rust | `rust-analyzer` | `rustup component add rust-analyzer` |
-| C and C++ | `clangd` | `brew install llvm` (or `apt install clangd`) |
-| Java | `jdtls` | `brew install jdtls` |
-| C# | `csharp-ls` or `OmniSharp` | `dotnet tool install --global csharp-ls` |
-| Kotlin | `kotlin-lsp` or `kotlin-language-server` | `brew install JetBrains/utils/kotlin-lsp` |
-| Swift | `sourcekit-lsp` | comes with Xcode and the Swift toolchain |
-| Ruby | `ruby-lsp` or `solargraph` | `gem install ruby-lsp` |
-| PHP | `intelephense` or `phpactor` | `npm i -g intelephense` |
-| Zig | `zls` | `brew install zls` |
-| Lua | `lua-language-server` | `brew install lua-language-server` |
-| Bash | `bash-language-server` | `npm i -g bash-language-server` |
-| YAML | `yaml-language-server` | `npm i -g yaml-language-server` |
-| TOML | `taplo` | `brew install taplo` |
+
+Every other language comes as an [extension](extensions.md) from the catalog: C and C++, Java, Ruby, PHP and others, each with its syntax highlighting, language server, and often a test runner and debugger. You don't need to know which one: when you open a file that no language serves, the language server item in the status bar says which extension adds it, for example "Install the C and C++ extension (flint.cpp) for completion and go to definition". Click it to open that extension in **Settings ▸ Extensions**, and press **Install…** there: the install shows the extension's permissions and asks you first, as for any extension, and nothing is installed without it. Flint decides this from the extensions catalog it has already downloaded (Settings ▸ Extensions ▸ Repository); it makes no request for it, so without that catalog the message only says to install an extension that adds a language server, or to add a server yourself (below).
 
 You get completion, hover information, go to definition (`⌘`-click, `⌘B` or `F12`), find usages (`⌥F7` or `⇧F12`) and live diagnostics. `⇧⌘M` opens the problems list and `F8` jumps to the next problem.
 
@@ -110,9 +100,7 @@ The status bar shows each server's state. If a server isn't installed, it shows 
 
 On any error or warning, **Fix with agent** sends the problem (file, position, severity, source, message and the surrounding lines) to the agent chat. **Fix all N in file** (`⌥⇧⌘L`) sends every problem in the file at once.
 
-> **Note:** In [Restricted Mode](restricted-mode.md), the servers that run code from the folder (or download what it names) don't start: Rust, Python, C / C++, Java, C#, Kotlin, Swift, Ruby, PHP, Zig, Lua, YAML and TOML, and every custom server. They start as soon as you trust the folder. Go, TypeScript / JavaScript and Bash start anyway.
-
-PHP and Zig files have a language server but no syntax highlighting yet (only the comment shortcut works).
+> **Note:** In [Restricted Mode](restricted-mode.md), rust-analyzer, the Python servers, every custom server and every server from an extension don't start, because they may run code from the folder. They start as soon as you trust the folder. Go and TypeScript / JavaScript start anyway.
 
 ### A language Flint doesn't know
 

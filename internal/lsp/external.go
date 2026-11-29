@@ -123,7 +123,7 @@ func rebuildLocked() (changed []string, hooks []func([]string)) {
 			}
 		}
 		for _, f := range l.Filenames {
-			if _, builtin := builtinByFilename[f]; !builtin && byFilename[f] == "" {
+			if byFilename[f] == "" {
 				byFilename[f] = l.Language
 			}
 		}
@@ -176,11 +176,6 @@ func CustomNotes(list []CustomLanguage) []string {
 		for _, e := range c.Extensions {
 			if k, ok := builtinByExt[strings.ToLower(e)]; ok {
 				taken(e, k)
-			}
-		}
-		for _, f := range c.Filenames {
-			if k, ok := builtinByFilename[f]; ok {
-				taken(f, k)
 			}
 		}
 		if _, builtin := builtinSpec(c.Language); !builtin {
@@ -243,15 +238,12 @@ func extensionLanguage(name string) (ExtensionLanguage, bool) {
 	return l, ok
 }
 
-// LanguageOf names the language of path: Flint's own ("go", "ruby", …)
-// first, else a custom or extension language, with or without a server.
-// label is its name for messages ("Ruby"). For C and shell files the id is
-// the LSP languageId ("c", "cpp", "shellscript"), which an extension's
-// debugger, test runner and decorations refer to; use languageFor for the
-// server's language.
+// LanguageOf names the language of path: Flint's own ("go", "typescript",
+// "python", "rust") first, else a custom or extension language, with or
+// without a server. label is its name for messages ("Ruby").
 func LanguageOf(path string) (language, label string, ok bool) {
 	if k, ok := builtinFor(path); ok {
-		return k.toolLanguage(), displayName(k.language), true
+		return k.language, displayName(k.language), true
 	}
 	if l, ok := extensionLanguageFor(path); ok {
 		if l.Label == "" {

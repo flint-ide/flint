@@ -102,13 +102,8 @@ func TestLanguageOfCoversLanguagesWithoutServer(t *testing.T) {
 		{"/p/a.ex", "elixir", "Elixir"}, // no server, still a language
 		{"/p/main.go", "go", "Go"},      // Flint's own wins
 		{"/p/x.py", "python", "Python"},
-		// Tools refer to C and shell files by LSP languageId, so an
-		// extension that contributes "c" or "shellscript" keeps its debugger.
-		{"/p/a.c", "c", "C and C++"},
-		{"/p/a.h", "c", "C and C++"},
-		{"/p/a.cpp", "cpp", "C and C++"},
-		{"/p/run.sh", "shellscript", "Bash"},
-		{"/home/u/.bashrc", "shellscript", "Bash"},
+		{"/p/a.rs", "rust", "Rust"},
+		{"/p/a.c", "", ""}, // C is an extension's language
 		{"/p/x.txt", "", ""},
 	} {
 		language, label, ok := LanguageOf(tc.path)
@@ -148,10 +143,11 @@ func TestCustomLanguagesMergeWithBuiltinAndExtensions(t *testing.T) {
 		{"built-in id wins over custom", []CustomLanguage{cust("go", []string{".go2"}, nil)}, nil, "/p/a.go2", "", ""},
 		{"built-in file type wins over custom", []CustomLanguage{cust("mine", []string{".ts"}, nil)}, nil, "/p/a.ts", "typescript", "vtsls"},
 		{"custom keeps its other file types", []CustomLanguage{cust("mine", []string{".ts", ".mine"}, nil)}, nil, "/p/a.mine", "mine", "cust-mine"},
-		{"custom ruby is ignored", []CustomLanguage{cust("ruby", []string{".rbx"}, nil)}, nil, "/p/a.rbx", "", ""},
-		{"custom Gemfile is ignored", []CustomLanguage{cust("mine", nil, []string{"Gemfile"})}, nil, "/p/Gemfile", "ruby", "ruby-lsp"},
-		{"extension .rb is ignored", nil, []ExtensionLanguage{ext("myruby", []string{".rb"}, nil, "x.y")}, "/p/a.rb", "ruby", "ruby-lsp"},
-		{"extension language of a built-in id is ignored", nil, []ExtensionLanguage{ext("ruby", []string{".rbx"}, nil, "x.y")}, "/p/a.rbx", "", ""},
+		{"custom rust is ignored", []CustomLanguage{cust("rust", []string{".rsx"}, nil)}, nil, "/p/a.rsx", "", ""},
+		{"custom file name of a language no built-in serves", []CustomLanguage{cust("mine", nil, []string{"Gemfile"})}, nil, "/p/Gemfile", "mine", "cust-mine"},
+		{"extension .rs is ignored", nil, []ExtensionLanguage{ext("myrust", []string{".rs"}, nil, "x.y")}, "/p/a.rs", "rust", "rust-analyzer"},
+		{"extension language of a built-in id is ignored", nil, []ExtensionLanguage{ext("rust", []string{".rsx"}, nil, "x.y")}, "/p/a.rsx", "", ""},
+		{"extension serves C", nil, []ExtensionLanguage{ext("cpp", []string{".c"}, nil, "flint.cpp")}, "/p/a.c", "cpp", "ext-cpp"},
 		{"first custom entry wins a repeated id", []CustomLanguage{cust("mine", []string{".a"}, nil), cust("mine", []string{".b"}, nil)}, nil, "/p/x.b", "", ""},
 		{"case-insensitive extension", []CustomLanguage{cust("elixir", []string{".EX"}, nil)}, nil, "/p/A.Ex", "elixir", "cust-elixir"},
 		{"relative command is dropped", []CustomLanguage{{Language: "mine", Extensions: []string{".m1"}, Command: []string{"bin/els"}}}, nil, "/p/a.m1", "", ""},
@@ -222,10 +218,9 @@ func TestCustomNotes(t *testing.T) {
 		{"plain", CustomLanguage{Language: "mine", Extensions: []string{".m1"}}, ""},
 		{"built-in id", CustomLanguage{Language: "go", Extensions: []string{".go2"}}, "go is served by Flint's own Go server; set that server in Go above"},
 		{"built-in file type", CustomLanguage{Language: "mine", Extensions: []string{".ts"}}, ".ts is served by Flint's own TypeScript and JavaScript server; set that server in TypeScript and JavaScript above"},
-		{"built-in file name", CustomLanguage{Language: "mine", Filenames: []string{"Gemfile"}}, "Gemfile is served by Flint's own Ruby server; set that server in Ruby above"},
 		{"replaces extension", CustomLanguage{Language: "elixir", Extensions: []string{".ex"}}, "Replaces the Elixir language from the extension acme.elixir"},
 	}
-	got := CustomNotes([]CustomLanguage{tests[0].in, tests[1].in, tests[2].in, tests[3].in, tests[4].in})
+	got := CustomNotes([]CustomLanguage{tests[0].in, tests[1].in, tests[2].in, tests[3].in})
 	for i, tt := range tests {
 		if got[i] != tt.want {
 			t.Errorf("%s: note = %q, want %q", tt.name, got[i], tt.want)
@@ -249,7 +244,7 @@ func TestFileTypesListTiersInOrder(t *testing.T) {
 		t.Fatalf("order = %v", order)
 	}
 	mine, elixir, nolsp := got[n], got[n+1], got[n+2]
-	if !slices.Equal(mine.Extensions, []string{".mine"}) || !slices.Equal(mine.Filenames, []string{"MINE"}) || mine.Builtin || !mine.Server {
+	if !slices.Equal(mine.Extensions, []string{".mine"}) || !slices.Equal(mine.Filenames, []string{"Gemfile", "MINE"}) || mine.Builtin || !mine.Server {
 		t.Errorf("mine = %+v (built-in file types are not listed; custom wins .mine)", mine)
 	}
 	if !slices.Equal(elixir.Extensions, []string{".ex"}) {

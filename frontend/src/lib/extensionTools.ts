@@ -26,7 +26,7 @@ const builtinTests = ['go', 'typescript']
 
 /** The language id of a file: Flint's own first, then an extension's. */
 export function fileLanguage(path: string): string | undefined {
-  return fileTypeFor(path)?.toolLanguage ?? extensionLanguageFor(path)?.id
+  return fileTypeFor(path)?.language ?? extensionLanguageFor(path)?.id
 }
 
 let debuggers: ReadonlyMap<string, ToolSpec> = new Map()

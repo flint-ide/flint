@@ -27,19 +27,6 @@ describe('extension debuggers and test runners', () => {
     assert.equal(fileLanguage('/p/notes.txt'), undefined)
   })
 
-  it('keeps tools for C and shell languages, named by their LSP languageId', () => {
-    setFileTypes([
-      { language: 'cpp', label: 'C and C++', extensions: ['.c', '.cpp'], server: true, builtin: true, toolLanguages: { '.c': 'c' } },
-      { language: 'bash', label: 'Bash', extensions: ['.sh'], server: true, builtin: true, toolLanguages: { '.sh': 'shellscript' } },
-    ])
-    const gdb = { label: 'gdb', languages: ['c'] }
-    const bashdb = { label: 'bashdb', languages: ['shellscript'] }
-    setExtensionTools([{ enabled: true, state: 'running', debuggers: [gdb, bashdb] }] as never)
-    assert.equal(extensionDebuggerFor('/p/a.c'), gdb)
-    assert.equal(extensionDebuggerFor('/p/run.sh'), bashdb)
-    assert.equal(extensionDebuggerFor('/p/a.cpp'), undefined)
-  })
-
   it('offers the first enabled extension’s tools, never for Flint’s own languages', () => {
     setFileTypes(own)
     setExtensionLanguages([{ id: 'ruby', label: 'Ruby', extensions: ['.rb'] }])

@@ -411,6 +411,10 @@ func TestWriteRefusesFileOfAnotherOwner(t *testing.T) {
 			t.Errorf("mode %v: %v", mode, err)
 		}
 	}
+	// The last mode leaves the owner no read bit: give it back to look.
+	if err := os.Chmod(filepath.Join(dir, "theirs.txt"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "theirs.txt")); string(b) != "one" {
 		t.Errorf("file = %q", b)
 	}

@@ -59,6 +59,9 @@ type StartRequest struct {
 	// Dir is a folder inside an open workspace folder: the run's agent task
 	// branches from its checkout.
 	Dir string `json:"dir"`
+	// Repos are the folders of the run's other repositories, for a run
+	// across several (Dir is the first); empty for a run in one.
+	Repos []string `json:"repos"`
 	// Workflow is the workflow's name (WorkflowView.Name).
 	Workflow string `json:"workflow"`
 	// Description is the task: what the workflow should deliver.
@@ -70,7 +73,7 @@ type StartRequest struct {
 // Start starts a workflow run: its agent task is made and its first step
 // is taken by the task's first chat (or queued with it).
 func (a *API) Start(req StartRequest) (RunView, error) {
-	return a.startRun(runRequest{dir: req.Dir, workflow: req.Workflow, description: req.Description, agent: req.Agent})
+	return a.startRun(runRequest{dir: req.Dir, repos: req.Repos, workflow: req.Workflow, description: req.Description, agent: req.Agent})
 }
 
 // checkDescription trims the task's text and checks it.
@@ -118,7 +121,7 @@ func (a *API) Runs() []RunView {
 	var ids []string
 	for _, r := range runs {
 		if !r.Over() {
-			ids = append(ids, r.Task)
+			ids = append(ids, r.tasks()...)
 		}
 	}
 	var tasks map[string]feature.AgentTask
@@ -129,7 +132,7 @@ func (a *API) Runs() []RunView {
 	}
 	out := make([]RunView, 0, len(runs))
 	for _, r := range slices.Backward(runs) {
-		out = append(out, withQuestions(runView(r, tasks[r.Task].State), a.host.ChatQuestions))
+		out = append(out, withQuestions(withRepos(runView(r, tasks[r.Task].State), r, tasks), a.host.ChatQuestions))
 	}
 	slices.SortStableFunc(out, func(x, y RunView) int { return cmp.Compare(y.Created, x.Created) })
 	return out
@@ -234,4 +237,68 @@ func (a *API) Remove(id string) error {
 		return err
 	}
 	return a.engine.forget(id)
+}
+
+// PullRequestResult is what Create pull requests… did for one repository of
+// a run: its pull request's URL (made now or kept), whether it was left out,
+// or the error it failed with.
+type PullRequestResult struct {
+	Repo    string `json:"repo"`
+	URL     string `json:"url"`
+	Skipped bool   `json:"skipped"`
+	Error   string `json:"error"`
+}
+
+// CreatePullRequests opens one pull request for each repository of the run
+// whose branch has commits beyond its base and none yet, after one native
+// question, each linking the others (feature.Host.CreatePullRequests). The
+// run must be across several repositories and not taking a step.
+func (a *API) CreatePullRequests(id string) ([]PullRequestResult, error) {
+	r, err := a.run(id)
+	if err != nil {
+		return nil, err
+	}
+	if !r.multi() {
+		return nil, errors.New("this run works in one repository: create its pull request from the Agent Tasks panel")
+	}
+	if r.State == StateRunning {
+		return nil, errors.New("the run is taking a step: stop or pause it first, or wait until it is done")
+	}
+	ctx, cancel := a.ctx(prTimeout)
+	defer cancel()
+	res, err := a.host.CreatePullRequests(ctx, r.tasks(), r.Title)
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	for _, rr := range r.Repos {
+		names[rr.Task] = rr.Name
+	}
+	out := make([]PullRequestResult, len(res))
+	for i, p := range res {
+		out[i] = PullRequestResult{Repo: names[p.Task], URL: p.URL, Skipped: p.Skipped, Error: p.Error}
+	}
+	a.host.Emit(EventChanged, "")
+	return out, nil
+}
+
+// prTimeout bounds creating the pull requests of a run: pushes and GitHub
+// calls for up to MaxRepos repositories, and the user's answer is not part
+// of it (the question is asked without a deadline).
+const prTimeout = 10 * time.Minute
+
+// pullRequestsText is run pr's text.
+func pullRequestsText(res []PullRequestResult) string {
+	var b strings.Builder
+	for _, p := range res {
+		switch {
+		case p.URL != "":
+			fmt.Fprintf(&b, "%s: %s\n", p.Repo, p.URL)
+		case p.Skipped:
+			fmt.Fprintf(&b, "%s: left out (%s)\n", p.Repo, p.Error)
+		default:
+			fmt.Fprintf(&b, "%s: failed: %s\n", p.Repo, p.Error)
+		}
+	}
+	return strings.TrimRight(b.String(), "\n")
 }

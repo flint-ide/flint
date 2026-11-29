@@ -119,6 +119,9 @@ func validRun(r Run) error {
 	if err := validRunKeys(r); err != nil {
 		bad("%v", err)
 	}
+	if err := validRepos(r); err != nil {
+		bad("%v", err)
+	}
 	return errors.Join(errs...)
 }
 
@@ -148,7 +151,7 @@ func validRunKeys(r Run) error {
 			return fmt.Errorf("record %d: more files than the step declares", i+1)
 		}
 		for k, a := range rec.Artifacts {
-			if a.Path != r.Steps[i].Artifacts[k] || a.Size < 0 || !sha256Hex.MatchString(a.SHA256) {
+			if a.Path != r.Steps[i].Artifacts[k] || a.Size < 0 || !sha256Hex.MatchString(a.SHA256) || a.Repo != "" && !validRepoName(a.Repo) {
 				return fmt.Errorf("record %d: invalid artifact", i+1)
 			}
 		}
@@ -194,7 +197,15 @@ func validStep(st Step) error {
 	if err := validCondition(st.If); err != nil {
 		return err
 	}
-	return st.checkNew()
+	for _, n := range st.stepRepoNames() {
+		if !validRepoName(n) {
+			return errors.New("invalid repository name")
+		}
+	}
+	if len(st.Repos) > MaxRepos {
+		return errors.New("too many repositories")
+	}
+	return errors.Join(st.checkNew(), st.checkRepos())
 }
 
 // validCondition checks a stored condition: patterns of the format's form,

@@ -236,10 +236,23 @@ func (a *App) jointFolders(cwd string) ([]string, error) {
 	return out, nil
 }
 
+// aloneKey marks a context whose chat works in its own worktree only, also
+// when that is a joint lead's (StepChatOptions.Alone).
+type aloneKey struct{}
+
+// withoutJointFolders returns ctx marking the chat started with it as one
+// that is given no additional folders (withJointFolders).
+func withoutJointFolders(ctx context.Context) context.Context {
+	return context.WithValue(ctx, aloneKey{}, true)
+}
+
 // withJointFolders returns ctx carrying the additional folders of a chat of
 // agent name (running on engine) in cwd (jointFolders), refusing an engine
 // that cannot be given folders. ctx as is when cwd is no joint lead's.
 func (a *App) withJointFolders(ctx context.Context, name, engine, cwd string) (context.Context, error) {
+	if ctx.Value(aloneKey{}) != nil {
+		return ctx, nil // a workflow step in one repository of a run: this worktree alone
+	}
 	folders, err := a.jointFolders(cwd)
 	if err != nil || len(folders) == 0 {
 		return ctx, err

@@ -282,6 +282,14 @@ type Host interface {
 	// worktree that is not trusted with one that is ErrJointUntrusted; both
 	// before anything is created. The tasks are returned lead first.
 	CreateJointAgentTasks(ctx context.Context, reqs []NewAgentTask, agent string) ([]AgentTask, error)
+	// CreatePullRequests opens one pull request for each of the tasks (2 to
+	// agenttask.MaxJoint of a joint group) whose branch has commits beyond
+	// its base and that has none yet, after one native question that lists
+	// them all (declining pushes nothing), and links each to the others in a
+	// comment. A task with nothing to offer is skipped, one that already has
+	// a pull request keeps it. A failure in one repository is reported for
+	// it and the others go on. title is every pull request's title.
+	CreatePullRequests(ctx context.Context, taskIDs []string, title string) ([]PullRequestResult, error)
 	// AgentTasks returns the tasks with these ids that still exist, by id.
 	AgentTasks(ctx context.Context, ids []string) map[string]AgentTask
 	// Repository describes the git repository dir is in (git.ErrNotRepository
@@ -446,6 +454,12 @@ type StepChatOptions struct {
 	// it a reviewer on Codex (directly, a defined agent's engine, the
 	// fallback agent) is refused (the setting workflows.codexReview).
 	CodexReview bool
+	// Alone: the chat works in the worktree of the task it is started for
+	// and in no other: not the lead's of a joint group, and none of the
+	// group's other worktrees as additional folders. A workflow step that
+	// works in one repository of a run across several asks for it; any
+	// agent can take such a step.
+	Alone bool
 }
 
 // ChatQuestion is an open permission question of a chat (Host.ChatQuestions).
@@ -667,6 +681,9 @@ type AgentTask struct {
 	// State: queued, idle, working, waiting, finished, failed or interrupted
 	// (a turn cut off before it ended, e.g. by quitting Flint).
 	State, Error string
+	// Ahead is how many commits the branch has beyond its base (0 when
+	// unknown).
+	Ahead int
 	// PullRequest is the URL of the pull request Flint created for it.
 	PullRequest string
 	// Merged: the branch has commits and its base has all of them.
@@ -680,6 +697,15 @@ type AgentTask struct {
 	Lead  bool
 	// Run is the workflow run that takes the task (zero when none).
 	Run TaskRun
+}
+
+// PullRequestResult is what Host.CreatePullRequests did for one task: its
+// pull request's URL (made now or kept), or Skipped (nothing to offer, with
+// the reason in Error) or the Error it failed with.
+type PullRequestResult struct {
+	Task, URL string
+	Skipped   bool
+	Error     string
 }
 
 // Repository is the git repository a folder is in.

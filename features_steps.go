@@ -64,11 +64,8 @@ func (h featureHost) StartStepChat(ctx context.Context, taskID, agent, prompt st
 	if err := checkStepPrompt(prompt); err != nil {
 		return "", err
 	}
-	task, err := a.stepTask(taskID)
+	task, err := a.stepChatTask(taskID, opts)
 	if err != nil {
-		return "", err
-	}
-	if task, err = a.chatTask(task); err != nil {
 		return "", err
 	}
 	if err := a.checkStepFolder("the worktree", task.Worktree); err != nil {
@@ -87,6 +84,9 @@ func (h featureHost) StartStepChat(ctx context.Context, taskID, agent, prompt st
 			// (as.UnaskedCommander), whichever name led to Codex.
 			sctx = as.WithUnaskedReviewer(sctx)
 		}
+	}
+	if opts.Alone {
+		sctx = withoutJointFolders(sctx)
 	}
 	sctx = a.stepChatContext(sctx, cmp.Or(agent, task.Agent), opts)
 	origin := stepOrigin
@@ -123,11 +123,8 @@ func (h featureHost) ContinueStepChat(ctx context.Context, taskID, agent, chat, 
 	if err := checkStepPrompt(prompt); err != nil {
 		return "", err
 	}
-	task, err := a.stepTask(taskID)
+	task, err := a.stepChatTask(taskID, opts)
 	if err != nil {
-		return "", err
-	}
-	if task, err = a.chatTask(task); err != nil {
 		return "", err
 	}
 	if err := a.checkStepFolder("the worktree", task.Worktree); err != nil {
@@ -139,6 +136,9 @@ func (h featureHost) ContinueStepChat(ctx context.Context, taskID, agent, chat, 
 		defer cancel()
 		if opts.Reviewer {
 			sctx = as.WithReviewer(sctx)
+		}
+		if opts.Alone {
+			sctx = withoutJointFolders(sctx)
 		}
 		// resumeChat returns the chat the window reopened meanwhile (it
 		// serializes reopening one conversation), so one session attaches.
@@ -189,6 +189,17 @@ func (a *App) stepTask(taskID string) (agenttask.Task, error) {
 		return agenttask.Task{}, fmt.Errorf("no agent task %s (it was removed)", taskID)
 	}
 	return task, nil
+}
+
+// stepChatTask is the task a step's chat runs for: the task with this id
+// when the step works in its repository alone (opts.Alone: a member of a
+// joint group is not mapped to the lead), else chatTask's.
+func (a *App) stepChatTask(taskID string, opts feature.StepChatOptions) (agenttask.Task, error) {
+	task, err := a.stepTask(taskID)
+	if err != nil || opts.Alone {
+		return task, err
+	}
+	return a.chatTask(task)
 }
 
 // chatTask is the task whose worktree a chat of task runs in: the task, or
@@ -310,6 +321,17 @@ func (h featureHost) RunConfiguration(ctx context.Context, taskID, name string, 
 	if err != nil {
 		return feature.RunResult{}, fmt.Errorf("Flint cannot check what the worktree holds for later steps, so the script did not run: %w", err)
 	}
+	// A task of a joint group (a run across several repositories): the
+	// group's other worktrees too, since a script in one could plant what
+	// the next step's chat reads in another.
+	others := map[string]sandbox.Fingerprint{}
+	for _, wt := range a.jointWorktrees(task) {
+		fp, err := sandbox.TakeFingerprint(wt)
+		if err != nil {
+			return feature.RunResult{}, fmt.Errorf("Flint cannot check what %s holds for later steps, so the script did not run: %w", wt, err)
+		}
+		others[wt] = fp
+	}
 	id := stepRunPrefix + randomID()
 	log := a.runEvents.capture(id) // before the run starts: none of its output is missed
 	// The tools come from the checkout, as RunLaunch's (what the user saw
@@ -317,6 +339,11 @@ func (h featureHost) RunConfiguration(ctx context.Context, taskID, name string, 
 	// so the worktree has none.
 	res, err := a.runStepConfig(ctx, id, task.Worktree, cfg, a.toolsFor(task.Checkout, cfg), confine)
 	changed := sandbox.ChangedSince(task.Worktree, before)
+	for wt, fp := range others {
+		for _, c := range sandbox.ChangedSince(wt, fp) {
+			changed = append(changed, filepath.Join(filepath.Base(wt), c))
+		}
+	}
 	if err != nil {
 		return feature.RunResult{ID: id, Changed: changed}, err
 	}
@@ -332,6 +359,18 @@ func (h featureHost) RunConfiguration(ctx context.Context, taskID, name string, 
 		out.SandboxCauses = sb.causes(out.Output)
 	}
 	return out, nil
+}
+
+// jointWorktrees are the existing worktrees of the other tasks of task's
+// joint group (none for a task on its own).
+func (a *App) jointWorktrees(task agenttask.Task) []string {
+	var out []string
+	for _, m := range a.taskStore().Joint(task.Joint) {
+		if m.ID != task.ID && m.Worktree != "" && isDir(m.Worktree) {
+			out = append(out, m.Worktree)
+		}
+	}
+	return out
 }
 
 // RunLaunch resolves the configuration called name of checkout as

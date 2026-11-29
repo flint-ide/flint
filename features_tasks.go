@@ -270,7 +270,7 @@ func (h featureHost) AgentTasks(ctx context.Context, ids []string) map[string]fe
 func featureTask(v TaskView) feature.AgentTask {
 	return feature.AgentTask{
 		ID: v.ID, Title: v.Title, Agent: v.Agent, Branch: v.Branch, Base: v.Base, Worktree: v.Worktree,
-		State: v.State, Error: v.Error, PullRequest: v.PullRequest, Merged: v.Merged, Stale: v.Stale,
+		State: v.State, Error: v.Error, Ahead: v.Ahead, PullRequest: v.PullRequest, Merged: v.Merged, Stale: v.Stale,
 		Joint: v.Joint, Lead: v.Lead,
 	}
 }

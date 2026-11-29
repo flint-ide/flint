@@ -75,7 +75,7 @@ func (a *API) scriptLines(c checkedRun) string {
 		if b.Len() == 0 {
 			b.WriteString("Script steps run on the agent's code in the worktree (only the run configuration comes from your checkout):\n")
 		}
-		line, problem := a.scriptCommand(c.checkout, st.Run)
+		line, problem := a.scriptCommand(c.stepCheckout(st), st.Run)
 		if problem != "" {
 			line = "cannot be resolved: " + problem
 		}

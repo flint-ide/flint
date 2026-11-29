@@ -55,6 +55,9 @@ type Host struct {
 	agents    feature.Agents
 	requested [][]feature.NewAgentTask
 	joint     []JointRequest
+	prCalls   []PullRequestCall
+	prResults []feature.PullRequestResult
+	prErr     error
 	createErr error
 	nextID    int
 	// origins are the tasks' origins by task id; chats the task of each chat.
@@ -119,6 +122,8 @@ type StepChat struct {
 	// Reviewer, ReviewerAsks and CodexReview are the call's
 	// StepChatOptions.
 	Reviewer, ReviewerAsks, CodexReview bool
+	// Alone is the call's StepChatOptions.Alone.
+	Alone bool
 	// Model and Engine are the call's StepChatOptions'.
 	Model, Engine string
 }
@@ -504,6 +509,35 @@ func (h *Host) createTasks(ctx context.Context, reqs []feature.NewAgentTask) ([]
 	return out, nil
 }
 
+// PullRequestCall is one CreatePullRequests call.
+type PullRequestCall struct {
+	Tasks []string
+	Title string
+}
+
+// SetPullRequests sets what CreatePullRequests returns (a copy of results,
+// or err).
+func (h *Host) SetPullRequests(results []feature.PullRequestResult, err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.prResults, h.prErr = slices.Clone(results), err
+}
+
+// PullRequestCalls returns the CreatePullRequests calls.
+func (h *Host) PullRequestCalls() []PullRequestCall {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.prCalls)
+}
+
+// CreatePullRequests records the call and returns what SetPullRequests set.
+func (h *Host) CreatePullRequests(_ context.Context, ids []string, title string) ([]feature.PullRequestResult, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.prCalls = append(h.prCalls, PullRequestCall{slices.Clone(ids), title})
+	return slices.Clone(h.prResults), h.prErr
+}
+
 // JointRequest is one CreateJointAgentTasks call.
 type JointRequest struct {
 	Reqs  []feature.NewAgentTask
@@ -720,7 +754,7 @@ func (h *Host) SetAgents(def string, available ...string) {
 func (h *Host) StartStepChat(ctx context.Context, taskID, agent, prompt string, opts feature.StepChatOptions) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	call := StepChat{Task: taskID, Agent: agent, Prompt: prompt, Reviewer: opts.Reviewer, ReviewerAsks: opts.ReviewerAsks, CodexReview: opts.CodexReview, Model: opts.Model, Engine: opts.Engine}
+	call := StepChat{Task: taskID, Agent: agent, Prompt: prompt, Alone: opts.Alone, Reviewer: opts.Reviewer, ReviewerAsks: opts.ReviewerAsks, CodexReview: opts.CodexReview, Model: opts.Model, Engine: opts.Engine}
 	err := h.stepErr
 	switch {
 	case err != nil:
@@ -752,7 +786,7 @@ func (h *Host) StartStepChat(ctx context.Context, taskID, agent, prompt string, 
 func (h *Host) ContinueStepChat(ctx context.Context, taskID, agent, chat, prompt string, opts feature.StepChatOptions) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.continued = append(h.continued, StepChat{Task: taskID, Agent: agent, Prompt: prompt, Chat: chat, Reviewer: opts.Reviewer})
+	h.continued = append(h.continued, StepChat{Task: taskID, Agent: agent, Prompt: prompt, Chat: chat, Reviewer: opts.Reviewer, Alone: opts.Alone})
 	err := h.continueErr
 	switch {
 	case err != nil:

@@ -2,9 +2,11 @@ package workflows
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
+	"flint/internal/feature"
 	"flint/internal/textsafe"
 )
 
@@ -34,7 +36,11 @@ const (
 func StepPrompt(r Run, withTask bool) string { return stepPrompt(r, r.Current, withTask) }
 
 // stepPrompt is StepPrompt for step m of the current group.
-func stepPrompt(r Run, m int, withTask bool) string {
+func stepPrompt(r Run, m int, withTask bool) string { return stepPromptWith(r, m, withTask, "") }
+
+// stepPromptWith is stepPrompt with the section that says where a run across
+// several repositories works (reposBlock; "" for a run in one).
+func stepPromptWith(r Run, m int, withTask bool, repos string) string {
 	if !r.valid() || m < 0 || m >= len(r.Steps) {
 		return ""
 	}
@@ -44,7 +50,7 @@ func stepPrompt(r Run, m int, withTask bool) string {
 		text = defaultReview
 	}
 	p := promptParts{
-		head:     promptIntro(r, m) + filesBlock(r, m),
+		head:     promptIntro(r, m) + repos + filesBlock(r, m),
 		feedback: strings.TrimSpace(r.Feedback),
 		text:     text,
 		desc:     strings.TrimSpace(r.Description),
@@ -168,7 +174,11 @@ func filesBlock(r Run, m int) string {
 			continue
 		}
 		for _, a := range r.Records[i].Artifacts {
-			fmt.Fprintf(&b, "- %s (from %s)\n", textsafe.FenceSafe(oneLine(a.Path)), textsafe.FenceSafe(oneLine(r.Steps[i].Title)))
+			in := ""
+			if a.Repo != "" {
+				in = ", in " + textsafe.FenceSafe(a.Repo)
+			}
+			fmt.Fprintf(&b, "- %s (from %s%s)\n", textsafe.FenceSafe(oneLine(a.Path)), textsafe.FenceSafe(oneLine(r.Steps[i].Title)), in)
 		}
 	}
 	if b.Len() == 0 {
@@ -179,6 +189,55 @@ func filesBlock(r Run, m int) string {
 		list = cutText(list, maxFilesBlock) + "\n"
 	}
 	return promptFiles + "\n" + list
+}
+
+// promptRepos heads the section of a run across several repositories.
+const promptRepos = "===== Repositories ====="
+
+// reposBlock tells the agent of step m of a run across several
+// repositories where the step works: each repository's worktree, name,
+// branch and base (tasks, from the host), the working directory first, and
+// what is not part of the step. "" for a run in one repository.
+func reposBlock(r Run, m int, tasks map[string]feature.AgentTask) string {
+	idx := r.stepRepos(m)
+	if len(idx) == 0 {
+		return ""
+	}
+	line := func(i int, here string) string {
+		t := tasks[r.Repos[i].Task]
+		return fmt.Sprintf("- %s%s: repository %s, branch %s (from %s)\n",
+			textsafe.FenceSafe(oneLine(t.Worktree)), here, textsafe.FenceSafe(r.Repos[i].Name), textsafe.FenceSafe(oneLine(t.Branch)), textsafe.FenceSafe(oneLine(t.Base)))
+	}
+	var b strings.Builder
+	b.WriteString(promptRepos + "\n")
+	fmt.Fprintf(&b, "This run works in %d repositories, each in its own worktree on its own branch.", len(r.Repos))
+	switch {
+	case len(idx) == 1:
+		b.WriteString(" This step works in one of them, your working directory:\n")
+		b.WriteString(line(idx[0], " (your working directory)"))
+	default:
+		b.WriteString(" This step works in:\n")
+		for _, i := range idx {
+			here := ""
+			if i == 0 { // the chat runs in the lead's worktree
+				here = " (your working directory)"
+			}
+			b.WriteString(line(i, here))
+		}
+		if r.Steps[m].Kind == KindAgent {
+			b.WriteString("Commit in each folder on its own branch.\n")
+		}
+	}
+	var others []string
+	for i := range r.Repos {
+		if !slices.Contains(idx, i) {
+			others = append(others, textsafe.FenceSafe(r.Repos[i].Name))
+		}
+	}
+	if len(others) > 0 {
+		b.WriteString("The run's other repositories (" + strings.Join(others, ", ") + ") are not part of this step: do not change them.\n")
+	}
+	return b.String()
 }
 
 func oneLine(s string) string {

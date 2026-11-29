@@ -3,6 +3,7 @@ package workflows
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -27,6 +28,7 @@ func (e *engine) start(ctx context.Context) {
 	changed := false
 	kept := make([]Run, 0, len(runs))
 	var continued []Run
+	repoTasks := e.repoTasks(ctx, runs)
 	for _, r := range runs {
 		if validRun(r) != nil || slices.ContainsFunc(kept, func(k Run) bool { return k.ID == r.ID }) {
 			changed = true // not a run this engine wrote
@@ -34,6 +36,14 @@ func (e *engine) start(ctx context.Context) {
 		}
 		next, over := boundKept(r)
 		changed = changed || over
+		if why := reposProblem(next, repoTasks); why != "" {
+			// A run across several repositories goes on in all of them or
+			// not at all: nothing is continued, paused or left waiting.
+			next = next.ReposLost(why, now)
+			changed = true
+			kept = append(kept, next)
+			continue
+		}
 		ok, reason := next.Continuable()
 		switch {
 		case ok && resume:
@@ -67,6 +77,45 @@ func (e *engine) start(ctx context.Context) {
 	}
 	e.sweepArtifacts() // copies of runs that are not stored any more
 	e.kick()
+}
+
+// repoTasks reads the agent tasks of the runs across several repositories
+// that are not over, in one call.
+func (e *engine) repoTasks(ctx context.Context, runs []Run) map[string]feature.AgentTask {
+	var ids []string
+	for _, r := range runs {
+		if r.multi() && !r.Over() && validRun(r) == nil {
+			ids = append(ids, r.tasks()...)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	cctx, cancel := context.WithTimeout(ctx, tasksTimeout)
+	defer cancel()
+	return e.host.AgentTasks(cctx, ids)
+}
+
+// reposProblem says why a run across several repositories cannot go on in
+// all of them, "" when every repository's task is there, its worktree
+// exists and it is still in the group of the lead's task.
+func reposProblem(r Run, tasks map[string]feature.AgentTask) string {
+	if !r.multi() || r.Over() {
+		return ""
+	}
+	lead := tasks[r.Repos[0].Task]
+	for _, rr := range r.Repos {
+		t, ok := tasks[rr.Task]
+		switch {
+		case !ok:
+			return fmt.Sprintf("the agent task of %s was removed: this run cannot go on in all of its repositories. Remove the run, or start it again", rr.Name)
+		case t.Stale || t.Worktree == "":
+			return fmt.Sprintf("the worktree of %s (%s) is gone: this run cannot go on in all of its repositories. Restore the worktree and Retry, or remove the run", rr.Name, t.Worktree)
+		case t.Joint == "" || t.Joint != lead.Joint:
+			return fmt.Sprintf("the agent task of %s is no longer in the run's group of tasks: this run cannot go on in all of its repositories. Remove the run, or start it again", rr.Name)
+		}
+	}
+	return ""
 }
 
 // launchContinue takes the step r continues after a restart (Continuing):
@@ -188,7 +237,7 @@ func (e *engine) taskRunLocked(taskID string) (Run, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for i := len(e.runs) - 1; i >= 0; i-- {
-		if e.runs[i].Task == taskID {
+		if slices.Contains(e.runs[i].tasks(), taskID) {
 			return e.runs[i], true
 		}
 	}

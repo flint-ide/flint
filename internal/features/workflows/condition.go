@@ -46,37 +46,71 @@ type condResult struct {
 	stopped   bool
 }
 
-// changeSet reads the files a run's task changed once, for every condition
-// that asks: the members of a group read the same answer, taken before any
-// of them started (their scripts change the worktree while they run).
+// changeSet reads the files a run's tasks changed once each, for every
+// condition that asks: the members of a group read the same answer, taken
+// before any of them started (their scripts change the worktree while they
+// run).
 type changeSet struct {
 	e     *engine
-	task  string
-	read  bool
-	paths []string
-	note  string // why Flint could not tell ("" when paths is the answer)
+	reads map[string]changeRead
 }
 
-// get reads the changed files, the first time only.
-func (c *changeSet) get(ctx context.Context) ([]string, string) {
-	if c.read {
-		return c.paths, c.note
+// changeRead is what one task's read found: its changed files, or why Flint
+// could not tell ("" when paths is the answer).
+type changeRead struct {
+	paths []string
+	note  string
+}
+
+// get reads the files task changed, the first time only.
+func (c *changeSet) get(ctx context.Context, task string) ([]string, string) {
+	if cr, ok := c.reads[task]; ok {
+		return cr.paths, cr.note
 	}
-	t, ok := c.e.host.AgentTasks(ctx, []string{c.task})[c.task]
+	var cr changeRead
+	t, ok := c.e.host.AgentTasks(ctx, []string{task})[task]
 	switch {
 	case !ok || t.Stale || t.Worktree == "" || t.Base == "":
-		c.note = "could not tell which files changed (the task has no worktree or base branch): the step runs"
+		cr.note = "could not tell which files changed (the task has no worktree or base branch): the step runs"
 	default:
 		paths, err := c.e.changedPaths(ctx, t.Worktree, t.Base)
 		if err != nil {
-			c.note = fmt.Sprintf("could not tell which files changed (%v): the step runs", err)
+			cr.note = fmt.Sprintf("could not tell which files changed (%v): the step runs", err)
 		}
-		c.paths = paths
+		cr.paths = paths
 	}
 	if ctx.Err() == nil { // a stopped read is no answer to keep
-		c.read = true
+		if c.reads == nil {
+			c.reads = map[string]changeRead{}
+		}
+		c.reads[task] = cr
 	}
-	return c.paths, c.note
+	return cr.paths, cr.note
+}
+
+// stepChanged reads the changed files of the repositories step m works in:
+// every path of every one of them, each matched against its own top, and a
+// note when Flint could not tell for one (naming the repository in a run
+// across several).
+func (c *changeSet) stepChanged(ctx context.Context, r Run, m int) (lists [][]string, note string) {
+	tasks := []string{r.Task}
+	if idx := r.stepRepos(m); len(idx) > 0 {
+		tasks = tasks[:0]
+		for _, i := range idx {
+			tasks = append(tasks, r.Repos[i].Task)
+		}
+	}
+	for k, t := range tasks {
+		paths, n := c.get(ctx, t)
+		if n != "" {
+			if r.multi() {
+				n = r.Repos[r.stepRepos(m)[k]].Name + ": " + n
+			}
+			return nil, n
+		}
+		lists = append(lists, paths)
+	}
+	return lists, ""
 }
 
 // conditionHolds applies the decided condition res of the start s and
@@ -111,17 +145,23 @@ func (e *engine) evalCondition(ctx context.Context, r Run, m int, changes *chang
 		return condResult{why: fmt.Sprintf("if %s: %s %s", conditionText(c, r.Steps), r.titleOf(c.Step), outcomeWords(got))}
 	}
 	patterns := strings.Join(c.Changed, ", ")
-	paths, note := changes.get(ctx)
+	lists, note := changes.stepChanged(ctx, r, m)
 	if ctx.Err() != nil {
 		return condResult{stopped: true}
 	}
 	if note != "" {
 		return condResult{holds: true, note: note}
 	}
-	match, path, err := anyMatch(ctx, c.Changed, paths)
+	match, path := false, ""
+	for _, paths := range lists {
+		var err error
+		if match, path, err = anyMatch(ctx, c.Changed, paths); err != nil {
+			return condResult{stopped: true}
+		} else if match {
+			break
+		}
+	}
 	switch {
-	case err != nil:
-		return condResult{stopped: true}
 	case match != c.Not:
 		return condResult{holds: true}
 	case c.Not:

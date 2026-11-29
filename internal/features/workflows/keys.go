@@ -270,10 +270,14 @@ func checkGroups(steps []Step) error {
 			if s.Kind != KindScript {
 				continue
 			}
-			if slices.Contains(runs, s.Run) {
+			key := s.Run + "\x00" + s.Repo // the same configuration in two repositories is fine
+			if slices.Contains(runs, key) {
+				if s.Repo != "" {
+					return fmt.Errorf("two steps of the group %q run %s in %s", name, s.Run, s.Repo)
+				}
 				return fmt.Errorf("two steps of the group %q run %s", name, s.Run)
 			}
-			runs = append(runs, s.Run)
+			runs = append(runs, key)
 		}
 		i = hi
 	}

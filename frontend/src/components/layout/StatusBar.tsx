@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { StatusBar as KitStatusBar, StatusItem, StatusSpacer } from '@flint-ide/ui'
 import { useEditor } from '../../store/editor'
 import { useAgentChat } from '../../store/agentChat'
@@ -7,7 +8,9 @@ import { formatCost, formatTokens, hasUsage, sumTotals, usageTooltip } from '../
 import { useWorkspace } from '../../store/workspace'
 import { displayPath, rootLabels, rootOf } from '../../lib/workspaceRoots'
 import { useTerminal } from '../../store/terminal'
-import { useLsp } from '../../store/lsp'
+import { explainNoServer, useLsp } from '../../store/lsp'
+import { suggestionOf } from '../../lib/lspSuggestion'
+import { showExtensionInSettings } from '../../store/extensionFocus'
 import { fileTypeFor } from '../../lib/fileTypes'
 import { showToast } from '../../store/dialog'
 import { useGit } from '../../store/git'
@@ -129,6 +132,25 @@ function CompletionsWidget() {
   )
 }
 
+/**
+ * The extension to suggest for a file no language serves, from what Go has
+ * cached of the default catalog. Asked only when the file has no language
+ * server; clicking the item opens the extension in Settings ▸ Extensions, and
+ * the install there asks for its permissions as usual.
+ */
+function useExtensionSuggestion(path: string | null, wanted: boolean) {
+  const [found, setFound] = useState<{ path: string; st: Awaited<ReturnType<typeof explainNoServer>> } | null>(null)
+  useEffect(() => {
+    if (!path || !wanted) return
+    let stale = false
+    void explainNoServer(path).then((st) => !stale && setFound({ path, st }))
+    return () => {
+      stale = true
+    }
+  }, [path, wanted])
+  return path && wanted && found?.path === path ? suggestionOf(found.st) : undefined
+}
+
 /** Language server state for the active file; click shows details / install hint. */
 function LspWidget({ path }: { path: string | null }) {
   const statuses = useLsp((s) => s.statuses)
@@ -136,6 +158,14 @@ function LspWidget({ path }: { path: string | null }) {
   const kind = path ? fileTypeFor(path) : undefined
   const lang = kind?.server ? kind.language : undefined
   const st = lang ? statuses[lang] : undefined
+  const suggestion = useExtensionSuggestion(path, !lang)
+  if (suggestion) {
+    return (
+      <StatusItem className="status-lsp unavailable" tip={suggestion.message} onClick={() => showExtensionInSettings(suggestion.extension)}>
+        ⓘ {suggestion.label}
+      </StatusItem>
+    )
+  }
   if (!st) return null
   const icon = st.state === 'ready' ? '●' : st.state === 'starting' ? '◌' : '⚠'
   return (

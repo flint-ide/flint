@@ -84,6 +84,18 @@ export function loadFileTypes(): Promise<void> {
   )
 }
 
+/**
+ * Why a file has no language server, and the extension of the default catalog
+ * that would add one (cached on this machine, no request). Undefined while
+ * unknown, and for a file that has a server.
+ */
+export function explainNoServer(path: string): Promise<lsp.Status | undefined> {
+  return LSP.Explain(path).then(
+    (st) => (st.state ? st : undefined),
+    () => undefined,
+  )
+}
+
 let subscribed = false
 export function subscribeLspEvents(): void {
   if (subscribed) return

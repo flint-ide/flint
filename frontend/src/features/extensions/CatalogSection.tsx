@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { ExtensionStateBadge } from './ExtensionStateBadge'
 import { uninstallExtension, useExtensions } from './store'
 import { installFromCatalog, loadCatalog, useCatalog, type Entry } from './catalogStore'
+import { useFocusedExtensionCard } from '../../store/extensionFocus'
 import { catalogRows, sentence, type CatalogRow, type CatalogStatus } from './catalogModel'
 
 const STATUS_LABELS: Record<CatalogStatus, string> = {
@@ -51,8 +52,10 @@ export function CatalogSection() {
 function CatalogCard({ row }: { row: CatalogRow<Entry> }) {
   const { entry, status, installedVersion } = row
   const busy = useCatalog((s) => s.busy.includes(entry.folder))
+  const { elementId, ref, focused } = useFocusedExtensionCard(entry.id)
   const kind = entry.program ? 'Program' : entry.themes > 0 ? `${entry.themes} color theme${entry.themes === 1 ? '' : 's'}` : 'Data only'
   return (
+    <div id={elementId} ref={ref} className={focused ? 'extension-focused' : undefined}>
     <Card className="extension-card"><CardContent>
       <div className="extension-head">
         <strong>{entry.name}</strong>
@@ -79,5 +82,6 @@ function CatalogCard({ row }: { row: CatalogRow<Entry> }) {
         )}
       </div>
     </CardContent></Card>
+    </div>
   )
 }

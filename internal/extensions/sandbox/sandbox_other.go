@@ -20,3 +20,8 @@ func wrap(Policy, Support, []string) (launchSpec, error) {
 func launch(launchSpec, []string) error { return errors.New("no sandbox on " + runtime.GOOS) }
 
 func launcherPath() (string, error) { return os.Executable() }
+
+// ProbeLoopback: no sandbox, so no loopback of its own.
+func ProbeLoopback() (ok bool, reason string) {
+	return false, "Flint has no sandbox for " + runtime.GOOS
+}

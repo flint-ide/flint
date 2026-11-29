@@ -4,7 +4,9 @@
 //
 //   - Linux: Landlock (files; TCP on kernels whose Landlock has network
 //     rules; signals and abstract sockets on newer ones), a seccomp filter
-//     that refuses new sockets, and no_new_privs. Go can't run code between
+//     that refuses new sockets, and no_new_privs; for a script step with
+//     a loopback of its own, a user and network namespace (netns_linux.go).
+//     Go can't run code between
 //     fork and exec, so Flint starts itself in a launcher mode (Main) that
 //     applies the restrictions to itself and then execs the program.
 //   - macOS: sandbox-exec with a generated profile. Apple marks sandbox-exec
@@ -47,6 +49,12 @@ type Support struct {
 	// Gaps are protections of the full profile this system lacks, as
 	// sentences for the user (an older kernel).
 	Gaps []string
+	// Loopback: a policy with Loopback can be enforced here (a private
+	// network namespace on Linux, always on macOS); LoopbackReason says
+	// why not. Probe leaves both unset: ProbeLoopback fills them, since
+	// finding out on Linux starts a process.
+	Loopback       bool
+	LoopbackReason string
 
 	// landlockABI and seccomp are what the Linux launcher may use.
 	landlockABI int
@@ -62,6 +70,12 @@ type launchSpec struct {
 	Linux *LinuxRules `json:"linux,omitempty"`
 	// OpenFiles caps RLIMIT_NOFILE; core dumps are always turned off.
 	OpenFiles uint64 `json:"openFiles"`
+	// Stage is 2 in the launcher a Linux launcher started in new
+	// namespaces (LinuxRules.PrivateNetwork); 0 otherwise.
+	Stage int `json:"stage,omitempty"`
+	// ProbeOnly: stage 2 brings its loopback up and exits 0 instead of
+	// running Argv (ProbeLoopback).
+	ProbeOnly bool `json:"probeOnly,omitempty"`
 }
 
 // Command returns how to start argv (an absolute program path and its

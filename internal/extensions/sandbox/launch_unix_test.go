@@ -3,6 +3,7 @@
 package sandbox
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // What the real sandbox tests of both systems share: an extension's folders
@@ -110,11 +112,47 @@ func start(t *testing.T, p Policy, s Support, argv []string, env ...string) ([]b
 	return out, err
 }
 
+// helperCommand is the helper, confined by p, to try ops with env added.
+func helperCommand(t *testing.T, program string, p Policy, s Support, env []string, ops ...op) *exec.Cmd {
+	t.Helper()
+	launcher, err := Launcher()
+	if err != nil {
+		t.Fatal(err)
+	}
+	args, more, err := Command(launcher, p, s, []string{program})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(ops)
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Env = append(append([]string{"PATH=" + os.Getenv("PATH"), helperEnv + "=" + string(raw)}, env...), more...)
+	return cmd
+}
+
+// startHelper runs helperCommand and returns its output.
+func startHelper(t *testing.T, program string, p Policy, s Support, env []string, ops ...op) ([]byte, error) {
+	t.Helper()
+	cmd := helperCommand(t, program, p, s, env, ops...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil && stderr.Len() > 0 {
+		t.Logf("stderr: %s", stderr.String())
+	}
+	return out, err
+}
+
 // tryAll runs the helper confined and returns what each op did.
 func tryAll(t *testing.T, pl place, p Policy, s Support, ops ...op) []result {
 	t.Helper()
+	return tryAllEnv(t, pl, p, s, nil, ops...)
+}
+
+// tryAllEnv is tryAll with env added to the helper's environment.
+func tryAllEnv(t *testing.T, pl place, p Policy, s Support, env []string, ops ...op) []result {
+	t.Helper()
 	raw, _ := json.Marshal(ops)
-	out, err := start(t, p, s, []string{pl.program}, helperEnv+"="+string(raw))
+	out, err := start(t, p, s, []string{pl.program}, append([]string{helperEnv + "=" + string(raw)}, env...)...)
 	if err != nil {
 		t.Fatalf("the confined program did not run: %v", err)
 	}
@@ -158,4 +196,48 @@ func listener(t *testing.T) string {
 		}
 	}()
 	return l.Addr().String()
+}
+
+func init() {
+	extraOps["echo"] = echoLoopback
+	extraOps["tmpdir"] = writeTmpdir
+}
+
+// echoLoopback listens on addr, dials it and exchanges a line.
+func echoLoopback(addr string) (string, error) {
+	l, err := net.Listen("tcp", addr)
+	if err != nil {
+		return "", err
+	}
+	defer l.Close()
+	go func() {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		line, _ := bufio.NewReader(c).ReadString('\n')
+		_, _ = c.Write([]byte("echo " + line))
+	}()
+	c, err := net.DialTimeout("tcp", l.Addr().String(), 2*time.Second)
+	if err != nil {
+		return "", err
+	}
+	defer c.Close()
+	if _, err := c.Write([]byte("hello\n")); err != nil {
+		return "", err
+	}
+	_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
+	line, err := bufio.NewReader(c).ReadString('\n')
+	return strings.TrimSpace(line), err
+}
+
+// writeTmpdir writes and removes a file in $TMPDIR and says which it is.
+func writeTmpdir(string) (string, error) {
+	f, err := os.CreateTemp("", "x")
+	if err != nil {
+		return "", err
+	}
+	f.Close()
+	return os.Getenv("TMPDIR"), os.Remove(f.Name())
 }

@@ -77,20 +77,46 @@ func seccompAvailable() bool {
 	return errno == 0
 }
 
-// wrap: on Linux the launcher applies the rules itself and runs argv.
+// wrap: on Linux the launcher applies the rules itself and runs argv. A
+// policy with its own loopback needs a system that can make one (s from
+// ProbeLoopback): without, it fails rather than run with no confinement of
+// the network.
 func wrap(p Policy, s Support, argv []string) (launchSpec, error) {
 	rules := p.LinuxRules(s.landlockABI, s.seccomp)
+	if rules.PrivateNetwork && !s.Loopback {
+		why := s.LoopbackReason
+		if why == "" {
+			why = "not checked"
+		}
+		return launchSpec{}, fmt.Errorf("sandbox: its own loopback is not available here (%s)", why)
+	}
 	return launchSpec{Argv: argv, Linux: &rules}, nil
 }
 
 // launch confines this process (this thread: the caller locked it) and
-// replaces it with the program. It returns only on failure.
+// replaces it with the program. It returns only on failure. With a private
+// network it first starts itself again in new namespaces (stage 1, which
+// waits and never returns), and that second launcher (stage 2) brings its
+// loopback up before it confines itself.
 func launch(spec launchSpec, env []string) error {
 	if spec.Linux == nil {
 		return errors.New("no rules to apply")
 	}
 	if err := setLimits(spec.OpenFiles); err != nil {
 		return fmt.Errorf("resource limits: %w", err)
+	}
+	switch {
+	case spec.Linux.PrivateNetwork && spec.Stage != 2:
+		return namespaceStage(spec, env)
+	case spec.Linux.PrivateNetwork:
+		if err := privateLoopback(); err != nil {
+			return fmt.Errorf("its own loopback: %w", err)
+		}
+		if spec.ProbeOnly {
+			os.Exit(0)
+		}
+	case spec.ProbeOnly:
+		return errors.New("nothing to probe")
 	}
 	if err := applyRules(*spec.Linux); err != nil {
 		return err

@@ -19,7 +19,9 @@ import (
 //     policy's paths (file names and attributes stay visible, so path
 //     lookups work); the system itself stays readable;
 //   - no socket unless the policy allows the network or local sockets (the
-//     two are not told apart here: Support.Gaps says so);
+//     two are not told apart here: Support.Gaps says so), or with Loopback
+//     only the computer's localhost (and Unix sockets with LocalSockets);
+//   - with Terminals, the pseudo-terminal devices may be written;
 //   - only the extension's own files (and its interpreters) can be run,
 //     unless the policy allows other programs;
 //   - signals only reach the sandboxed processes themselves.
@@ -59,7 +61,17 @@ func (p Policy) DarwinProfile() (string, error) {
 	if err := rule("allow", "file-read-data", "subpath", readable); err != nil {
 		return "", err
 	}
-	if !p.Network && !p.LocalSockets {
+	if p.Terminals {
+		b.WriteString(darwinTerminals)
+	}
+	switch {
+	case p.Network:
+	case p.Loopback:
+		b.WriteString(darwinLoopback)
+		if p.LocalSockets {
+			b.WriteString(darwinLocalSockets)
+		}
+	case !p.LocalSockets:
 		b.WriteString("(deny network*)\n")
 	}
 	if !p.ExecAny {
@@ -74,6 +86,17 @@ func (p Policy) DarwinProfile() (string, error) {
 	b.WriteString("(deny signal)\n(allow signal (target self))\n(allow signal (target same-sandbox))\n")
 	return b.String(), nil
 }
+
+// The profile's parts for Policy.Loopback, LocalSockets with it, and
+// Terminals. localhost covers 127.0.0.1 and ::1.
+const (
+	darwinLoopback = "(deny network*)\n" +
+		"(allow network-bind network-inbound (local ip \"localhost:*\"))\n" +
+		"(allow network-outbound (remote ip \"localhost:*\"))\n"
+	darwinLocalSockets = "(allow network* (local unix-socket))\n" +
+		"(allow network-outbound (remote unix-socket))\n"
+	darwinTerminals = "(allow file-write-data\n  (literal \"/dev/ptmx\")\n  (regex #\"^/dev/ttys[0-9]+$\"))\n"
+)
 
 // denyWrite closes paths inside the write allowance again: each as a
 // subpath (the path itself, a file or a folder, and everything under it)

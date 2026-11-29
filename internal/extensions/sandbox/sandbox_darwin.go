@@ -71,3 +71,7 @@ func launch(spec launchSpec, env []string) error {
 }
 
 func launcherPath() (string, error) { return os.Executable() }
+
+// ProbeLoopback: the profile always limits a step to localhost here (the
+// computer's own: macOS has no private one for an unprivileged process).
+func ProbeLoopback() (ok bool, reason string) { return true, "" }

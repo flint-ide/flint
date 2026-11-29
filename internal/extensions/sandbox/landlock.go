@@ -49,6 +49,13 @@ type LinuxRules struct {
 	// every address family except SocketFamilies.
 	SocketFilter   bool     `json:"socketFilter"`
 	SocketFamilies []uint32 `json:"socketFamilies,omitempty"`
+	// PrivateNetwork runs the program in a user and network namespace of
+	// its own, whose loopback the launcher brings up: it reaches nothing
+	// but that loopback, whatever the protocol (Policy.Loopback). Landlock
+	// cannot say "loopback only": its network rules filter TCP bind and
+	// connect by port, never by address, and see neither UDP nor Unix
+	// sockets.
+	PrivateNetwork bool `json:"privateNetwork,omitempty"`
 }
 
 // Address families the socket filter can leave open (linux/socket.h).
@@ -80,6 +87,10 @@ var linuxSystemPaths = []string{
 // linuxDevices may be read and written: the data sinks and sources.
 var linuxDevices = []string{"/dev/null", "/dev/zero", "/dev/full", "/dev/random", "/dev/urandom"}
 
+// linuxTerminals are what Policy.Terminals opens: the multiplexer and the
+// folder of the terminals it makes (which also holds the user's others).
+var linuxTerminals = []string{"/dev/ptmx", "/dev/pts"}
+
 // linuxSystem: p is one of the system paths or inside one.
 func linuxSystem(p string) bool { return containsPath(linuxSystemPaths, p) }
 
@@ -109,14 +120,26 @@ func (p Policy) LinuxRules(abi int, seccomp bool) LinuxRules {
 		device |= fsIoctlDev
 	}
 	r := LinuxRules{ABI: abi, HandledFS: handled}
-	if !p.Network && abi >= 4 {
-		r.HandledNet = netBindTCP | netConnectTCP
-	}
-	if !p.Network || !p.LocalSockets {
-		r.SocketFilter = seccomp
-		if p.Network {
+	switch {
+	case p.Network:
+		if !p.LocalSockets {
+			r.SocketFilter = seccomp
 			r.SocketFamilies = []uint32{afInet, afInet6, afNetlink}
 		}
+	case p.Loopback:
+		// The namespace is the confinement: TCP, UDP and the rest are free
+		// inside it, and only its loopback is there.
+		r.PrivateNetwork = true
+		r.SocketFilter = seccomp
+		r.SocketFamilies = []uint32{afInet, afInet6, afNetlink}
+		if p.LocalSockets {
+			r.SocketFamilies = append(r.SocketFamilies, afUnix)
+		}
+	default:
+		if abi >= 4 {
+			r.HandledNet = netBindTCP | netConnectTCP
+		}
+		r.SocketFilter = seccomp
 		if p.LocalSockets {
 			r.SocketFamilies = []uint32{afUnix}
 		}
@@ -141,6 +164,13 @@ func (p Policy) LinuxRules(abi int, seccomp bool) LinuxRules {
 	}
 	for _, dev := range linuxDevices {
 		add(dev, device)
+	}
+	if p.Terminals {
+		// A new pseudo-terminal is /dev/pts/N, N unknown beforehand; its
+		// set-up (TIOCGPTN, TIOCSPTLCK) and window sizes are ioctls.
+		for _, dev := range linuxTerminals {
+			add(dev, device)
+		}
 	}
 	add(p.ExtensionDir, read|fsExecute)
 	for _, f := range p.ExecFiles {

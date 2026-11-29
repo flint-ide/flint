@@ -62,9 +62,19 @@ type Policy struct {
 	ExecFiles []string
 	ExecAny   bool
 	// Network: Internet sockets (IPv4, IPv6) may be opened. LocalSockets:
-	// Unix sockets may. macOS can only allow or deny both together.
+	// Unix sockets may. macOS can only allow or deny both together, except
+	// with Loopback.
 	Network      bool
 	LocalSockets bool
+	// Loopback, without Network: the process gets a loopback and nothing
+	// else (a script step's sandboxNetwork "loopback"). On Linux it is a
+	// private one, in a network namespace of its own (Support.Loopback must
+	// say this system can make one); on macOS it is the computer's
+	// localhost. Only BuildScript sets it.
+	Loopback bool
+	// Terminals: pseudo-terminals may be opened (/dev/ptmx and /dev/pts on
+	// Linux, /dev/ttys* on macOS). Only BuildScript sets it.
+	Terminals bool
 	// Protected are the places the macOS profile closes before it opens the
 	// paths above (Linux denies everything not listed anyway).
 	Protected []string

@@ -160,7 +160,7 @@ No test needs a real agent or the network; fakes on `PATH` as in `claude/fakecla
 - **Every chat**, including chats in a workspace folder (needs a way to give git its `.git` folder without hooks and config on Linux) and agents started in a terminal tab.
 - **Confined chats in the background session host** (the host does not get Flint's context; it would need the confinement in the start request and its own launcher). Until then a confined chat ends with the window.
 - **Per-defined-agent sandbox settings** (more writable folders, no network, always confined) in `internal/agentdefs`, through `a.agentSandbox`'s `def` parameter.
-- **A network allow-list** (only the model provider's hosts): needs a proxy or a firewall Flint doesn't have; Landlock and `sandbox-exec` filter by port or not at all.
+- **A network allow-list** (only the model provider's hosts): designed in [agent-network.md](agent-network.md) (`agentTasks.sandboxNetwork: "allowlist"`, a per-chat egress proxy, the agent in its own network namespace on Linux).
 - **Fewer prompts in a confined chat** (auto-approving commands the sandbox bounds).
 - **Replacing Claude Code's own sandbox** where it cannot nest, as for Codex on macOS.
 - **A chip on agent task rows** in the tasks panel; the chat header and the step card show it.

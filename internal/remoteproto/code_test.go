@@ -211,3 +211,30 @@ func TestMethodWait(t *testing.T) {
 		t.Error("MethodWait")
 	}
 }
+
+// Displayed text and text that reaches the document lose bidi and control
+// characters (tab and newline stay).
+func TestCodeTextIsCleaned(t *testing.T) {
+	const dirty = "a‮b\x1b[31m\x00c\td\ne⁦"
+	const clean = "ab[31mc\td\ne"
+	c := &CompletionResult{Items: []CompletionItem{{Label: dirty, Detail: dirty, Documentation: dirty, InsertText: dirty, FilterText: dirty, SortText: dirty,
+		Edit: &TextEdit{NewText: dirty}}}}
+	if err := c.Check(); err != nil {
+		t.Fatal(err)
+	}
+	it := c.Items[0]
+	for name, got := range map[string]string{"label": it.Label, "detail": it.Detail, "doc": it.Documentation, "insert": it.InsertText,
+		"filter": it.FilterText, "sort": it.SortText, "edit": it.Edit.NewText} {
+		if got != clean {
+			t.Errorf("%s = %q, want %q", name, got, clean)
+		}
+	}
+	h := &HoverResult{Text: dirty}
+	if err := h.Check(); err != nil || h.Text != clean {
+		t.Errorf("hover = %q, %v", h.Text, err)
+	}
+	l := &LocationsResult{Locations: []Location{{Path: "a.go", Preview: dirty}}}
+	if err := l.Check(); err != nil || l.Locations[0].Preview != clean {
+		t.Errorf("preview = %q, %v", l.Locations[0].Preview, err)
+	}
+}

@@ -326,13 +326,18 @@ func (r *CompletionResult) Check() error {
 		if it.Kind < 0 || it.Kind > 1000 || !utf8.ValidString(it.Label+it.Detail+it.Documentation+it.InsertText+it.FilterText+it.SortText) {
 			return errors.New("completion item")
 		}
-		it.Label, it.Detail, it.InsertText = Cut(it.Label, MaxCodeText), Cut(it.Detail, MaxCodeText), Cut(it.InsertText, MaxCodeDoc)
-		it.FilterText, it.SortText = Cut(it.FilterText, MaxCodeText), Cut(it.SortText, MaxCodeText)
-		it.Documentation = Cut(it.Documentation, MaxCodeDoc)
+		// Everything is stripped, not refused, of control characters other
+		// than tab and newline and of bidi and other format characters
+		// (CleanText): insertText and edit text reach the document, where a
+		// hidden or reordering character would be a trojan-source attack.
+		it.Label, it.Detail, it.InsertText = Cut(CleanText(it.Label), MaxCodeText), Cut(CleanText(it.Detail), MaxCodeText), Cut(CleanText(it.InsertText), MaxCodeDoc)
+		it.FilterText, it.SortText = Cut(CleanText(it.FilterText), MaxCodeText), Cut(CleanText(it.SortText), MaxCodeText)
+		it.Documentation = Cut(CleanText(it.Documentation), MaxCodeDoc)
 		if it.Edit != nil {
 			if it.Edit.Range.Check() != nil || len(it.Edit.NewText) > MaxCodeDoc || !utf8.ValidString(it.Edit.NewText) {
 				return errors.New("completion edit")
 			}
+			it.Edit.NewText = CleanText(it.Edit.NewText)
 		}
 	}
 	return nil
@@ -348,7 +353,7 @@ func (r *HoverResult) Check() error {
 	if !utf8.ValidString(r.Text) {
 		return errors.New("hover text")
 	}
-	r.Text = Cut(r.Text, MaxHover)
+	r.Text = Cut(CleanText(r.Text), MaxHover)
 	return nil
 }
 
@@ -380,7 +385,7 @@ func (r *LocationsResult) Check() error {
 		if l.Path == "" || CheckPath(l.Path) != nil || l.Range.Check() != nil || !utf8.ValidString(l.Preview) {
 			return errors.New("location")
 		}
-		l.Preview = Cut(l.Preview, MaxCodeText)
+		l.Preview = Cut(CleanText(l.Preview), MaxCodeText)
 	}
 	return nil
 }

@@ -203,8 +203,9 @@ export class Listing {
 
     /**
      * Sandbox is how script steps run here (scripts.go): SandboxOn,
-     * SandboxOff or SandboxUnavailable (on, but this system has none: a
-     * script step fails).
+     * SandboxOff, SandboxUnconfined (on, but there is none and the user
+     * allowed running without it: Windows) or SandboxUnavailable (on, but
+     * this system has none: a script step fails).
      */
     "sandbox": string;
 

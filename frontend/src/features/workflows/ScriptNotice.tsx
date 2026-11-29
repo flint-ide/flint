@@ -37,7 +37,7 @@ export function ScriptNotice({
       {consent && <span>{consent}</span>}
       {notice.warn && (
         <span className="wf-buttons">
-          {allowed && dir && sandbox === 'off' && (
+          {allowed && dir && (sandbox === 'off' || sandbox === 'unconfined') && (
             <Button variant="link" size="sm" type="button" title="Flint will ask again before the next run with script steps here" onClick={() => void forgetUnsandboxed(dir)}>
               Take back
             </Button>

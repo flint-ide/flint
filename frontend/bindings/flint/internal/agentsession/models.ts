@@ -655,6 +655,15 @@ export class SessionInfo {
      */
     "sandbox"?: SandboxView | null;
 
+    /**
+     * Unconfined is set for a chat that runs without a sandbox because the
+     * user allowed it on Windows ("Windows: no sandbox"); UnconfinedNotes
+     * are the confinement settings that are not enforced for it. Never set
+     * on macOS and Linux.
+     */
+    "unconfined"?: string;
+    "unconfinedNotes"?: string[];
+
     /** Creates a new SessionInfo instance. */
     constructor($$source: Partial<SessionInfo> = {}) {
         if (!("id" in $$source)) {
@@ -679,12 +688,16 @@ export class SessionInfo {
     static createFrom($$source: any = {}): SessionInfo {
         const $$createField5_0 = $$createType14;
         const $$createField6_0 = $$createType16;
+        const $$createField8_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("profile" in $$parsedSource) {
             $$parsedSource["profile"] = $$createField5_0($$parsedSource["profile"]);
         }
         if ("sandbox" in $$parsedSource) {
             $$parsedSource["sandbox"] = $$createField6_0($$parsedSource["sandbox"]);
+        }
+        if ("unconfinedNotes" in $$parsedSource) {
+            $$parsedSource["unconfinedNotes"] = $$createField8_0($$parsedSource["unconfinedNotes"]);
         }
         return new SessionInfo($$parsedSource as Partial<SessionInfo>);
     }

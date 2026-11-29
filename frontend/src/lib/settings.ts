@@ -17,6 +17,7 @@ import { coerceUsage, DEFAULT_USAGE, type UsageSettings } from './usageSettings'
 import { coercePromptSettings, DEFAULT_PROMPT_SETTINGS, type PromptSettings } from './prompts'
 import { coerceAgentReview, DEFAULT_AGENT_REVIEW, type AgentReviewSettings } from './reviewSettings'
 import { coerceCI, DEFAULT_CI, type CISettings } from './ci'
+import { coerceWindows, DEFAULT_WINDOWS, type WindowsSettings } from './windowsUnconfined'
 import { coerceOrchestration, DEFAULT_ORCHESTRATION, type OrchestrationSettings } from './orchestration'
 import { coercePRReview, DEFAULT_PR_REVIEW, type PRReviewSettings } from './prAgent'
 import { coerceGitHub, DEFAULT_GITHUB, type GitHubSettings } from './githubSettings'
@@ -106,6 +107,8 @@ export interface CoreSettings {
   agentReview: AgentReviewSettings
   /** Following your pull requests' CI: poll interval, log excerpt size, notifications. */
   orchestration: OrchestrationSettings
+  /** Windows-only switches, carried through saves as read (windowsUnconfined.ts). */
+  windows: WindowsSettings
   ci: CISettings
   /** Handing review comments to the agent: threads per draft, context lines (lib/prAgent.ts). */
   prReview: PRReviewSettings
@@ -149,6 +152,7 @@ export const DEFAULT_SETTINGS: CoreSettings = Object.freeze({
   prompts: DEFAULT_PROMPT_SETTINGS,
   agentReview: DEFAULT_AGENT_REVIEW,
   orchestration: DEFAULT_ORCHESTRATION,
+  windows: DEFAULT_WINDOWS,
   ci: DEFAULT_CI,
   prReview: DEFAULT_PR_REVIEW,
   github: DEFAULT_GITHUB,
@@ -302,6 +306,7 @@ function coerceCore(v: Record<string, unknown>): CoreSettings {
     prompts: coercePromptSettings(v.prompts),
     agentReview: coerceAgentReview(v.agentReview),
     orchestration: coerceOrchestration(v.orchestration),
+    windows: coerceWindows(v.windows),
     ci: coerceCI(v.ci),
     prReview: coercePRReview(v.prReview),
     github: coerceGitHub(v.github),

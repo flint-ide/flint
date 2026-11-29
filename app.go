@@ -208,6 +208,9 @@ type App struct {
 	// (remote_changes.go); set only by a headless daemon started with
 	// --allow-desktop.
 	remoteFeed atomic.Pointer[remotesession.Feed]
+	// remoteSearches are the remote workspaces' searches in flight, by machine
+	// (api_remote_workspace_files.go).
+	remoteSearches remoteSearches
 }
 
 // notifier sends a desktop notification; clicking it shows tab ("" for none).

@@ -59,16 +59,33 @@ func (l *LSPAPI) Supported(path string) bool { return lsp.Supported(path) }
 func (l *LSPAPI) Explain(path string) lsp.Status { return lsp.Explain(path) }
 
 // Open starts tracking a document; the server boots in the background.
-func (l *LSPAPI) Open(root, path, text string) lsp.Status { return l.app.lsp.Open(root, path, text) }
+func (l *LSPAPI) Open(root, path, text string) lsp.Status {
+	if localPath(root) != nil || localPath(path) != nil {
+		return lsp.Status{}
+	}
+	return l.app.lsp.Open(root, path, text)
+}
 
 // Change sends the document's full new text.
-func (l *LSPAPI) Change(path, text string) { l.app.lsp.Change(path, text) }
+func (l *LSPAPI) Change(path, text string) {
+	if localPath(path) == nil {
+		l.app.lsp.Change(path, text)
+	}
+}
 
 // Saved notifies the server that the file was written.
-func (l *LSPAPI) Saved(path string) { l.app.lsp.Saved(path) }
+func (l *LSPAPI) Saved(path string) {
+	if localPath(path) == nil {
+		l.app.lsp.Saved(path)
+	}
+}
 
 // Close stops tracking a document.
-func (l *LSPAPI) Close(path string) { l.app.lsp.Close(path) }
+func (l *LSPAPI) Close(path string) {
+	if localPath(path) == nil {
+		l.app.lsp.Close(path)
+	}
+}
 
 // Completion returns completion items at a position.
 func (l *LSPAPI) Completion(path string, line, character int) (lsp.CompletionList, error) {

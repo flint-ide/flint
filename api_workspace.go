@@ -141,6 +141,9 @@ func requireDir(path string) (string, error) {
 
 // ListDir lists one directory level for the file tree.
 func (w *WorkspaceAPI) ListDir(path string) ([]workspace.Entry, error) {
+	if err := localPath(path); err != nil {
+		return nil, err
+	}
 	return workspace.ListDir(path)
 }
 
@@ -175,11 +178,17 @@ func (w *WorkspaceAPI) FindFiles(roots []string, query string, limit int) (fuzzy
 
 // ReadFile loads a file for the editor.
 func (w *WorkspaceAPI) ReadFile(path string) (workspace.FileContent, error) {
+	if err := localPath(path); err != nil {
+		return workspace.FileContent{}, err
+	}
 	return workspace.ReadFile(path)
 }
 
 // WriteFile saves editor content to disk.
 func (w *WorkspaceAPI) WriteFile(path, content string) error {
+	if err := localPath(path); err != nil {
+		return err
+	}
 	return workspace.WriteFile(path, content)
 }
 

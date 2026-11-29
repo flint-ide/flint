@@ -26,6 +26,10 @@ import (
 // that puts an sshd above the bridge.
 var remoteTree clisock.Tree = clisock.SystemTree{}
 
+// remoteServesFiles is false in tests that stand for a daemon older than
+// stage (b): it serves runs, tasks and chats, and lists no file methods.
+var remoteServesFiles = true
+
 // Timings of the open questions kept for a desktop; tests shorten them.
 var (
 	// desktopGrace is how long a question stays open after the last desktop
@@ -52,7 +56,10 @@ func (a *App) remoteOptions(reg *cli.Registry, o *clisock.Options) {
 	feed := remotesession.NewFeed(func(n int) { slog.Info("remote sessions", "open", n) })
 	a.remoteFeed.Store(feed)
 	o.RemoteWho = func(pid int) (cli.Caller, error) { return clisock.ViaSSH(pid, remoteTree, a.callerFacts()) }
-	files := remotefs.New(remotefs.Config{Trusted: a.isTrusted})
+	var files remotesession.Files
+	if remoteServesFiles {
+		files = remotefs.New(remotefs.Config{Trusted: a.isTrusted})
+	}
 	o.Remote = func(open clisock.RemoteOpen) clisock.RemoteSession {
 		return remotesession.New(remotesession.Config{
 			RPC: open.RPC, Hangup: open.Hangup, Who: open.Who, Feed: feed, Files: files,

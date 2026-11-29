@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"flint/internal/testrun"
 	"flint/internal/textsafe"
@@ -182,6 +181,21 @@ func (e *engine) keepOutput(r Run, m, n int, text string, cut bool) (OutputFile,
 	return o, func() { e.releaseKept(r.ID, o.Size) }
 }
 
+// dropUnlisted removes the output file o of step m of run r that keepOutput
+// wrote when the step's record rec (nil when its end was not recorded)
+// does not list it as kept: it did not fit the run's bound once the step's
+// end was counted, or the run moved on. No file outlives its listing.
+func (e *engine) dropUnlisted(r Run, m int, o OutputFile, rec *Record) {
+	root := e.artifactsRoot()
+	if !o.Kept || root == "" {
+		return
+	}
+	if rec != nil && slices.ContainsFunc(rec.Outputs, func(x OutputFile) bool { return x.Attempt == o.Attempt && x.Kept }) {
+		return
+	}
+	_ = os.Remove(outputPath(root, r.ID, r.Steps[m].ID, o.Attempt))
+}
+
 // OutputContent is the kept output of one attempt of a script step.
 type OutputContent struct {
 	Step    string `json:"step"`
@@ -225,9 +239,8 @@ func (e *engine) output(r Run, step string, n int) (OutputContent, error) {
 	if err != nil {
 		return OutputContent{}, err
 	}
-	for len(data) > 0 && !utf8.Valid(data) && len(data) > maxOutputFile-4 {
-		data = data[:len(data)-1]
-	}
+	// keepOutput writes at most maxOutputFile bytes of valid UTF-8; a file
+	// changed since is read bounded and its invalid bytes replaced.
 	o := rec.Outputs[k]
 	return OutputContent{Step: r.Steps[i].ID, Attempt: n, Size: o.Size, Cut: o.Cut, Text: strings.ToValidUTF8(string(data), "�")}, nil
 }

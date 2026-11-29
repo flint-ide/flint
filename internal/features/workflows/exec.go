@@ -321,12 +321,19 @@ func (e *engine) takeScript(ctx context.Context, r Run, s stepStart) {
 	if err == nil && !res.Stopped && res.Error == "" && res.Code != 0 {
 		o.failures = scriptFailures(res.Log, res.Output)
 	}
-	_ = e.completeStep(id, s, func(r Run, m int, p policy, now int64) Run {
+	var rec *Record
+	err = e.completeStep(id, s, func(r Run, m int, p policy, now int64) Run {
 		if res.ID != "" {
 			r = r.withRunTab(m, res.ID)
 		}
-		return o.applyTo(r, m, p, now)
+		r = o.applyTo(r, m, p, now)
+		rec = &r.Records[m]
+		return r
 	})
+	if err != nil {
+		rec = nil
+	}
+	e.dropUnlisted(r, s.member, out, rec)
 	release()
 }
 

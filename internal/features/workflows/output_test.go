@@ -275,3 +275,53 @@ func TestEngineKeepsScriptOutput(t *testing.T) {
 		t.Errorf("the output outlived the run: %v", err)
 	}
 }
+
+// An output keepOutput wrote that the step's record does not list as kept
+// (the step's own artifacts from an earlier attempt fill the run's bound,
+// or the end was not recorded) is removed, not left until the run is.
+func TestDropUnlistedOutput(t *testing.T) {
+	f := newFixture(t)
+	writeFile(t, filepath.Join(ProjectDir(f.root), "tested.md"), "## Code\n\nCode it.\n\n## Test\ntype: script\nrun: test\non-fail: Code\n")
+	v := f.start("tested")
+	r, err := f.e.change(v.ID, func(r Run) (Run, error) {
+		r.Records[1].Artifacts = []Artifact{{Path: "report.txt", Size: maxRunArtifacts - 10, Kept: true}}
+		return r, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := func(rec Record, n int) *Record {
+		rec.Outputs = []OutputFile{{Attempt: n, Size: 5, Kept: true}}
+		return &rec
+	}
+	tests := []struct {
+		name string
+		rec  func(o OutputFile) *Record
+		kept bool
+	}{
+		{name: "past the bound once recorded", rec: func(o OutputFile) *Record {
+			rec := r.withOutput(1, o, "").Records[1]
+			return &rec
+		}},
+		{name: "the end was not recorded", rec: func(OutputFile) *Record { return nil }},
+		{name: "listed as kept", rec: func(o OutputFile) *Record { return listed(r.Records[1], o.Attempt) }, kept: true},
+	}
+	for n, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			o, release := f.e.keepOutput(r, 1, n+1, strings.Repeat("x", 20), false)
+			defer release()
+			path := outputPath(filepath.Join(f.h.Dir, artifactsDirName), v.ID, "test", n+1)
+			if _, err := os.Stat(path); err != nil || !o.Kept {
+				t.Fatalf("not written: %+v %v", o, err)
+			}
+			rec := tt.rec(o)
+			if rec != nil && !tt.kept && rec.latestOutput() != 0 {
+				t.Fatalf("listed as kept: %+v", rec.Outputs)
+			}
+			f.e.dropUnlisted(r, 1, o, rec)
+			if _, err := os.Stat(path); (err == nil) != tt.kept {
+				t.Errorf("file exists %v, want %v", err == nil, tt.kept)
+			}
+		})
+	}
+}

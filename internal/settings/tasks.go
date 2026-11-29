@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
+
+	"flint/internal/egress"
 )
 
 // AgentTasks configures agent tasks (an agent on its own branch in its own
@@ -36,7 +39,27 @@ type AgentTasks struct {
 	// SandboxLocalSockets lets a confined agent open Unix sockets (Linux;
 	// macOS cannot close them while the network is open).
 	SandboxLocalSockets bool `json:"sandboxLocalSockets"`
+	// SandboxNetwork is what a confined agent may reach
+	// (docs/design/agent-network.md): "open" (the default, also for a
+	// missing value) or "allowlist", only its engine's provider hosts and
+	// SandboxAllowedHosts, through a proxy Flint runs. An unknown value (a
+	// newer Flint's) reads as allowlist, the closed reading; saving one is
+	// refused. It has no effect while Sandbox is off.
+	SandboxNetwork string `json:"sandboxNetwork"`
+	// SandboxAllowedHosts are the hosts a confined agent may reach besides
+	// its engine's, with "allowlist": host, *.suffix, or either with :port,
+	// at most egress.MaxRules.
+	SandboxAllowedHosts []string `json:"sandboxAllowedHosts"`
 }
+
+// The values of AgentTasks.SandboxNetwork.
+const (
+	NetworkOpen      = "open"
+	NetworkAllowlist = "allowlist"
+)
+
+// Allowlist reports whether a confined agent's network is limited to a list.
+func (a AgentTasks) Allowlist() bool { return a.SandboxNetwork == NetworkAllowlist }
 
 // The values of AgentTasks.Sandbox.
 const (
@@ -58,7 +81,7 @@ const (
 )
 
 func defaultAgentTasks() AgentTasks {
-	return AgentTasks{BranchPrefix: defaultBranchPrefix, MaxParallel: defaultMaxParallel, Sandbox: SandboxOff, SandboxWritable: []string{}}
+	return AgentTasks{BranchPrefix: defaultBranchPrefix, MaxParallel: defaultMaxParallel, Sandbox: SandboxOff, SandboxWritable: []string{}, SandboxNetwork: NetworkOpen, SandboxAllowedHosts: []string{}}
 }
 
 // prefixChars are the characters a prefix may use; git allows more, but these
@@ -79,7 +102,43 @@ func CheckAgentTasks(a AgentTasks) error {
 	if a.Sandbox != "" && a.Sandbox != SandboxOff && a.Sandbox != SandboxOn {
 		return fmt.Errorf("agentTasks.sandbox must be %q or %q", SandboxOff, SandboxOn)
 	}
+	switch a.SandboxNetwork {
+	case "", NetworkOpen, NetworkAllowlist:
+	default:
+		return fmt.Errorf("agentTasks.sandboxNetwork must be %q or %q", NetworkOpen, NetworkAllowlist)
+	}
+	if err := checkAllowedHosts(a.SandboxAllowedHosts); err != nil {
+		return err
+	}
 	return CheckSandboxWritable("agentTasks.sandboxWritable", a.SandboxWritable, userHome())
+}
+
+// checkAllowedHosts reports the first bad entry of sandboxAllowedHosts.
+func checkAllowedHosts(hosts []string) error {
+	if len(hosts) > egress.MaxRules {
+		return fmt.Errorf("agentTasks.sandboxAllowedHosts has more than %d entries", egress.MaxRules)
+	}
+	for _, h := range hosts {
+		if _, err := egress.ParseRule(h); err != nil {
+			return fmt.Errorf("agentTasks.sandboxAllowedHosts: %q %w", h, err)
+		}
+	}
+	return nil
+}
+
+// NormalizeAllowedHosts keeps the valid entries, saved as rules print them
+// (lowercase, no trailing dot, without :443), without repeats and within
+// the limit.
+func NormalizeAllowedHosts(hosts []string) []string {
+	out := []string{}
+	for _, h := range hosts {
+		r, err := egress.ParseRule(h)
+		if err != nil || len(out) >= egress.MaxRules || slices.Contains(out, r.String()) {
+			continue
+		}
+		out = append(out, r.String())
+	}
+	return out
 }
 
 func checkMaxParallel(n int) error {
@@ -139,6 +198,13 @@ func normalizeAgentTasks(a AgentTasks) AgentTasks {
 	default:
 		a.Sandbox = SandboxOn // a newer Flint's value asked for confinement
 	}
+	switch a.SandboxNetwork {
+	case "", NetworkOpen:
+		a.SandboxNetwork = NetworkOpen
+	default:
+		a.SandboxNetwork = NetworkAllowlist // a newer Flint's value: the closed reading
+	}
+	a.SandboxAllowedHosts = NormalizeAllowedHosts(a.SandboxAllowedHosts)
 	a.SandboxWritable = NormalizeSandboxWritable(a.SandboxWritable)
 	return a
 }

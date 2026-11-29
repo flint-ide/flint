@@ -65,7 +65,10 @@ func (a *App) followForeground(app *application.App, win *application.WebviewWin
 		}
 	}
 	yes, no := true, false
-	win.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) { a.refreshForeground(nil) })
+	win.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) {
+		a.refreshForeground(nil)
+		go a.reloadSettings() // an edit made elsewhere, also where the file isn't watched
+	})
 	win.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { a.refreshForeground(nil) })
 	app.Event.OnApplicationEvent(events.Mac.ApplicationDidBecomeActive, func(*application.ApplicationEvent) { a.refreshForeground(&yes) })
 	app.Event.OnApplicationEvent(events.Mac.ApplicationDidResignActive, func(*application.ApplicationEvent) { a.refreshForeground(&no) })

@@ -4,6 +4,7 @@ import { parseExcludes, validWatchExclude } from '../../lib/settings'
 import { isMac } from '../../lib/platform'
 import { Textarea } from '@flint-ide/ui'
 import { Row } from './fields'
+import { RestartNote } from './SettingsFileNotes'
 
 /**
  * Folders the Linux file watcher skips. Each watched folder costs an inotify
@@ -37,6 +38,7 @@ export function WatchSection() {
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
           />
+          <RestartNote settingKey="watchExclude" />
           {invalid.length > 0 && <span className="error">Not allowed: {invalid.join(', ')} (folder names only: no slashes, leading ! or commas)</span>}
         </div>
       </Row>

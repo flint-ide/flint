@@ -291,6 +291,57 @@ export class MachineIssue {
 export type ModelTiers = { [_ in string]?: string };
 
 /**
+ * A Problem says why settings.json cannot be applied: which key and why.
+ */
+export class Problem {
+    /**
+     * dotted key ("editor.fontSize"); "" for a syntax error
+     */
+    "key": string;
+
+    /**
+     * 1-based, for syntax errors only (0 otherwise)
+     */
+    "line": number;
+
+    /**
+     * 1-based, with Line
+     */
+    "column": number;
+
+    /**
+     * without the key
+     */
+    "message": string;
+
+    /** Creates a new Problem instance. */
+    constructor($$source: Partial<Problem> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("line" in $$source)) {
+            this["line"] = 0;
+        }
+        if (!("column" in $$source)) {
+            this["column"] = 0;
+        }
+        if (!("message" in $$source)) {
+            this["message"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Problem instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Problem {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Problem($$parsedSource as Partial<Problem>);
+    }
+}
+
+/**
  * Settings is the whole settings.json document.
  */
 export type Settings = any;

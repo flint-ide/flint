@@ -34,6 +34,9 @@ import * as review$0 from "./internal/review/models.js";
 import * as runconfig$0 from "./internal/runconfig/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as settings$0 from "./internal/settings/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as testrun$0 from "./internal/testrun/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -1926,6 +1929,99 @@ export class SessionSaveResult {
 }
 
 /**
+ * SettingsRestart is a value saved but read once: it takes effect When.
+ */
+export class SettingsRestart {
+    "key": string;
+    "when": string;
+
+    /** Creates a new SettingsRestart instance. */
+    constructor($$source: Partial<SettingsRestart> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("when" in $$source)) {
+            this["when"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SettingsRestart instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SettingsRestart {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new SettingsRestart($$parsedSource as Partial<SettingsRestart>);
+    }
+}
+
+/**
+ * SettingsView is the settings in use and the state of the file behind them.
+ */
+export class SettingsView {
+    "settings": settings$0.Settings;
+
+    /**
+     * Revision is the SHA-256 of the file the values came from ("" for none);
+     * SettingsAPI.Save takes it back as its base.
+     */
+    "revision": string;
+
+    /**
+     * Problem says why the file on disk cannot be applied; nil when it can.
+     */
+    "problem": settings$0.Problem | null;
+
+    /**
+     * Restart are the values changed since start that are not in use yet.
+     */
+    "restart": SettingsRestart[];
+
+    /**
+     * Origin is what applied the values: "ui", "import", "file" ("" for Load).
+     */
+    "origin": string;
+
+    /** Creates a new SettingsView instance. */
+    constructor($$source: Partial<SettingsView> = {}) {
+        if (!("settings" in $$source)) {
+            this["settings"] = null;
+        }
+        if (!("revision" in $$source)) {
+            this["revision"] = "";
+        }
+        if (!("problem" in $$source)) {
+            this["problem"] = null;
+        }
+        if (!("restart" in $$source)) {
+            this["restart"] = [];
+        }
+        if (!("origin" in $$source)) {
+            this["origin"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SettingsView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SettingsView {
+        const $$createField2_0 = $$createType37;
+        const $$createField3_0 = $$createType39;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("problem" in $$parsedSource) {
+            $$parsedSource["problem"] = $$createField2_0($$parsedSource["problem"]);
+        }
+        if ("restart" in $$parsedSource) {
+            $$parsedSource["restart"] = $$createField3_0($$parsedSource["restart"]);
+        }
+        return new SettingsView($$parsedSource as Partial<SettingsView>);
+    }
+}
+
+/**
  * SignInCode is a started sign-in: the code to enter on the page.
  */
 export class SignInCode {
@@ -2005,8 +2101,8 @@ export class TaskComparison {
      * Creates a new TaskComparison instance from a string or object.
      */
     static createFrom($$source: any = {}): TaskComparison {
-        const $$createField1_0 = $$createType37;
-        const $$createField2_0 = $$createType39;
+        const $$createField1_0 = $$createType41;
+        const $$createField2_0 = $$createType43;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tasks" in $$parsedSource) {
             $$parsedSource["tasks"] = $$createField1_0($$parsedSource["tasks"]);
@@ -2077,7 +2173,7 @@ export class TaskFileDiff {
      * Creates a new TaskFileDiff instance from a string or object.
      */
     static createFrom($$source: any = {}): TaskFileDiff {
-        const $$createField4_0 = $$createType41;
+        const $$createField4_0 = $$createType45;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("lines" in $$parsedSource) {
             $$parsedSource["lines"] = $$createField4_0($$parsedSource["lines"]);
@@ -2369,7 +2465,7 @@ export class UsageView {
      * Creates a new UsageView instance from a string or object.
      */
     static createFrom($$source: any = {}): UsageView {
-        const $$createField0_0 = $$createType42;
+        const $$createField0_0 = $$createType46;
         const $$createField1_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("summary" in $$parsedSource) {
@@ -2419,10 +2515,14 @@ const $$createType32 = runconfig$0.Config.createFrom;
 const $$createType33 = $Create.Array($$createType32);
 const $$createType34 = runconfig$0.Capabilities.createFrom;
 const $$createType35 = $Create.Map($Create.Any, $$createType34);
-const $$createType36 = ComparedTask.createFrom;
-const $$createType37 = $Create.Array($$createType36);
-const $$createType38 = agenttask$0.FileRow.createFrom;
+const $$createType36 = settings$0.Problem.createFrom;
+const $$createType37 = $Create.Nullable($$createType36);
+const $$createType38 = SettingsRestart.createFrom;
 const $$createType39 = $Create.Array($$createType38);
-const $$createType40 = agenttask$0.DiffLine.createFrom;
+const $$createType40 = ComparedTask.createFrom;
 const $$createType41 = $Create.Array($$createType40);
-const $$createType42 = usage$0.Summary.createFrom;
+const $$createType42 = agenttask$0.FileRow.createFrom;
+const $$createType43 = $Create.Array($$createType42);
+const $$createType44 = agenttask$0.DiffLine.createFrom;
+const $$createType45 = $Create.Array($$createType44);
+const $$createType46 = usage$0.Summary.createFrom;

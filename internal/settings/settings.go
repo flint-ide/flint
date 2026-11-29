@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -284,85 +285,65 @@ func normalizeFont(f, def Font) Font {
 	return out
 }
 
-// Validate reports the first invalid value (what Save refuses to write).
+// Validate reports the first invalid value (what Save refuses to write) as a
+// *Problem naming its top-level key.
 func Validate(s Settings) error {
-	if !validTheme(s.Theme) {
-		return fmt.Errorf("unknown theme %q", s.Theme)
-	}
-	for _, f := range []struct {
-		name string
-		font Font
-	}{{"editor", s.Editor.Font}, {"terminal", s.Terminal}} {
-		if err := validateFont(f.font); err != nil {
-			return fmt.Errorf("%s: %w", f.name, err)
+	for _, c := range checks {
+		if err := c.check(s); err != nil {
+			return newProblem(c.key, err)
 		}
-	}
-	if err := validateCustomTheme(s.CustomTheme); err != nil {
-		return err
-	}
-	if err := validateCustomAgents(s.CustomAgents); err != nil {
-		return err
-	}
-	if !validAgent(s.DefaultAgent, s.CustomAgents) {
-		return fmt.Errorf("unsupported agent %q", s.DefaultAgent)
-	}
-	if len(s.Keymap) > maxKeymapEntries {
-		return fmt.Errorf("too many shortcut overrides (max %d)", maxKeymapEntries)
-	}
-	for id, keys := range s.Keymap {
-		if err := validKeymapEntry(id, keys); err != nil {
-			return err
-		}
-	}
-	if err := validateWatchExcludes(s.WatchExclude); err != nil {
-		return err
-	}
-	if err := validateAgents(s.Agents); err != nil {
-		return err
-	}
-	if err := validateLanguageServers(s.LanguageServers); err != nil {
-		return err
-	}
-	if err := validateMCPServer(s.MCPServer); err != nil {
-		return err
-	}
-	if err := validateCompletions(s.Completions); err != nil {
-		return err
-	}
-	if err := validateInlineEdit(s.InlineEdit); err != nil {
-		return err
-	}
-	if err := CheckAgentTasks(s.AgentTasks); err != nil {
-		return err
-	}
-	if err := CheckUsage(s.Usage); err != nil {
-		return err
-	}
-	if err := validateAgentReview(s.AgentReview, s.CustomAgents); err != nil {
-		return err
-	}
-	if err := CheckOrchestration(s.Orchestration); err != nil {
-		return err
-	}
-	if err := CheckCI(s.CI); err != nil {
-		return err
-	}
-	if err := CheckPRReview(s.PRReview); err != nil {
-		return err
-	}
-	if err := CheckGitHub(s.GitHub); err != nil {
-		return err
-	}
-	if err := CheckSessions(s.Sessions); err != nil {
-		return err
-	}
-	if err := CheckDebug(s.Debug); err != nil {
-		return err
-	}
-	if err := CheckMachines(s.Machines); err != nil {
-		return err
 	}
 	return checkSections(s)
+}
+
+// checks are Validate's checks by top-level key, in file order.
+var checks = []struct {
+	key   string
+	check func(Settings) error
+}{
+	{"theme", func(s Settings) error {
+		if !validTheme(s.Theme) {
+			return fmt.Errorf("unknown theme %q", s.Theme)
+		}
+		return nil
+	}},
+	{"editor", func(s Settings) error { return validateFont(s.Editor.Font) }},
+	{"terminal", func(s Settings) error { return validateFont(s.Terminal) }},
+	{"customTheme", func(s Settings) error { return validateCustomTheme(s.CustomTheme) }},
+	{"customAgents", func(s Settings) error { return validateCustomAgents(s.CustomAgents) }},
+	{"defaultAgent", func(s Settings) error {
+		if !validAgent(s.DefaultAgent, s.CustomAgents) {
+			return fmt.Errorf("unsupported agent %q", s.DefaultAgent)
+		}
+		return nil
+	}},
+	{"keymap", func(s Settings) error {
+		if len(s.Keymap) > maxKeymapEntries {
+			return fmt.Errorf("too many shortcut overrides (max %d)", maxKeymapEntries)
+		}
+		for _, id := range slices.Sorted(maps.Keys(s.Keymap)) { // the same entry every time
+			if err := validKeymapEntry(id, s.Keymap[id]); err != nil {
+				return err
+			}
+		}
+		return nil
+	}},
+	{"watchExclude", func(s Settings) error { return validateWatchExcludes(s.WatchExclude) }},
+	{"agents", func(s Settings) error { return validateAgents(s.Agents) }},
+	{"languageServers", func(s Settings) error { return validateLanguageServers(s.LanguageServers) }},
+	{"mcpServer", func(s Settings) error { return validateMCPServer(s.MCPServer) }},
+	{"completions", func(s Settings) error { return validateCompletions(s.Completions) }},
+	{"inlineEdit", func(s Settings) error { return validateInlineEdit(s.InlineEdit) }},
+	{"agentTasks", func(s Settings) error { return CheckAgentTasks(s.AgentTasks) }},
+	{"usage", func(s Settings) error { return CheckUsage(s.Usage) }},
+	{"agentReview", func(s Settings) error { return validateAgentReview(s.AgentReview, s.CustomAgents) }},
+	{"orchestration", func(s Settings) error { return CheckOrchestration(s.Orchestration) }},
+	{"ci", func(s Settings) error { return CheckCI(s.CI) }},
+	{"prReview", func(s Settings) error { return CheckPRReview(s.PRReview) }},
+	{"github", func(s Settings) error { return CheckGitHub(s.GitHub) }},
+	{"sessions", func(s Settings) error { return CheckSessions(s.Sessions) }},
+	{"debug", func(s Settings) error { return CheckDebug(s.Debug) }},
+	{"machines", func(s Settings) error { return CheckMachines(s.Machines) }},
 }
 
 // CheckExcludes reports the first pattern of a list that would not be saved;
@@ -471,17 +452,39 @@ func validKeymapEntry(id, keys string) error {
 // Save validates s and writes it atomically (owner-only permissions); it returns
 // what was written.
 func Save(path string, s Settings) (Settings, error) {
+	out, _, err := SaveRev(path, s)
+	return out, err
+}
+
+// SaveRev is Save that also returns the revision of the bytes written, so the
+// caller knows the file's revision without reading it back.
+func SaveRev(path string, s Settings) (Settings, string, error) {
 	if err := Validate(s); err != nil {
-		return Settings{}, err
+		return Settings{}, "", err
 	}
 	out := s.Clone()
 	out.Version = Version
 	out.Editor.FontFamily, _ = cleanFontFamily(s.Editor.FontFamily)
 	out.Terminal.FontFamily, _ = cleanFontFamily(s.Terminal.FontFamily)
-	if err := config.SaveJSON(path, out); err != nil {
-		return Settings{}, err
+	data, err := json.MarshalIndent(out, "", "  ")
+	if err != nil {
+		return Settings{}, "", fmt.Errorf("encode %s: %w", path, err)
 	}
-	return out, nil
+	if err := config.WriteFileAtomic(writeTarget(path), data, 0o600); err != nil {
+		return Settings{}, "", err
+	}
+	return out, Revision(data, true), nil
+}
+
+// writeTarget is the file a save replaces: the resolved target when path is
+// a symlink (a dotfiles link stays a link, and the atomic rename happens in
+// the target's directory), path itself otherwise, also when it does not
+// exist yet or its link does not resolve.
+func writeTarget(path string) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	return path
 }
 
 // Path is the settings file in the config directory dir.

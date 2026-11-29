@@ -35,12 +35,14 @@ const remoteAttachWait = 45 * time.Second
 // wireRemote makes the Hub that remote terminal ids are routed to. Before
 // this the router answers remote ids with an error.
 func (a *App) wireRemote(events terminal.Events) {
-	a.remote = remote.NewHub(remote.HubConfig{
+	cfg := remote.HubConfig{
 		Version:  diag.Version(version),
 		Events:   events,
 		Confirm:  a.confirmRemoteCommand,
 		OnStatus: func(st remote.MachineStatus) { a.emit(eventMachineStatus, st) },
-	})
+	}
+	a.workspaceHubConfig(&cfg) // remote workspaces (api_remote_workspace.go)
+	a.remote = remote.NewHub(cfg)
 	a.remote.SetMachines(a.settings.Machines)
 	a.termRouter.SetRemote(a.remote)
 }
@@ -61,6 +63,13 @@ func (a *App) confirmRemoteCommand(m settings.Machine, kind string, argv []strin
 			"Flint will run this command on your computer to read the version of Flint on that machine:\n\n"+line+
 				"\n\nIt uses your own ssh keys and configuration, never asks for a password, and runs nothing else there. Continue only if you added this machine yourself.",
 			"Run Check")
+	}
+	if kind == remote.ConfirmWorkspace {
+		return ask(fmt.Sprintf("Open a remote workspace on %q over ssh?", name),
+			"Flint will run this command on your computer to reach Flint's daemon on that machine:\n\n"+line+
+				"\n\nRuns, agent tasks and chats there will show in this window. It uses your own ssh keys and configuration and never asks for a password. "+
+				"Continue only if you added this machine yourself.",
+			"Open")
 	}
 	return ask(fmt.Sprintf("Connect to %q over ssh?", name),
 		"Flint will run this command on your computer to open terminals on that machine:\n\n"+line+

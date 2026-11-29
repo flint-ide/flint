@@ -310,6 +310,25 @@ func TestViaSSH(t *testing.T) {
 	}
 }
 
+// A user who logs in as root runs under the same uid as the ssh server: the
+// server is still recognised, by its name and by being root's.
+func TestViaSSHAsRoot(t *testing.T) {
+	facts := Facts{Self: 100, UID: root, Agents: AgentNames()}
+	sshd := fakeProc{ppid: 1, uid: root, args: []string{"/usr/sbin/sshd"}}
+	ok := fakeTree{10: sshd, 13: {ppid: 10, uid: root, args: []string{"flint", "--remote-stdio"}}}
+	if c, err := ViaSSH(13, ok, facts); err != nil || !c.Remote {
+		t.Errorf("root under sshd: %+v, %v", c, err)
+	}
+	noSSH := fakeTree{10: {ppid: 1, uid: root, args: []string{"/usr/sbin/cron"}}, 13: {ppid: 10, uid: root, args: []string{"flint", "--remote-stdio"}}}
+	if _, err := ViaSSH(13, noSSH, facts); err == nil {
+		t.Error("root under cron was accepted")
+	}
+	agent := fakeTree{10: sshd, 11: {ppid: 10, uid: root, args: []string{"claude"}}, 13: {ppid: 11, uid: root, args: []string{"flint", "--remote-stdio"}}}
+	if _, err := ViaSSH(13, agent, facts); err == nil {
+		t.Error("root, under an agent under sshd, was accepted")
+	}
+}
+
 func TestSSHServerNames(t *testing.T) {
 	for args, want := range map[string]bool{
 		"/usr/sbin/sshd": true, "sshd: alice@notty": true, "sshd-session": true, "/usr/lib/openssh/sshd-session": true,

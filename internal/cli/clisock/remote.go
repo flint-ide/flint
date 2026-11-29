@@ -121,7 +121,7 @@ func (s *Server) openRemote(c *net.UnixConn, pid int, perr error, rpc *jsonrpc.C
 //     CLI, is refused; a bridge without a terminal, which sshd's -T makes, is
 //     expected to be Detached), and
 //   - its walk up reaches a process named sshd or sshd-session of another
-//     user (root's, the ssh server), and every process between is of this
+//     user (the ssh server's: root's, or another user's), and every process between is of this
 //     user (or an unprivileged sshd child of the server, named so) and none
 //     is an agent CLI or Flint.
 //
@@ -147,10 +147,11 @@ func ViaSSH(pid int, t Tree, f Facts) (cli.Caller, error) {
 			}
 			args, aerr := t.Args(cur)
 			switch {
+			case aerr == nil && sshServer(args) && (p.UID != f.UID || p.UID == 0):
+				// The ssh server: another user's, or root's (a user who logs in
+				// as root runs under the same uid as the server).
+				return cli.Caller{Remote: true, PID: pid, Program: "flint", What: RemoteWhat}, nil
 			case p.UID != f.UID:
-				if aerr == nil && sshServer(args) {
-					return cli.Caller{Remote: true, PID: pid, Program: "flint", What: RemoteWhat}, nil
-				}
 				return cli.Caller{}, fmt.Errorf("the bridge runs under a process of another user (%d) that is not an ssh server", p.UID)
 			case aerr != nil:
 				return cli.Caller{}, fmt.Errorf("the command line of process %d cannot be read: the bridge must come from an ssh server", cur)

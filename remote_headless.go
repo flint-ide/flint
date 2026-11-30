@@ -11,6 +11,7 @@ import (
 	"flint/internal/cli"
 	"flint/internal/cli/clisock"
 	"flint/internal/diag"
+	"flint/internal/remotecode"
 	"flint/internal/remotefs"
 	"flint/internal/remoteproto"
 	"flint/internal/remotesession"
@@ -29,6 +30,10 @@ var remoteTree clisock.Tree = clisock.SystemTree{}
 // remoteServesFiles is false in tests that stand for a daemon older than
 // stage (b): it serves runs, tasks and chats, and lists no file methods.
 var remoteServesFiles = true
+
+// remoteServesCode is false in tests that stand for a daemon older than
+// stage (c): it lists no language server or debugging methods.
+var remoteServesCode = true
 
 // Timings of the open questions kept for a desktop; tests shorten them.
 var (
@@ -60,9 +65,15 @@ func (a *App) remoteOptions(reg *cli.Registry, o *clisock.Options) {
 	if remoteServesFiles {
 		files = remotefs.New(remotefs.Config{Trusted: a.isTrusted})
 	}
+	var code func(notify func(string, any)) remotesession.CodeService
+	if remoteServesCode {
+		code = func(notify func(string, any)) remotesession.CodeService {
+			return remotecode.New(remotecode.Config{Notify: notify, Languages: a.remoteLanguages, Debugger: remoteDebugger{a}})
+		}
+	}
 	o.Remote = func(open clisock.RemoteOpen) clisock.RemoteSession {
 		return remotesession.New(remotesession.Config{
-			RPC: open.RPC, Hangup: open.Hangup, Who: open.Who, Feed: feed, Files: files,
+			RPC: open.RPC, Hangup: open.Hangup, Who: open.Who, Feed: feed, Files: files, Code: code,
 			Hello: a.remoteHello,
 			Dispatch: func(ctx context.Context, req cli.Request, env cli.Env) cli.Response {
 				return cli.DispatchWith(ctx, reg, req, env)

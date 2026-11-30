@@ -3,6 +3,7 @@ package lsp
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -62,7 +63,8 @@ var registry struct {
 	byExt      map[string]string
 	byFilename map[string]string
 	// onChange are the managers to restart servers of changed languages.
-	onChange []func(languages []string)
+	onChange map[int]func(languages []string)
+	nextHook int
 }
 
 // SetExtensionLanguages replaces the extensions' languages and restarts the
@@ -136,7 +138,7 @@ func rebuildLocked() (changed []string, hooks []func([]string)) {
 	}
 	changed = changedLanguages(registry.langs, langs)
 	registry.langs, registry.byExt, registry.byFilename = langs, byExt, byFilename
-	return changed, slices.Clone(registry.onChange)
+	return changed, slices.Collect(maps.Values(registry.onChange))
 }
 
 func (c CustomLanguage) language() ExtensionLanguage {
@@ -213,10 +215,21 @@ func sameLanguage(a, b ExtensionLanguage) bool {
 }
 
 // onExtensionLanguagesChanged registers a manager's restart hook.
-func onExtensionLanguagesChanged(h func(languages []string)) {
+// It returns the function that removes the hook again.
+func onExtensionLanguagesChanged(h func(languages []string)) (remove func()) {
 	registry.Lock()
 	defer registry.Unlock()
-	registry.onChange = append(registry.onChange, h)
+	if registry.onChange == nil {
+		registry.onChange = map[int]func(languages []string){}
+	}
+	id := registry.nextHook
+	registry.nextHook++
+	registry.onChange[id] = h
+	return func() {
+		registry.Lock()
+		delete(registry.onChange, id)
+		registry.Unlock()
+	}
 }
 
 // extensionLanguageFor finds an extension's language for path.

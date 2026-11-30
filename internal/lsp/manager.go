@@ -65,6 +65,11 @@ type Manager struct {
 	// Config returns the user's settings for a language's server; it is read
 	// on every start, and Reconfigure applies a change. Nil uses the defaults.
 	Config func(language string) ServerConfig
+	// PreviewAllowed, when set, says which files a location's preview may be
+	// read from; a location in another file gets no preview and its file is
+	// not opened. A remote workspace's daemon uses it so that no line of a
+	// file outside the session's folder is read for a hostile server's URI.
+	PreviewAllowed func(path string) bool
 
 	lookPath func(string) (string, error)
 
@@ -76,6 +81,7 @@ type Manager struct {
 	actions    map[string]map[int]storedAction
 	nextAction int
 	closed     bool
+	unhook     func()         // removes the extension-languages hook
 	stopping   sync.WaitGroup // servers Reconfigure stops, so Shutdown waits for them too
 }
 
@@ -89,7 +95,7 @@ func NewManager() *Manager {
 	}
 	// An extension installed, updated, turned off or removed: its languages'
 	// servers restart (or stop) for the documents open in them.
-	onExtensionLanguagesChanged(func(languages []string) {
+	m.unhook = onExtensionLanguagesChanged(func(languages []string) {
 		for _, l := range languages {
 			m.Reconfigure(l)
 		}
@@ -237,7 +243,14 @@ func (m *Manager) Shutdown() {
 	m.closed = true // servers still starting are killed by start() when they finish
 	servers := m.servers
 	m.servers = map[key]*entry{}
+	m.docs = map[string]*document{}
+	m.actions = nil
+	unhook := m.unhook
+	m.unhook = nil
 	m.mu.Unlock()
+	if unhook != nil {
+		unhook() // the registry must not keep a shut-down manager alive
+	}
 	var wg sync.WaitGroup
 	for _, e := range servers {
 		select {
@@ -251,6 +264,45 @@ func (m *Manager) Shutdown() {
 	}
 	wg.Wait()
 	m.stopping.Wait()
+}
+
+// StopUnused stops the servers that have no open document and returns how
+// many it stopped; it waits until they have exited. A document opened for a
+// server that is being stopped starts a new one.
+func (m *Manager) StopUnused() int {
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return 0
+	}
+	used := map[key]bool{}
+	for _, d := range m.docs {
+		used[d.key] = true
+	}
+	var stop []*server
+	for k, e := range m.servers {
+		if used[k] {
+			continue
+		}
+		delete(m.servers, k)
+		delete(m.restarts, k)
+		select {
+		case <-e.ready:
+			if e.srv != nil {
+				stop = append(stop, e.srv)
+			}
+		default:
+			// Still starting: start() sees the entry was replaced and stops it.
+		}
+	}
+	m.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, s := range stop {
+		wg.Add(1)
+		go func() { defer wg.Done(); s.shutdown() }()
+	}
+	wg.Wait()
+	return len(stop)
 }
 
 // request waits for the document's server and performs a call.
@@ -393,7 +445,7 @@ func (m *Manager) commandFor(k key) ([]string, error) {
 	name := displayName(k.language)
 	switch {
 	case gated && !trusted:
-		return nil, fmt.Errorf("%w: %s. To get completion and go to definition for %s, run Trust Folder from the command palette (or click Trust Folder in the Restricted Mode banner)", ErrRestricted, reason, name)
+		return nil, fmt.Errorf("%w: %s. To get completion and go to definition for %s, %s", ErrRestricted, reason, name, UITrustAction)
 	case !ok && cfg.Command != "":
 		return nil, notInstalled(fmt.Sprintf("the %s language server set in Settings ▸ Language Servers (%q) wasn't found. Fix the path there, or clear it to use an installed default server", name, cfg.Command))
 	case !ok && customLang:
@@ -507,6 +559,9 @@ func (m *Manager) withPreviews(locs []Location) []Location {
 	}
 	cache := map[string][]string{}
 	for i := range locs {
+		if m.PreviewAllowed != nil && !m.PreviewAllowed(locs[i].Path) {
+			continue
+		}
 		lines, ok := cache[locs[i].Path]
 		if !ok {
 			lines = m.fileLines(locs[i].Path)

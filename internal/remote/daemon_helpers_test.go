@@ -60,6 +60,9 @@ func fakeDaemonMain() {
 				if os.Getenv("FAKE_DAEMON_NOFILES") == "" {
 					h.Methods = remoteproto.Methods
 				}
+				if os.Getenv("FAKE_DAEMON_CODE") != "" {
+					h.Methods = append(append([]string{}, h.Methods...), remoteproto.CodeMethods...)
+				}
 				return h, nil
 			case remoteproto.MethodList, remoteproto.MethodStat, remoteproto.MethodRead, remoteproto.MethodWrite, remoteproto.MethodGitStatus,
 				remoteproto.MethodGitShow, remoteproto.MethodGitCommit, remoteproto.MethodSearch:
@@ -68,6 +71,9 @@ func fakeDaemonMain() {
 				var p remoteproto.CLIParams
 				_ = json.Unmarshal(params, &p)
 				return fakeCommand(ctx, rpc, p), nil
+			}
+			if remoteproto.IsCodeMethod(method) {
+				return fakeCode(ctx, rpc, method, params)
 			}
 			return nil, jsonrpc.Errorf(jsonrpc.CodeMethodNotFound, "no")
 		},

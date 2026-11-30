@@ -2,6 +2,8 @@
 // package, internal/remote's DaemonLink): a folder on a machine of Settings ▸ Machines, opened as a tab whose
 // workflow runs, agent tasks and agent chats run in the headless Flint there. The machine decides trust and
 // approval; gates and permission questions are answered in this window's native dialog.
+// Stage (c) (docs/design/remote-workspaces-code.md) adds the machine's language servers for remote files and debugging
+// of its run configurations (remoteCode.ts, RemoteRun.tsx).
 // Stage (b) (docs/design/remote-workspaces-files.md) adds the folder's files, search and git: the Remote panel,
 // remote file tabs (store/editor.ts, components/editor/RemoteFileView.tsx) and read-only diffs.
 //
@@ -17,7 +19,8 @@ import { useEditor } from '../../store/editor'
 import { REMOTE_DIFF_VIEW } from './diff'
 import { openTargets, subscribeFileEvents } from './filesStore'
 import { openRemoteWorkspacePicker, subscribeRemoteEvents } from './store'
-import { RemoteStatusItem } from './StatusItem'
+import { RemoteStatusItem, RemoteLspStatusItem } from './StatusItem'
+import { subscribeRemoteCodeEvents } from './remoteCode'
 
 const RemoteWorkspaceView = lazy(() => import('./RemoteWorkspaceView').then((m) => ({ default: m.RemoteWorkspaceView })))
 const RemoteDiffView = lazy(() => import('./RemoteDiffView').then((m) => ({ default: m.RemoteDiffView })))
@@ -46,10 +49,14 @@ export const remoteWorkspace: {
     { id: REMOTE_WORKSPACE_VIEW, component: RemoteWorkspaceView, restore: true },
     { id: REMOTE_DIFF_VIEW, component: RemoteDiffView }, // texts from the machine are not kept with the session
   ],
-  statusItems: [{ id: 'remote-workspace', order: 90, component: RemoteStatusItem }],
+  statusItems: [
+    { id: 'remote-workspace', order: 90, component: RemoteStatusItem },
+    { id: 'remote-lsp', order: 91, component: RemoteLspStatusItem },
+  ],
   activate: () => {
     const offEvents = subscribeRemoteEvents()
     const offFiles = subscribeFileEvents()
+    const offCode = subscribeRemoteCodeEvents()
     let offPanel: (() => void) | undefined
     const follow = () => {
       const has = openTargets(useEditor.getState().tabs).length > 0
@@ -64,6 +71,7 @@ export const remoteWorkspace: {
     return () => {
       offEvents()
       offFiles()
+      offCode()
       offTabs()
       offPanel?.()
     }

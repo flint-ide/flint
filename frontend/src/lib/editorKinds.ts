@@ -16,12 +16,17 @@ export type PathFeature =
   | 'extensions' // extension document hooks and decorations
   | 'reveal' // Reveal in Finder, Copy Path, Open in Terminal
   | 'preview' // Markdown and image previews
+  | 'remoteLsp' // the language server of the machine a remote file is on (docs/design/remote-workspaces-code.md)
+  | 'remoteBreakpoints' // breakpoints and stop lines of a remote debug session
 
 const ALL: readonly PathFeature[] = ['lsp', 'run', 'terminal', 'http', 'ai', 'mcpContext', 'git', 'extensions', 'reveal', 'preview']
 
+// A local file gets the features that act on this computer; a remote one only the two whose work
+// the machine does, through the remote protocol, and never a local server or adapter.
+
 const FEATURES: Record<string, readonly PathFeature[]> = {
   file: ALL,
-  'remote-file': [],
+  'remote-file': ['remoteLsp', 'remoteBreakpoints'],
 }
 
 /** Whether a tab of this kind gets the feature. Unknown kinds get nothing. */

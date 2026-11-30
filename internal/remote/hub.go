@@ -84,6 +84,9 @@ type HubConfig struct {
 	OnWorkspaceStatus func(WorkspaceStatus)
 	// OnChanged is told what the machine's daemon says changed.
 	OnChanged func(machine string, c remoteproto.Changed)
+	// OnLanguage is told what the machine's language servers say, and that
+	// the link dropped (see DaemonConfig.OnLanguage).
+	OnLanguage func(machine string, ev LanguageEvent)
 	// ConfirmQuestion shows a question of a machine's daemon (a human
 	// decision) in the native dialog and reports a yes. It must not be
 	// answerable by the web view; nil answers no. ctx ends when the link

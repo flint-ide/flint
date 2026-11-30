@@ -69,6 +69,11 @@ func (h *Hub) linkFor(m settings.Machine) (*DaemonLink, error) {
 				h.cfg.OnChanged(m.ID, c)
 			}
 		},
+		OnLanguage: func(ev LanguageEvent) {
+			if h.cfg.OnLanguage != nil {
+				h.cfg.OnLanguage(m.ID, ev)
+			}
+		},
 		Confirm: func(ctx context.Context, q remoteproto.ConfirmParams) bool {
 			return h.cfg.ConfirmQuestion != nil && h.cfg.ConfirmQuestion(ctx, m, q)
 		},

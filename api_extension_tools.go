@@ -12,6 +12,7 @@ import (
 	"flint/internal/extensions/vars"
 	"flint/internal/lsp"
 	"flint/internal/pathcmp"
+	"flint/internal/remotecode"
 	"flint/internal/terminal"
 	"flint/internal/testrun"
 )
@@ -27,7 +28,7 @@ import (
 const maxLaunchDepth = 8
 
 // trustHint is how to leave Restricted Mode, in the UI's words.
-const trustHint = "Run Trust Folder from the command palette (or click Trust Folder in the Restricted Mode banner)"
+const trustHint = remotecode.UITrustHint
 
 // fileLanguage is the language of a file with a debugger or test runner
 // (verb: "debug", "run the tests of"), or a message saying none is known.

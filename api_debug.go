@@ -91,6 +91,9 @@ func (e *debugEvents) Ended(id string) {
 
 // finish sends what is pending and forgets a session that never started.
 func (e *debugEvents) finish(id string) {
+	if e == nil {
+		return
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.flushLocked(id)
@@ -161,38 +164,11 @@ func (d *DebugAPI) Start(id, root string, cfg runconfig.Config, breakpoints Brea
 	if err := checkRoot(root); err != nil {
 		return err
 	}
-	if target, ok := runconfig.DebugTargetOf(cfg); ok && target.Adapter != runconfig.AdapterDelve {
-		p, err := d.app.planConfigDebug(root, cfg, target)
-		if err != nil {
-			return err
-		}
-		return d.startPlan(id, p, breakpoints)
-	}
-	launch, err := runconfig.Resolve(root, cfg)
+	_, err := d.app.debugConfig(context.Background(), d.app.debugs, d.app.debugConsole(id), id, root, cfg, breakpoints)
 	if err != nil {
-		return err
+		d.app.debugEvents.finish(id)
 	}
-	if launch.Go == nil {
-		return fmt.Errorf("%s can't be debugged: only Go, Python, npm and node configurations can.", cfg.Name)
-	}
-	// Steps are [before?] build run: Delve builds and runs the program itself.
-	for _, step := range launch.Steps[:len(launch.Steps)-2] {
-		if err := d.runBefore(id, launch, step); err != nil {
-			d.app.debugEvents.finish(id)
-			return err
-		}
-	}
-	lc := dap.LaunchConfig{
-		Mode:       "debug",
-		Program:    launch.Go.Package,
-		Args:       launch.Go.Args,
-		Cwd:        launch.Cwd,
-		BuildFlags: strings.Join(launch.Go.BuildFlags, " "),
-	}
-	if cfg.Debug != nil {
-		lc.StopOnEntry = cfg.Debug.StopOnEntry
-	}
-	return d.start(id, launch.Env, lc, breakpoints)
+	return err
 }
 
 // StartTest debugs Go tests: those named in tests (all when empty) of the
@@ -285,17 +261,18 @@ func (d *DebugAPI) start(id string, env []string, lc dap.LaunchConfig, breakpoin
 }
 
 // runBefore runs a configuration's "before" command, its output streaming to
-// the debug console. It runs in its own process group, killed as a whole on timeout.
-func (d *DebugAPI) runBefore(id string, launch runconfig.Launch, step runconfig.Command) error {
-	ctx, cancel := context.WithTimeout(context.Background(), beforeTimeout)
+// the debug console (out). It runs in its own process group, killed as a
+// whole on timeout.
+func runBefore(parent context.Context, out func(category, text string), launch runconfig.Launch, step runconfig.Command) error {
+	ctx, cancel := context.WithTimeout(parent, beforeTimeout)
 	defer cancel()
-	d.app.debugEvents.output(id, "console", "$ "+step.Label+"\n")
+	out("console", "$ "+step.Label+"\n")
 	cmd := exec.CommandContext(ctx, step.Program, step.Args...)
 	cmd.Dir = launch.Cwd
 	cmd.Env = append(os.Environ(), launch.Env...)
 	step.ApplyCmdLine(cmd)
-	out := consoleWriter{events: d.app.debugEvents, id: id}
-	cmd.Stdout, cmd.Stderr = out, out
+	w := consoleWriter{out: out}
+	cmd.Stdout, cmd.Stderr = w, w
 	proctree.Isolate(cmd)
 	cmd.Cancel = func() error { return proctree.Kill(cmd.Process) }
 	cmd.WaitDelay = time.Second // a leftover child holding the pipe must not block
@@ -307,12 +284,11 @@ func (d *DebugAPI) runBefore(id string, launch runconfig.Launch, step runconfig.
 
 // consoleWriter sends a process's output to a session's debug console.
 type consoleWriter struct {
-	events *debugEvents
-	id     string
+	out func(category, text string)
 }
 
 func (w consoleWriter) Write(p []byte) (int, error) {
-	w.events.output(w.id, "stdout", string(p))
+	w.out("stdout", string(p))
 	return len(p), nil
 }
 

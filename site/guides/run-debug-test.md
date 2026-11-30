@@ -152,6 +152,10 @@ The editor highlights the current line. The **Debug** tab shows the stack frames
 
 While the program is paused, the toolbar offers **Fix with agent** when it stopped on a panic or exception, and **Ask agent** on a breakpoint or step ("Ask Agent about Debugger Stop" in the palette). The agent's draft gets why it stopped, the panic or exception message, the top 10 stack frames with `file:line`, and the variables of the frame you're looking at (at most 40, each value cut at 120 characters); the frame's line is attached. Flint only reads what the debugger already shows: no expression is evaluated, so asking never changes the program's state. `⌥`-click sends right away.
 
+### On a remote machine
+
+The run configurations of a folder on another computer can be debugged where they run: open the folder as a [remote workspace](../how-to/work-on-a-remote-machine.md#debug-on-the-machine) and click **Debug** in the Remote panel's **Run and Debug** section. The adapter runs on that machine, with its debugger settings, and needs the folder trusted there.
+
 ## Profiling Go programs
 
 ### Profiling tests

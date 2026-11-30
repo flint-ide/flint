@@ -63,11 +63,19 @@ type DaemonLink struct {
 	closed      bool
 
 	// slots bounds the calls in flight to what the daemon serves per session
-	// (remoteproto.MaxInFlight); interactive bounds the ones that can wait on
-	// a native dialog, so that they leave room for reads.
-	searches    searches
-	slots       chan struct{}
-	interactive chan struct{}
+	// (remoteproto.MaxInFlight); long bounds the calls that can stay long
+	// (interactive ones waiting on a native dialog, and stage (c) language and
+	// debug requests) to one shared budget of MaxInFlight-2, so that two slots
+	// always stay for a save or a read.
+	searches searches
+	slots    chan struct{}
+	long     chan struct{}
+
+	debugMu sync.Mutex
+	debugs  map[string]*debugReg
+
+	langMu sync.Mutex
+	lang   langQueue
 }
 
 // DaemonConfig makes a DaemonLink.
@@ -80,6 +88,11 @@ type DaemonConfig struct {
 	OnStatus func(DaemonStatus)
 	// OnChanged receives the remote's remote.changed, checked and bounded.
 	OnChanged func(remoteproto.Changed)
+	// OnLanguage receives the remote's language server notifications
+	// (lsp.diagnostics, lsp.status), checked and bounded, and a Disconnected
+	// event when the link drops. It runs on the link's reading goroutine and
+	// must not block.
+	OnLanguage func(LanguageEvent)
 	// Confirm shows the remote's question in the desktop's native dialog and
 	// reports a yes. It must not be answerable by the web view; nil answers no.
 	// ctx ends when the interactive call the question belongs to ends, when
@@ -231,7 +244,8 @@ func NewDaemonLink(cfg DaemonConfig) (*DaemonLink, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	l := &DaemonLink{cfg: cfg, ctx: ctx, cancel: cancel, state: StateIdle, tail: &tail{}, kick: make(chan struct{}, 1),
-		slots: make(chan struct{}, remoteproto.MaxInFlight), interactive: make(chan struct{}, remoteproto.MaxInFlight-2),
+		slots: make(chan struct{}, remoteproto.MaxInFlight), long: make(chan struct{}, remoteproto.MaxInFlight-2),
+		debugs: map[string]*debugReg{},
 		asking: make(chan struct{}, 1), changeKick: make(chan struct{}, 1)}
 	l.wg.Add(1)
 	go l.changedLoop()
@@ -359,10 +373,10 @@ func (l *DaemonLink) Call(ctx context.Context, folder string, args []string, fil
 
 // acquire waits for a free slot: the daemon refuses a request past
 // remoteproto.MaxInFlight at once, so a call waits here instead, bounded by
-// ctx and by the life of the link it was made for. Interactive calls (the
-// ones that wait on a native dialog) take one of MaxInFlight-2 places first,
-// so two slots stay for reads.
-func (l *DaemonLink) acquire(ctx context.Context, dc *daemonConn, interactive bool) (func(), error) {
+// ctx and by the life of the link it was made for. Long calls (interactive
+// ones that wait on a native dialog, and stage (c) requests) take one of
+// MaxInFlight-2 shared places first, so two slots stay for reads and saves.
+func (l *DaemonLink) acquire(ctx context.Context, dc *daemonConn, long bool) (func(), error) {
 	wait := func(ch chan struct{}) error {
 		select {
 		case ch <- struct{}{}:
@@ -373,21 +387,21 @@ func (l *DaemonLink) acquire(ctx context.Context, dc *daemonConn, interactive bo
 			return fmt.Errorf("%w: the connection dropped", ErrNotConnected)
 		}
 	}
-	if interactive {
-		if err := wait(l.interactive); err != nil {
+	if long {
+		if err := wait(l.long); err != nil {
 			return nil, err
 		}
 	}
 	if err := wait(l.slots); err != nil {
-		if interactive {
-			<-l.interactive
+		if long {
+			<-l.long
 		}
 		return nil, err
 	}
 	return func() {
 		<-l.slots
-		if interactive {
-			<-l.interactive
+		if long {
+			<-l.long
 		}
 	}, nil
 }
@@ -627,6 +641,10 @@ func (l *DaemonLink) onNotify(refused *refusal, method string, params json.RawMe
 		}
 	case remoteproto.NotifySearchBatch:
 		l.onSearchBatch(params)
+	case remoteproto.NotifyDiagnostics, remoteproto.NotifyLSPStatus:
+		l.onLanguage(method, params)
+	case remoteproto.NotifyDapEvent:
+		l.onDebugEvent(params)
 	case remoteproto.NotifyChanged:
 		var c remoteproto.Changed
 		if json.Unmarshal(params, &c) != nil || l.cfg.OnChanged == nil {
@@ -686,6 +704,13 @@ func (l *DaemonLink) watch(dc *daemonConn) {
 	dc.proc.kill()
 	<-dc.proc.done
 	cause := dc.rpc.Err()
+	l.mu.Lock()
+	reason := ReasonDropped
+	if l.closed {
+		reason = ReasonClosed
+	}
+	l.mu.Unlock()
+	l.linkLost(reason)
 
 	l.mu.Lock()
 	if l.cur != dc { // Close took it
@@ -772,6 +797,7 @@ func (l *DaemonLink) Close() error {
 		dc.rpc.Close(nil)
 		_ = dc.proc.Close()
 	}
+	l.linkLost(ReasonClosed)
 	l.wg.Wait()
 	l.emit()
 	return nil

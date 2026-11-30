@@ -78,7 +78,9 @@ type rig struct {
 
 func newRig(t *testing.T) *rig { t.Helper(); return newRigFiles(t, nil) }
 
-func newRigFiles(t *testing.T, files Files) *rig {
+func newRigFiles(t *testing.T, files Files) *rig { t.Helper(); return newRigWith(t, files, nil) }
+
+func newRigWith(t *testing.T, files Files, code func(notify func(string, any)) CodeService) *rig {
 	t.Helper()
 	r := &rig{clock: &fakeClock{}, changedCh: make(chan struct{}, 100)}
 	r.answer = func(remoteproto.ConfirmParams) bool { return true }
@@ -112,7 +114,7 @@ func newRigFiles(t *testing.T, files Files) *rig {
 			r.mu.Unlock()
 			return owns(folder, kind, id)
 		},
-		Feed: r.feed, Clock: r.clock, Files: files,
+		Feed: r.feed, Clock: r.clock, Files: files, Code: code,
 	})
 	close(started)
 	r.sess = sess
@@ -134,6 +136,11 @@ func newRigFiles(t *testing.T, files Files) *rig {
 			if m == remoteproto.NotifySearchBatch {
 				r.mu.Lock()
 				r.batches = append(r.batches, string(p))
+				r.mu.Unlock()
+			}
+			if m == remoteproto.NotifyDapEvent {
+				r.mu.Lock()
+				r.batches = append(r.batches, "dap:"+string(p))
 				r.mu.Unlock()
 			}
 			if m == remoteproto.NotifyChanged {

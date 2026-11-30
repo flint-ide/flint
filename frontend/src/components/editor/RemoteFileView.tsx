@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@flint-ide/ui'
 import { EditorState, type Extension } from '@codemirror/state'
 import { EditorView, type KeyBinding } from '@codemirror/view'
+import { indentUnit } from '@codemirror/language'
 import { errorMessage } from '../../api/backend'
 import { languageFor } from '../../lib/language'
 import { minimalChange } from '../../lib/textDiff'
@@ -10,11 +11,21 @@ import {
 } from '../../lib/remoteFiles'
 import { workspaceLine } from '../../lib/remoteWorkspace'
 import { registerSaver, registerView, useEditor, type RemoteFileTab } from '../../store/editor'
+import { tabHas } from '../../lib/editorKinds'
+import { lspActions, lspExtension, type LspHooks } from '../../lib/lsp'
+import { breakpointGutter } from '../../lib/breakpointGutter'
+import { builtinDebugger } from '../../lib/debugFiles'
+import { locationAddress } from '../../lib/remoteCode'
+import { remoteUri } from '../../lib/remoteUri'
+import { breakpointHooks } from '../../store/debug'
+import { useLsp } from '../../store/lsp'
+import { openContextMenu } from '../../store/contextMenu'
 import { confirmAction, showToast } from '../../store/dialog'
 import { useSettings } from '../../store/settings'
 import { RemoteWorkspaceAPI, connectMachine, machineName, useRemote } from '../../features/remoteworkspace/store'
 import { openRemoteDiff } from '../../features/remoteworkspace/diff'
 import { refreshChangesIfShown } from '../../features/remoteworkspace/filesStore'
+import { remoteLspClient, remoteSaved } from '../../features/remoteworkspace/remoteCode'
 import { CodeEditor } from './CodeEditor'
 
 // A file of a remote workspace's folder (docs/design/remote-workspaces-files.md). It builds its editor
@@ -71,9 +82,43 @@ export function RemoteFileView({ tab, active }: { tab: RemoteFileTab; active: bo
   }, [connected, known, file, load])
 
   const crlf = !!file?.content.includes('\r\n')
+
+  // The machine's language server (docs/design/remote-workspaces-code.md): only while the link is up, so a
+  // reconnect opens the document again on the machine with the buffer's current text. A document the
+  // machine cannot take (binary, over the limit) has none.
+  const lspOn = tabHas('remote-file', 'remoteLsp') && connected && !!file && !file.binary
+  const lspExt = useMemo(() => {
+    if (!lspOn) return []
+    const client = remoteLspClient(tab.machine, tab.folder, tab.path)
+    if (!client) return []
+    const hooks: LspHooks = {
+      // Only an address of this machine and folder opens, and only as a remote file tab.
+      goTo: (loc) => {
+        const a = locationAddress(loc.path, tab.machine, tab.folder)
+        if (a) useEditor.getState().openRemoteFile(a, loc.range.start.line + 1)
+      },
+      showUsages: (locs, symbol) => useLsp.getState().showUsages(symbol, locs),
+      notify: (message) => showToast(message),
+      applyEdit: async () => false, // no multi-file edit is relayed from a machine yet
+      menu: (x, y, items, onClose) => openContextMenu(x, y, items.map((it, i) => ({ key: String(i), ...it })), { minWidth: 260, onClose }),
+      showOutline: () => undefined,
+      indent: () => {
+        const state = view.current?.state
+        return { tabSize: state?.tabSize ?? 4, insertSpaces: state ? state.facet(indentUnit) !== '\t' : false }
+      },
+    }
+    return lspExtension(client, hooks)
+  }, [lspOn, tab.machine, tab.folder, tab.path])
+
+  // Breakpoints go in the files of the machine's debuggers, keyed by the file's address.
+  const uri = remoteUri({ machine: tab.machine, folder: tab.folder, path: tab.path })
+  const breakpoints = useMemo(
+    () => (uri && tabHas('remote-file', 'remoteBreakpoints') && builtinDebugger(tab.path) ? breakpointGutter(uri, breakpointHooks) : []),
+    [uri, tab.path],
+  )
   const extensions = useMemo(
-    () => [language, file?.readOnly ? READ_ONLY : [], crlf ? EditorState.lineSeparator.of('\r\n') : []],
-    [language, file?.readOnly, crlf],
+    () => [language, breakpoints, lspExt, file?.readOnly ? READ_ONLY : [], crlf ? EditorState.lineSeparator.of('\r\n') : []],
+    [language, breakpoints, lspExt, file?.readOnly, crlf],
   )
 
   // Saves are chained so two writes cannot land out of order. A save always sends the version the
@@ -83,9 +128,11 @@ export function RemoteFileView({ tab, active }: { tab: RemoteFileTab; active: bo
       saving.current = saving.current.then(async () => {
         const v = view.current
         if (!v || !file || file.readOnly || file.binary) return
+        await tidyBeforeSave(v)
         const text = v.state.sliceDoc()
         try {
           const res = await RemoteWorkspaceAPI.WriteFile(tab.machine, tab.folder, tab.path, text, over ?? base.current)
+          if (lspOn) remoteSaved(tab.machine, tab.folder, tab.path)
           saved.current = text
           base.current = res.version
           setBar(null)
@@ -99,7 +146,7 @@ export function RemoteFileView({ tab, active }: { tab: RemoteFileTab; active: bo
       })
       return saving.current
     },
-    [file, tab.machine, tab.folder, tab.path, tab.id, machine, setDirty],
+    [file, lspOn, tab.machine, tab.folder, tab.path, tab.id, machine, setDirty],
   )
   useEffect(() => registerSaver(tab.id, () => save()), [tab.id, save])
 
@@ -237,6 +284,15 @@ export function RemoteFileView({ tab, active }: { tab: RemoteFileTab; active: bo
       </div>
     </div>
   )
+}
+
+const TIDY_TIMEOUT_MS = 3000
+
+/** Format on save, with the machine's formatter, when it is on and the language server has one; never waits long. */
+async function tidyBeforeSave(view: EditorView): Promise<void> {
+  const actions = lspActions(view)
+  if (!actions || !useSettings.getState().settings.editor.formatOnSave) return
+  await Promise.race([actions.format(true), new Promise((resolve) => setTimeout(resolve, TIDY_TIMEOUT_MS))])
 }
 
 /** Replaces the document with text by the smallest change, in the document's own line separator. */

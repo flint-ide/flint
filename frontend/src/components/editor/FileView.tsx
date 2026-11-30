@@ -23,6 +23,7 @@ import { blameGutter } from '../../lib/blameGutter'
 import { editorDecorations } from '../../lib/editorDecorations'
 import { indentationFor } from '../../lib/indent'
 import { Git, useGit, useHeadVersion } from '../../store/git'
+import { localLspClient } from '../../lib/lspLocal'
 import { lspActions, lspExtension, lspSupported, type LspHooks } from '../../lib/lsp'
 import { useLsp } from '../../store/lsp'
 import { applyWorkspaceEdit } from '../../store/lspEdits'
@@ -122,7 +123,7 @@ export function FileView({ tab, active }: Props) {
         return { tabSize: state?.tabSize ?? 4, insertSpaces: state ? state.facet(indentUnit) !== '\t' : false }
       },
     }
-    return lspExtension(root, tab.path, hooks)
+    return lspExtension(localLspClient(root, tab.path), hooks)
   }, [root, tab.path, fileTypesVersion])
 
   // Enter / Tab follow the file's own indentation (tabs for Go, detected otherwise).

@@ -308,7 +308,7 @@ function debugCommands(): Command[] {
     },
     {
       id: 'debug.askAgent', title: 'Ask Agent about Debugger Stop', category: 'Agent', keywords: 'claude codex panic exception breakpoint fix',
-      when: isPaused, run: () => askAgentAboutStop(),
+      when: () => isPaused() && !useDebug.getState().session?.remote, run: () => askAgentAboutStop(),
     },
     { id: 'debug.stop', title: 'Stop Debugging', category: 'Debug', keys: 'Mod+F2', keywords: 'kill terminate', when: isDebugging, run: () => stopDebug() },
     {

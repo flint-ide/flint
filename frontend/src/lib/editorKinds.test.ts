@@ -5,12 +5,19 @@ import { editorContext } from './editorContext'
 
 const features: PathFeature[] = ['lsp', 'run', 'terminal', 'http', 'ai', 'mcpContext', 'git', 'extensions', 'reveal', 'preview']
 
-it('a remote file gets no path-bound feature', () => {
+it('a remote file gets no path-bound feature of this computer', () => {
   for (const f of features) assert.equal(tabHas('remote-file', f), false, f)
 })
 
-it('a local file gets all of them', () => {
+it('a local file gets all of them, and none of the remote ones', () => {
   for (const f of features) assert.equal(tabHas('file', f), true, f)
+  assert.equal(tabHas('file', 'remoteLsp'), false)
+  assert.equal(tabHas('file', 'remoteBreakpoints'), false)
+})
+
+it('a remote file gets exactly the language server and breakpoints of its machine', () => {
+  assert.equal(tabHas('remote-file', 'remoteLsp'), true)
+  assert.equal(tabHas('remote-file', 'remoteBreakpoints'), true)
 })
 
 it('an unknown kind gets nothing', () => {

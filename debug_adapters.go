@@ -51,8 +51,11 @@ func (a *App) debugTrusted(root, what, adapter string) error {
 		return nil
 	}
 	because := "js-debug runs this folder's code"
-	if adapter == runconfig.AdapterDebugpy {
+	switch adapter {
+	case runconfig.AdapterDebugpy:
 		because = "debugpy runs this folder's code (and its .venv's Python)"
+	case runconfig.AdapterDelve:
+		because = "Delve builds and runs this folder's code"
 	}
 	return fmt.Errorf("Debugging %s is off in Restricted Mode, because %s. %s, then try again.", what, because, trustHint)
 }
@@ -308,27 +311,35 @@ func envMap(pairs []string) map[string]string {
 // startPlan runs a plan's before commands, then starts its adapter with the
 // terminal's environment and the plan's, given the breakpoints of its files.
 func (d *DebugAPI) startPlan(id string, p debugPlan, breakpoints Breakpoints) error {
-	err := d.runPlan(id, p, breakpoints)
+	err := d.app.runPlan(context.Background(), d.app.debugs, d.app.debugConsole(id), id, p, breakpoints)
 	if err != nil {
 		d.app.debugEvents.finish(id)
 	}
 	return err
 }
 
-func (d *DebugAPI) runPlan(id string, p debugPlan, breakpoints Breakpoints) error {
+// debugConsole is the output function of a local session: Flint's own lines
+// and the "before" command's go to the session's debug console.
+func (a *App) debugConsole(id string) func(category, text string) {
+	return func(category, text string) { a.debugEvents.output(id, category, text) }
+}
+
+// runPlan runs p's before commands (their output to out), then starts its
+// adapter in mgr under id. Local sessions and a remote session's daemon run
+// it with their own manager and output.
+func (a *App) runPlan(ctx context.Context, mgr *dap.Manager, out func(category, text string), id string, p debugPlan, breakpoints Breakpoints) error {
 	launch := runconfig.Launch{Cwd: p.cwd, Env: p.env}
 	for _, step := range p.before {
-		if err := d.runBefore(id, launch, step); err != nil {
+		if err := runBefore(ctx, out, launch, step); err != nil {
 			return err
 		}
 	}
 	p.adapter.Env = append(terminal.Environ(), p.env...)
-	ctx := context.Background()
 	var err error
 	if p.server {
-		err = d.app.debugs.StartServer(ctx, id, p.adapter, p.launch, breakpoints)
+		err = mgr.StartServer(ctx, id, p.adapter, p.launch, breakpoints)
 	} else {
-		err = d.app.debugs.StartAdapter(ctx, id, p.adapter, p.launch, breakpoints)
+		err = mgr.StartAdapter(ctx, id, p.adapter, p.launch, breakpoints)
 	}
 	if err == nil {
 		return nil
@@ -339,6 +350,45 @@ func (d *DebugAPI) runPlan(id string, p debugPlan, breakpoints Breakpoints) erro
 		}
 	}
 	return fmt.Errorf("%s couldn't start debugging %s: %w. Check that it works from a terminal, then try again.", p.label, p.what, err)
+}
+
+// debugConfig starts debugging a run configuration of root in mgr under id,
+// its console output going to out, and returns the adapter's name
+// (runconfig.Adapter…). Trust is checked by the planners (Python, Node); a
+// caller that needs it for Delve too (a remote session) checks first.
+func (a *App) debugConfig(ctx context.Context, mgr *dap.Manager, out func(category, text string), id, root string, cfg runconfig.Config, breakpoints Breakpoints) (string, error) {
+	if target, ok := runconfig.DebugTargetOf(cfg); ok && target.Adapter != runconfig.AdapterDelve {
+		p, err := a.planConfigDebug(root, cfg, target)
+		if err != nil {
+			return target.Adapter, err
+		}
+		return target.Adapter, a.runPlan(ctx, mgr, out, id, p, breakpoints)
+	}
+	launch, err := runconfig.Resolve(root, cfg)
+	if err != nil {
+		return "", err
+	}
+	if launch.Go == nil {
+		return "", fmt.Errorf("%s can't be debugged: only Go, Python, npm and node configurations can.", cfg.Name)
+	}
+	// Steps are [before?] build run: Delve builds and runs the program itself.
+	for _, step := range launch.Steps[:len(launch.Steps)-2] {
+		if err := runBefore(ctx, out, launch, step); err != nil {
+			return runconfig.AdapterDelve, err
+		}
+	}
+	lc := dap.LaunchConfig{
+		Mode:       "debug",
+		Program:    launch.Go.Package,
+		Args:       launch.Go.Args,
+		Cwd:        launch.Cwd,
+		BuildFlags: strings.Join(launch.Go.BuildFlags, " "),
+	}
+	if cfg.Debug != nil {
+		lc.StopOnEntry = cfg.Debug.StopOnEntry
+	}
+	shellenv.Wait()
+	return runconfig.AdapterDelve, mgr.StartGo(ctx, id, append(terminal.Environ(), launch.Env...), lc, breakpoints)
 }
 
 // DebugTools is what Settings ▸ Debugger shows: the programs Flint would use

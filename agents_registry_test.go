@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flint/internal/remotecode/codetest"
 	"os"
 	"slices"
 	"strings"
@@ -26,6 +27,9 @@ import (
 func TestMain(m *testing.M) {
 	if len(os.Args) == 2 && os.Args[1] == "--remote-stdio" {
 		clisock.Main() // the bridge ssh starts, in the remote workspace tests (remote_e2e_test.go); exits
+	}
+	if codetest.MaybeRun() { // a fake language server or debug adapter (remote_code_e2e_test.go)
+		os.Exit(0)
 	}
 	sandbox.Main() // the launcher of sandboxed script steps (features_steps_sandbox_test.go)
 	acptest.RunIfAgent()

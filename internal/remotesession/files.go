@@ -166,6 +166,8 @@ func resultKind(err error) string {
 			return "refused"
 		case remoteproto.CodeTooLarge:
 			return "too large"
+		case remoteproto.CodeBusy:
+			return "busy"
 		}
 	}
 	return "error"

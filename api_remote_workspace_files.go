@@ -40,6 +40,7 @@ const (
 	remoteTooLargePrefix     = "remote-too-large: "
 	remoteRefusedPrefix      = "remote-refused: "
 	remoteTooOldPrefix       = "remote-too-old: "
+	remoteBusyPrefix         = "remote-busy: "
 )
 
 // RemoteEntry is one entry of a remote directory.
@@ -180,10 +181,14 @@ func (w *RemoteWorkspaceAPI) fileError(name string, err error) (error, string) {
 			return errors.New(remoteTooLargePrefix + msg), "too large"
 		case remoteproto.CodeRefused:
 			return errors.New(remoteRefusedPrefix + msg), "refused"
+		case remoteproto.CodeBusy:
+			return fmt.Errorf("%sFlint on %s is busy: try again", remoteBusyPrefix, name), "busy"
 		}
 		return fmt.Errorf("Flint on %s refused: %s", name, msg), "error"
 	case errors.Is(err, remote.ErrNotConnected), errors.Is(err, remote.ErrClosed):
 		return fmt.Errorf("%sNot connected to %s", remoteNotConnectedPrefix, name), "not connected"
+	case errors.Is(err, remote.ErrNoCode):
+		return fmt.Errorf("%sFlint on %s is too old for language servers and debugging: update it", remoteTooOldPrefix, name), "too old"
 	case errors.Is(err, remote.ErrNoFiles):
 		return fmt.Errorf("%sFlint on %s is too old to show its files: update it", remoteTooOldPrefix, name), "too old"
 	case errors.Is(err, context.DeadlineExceeded):

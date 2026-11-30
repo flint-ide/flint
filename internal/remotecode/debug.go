@@ -82,6 +82,8 @@ func (s *Service) onEvent(id string, e dap.Event) {
 	if ds.events++; ds.events > remoteproto.MaxDebugEvents {
 		if ds.endReason == "" {
 			ds.endReason = "the debug adapter on the machine sent too many events"
+			// A no-op while start is still waiting for the adapter: start
+			// stops the session once the manager tracks it.
 			go s.debug.Stop(id)
 		}
 		return
@@ -394,6 +396,16 @@ func (s *Service) start(ctx context.Context, p remoteproto.DebugStartParams) (an
 		}
 		s.dmu.Unlock()
 		return nil, refused("the session is closed")
+	}
+	// An adapter can flood right after launch, while the manager does not
+	// track the session yet: the Stop that onEvent started then found nothing
+	// to stop. The manager tracks it now, so stop it here; an end reason set
+	// from now on starts a Stop that finds it.
+	s.dmu.Lock()
+	flooded := s.dsess == ds && ds.endReason != ""
+	s.dmu.Unlock()
+	if flooded {
+		s.debug.Stop(p.Session)
 	}
 	slog.Info("remote debug started", "adapter", adapter)
 	return remoteproto.DebugStartResult{Adapter: adapter}, nil

@@ -135,6 +135,9 @@ type fakeDebugger struct {
 	r    *rig
 	fail error
 	gate chan struct{} // when set, Start waits for it to close first
+	// floodFirst: Start sends the service more events than it relays before
+	// the manager starts (and tracks) the adapter.
+	floodFirst bool
 }
 
 func (d fakeDebugger) Configs(context.Context, string) remoteproto.RunConfigsResult {
@@ -149,6 +152,12 @@ func (d fakeDebugger) Start(ctx context.Context, mgr *dap.Manager, req StartRequ
 		<-d.gate
 	}
 	req.Out("console", "Starting "+req.Config+"\n")
+	if d.floodFirst {
+		for range remoteproto.MaxDebugEvents + 1 {
+			d.r.svc.onEvent(req.ID, dap.Event{Name: "continued", Body: json.RawMessage(`{"threadId":1}`)})
+		}
+		mgr.Stop(req.ID) // what the flood's Stop does now: nothing is tracked yet
+	}
 	a := dap.Adapter{Argv: []string{d.r.bin + "/adapter"}, Env: os.Environ(), Dir: req.Folder, ID: "fake"}
 	return "debugpy", mgr.StartAdapter(ctx, req.ID, a, json.RawMessage(`{}`), req.Breakpoints)
 }
@@ -158,6 +167,7 @@ type options struct {
 	debug   error
 	noLang  bool
 	gate    chan struct{}
+	flood   bool
 }
 
 func newRig(t *testing.T, o options) *rig {
@@ -207,7 +217,7 @@ func newRig(t *testing.T, o options) *rig {
 			return recording{m, r}
 		}
 	}
-	cfg.Debugger = fakeDebugger{r: r, fail: o.debug, gate: o.gate}
+	cfg.Debugger = fakeDebugger{r: r, fail: o.debug, gate: o.gate, floodFirst: o.flood}
 	r.svc = New(cfg)
 	t.Cleanup(r.svc.Close)
 	return r

@@ -47,6 +47,9 @@ export interface ChatSession {
   profile?: ProfileInfo
   /** Set when its agent runs in the OS sandbox (agentTasks.sandbox); none means it is not confined. */
   sandbox?: agentsession.SandboxView
+  /** Set when the chat runs without a sandbox because the user allowed that on Windows (SessionInfo.unconfined); the settings not enforced for it are in unconfinedNotes. */
+  unconfined?: string
+  unconfinedNotes?: string[]
 }
 
 interface AgentChatState {
@@ -138,6 +141,7 @@ export const useAgentChat = createStore<AgentChatState>((set, get) => ({
       ...(opts?.parent ? { parent: opts.parent } : {}),
       ...(info.profile ? { profile: info.profile } : {}),
       ...(info.sandbox ? { sandbox: info.sandbox } : {}),
+      ...(info.unconfined ? { unconfined: info.unconfined, unconfinedNotes: info.unconfinedNotes ?? [] } : {}),
     }
     set((s) => ({ sessions: { ...s.sessions, [info.id]: session }, order: [...s.order, info.id] }))
     useEditor.getState().openChat(info.id, session.agent, opts?.background)
@@ -239,7 +243,7 @@ async function wake(s: ChatSession): Promise<void> {
   }
   link(s.id, info.id)
   // What the agent runs in now, not what it ran in before the restart.
-  update(s.id, (cs) => ({ ...cs, dormant: false, engine: info.engine || cs.engine, model: info.model || cs.model, profile: info.profile ?? undefined, sandbox: info.sandbox ?? undefined }))
+  update(s.id, (cs) => ({ ...cs, dormant: false, engine: info.engine || cs.engine, model: info.model || cs.model, profile: info.profile ?? undefined, sandbox: info.sandbox ?? undefined, unconfined: info.unconfined || undefined, unconfinedNotes: info.unconfinedNotes ?? undefined }))
 }
 
 /**

@@ -13,11 +13,13 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 
+	"flint/internal/pathcmp"
 	"flint/internal/settings"
 )
 
@@ -271,7 +273,7 @@ func (m *Manifest) Program(dir string) (string, []string, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	path, err := filepath.EvalSymlinks(filepath.Join(root, filepath.FromSlash(command)))
+	path, err := filepath.EvalSymlinks(filepath.Join(root, filepath.FromSlash(programName(runtime.GOOS, root, command))))
 	if err != nil {
 		return "", nil, fmt.Errorf("run.command %q: %w", command, err)
 	}
@@ -282,10 +284,42 @@ func (m *Manifest) Program(dir string) (string, []string, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+	if !executableFile(runtime.GOOS, path, info) {
 		return "", nil, fmt.Errorf("run.command %q is not an executable file", command)
 	}
 	return path, slices.Clone(args), nil
+}
+
+// programName is the file the command names inside root. Windows has no
+// executable bit and runs a program by its extension, so a command without one
+// ("bin/tool") finds "bin/tool.exe", which is how one manifest serves every
+// system.
+func programName(goos, root, command string) string {
+	if goos != "windows" || path.Ext(command) != "" {
+		return command
+	}
+	if info, err := os.Stat(filepath.Join(root, filepath.FromSlash(command))); err == nil && info.Mode().IsRegular() {
+		return command
+	}
+	return command + ".exe"
+}
+
+// executableFile says a regular file can be the extension's program: on Unix
+// it has an executable bit; on Windows (which has none) it is an .exe or .com
+// file. Scripts (.cmd, .bat) are not programs there: running one needs
+// cmd.exe, whose quoting an extension must not depend on.
+func executableFile(goos, file string, info fs.FileInfo) bool {
+	if !info.Mode().IsRegular() {
+		return false
+	}
+	if goos == "windows" {
+		switch strings.ToLower(filepath.Ext(file)) {
+		case ".exe", ".com":
+			return true
+		}
+		return false
+	}
+	return info.Mode().Perm()&0o111 != 0
 }
 
 // CommandLine is the program and arguments that run on goos, as the manifest
@@ -324,7 +358,7 @@ func (r Run) forOS(goos string) *RunOS {
 
 // within: path is root or inside it (both cleaned and absolute).
 func within(root, path string) bool {
-	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
+	return pathcmp.Within(root, path)
 }
 
 // HasPermission reports whether the manifest declares perm ("secrets"); a

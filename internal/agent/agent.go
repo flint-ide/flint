@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"flint/internal/execpath"
 	"flint/internal/extensions/sandbox"
 	"flint/internal/proctree"
 	"flint/internal/redact"
@@ -34,11 +35,21 @@ func Available(configs map[Kind]Config) []Kind {
 	shellenv.Wait()
 	out := []Kind{}
 	for _, k := range known {
-		if _, err := exec.LookPath(configs[k].Binary(k)); err == nil {
+		if _, err := findBinary(configs[k].Binary(k), k); err == nil {
 			out = append(out, k)
 		}
 	}
 	return out
+}
+
+// findBinary finds the CLI of k by name or configured path: through PATH, then
+// the places its installers use (on Windows through PATHEXT).
+func findBinary(name string, k Kind) (string, error) {
+	fallback := execpath.DefaultCodexFallback()
+	if k == Claude {
+		fallback = execpath.DefaultClaudeFallback()
+	}
+	return execpath.Find(name, fallback)
 }
 
 // Valid reports whether k is a supported agent.
@@ -52,7 +63,11 @@ func Valid(k Kind) bool {
 }
 
 // checkUnconfined is a variable so a test can make the system refuse.
-var checkUnconfined = sandbox.CheckUnconfined
+var checkUnconfined = func() error { return sandbox.CheckUnconfined(sandbox.KindAgents) }
+
+// checkTyped is a variable so a test can make the system refuse: Flint types
+// no agent into a terminal on Windows yet.
+var checkTyped = shellenv.CheckTypedAgent
 
 // Headless runs a one-shot prompt in dir and returns the agent's final answer.
 // input is extra context (e.g. a diff) that is piped or appended to the prompt.
@@ -71,7 +86,15 @@ func Headless(ctx context.Context, k Kind, cfg Config, dir, prompt, input, instr
 	if err != nil {
 		return "", err
 	}
-	cmd := exec.CommandContext(ctx, cfg.Binary(k), args...)
+	path, err := findBinary(cfg.Binary(k), k)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", k, err)
+	}
+	launch, err := execpath.Resolve(path, args)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", k, err)
+	}
+	cmd := launch.Command(ctx, nil)
 	cmd.Stdin = strings.NewReader(stdin)
 	cmd.Dir = dir
 	// The run gets its own process group: cancelling kills the CLI and what
@@ -185,6 +208,9 @@ func HeadlessDenyRules() []string {
 // for every agent run.
 func InteractiveCommand(k Kind, cfg Config, prompt string, untrusted bool) (string, error) {
 	if err := checkUnconfined(); err != nil {
+		return "", err
+	}
+	if err := checkTyped(); err != nil {
 		return "", err
 	}
 	if !Valid(k) {

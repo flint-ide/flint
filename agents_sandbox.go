@@ -20,6 +20,7 @@ import (
 	"flint/internal/egress"
 	"flint/internal/extensions/sandbox"
 	"flint/internal/git"
+	"flint/internal/pathcmp"
 	"flint/internal/settings"
 )
 
@@ -89,6 +90,7 @@ func (a *App) confine(ctx context.Context, loaded loadedAgents, name, engine, cw
 // tasks were marked before it started, agentSandbox).
 func (a *App) confined(info *as.SessionInfo, sb *chatSandbox) {
 	if sb == nil {
+		info.Unconfined, info.UnconfinedNotes = a.unconfinedAgentChat()
 		return
 	}
 	info.Sandbox = sb.view
@@ -165,7 +167,7 @@ func (a *App) agentSandbox(ctx context.Context, cwd, engine string, def *agentde
 	cfg := a.currentSettings().AgentTasks
 	store := a.taskStore()
 	if _, ok := taskContaining(store, cleanFolder(cwd)); !ok {
-		if !cfg.WorkspaceConfined() {
+		if !a.workspaceChatsConfined() {
 			return nil, nil
 		}
 		return a.workspaceSandbox(cfg, cwd, engine)
@@ -448,7 +450,7 @@ func (a *App) engineRoots(home string) []string {
 	}
 	var out []string
 	for _, name := range a.agentMgr.Agents() {
-		if h, ok := a.engineHome(name, home); ok && !slices.Contains(out, h.Root) {
+		if h, ok := a.engineHome(name, home); ok && !slices.ContainsFunc(out, func(r string) bool { return pathcmp.Same(r, h.Root) }) {
 			out = append(out, h.Root)
 		}
 	}
@@ -613,8 +615,7 @@ func (a *App) gitGuard(dir string, args []string) error {
 
 // inFolder: p is root or inside it (both cleaned).
 func inFolder(root, p string) bool {
-	root, p = filepath.Clean(root), filepath.Clean(p)
-	return p == root || strings.HasPrefix(p, root+string(filepath.Separator))
+	return pathcmp.Within(root, p)
 }
 
 // AgentSandboxSupport says whether this system can run agents in the

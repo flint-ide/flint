@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+
+	"flint/internal/pathcmp"
 )
 
 // Bounds of what state.json keeps: a few dozen tasks is a busy repository,
@@ -147,7 +149,7 @@ func (s Store) Group(group string) []Task {
 func (s Store) ByWorktree(path string) string {
 	for _, tasks := range s {
 		for _, t := range tasks {
-			if t.Worktree == path {
+			if t.Worktree == path || pathcmp.Same(t.Worktree, path) {
 				return t.ID
 			}
 		}

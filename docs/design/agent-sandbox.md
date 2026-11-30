@@ -102,6 +102,8 @@ A change applies to chats started or resumed after it; a running chat keeps what
 
 ## When the sandbox is not available
 
+On Windows nothing can be confined: `agentTasks.sandbox` and the other confinement settings are not enforced there, and an agent runs only after the user's switch (Settings ▸ Windows, [design/windows.md](windows.md#stage-c-agents-workflows-and-extension-programs-without-a-sandbox): precedence and confirmation).
+
 With `agentTasks.sandbox: "on"`, a chat in a task worktree does not start when this system has no sandbox (another system, a kernel without Landlock, `sandbox-exec` missing or refusing), when a worktree or its git folders cannot be granted, or when the driver refuses a confiner. The error, from `a.agentSandbox`:
 
 > the sandbox is not available here (<reason>): switch off “Run agent tasks in a sandbox” in Settings ▸ Agents ▸ Agent tasks to run agents without it

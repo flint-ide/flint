@@ -54,6 +54,17 @@ export function AgentSandboxSupport(): $CancellablePromise<$models.AgentSandboxS
 }
 
 /**
+ * AllowUnconfined turns the switch of kind on or off. Turning on asks the
+ * native question (the web view cannot answer it) and only a yes saves the
+ * setting and records the confirmation; turning off saves false and forgets
+ * the confirmation. It is the one way in: no command, tool, agent
+ * definition or file turns a switch on.
+ */
+export function AllowUnconfined(kind: string, on: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2970071957, kind, on);
+}
+
+/**
  * AnswerAgentSandboxNotice records the answer to the offer: turnOn saves
  * agentTasks.sandbox "on". Either way it is not asked again.
  */
@@ -162,6 +173,15 @@ export function Save(next: settings$0.Settings, base: string): $CancellablePromi
     });
 }
 
+/**
+ * UnconfinedView returns the state of the three switches.
+ */
+export function UnconfinedView(): $CancellablePromise<$models.UnconfinedView> {
+    return $Call.ByID(4054829963).then(($result: any) => {
+        return $$createType7($result);
+    });
+}
+
 // Private type creation functions
 const $$createType0 = $models.CacheView.createFrom;
 const $$createType1 = $Create.Array($$createType0);
@@ -170,3 +190,4 @@ const $$createType3 = settings$0.CustomLanguageCheck.createFrom;
 const $$createType4 = $Create.Array($$createType3);
 const $$createType5 = $models.SettingsView.createFrom;
 const $$createType6 = acpdriver$0.AgentInfo.createFrom;
+const $$createType7 = $models.UnconfinedView.createFrom;

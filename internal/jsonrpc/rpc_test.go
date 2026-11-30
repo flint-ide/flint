@@ -207,3 +207,22 @@ func (s *syncBuffer) String() string {
 	defer s.mu.Unlock()
 	return s.b.String()
 }
+
+// A peer that keeps itself to MaxConcurrent sends its next request as soon
+// as it reads a reply: the server must have given the place back by then.
+func TestPlaceIsFreeWhenTheReplyArrives(t *testing.T) {
+	client, _ := pair(t, Options{}, Options{
+		MaxConcurrent: 1,
+		OnRequest: func(context.Context, string, json.RawMessage) (any, error) {
+			return "ok", nil
+		},
+		// Work after the reply is written (as the CLI socket does) must not
+		// hold the place.
+		AfterReply: func(string) { time.Sleep(20 * time.Millisecond) },
+	})
+	for i := range 20 {
+		if err := client.Call(context.Background(), "x", nil, nil); err != nil {
+			t.Fatalf("call %d: %v", i, err)
+		}
+	}
+}

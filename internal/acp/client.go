@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"flint/internal/execpath"
 	"flint/internal/extensions/sandbox"
 )
 
@@ -104,7 +105,7 @@ type Client struct {
 }
 
 // checkUnconfined is a variable so a test can make the system refuse.
-var checkUnconfined = sandbox.CheckUnconfined
+var checkUnconfined = func() error { return sandbox.CheckUnconfined(sandbox.KindAgents) }
 
 // SetUnconfinedCheck replaces the check Start makes before spawning anything
 // and returns a function that restores it. It exists for tests of callers
@@ -169,9 +170,12 @@ func (e *HandshakeError) Error() string { return e.Err.Error() }
 func (e *HandshakeError) Unwrap() error { return e.Err }
 
 func spawn(path string, opts Options, env []string, h Handler) (*Client, error) {
-	cmd := exec.Command(path, opts.Args...)
+	launch, err := execpath.Resolve(path, opts.Args)
+	if err != nil {
+		return nil, fmt.Errorf("acp: %w", err)
+	}
+	cmd := launch.Command(context.Background(), env)
 	cmd.Dir = opts.Dir
-	cmd.Env = env
 	cmd.WaitDelay = pipeWaitDelay
 	isolateProcessTree(cmd)
 

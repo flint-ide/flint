@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"time"
@@ -119,7 +120,11 @@ func (f *fakeServer) write(raw json.RawMessage) {
 	text := string(raw)
 	if f.cwd != "" {
 		quoted, _ := json.Marshal(f.cwd)
-		text = strings.ReplaceAll(text, "$CWD", string(quoted[1:len(quoted)-1]))
+		esc := string(quoted[1 : len(quoted)-1])
+		// "$CWD/x" joins with the system's separator, as a real server would.
+		sep, _ := json.Marshal(string(filepath.Separator))
+		text = strings.ReplaceAll(text, "$CWD/", esc+string(sep[1:len(sep)-1]))
+		text = strings.ReplaceAll(text, "$CWD", esc)
 	}
 	var m wireMsg
 	_ = json.Unmarshal([]byte(text), &m)

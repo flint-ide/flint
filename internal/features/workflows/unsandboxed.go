@@ -62,7 +62,8 @@ const (
 // sandbox: it has one and workflows.sandbox is off. With the setting on and
 // no sandbox here the step fails closed instead (SandboxUnavailable).
 func (a *API) unsandboxedScripts(c checkedRun) bool {
-	return a.sandboxState() == SandboxOff && slices.ContainsFunc(c.steps, func(s Step) bool { return s.Kind == KindScript })
+	state := a.sandboxState()
+	return (state == SandboxOff || state == SandboxUnconfined) && slices.ContainsFunc(c.steps, func(s Step) bool { return s.Kind == KindScript })
 }
 
 // scriptConsent is nil when c may start as far as its script steps go: they

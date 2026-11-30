@@ -5,15 +5,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
-	"strings"
 	"time"
 
 	"flint/internal/depdirs"
 	"flint/internal/desktop"
 	"flint/internal/fuzzy"
 	"flint/internal/git"
+	"flint/internal/pathcmp"
 	"flint/internal/settings"
+	"flint/internal/unconfined"
 	"flint/internal/watcher"
 	"flint/internal/workspace"
 )
@@ -189,13 +191,31 @@ func (w *WorkspaceAPI) WriteFile(path, content string) error {
 	if err := localPath(path); err != nil {
 		return err
 	}
+	if err := w.app.guardConfig(path); err != nil {
+		return err
+	}
 	return workspace.WriteFile(path, content)
+}
+
+// guardConfig refuses a file operation of the web view that could write,
+// replace, move or delete Flint's record of what may run without a sandbox
+// (unconfined.json): only the native dialog of Settings ▸ Windows writes it.
+func (a *App) guardConfig(paths ...string) error {
+	for _, p := range paths {
+		if err := unconfined.Guard(a.configDir, p); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // CreateFile creates an empty file name in dir (inside the open folder) and returns its path.
 func (w *WorkspaceAPI) CreateFile(dir, name string) (string, error) {
 	root, err := w.app.rootOf(dir)
 	if err != nil {
+		return "", err
+	}
+	if err := w.app.guardConfig(filepath.Join(dir, name)); err != nil {
 		return "", err
 	}
 	return workspace.CreateFile(root, dir, name)
@@ -207,6 +227,9 @@ func (w *WorkspaceAPI) CreateFolder(dir, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if err := w.app.guardConfig(filepath.Join(dir, name)); err != nil {
+		return "", err
+	}
 	return workspace.CreateDir(root, dir, name)
 }
 
@@ -214,6 +237,9 @@ func (w *WorkspaceAPI) CreateFolder(dir, name string) (string, error) {
 func (w *WorkspaceAPI) RenamePath(path, newName string) (string, error) {
 	root, err := w.app.rootOf(path)
 	if err != nil {
+		return "", err
+	}
+	if err := w.app.guardConfig(path, filepath.Join(filepath.Dir(path), newName)); err != nil {
 		return "", err
 	}
 	return workspace.Rename(root, path, newName)
@@ -228,6 +254,9 @@ func (w *WorkspaceAPI) TrashPaths(paths []string) ([]string, error) {
 	for _, p := range paths {
 		root, err := w.app.rootOf(p)
 		if err != nil {
+			return nil, err
+		}
+		if err := w.app.guardConfig(p); err != nil {
 			return nil, err
 		}
 		if _, seen := byRoot[root]; !seen {
@@ -297,7 +326,7 @@ func (w *WorkspaceAPI) watchFolder(root string) (*watcher.Watcher, error) {
 	})
 }
 
-func within(path, dir string) bool {
-	rel, err := filepath.Rel(dir, path)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
-}
+func within(path, dir string) bool { return withinFor(runtime.GOOS, path, dir) }
+
+// withinFor is within for the system goos (`..\x` escapes on Windows).
+func withinFor(goos, path, dir string) bool { return pathcmp.WithinFor(goos, dir, path) }

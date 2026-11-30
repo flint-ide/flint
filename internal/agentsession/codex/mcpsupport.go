@@ -4,10 +4,11 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 	"sync"
 	"time"
+
+	"flint/internal/execpath"
 )
 
 // Codex reads its whole configuration at start; a version that doesn't know
@@ -40,8 +41,13 @@ func probeHTTPMCP(path string, env []string) bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), mcpProbeTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, path, "mcp", "add", "--help")
-	cmd.Env = env
+	// Through execpath like the server itself: a codex.cmd runs under
+	// cmd.exe with NoDefaultCurrentDirectoryInExePath set.
+	launch, err := execpath.Resolve(path, []string{"mcp", "add", "--help"})
+	if err != nil {
+		return false
+	}
+	cmd := launch.Command(ctx, env)
 	cmd.Dir = os.TempDir() // no project configuration
 	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()

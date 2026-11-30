@@ -133,6 +133,9 @@ type StepChat struct {
 type RunCall struct {
 	Task, Name string
 	Sandbox    *feature.Sandbox
+	// Unconfined: the step asked for the sandbox and ran without one
+	// (RunOptions.Unconfined).
+	Unconfined bool
 }
 
 type runScript struct {
@@ -1110,7 +1113,7 @@ func (h *Host) Stopped() []string {
 func (h *Host) RunConfiguration(ctx context.Context, taskID, name string, opts feature.RunOptions) (feature.RunResult, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	call := RunCall{Task: taskID, Name: name}
+	call := RunCall{Task: taskID, Name: name, Unconfined: opts.Unconfined}
 	if opts.Sandbox != nil {
 		sb := *opts.Sandbox
 		sb.Writable = slices.Clone(sb.Writable)

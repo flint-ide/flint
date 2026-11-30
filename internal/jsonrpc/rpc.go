@@ -457,14 +457,22 @@ func (c *Conn) request(msg *message) {
 	default:
 	}
 	go func() {
-		defer func() {
-			c.mu.Lock()
-			delete(c.incoming, key)
-			c.mu.Unlock()
-			cancel()
-			<-c.sem
-		}()
+		// The place and the id are given back before the reply is written:
+		// a peer that limits itself to MaxConcurrent sends its next request
+		// as soon as it reads this reply, and must find the place free.
+		var once sync.Once
+		release := func() {
+			once.Do(func() {
+				c.mu.Lock()
+				delete(c.incoming, key)
+				c.mu.Unlock()
+				cancel()
+				<-c.sem
+			})
+		}
+		defer release() // a handler that panics
 		result, err := c.handle(ctx, msg)
+		release()
 		c.reply(msg.ID, result, err)
 		if c.o.AfterReply != nil {
 			c.afterReply(msg.Method)

@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"flint/internal/egress"
+	"runtime"
 )
 
 // AgentTasks configures agent tasks (an agent on its own branch in its own
@@ -201,7 +202,7 @@ func checkWorktreeDir(dir string) error {
 		return fmt.Errorf("worktree folder longer than %d characters", maxWorktreeDirLen)
 	case strings.ContainsFunc(dir, unicode.IsControl):
 		return errors.New("worktree folder contains control characters")
-	case !filepath.IsAbs(dir) && dir != "~" && !strings.HasPrefix(dir, "~/"):
+	case !filepath.IsAbs(dir) && dir != "~" && !strings.HasPrefix(dir, "~/") && !(runtime.GOOS == "windows" && strings.HasPrefix(dir, `~\`)):
 		return fmt.Errorf("worktree folder %q must be an absolute path or start with ~/", dir)
 	}
 	return nil

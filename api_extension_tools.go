@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"flint/internal/dap"
 	"flint/internal/extensions/vars"
 	"flint/internal/lsp"
+	"flint/internal/pathcmp"
 	"flint/internal/terminal"
 	"flint/internal/testrun"
 )
@@ -46,7 +48,12 @@ func fileInRoot(root, path string) error {
 	if !filepath.IsAbs(path) {
 		return fmt.Errorf("file %q is not absolute", path)
 	}
-	if rel, err := filepath.Rel(root, path); err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
+	return containedInRoot(runtime.GOOS, root, path)
+}
+
+// containedInRoot refuses a path outside root, for the system goos.
+func containedInRoot(goos, root, path string) error {
+	if !pathcmp.WithinFor(goos, root, path) {
 		return fmt.Errorf("%s is not inside the workspace folder %s", filepath.Base(path), root)
 	}
 	return nil

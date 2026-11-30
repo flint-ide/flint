@@ -59,14 +59,52 @@ func TestUnique(t *testing.T) {
 }
 
 func TestWorktreePath(t *testing.T) {
-	main := "/src/flint"
-	if got := WorktreePath("", "/home/me", main, "agent/fix-x"); got != "/src/flint.worktrees/agent-fix-x" {
-		t.Errorf("default = %q", got)
+	// A host path: built with filepath, so the expectations use host-valid
+	// absolute paths.
+	root := t.TempDir()
+	main := filepath.Join(root, "src", "flint")
+	home := filepath.Join(root, "home")
+	if got, want := WorktreePath("", home, main, "agent/fix-x"), filepath.Join(root, "src", "flint.worktrees", "agent-fix-x"); got != want {
+		t.Errorf("default = %q, want %q", got, want)
 	}
-	if got := WorktreePath("~/worktrees", "/home/me", main, "agent/fix-x"); got != filepath.FromSlash("/home/me/worktrees/flint/agent-fix-x") {
-		t.Errorf("home = %q", got)
+	if got, want := WorktreePath("~/worktrees", home, main, "agent/fix-x"), filepath.Join(home, "worktrees", "flint", "agent-fix-x"); got != want {
+		t.Errorf("home = %q, want %q", got, want)
 	}
-	if got := WorktreePath("/tmp/wt/", "/home/me", main, "b"); got != "/tmp/wt/flint/b" {
-		t.Errorf("absolute = %q", got)
+	wt := filepath.Join(root, "wt")
+	if got, want := WorktreePath(wt+string(filepath.Separator), home, main, "b"), filepath.Join(wt, "flint", "b"); got != want {
+		t.Errorf("absolute = %q, want %q", got, want)
+	}
+}
+
+func TestSafeFolder(t *testing.T) {
+	for _, tc := range []struct{ goos, in, want string }{
+		{"windows", "con", "con-task"},
+		{"windows", "NUL.txt", "NUL.txt-task"},
+		{"windows", "com1", "com1-task"},
+		{"windows", "lpt9", "lpt9-task"},
+		{"windows", "Com0", "Com0-task"},
+		{"windows", "name.", "name.-task"},
+		{"windows", "name ", "name -task"},
+		{"windows", "console", "console"},
+		{"windows", "com10", "com10"},
+		{"windows", "com", "com"},
+		{"windows", "fix-login", "fix-login"},
+		{"linux", "con", "con"},
+		{"linux", "name.", "name."},
+		{"darwin", "nul", "nul"},
+	} {
+		if got := safeFolder(tc.goos, tc.in); got != tc.want {
+			t.Errorf("safeFolder(%s, %q) = %q, want %q", tc.goos, tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestWorktreePathForTheSystem(t *testing.T) {
+	// filepath is the host's, so compare the last element only.
+	if got := filepath.Base(worktreePath("windows", "", "", "/src/app", "Nul")); got != "Nul-task" {
+		t.Errorf("windows: %q", got)
+	}
+	if got := worktreePath("linux", "", "", filepath.FromSlash("/src/app"), "nul"); got != filepath.Join(filepath.FromSlash("/src"), "app.worktrees", "nul") {
+		t.Errorf("linux: %q", got)
 	}
 }

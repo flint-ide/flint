@@ -17,7 +17,7 @@ func TestRefusedWhereAgentsMayNotRun(t *testing.T) {
 
 	dir := t.TempDir()
 	ran := filepath.Join(dir, "ran")
-	fake := filepath.Join(dir, "claude")
+	fake := filepath.Join(dir, "claude"+exeSuffix)
 	if err := os.WriteFile(fake, []byte("#!/bin/sh\ntouch "+ran+"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -41,5 +41,17 @@ func TestRefusedWhereAgentsMayNotRun(t *testing.T) {
 	}
 	if _, err := os.Stat(ran); err == nil {
 		t.Error("the agent ran")
+	}
+}
+
+// Typed agents stay refused where Flint cannot type into terminals (Windows),
+// even when agents themselves are allowed there.
+func TestInteractiveRefusedWhereTypingIsRefused(t *testing.T) {
+	refusal := errors.New("no typing here")
+	old := checkTyped
+	checkTyped = func() error { return refusal }
+	t.Cleanup(func() { checkTyped = old })
+	if _, err := InteractiveCommand(Claude, Config{}, "hi", false); !errors.Is(err, refusal) {
+		t.Errorf("error = %v, want the refusal", err)
 	}
 }

@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"flint/internal/extensions/sandbox"
 )
 
 // The test binary doubles as a fake `claude`: re-executed with fakeEnv=1 it
@@ -29,6 +31,9 @@ const (
 )
 
 func TestMain(m *testing.M) {
+	// On Windows agents run only when the user allowed them; these tests start
+	// fake agents, so they install that choice (no-op elsewhere).
+	sandbox.SetUnconfinedPolicy(func(sandbox.Kind) bool { return true })
 	if os.Getenv(fakeEnv) == "1" {
 		os.Exit(runFake())
 	}
@@ -67,6 +72,17 @@ type fakeCLI struct {
 	// recorded host lines of the scenario, by request_id
 	recordedReq  map[string]string          // control_request id -> subtype
 	recordedResp map[string]json.RawMessage // can_use_tool id -> permission answer
+}
+
+// withCwd puts the session's directory into a transcript, as JSON string
+// content, and joins "/FIXTURE_CWD/x" with the system's separator.
+func (f *fakeCLI) withCwd(text string) string {
+	esc := func(s string) string {
+		q, _ := json.Marshal(s)
+		return string(q[1 : len(q)-1])
+	}
+	text = strings.ReplaceAll(text, fixtureCwd+"/", esc(f.cwd)+esc(string(filepath.Separator)))
+	return strings.ReplaceAll(text, fixtureCwd, esc(f.cwd))
 }
 
 func fakeFail(format string, args ...any) {
@@ -161,7 +177,7 @@ func (f *fakeCLI) replayRaw(path string) {
 	if err != nil {
 		fakeFail("read %s: %v", path, err)
 	}
-	text := strings.ReplaceAll(string(data), fixtureCwd, f.cwd)
+	text := f.withCwd(string(data))
 	for _, seg := range segments(strings.Split(strings.TrimSpace(text), "\n")) {
 		f.waitUser()
 		for _, line := range seg {
@@ -372,7 +388,7 @@ func (f *fakeCLI) replay(name string) {
 		fakeFail("read fixture: %v", err)
 	}
 	f.loadRecordedHost(name)
-	text := strings.ReplaceAll(string(data), fixtureCwd, f.cwd)
+	text := f.withCwd(string(data))
 	text = recordedSessionID.ReplaceAllString(text, `"session_id":"`+f.sid+`"`)
 	for _, seg := range segments(strings.Split(strings.TrimSpace(text), "\n")) {
 		f.waitUser()

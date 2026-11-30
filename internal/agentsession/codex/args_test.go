@@ -66,17 +66,17 @@ func TestHTTPMCPSupport(t *testing.T) {
 		t.Fatal("wrong decision")
 	}
 
+	// The probed "codex" is a copy of the test binary in its probe mode
+	// (TestMain); a copy named *new* answers like a current codex.
 	dir := t.TempDir()
 	count := filepath.Join(dir, "count")
-	script := func(name, help string) string {
-		p := filepath.Join(dir, name)
-		body := "#!/bin/sh\necho x >> " + count + "\n[ \"$1 $2 $3\" = \"mcp add --help\" ] || exit 2\nprintf '%s' '" + help + "'\n"
-		if err := os.WriteFile(p, []byte(body), 0o755); err != nil {
-			t.Fatal(err)
-		}
+	t.Setenv(envFakeProbe, count)
+	script := func(name string) string {
+		p := filepath.Join(dir, name+exeSuffix)
+		copyTestBinary(t, p)
 		return p
 	}
-	newer, older := script("codex-new", current), script("codex-old", old)
+	newer, older := script("codex-new"), script("codex-old")
 	if !probeHTTPMCP(newer, os.Environ()) || probeHTTPMCP(older, os.Environ()) {
 		t.Fatal("probe decided wrongly")
 	}
@@ -86,7 +86,7 @@ func TestHTTPMCPSupport(t *testing.T) {
 	if data, _ := os.ReadFile(count); strings.Count(string(data), "x") != 2 {
 		t.Fatalf("binaries asked %d times, want once each", strings.Count(string(data), "x"))
 	}
-	if probeHTTPMCP(filepath.Join(dir, "missing"), os.Environ()) {
+	if probeHTTPMCP(filepath.Join(dir, "missing"+exeSuffix), os.Environ()) {
 		t.Fatal("missing binary supported")
 	}
 }
@@ -98,14 +98,15 @@ func TestNoMCPOfferWithoutSupport(t *testing.T) {
 	supportsHTTPMCP = func(string, []string) bool { return false }
 	t.Cleanup(func() { supportsHTTPMCP = prev })
 	offered := false
-	d := New(Options{Binary: "/bin/sh", MCP: func(context.Context, string) (agentsession.MCPServer, bool) {
+	bin, env := notAnAppServer(t)
+	d := New(Options{Binary: bin, Env: env, MCP: func(context.Context, string) (agentsession.MCPServer, bool) {
 		offered = true
 		return agentsession.MCPServer{URL: "u", Token: "t"}, true
 	}})
 	defer d.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	_, _ = d.Start(ctx, t.TempDir(), func(agentsession.Event) {}) // /bin/sh is no app-server
+	_, _ = d.Start(ctx, t.TempDir(), func(agentsession.Event) {}) // the fake dies in the handshake
 	if offered {
 		t.Fatal("server offered to a codex without HTTP MCP support")
 	}
@@ -119,14 +120,15 @@ func TestMCPOfferGetsStartContext(t *testing.T) {
 	t.Cleanup(func() { supportsHTTPMCP = prev })
 	slot := &agentsession.CallerSlot{}
 	var got *agentsession.CallerSlot
-	d := New(Options{Binary: "/bin/sh", MCP: func(ctx context.Context, _ string) (agentsession.MCPServer, bool) {
+	bin, env := notAnAppServer(t)
+	d := New(Options{Binary: bin, Env: env, MCP: func(ctx context.Context, _ string) (agentsession.MCPServer, bool) {
 		got = agentsession.CallerSlotFrom(ctx)
 		return agentsession.MCPServer{URL: "u", Token: "t"}, true
 	}})
 	defer d.Close()
 	ctx, cancel := context.WithTimeout(agentsession.WithCaller(context.Background(), slot), 10*time.Second)
 	defer cancel()
-	_, _ = d.Start(ctx, t.TempDir(), func(agentsession.Event) {}) // /bin/sh is no app-server
+	_, _ = d.Start(ctx, t.TempDir(), func(agentsession.Event) {}) // the fake dies in the handshake
 	if got != slot {
 		t.Fatal("the driver did not pass its context to the provider")
 	}
@@ -145,13 +147,14 @@ func lastValue(env []string, key string) string {
 // Settings changes reach new sessions through Options.Settings.
 func TestSettingsAreReadOnStart(t *testing.T) {
 	cfg := agent.Config{Path: "/nonexistent/codex-from-settings"}
-	d := New(Options{Binary: "/bin/sh", Settings: func() agent.Config { return cfg }})
+	bin, env := notAnAppServer(t)
+	d := New(Options{Binary: bin, Env: env, Settings: func() agent.Config { return cfg }})
 	defer d.Close()
 	sink := func(agentsession.Event) {}
 	if _, err := d.Start(context.Background(), t.TempDir(), sink); err == nil || !strings.Contains(err.Error(), "codex-from-settings") {
 		t.Errorf("Start with configured path: %v", err)
 	}
-	cfg = agent.Config{Path: "/bin/sh", Args: []string{"--yolo"}}
+	cfg = agent.Config{Path: bin, Args: []string{"--yolo"}}
 	if _, err := d.Start(context.Background(), t.TempDir(), sink); err == nil || !strings.Contains(err.Error(), "--yolo") {
 		t.Errorf("Start with reserved extra argument: %v", err)
 	}

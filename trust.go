@@ -4,9 +4,9 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"flint/internal/config"
+	"flint/internal/pathcmp"
 )
 
 // Workspace trust (Restricted Mode). A folder Flint hasn't been told to
@@ -36,7 +36,7 @@ func (a *App) isTrusted(path string) bool {
 	a.stateMu.Lock()
 	defer a.stateMu.Unlock()
 	for _, t := range a.state.TrustedFolders {
-		if path == t || strings.HasPrefix(path, t+string(filepath.Separator)) {
+		if pathcmp.Within(t, path) {
 			return true
 		}
 	}

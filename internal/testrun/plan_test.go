@@ -15,7 +15,7 @@ func TestQuoteAllForShells(t *testing.T) {
 		wantErr bool
 	}{
 		{"posix", shellenv.KindPOSIX, []string{"--test-reporter=tap", "a b.test.js"}, "--test-reporter=tap 'a b.test.js'", false},
-		{"cmd plain", shellenv.KindCmd, []string{"--test-reporter=tap", `C:\p\a.test.js`}, `--test-reporter=tap C:\p\a.test.js`, false},
+		{"cmd plain", shellenv.KindCmd, []string{"--test-reporter=tap", `C:\p\a.test.js`}, `"--test-reporter=tap" C:\p\a.test.js`, false},
 		{"cmd space", shellenv.KindCmd, []string{`C:\my p\a.test.js`}, `"C:\my p\a.test.js"`, false},
 		{"cmd percent is refused", shellenv.KindCmd, []string{"100%.test.js"}, "", true},
 		{"cmd quote is refused", shellenv.KindCmd, []string{`a".js`}, "", true},

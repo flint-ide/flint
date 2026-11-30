@@ -11,3 +11,7 @@ func (a *App) askNative(string, string, string) bool { return true }
 // chooseNative answers nothing (as if dismissed): the server build has no
 // native dialogs.
 func (a *App) chooseNative(string, string, []string) string { return "" }
+
+// serverBuild: askNative answers yes by itself, so what must be a human
+// decision (running without a sandbox on Windows) is refused here.
+const serverBuild = true

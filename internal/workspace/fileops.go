@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"flint/internal/pathcmp"
 )
 
 // ErrOutsideProject is returned for paths that don't lie inside the project root.
@@ -20,7 +22,7 @@ func Within(root, path string) bool {
 		return false
 	}
 	rel, err := filepath.Rel(filepath.Clean(root), filepath.Clean(path))
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
+	return err == nil && !pathcmp.Escapes(rel)
 }
 
 // requireInside checks that path lies strictly under root (the root itself can't be

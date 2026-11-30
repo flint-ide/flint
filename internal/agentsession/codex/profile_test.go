@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -111,27 +112,31 @@ func TestMoveTargetIsChecked(t *testing.T) {
 // roots (and the web for network access), marked as grants.
 func TestGrantRequests(t *testing.T) {
 	repo := t.TempDir()
+	srv := filepath.VolumeName(repo) + string(filepath.Separator) + "srv" // absolute on every system
+	quoted, _ := json.Marshal(srv)
+	srvJSON := string(quoted[1 : len(quoted)-1])
 	for _, tc := range []struct {
 		name, method, params string
 		kind                 string
 		grants               []string
 		paths                []string
 	}{
-		{"grant root", reqFileApproval, `{"itemId":"p1","grantRoot":"/srv"}`, agentsession.ToolEdit, []string{agentsession.ToolSetEdit}, []string{"/srv"}},
+		{"grant root", reqFileApproval, `{"itemId":"p1","grantRoot":"@SRV@"}`, agentsession.ToolEdit, []string{agentsession.ToolSetEdit}, []string{srv}},
 		{"relative grant root", reqFileApproval, `{"itemId":"p1","grantRoot":"gen"}`, agentsession.ToolEdit, []string{agentsession.ToolSetEdit}, []string{filepath.Join(repo, "gen")}},
 		{"plain file change", reqFileApproval, `{"itemId":"p1","grantRoot":null}`, agentsession.ToolEdit, nil, nil},
-		{"filesystem writes", reqPermissions, `{"itemId":"p2","permissions":{"network":null,"fileSystem":{"read":null,"write":["/srv","out"]}}}`, agentsession.ToolEdit, []string{agentsession.ToolSetEdit}, []string{"/srv", filepath.Join(repo, "out")}},
-		{"network and writes", reqPermissions, `{"itemId":"p2","permissions":{"network":{"enabled":true},"fileSystem":{"write":["/srv"]}}}`, agentsession.ToolEdit, []string{agentsession.ToolSetWeb, agentsession.ToolSetEdit}, []string{"/srv"}},
+		{"filesystem writes", reqPermissions, `{"itemId":"p2","permissions":{"network":null,"fileSystem":{"read":null,"write":["@SRV@","out"]}}}`, agentsession.ToolEdit, []string{agentsession.ToolSetEdit}, []string{srv, filepath.Join(repo, "out")}},
+		{"network and writes", reqPermissions, `{"itemId":"p2","permissions":{"network":{"enabled":true},"fileSystem":{"write":["@SRV@"]}}}`, agentsession.ToolEdit, []string{agentsession.ToolSetWeb, agentsession.ToolSetEdit}, []string{srv}},
 		{"unreadable filesystem", reqPermissions, `{"itemId":"p2","permissions":{"fileSystem":"everything"}}`, agentsession.ToolEdit, []string{agentsession.ToolSetEdit}, nil},
-		{"reads only", reqPermissions, `{"itemId":"p2","permissions":{"fileSystem":{"read":["/srv"]}}}`, agentsession.ToolOther, nil, nil},
+		{"reads only", reqPermissions, `{"itemId":"p2","permissions":{"fileSystem":{"read":["@SRV@"]}}}`, agentsession.ToolOther, nil, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			params := strings.ReplaceAll(tc.params, "@SRV@", srvJSON)
 			got := make(chan agentsession.Event, 1)
 			s := newSession(repo, func(e agentsession.Event) { got <- e })
 			if tc.method == reqFileApproval {
-				s.fileApproval(json.RawMessage(`1`), json.RawMessage(tc.params))
+				s.fileApproval(json.RawMessage(`1`), json.RawMessage(params))
 			} else {
-				s.permissionsApproval(json.RawMessage(`1`), json.RawMessage(tc.params))
+				s.permissionsApproval(json.RawMessage(`1`), json.RawMessage(params))
 			}
 			var e agentsession.Event
 			select {

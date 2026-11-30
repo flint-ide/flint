@@ -6,7 +6,9 @@ package testrun
 import (
 	"os"
 	"path/filepath"
-	"strings"
+	"runtime"
+
+	"flint/internal/pathcmp"
 )
 
 // Status of a test or package.
@@ -106,7 +108,7 @@ func findUp(dir, name string) string {
 	}
 }
 
-func within(path, dir string) bool {
-	rel, err := filepath.Rel(dir, path)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
-}
+func within(path, dir string) bool { return withinFor(runtime.GOOS, path, dir) }
+
+// withinFor is within for the system goos (`..\x` escapes on Windows).
+func withinFor(goos, path, dir string) bool { return pathcmp.WithinFor(goos, dir, path) }

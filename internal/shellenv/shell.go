@@ -148,6 +148,10 @@ func defaultArgs(goos, path string) []string {
 	return []string{"-l"}
 }
 
+// SystemDirectory is the Windows system directory (cmd.exe, taskkill.exe live
+// there), from the system and never from PATH; empty on other systems.
+func SystemDirectory() string { return systemDirectory() }
+
 // LineKind is the kind of shell runs and test scripts are executed with.
 func LineKind() Kind { return lineKind(runtime.GOOS) }
 
@@ -231,8 +235,10 @@ func quoteCmd(s string) (string, error) {
 	if i := strings.IndexAny(s, "\"%!\r\n"); i >= 0 {
 		return "", fmt.Errorf("%q cannot be passed to cmd.exe (it contains %q)", s, s[i:i+1])
 	}
+	// Unquoted, cmd.exe (and a batch file's %1) splits at spaces, tabs and
+	// also at ",", ";" and "=", so key=value stays one argument only quoted.
 	if s != "" && strings.IndexFunc(s, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("_-./:\\=,+@", r))
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("_-./:\\+@", r))
 	}) < 0 {
 		return s, nil
 	}

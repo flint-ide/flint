@@ -35,8 +35,9 @@ type Listing struct {
 	Restricted bool `json:"restricted"`
 	Hidden     int  `json:"hidden"`
 	// Sandbox is how script steps run here (scripts.go): SandboxOn,
-	// SandboxOff or SandboxUnavailable (on, but this system has none: a
-	// script step fails).
+	// SandboxOff, SandboxUnconfined (on, but there is none and the user
+	// allowed running without it: Windows) or SandboxUnavailable (on, but
+	// this system has none: a script step fails).
 	Sandbox string `json:"sandbox"`
 	// UnsandboxedOK: the user allowed script steps without a sandbox in
 	// this folder's checkout (unsandboxed.go); ForgetUnsandboxed takes it

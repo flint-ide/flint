@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode"
+
+	"runtime"
 )
 
 const (
@@ -125,7 +127,11 @@ func Unique(name string, taken func(string) bool) (string, error) {
 // the main checkout; otherwise "<dir>/<repo>/<branch>" ("~/" is the home
 // folder). Slashes in the branch become hyphens.
 func WorktreePath(dir, home, mainCheckout, branch string) string {
-	safe := strings.NewReplacer("/", "-", " ", "-").Replace(branch)
+	return worktreePath(runtime.GOOS, dir, home, mainCheckout, branch)
+}
+
+func worktreePath(goos, dir, home, mainCheckout, branch string) string {
+	safe := safeFolder(goos, strings.NewReplacer("/", "-", " ", "-").Replace(branch))
 	repo := filepath.Base(mainCheckout)
 	if dir == "" {
 		return filepath.Join(filepath.Dir(mainCheckout), repo+".worktrees", safe)
@@ -133,12 +139,33 @@ func WorktreePath(dir, home, mainCheckout, branch string) string {
 	return filepath.Join(ExpandHome(dir, home), repo, safe)
 }
 
-// ExpandHome replaces a leading "~" or "~/" with home.
+// safeFolder makes name usable as a folder on goos. On Windows a folder may
+// not be a reserved device name (CON, PRN, AUX, NUL, COM0-9, LPT0-9, with or
+// without an extension, any case) and may not end in "." or a space: git
+// would fail, or open the device. Such a name gets "-task" appended.
+func safeFolder(goos, name string) string {
+	if goos != "windows" {
+		return name
+	}
+	stem, _, _ := strings.Cut(name, ".")
+	switch up := strings.ToUpper(strings.TrimRight(stem, " ")); {
+	case up == "CON", up == "PRN", up == "AUX", up == "NUL",
+		len(up) == 4 && (strings.HasPrefix(up, "COM") || strings.HasPrefix(up, "LPT")) && up[3] >= '0' && up[3] <= '9',
+		strings.HasSuffix(name, "."), strings.HasSuffix(name, " "):
+		return name + "-task"
+	}
+	return name
+}
+
+// ExpandHome replaces a leading "~" or "~/" with home (and "~\" on Windows).
 func ExpandHome(path, home string) string {
 	if path == "~" {
 		return home
 	}
 	if rest, ok := strings.CutPrefix(path, "~/"); ok {
+		return filepath.Join(home, rest)
+	}
+	if rest, ok := strings.CutPrefix(path, `~\`); ok && runtime.GOOS == "windows" {
 		return filepath.Join(home, rest)
 	}
 	return path

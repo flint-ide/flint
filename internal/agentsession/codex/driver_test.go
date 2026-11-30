@@ -3,6 +3,7 @@ package codex
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -12,10 +13,17 @@ import (
 	"time"
 
 	"flint/internal/agentsession"
+	"flint/internal/extensions/sandbox"
 	"flint/internal/shellenv"
 )
 
 func TestMain(m *testing.M) {
+	// On Windows agents run only when the user allowed them; these tests start
+	// fake agents, so they install that choice (no-op elsewhere).
+	sandbox.SetUnconfinedPolicy(func(sandbox.Kind) bool { return true })
+	if count := os.Getenv(envFakeProbe); count != "" && len(os.Args) > 3 && os.Args[1] == "mcp" {
+		os.Exit(runHelpProbe(count))
+	}
 	if script := os.Getenv(envFakeScript); script != "" {
 		os.Exit(runFakeServer(script))
 	}
@@ -626,4 +634,58 @@ func TestReviewerRefusedOnCodex(t *testing.T) {
 			}
 		})
 	}
+}
+
+const envFakeProbe = "FAKE_CODEX_PROBE"
+
+// runHelpProbe answers `mcp add --help` like codex does: a binary whose name
+// contains "new" supports HTTP MCP servers. It appends a line to the file
+// named by the environment variable, so a test can count the runs.
+func runHelpProbe(count string) int {
+	if f, err := os.OpenFile(count, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
+		_, _ = f.WriteString("x\n")
+		_ = f.Close()
+	}
+	if strings.Join(os.Args[1:4], " ") != "mcp add --help" {
+		return 2
+	}
+	if strings.Contains(filepath.Base(os.Args[0]), "new") {
+		fmt.Print("Usage: codex mcp add [OPTIONS] <NAME> (--url <URL> | -- <COMMAND>...)\n      --url <URL>\n      --bearer-token-env-var <ENV_VAR>\n")
+	} else {
+		fmt.Print("Usage: codex mcp add [OPTIONS] <NAME> -- <COMMAND>...\n      --env <KEY=VALUE>\n")
+	}
+	return 0
+}
+
+// copyTestBinary copies the running test binary to dst, so a test can have
+// several distinct "executables" that are all helper modes of it.
+func copyTestBinary(t *testing.T, dst string) {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dst, data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// notAnAppServer is a binary and environment for a driver that must start a
+// process but whose protocol does not matter: the test binary as a server
+// that dies in the handshake.
+func notAnAppServer(t *testing.T) (string, []string) {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	script, err := filepath.Abs(filepath.Join("testdata", "handshake_crash.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return exe, []string{envFakeScript + "=" + script}
 }

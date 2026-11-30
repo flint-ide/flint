@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -14,6 +13,7 @@ import (
 	"flint/internal/git"
 	"flint/internal/mcptools"
 	"flint/internal/orchestrate"
+	"flint/internal/pathcmp"
 )
 
 // orchestrator carries out the orchestration tools (mcptools.Orchestrator). The
@@ -381,7 +381,7 @@ func insideRoot(cwd, root string) bool {
 		return false
 	}
 	c, r := resolveDir(cwd), resolveDir(root)
-	return c == r || strings.HasPrefix(c, strings.TrimSuffix(r, string(filepath.Separator))+string(filepath.Separator))
+	return pathcmp.Within(r, c)
 }
 
 func resolveDir(p string) string {

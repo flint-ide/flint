@@ -851,6 +851,8 @@ Differences and details:
 
 ### Sandbox
 
+On Windows there is no sandbox: an extension's program starts only after the user's extension switch (Settings ▸ Windows), and that overrides `extensions.requireSandbox` while it is on ([windows.md](windows.md#precedence)).
+
 Code: `internal/extensions/sandbox` (the policy, the Linux rules, the macOS profile, the launcher), `internal/extensions/manifest/sandbox.go` (the manifest section), `internal/extensions/host/sandbox.go` (from a manifest to a confined process, and the words shown to the user).
 
 **What a manifest declares.** `run.sandbox` is an object; every field is optional:

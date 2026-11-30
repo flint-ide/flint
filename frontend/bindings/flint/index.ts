@@ -122,6 +122,8 @@ export {
     TaskFileDiff,
     TaskView,
     TitlebarMetrics,
+    UnconfinedKindView,
+    UnconfinedView,
     UndoResult,
     UsageView
 } from "./models.js";

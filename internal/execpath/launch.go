@@ -112,10 +112,12 @@ func cmdLaunch(sysDir, path string, args []string) (Launch, error) {
 	// nothing and makes the quoting below visibly safe (CodeQL).
 	line := `"` + strings.ReplaceAll(path, `"`, "") + `"`
 	for _, a := range args {
-		q, err := shellenv.Quote(shellenv.KindCmd, a)
-		if err != nil {
+		if _, err := shellenv.Quote(shellenv.KindCmd, a); err != nil {
 			return Launch{}, fmt.Errorf("an argument cannot be passed to %s through cmd.exe (%v): set the agent's path to its .exe (Settings ▸ Agents)", name, err)
 		}
+		// As for the path: Quote refused a double quote, so stripping them
+		// changes nothing and keeps the outer quotes below visibly safe.
+		q, _ := shellenv.Quote(shellenv.KindCmd, strings.ReplaceAll(a, `"`, ""))
 		line += " " + q
 	}
 	if utf16Len(line) > maxCmdExeLine {

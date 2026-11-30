@@ -248,6 +248,27 @@ func TestTooManyDebugEventsStopTheSession(t *testing.T) {
 	}
 }
 
+// An adapter that floods while it is still starting, before the manager
+// tracks it, is stopped once the start finished.
+func TestTooManyDebugEventsWhileStartingStopTheSession(t *testing.T) {
+	r := newRig(t, options{trusted: true, flood: true})
+	if err := r.startDebug("s1", nil); err != nil {
+		t.Fatal(err)
+	}
+	end := r.waitEvent("ended")
+	var eb remoteproto.EndedBody
+	_ = json.Unmarshal(end.Body, &eb)
+	if !strings.Contains(eb.Reason, "too many events") {
+		t.Errorf("ended = %+v", eb)
+	}
+	r.expectGone("debug adapter", r.pids("dap start"))
+	for _, ev := range r.events() {
+		if ev.Name == "stopped" {
+			t.Error("an event was relayed after the limit")
+		}
+	}
+}
+
 func TestASecondDebugStartStopsTheFirst(t *testing.T) {
 	r := newRig(t, options{trusted: true})
 	if err := r.startDebug("s1", nil); err != nil {

@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@wunderui/react": "file:../third_party/wunderui/wunderui-react-0.3.0-git.7f15310.tgz",
-    "lucide-react": "1.85.0",
+    "lucide-react": "1.87.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

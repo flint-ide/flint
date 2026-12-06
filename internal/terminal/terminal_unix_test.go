@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/creack/pty"
 )
 
 func TestShellRoundTrip(t *testing.T) {
@@ -113,5 +115,29 @@ func TestWinsizeDefaults(t *testing.T) {
 	ws := winsize(0, -1)
 	if ws.Cols != 80 || ws.Rows != 24 {
 		t.Errorf("winsize defaults = %dx%d", ws.Cols, ws.Rows)
+	}
+}
+
+func TestResizeSetsWindowSize(t *testing.T) {
+	requirePTY(t)
+	rec := newRecorder()
+	m := NewManager(rec)
+	t.Cleanup(m.CloseAll)
+	if err := m.Start("t4", Options{Shell: "/bin/sh", Cols: 100, Rows: 30}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Resize("t4", 132, 43); err != nil {
+		t.Fatal(err)
+	}
+	s, err := m.get("t4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, cols, err := pty.Getsize(s.con.(*unixConsole).pty)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cols != 132 || rows != 43 {
+		t.Errorf("window size = %dx%d, want 132x43", cols, rows)
 	}
 }

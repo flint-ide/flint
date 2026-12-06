@@ -19,9 +19,10 @@ updates:
       # Storybook's packages need each other at the same major version:
       # update them together, majors included.
       storybook:
-        patterns: ["storybook", "@storybook/*"]
+        patterns: ["*storybook*"]
       storybook-minor:
         update-types: [minor, patch]
+        exclude-patterns: ["*storybook*"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }

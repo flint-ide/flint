@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
 )
 
 // unixConsole is a shell on a pty.
@@ -34,7 +35,23 @@ func (c *unixConsole) Write(p []byte) (int, error) { return c.pty.Write(p) }
 func (c *unixConsole) Pid() int                    { return c.cmd.Process.Pid }
 func (c *unixConsole) Close() error                { return c.pty.Close() }
 
-func (c *unixConsole) Resize(cols, rows int) error { return pty.Setsize(c.pty, winsize(cols, rows)) }
+// Resize sets the window size through SyscallConn, not Fd(): Fd() would race with
+// a Close from pump (it reads the descriptor without holding it) and would switch
+// the PTY to blocking reads. Control holds the descriptor open while it runs.
+func (c *unixConsole) Resize(cols, rows int) error {
+	rc, err := c.pty.SyscallConn()
+	if err != nil {
+		return err
+	}
+	var serr error
+	ws := winsize(cols, rows)
+	if err := rc.Control(func(fd uintptr) {
+		serr = unix.IoctlSetWinsize(int(fd), unix.TIOCSWINSZ, &unix.Winsize{Row: ws.Rows, Col: ws.Cols})
+	}); err != nil {
+		return err
+	}
+	return serr
+}
 
 func (c *unixConsole) Foreground() (int, error) {
 	rc, err := c.pty.SyscallConn() // not Fd(): that would switch the PTY to blocking reads

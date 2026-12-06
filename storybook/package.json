@@ -16,7 +16,7 @@
   },
   "devDependencies": {
     "@storybook/addon-a11y": "11.0.0",
-    "@storybook/addon-docs": "11.0.0",
+    "@storybook/addon-docs": "11.0.1",
     "@storybook/react-vite": "11.0.0",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",

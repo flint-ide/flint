@@ -3186,15 +3186,28 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   min-width: 0;
   display: flex;
 }
+/* CodeMirror's content is as wide as its longest line; let it shrink to the pane. */
+.md-editor > .code-editor {
+  min-width: 0;
+}
 .md-editor[hidden] {
   display: none;
 }
-.md-editor + .markdown-preview {
+.md-editor + .markdown-pane {
   border-left: 1px solid var(--border);
+}
+/* The preview column: the blocked-remote-images bar above the scrolling preview. */
+.markdown-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 .markdown-preview {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   overflow: auto;
   padding: 28px 40px 60px;
   background: var(--bg-editor);

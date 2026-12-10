@@ -48,6 +48,9 @@ export function headingLines(source: string): number[] {
   return out
 }
 
+/** Scroll top that puts a heading 8px below the preview's top edge (both offsets share a parent). */
+export const headingScrollTop = (headingTop: number, previewTop: number) => Math.max(0, headingTop - previewTop - 8)
+
 /** Index of the last heading at or above line (-1 when none). */
 export function headingAt(headings: readonly number[], line: number): number {
   let lo = 0

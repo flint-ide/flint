@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { headingAt, headingLines, isImage, isMarkdown, resolveRelative } from './previewFiles'
+import { headingAt, headingLines, headingScrollTop, isImage, isMarkdown, resolveRelative } from './previewFiles'
 
 describe('preview files', () => {
   it('recognizes images and Markdown', () => {
@@ -24,5 +24,11 @@ describe('preview files', () => {
     assert.equal(headingAt([1, 6, 9], 7), 1)
     assert.equal(headingAt([3, 6], 1), -1)
     assert.equal(headingAt([1, 6, 9], 20), 2)
+  })
+
+  it('scrolls a heading below the blocked-images bar', () => {
+    assert.equal(headingScrollTop(1200, 0), 1192)
+    assert.equal(headingScrollTop(1200, 33), 1159) // the bar pushes the preview down
+    assert.equal(headingScrollTop(10, 33), 0)
   })
 })

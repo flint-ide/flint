@@ -4,7 +4,7 @@ import { BrowserOpenURL } from '../../wails/runtime'
 import { errorMessage } from '../../api/backend'
 import { useEditor } from '../../store/editor'
 import { useWorkspace } from '../../store/workspace'
-import { headingAt, headingLines, resolveRelative } from '../../lib/previewFiles'
+import { headingAt, headingLines, headingScrollTop, resolveRelative } from '../../lib/previewFiles'
 import { inside } from '../../lib/sessionSnapshot'
 import { Button } from '@flint-ide/ui'
 
@@ -77,7 +77,7 @@ export function MarkdownPreview({ path, source, topLine }: Props) {
       return
     }
     const heading = el.querySelectorAll('h1, h2, h3, h4, h5, h6')[k] as HTMLElement | undefined
-    if (heading) el.scrollTop = heading.offsetTop - 8
+    if (heading) el.scrollTop = headingScrollTop(heading.offsetTop, el.offsetTop)
   }, [topLine, source, html])
 
   const onClick = (e: React.MouseEvent) => {
@@ -99,7 +99,7 @@ export function MarkdownPreview({ path, source, topLine }: Props) {
 
   if (error) return <div className="placeholder error">{error}</div>
   return (
-    <>
+    <div className="markdown-pane">
       {blocked && (
         <div className="preview-remote-bar">
           Remote images are blocked so the file can't track you.
@@ -107,6 +107,6 @@ export function MarkdownPreview({ path, source, topLine }: Props) {
         </div>
       )}
       <div ref={box} className="markdown-preview" onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />
-    </>
+    </div>
   )
 }

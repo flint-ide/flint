@@ -46,6 +46,6 @@ Fyne has no webview: a `grep` of the module finds none, and issue #116 was close
 ```sh
 cd spikes/fyne/platform
 go vet ./... && go test ./ext
-ls cmd/   # one program per view kind and for markdown; each reads a JSON fixture from fixtures/
-xvfb-run -a -s "-screen 0 1920x1080x24" go run ./cmd/<name>
+# cmd/views (extension views from fixtures/), cmd/markdown, cmd/a11y (AT-SPI probe), cmd/winprobe (windows, scaling, Wayland)
+xvfb-run -a -s "-screen 0 1920x1080x24" go run ./cmd/views
 ```

@@ -1,0 +1,10 @@
+# built prototypes, generated data, npm installs: never commit
+node_modules/
+editor/editor
+editor/editor-bench
+editor/testdata/big.go
+terminal/term
+terminal/term-dev
+baseline/baseline
+baseline/shell
+*.test

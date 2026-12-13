@@ -1,0 +1,10 @@
+PARSE kind=seq ms=1023 bytes=16888896 scrollback=10000
+PARSE kind=seq ms=743 bytes=16888896 scrollback=10000
+PARSE kind=seq ms=801 bytes=16888896 scrollback=10000
+PARSE kind=seq ms=746 bytes=16888896 scrollback=10000
+PARSE kind=seq ms=726 bytes=16888896 scrollback=10000
+PARSE kind=cat:/tmp/claude-0/s/089423011416/scratchpad/50mb.txt ms=3418 bytes=53083774 scrollback=10000
+PARSE kind=cat:/tmp/claude-0/s/089423011416/scratchpad/50mb.txt ms=3138 bytes=53083774 scrollback=10000
+PARSE kind=cat:/tmp/claude-0/s/089423011416/scratchpad/50mb.txt ms=3464 bytes=53083774 scrollback=10000
+PARSE kind=cat:/tmp/claude-0/s/089423011416/scratchpad/50mb.txt ms=3357 bytes=53083774 scrollback=10000
+PARSE kind=cat:/tmp/claude-0/s/089423011416/scratchpad/50mb.txt ms=3314 bytes=53083774 scrollback=10000

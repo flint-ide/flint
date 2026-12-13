@@ -1,0 +1,5 @@
+RESULT ms=270 ui_idle_ms=285 firstbyte_ms=3 bytes=1488895 cols=141 rows=40 frames=6 frame_ms p50=39.8 p95=133.1 max=133.1 layout_ms p50=22.5 max=23.7 max_frame_gap_ms=39.8 rows_laid=200 rows_replayed_total=40
+RESULT ms=197 ui_idle_ms=212 firstbyte_ms=3 bytes=1488895 cols=141 rows=40 frames=6 frame_ms p50=29.8 p95=96.2 max=96.2 layout_ms p50=16.0 max=17.9 max_frame_gap_ms=29.8 rows_laid=198 rows_replayed_total=42
+RESULT ms=251 ui_idle_ms=263 firstbyte_ms=3 bytes=1488895 cols=141 rows=40 frames=6 frame_ms p50=42.4 p95=106.8 max=106.8 layout_ms p50=17.2 max=20.3 max_frame_gap_ms=42.4 rows_laid=199 rows_replayed_total=41
+RESULT ms=209 ui_idle_ms=223 firstbyte_ms=3 bytes=1488895 cols=141 rows=40 frames=7 frame_ms p50=21.8 p95=102.8 max=102.8 layout_ms p50=9.8 max=16.8 max_frame_gap_ms=21.8 rows_laid=240 rows_replayed_total=40
+RESULT ms=232 ui_idle_ms=252 firstbyte_ms=3 bytes=1488895 cols=141 rows=40 frames=8 frame_ms p50=27.0 p95=84.0 max=84.0 layout_ms p50=13.7 max=17.0 max_frame_gap_ms=28.8 rows_laid=279 rows_replayed_total=41

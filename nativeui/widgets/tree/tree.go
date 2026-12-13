@@ -84,7 +84,7 @@ func (t *Tree) Layout(gtx layout.Context, th *theme.Theme, shaper *text.Shaper) 
 	fg, marker, hoverBg := th.Color("--fg-name"), th.Color("--fg-muted"), th.Color("--bg-hover")
 	selBg := th.Color("--bg-active")
 	if focused {
-		selBg = th.Color("--accent-dim")
+		selBg = th.Color("--selection") // style.css .tree:focus .tree-row.selected
 	}
 	sel := t.Model.Selected()
 	box, pad := gtx.Dp(16), gtx.Dp(4)

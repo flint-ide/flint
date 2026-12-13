@@ -1,0 +1,13 @@
+mode=cursors runs=5 window=1920x1080 lines=50001 samples/run=150
+  latency  p50    5.53 (worst run    5.71)   p95   12.16 (worst run   12.42)   max  124.35 (worst run  130.32)
+  proc     p50    5.32 (worst run    5.49)   p95   11.76 (worst run   11.99)   max  124.19 (worst run  130.07)
+  wait     p50    0.13 (worst run    0.14)   p95    0.31 (worst run    0.38)   max    3.03 (worst run    6.94)
+  layout   p50    0.52 (worst run    0.52)   p95    5.61 (worst run    6.79)   max  120.54 (worst run  125.35)
+  frame    p50    4.49 (worst run    4.58)   p95    7.00 (worst run    7.99)   max   22.60 (worst run   30.20)
+  swap     p50    2.93 (worst run    3.01)   p95    5.10 (worst run    6.00)   max   11.03 (worst run   22.17)
+  hl       p50    0.00 (worst run    0.00)   p95    0.03 (worst run    0.05)   max    0.12 (worst run    0.30)
+  shape    p50    0.14 (worst run    0.14)   p95    1.96 (worst run    2.12)   max    4.70 (worst run   13.92)
+  groups   p50  103.00 (worst run  103.00)   p95  103.00 (worst run  103.00)   max  103.00 (worst run  103.00)
+  cursors                median    100.00  worst    100.00  (all [100 100 100 100 100])
+  rss_mb                 median    261.05  worst    261.44  (all [258.78125 259.49609375 261.046875 261.18359375 261.4375])
+  rss_peak_mb            median    261.30  worst    262.19  (all [258.78125 259.49609375 261.3046875 261.4765625 262.19140625])

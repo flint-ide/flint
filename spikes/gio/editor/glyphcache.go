@@ -192,6 +192,7 @@ func (gc *glyphCache) line(sl *shapedLine, kinds []Kind, ascent, h int, plainCol
 		draw.DrawMask(img, image.Rectangle{Min: p, Max: p.Add(m.mask.Rect.Size())}, image.NewUniform(c), image.Point{}, m.mask, image.Point{}, draw.Over)
 	}
 	li.op = paint.NewImageOp(img)
+	li.op.Filter = paint.FilterNearest // no mipmaps (opengl.go:1262 would generate them per line)
 	li.x0, li.w = x0, w
 	gc.lines[key] = li
 	return li

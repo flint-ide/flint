@@ -5,7 +5,7 @@
 set -e
 cd "$(dirname "$0")/.."
 R=${RUNS:-5}
-for mode in groups atlas; do
+for mode in ${MODES:-groups atlas}; do
   export SPIKE_DRAW=$mode
   bench/run.sh $mode-open         "$R" -mode open -n 5
   bench/run.sh $mode-type-end     "$R" -mode type -pos end -n 200

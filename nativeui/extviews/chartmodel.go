@@ -98,6 +98,11 @@ func niceTicks(lo, hi float64, target int) []float64 {
 	step := niceStep(hi-lo, target)
 	first := math.Floor(lo/step) * step
 	last := math.Ceil(hi/step) * step
+	// Near the float64 limits hi-lo or last overflows: fall back to the ends,
+	// which the plot can still place (frac works in halves).
+	if n := (last - first) / step; !(n >= 0 && n <= 1e4) {
+		return []float64{lo, hi}
+	}
 	var out []float64
 	// Multiples of the step, not a running sum: 0.1 + 0.2 never shows as 0.30000000000000004.
 	for i := 0; i <= int(math.Round((last-first)/step)) && len(out) < 50; i++ {
@@ -263,13 +268,12 @@ func chartGeometry(c Chart, width, height float64, loc *time.Location) chartGeom
 	}
 	left := math.Min(72, 12+float64(longest)*6.5)
 	g := chartGeom{W: width, H: height, Left: left, Top: 8, Right: math.Max(left+10, width-10), Bottom: math.Max(18, height-22), Empty: true}
+	if len(yValues) < 2 {
+		yValues = []float64{0, 1}
+	}
 	y0, y1 := yValues[0], yValues[len(yValues)-1]
 	py := func(v float64) float64 {
-		d := y1 - y0
-		if d == 0 {
-			d = 1
-		}
-		return g.Bottom - ((math.Min(y1, math.Max(y0, v))-y0)/d)*(g.Bottom-g.Top)
+		return g.Bottom - frac(math.Min(y1, math.Max(y0, v)), y0, y1)*(g.Bottom-g.Top)
 	}
 	for i, v := range yValues {
 		g.YTicks = append(g.YTicks, tick{round1(py(v)), yLabels[i]})
@@ -347,7 +351,7 @@ func chartGeometry(c Chart, width, height float64, loc *time.Location) chartGeom
 		if span == 0 {
 			return g.Left + plotWidth/2
 		}
-		return g.Left + (v-lo)/span*plotWidth
+		return g.Left + frac(v, lo, hi)*plotWidth
 	}
 	count := max(2, min(8, int(plotWidth/80)))
 	switch {
@@ -359,7 +363,8 @@ func chartGeometry(c Chart, width, height float64, loc *time.Location) chartGeom
 		g.XTicks = append(g.XTicks, tick{round1(px(lo)), label})
 	case c.X.Type == "date":
 		for i := 0; i < count; i++ {
-			v := lo + span*float64(i)/float64(count-1)
+			t := float64(i) / float64(count-1)
+			v := lo*(1-t) + hi*t // not lo+span*t: span can overflow
 			g.XTicks = append(g.XTicks, tick{round1(px(v)), formatDateTick(v, span, loc)})
 		}
 	default:
@@ -471,4 +476,14 @@ func chartRows(c Chart, limit int, loc *time.Location) chartTable {
 		head = append(head, s.Label)
 	}
 	return chartTable{Header: head, Rows: rows, More: max(0, len(xs)-limit)}
+}
+
+// frac is where v sits between lo and hi (0 at lo, 1 at hi; 0 when lo == hi).
+// It works in halves so that hi-lo can't overflow near the float64 limits.
+func frac(v, lo, hi float64) float64 {
+	d := hi/2 - lo/2
+	if d == 0 {
+		return 0
+	}
+	return (v/2 - lo/2) / d
 }

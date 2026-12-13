@@ -77,6 +77,10 @@ type Panel struct {
 	err     string
 	errBody body   // the error shown, with its button (its state must outlive frames)
 	flash   string // an action that failed (the web UI shows a toast)
+
+	// view/visible goes out from one goroutine at a time, newest state last:
+	// separate goroutines could deliver "hidden" before "visible".
+	visWant, visSent, visSending bool
 }
 
 // NewPanel makes a Panel; nothing is asked of the extension until it is
@@ -103,7 +107,7 @@ func (p *Panel) Close() {
 	p.active = false
 	p.mu.Unlock()
 	if started && active && !p.isWebview() {
-		go p.host.SetViewVisible(p.spec.View, p.spec.Key, false) //nolint:errcheck // like the web UI: a failure here is not shown
+		p.setVisible(false)
 	}
 }
 
@@ -116,7 +120,37 @@ func (p *Panel) SetActive(active bool) {
 	started := p.started
 	p.mu.Unlock()
 	if changed && started && !p.isWebview() {
-		go p.host.SetViewVisible(p.spec.View, p.spec.Key, active) //nolint:errcheck // not shown, as in the web UI
+		p.setVisible(active)
+	}
+}
+
+// setVisible tells the extension the panel's visibility (view/visible)
+// without blocking. Calls are sent in order by one goroutine, which sends
+// only the latest state; a failure is not shown, as in the web UI.
+func (p *Panel) setVisible(v bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.visWant = v
+	if !p.visSending {
+		p.visSending = true
+		go p.sendVisible()
+	}
+}
+
+func (p *Panel) sendVisible() {
+	for {
+		p.mu.Lock()
+		if p.visWant == p.visSent {
+			p.visSending = false
+			p.mu.Unlock()
+			return
+		}
+		v := p.visWant
+		p.mu.Unlock()
+		_ = p.host.SetViewVisible(p.spec.View, p.spec.Key, v)
+		p.mu.Lock()
+		p.visSent = v
+		p.mu.Unlock()
 	}
 }
 
@@ -235,7 +269,7 @@ func (p *Panel) Layout(gtx C, l *Look) D {
 	p.mu.Unlock()
 	if first && !p.isWebview() {
 		if active {
-			go p.host.SetViewVisible(p.spec.View, p.spec.Key, true) //nolint:errcheck // not shown, as in the web UI
+			p.setVisible(true)
 		}
 		p.load()
 	}

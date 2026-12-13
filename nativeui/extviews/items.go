@@ -179,6 +179,8 @@ type childState struct {
 	items   []Item
 	loading bool
 	err     string
+	// seq numbers the loads; only the newest one's answer is kept.
+	seq int
 }
 
 // treeView draws a tree view. A node's children are asked for with view/resolve
@@ -223,15 +225,21 @@ func (t *treeView) loadChildren(id string) {
 	t.mu.Lock()
 	c := t.children[id]
 	c.loading, c.err = true, ""
+	c.seq++
+	seq := c.seq
 	t.children[id] = c // earlier items stay shown while they load again
 	t.mu.Unlock()
 	go func() {
 		v, err := t.cb.resolve(id)
 		t.mu.Lock()
+		if t.children[id].seq != seq { // a newer load replaced this one
+			t.mu.Unlock()
+			return
+		}
 		if err != nil {
-			t.children[id] = childState{err: err.Error()}
+			t.children[id] = childState{err: err.Error(), seq: seq}
 		} else {
-			t.children[id] = childState{items: v.Items}
+			t.children[id] = childState{items: v.Items, seq: seq}
 		}
 		t.mu.Unlock()
 		t.cb.redraw()

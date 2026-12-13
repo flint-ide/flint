@@ -87,7 +87,7 @@ func run(project string, rowH unit.Dp, sysFonts bool, winW, winH float64, o benc
 			gtx := app.NewContext(&ops, e)
 			ui.Layout(gtx)
 			t1 := time.Now()
-			e.Frame(gtx.Ops) // on X11 and Wayland: GPU render + eglSwapBuffers, synchronously
+			e.Frame(gtx.Ops) // on X11: GPU render + eglSwapBuffers, synchronously (see REPORT.md)
 			b.frame(t0, t1, time.Now(), gtx.Metric.PxPerDp)
 			if t := os.Getenv("BASELINE_T0_NS"); first && t != "" {
 				ns, _ := strconv.ParseInt(t, 10, 64)

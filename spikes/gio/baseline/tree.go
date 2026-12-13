@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -150,6 +151,7 @@ func (t *Tree) Layout(gtx layout.Context, th *material.Theme) layout.Dimensions 
 		})
 	})
 	if click >= 0 {
+		gtx.Execute(op.InvalidateCmd{}) // the rows change after this frame was laid out: draw another one at once
 		n := t.rows[click]
 		t.selected = n
 		if n.dir {

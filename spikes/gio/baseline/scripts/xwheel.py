@@ -4,7 +4,7 @@
 usage: xwheel.py STEPS CLICKS_PER_STEP INTERVAL_MS -- gio-baseline [flags] project
 Starts a private Xvfb 1920x1080x24 (no window manager, so the window is at 0,0), starts the shell with
 -xinput, waits for READY (tree fully expanded), puts the pointer over the tree and sends
-CLICKS_PER_STEP button-5 clicks (Gio scrolls 10 px per click on X11) every INTERVAL_MS, STEPS times.
+CLICKS_PER_STEP button-5 clicks (Gio's X11 backend scrolls 10 px on the press and 10 px on the release: 20 px per click) every INTERVAL_MS, STEPS times.
 The shell records every frame while it scrolls and prints its JSON; this prints that line.
 """
 import ctypes, ctypes.util, os, subprocess, sys, tempfile, shutil, time

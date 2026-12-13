@@ -18,6 +18,7 @@ for v in \
   # shellcheck disable=SC2086
   flock "$LOCK" bash -c 'for i in $(seq 0 "$4"); do "$1" "$2" $3; done >> "$5"' _ "$HERE/b3-gio.sh" "$BIN" "$flags" "$RUNS" "$OUT/gio-$name.jsonl"
 done
-# real wheel events through XTEST: 13 clicks x 10 px = 130 px (5.9 rows of 22 dp) per step
+# real wheel events through XTEST: Gio's X11 backend scrolls 10 px on the press AND on the release of button 5,
+# so 7 clicks = 140 px (6.4 rows of 22 dp) per step. (A first run with 13 clicks scrolled twice as far as intended.)
 : > "$OUT/gio-xwheel22.jsonl"
-flock "$LOCK" bash -c 'for i in $(seq 0 "$3"); do python3 "$1" 400 13 16.667 -- "$2" -xinput -rowh 22 "$PROJ"; done >> "$4"' _ "$HERE/xwheel.py" "$BIN" "$RUNS" "$OUT/gio-xwheel22.jsonl"
+flock "$LOCK" bash -c 'for i in $(seq 0 "$3"); do python3 "$1" 400 7 16.667 -- "$2" -xinput -rowh 22 "$PROJ"; done >> "$4"' _ "$HERE/xwheel.py" "$BIN" "$RUNS" "$OUT/gio-xwheel22.jsonl"

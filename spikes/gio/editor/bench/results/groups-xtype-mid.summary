@@ -1,0 +1,18 @@
+mode=xtype runs=5 window=1920x1080 lines=50001 samples/run=150
+  latency  p50   29.40 (worst run   29.92)   p95   39.05 (worst run   40.25)   max   46.40 (worst run  112.67)
+  proc     p50   29.04 (worst run   29.63)   p95   38.09 (worst run   39.99)   max   45.87 (worst run  112.41)
+  wait     p50    0.31 (worst run    0.34)   p95    0.53 (worst run    0.70)   max    1.76 (worst run    8.53)
+  layout   p50    0.69 (worst run    0.75)   p95    1.36 (worst run    1.39)   max    2.96 (worst run    3.24)
+  frame    p50   28.15 (worst run   28.75)   p95   37.67 (worst run   39.31)   max   45.02 (worst run  111.78)
+  swap     p50    1.14 (worst run    1.15)   p95    1.90 (worst run    2.44)   max    4.83 (worst run   10.56)
+  hl       p50    0.00 (worst run    0.00)   p95    0.00 (worst run    0.00)   max    0.08 (worst run    2.33)
+  shape    p50    0.17 (worst run    0.18)   p95    0.30 (worst run    0.38)   max    1.13 (worst run    2.54)
+  groups   p50  378.00 (worst run  378.00)   p95  378.00 (worst run  378.00)   max  378.00 (worst run  378.00)
+  note: line after typing ends with "abcdefghijabcdefghij"
+  note: line after typing ends with "abcdefghijabcdefghij"
+  note: line after typing ends with "abcdefghijabcdefghij"
+  note: line after typing ends with "abcdefghijabcdefghij"
+  note: line after typing ends with "abcdefghijabcdefghij"
+  inputs_seen            median    150.00  worst    150.00  (all [150 150 150 150 150])
+  rss_mb                 median    196.42  worst    199.15  (all [195.18359375 195.3359375 196.421875 197.69140625 199.15234375])
+  rss_peak_mb            median    197.79  worst    199.15  (all [197.3046875 197.69140625 197.79296875 198.3359375 199.15234375])

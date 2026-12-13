@@ -3,7 +3,7 @@
 cd "$(dirname "$0")"
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/tmp/claude-0/s/089423011416/scratchpad/xdg}
 LOCK=${BENCH_LOCK:-/tmp/claude-0/s/089423011416/scratchpad/bench.lock}
-for n in 24 20000; do
+for n in ${LINES_LIST:-24 20000}; do
   for i in 1 2 3 4 5; do
     echo -n "lines=$n | "
     flock "$LOCK" timeout 300 xvfb-run -a -s "-screen 0 1920x1080x24" bash -c "

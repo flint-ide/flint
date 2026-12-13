@@ -8,4 +8,8 @@ lines=3000 | LATDRAIN ms=0 (UI still busy after the output went quiet) LAT lines
 lines=3000 | LATDRAIN ms=0 (UI still busy after the output went quiet) LAT lines=3000 echo_parsed_ms p50=0.4 p95=1.4 max=1.7 | key_to_frame_done_ms p50=7.4 p95=11.8 max=38.7 
 lines=3000 | LATDRAIN ms=0 (UI still busy after the output went quiet) LAT lines=3000 echo_parsed_ms p50=0.3 p95=1.7 max=6.3 | key_to_frame_done_ms p50=8.8 p95=15.1 max=26.9 
 lines=3000 | LATDRAIN ms=0 (UI still busy after the output went quiet) LAT lines=3000 echo_parsed_ms p50=0.4 p95=1.5 max=3.5 | key_to_frame_done_ms p50=7.5 p95=11.6 max=15.3 
-lines=20000 | 
+lines=20000 | LATDRAIN ms=0 (UI still busy after the output went quiet) LAT lines=20000 echo_parsed_ms p50=0.4 p95=1.5 max=3.2 | key_to_frame_done_ms p50=8.3 p95=12.5 max=16.5 
+lines=20000 | LATDRAIN ms=0 (UI still busy after the output went quiet) LAT lines=20000 echo_parsed_ms p50=0.4 p95=1.5 max=3.0 | key_to_frame_done_ms p50=8.5 p95=12.4 max=21.5 
+lines=20000 | LATDRAIN ms=0 (UI still busy after the output went quiet) LAT lines=20000 echo_parsed_ms p50=0.4 p95=1.9 max=3.8 | key_to_frame_done_ms p50=8.7 p95=13.0 max=16.6 
+lines=20000 | LATDRAIN ms=0 (UI still busy after the output went quiet) LAT lines=20000 echo_parsed_ms p50=0.4 p95=1.6 max=4.4 | key_to_frame_done_ms p50=7.9 p95=13.1 max=27.4 
+lines=20000 | LATDRAIN ms=0 (UI still busy after the output went quiet) LAT lines=20000 echo_parsed_ms p50=0.4 p95=1.5 max=3.5 | key_to_frame_done_ms p50=7.8 p95=12.0 max=14.3 

@@ -8,6 +8,7 @@ import (
 
 	"gioui.org/font"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
@@ -149,9 +150,11 @@ func (u *UI) tabBar(gtx layout.Context) layout.Dimensions {
 		kids = append(kids, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if t.sel.Clicked(gtx) {
 				u.cur = i
+				gtx.Execute(op.InvalidateCmd{})
 			}
 			if t.closeB.Clicked(gtx) {
 				closeTab = i
+				gtx.Execute(op.InvalidateCmd{})
 			}
 			return layout.Stack{}.Layout(gtx,
 				layout.Expanded(func(gtx layout.Context) layout.Dimensions {
@@ -211,6 +214,7 @@ func (u *UI) bottomPanel(gtx layout.Context) layout.Dimensions {
 				kids = append(kids, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					if u.bottom[i].Clicked(gtx) {
 						u.bottomSel = i
+						gtx.Execute(op.InvalidateCmd{})
 					}
 					return u.bottom[i].Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						return layout.UniformInset(8).Layout(gtx, material.Label(u.th, 13, names[i]).Layout)

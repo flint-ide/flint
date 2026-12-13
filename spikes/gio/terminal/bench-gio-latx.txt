@@ -1,0 +1,10 @@
+lines=24 | LATX n=150 key_to_frame_done_ms p50=8.7 p95=13.7 max=16.8
+lines=24 | LATX n=150 key_to_frame_done_ms p50=8.5 p95=13.2 max=15.9
+lines=24 | LATX n=150 key_to_frame_done_ms p50=9.0 p95=14.8 max=20.2
+lines=24 | LATX n=150 key_to_frame_done_ms p50=8.3 p95=12.8 max=16.6
+lines=24 | LATX n=150 key_to_frame_done_ms p50=8.3 p95=14.2 max=19.2
+lines=20000 | LATX n=150 key_to_frame_done_ms p50=12.4 p95=18.5 max=24.1
+lines=20000 | LATX n=150 key_to_frame_done_ms p50=12.4 p95=17.5 max=26.9
+lines=20000 | LATX n=150 key_to_frame_done_ms p50=13.1 p95=19.1 max=27.5
+lines=20000 | LATX n=150 key_to_frame_done_ms p50=12.4 p95=17.8 max=25.6
+lines=20000 | LATX n=150 key_to_frame_done_ms p50=12.7 p95=17.3 max=23.1

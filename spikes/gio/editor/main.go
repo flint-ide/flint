@@ -7,17 +7,16 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"image"
 	"image/png"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -32,7 +31,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: editor gen|run|bench|stats [flags]")
+		fmt.Fprintln(os.Stderr, "usage: editor gen|run|imetest|bench|stats [flags]")
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -63,6 +62,8 @@ func main() {
 		h.ed.Focus()
 		go func() { h.loop(); os.Exit(0) }()
 		app.Main()
+	case "imetest":
+		imeTestMain(os.Args[2:])
 	case "bench":
 		benchMain(os.Args[2:])
 	case "stats":
@@ -127,6 +128,7 @@ func generate(out string, n int) error {
 //	          SwapBuffers) until the frame is handed to the X server, so this
 //	          is the first moment after the swap returned
 type frameRec struct {
+	Gap                                 time.Duration // since the previous frame's start (0 for the first)
 	Start, LayoutEnd, FrameEnd, Present time.Time
 	Swap                                time.Duration // eglSwapBuffers inside e.Frame (needs the shim)
 	Actions                             []int
@@ -152,6 +154,13 @@ type host struct {
 	nextID  int
 	frames  chan frameRec
 	size    image.Point
+
+	pxPerDp   float32 // Gio's metric for the window (OS scale), as of the last frame
+	lastGap   time.Duration
+	prevFrame time.Time
+	// OnFrame, when set, is called on the frame goroutine after every frame
+	// with its record (the IME test screen).
+	OnFrame func(frameRec)
 }
 
 func newHost(title string, w, h int, measure bool) *host {
@@ -159,7 +168,9 @@ func newHost(title string, w, h int, measure bool) *host {
 	ho := &host{sh: sh, measure: measure, frames: make(chan frameRec, 256)}
 	ho.ed = NewEditor(sh, font.Font{Typeface: font.Typeface(editorFont())}, 14)
 	ho.w = new(app.Window)
-	ho.w.Option(app.Title(title), app.Size(unit.Dp(w), unit.Dp(h)))
+	// SPIKE_UISCALE multiplies the window size and the font on top of the OS
+	// scale: it lets a 1x display draw the workload of a 2x one (phase 0b).
+	ho.w.Option(app.Title(title), app.Size(unit.Dp(float32(w)*uiScale), unit.Dp(float32(h)*uiScale)))
 	return ho
 }
 
@@ -171,8 +182,23 @@ func editorFont() string {
 	if f := os.Getenv("SPIKE_FONT"); f != "" {
 		return f
 	}
+	switch runtime.GOOS {
+	case "darwin": // phase 0b: untested names; override with SPIKE_FONT if CJK or emoji show as tofu
+		return "Go Mono, Apple Color Emoji, PingFang SC, Hiragino Sans"
+	case "windows": // phase 0b: untested names; override with SPIKE_FONT
+		return "Go Mono, Segoe UI Emoji, Microsoft YaHei, Yu Gothic"
+	}
 	return "Go Mono, Noto Color Emoji, WenQuanYi Micro Hei"
 }
+
+// uiScale is SPIKE_UISCALE (default 1): an extra scale factor on top of the OS
+// scale. Leave it unset to measure the real display.
+var uiScale = func() float32 {
+	if v, err := strconv.ParseFloat(os.Getenv("SPIKE_UISCALE"), 32); err == nil && v > 0 {
+		return float32(v)
+	}
+	return 1
+}()
 
 // post queues fn to run at the start of the next frame's Layout and returns
 // its id.
@@ -197,7 +223,15 @@ func (h *host) loop() {
 		case app.FrameEvent:
 			var fr frameRec
 			fr.Start = time.Now()
+			if !h.prevFrame.IsZero() {
+				fr.Gap = fr.Start.Sub(h.prevFrame)
+			}
+			h.prevFrame = fr.Start
 			h.size = e.Size
+			h.pxPerDp = e.Metric.PxPerDp
+			if sc := e.Metric.PxPerDp * uiScale; sc != h.ed.scale {
+				h.ed.SetScale(sc)
+			}
 			h.mu.Lock()
 			ps := h.pending
 			h.pending = nil
@@ -235,6 +269,9 @@ func (h *host) loop() {
 			case h.frames <- fr:
 			default:
 			}
+			if h.OnFrame != nil {
+				h.OnFrame(fr)
+			}
 		}
 	}
 }
@@ -252,6 +289,7 @@ type Sample struct {
 	Shape   float64 `json:"shape"`
 	Shaped  int     `json:"shaped"`
 	Groups  int     `json:"groups"`
+	Gap     float64 `json:"gap"` // start of the previous frame -> start of this one
 }
 
 type Result struct {
@@ -270,7 +308,7 @@ func sampleOf(t0 time.Time, f frameRec) Sample {
 		Latency: ms(f.Present.Sub(t0)), Wait: ms(f.Start.Sub(t0)),
 		Layout: ms(f.LayoutEnd.Sub(f.Start)), Frame: ms(f.FrameEnd.Sub(f.LayoutEnd)),
 		Present: ms(f.Present.Sub(f.FrameEnd)), Proc: ms(f.Present.Sub(f.Start)),
-		Swap: ms(f.Swap), HL: ms(f.Stats.HL), Shape: ms(f.Stats.Shape), Shaped: f.Stats.Shaped, Groups: f.Stats.Groups,
+		Swap: ms(f.Swap), HL: ms(f.Stats.HL), Shape: ms(f.Stats.Shape), Shaped: f.Stats.Shaped, Groups: f.Stats.Groups, Gap: ms(f.Gap),
 	}
 }
 
@@ -369,6 +407,8 @@ func field(s Sample, f string) float64 {
 		return float64(s.Shaped)
 	case "groups":
 		return float64(s.Groups)
+	case "gap":
+		return s.Gap
 	}
 	return 0
 }
@@ -385,32 +425,6 @@ func pct(v []float64, p float64) float64 {
 		i = len(v) - 1
 	}
 	return v[i]
-}
-
-func rss() (cur, peak float64) {
-	raw, err := os.ReadFile("/proc/self/status")
-	if err != nil {
-		return 0, 0
-	}
-	for _, l := range strings.Split(string(raw), "\n") {
-		var kb float64
-		if n, _ := fmt.Sscanf(l, "VmRSS: %f kB", &kb); n == 1 {
-			cur = kb / 1024
-		}
-		if n, _ := fmt.Sscanf(l, "VmHWM: %f kB", &kb); n == 1 {
-			peak = kb / 1024
-		}
-	}
-	return cur, peak
-}
-
-// grab takes a screenshot of the X root window with ImageMagick's import.
-func grab() (image.Image, error) {
-	out, err := exec.Command("import", "-window", "root", "png:-").Output()
-	if err != nil {
-		return nil, err
-	}
-	return png.Decode(bytes.NewReader(out))
 }
 
 func savePNG(path string, img image.Image) error {

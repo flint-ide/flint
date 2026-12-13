@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"image"
 	"os"
+	"runtime"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -25,6 +27,7 @@ type benchOpts struct {
 // and swapped". first/last are the scroll steps this frame applied (0: none).
 type frameRec struct {
 	t0, t1, t2  time.Time
+	t3          time.Time // after the Window.Run marker that follows e.Frame (== t2 when not used)
 	first, last int64
 }
 
@@ -39,9 +42,11 @@ type bench struct {
 	applied int64
 	pending frameRec // set by beforeLayout, completed by frame
 
-	pxPerDp  float32
-	rowsSeen atomic.Int64
-	firstRow atomic.Int64
+	pxPerDp   float32
+	osPxPerDp float32     // Gio's metric before SPIKE_UISCALE
+	size      image.Point // window size in px
+	rowsSeen  atomic.Int64
+	firstRow  atomic.Int64
 
 	mu     sync.Mutex
 	rec    bool
@@ -82,12 +87,12 @@ func (b *bench) beforeLayout() {
 	}
 }
 
-func (b *bench) frame(t0, t1, t2 time.Time, pxPerDp float32) {
+func (b *bench) frame(t0, t1, t2, t3 time.Time, pxPerDp float32) {
 	b.pxPerDp = pxPerDp
 	b.firstRow.Store(int64(b.ui.tree.list.Position.First))
 	b.last.Store(t2.UnixNano())
 	r := b.pending
-	r.t0, r.t1, r.t2 = t0, t1, t2
+	r.t0, r.t1, r.t2, r.t3 = t0, t1, t2, t3
 	b.mu.Lock()
 	if b.rec {
 		b.frames = append(b.frames, r)
@@ -173,10 +178,12 @@ func (b *bench) report(rows int, start time.Time, el time.Duration, x bool) {
 	b.mu.Lock()
 	fr := b.frames
 	b.mu.Unlock()
-	var cost, layout, present, gaps, lat []float64
+	var cost, layout, present, gaps, lat, costP, marker []float64
 	scrolled := 0
 	for i, f := range fr {
 		cost = append(cost, ms(f.t2.Sub(f.t0)))
+		costP = append(costP, ms(f.t3.Sub(f.t0)))
+		marker = append(marker, ms(f.t3.Sub(f.t2)))
 		layout = append(layout, ms(f.t1.Sub(f.t0)))
 		present = append(present, ms(f.t2.Sub(f.t1)))
 		if i > 0 {
@@ -185,7 +192,7 @@ func (b *bench) report(rows int, start time.Time, el time.Duration, x bool) {
 		if f.last > 0 {
 			scrolled++
 			for k := f.first; k <= f.last; k++ {
-				lat = append(lat, ms(f.t2.Sub(b.req[k])))
+				lat = append(lat, ms(f.t3.Sub(b.req[k])))
 			}
 		}
 	}
@@ -195,11 +202,18 @@ func (b *bench) report(rows int, start time.Time, el time.Duration, x bool) {
 		"frame_cost_ms": st(cost),   // FrameEvent received -> e.Frame returned (layout + GPU frame + swap)
 		"layout_ms":     st(layout), // widgets, building ops
 		"e_frame_ms":    st(present),
-		"frame_gap_ms":  st(gaps), // between two FrameEvents
+		// phase 0b: FrameEvent -> after the Window.Run marker that follows e.Frame. Equal to
+		// frame_cost_ms on X11/Wayland; on Windows it also contains the wait for the present call
+		// (D3D11 Present(1,0) can block for vsync); on macOS the GPU may still be running.
+		"frame_cost_presented_ms": st(costP),
+		"present_marker_ms":       st(marker),
+		"platform": map[string]any{"os": runtime.GOOS, "arch": runtime.GOARCH, "px_per_dp_os": b.osPxPerDp,
+			"px_per_dp_used": b.pxPerDp, "ui_scale": uiScale, "win_w": b.size.X, "win_h": b.size.Y},
+		"frame_gap_ms": st(gaps), // between two FrameEvents
 	}
 	if !x {
 		out["elapsed_s"] = el.Seconds()
-		out["input_to_present_ms"] = st(lat) // step requested -> frame that applied it returned from e.Frame
+		out["input_to_present_ms"] = st(lat) // step requested -> frame that applied it, after the present marker
 		out["ms_per_step"] = el.Seconds() * 1000 / float64(b.o.steps)
 	} else if len(fr) > 1 {
 		out["elapsed_s"] = fr[len(fr)-1].t2.Sub(fr[0].t0).Seconds()

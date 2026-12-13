@@ -13,7 +13,9 @@ package main
 // rune offsets of line starts (valid up to the first edited line).
 
 import (
+	"fmt"
 	"image"
+	"strconv"
 	"unicode/utf8"
 
 	"gioui.org/f32"
@@ -217,6 +219,7 @@ func (e *Editor) updateIME(gtx layout.Context) {
 		}
 	}
 	if !e.ime.sentValid || rng != e.ime.sentRange || caret != e.ime.sentCaret || bounds != e.ime.sentBounds {
+		e.logIME("->", "SelectionCmd", "range=[%d,%d) caret=(%.1f,%.1f asc=%.1f desc=%.1f) compositionBounds=%v", rng.Start, rng.End, caret.Pos.X, caret.Pos.Y, caret.Ascent, caret.Descent, bounds)
 		gtx.Execute(key.SelectionCmd{Tag: e, Range: rng, Caret: caret, CompositionBounds: bounds})
 		e.ime.sentRange, e.ime.sentCaret, e.ime.sentBounds, e.ime.sentValid = rng, caret, bounds, true
 		e.ime.plat = rng
@@ -233,9 +236,39 @@ func (e *Editor) updateIME(gtx layout.Context) {
 		to := e.ime.lines.pos(want.End, hint)
 		sn := key.Snippet{Range: key.Range{Start: e.ime.lines.offset(from), End: e.ime.lines.offset(to)}, Text: e.textRange(from, to)}
 		if sn != e.ime.snippet {
+			e.logIME("->", "SnippetCmd", "range=[%d,%d) text=%s", sn.Range.Start, sn.Range.End, quoteCP(sn.Text))
 			gtx.Execute(key.SnippetCmd{Tag: e, Snippet: sn})
 			e.ime.snippet = sn
 		}
 		e.ime.snippetVersion = e.ime.version
 	}
+}
+
+func (e *Editor) logIME(dir, kind, f string, a ...any) {
+	if e.IMELog != nil {
+		e.IMELog(dir, kind, fmt.Sprintf(f, a...))
+	}
+}
+
+// quoteCP quotes s and lists its code points (so that a missing glyph in the
+// test screen's font cannot hide what the input method actually sent).
+func quoteCP(s string) string {
+	out := strconv.Quote(s)
+	if s == "" {
+		return out
+	}
+	out += " ["
+	n := 0
+	for _, r := range s {
+		if n == 12 {
+			out += " ..."
+			break
+		}
+		if n > 0 {
+			out += " "
+		}
+		out += fmt.Sprintf("U+%04X", r)
+		n++
+	}
+	return out + "]"
 }

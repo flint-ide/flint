@@ -7,6 +7,8 @@ import (
 	"image"
 	"math/rand"
 	"os"
+	"runtime"
+	"sort"
 	"strings"
 	"time"
 
@@ -29,16 +31,18 @@ const winTitle = "Gio editor spike"
 
 func benchMain(args []string) {
 	fs := flag.NewFlagSet("bench", flag.ExitOnError)
-	mode := fs.String("mode", "open", "open|type|cursors|xtype|scroll|xscroll|gioeditor|e7|shot|ime")
+	mode := fs.String("mode", "open", "open|type|cursors|flow|xtype|scroll|xscroll|gioeditor|e7|shot|ime")
 	file := fs.String("file", "testdata/big.go", "file to open")
 	n := fs.Int("n", 200, "samples")
 	pos := fs.String("pos", "end", "type position: end|mid")
 	step := fs.String("step", "wheel", "scroll step: wheel|page|jump")
 	shot := fs.String("shot", "", "write a screenshot PNG here")
+	winW := fs.Int("w", 1920, "window width in dp (px at scale 1)")
+	winH := fs.Int("h", 1080, "window height in dp")
 	_ = fs.Parse(args)
 
 	b := &bench{file: *file}
-	b.h = newHost(winTitle, 1920, 1080, true)
+	b.h = newHost(winTitle, *winW, *winH, true)
 	b.res.Mode = *mode
 	if *mode == "gioeditor" {
 		b.setupGioEditor()
@@ -59,6 +63,8 @@ func benchMain(args []string) {
 			b.typing(*n, *pos, 1)
 		case "cursors":
 			b.typing(*n, *pos, 100)
+		case "flow":
+			b.flow(*n)
 		case "xtype":
 			b.xtype(*n, *pos)
 		case "scroll":
@@ -78,6 +84,10 @@ func benchMain(args []string) {
 			b.res.Values = map[string]float64{}
 		}
 		b.res.Values["rss_mb"], b.res.Values["rss_peak_mb"] = rss()
+		b.res.Values["px_per_dp"] = float64(b.h.pxPerDp)
+		b.res.Values["ui_scale"] = float64(uiScale)
+		b.res.Values["win_px_w"], b.res.Values["win_px_h"] = float64(b.h.size.X), float64(b.h.size.Y)
+		b.res.Notes = append(b.res.Notes, fmt.Sprintf("os=%s/%s draw=%s: %s", runtime.GOOS, runtime.GOARCH, drawModeName(), timingNote()))
 		out, _ := json.Marshal(b.res)
 		fmt.Println("RESULT " + string(out))
 		os.Exit(0)
@@ -292,6 +302,7 @@ func (b *bench) scroll(n int, step string) {
 	b.settle(5)
 	ed := b.h.ed
 	blank, checks := 0, 0
+	grabOK := canGrab()
 	for i := 0; i < n; i++ {
 		var s Sample
 		switch step {
@@ -304,12 +315,15 @@ func (b *bench) scroll(n int, step string) {
 			s = b.run(func() { ed.ScrollTo(y) })
 		}
 		b.res.Samples = append(b.res.Samples, s)
-		if i%25 == 24 {
+		if i%25 == 24 && grabOK {
 			checks++
 			blank += b.blankRows()
 		}
 	}
 	b.res.Values = map[string]float64{"blank_rows": float64(blank), "blank_checks": float64(checks)}
+	if checks == 0 {
+		b.res.Values["blank_rows"] = -1 // not measured: no screen capture on this platform
+	}
 }
 
 // E3 with real wheel events (XTest button 5).
@@ -355,18 +369,18 @@ func (b *bench) blankRows() int {
 		first := int(ed.scrollY / ed.lineH)
 		for l := first; l < len(ed.buf.Lines); l++ {
 			y0 := float32(l)*ed.lineH - ed.scrollY
-			if y0+ed.lineH > float32(ed.size.Y) {
-				break
+			if y0+ed.lineH > float32(ed.size.Y) || int(y0+ed.lineH) > img.Bounds().Dy() {
+				break // below the window, or off the captured screen
 			}
 			s := ed.buf.Lines[l]
 			if y0 < 0 || strings.TrimSpace(s) == "" {
 				continue
 			}
 			x0 := ed.textX() + ed.colX(l, len(s)-len(strings.TrimLeft(s, " \t")))
-			if x0 > float32(ed.size.X)-20 {
+			if x0 > float32(ed.size.X)-20 || int(x0) >= img.Bounds().Dx() {
 				continue
 			}
-			if !inked(img, int(x0), int(y0), ed.size.X, int(y0+ed.lineH)) {
+			if !inked(img, int(x0), int(y0), min(ed.size.X, img.Bounds().Dx()), int(y0+ed.lineH)) {
 				blank++
 			}
 		}
@@ -436,4 +450,78 @@ func (b *bench) gioEditor(n int) {
 		time.Sleep(30 * time.Millisecond)
 	}
 	b.res.Lines = strings.Count(b.text, "\n") + 1
+}
+
+// canGrab reports whether the program can capture the screen (X11 only).
+func canGrab() bool {
+	// The check assumes the editor's window sits at the root window's origin and is fully on screen, which
+	// is true under Xvfb without a window manager. On a real desktop it is not: SPIKE_BLANKCHECK=0 turns it off.
+	if os.Getenv("SPIKE_BLANKCHECK") == "0" {
+		return false
+	}
+	_, err := grab()
+	return err == nil
+}
+
+func drawModeName() string {
+	if drawMode == "" {
+		return "groups"
+	}
+	return drawMode
+}
+
+// timingNote says what the Latency/Proc numbers of this platform contain
+// (REPORT.md, "How keystroke -> frame presented is timed").
+func timingNote() string {
+	switch runtime.GOOS {
+	case "windows":
+		return "Frame returns after the GPU commands are issued but BEFORE the D3D11 swap chain Present(1,0); the present marker (w.Run) runs after Present returned, and Present may wait for vsync, so latency can include up to one refresh interval of waiting: read gap in mode flow for throughput"
+	case "darwin":
+		return "Frame returns before presentDrawable and the GPU has not necessarily finished when the present marker runs: latency is CPU-side (layout + command encoding + present call), NOT GPU execution; mode flow gap is the honest throughput figure (the drawable pool blocks when the GPU is behind)"
+	}
+	return "Linux: with the EGL backend Frame is synchronous (eglSwapBuffers has returned when it returns); with the Vulkan backend, which Gio tries FIRST when a Vulkan driver exists (build tag novulkan turns it off), vkQueuePresent can return before the GPU is done: then latency is CPU-side and mode flow gap is the honest figure. On a real display the swap may wait for vsync"
+}
+
+// flow: closed-loop scrolling for cadence. The next scroll step is posted as
+// soon as the previous frame has been presented (Window.Run marker), with no
+// sleeps, so on a vsynced platform the frame gap settles at the refresh
+// interval if the GPU keeps up and grows if it does not. This is the only
+// measure on macOS/Windows that includes the pacing of the real swap chain.
+func (b *bench) flow(n int) {
+	b.load()
+	b.do(func() { b.h.ed.SetText(b.text); b.res.Lines = len(b.h.ed.buf.Lines) })
+	b.settle(5)
+	ed := b.h.ed
+	dir := float32(1)
+	for i := 0; i < n; i++ {
+		d := dir * 3 * ed.lineH
+		if i%100 == 99 {
+			dir = -dir
+		}
+		s := b.run(func() { ed.ScrollBy(d) })
+		if i > 0 { // the first gap spans the settle sleep
+			b.res.Samples = append(b.res.Samples, s)
+		}
+	}
+	var gaps []float64
+	for _, s := range b.res.Samples {
+		gaps = append(gaps, s.Gap)
+	}
+	b.res.Values = map[string]float64{
+		"gap_p50_ms": pct(sorted(gaps), 50), "gap_p95_ms": pct(sorted(gaps), 95),
+		"fps_median": 1000 / max(pct(sorted(gaps), 50), 0.001),
+	}
+	over := 0
+	for _, g := range gaps {
+		if g > 20 {
+			over++
+		}
+	}
+	b.res.Values["frames_over_20ms"] = float64(over)
+}
+
+func sorted(v []float64) []float64 {
+	c := append([]float64(nil), v...)
+	sort.Float64s(c)
+	return c
 }

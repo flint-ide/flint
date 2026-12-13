@@ -49,6 +49,9 @@ type Editor struct {
 	ls      *lineShaper
 	sh      *text.Shaper
 	px      float32
+	basePx  float32 // font size at scale 1
+	font    font.Font
+	scale   float32 // physical px per dp (times SPIKE_UISCALE); see SetScale
 	lineH   float32
 	ascent  float32
 	descent float32
@@ -73,6 +76,17 @@ type Editor struct {
 	OnEvent func(kind string, at time.Time)
 	// Pending actions run at the start of the next Layout (bench).
 	actions []func()
+
+	// IMELog, when set (the IME test screen, imetest.go), is called for every
+	// key and IME event the widget receives ("<-") and every IME command it
+	// sends to the platform ("->"). It also makes the widget ask for every key
+	// event, not only the ones it handles.
+	IMELog func(dir, kind, detail string)
+	// KeyHook sees every key press before the widget does; true consumes it.
+	KeyHook func(k key.Event) bool
+	// DebugIME draws the caret rectangle and the composition rectangle the
+	// widget reports to the platform.
+	DebugIME bool
 }
 
 var (
@@ -96,17 +110,33 @@ var (
 )
 
 func NewEditor(sh *text.Shaper, f font.Font, px float32) *Editor {
-	e := &Editor{sh: sh, px: px, padX: 8}
-	e.ls = newLineShaper(sh, f, px, 4)
+	e := &Editor{sh: sh, basePx: px, font: f}
+	e.SetScale(1)
+	e.ime.reset()
+	e.SetText("")
+	return e
+}
+
+// SetScale sets the physical pixels per dp: the font, the line height and the
+// padding scale with it, so a 2x display draws the same layout with twice as
+// many pixels (phase 0b). Text, cursors and scroll position are kept; the
+// shaped-line and glyph caches are dropped.
+func (e *Editor) SetScale(s float32) {
+	if s <= 0 {
+		s = 1
+	}
+	e.scale = s
+	e.px = e.basePx * s
+	e.padX = 8 * s
+	e.ls = newLineShaper(e.sh, e.font, e.px, 4)
+	e.gc = nil
 	// Line metrics from a shaped glyph.
 	if gs := e.ls.shapeSegment("Mg"); len(gs) > 0 {
 		e.ascent = float32(gs[0].Ascent) / 64
 		e.descent = float32(gs[0].Descent) / 64
 	}
 	e.lineH = float32(int((e.ascent+e.descent)*1.3 + 0.5))
-	e.ime.reset()
-	e.SetText("")
-	return e
+	e.ime.sentValid = false
 }
 
 func (e *Editor) SetText(s string) {
@@ -351,7 +381,7 @@ func (e *Editor) note(kind string) {
 func (e *Editor) keyFilters() []event.Filter {
 	mods := key.ModShift
 	nav := key.ModShift | key.ModShortcut | key.ModAlt
-	return []event.Filter{
+	fs := []event.Filter{
 		key.FocusFilter{Target: e},
 		transfer.TargetFilter{Target: e, Type: "application/text"},
 		key.Filter{Focus: e, Name: key.NameReturn, Optional: mods},
@@ -373,6 +403,10 @@ func (e *Editor) keyFilters() []event.Filter {
 		key.Filter{Focus: e, Name: "V", Required: key.ModShortcut},
 		key.Filter{Focus: e, Name: "X", Required: key.ModShortcut},
 	}
+	if e.IMELog != nil { // every other key too, for the log
+		fs = append(fs, key.Filter{Focus: e, Optional: key.ModCtrl | key.ModCommand | key.ModShift | key.ModAlt | key.ModSuper})
+	}
+	return fs
 }
 
 func (e *Editor) update(gtx layout.Context) {
@@ -444,25 +478,34 @@ func (e *Editor) update(gtx layout.Context) {
 		}
 		switch ke := ev.(type) {
 		case key.FocusEvent:
+			e.logIME("<-", "FocusEvent", "focus=%v", ke.Focus)
 			e.focused = ke.Focus
 			e.ime.compose = key.Range{Start: -1, End: -1}
 			if ke.Focus {
 				gtx.Execute(key.SoftKeyboardCmd{Show: true})
 			}
 		case key.Event:
+			e.logIME("<-", "key.Event", "name=%q mods=%v state=%v", string(ke.Name), ke.Modifiers, ke.State)
 			if ke.State != key.Press {
+				break
+			}
+			if e.KeyHook != nil && e.KeyHook(ke) {
 				break
 			}
 			e.note("key")
 			e.command(gtx, ke)
 		case key.EditEvent:
+			e.logIME("<-", "EditEvent", "range=[%d,%d) text=%s", ke.Range.Start, ke.Range.End, quoteCP(ke.Text))
 			e.note("edit")
 			e.imeEdit(ke)
 		case key.SelectionEvent:
+			e.logIME("<-", "SelectionEvent", "range=[%d,%d)", ke.Start, ke.End)
 			e.imeSelection(ke)
 		case key.CompositionEvent:
+			e.logIME("<-", "CompositionEvent", "range=[%d,%d)", ke.Start, ke.End)
 			e.ime.compose = key.Range(ke)
 		case key.SnippetEvent:
+			e.logIME("<-", "SnippetEvent", "range=[%d,%d)", ke.Start, ke.End)
 			e.ime.wantSnippet = key.Range(ke)
 		case transfer.DataEvent:
 			r := ke.Open()
@@ -579,6 +622,19 @@ func fillRect(ops *op.Ops, r image.Rectangle, c color.NRGBA) {
 	st.Pop()
 }
 
+var (
+	colDbgCaret = color.NRGBA{0xff, 0x40, 0xd0, 0xff} // caret rectangle reported to the platform
+	colDbgComp  = color.NRGBA{0x40, 0xe0, 0xff, 0xff} // composition rectangle reported
+)
+
+// frameRect draws a 1 px outline.
+func frameRect(ops *op.Ops, r image.Rectangle, c color.NRGBA) {
+	fillRect(ops, image.Rect(r.Min.X, r.Min.Y, r.Max.X, r.Min.Y+1), c)
+	fillRect(ops, image.Rect(r.Min.X, r.Max.Y-1, r.Max.X, r.Max.Y), c)
+	fillRect(ops, image.Rect(r.Min.X, r.Min.Y, r.Min.X+1, r.Max.Y), c)
+	fillRect(ops, image.Rect(r.Max.X-1, r.Min.Y, r.Max.X, r.Max.Y), c)
+}
+
 func rectF(x0, y0, x1, y1 float32) image.Rectangle {
 	return image.Rect(int(x0+0.5), int(y0+0.5), int(x1+0.5), int(y1+0.5))
 }
@@ -678,7 +734,14 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 			}
 			y := float32(l)*e.lineH - e.scrollY
 			x := tx + e.colX(l, c.Head.Col)
-			fillRect(ops, rectF(x, y+2, x+2, y+e.lineH-2), colCaret)
+			fillRect(ops, rectF(x, y+2*e.scale, x+max(2, float32(int(1.5*e.scale+0.5))), y+e.lineH-2*e.scale), colCaret)
+		}
+	}
+	if e.DebugIME && e.ime.sentValid {
+		c := e.ime.sentCaret
+		frameRect(ops, rectF(c.Pos.X-1, c.Pos.Y-c.Ascent-1, c.Pos.X+2, c.Pos.Y+c.Descent+1), colDbgCaret)
+		if b := e.ime.sentBounds; !b.Empty() {
+			frameRect(ops, b.Inset(-1), colDbgComp)
 		}
 	}
 	e.Stats.Shaped = e.ls.Shaped - shaped0

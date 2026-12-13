@@ -61,9 +61,19 @@ func main() {
 	app.Main()
 }
 
+// uiScale is SPIKE_UISCALE (default 1): an extra scale on top of the OS scale, applied to the
+// window size and to every dp and sp, so that a 1x display can draw the workload of a 2x one
+// (phase 0b). Leave it unset to measure the real display.
+var uiScale = func() float32 {
+	if v, err := strconv.ParseFloat(os.Getenv("SPIKE_UISCALE"), 32); err == nil && v > 0 {
+		return float32(v)
+	}
+	return 1
+}()
+
 func run(project string, rowH unit.Dp, sysFonts bool, winW, winH float64, o benchOpts) error {
 	var w app.Window
-	w.Option(app.Title("Flint (Gio baseline)"), app.Size(unit.Dp(winW), unit.Dp(winH)))
+	w.Option(app.Title("Flint (Gio baseline)"), app.Size(unit.Dp(float32(winW)*uiScale), unit.Dp(float32(winH)*uiScale)))
 	th := material.NewTheme()
 	if sysFonts {
 		th.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
@@ -85,10 +95,21 @@ func run(project string, rowH unit.Dp, sysFonts bool, winW, winH float64, o benc
 			t0 := time.Now()
 			b.beforeLayout()
 			gtx := app.NewContext(&ops, e)
+			gtx.Metric.PxPerDp *= uiScale
+			gtx.Metric.PxPerSp *= uiScale
 			ui.Layout(gtx)
 			t1 := time.Now()
 			e.Frame(gtx.Ops) // on X11: GPU render + eglSwapBuffers, synchronously (see REPORT.md)
-			b.frame(t0, t1, time.Now(), gtx.Metric.PxPerDp)
+			t2 := time.Now()
+			t3 := t2
+			if o.scroll || o.xinput {
+				// On Windows and macOS Frame returns before the present call; a no-op run on the
+				// platform thread afterwards returns once it has been made (0 on X11/Wayland).
+				w.Run(func() {})
+				t3 = time.Now()
+			}
+			b.size, b.osPxPerDp = e.Size, e.Metric.PxPerDp
+			b.frame(t0, t1, t2, t3, gtx.Metric.PxPerDp)
 			if t := os.Getenv("BASELINE_T0_NS"); first && t != "" {
 				ns, _ := strconv.ParseInt(t, 10, 64)
 				fmt.Printf("FIRSTFRAME %.4f\n", float64(time.Now().UnixNano()-ns)/1e9)

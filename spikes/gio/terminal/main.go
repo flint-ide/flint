@@ -9,7 +9,9 @@ import (
 	"image"
 	"io"
 	"os"
+	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -40,12 +42,25 @@ var (
 	fontPx     = flag.Float64("font", 14, "font size in px")
 	dump       = flag.String("dump", "", "no window: run this command on a pty, print the screen model")
 	parseBench = flag.String("parsebench", "", "no window, no pty: feed 'seq' or a file to the emulator and time it")
+	synth      = flag.String("synth", "", "benchmark like -bench but with a built-in byte source and no shell or pty (works on Windows): seq:N | dense:MB | file:PATH")
 )
+
+// uiScale is SPIKE_UISCALE (default 1): an extra scale on top of the OS scale, applied to the font
+// and the window size, so that a 1x display can draw the workload of a 2x one (phase 0b).
+var uiScale = func() float32 {
+	if v, err := strconv.ParseFloat(os.Getenv("SPIKE_UISCALE"), 32); err == nil && v > 0 {
+		return float32(v)
+	}
+	return 1
+}()
 
 const pad = 4
 
 func main() {
 	flag.Parse()
+	if *synth != "" && *benchCmd == "" {
+		*benchCmd = "(synth) " + *synth // every bench path below keys on -bench
+	}
 	if *dump != "" {
 		runDump(*dump)
 		return
@@ -66,6 +81,10 @@ type frameStat struct {
 	start  time.Time
 	layout time.Duration // snapshot + ops
 	frame  time.Duration // e.Frame: GPU render + present
+	// present is the time until a no-op posted with Window.Run ran on the platform thread after
+	// e.Frame: on X11/Wayland e.Frame has already swapped (about 0); on Windows and macOS Gio
+	// acknowledges the frame before it presents it, so this is the wait for the present call.
+	present time.Duration
 }
 
 type ptrState struct {
@@ -80,8 +99,10 @@ type ptrState struct {
 
 func run() {
 	w := new(app.Window)
-	w.Option(app.Title("terminal spike"), app.Size(unit.Dp(*width), unit.Dp(*height)))
+	w.Option(app.Title("terminal spike"), app.Size(unit.Dp(float32(*width)*uiScale), unit.Dp(float32(*height)*uiScale)))
 	rend := NewRenderer(float32(*fontPx))
+	curScale := float32(1)
+	var pxPerDp float32
 	var (
 		sess      *Session
 		ops       op.Ops
@@ -118,6 +139,12 @@ func run() {
 				}
 			}
 			lastStart = t0
+			pxPerDp = e.Metric.PxPerDp
+			if sc := e.Metric.PxPerDp * uiScale; sc != curScale && sess == nil {
+				// The OS scale is known at the first frame: size the font in dp, not px.
+				curScale = sc
+				rend = NewRenderer(float32(*fontPx) * sc)
+			}
 			gtx := app.NewContext(&ops, e)
 			cols := int(float32(e.Size.X-2*pad) / rend.CellW)
 			rows := (e.Size.Y - 2*pad) / rend.CellH
@@ -126,6 +153,8 @@ func run() {
 				switch {
 				case *benchCmd != "":
 					argv = []string{"bash", "-c", *benchCmd}
+				case *synth != "":
+					argv = nil
 				case *latN > 0:
 					argv = []string{"bash", "-c", fmt.Sprintf("seq 1 %d; echo FILLED; exec cat", *latN)}
 				case *latX > 0:
@@ -136,7 +165,14 @@ func run() {
 					argv = []string{"bash", "-l"}
 				}
 				var err error
-				sess, err = NewSession(cols, rows, argv, w.Invalidate)
+				if *synth != "" {
+					var src *synthSource
+					if src, err = newSynth(*synth); err == nil {
+						sess, err = NewSessionSource(cols, rows, src, w.Invalidate)
+					}
+				} else {
+					sess, err = NewSession(cols, rows, argv, w.Invalidate)
+				}
 				if err != nil {
 					fmt.Fprintln(os.Stderr, err)
 					os.Exit(1)
@@ -230,7 +266,12 @@ func run() {
 			tl := time.Now()
 			e.Frame(gtx.Ops)
 			t2 := time.Now()
-			stats = append(stats, frameStat{t0, tl.Sub(t0), t2.Sub(tl)})
+			var present time.Duration
+			if *benchCmd != "" {
+				w.Run(func() {})
+				present = time.Since(t2)
+			}
+			stats = append(stats, frameStat{t0, tl.Sub(t0), t2.Sub(tl), present})
 			frameGen.Store(frame.Gen)
 			frameEnd.Store(t2.UnixNano())
 
@@ -260,16 +301,24 @@ func run() {
 			if *benchCmd != "" && !benchDone && sess.parsedAll.Load() && finalGen != 0 && frame.Gen >= finalGen {
 				benchDone = true
 				idle := time.Since(sess.startT)
-				var fr, ly []float64
-				for _, s := range stats {
-					fr = append(fr, float64((s.layout+s.frame).Microseconds())/1000)
+				var fr, ly, pr, gp []float64
+				for i, s := range stats {
+					fr = append(fr, float64((s.layout+s.frame+s.present).Microseconds())/1000)
 					ly = append(ly, float64(s.layout.Microseconds())/1000)
+					pr = append(pr, float64(s.present.Microseconds())/1000)
+					if i > 0 {
+						gp = append(gp, float64(s.start.Sub(stats[i-1].start).Microseconds())/1000)
+					}
 				}
 				fmt.Printf("RESULT ms=%.0f ui_idle_ms=%.0f firstbyte_ms=%.0f bytes=%d cols=%d rows=%d frames=%d frame_ms p50=%.1f p95=%.1f max=%.1f layout_ms p50=%.1f max=%.1f max_frame_gap_ms=%.1f rows_laid=%d rows_replayed_total=%d\n",
 					float64(sess.lastParse.Load())/1e6, float64(idle.Microseconds())/1000,
 					float64(sess.firstByte.Load())/1e6, sess.bytes.Load(), cols, rows, len(stats),
 					pct(fr, 50), pct(fr, 95), pct(fr, 100), pct(ly, 50), pct(ly, 100), float64(maxGap.Microseconds())/1000,
 					rend.TotalLaid, rend.TotalFrame*rows-rend.TotalLaid)
+				// phase 0b: where and how it ran, and the pacing of the frames
+				fmt.Printf("PLATFORM os=%s/%s px_per_dp=%.2f ui_scale=%.2f win=%dx%d font_px=%.0f present_ms p50=%.2f p95=%.2f gap_ms p50=%.1f p95=%.1f source=%q\n",
+					runtime.GOOS, runtime.GOARCH, pxPerDp, uiScale, e.Size.X, e.Size.Y, float32(*fontPx)*curScale,
+					pct(pr, 50), pct(pr, 95), pct(gp, 50), pct(gp, 95), *benchCmd)
 				os.Exit(0)
 			}
 			if *latN > 0 || *latX > 0 {

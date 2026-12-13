@@ -4,7 +4,6 @@ import (
 	"hash/maphash"
 	"image/color"
 	"io"
-	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -14,7 +13,6 @@ import (
 	"charm.land/cvt"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/creack/pty"
 )
 
 // Cell is the renderer's copy of one screen cell: plain values, so a frame can be hashed and
@@ -89,8 +87,9 @@ type Session struct {
 	cols int
 	rows int
 
-	pty *os.File
-	cmd *exec.Cmd
+	pty    io.ReadWriter // the pty (Unix) or a synthetic source (-synth)
+	resize func(cols, rows int)
+	cmd    *exec.Cmd
 
 	gen     atomic.Uint64 // bumped after every parsed chunk
 	off     int           // viewport offset (lines above the bottom); under mu
@@ -132,15 +131,24 @@ func NewSession(cols, rows int, argv []string, inv func()) (*Session, error) {
 		Title:       func(t string) { s.Title = t },
 	})
 	if argv != nil {
-		cmd := exec.Command(argv[0], argv[1:]...)
-		cmd.Env = append(os.Environ(), "TERM=xterm-256color", "COLORTERM=truecolor")
-		f, err := pty.StartWithSize(cmd, &pty.Winsize{Rows: uint16(rows), Cols: uint16(cols)})
+		rw, resize, cmd, err := startPTY(argv, cols, rows)
 		if err != nil {
 			return nil, err
 		}
-		s.pty, s.cmd = f, cmd
+		s.pty, s.resize, s.cmd = rw, resize, cmd
 	}
 	s.startT = time.Now()
+	return s, nil
+}
+
+// NewSessionSource is NewSession with a given byte source instead of a shell on a pty
+// (phase 0b: -synth, the only way to drive the terminal on Windows).
+func NewSessionSource(cols, rows int, src io.ReadWriter, inv func()) (*Session, error) {
+	s, err := NewSession(cols, rows, nil, inv)
+	if err != nil {
+		return nil, err
+	}
+	s.pty = src
 	return s, nil
 }
 
@@ -273,8 +281,8 @@ func (s *Session) Resize(cols, rows int) {
 	s.em.Resize(cols, rows)
 	s.off = 0
 	s.mu.Unlock()
-	if s.pty != nil {
-		_ = pty.Setsize(s.pty, &pty.Winsize{Rows: uint16(rows), Cols: uint16(cols)})
+	if s.resize != nil {
+		s.resize(cols, rows)
 	}
 	s.gen.Add(1)
 }

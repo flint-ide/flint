@@ -1,0 +1,25 @@
+{
+  "": { "kind": "tree", "items": [
+    { "id": "type:Go", "label": "Go", "hasChildren": true, "description": "412 files · 5.1 MB" },
+    { "id": "type:TypeScript", "label": "TypeScript", "hasChildren": true, "description": "1,203 files · 11.8 MB" },
+    { "id": "type:Markdown", "label": "Markdown", "hasChildren": true, "description": "88 files · 640 KB" },
+    { "id": "type:JSON", "label": "JSON", "hasChildren": false, "description": "31 files · 120 KB" }
+  ]},
+  "type:Go": { "kind": "tree", "items": [
+    { "id": "file:/w/flint/app.go", "label": "app.go", "description": "182 KB", "tooltip": "/w/flint/app.go", "icon": "files",
+      "command": { "id": "example.stats.open", "args": { "path": "/w/flint/app.go" } },
+      "actions": [{ "id": "open", "label": "Open" }] },
+    { "id": "file:/w/flint/agent.go", "label": "agent.go", "description": "96 KB", "tooltip": "/w/flint/agent.go", "icon": "files",
+      "command": { "id": "example.stats.open", "args": { "path": "/w/flint/agent.go" } },
+      "actions": [{ "id": "open", "label": "Open" }] }
+  ]},
+  "type:TypeScript": { "kind": "tree", "items": [
+    { "id": "file:/w/flint/App.tsx", "label": "App.tsx", "description": "74 KB", "tooltip": "/w/flint/frontend/src/App.tsx", "icon": "files",
+      "command": { "id": "example.stats.open", "args": { "path": "/w/flint/frontend/src/App.tsx" } },
+      "actions": [{ "id": "open", "label": "Open" }] }
+  ]},
+  "type:Markdown": { "kind": "tree", "items": [
+    { "id": "file:/w/README.md", "label": "README.md", "description": "12 KB", "tooltip": "/w/README.md", "icon": "files",
+      "actions": [{ "id": "open", "label": "Open" }] }
+  ]}
+}

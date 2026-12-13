@@ -416,19 +416,19 @@ func TestStopSessionsMenuItem(t *testing.T) {
 	saved := isMac
 	isMac = false
 	t.Cleanup(func() { isMac = saved })
-	off := (&App{}).buildMenu().FindByLabel(stopSessionsLabel)
+	off := wailsMenu((&App{}).buildMenu()).FindByLabel(stopSessionsLabel)
 	if off == nil || !off.Hidden() {
 		t.Errorf("with background terminals off the item is %v", off)
 	}
 	r := newRigWith([]func() (*fakeConn, error){script(newFakeConn(), nil)}, nil)
 	r.h.connect()
-	on := (&App{background: r.h}).buildMenu().FindByLabel(stopSessionsLabel)
+	on := wailsMenu((&App{background: r.h}).buildMenu()).FindByLabel(stopSessionsLabel)
 	if on == nil || on.Hidden() || !on.Enabled() {
 		t.Errorf("with the host connected the item is %v", on)
 	}
 	failed := newRigWith([]func() (*fakeConn, error){script(nil, errors.New("down"))}, nil)
 	failed.h.connect()
-	fallback := (&App{background: failed.h}).buildMenu().FindByLabel(stopSessionsLabel)
+	fallback := wailsMenu((&App{background: failed.h}).buildMenu()).FindByLabel(stopSessionsLabel)
 	if fallback == nil || fallback.Hidden() || fallback.Enabled() {
 		t.Errorf("with terminals in process the item is %v", fallback)
 	}

@@ -188,3 +188,45 @@ func droppedPaths(paths []string) []DroppedPath {
 	}
 	return out
 }
+
+// wailsRoles are the Wails roles of the standard menu items.
+var wailsRoles = map[menuRole]application.Role{
+	roleAbout:        application.About,
+	roleServicesMenu: application.ServicesMenu,
+	roleHide:         application.Hide,
+	roleHideOthers:   application.HideOthers,
+	roleShowAll:      application.ShowAll,
+	roleQuit:         application.Quit,
+	roleEditMenu:     application.EditMenu,
+	roleWindowMenu:   application.WindowMenu,
+}
+
+// wailsMenu turns the menu's data (buildMenu) into a Wails menu.
+func wailsMenu(items []menuItem) *application.Menu {
+	m := application.NewMenu()
+	addWailsMenuItems(m, items)
+	return m
+}
+
+func addWailsMenuItems(m *application.Menu, items []menuItem) {
+	for _, it := range items {
+		switch {
+		case it.Separator:
+			m.AddSeparator()
+		case it.Role != roleNone:
+			m.AddRole(wailsRoles[it.Role])
+		case it.Items != nil:
+			addWailsMenuItems(m.AddSubmenu(it.Label), it.Items)
+		default:
+			item := m.Add(it.Label)
+			if it.Shortcut != "" {
+				item.SetAccelerator(it.Shortcut)
+			}
+			if do := it.Action; do != nil {
+				item.OnClick(func(*application.Context) { do() })
+			}
+			item.SetEnabled(!it.Disabled)
+			item.SetHidden(it.Hidden)
+		}
+	}
+}

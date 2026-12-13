@@ -100,7 +100,7 @@ func main() {
 		}, flint.featureServices()...),
 	})
 	flint.wails = app
-	app.Menu.Set(flint.buildMenu())
+	app.Menu.Set(wailsMenu(flint.buildMenu()))
 
 	appearance, background := flint.startupAppearance()
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{

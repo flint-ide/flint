@@ -7,8 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-
 	"flint/internal/config"
 )
 
@@ -33,82 +31,132 @@ const (
 // (lib/commands.ts) runs Ctrl+O, Ctrl+, and the rest there.
 var isMac = runtime.GOOS == "darwin"
 
+// menuItem is one entry of the native menu, as data: menu.go decides what
+// the menu holds and the UI host draws it (wailsMenu for Wails). Exactly one
+// of Separator, Role, Items (a submenu) or Label with Action describes it.
+type menuItem struct {
+	Label string
+	// Shortcut is an accelerator ("CmdOrCtrl+O"), set only where the menu
+	// owns shortcuts (macOS, see isMac).
+	Shortcut  string
+	Action    func()     // runs when the item is chosen; nil for none
+	Items     []menuItem // a submenu (non-nil, possibly empty)
+	Role      menuRole   // a standard item the system provides
+	Separator bool
+	Disabled  bool
+	Hidden    bool
+}
+
+// menuRole names a standard menu item or menu the system provides (macOS).
+type menuRole int
+
+const (
+	roleNone menuRole = iota
+	roleAbout
+	roleServicesMenu
+	roleHide
+	roleHideOthers
+	roleShowAll
+	roleQuit
+	roleEditMenu
+	roleWindowMenu
+)
+
+var menuSeparator = menuItem{Separator: true}
+
+// submenu is a menu item that opens items.
+func submenu(label string, items ...menuItem) menuItem {
+	if items == nil {
+		items = []menuItem{}
+	}
+	return menuItem{Label: label, Items: items}
+}
+
+// action is a menu item that runs do.
+func action(label string, do func()) menuItem { return menuItem{Label: label, Action: do} }
+
 // shortcut sets a menu accelerator where the menu owns shortcuts (macOS).
-func shortcut(item *application.MenuItem, accel string) *application.MenuItem {
+func shortcut(item menuItem, accel string) menuItem {
 	if isMac {
-		item.SetAccelerator(accel)
+		item.Shortcut = accel
 	}
 	return item
 }
 
-// buildMenu creates the native menu: the menu bar on macOS, the header bar
+// buildMenu describes the native menu: the menu bar on macOS, the header bar
 // menu on Linux. File ▸ Open Recent mirrors the recent-folders list and is
 // rebuilt whenever it changes.
-func (a *App) buildMenu() *application.Menu {
-	m := application.NewMenu()
-	settings := func(*application.Context) { a.emit(eventMenuSettings) }
+func (a *App) buildMenu() []menuItem {
+	var m []menuItem
+	settings := func() { a.emit(eventMenuSettings) }
 
 	if isMac { // the first submenu is the app menu
-		appMenu := m.AddSubmenu("flint")
-		appMenu.AddRole(application.About)
-		appMenu.AddSeparator()
-		shortcut(appMenu.Add("Settings…"), "CmdOrCtrl+,").OnClick(settings)
-		appMenu.AddSeparator()
-		appMenu.AddRole(application.ServicesMenu)
-		appMenu.AddSeparator()
-		appMenu.AddRole(application.Hide)
-		appMenu.AddRole(application.HideOthers)
-		appMenu.AddRole(application.ShowAll)
-		appMenu.AddSeparator()
-		appMenu.AddRole(application.Quit)
-		a.addStopSessionsItem(appMenu)
+		m = append(m, submenu("flint",
+			menuItem{Role: roleAbout},
+			menuSeparator,
+			shortcut(action("Settings…", settings), "CmdOrCtrl+,"),
+			menuSeparator,
+			menuItem{Role: roleServicesMenu},
+			menuSeparator,
+			menuItem{Role: roleHide},
+			menuItem{Role: roleHideOthers},
+			menuItem{Role: roleShowAll},
+			menuSeparator,
+			menuItem{Role: roleQuit},
+			a.stopSessionsItem(),
+		))
 	}
 
-	file := m.AddSubmenu("File")
-	shortcut(file.Add("Open Folder…"), "CmdOrCtrl+O").OnClick(func(*application.Context) { a.emit(eventMenuOpenRecent) })
-	shortcut(file.Add("Add Folder to Workspace…"), "CmdOrCtrl+Shift+O").OnClick(func(*application.Context) { a.emit(eventMenuAddProject) })
-	a.addRecentMenu(file)
-	if !isMac {
-		file.AddSeparator()
-		file.Add("Settings…").OnClick(settings)
-		file.AddSeparator()
-		// Not the Quit role: on Linux it registers Ctrl+Q app-wide. App.Quit
-		// still asks ShouldQuit (unsaved files) first.
-		file.Add("Quit").OnClick(func(*application.Context) { a.quitApp() })
-		a.addStopSessionsItem(file)
+	file := []menuItem{
+		shortcut(action("Open Folder…", func() { a.emit(eventMenuOpenRecent) }), "CmdOrCtrl+O"),
+		shortcut(action("Add Folder to Workspace…", func() { a.emit(eventMenuAddProject) }), "CmdOrCtrl+Shift+O"),
+		a.recentMenu(),
 	}
+	if !isMac {
+		file = append(file,
+			menuSeparator,
+			action("Settings…", settings),
+			menuSeparator,
+			// Not the Quit role: on Linux it registers Ctrl+Q app-wide. App.Quit
+			// still asks ShouldQuit (unsaved files) first.
+			action("Quit", a.quitApp),
+			a.stopSessionsItem(),
+		)
+	}
+	m = append(m, submenu("File", file...))
 
 	if isMac {
 		// Without an Edit menu macOS webviews ignore Cmd+C / Cmd+V / Cmd+Z.
-		m.AddRole(application.EditMenu)
-		m.AddRole(application.WindowMenu)
+		m = append(m, menuItem{Role: roleEditMenu}, menuItem{Role: roleWindowMenu})
 	}
 
-	help := m.AddSubmenu("Help")
-	help.Add("Check Tools…").OnClick(func(*application.Context) { a.emit(eventMenuCheckTools) })
-	help.AddSeparator()
-	help.Add("Report an Issue…").OnClick(func(*application.Context) { a.emit(eventMenuReportIssue) })
-	help.Add("Copy Diagnostics").OnClick(func(*application.Context) { a.emit(eventMenuCopyDiagnostics) })
-	help.Add(showLogsLabel()).OnClick(func(*application.Context) { a.emit(eventMenuShowLogs) })
-	help.AddSeparator()
-	help.Add("Check for Updates…").OnClick(func(*application.Context) { a.emit(eventMenuCheckUpdates) })
-	if !isMac { // own item: roles may carry accelerators
-		help.Add("About Flint").OnClick(func(*application.Context) { a.showAbout() })
+	help := []menuItem{
+		action("Check Tools…", func() { a.emit(eventMenuCheckTools) }),
+		menuSeparator,
+		action("Report an Issue…", func() { a.emit(eventMenuReportIssue) }),
+		action("Copy Diagnostics", func() { a.emit(eventMenuCopyDiagnostics) }),
+		action(showLogsLabel(), func() { a.emit(eventMenuShowLogs) }),
+		menuSeparator,
+		action("Check for Updates…", func() { a.emit(eventMenuCheckUpdates) }),
 	}
-	return m
+	if !isMac { // own item: roles may carry accelerators
+		help = append(help, action("About Flint", a.showAbout))
+	}
+	return append(m, submenu("Help", help...))
 }
 
 // stopSessionsLabel names the menu item that quits and ends the background
 // terminals; plain Quit leaves them running.
 const stopSessionsLabel = "Quit and Stop Background Sessions"
 
-// addStopSessionsItem adds Quit and Stop Background Sessions after Quit:
-// hidden while background terminals are off, disabled while the host is not
+// stopSessionsItem is Quit and Stop Background Sessions, after Quit: hidden
+// while background terminals are off, disabled while the host is not
 // connected. The menu is rebuilt when the connection changes.
-func (a *App) addStopSessionsItem(m *application.Menu) {
-	item := m.Add(stopSessionsLabel).OnClick(func(*application.Context) { a.quitAndStopSessions() })
-	item.SetHidden(a.background == nil)
-	item.SetEnabled(a.backgroundConnected())
+func (a *App) stopSessionsItem() menuItem {
+	item := action(stopSessionsLabel, a.quitAndStopSessions)
+	item.Hidden = a.background == nil
+	item.Disabled = !a.backgroundConnected()
+	return item
 }
 
 // quitApp quits through Wails, which asks ShouldQuit first.
@@ -132,19 +180,19 @@ func showLogsLabel() string {
 	return "Show Logs in File Manager"
 }
 
-// addRecentMenu adds File ▸ Open Recent.
-func (a *App) addRecentMenu(file *application.Menu) {
-	recentMenu := file.AddSubmenu("Open Recent")
+// recentMenu is File ▸ Open Recent.
+func (a *App) recentMenu() menuItem {
+	var items []menuItem
 	recent := a.recentFolders()
 	for _, path := range recent {
-		recentMenu.Add(recentLabel(path)).OnClick(func(*application.Context) { a.emit(eventMenuOpenFolder, path) })
+		items = append(items, action(recentLabel(path), func() { a.emit(eventMenuOpenFolder, path) }))
 	}
 	if len(recent) == 0 {
-		recentMenu.Add("No Recent Folders").SetEnabled(false)
+		items = append(items, menuItem{Label: "No Recent Folders", Disabled: true})
 	} else {
-		recentMenu.AddSeparator()
-		recentMenu.Add("Clear Recently Opened").OnClick(func(*application.Context) { _ = a.clearRecentFolders() })
+		items = append(items, menuSeparator, action("Clear Recently Opened", func() { _ = a.clearRecentFolders() }))
 	}
+	return submenu("Open Recent", items...)
 }
 
 // refreshMenu re-installs the menu after the recent list changed.
@@ -152,7 +200,7 @@ func (a *App) refreshMenu() {
 	if a.wails == nil {
 		return // installed by main at startup
 	}
-	a.wails.Menu.Set(a.buildMenu())
+	a.wails.Menu.Set(wailsMenu(a.buildMenu()))
 }
 
 // recentLabel is "name — ~/parent/path", like Xcode's Open Recent.

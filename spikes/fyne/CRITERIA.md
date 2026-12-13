@@ -39,7 +39,7 @@ Measure every number at least 5 times and report the median and the worst. Timin
 
 | # | Criterion | Kind |
 |---|---|---|
-| P1 | Screen reader support on macOS, Linux, Windows | hard (an IDE must stay usable with one) |
+| P1 | Screen reader support on macOS, Linux, Windows | soft (was hard; changed 2026-12-13 after both spikes: Flint does not require screen reader support, the maintainer's decision) |
 | P2 | Native macOS menu bar, multiple windows, Wayland, HiDPI / fractional scaling | soft |
 | P3 | The five declarative extension views (`tree`, `list`, `table`, `form`, `chart`) can be drawn from their view models in `site/extensions/protocol.md` without changing the protocol | hard for the extension story |
 | P4 | Markdown rendering good enough for agent chat and PR descriptions (code blocks, tables, links, lists) | soft |

@@ -1,4 +1,4 @@
-# Verdict: no-go for moving Flint's UI to Gio, but much closer than Fyne
+# Verdict: Gio is a conditional candidate; IME on real machines and a GPU run decide
 
 Phase 0 asked of Gio the question it had asked of Fyne: could Flint's UI move to it from Wails? It used the same criteria ([../fyne/CRITERIA.md](../fyne/CRITERIA.md)), the same machine and the same baselines as the Fyne spike ([../fyne/VERDICT.md](../fyne/VERDICT.md)).
 
@@ -7,7 +7,9 @@ Phase 0 asked of Gio the question it had asked of Fyne: could Flint's UI move to
 - The editor is the fastest of the three, provided Flint renders its own glyphs.
 - IME has a real protocol on every platform.
 
-**One hard criterion still fails: screen readers (P1).** Gio has no desktop accessibility at all. Only Android reads its semantic tree, and it has no roles for text, lists, trees or tables. Fyne at least had four roles on macOS and Windows. An IDE has to stay usable with a screen reader, and this failure is a missing platform layer that Flint would have to write into Gio itself.
+**Screen readers (P1) fail, but P1 is no longer a hard criterion.** Gio has no desktop accessibility at all: only Android reads its semantic tree, and it has no roles for text, lists, trees or tables. This was first written up as the deciding no-go. On 2026-12-13 the maintainer decided that Flint does not require screen reader support, so P1 became a soft criterion ([CRITERIA.md](../fyne/CRITERIA.md)). Moving to Gio would still take away what Flint has today (ARIA labels and roles in the React UI, CodeMirror's screen reader support), and that is a cost to weigh, not a blocker.
+
+**No hard criterion fails outright now.** What remains open is IME (E6, partial: verified only on X11, with a Gio patch) and the timing criteria, which were measured without a GPU.
 
 ## Hard criteria: Gio, Fyne and Flint today
 
@@ -64,9 +66,12 @@ All of these are the agents' estimates; none were measured.
 
 ## Decision
 
-- **No-go as things stand.** Gio's only blocker is accessibility, but a desktop accessibility layer for three operating systems is platform work Gio upstream hasn't started. Flint would own it indefinitely, together with patches to Gio's IME code and its own text renderer. Wails gets all three from the browser engine for free.
-- **What would change this:** Gio upstream gaining desktop accessibility (AT-SPI, NSAccessibility, UIA) with roles for text, lists, trees and tables, and IME fixed and tested on macOS, Windows and Wayland. Then Gio would be a real candidate. It is the fastest and leanest of the three, and its editor and terminal prototypes pass.
-- **Meanwhile, keep Wails.** Separating the backend from Wails (phase 1 of the migration plan) is still worth doing, because it keeps every option open.
+- **Gio is a conditional candidate; Fyne stays a no-go.** Fyne fails IME, terminal throughput and wide characters regardless of accessibility.
+- **Two open questions decide Gio, and both are cheap compared with a migration (phase 0b, about 1–2 weeks):**
+  1. IME on real machines: macOS (Japanese, Chinese), Windows (Japanese, Chinese, IMM32 without TSF) and Wayland (text-input-v3), with the spike's editor. If composition can't be made to work there with patches to Gio of a size Flint can maintain, Gio is a no-go.
+  2. Frame cost on a real GPU at 1× and 2× (HiDPI): the editor with the own glyph cache, the terminal under bulk output, the file tree. All timings so far are from software rendering.
+- **The price of going ahead is unchanged:** about 57–87 engineer-weeks for the editor, 3–4 person-months for the terminal, 8–10 weeks for the extension views, a Markdown renderer, everything not yet estimated (git, diff, database, HTTP, agent chat, settings), and maintaining a text renderer and IME patches to Gio. Roughly two years of work to reach today's Flint. What the move buys: start in 0.15 s instead of 0.38 s, 107 MiB in 1 process instead of 557 MiB in 8, no WebKitGTK, one language.
+- **Either way, do phase 1 first:** separate the backend from Wails. It is needed for any new UI and is worth doing on its own.
 
 ## Caveats
 

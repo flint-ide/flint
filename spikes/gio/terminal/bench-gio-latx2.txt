@@ -2,4 +2,5 @@ lines=45 | LATX n=150 key_to_frame_done_ms p50=9.5 p95=13.4 max=20.2
 lines=45 | LATX n=150 key_to_frame_done_ms p50=10.0 p95=17.5 max=27.2
 lines=45 | LATX n=150 key_to_frame_done_ms p50=9.6 p95=15.7 max=35.8
 lines=45 | LATX n=150 key_to_frame_done_ms p50=10.1 p95=15.9 max=20.9
-lines=45 | 
+lines=45 | LATX n=150 key_to_frame_done_ms p50=10.0 p95=17.1 max=22.4
+lines=3000 | 

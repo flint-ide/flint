@@ -6,8 +6,6 @@ package todo
 import (
 	"slices"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-
 	"flint/internal/feature"
 	"flint/internal/settings"
 )
@@ -17,7 +15,7 @@ var Module = feature.Module{
 	ID:       "todo",
 	Settings: []settings.AnySection{Exclude},
 	New: func(h feature.Host) feature.Instance {
-		return feature.Instance{Services: []application.Service{application.NewService(&API{host: h})}}
+		return feature.Instance{Services: []any{&API{host: h}}}
 	},
 }
 

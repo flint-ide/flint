@@ -42,7 +42,7 @@ func TestDelegatedItemRunsItsWorkflow(t *testing.T) {
 	f.app.features = feature.New([]feature.Module{projects.Module, workflows.Module}, featureHost{f.app})
 	var api *projects.API
 	for _, s := range f.app.features.Services() {
-		if p, ok := s.Instance().(*projects.API); ok {
+		if p, ok := s.(*projects.API); ok {
 			api = p
 		}
 	}

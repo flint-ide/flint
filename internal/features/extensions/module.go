@@ -15,8 +15,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-
 	"flint/internal/extensions/catalog"
 	"flint/internal/extensions/host"
 	"flint/internal/extensions/index"
@@ -65,7 +63,7 @@ var Module = feature.Module{
 			api.pending = &req
 		}
 		return feature.Instance{
-			Services: []application.Service{application.NewService(api)},
+			Services: []any{api},
 			AgentTools: func() []mcpserver.Tool {
 				s := Section.Get(h.Settings())
 				return hst.Tools(s.toolsOffered)

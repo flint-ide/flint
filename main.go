@@ -44,9 +44,10 @@ func main() {
 		log.Fatalf("flint: %v", err)
 	}
 
-	gitAPI := &GitAPI{app: flint}
-	lspAPI := &LSPAPI{app: flint}
-	lspAPI.wire()
+	services, err := wailsServices(flint.services())
+	if err != nil {
+		log.Fatalf("flint: %v", err)
+	}
 	app := application.New(application.Options{
 		Name:   "Flint",
 		Logger: logger,
@@ -64,40 +65,10 @@ func main() {
 		SingleInstance: singleInstance(flint),
 		// ⌘Q asks the frontend first, like closing the window (see beforeClose).
 		ShouldQuit: func() bool { return !flint.beforeClose() },
-		// Flint's own services, then the feature modules' (features.go).
+		// Flint's own services, then the feature modules' (services.go).
 		Services: append([]application.Service{
 			application.NewService(&lifecycle{app: flint}), // first: the others use App.ctx
-			application.NewService(&WorkspaceAPI{app: flint}),
-			application.NewService(&SearchAPI{app: flint}),
-			application.NewService(&ScratchAPI{app: flint}),
-			application.NewService(&TerminalAPI{app: flint}),
-			application.NewService(&MachinesAPI{app: flint}),
-			application.NewService(&RemoteWorkspaceAPI{app: flint}),
-			application.NewService(&RunAPI{app: flint}),
-			application.NewService(&DebugAPI{app: flint}),
-			application.NewService(&ProfileAPI{app: flint}),
-			application.NewService(&AppAPI{app: flint}),
-			application.NewService(&SessionAPI{app: flint}),
-			application.NewService(gitAPI),
-			application.NewService(&AgentAPI{app: flint, git: gitAPI}),
-			application.NewService(lspAPI),
-			application.NewService(&AgentChatAPI{app: flint}),
-			application.NewService(&PromptsAPI{app: flint, git: gitAPI}),
-			application.NewService(&AgentDefsAPI{app: flint}),
-			application.NewService(&EditorContextAPI{app: flint}),
-			application.NewService(&DiffAPI{}),
-			application.NewService(&HTTPAPI{app: flint}),
-			application.NewService(&PreviewAPI{app: flint}),
-			application.NewService(&SettingsAPI{app: flint}),
-			application.NewService(&GitHubAPI{app: flint, git: gitAPI, gh: flint.github}),
-			application.NewService(&AccountsAPI{app: flint}),
-			application.NewService(&TaskAPI{app: flint, git: gitAPI, pr: flint.github}),
-			application.NewService(&UsageAPI{app: flint}),
-			application.NewService(&ImportAPI{app: flint}),
-			application.NewService(newAlertsAPI(flint)),
-			application.NewService(&DiagnosticsAPI{app: flint}),
-			application.NewService(newCompletionsAPI(flint)),
-		}, flint.featureServices()...),
+		}, services...),
 	})
 	flint.wails = app
 	app.Menu.Set(wailsMenu(flint.buildMenu()))

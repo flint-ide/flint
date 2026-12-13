@@ -161,7 +161,7 @@ func newDlgFixture(t *testing.T, limit int, items map[string]string) *dlgFixture
 		}
 	})
 	for _, svc := range a.features.Services() {
-		switch api := svc.Instance().(type) {
+		switch api := svc.(type) {
 		case *projects.API:
 			f.pr = api
 		case *workflows.API:

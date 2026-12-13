@@ -7,8 +7,6 @@ package update
 import (
 	"context"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-
 	"flint/internal/feature"
 	"flint/internal/settings"
 )
@@ -21,7 +19,7 @@ var Module = feature.Module{
 	New: func(h feature.Host) feature.Instance {
 		api := newAPI(h)
 		return feature.Instance{
-			Services: []application.Service{application.NewService(api)},
+			Services: []any{api},
 			Start: func(ctx context.Context) {
 				api.rememberLaunch() // before the first check changes the state
 				go api.watch(ctx)

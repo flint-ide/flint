@@ -8,8 +8,8 @@
 //     normalized, validated and saved with the built-in keys;
 //   - Tools: external programs for the tool check and the bug report;
 //   - State: keys of state.json it keeps through Host.LoadState / SaveState;
-//   - New: what runs once the app is built: bound Wails services, tools for
-//     agents on Flint's MCP server, and Start / Close lifecycle hooks.
+//   - New: what runs once the app is built: services bound to the UI, tools
+//     for agents on Flint's MCP server, and Start / Close lifecycle hooks.
 //
 // Declarations (Settings, Tools, State) are registered by Register before the
 // settings are loaded; New is called while the app is built, before the window
@@ -27,8 +27,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-
-	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"flint/internal/cli"
 	"flint/internal/github"
@@ -61,10 +59,12 @@ type Module struct {
 // Instance is what a module contributes once the app is built. Every field
 // is optional.
 type Instance struct {
-	// Services are bound to the frontend: application.NewService(&API{…})
-	// written out in the module, where the bindings generator finds it; the
-	// exported methods become calls in frontend/bindings.
-	Services []application.Service
+	// Services are bound to the UI: pointers to the module's API structs
+	// (&API{…}), whose exported methods become calls in frontend/bindings.
+	// The UI host binds them; for Wails, package main's wailsService has a
+	// case per type, where the bindings generator finds it. This package and
+	// the modules stay free of any UI toolkit.
+	Services []any
 	// AgentTools are offered to agents by Flint's MCP server; read on every
 	// request, so they can follow the feature's settings.
 	AgentTools func() []mcpserver.Tool
@@ -841,11 +841,11 @@ func (s *Set) Active() []string {
 }
 
 // Services are every module's bound services.
-func (s *Set) Services() []application.Service {
+func (s *Set) Services() []any {
 	if s == nil {
 		return nil
 	}
-	var out []application.Service
+	var out []any
 	for _, p := range s.parts {
 		out = append(out, p.Services...)
 	}

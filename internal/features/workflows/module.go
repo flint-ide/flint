@@ -16,8 +16,6 @@ package workflows
 import (
 	"context"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-
 	"flint/internal/feature"
 	"flint/internal/settings"
 )
@@ -35,7 +33,7 @@ var Module = feature.Module{
 		api := newAPI(h)
 		e := api.engine
 		return feature.Instance{
-			Services: []application.Service{application.NewService(api)},
+			Services: []any{api},
 			// start_workflow and its kin, while mcpServer.actions.workflows is on.
 			AgentTools: api.agentTools,
 			// flint workflow … and flint run … (cli.go).

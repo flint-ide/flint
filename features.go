@@ -9,8 +9,6 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-
 	"flint/internal/config"
 	"flint/internal/diag"
 	"flint/internal/feature"
@@ -43,9 +41,6 @@ var registerFeatures = sync.OnceValue(func() error { return feature.Register(fea
 
 // featureStateKeys are the state.json keys features keep (appState.features).
 var featureStateKeys = sync.OnceValue(func() []string { return feature.StateKeys(features) })
-
-// featureServices are the modules' bound services, after Flint's own.
-func (a *App) featureServices() []application.Service { return a.features.Services() }
 
 // featureHost is what the features see of App.
 type featureHost struct{ a *App }

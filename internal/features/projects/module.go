@@ -19,8 +19,6 @@ package projects
 import (
 	"context"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-
 	"flint/internal/feature"
 	"flint/internal/settings"
 )
@@ -38,7 +36,7 @@ var Module = feature.Module{
 	New: func(h feature.Host) feature.Instance {
 		api := newAPI(h)
 		return feature.Instance{
-			Services:   []application.Service{application.NewService(api)},
+			Services:   []any{api},
 			AgentTools: api.agentTools,
 			// flint project … (cli.go).
 			CLI:          api.cliCommands(),

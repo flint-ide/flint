@@ -30,7 +30,7 @@ func workflowsAPI(t *testing.T, a *App) *workflows.API {
 		}
 	})
 	for _, s := range a.features.Services() {
-		if w, ok := s.Instance().(*workflows.API); ok {
+		if w, ok := s.(*workflows.API); ok {
 			return w
 		}
 	}

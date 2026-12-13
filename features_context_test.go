@@ -19,7 +19,7 @@ func projectsT(t *testing.T, a *App) *projects.API {
 	t.Helper()
 	a.features = feature.New([]feature.Module{projects.Module}, featureHost{a})
 	for _, s := range a.features.Services() {
-		if api, ok := s.Instance().(*projects.API); ok {
+		if api, ok := s.(*projects.API); ok {
 			return api
 		}
 	}

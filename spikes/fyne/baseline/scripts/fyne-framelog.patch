@@ -1,0 +1,18 @@
+--- a/internal/driver/glfw/loop.go	2026-12-13 12:16:27.045439764 +0000
++++ b/internal/driver/glfw/loop.go	2026-12-13 12:32:02.011250320 +0000
+@@ -216,6 +216,7 @@
+ 	}
+ 	freed = canvas.FreeDirtyTextures() > 0
+ 
++	frameT0 := time.Now()
+ 	updateGLContext(w)
+ 	canvas.paint(canvas.Size())
+ 
+@@ -226,6 +227,7 @@
+ 		w.frame.requestFrame()
+ 		view.SwapBuffers()
+ 	}
++	logFrame(frameT0, time.Since(frameT0))
+ 
+ 	// mark that we have walked the window and don't
+ 	// need to walk it again to mark caches alive

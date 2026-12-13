@@ -1,0 +1,10 @@
+webgl addon loaded: true
+webgl context ok: true
+cat bytes 53083774
+xterm.js webgl=true seq: parsed ms median=1971 worst=2539 (all 2037,1971,1804,1794,2539); +2 frames median=1992
+xterm.js webgl=true cat: parsed ms median=3696 worst=5041 (all 5041,3696,3466,3508,4120); +2 frames median=3727
+webgl addon loaded: false
+webgl context ok: true
+cat bytes 53083774
+xterm.js webgl=false seq: parsed ms median=1294 worst=1709 (all 1686,1281,1709,1294,1254); +2 frames median=1310
+xterm.js webgl=false cat: parsed ms median=1968 worst=2078 (all 2078,1722,1647,1968,1989); +2 frames median=1991

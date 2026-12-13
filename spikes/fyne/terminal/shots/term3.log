@@ -1,0 +1,5 @@
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+2026/12/13 13:08:17 Fyne error:  Failed to watch settings file:
+2026/12/13 13:08:17   Cause: too many open files
+2026/12/13 13:08:17   At: /root/go/pkg/mod/fyne.io/fyne/v2@v2.8.4/app/settings_desktop.go:38
+X connection to :99 broken (explicit kill or server shutdown).

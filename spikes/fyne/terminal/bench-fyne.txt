@@ -1,0 +1,10 @@
+seq 1 2000000 | RESULT ms=10750 firstbyte_ms=95 bytes=16888896 cols=149 rows=43
+seq 1 2000000 | RESULT ms=10954 firstbyte_ms=119 bytes=16888896 cols=149 rows=43
+seq 1 2000000 | RESULT ms=10028 firstbyte_ms=93 bytes=16888896 cols=149 rows=43
+seq 1 2000000 | RESULT ms=9617 firstbyte_ms=107 bytes=16888896 cols=149 rows=43
+seq 1 2000000 | RESULT ms=10166 firstbyte_ms=128 bytes=16888896 cols=149 rows=43
+cat /tmp/claude-0/s/089423011416/scratchpad/50mb.txt | RESULT ms=32127 firstbyte_ms=84 bytes=53083774 cols=149 rows=43
+cat /tmp/claude-0/s/089423011416/scratchpad/50mb.txt | RESULT ms=31825 firstbyte_ms=115 bytes=53083774 cols=149 rows=43
+cat /tmp/claude-0/s/089423011416/scratchpad/50mb.txt | RESULT ms=27810 firstbyte_ms=113 bytes=53083774 cols=149 rows=43
+cat /tmp/claude-0/s/089423011416/scratchpad/50mb.txt | RESULT ms=26905 firstbyte_ms=120 bytes=53083774 cols=149 rows=43
+cat /tmp/claude-0/s/089423011416/scratchpad/50mb.txt | RESULT ms=30880 firstbyte_ms=85 bytes=53083774 cols=149 rows=43

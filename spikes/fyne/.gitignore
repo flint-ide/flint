@@ -1,0 +1,5 @@
+# built prototypes and npm installs: never commit
+node_modules/
+terminal/term
+terminal/term-sb10k
+*.test

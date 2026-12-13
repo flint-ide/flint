@@ -10,7 +10,7 @@ This is its own Go module (`flint/nativeui`), so Flint's build, tests and depend
 | `widgets/tree`, `split`, `tabs` | done, logic tested headless; looked at under Xvfb (`widgets/internal/demo`) |
 | `terminal`, `terminal/vt` | done: cvt screen model, selection, links (ported with tests from `terminalLinks.ts`), keys (from `terminalKeys.ts`); fed by `internal/terminal`'s Manager in a test; looked at under Xvfb (`terminal/internal/demo`) |
 | `extviews` | done: tree, list, table, form, chart and message views over `internal/extensions/host` types; webviews are a placeholder |
-| `editor` | in progress |
+| `editor`, `editor/buffer`, `editor/syntax` | done: chunked line buffer with undo groups and multi-cursor (fuzz-tested), pluggable highlighting mapped to `--syn-*`, shared bounded glyph cache, IME ported from the spike; widget tested headless |
 
 Not decided yet, so not done here: where the Gio host lives (package `main` behind a build tag, which adds `gioui.org` to Flint's `go.mod`, or a package of its own after moving `App` out of `main`), and whether Gio goes ahead at all (phase 0b: IME on real macOS, Windows and Wayland, and frame times on a GPU, [../spikes/gio/phase0b](../spikes/gio/phase0b/README.md)).
 

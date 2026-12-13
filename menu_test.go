@@ -1,34 +1,31 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
-
-	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // On Linux every menu accelerator becomes an app-wide GTK shortcut that runs
 // before the page, so the menu must not carry any (Ctrl+Q, Ctrl+O… belong to
 // terminals and the frontend keymap there), including the ones roles bring.
-func TestLinuxMenuHasNoAccelerators(t *testing.T) {
+func TestLinuxMenuData(t *testing.T) {
 	saved := isMac
 	isMac = false
 	t.Cleanup(func() { isMac = saved })
 
-	m := wailsMenu((&App{}).buildMenu())
-	for _, role := range []application.Role{application.Quit, application.About, application.EditMenu, application.WindowMenu, application.ServicesMenu} {
-		if m.FindByRole(role) != nil {
-			t.Errorf("the Linux menu uses role %v, which may bring its own accelerator", role)
+	items := (&App{}).buildMenu()
+	walkMenu(items, func(it menuItem) {
+		if it.Role != roleNone {
+			t.Errorf("the Linux menu uses role %d, which may bring its own accelerator", it.Role)
 		}
-	}
+		if it.Shortcut != "" {
+			t.Errorf("%q has shortcut %q", it.Label, it.Shortcut)
+		}
+	})
 	for _, label := range []string{"Open Folder…", "Add Folder to Workspace…", "Settings…", "Quit", "About Flint", "Check Tools…", "Show Logs in File Manager"} {
-		item := m.FindByLabel(label)
-		if item == nil {
+		if find(items, label) == nil {
 			t.Errorf("no %q item", label)
-			continue
-		}
-		if acc := item.GetAccelerator(); acc != "" {
-			t.Errorf("%q has accelerator %q", label, acc)
 		}
 	}
 }
@@ -55,9 +52,21 @@ func TestMacMenuData(t *testing.T) {
 	if items[2].Role != roleEditMenu || items[3].Role != roleWindowMenu {
 		t.Errorf("the Edit and Window menus are not roles: %+v %+v", items[2], items[3])
 	}
+	var roles []menuRole
+	walkMenu(items[0].Items, func(it menuItem) {
+		if it.Role != roleNone {
+			roles = append(roles, it.Role)
+		}
+	})
+	if want := []menuRole{roleAbout, roleServicesMenu, roleHide, roleHideOthers, roleShowAll, roleQuit}; !slices.Equal(roles, want) {
+		t.Errorf("app menu roles %v, want %v", roles, want)
+	}
 	open := find(items, "Open Folder…")
 	if open == nil || open.Shortcut != "CmdOrCtrl+O" {
 		t.Fatalf("Open Folder… = %+v, want ⌘O", open)
+	}
+	if s := find(items, "Settings…"); s == nil || s.Shortcut != "CmdOrCtrl+," {
+		t.Errorf("Settings… = %+v, want ⌘,", s)
 	}
 	open.Action()
 	if len(emitted) != 1 || emitted[0] != eventMenuOpenRecent {
@@ -66,25 +75,21 @@ func TestMacMenuData(t *testing.T) {
 	if r := find(items, "No Recent Folders"); r == nil || !r.Disabled {
 		t.Errorf("an empty Open Recent lacks its disabled item: %+v", r)
 	}
-	if s := find(items, stopSessionsLabel); s == nil || !s.Hidden {
-		t.Errorf("%s is shown without background terminals: %+v", stopSessionsLabel, s)
+	if find(items, "About Flint") != nil || find(items, "Quit") != nil {
+		t.Error("the macOS menu has the Linux About or Quit item")
 	}
-
-	// The Wails menu of macOS needs a running app for its roles (see
-	// TestStopSessionsMenuItem), so only the mapping is checked here.
-	var roles func([]menuItem)
-	roles = func(items []menuItem) {
-		for _, it := range items {
-			if _, ok := wailsRoles[it.Role]; it.Role != roleNone && !ok {
-				t.Errorf("role %d has no Wails role", it.Role)
-			}
-			roles(it.Items)
-		}
-	}
-	roles(items)
 }
 
-// find returns the first item labelled label, depth first.
+// walkMenu calls f on every item, depth first.
+func walkMenu(items []menuItem, f func(menuItem)) {
+	for _, it := range items {
+		f(it)
+		walkMenu(it.Items, f)
+	}
+}
+
+// find returns the first item labelled label that is not a submenu, depth
+// first.
 func find(items []menuItem, label string) *menuItem {
 	for i := range items {
 		if items[i].Label == label && items[i].Items == nil {

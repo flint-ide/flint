@@ -410,27 +410,27 @@ func TestQuitAndStopSendsShutdown(t *testing.T) {
 }
 
 // The item sits after Quit: hidden while background terminals are off,
-// enabled while the host is connected. (The macOS app menu needs a running
-// Wails app for its roles, so the Linux menu is built in full here.)
+// enabled while the host is connected. (The macOS app menu is checked in
+// menu_test.go, so the Linux menu is built in full here.)
 func TestStopSessionsMenuItem(t *testing.T) {
 	saved := isMac
 	isMac = false
 	t.Cleanup(func() { isMac = saved })
-	off := wailsMenu((&App{}).buildMenu()).FindByLabel(stopSessionsLabel)
-	if off == nil || !off.Hidden() {
-		t.Errorf("with background terminals off the item is %v", off)
+	off := find((&App{}).buildMenu(), stopSessionsLabel)
+	if off == nil || !off.Hidden {
+		t.Errorf("with background terminals off the item is %+v", off)
 	}
 	r := newRigWith([]func() (*fakeConn, error){script(newFakeConn(), nil)}, nil)
 	r.h.connect()
-	on := wailsMenu((&App{background: r.h}).buildMenu()).FindByLabel(stopSessionsLabel)
-	if on == nil || on.Hidden() || !on.Enabled() {
-		t.Errorf("with the host connected the item is %v", on)
+	on := find((&App{background: r.h}).buildMenu(), stopSessionsLabel)
+	if on == nil || on.Hidden || on.Disabled {
+		t.Errorf("with the host connected the item is %+v", on)
 	}
 	failed := newRigWith([]func() (*fakeConn, error){script(nil, errors.New("down"))}, nil)
 	failed.h.connect()
-	fallback := wailsMenu((&App{background: failed.h}).buildMenu()).FindByLabel(stopSessionsLabel)
-	if fallback == nil || fallback.Hidden() || fallback.Enabled() {
-		t.Errorf("with terminals in process the item is %v", fallback)
+	fallback := find((&App{background: failed.h}).buildMenu(), stopSessionsLabel)
+	if fallback == nil || fallback.Hidden || !fallback.Disabled {
+		t.Errorf("with terminals in process the item is %+v", fallback)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -373,6 +374,26 @@ func TestHeadlessNeverStartsWails(t *testing.T) {
 		}
 		if strings.Contains(string(src), "application.") {
 			t.Errorf("%s uses Wails' application package", name)
+		}
+	}
+}
+
+// The headless binary links no Wails at all (docs/design/ui-host.md): only
+// the Wails host's files import it, and they are not in this build.
+func TestHeadlessLinksNoWails(t *testing.T) {
+	goTool, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("no go tool to list dependencies")
+	}
+	cmd := exec.Command(goTool, "list", "-deps", "-tags", "server,headless", "-f", "{{.ImportPath}}", ".")
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list: %v\n%s", err, out)
+	}
+	for _, pkg := range strings.Fields(string(out)) {
+		if strings.HasPrefix(pkg, "github.com/wailsapp/") {
+			t.Errorf("the headless build depends on %s", pkg)
 		}
 	}
 }

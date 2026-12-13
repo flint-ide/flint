@@ -33,5 +33,6 @@ Things found while building this that need a decision or a real machine; nothing
 - **Dirty state.** The demo marks a tab dirty on any edit, even after undoing back to the saved text: nothing tracks the saved version yet (an undo-history mark in `editor/buffer` would).
 - **Badges** in extension tables: the web UI uses `--ok-bg`/`--info-bg`/`--danger-bg`, which aren't theme variables; here the severity colour at alpha 60.
 - **Not checked anywhere but Xvfb on Linux:** IME, macOS, Windows, Wayland, a real GPU. Phase 0b ([../spikes/gio/phase0b](../spikes/gio/phase0b/README.md)) covers this.
+- **From the code review** (three bugs found and fixed in extviews; two minor points left, since the right behaviour isn't clear to me): `editor/buffer` `Apply` accepts an insert at a deletion's start or not depending on the order the edits are given; in extviews tables, rows without an `id` all show as selected when one is (does the protocol allow rows without an id?).
 - **CI.** This module isn't built in CI (it needs Gio's X11/Wayland headers on the runner). Adding a job is a decision for the maintainer.
 - From phase 1 (see `docs/design/ui-host.md`): keep one `wailsService` line per new service? drop `-tags server` for headless? typed events instead of `Emit(name, data ...any)`? move `App` and `api_*.go` out of `main`? where does the Gio host live?

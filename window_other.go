@@ -39,8 +39,8 @@ func titlebarMetrics() TitlebarMetrics { return TitlebarMetrics{} }
 // (which uses this file on macOS too) Wails never emits ApplicationStarted and
 // its windows are no-ops, so nothing runs there: the login-shell PATH is
 // imported on first use (shellenv.Wait), as before.
-func (a *App) onLaunched(app *application.App, _ *application.WebviewWindow, launched func()) {
-	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) { launched() })
+func (h *wailsHost) onLaunched(_ *application.WebviewWindow, launched func()) {
+	h.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) { launched() })
 }
 
 // linuxWindow sets the window icon (taskbars without a .desktop file show it)
@@ -51,8 +51,8 @@ func linuxWindow() application.LinuxWindow {
 
 // showWindowEarly shows the window; its background is the theme's colour
 // until the page paints.
-func (a *App) showWindowEarly() {
-	if a.window != nil {
-		a.window.Show()
+func (h *wailsHost) showWindowEarly() {
+	if h.window != nil {
+		h.window.Show()
 	}
 }

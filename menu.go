@@ -159,17 +159,17 @@ func (a *App) stopSessionsItem() menuItem {
 	return item
 }
 
-// quitApp quits through Wails, which asks ShouldQuit first.
+// quitApp quits through the UI host, which asks beforeClose first.
 func (a *App) quitApp() {
-	if a.wails != nil {
-		a.wails.Quit()
+	if a.ui != nil {
+		a.ui.Quit()
 	}
 }
 
-// showAbout shows Wails' About dialog.
+// showAbout shows the About panel.
 func (a *App) showAbout() {
-	if a.wails != nil {
-		a.wails.Menu.ShowAbout()
+	if a.ui != nil {
+		a.ui.ShowAbout()
 	}
 }
 
@@ -197,10 +197,10 @@ func (a *App) recentMenu() menuItem {
 
 // refreshMenu re-installs the menu after the recent list changed.
 func (a *App) refreshMenu() {
-	if a.wails == nil {
+	if a.ui == nil {
 		return // installed by main at startup
 	}
-	a.wails.Menu.Set(wailsMenu(a.buildMenu()))
+	a.ui.SetMenu(a.buildMenu())
 }
 
 // recentLabel is "name — ~/parent/path", like Xcode's Open Recent.

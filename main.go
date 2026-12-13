@@ -70,10 +70,11 @@ func main() {
 			application.NewService(&lifecycle{app: flint}), // first: the others use App.ctx
 		}, services...),
 	})
-	flint.wails = app
-	app.Menu.Set(wailsMenu(flint.buildMenu()))
+	host := &wailsHost{app: app}
+	flint.ui = host
+	host.SetMenu(flint.buildMenu())
 
-	appearance, background := flint.startupAppearance()
+	theme, background := flint.startupAppearance()
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "main",
 		Title:            "flint",
@@ -81,7 +82,7 @@ func main() {
 		Height:           900,
 		MinWidth:         800,
 		MinHeight:        500,
-		BackgroundColour: background,
+		BackgroundColour: wailsRGBA(background),
 		// Shown by showWindowEarly as soon as it exists, not after the page loads.
 		Hidden: true,
 		// Folders and files dragged from Finder (see filesDropped).
@@ -97,7 +98,7 @@ func main() {
 				HideToolbarSeparator: true,
 				ToolbarStyle:         application.MacToolbarStyleUnifiedCompact,
 			},
-			Appearance: appearance,
+			Appearance: macAppearance(theme),
 		},
 		Linux: linuxWindow(),
 	})
@@ -114,7 +115,7 @@ func main() {
 	app.Event.OnApplicationEvent(events.Common.ApplicationOpenedWithFile, func(e *application.ApplicationEvent) {
 		flint.openFiles([]string{e.Context().Filename()})
 	})
-	flint.window = win
+	host.window = win
 	flint.followForeground(app, win)
 	flint.watchSettings() // edits made outside Flint apply live (settings_watch.go)
 	// Show the window as soon as the app has launched, then import the
@@ -123,8 +124,8 @@ func main() {
 	// appeared about 70 ms later. Whatever needs the PATH earlier starts the
 	// import itself (shellenv.Wait). The launch and page-load events are
 	// platform-specific (window_darwin.go, window_other.go).
-	flint.onLaunched(app, win, func() {
-		flint.showWindowEarly()
+	host.onLaunched(win, func() {
+		host.showWindowEarly()
 		flint.refreshForeground(nil) // shown: in front only if it has the focus
 		shellenv.Load()
 	})

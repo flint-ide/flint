@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-
 	"flint/internal/lsp"
 	"flint/internal/settings"
 )
@@ -14,8 +12,8 @@ import (
 // Window background behind the web view per appearance (the --bg of each palette
 // in style.css; alpha as in the Wails template Flint started from).
 var (
-	darkBackground  = application.RGBA{Red: 24, Green: 25, Blue: 28, Alpha: 255}
-	lightBackground = application.RGBA{Red: 244, Green: 244, Blue: 246, Alpha: 255}
+	darkBackground  = rgba{R: 24, G: 25, B: 28, A: 255}
+	lightBackground = rgba{R: 244, G: 244, B: 246, A: 255}
 )
 
 // SettingsAPI reads and writes settings.json; the frontend applies the values live.
@@ -209,22 +207,20 @@ func (a *App) currentSettings() settings.Settings {
 	return a.settings.Clone()
 }
 
-// startupAppearance picks the native appearance and window background for the
-// configured theme before the window exists, so a light theme opens without a
-// dark flash.
-func (a *App) startupAppearance() (application.MacAppearanceType, application.RGBA) {
+// startupAppearance picks the native appearance (settings.ThemeDark, ThemeLight
+// or ThemeSystem) and window background for the configured theme before the
+// window exists, so a light theme opens without a dark flash.
+func (a *App) startupAppearance() (theme string, bg rgba) {
 	switch settings.Appearance(a.currentSettings()) {
 	case settings.ThemeLight:
-		bg := lightBackground
-		return application.NSAppearanceNameAqua, bg
+		return settings.ThemeLight, lightBackground
 	case settings.ThemeSystem:
 		bg := darkBackground
 		if !systemPrefersDark() {
 			bg = lightBackground
 		}
-		return application.DefaultAppearance, bg
+		return settings.ThemeSystem, bg
 	default:
-		bg := darkBackground
-		return application.NSAppearanceNameDarkAqua, bg
+		return settings.ThemeDark, darkBackground
 	}
 }

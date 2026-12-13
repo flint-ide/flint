@@ -169,11 +169,7 @@ func (s *AlertsAPI) opened(result notifications.NotificationResult) {
 	if result.Error != nil {
 		return
 	}
-	if w := s.app.window; w != nil {
-		w.UnMinimise()
-		w.Show()
-		w.Focus()
-	}
+	s.app.raiseWindow()
 	tab, _ := result.Response.UserInfo["tab"].(string)
 	s.app.emit(eventNotificationOpen, tab)
 }

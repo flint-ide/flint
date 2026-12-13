@@ -76,9 +76,9 @@ import (
 
 // onLaunched runs launched once macOS has finished launching the app, and
 // reveals the web view when its page has loaded.
-func (a *App) onLaunched(app *application.App, win *application.WebviewWindow, launched func()) {
-	app.Event.OnApplicationEvent(events.Mac.ApplicationDidFinishLaunching, func(*application.ApplicationEvent) { launched() })
-	win.OnWindowEvent(events.Mac.WebViewDidFinishNavigation, func(*application.WindowEvent) { a.onPageLoaded() })
+func (h *wailsHost) onLaunched(win *application.WebviewWindow, launched func()) {
+	h.app.Event.OnApplicationEvent(events.Mac.ApplicationDidFinishLaunching, func(*application.ApplicationEvent) { launched() })
+	win.OnWindowEvent(events.Mac.WebViewDidFinishNavigation, func(*application.WindowEvent) { h.onPageLoaded() })
 }
 
 // linuxWindow: no Linux options on macOS.
@@ -111,31 +111,31 @@ func titlebarMetrics() TitlebarMetrics {
 // its processes; this way the title bar and the theme's background appear at
 // once. The web view stays hidden until the page is loaded (onPageLoaded), so
 // it never flashes white.
-func (a *App) showWindowEarly() {
+func (h *wailsHost) showWindowEarly() {
 	created := false
 	application.InvokeSync(func() {
-		w := a.window.NativeWindow()
+		w := h.window.NativeWindow()
 		if w == nil {
 			return // not created yet: onPageLoaded shows it
 		}
-		if !a.pageLoaded.Load() {
+		if !h.pageLoaded.Load() {
 			C.flintSetWebViewHidden(w, 1)
 		}
 		created = true
 	})
 	if created {
-		a.window.Show()
+		h.window.Show()
 	}
 }
 
 // onPageLoaded reveals the web view once the page has loaded and shows the
 // window, as Wails does for a window that isn't created hidden.
-func (a *App) onPageLoaded() {
-	a.pageLoaded.Store(true)
+func (h *wailsHost) onPageLoaded() {
+	h.pageLoaded.Store(true)
 	application.InvokeSync(func() {
-		if w := a.window.NativeWindow(); w != nil {
+		if w := h.window.NativeWindow(); w != nil {
 			C.flintSetWebViewHidden(w, 0)
 		}
 	})
-	a.window.Show()
+	h.window.Show()
 }

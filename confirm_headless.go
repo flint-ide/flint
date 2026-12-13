@@ -41,14 +41,6 @@ func (a *App) chooseNative(title, message string, buttons []string) string {
 	return c.Choose(a.quitContext(), title, message, buttons)
 }
 
-// quitContext ends when Flint quits.
-func (a *App) quitContext() context.Context {
-	if a.ctx == nil {
-		return context.Background()
-	}
-	return a.ctx
-}
-
 // headlessNotice logs a refusal and shows it: the log reaches stderr only
 // when there is no console, so with one (closed) it is printed as well.
 func headlessNotice(format string, args ...any) {

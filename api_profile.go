@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/wailsapp/wails/v3/pkg/application"
 	"net/url"
 	"os"
 	"path"
@@ -163,8 +162,8 @@ func (p *ProfileAPI) Discard(dir string) error {
 // ChooseFile shows the native file picker for a profile. Returns "" when cancelled.
 func (p *ProfileAPI) ChooseFile() (string, error) {
 	return p.app.pickFile("Open Profile",
-		application.FileFilter{DisplayName: "pprof profiles (*.pprof, *.prof, *.pb.gz, *.out)", Pattern: "*.pprof;*.prof;*.pb.gz;*.out"},
-		application.FileFilter{DisplayName: "All files", Pattern: "*"},
+		fileFilter{DisplayName: "pprof profiles (*.pprof, *.prof, *.pb.gz, *.out)", Pattern: "*.pprof;*.prof;*.pb.gz;*.out"},
+		fileFilter{DisplayName: "All files", Pattern: "*"},
 	)
 }
 

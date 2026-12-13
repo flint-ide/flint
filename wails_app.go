@@ -2,19 +2,18 @@ package main
 
 import (
 	"context"
-	"errors"
-	"log"
-	"os"
 	"sync"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
-	"flint/internal/features/extensions"
+	"flint/internal/settings"
 )
 
-// The few places Flint talks to the Wails runtime, so the bound APIs only see
-// App methods: emit, window title and background, dialogs, quit.
+// The Wails host: the window, its dialogs, menu and events, and the one
+// place Flint talks to the Wails runtime (docs/design/ui-host.md). The
+// backend sees it only as App.ui; main.go builds it.
 
 // lifecycle is registered as a Wails service to start and stop the App with the
 // application (it binds no methods).
@@ -30,17 +29,137 @@ func (l *lifecycle) ServiceShutdown() error {
 	return nil
 }
 
-// emit sends an event to the frontend; a no-op before the application runs.
-func (a *App) emit(name string, data ...any) {
-	a.observeRemote(name, data)
-	if a.emitHook != nil {
-		a.emitHook(name, data...)
-		return
+// wailsHost is the uiHost of the desktop and server builds.
+type wailsHost struct {
+	app    *application.App
+	window application.Window // the main window; nil until main has made it
+	// pageLoaded is set once the window's page has loaded (window_darwin.go).
+	pageLoaded atomic.Bool
+}
+
+var _ uiHost = (*wailsHost)(nil)
+
+func (h *wailsHost) Emit(name string, data ...any) { h.app.Event.Emit(name, data...) }
+
+// Ask shows a native question over the main window. Go shows it and reads
+// the click, so no code in the web view can answer or skip it. Cancel is the
+// default button: Return doesn't run anything. It waits as long as the
+// dialog is on screen: a dialog can't be closed from code, so it stays until
+// the user answers it, or ctx ends (false then).
+func (h *wailsHost) Ask(ctx context.Context, title, message, ok string) bool {
+	answer := make(chan bool, 1)
+	d := h.app.Dialog.Question().SetTitle(title).SetMessage(message)
+	d.AddButton(ok).OnClick(func() { answer <- true })
+	cancel := d.AddButton("Cancel").OnClick(func() { answer <- false })
+	d.SetDefaultButton(cancel)
+	d.SetCancelButton(cancel)
+	if h.window != nil {
+		d.AttachToWindow(h.window)
 	}
-	if a.wails == nil || a.ctx == nil {
-		return
+	d.Show()
+	select {
+	case yes := <-answer:
+		return yes
+	case <-ctx.Done():
 	}
-	a.wails.Event.Emit(name, data...)
+	return false
+}
+
+// Choose shows a native question with buttons (plus Cancel, the default) and
+// returns the button chosen, "" for Cancel; it waits like Ask.
+func (h *wailsHost) Choose(ctx context.Context, title, message string, buttons []string) string {
+	answer := make(chan string, 1)
+	d := h.app.Dialog.Question().SetTitle(title).SetMessage(message)
+	for _, b := range buttons {
+		d.AddButton(b).OnClick(func() { answer <- b })
+	}
+	cancel := d.AddButton("Cancel").OnClick(func() { answer <- "" })
+	d.SetDefaultButton(cancel)
+	d.SetCancelButton(cancel)
+	if h.window != nil {
+		d.AttachToWindow(h.window)
+	}
+	d.Show()
+	select {
+	case b := <-answer:
+		return b
+	case <-ctx.Done():
+	}
+	return ""
+}
+
+func (h *wailsHost) PickFolder(title string) (string, error) {
+	return h.app.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
+		Title:                title,
+		CanChooseDirectories: true,
+		CanCreateDirectories: true,
+		Window:               h.window,
+	}).PromptForSingleSelection()
+}
+
+func (h *wailsHost) PickFile(title string, filters ...fileFilter) (string, error) {
+	var wf []application.FileFilter
+	for _, f := range filters {
+		wf = append(wf, application.FileFilter{DisplayName: f.DisplayName, Pattern: f.Pattern})
+	}
+	return h.app.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
+		Title:          title,
+		CanChooseFiles: true,
+		Filters:        wf,
+		Window:         h.window,
+	}).PromptForSingleSelection()
+}
+
+func (h *wailsHost) PickSaveFile(title, filename string) (string, error) {
+	return h.app.Dialog.SaveFileWithOptions(&application.SaveFileDialogOptions{
+		Title:                title,
+		Filename:             filename,
+		CanCreateDirectories: true,
+		Window:               h.window,
+	}).PromptForSingleSelection()
+}
+
+func (h *wailsHost) SetTitle(title string) {
+	if h.window != nil {
+		h.window.SetTitle(title)
+	}
+}
+
+func (h *wailsHost) SetBackground(c rgba) {
+	if h.window != nil {
+		h.window.SetBackgroundColour(wailsRGBA(c))
+	}
+}
+
+func (h *wailsHost) Raise() {
+	if h.window != nil {
+		h.window.UnMinimise()
+		h.window.Show()
+		h.window.Focus()
+	}
+}
+
+func (h *wailsHost) CopyText(text string)      { h.app.Clipboard.SetText(text) }
+func (h *wailsHost) OpenURL(link string) error { return h.app.Browser.OpenURL(link) }
+func (h *wailsHost) SetMenu(items []menuItem)  { h.app.Menu.Set(wailsMenu(items)) }
+func (h *wailsHost) ShowAbout()                { h.app.Menu.ShowAbout() }
+
+// Quit quits through Wails, which asks ShouldQuit (beforeClose) first.
+func (h *wailsHost) Quit() { h.app.Quit() }
+
+func wailsRGBA(c rgba) application.RGBA {
+	return application.RGBA{Red: c.R, Green: c.G, Blue: c.B, Alpha: c.A}
+}
+
+// macAppearance is the native appearance for a theme (startupAppearance).
+func macAppearance(theme string) application.MacAppearanceType {
+	switch theme {
+	case settings.ThemeLight:
+		return application.NSAppearanceNameAqua
+	case settings.ThemeSystem:
+		return application.DefaultAppearance
+	}
+	return application.NSAppearanceNameDarkAqua
 }
 
 // followForeground tells attention whether Flint is in front: the main
@@ -73,120 +192,6 @@ func (a *App) followForeground(app *application.App, win *application.WebviewWin
 	win.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { a.refreshForeground(nil) })
 	app.Event.OnApplicationEvent(events.Mac.ApplicationDidBecomeActive, func(*application.ApplicationEvent) { a.refreshForeground(&yes) })
 	app.Event.OnApplicationEvent(events.Mac.ApplicationDidResignActive, func(*application.ApplicationEvent) { a.refreshForeground(&no) })
-}
-
-func (a *App) setWindowTitle(title string) {
-	if a.window != nil {
-		a.window.SetTitle(title)
-	}
-}
-
-func (a *App) setWindowBackground(c application.RGBA) {
-	if a.window != nil {
-		a.window.SetBackgroundColour(c)
-	}
-}
-
-// secondLaunch handles `flint <folder>` while Flint already runs: the folder is
-// opened (like Open Recent) and the window comes to the front; files named
-// (`flint README.md`) open in tabs. With
-// `flint --install-extension <dir>` the frontend is asked to install that
-// folder, which shows the usual native confirmation.
-func (a *App) secondLaunch(args []string, cwd string) {
-	args = args[min(1, len(args)):]
-	if folder := folderFromArgs(args, cwd); folder != "" {
-		a.emit(eventMenuOpenFolder, folder)
-	}
-	a.openFiles(filesFromArgs(args, cwd))
-	if req, ok := extensions.RequestOf(args, cwd); ok {
-		a.emit(extensions.EventInstallRequest, req)
-	}
-	if a.window != nil {
-		a.window.UnMinimise()
-		a.window.Show()
-		a.window.Focus()
-	}
-}
-
-// quit closes the application (the quit handshake has already run).
-func (a *App) quit() {
-	if a.wails != nil {
-		a.wails.Quit()
-	}
-}
-
-func (a *App) logf(format string, args ...any) { log.Printf("flint: "+format, args...) }
-
-func (a *App) copyText(text string) {
-	if a.wails != nil {
-		a.wails.Clipboard.SetText(text)
-	}
-}
-
-// errNoBrowser: the headless build has no browser to open a link in.
-var errNoBrowser = errors.New("not available in the headless build: no browser")
-
-// openURL opens an http(s) link in the default browser.
-func (a *App) openURL(link string) error {
-	if a.wails == nil {
-		if headlessBuild {
-			return errNoBrowser
-		}
-		return nil
-	}
-	return a.wails.Browser.OpenURL(link)
-}
-
-// pickFolder shows the native folder picker; "" when cancelled.
-func (a *App) pickFolder(title string) (string, error) {
-	return a.wails.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
-		Title:                title,
-		CanChooseDirectories: true,
-		CanCreateDirectories: true,
-		Window:               a.window,
-	}).PromptForSingleSelection()
-}
-
-// pickFile shows the native file picker; "" when cancelled.
-func (a *App) pickFile(title string, filters ...application.FileFilter) (string, error) {
-	return a.wails.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
-		Title:          title,
-		CanChooseFiles: true,
-		Filters:        filters,
-		Window:         a.window,
-	}).PromptForSingleSelection()
-}
-
-// pickSaveFile asks where to save a file; "" when cancelled.
-func (a *App) pickSaveFile(title, filename string) (string, error) {
-	return a.wails.Dialog.SaveFileWithOptions(&application.SaveFileDialogOptions{
-		Title:                title,
-		Filename:             filename,
-		CanCreateDirectories: true,
-		Window:               a.window,
-	}).PromptForSingleSelection()
-}
-
-// eventFilesDropped carries folders and files dragged into the window.
-const eventFilesDropped = "files:dropped"
-
-// DroppedPath is one path dragged from Finder.
-type DroppedPath struct {
-	Path string `json:"path"`
-	Dir  bool   `json:"dir"`
-}
-
-// droppedPaths tells folders from files; paths that vanished are left out.
-func droppedPaths(paths []string) []DroppedPath {
-	out := make([]DroppedPath, 0, len(paths))
-	for _, p := range paths {
-		info, err := os.Stat(p)
-		if err != nil {
-			continue
-		}
-		out = append(out, DroppedPath{Path: p, Dir: info.IsDir()})
-	}
-	return out
 }
 
 // wailsRoles are the Wails roles of the standard menu items.

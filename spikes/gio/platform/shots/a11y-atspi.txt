@@ -1,0 +1,12 @@
+# Gio a11y probe: AT-SPI registry while cmd/a11y runs (window found by xdotool), then the control (WebKitGTK page) in the same harness
+## cmd/a11y (Gio, X11 under Xvfb)
+window: 2097153
+applications on the a11y bus: 0
+## control: WebKitGTK page
+window: 4194305
+applications on the a11y bus: 2
+APP xdg-desktop-portal-gtk children 0
+APP python3.12 children 1
+              'document web' name='' children=3
+                'heading' name='Explorer' children=0
+                'tree' name='files' children=2

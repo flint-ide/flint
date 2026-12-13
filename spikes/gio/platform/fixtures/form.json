@@ -1,0 +1,8 @@
+{ "kind": "form", "id": "comment", "description": "Add a comment to ABC-1.", "submit": "Add Comment",
+  "fields": [{ "id": "comment", "type": "string", "title": "Comment", "multiline": true, "maxLength": 4000, "required": true, "placeholder": "What changed?" },
+             { "id": "notify", "type": "boolean", "title": "Notify watchers", "default": true },
+             { "id": "priority", "type": "string", "title": "Priority", "enum": ["low", "normal", "high"], "value": "normal" },
+             { "id": "points", "type": "integer", "title": "Story points", "minimum": 0, "maximum": 21, "default": 3, "description": "0 to 21" },
+             { "id": "host", "type": "string", "title": "Mirror host", "format": "hostname", "description": "Optional" },
+             { "id": "labels", "type": "array", "title": "Labels", "items": { "type": "string" }, "pattern": "[a-z-]+", "description": "One per line, lower-case" },
+             { "id": "token", "type": "string", "title": "API token", "secret": true }] }

@@ -1,0 +1,9 @@
+{ "kind": "list", "items": [
+  { "id": "ABC-1", "label": "Fix login", "description": "In progress", "tooltip": "ABC-1 · Fix login", "icon": "checkbox",
+    "actions": [{ "id": "open", "label": "Open in Browser" }], "command": { "id": "acme.jira.open", "args": { "key": "ABC-1" } } },
+  { "id": "ABC-2", "label": "Slow search on large repos", "description": "To do", "tooltip": "ABC-2", "icon": "search",
+    "actions": [{ "id": "open", "label": "Open in Browser" }] },
+  { "id": "ABC-3", "label": "Cloud profile expired", "description": "Blocked", "icon": "cloud" },
+  { "id": "ABC-4", "label": "Schema migration", "description": "Done", "icon": "database" },
+  { "id": "ABC-5", "label": "Release branch", "description": "Done", "icon": "branch" }
+]}

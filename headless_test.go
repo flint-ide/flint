@@ -385,7 +385,7 @@ func TestHeadlessLinksNoWails(t *testing.T) {
 	if err != nil {
 		t.Skip("no go tool to list dependencies")
 	}
-	cmd := exec.Command(goTool, "list", "-deps", "-tags", "server,headless", "-f", "{{.ImportPath}}", ".")
+	cmd := exec.Command(goTool, "list", "-buildvcs=false", "-deps", "-tags", "server,headless", "-f", "{{.ImportPath}}", ".")
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	out, err := cmd.CombinedOutput()
 	if err != nil {

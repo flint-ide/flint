@@ -1,0 +1,13 @@
+mode=scroll runs=5 window=1920x1080 lines=50001 samples/run=300
+  latency  p50   24.31 (worst run   25.90)   p95   41.06 (worst run   42.94)   max   54.78 (worst run   69.30) ms
+  proc     p50   18.32 (worst run   18.61)   p95   27.77 (worst run   29.15)   max   42.70 (worst run   49.86) ms
+  handler  p50    0.21 (worst run    0.23)   p95    0.41 (worst run    0.46)   max    1.83 (worst run    3.88) ms
+  paint    p50    9.28 (worst run    9.58)   p95   17.64 (worst run   18.10)   max   29.40 (worst run   33.29) ms
+  swap     p50    8.37 (worst run    8.40)   p95   12.63 (worst run   13.14)   max   30.33 (worst run   32.26) ms
+  layout   p50    0.17 (worst run    0.18)   p95    0.35 (worst run    0.38)   max    1.79 (worst run    3.83) ms
+  hl       p50    0.03 (worst run    0.03)   p95    0.14 (worst run    0.15)   max    0.44 (worst run    3.77) ms
+  objs     p50  243.00 (worst run  243.00)   p95  367.00 (worst run  367.00)   max  506.00 (worst run  506.00) ms
+  blank_checks     median    12.00  worst    12.00  (all [12 12 12 12 12])
+  blank_rows       median     0.00  worst     0.00  (all [0 0 0 0 0])
+  rss_mb           median   450.00  worst   454.09  (all [446.234375 447.46484375 449.99609375 450.125 454.08984375])
+  rss_peak_mb      median   450.00  worst   454.09  (all [446.234375 447.46484375 449.99609375 454.0546875 454.08984375])

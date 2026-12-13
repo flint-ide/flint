@@ -1,0 +1,6 @@
+editor
+editor-bench
+editor-bench.new
+testdata/
+bench/cm/node_modules
+bench/cm/bundle.js

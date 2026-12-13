@@ -1,12 +1,12 @@
 mode=type runs=5 window=1920x1080 lines=50001 samples/run=200
-  latency  p50   19.56 (worst run   20.03)   p95   27.99 (worst run   30.35)   max   32.81 (worst run   46.82) ms
-  proc     p50   10.10 (worst run   11.16)   p95   15.56 (worst run   16.51)   max   24.18 (worst run   38.17) ms
-  handler  p50    0.09 (worst run    0.09)   p95    0.17 (worst run    0.26)   max   12.46 (worst run   12.89) ms
-  paint    p50    2.08 (worst run    2.12)   p95    3.80 (worst run    4.90)   max   10.32 (worst run   28.16) ms
-  swap     p50    7.92 (worst run    8.62)   p95   11.74 (worst run   12.48)   max   18.32 (worst run   21.49) ms
-  layout   p50    0.02 (worst run    0.03)   p95    0.04 (worst run    0.05)   max    0.60 (worst run    1.91) ms
-  hl       p50    0.00 (worst run    0.00)   p95    0.00 (worst run    0.00)   max    0.01 (worst run    0.02) ms
-  objs     p50   41.00 (worst run   41.00)   p95   42.00 (worst run   42.00)   max   42.00 (worst run   42.00) ms
+  latency  p50   27.95 (worst run   28.78)   p95   40.34 (worst run   40.58)   max   49.91 (worst run   62.91) ms
+  proc     p50   18.28 (worst run   18.93)   p95   27.87 (worst run   29.84)   max   35.86 (worst run   38.81) ms
+  handler  p50    0.14 (worst run    0.14)   p95    0.39 (worst run    0.60)   max   11.55 (worst run   21.00) ms
+  paint    p50    4.17 (worst run    4.41)   p95    8.77 (worst run    9.77)   max   15.47 (worst run   18.74) ms
+  swap     p50   13.17 (worst run   14.00)   p95   20.47 (worst run   21.14)   max   26.80 (worst run   30.98) ms
+  layout   p50    0.07 (worst run    0.07)   p95    0.15 (worst run    0.17)   max    1.29 (worst run    3.19) ms
+  hl       p50    0.00 (worst run    0.00)   p95    0.00 (worst run    0.00)   max    0.03 (worst run    0.10) ms
+  objs     p50  303.00 (worst run  303.00)   p95  310.00 (worst run  310.00)   max  310.00 (worst run  310.00) ms
   cursors          median     1.00  worst     1.00  (all [1 1 1 1 1])
-  rss_mb           median   187.04  worst   188.00  (all [186.75390625 186.87890625 187.03515625 187.6796875 188.00390625])
-  rss_peak_mb      median   187.04  worst   188.00  (all [186.75390625 186.87890625 187.03515625 187.6796875 188.00390625])
+  rss_mb           median   193.88  worst   196.08  (all [193.43359375 193.828125 193.87890625 194.15625 196.078125])
+  rss_peak_mb      median   194.01  worst   196.25  (all [193.890625 193.9765625 194.0078125 194.1796875 196.24609375])

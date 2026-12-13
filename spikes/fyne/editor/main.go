@@ -180,6 +180,7 @@ type bench struct {
 
 	inputStart, inputEnd time.Time
 	inputs               chan [2]time.Time
+	frameWait            time.Duration
 }
 
 func benchMain(args []string) {
@@ -194,6 +195,7 @@ func benchMain(args []string) {
 
 	b := &bench{hooks: &frameHooks{frames: make(chan frame, 1)}, file: *file}
 	b.inputs = make(chan [2]time.Time, 64)
+	b.frameWait = time.Minute
 	if !installHooks(b.hooks) && *mode != "e7" && *mode != "shot" && *mode != "xcommit" {
 		fmt.Fprintln(os.Stderr, "timing needs the patched Fyne: run bench/patch-fyne.sh and build with -tags fynehook")
 		os.Exit(2)
@@ -223,7 +225,7 @@ func benchMain(args []string) {
 	b.w.SetContent(content)
 
 	go func() {
-		deadline := time.AfterFunc(10*time.Minute, func() {
+		deadline := time.AfterFunc(20*time.Minute, func() {
 			fmt.Fprintln(os.Stderr, "timeout")
 			os.Exit(3)
 		})
@@ -292,7 +294,7 @@ func (b *bench) drain() {
 
 // frameAfter waits for the first frame whose painting started after t.
 func (b *bench) frameAfter(t time.Time) (frame, bool) {
-	timeout := time.After(60 * time.Second)
+	timeout := time.After(b.frameWait)
 	for {
 		select {
 		case f := <-b.hooks.frames:
@@ -577,21 +579,24 @@ func (b *bench) xscroll(n int) {
 	b.res.Values["blank_rows"] = float64(b.blankRows())
 }
 
-// Reference: Fyne's own widget.Entry with the same file.
+// Reference: Fyne's own widget.Entry with the same file. It is slow enough
+// that each step is logged to stderr and the run is capped (-n keystrokes).
 func (b *bench) entry(en *widget.Entry, n int) {
 	b.load()
+	b.frameWait = 8 * time.Minute
+	logf := func(f string, a ...any) { fmt.Fprintf(os.Stderr, "entry: "+f+"\n", a...) }
 	s := b.measure(func() { en.SetText(b.text) })
-	b.res.Values = map[string]float64{"open_latency_ms": s.Latency, "open_handler_ms": s.Handler}
-	b.settle(3)
+	logf("SetText handler %.0f ms, first frame after %.0f ms (paint %.0f, swap %.0f)", s.Handler, s.Latency, s.Paint, s.Swap)
+	b.res.Values = map[string]float64{"open_latency_ms": s.Latency, "open_handler_ms": s.Handler, "open_paint_ms": s.Paint}
 	fyne.DoAndWait(func() {
 		b.w.Canvas().Focus(en)
 		en.CursorRow = 25000
 		en.CursorColumn = 0
 		en.Refresh()
 	})
-	b.settle(3)
 	for i := 0; i < n; i++ {
 		s := b.measure(func() { en.TypedRune('x') })
+		logf("keystroke %d: latency %.0f ms (handler %.0f, paint %.0f)", i, s.Latency, s.Handler, s.Paint)
 		b.res.Samples = append(b.res.Samples, s)
 	}
 	var lines int

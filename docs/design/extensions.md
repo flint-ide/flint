@@ -51,7 +51,7 @@ type Module struct {
 }
 
 type Instance struct {
-	Services   []application.Service      // application.NewService(&API{…}), written out in the module
+	Services   []any                      // &API{…}: bound by the UI host (wailsService in package main)
 	AgentTools func() []mcpserver.Tool    // tools on Flint's MCP server, read on every request
 	Start      func(ctx context.Context)  // after launch; must return quickly
 	Close      func()                     // at quit, in parallel with everything else
@@ -138,7 +138,7 @@ A key can move between `Settings` and a section without a migration. The tests i
 
 #### Bindings
 
-The Wails bindings generator finds services by their `application.NewService(&T{})` call, so a module writes that call out with its concrete type (a generic helper would hide the type). Bindings land in `frontend/bindings/flint/internal/features/<id>/api.ts`, and models in the same directory (`docker.Overview`). Regenerate with `wails3 task bindings` as usual.
+The Wails bindings generator finds services by their `application.NewService(&T{})` call with a concrete type (a generic helper would hide the type). Modules import no Wails ([ui-host.md](ui-host.md)): a module returns `&API{…}` in `Instance.Services`, and package main's `wailsService` (`wails_services.go`) has the call, one `case` per module's API type. Bindings land in `frontend/bindings/flint/internal/features/<id>/api.ts`, and models in the same directory (`docker.Overview`). Regenerate with `wails3 task bindings` as usual.
 
 ### Frontend contract
 

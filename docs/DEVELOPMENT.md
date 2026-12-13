@@ -97,9 +97,9 @@ A feature with a backend, settings, a tool, a panel or a Settings page is a feat
 
 1. `api.go`: the service, a struct holding a `feature.Host`. Its exported methods become frontend calls. Reach the app only through the host: `h.Context()`, `h.Settings()`, `h.Roots()`, `h.Emit(...)`.
 2. `settings.go` (if it has settings): the value type with JSON tags and `var Section = &settings.Section[Settings]{Key: "gcp", Default: …, Normalize: …, Check: …}`. Read it with `Section.Get(h.Settings())`. The key must be new; a test refuses built-in keys.
-3. `module.go`: `var Module = feature.Module{ID: "gcp", Settings: …, Tools: …, New: func(h feature.Host) feature.Instance { … }}`. Write `application.NewService(&API{…})` out in `New` (the bindings generator looks for that call). Start background work in `Start`, never in `New`, and stop it in `Close`.
+3. `module.go`: `var Module = feature.Module{ID: "gcp", Settings: …, Tools: …, New: func(h feature.Host) feature.Instance { … }}`. Return the service as a plain value, `Services: []any{api}`; the module imports no Wails. Start background work in `Start`, never in `New`, and stop it in `Close`.
 4. Tests against `featuretest.New(t.Context())`, a fake host.
-5. One line in `features.go`: `gcp.Module,`.
+5. One line in `features.go`: `gcp.Module,`, and one `case *gcp.API:` in `wailsService` (`wails_services.go`): the bindings generator finds a service only through `application.NewService` with its concrete type, and `TestWailsServicesBindEveryService` fails without it.
 
 **Frontend: `frontend/src/features/gcp/`**
 

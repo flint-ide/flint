@@ -9,7 +9,7 @@ This is its own Go module (`flint/nativeui`), so Flint's build, tests and depend
 | `theme` | done: dark/light palettes and terminal colours read from `frontend/src/style.css` and `lib/terminalTheme.ts`; `FromCustom` validates with `settings.ValidateCustomTheme` |
 | `widgets/tree`, `split`, `tabs` | done, logic tested headless; looked at under Xvfb (`widgets/internal/demo`) |
 | `terminal`, `terminal/vt` | done: cvt screen model, selection, links (ported with tests from `terminalLinks.ts`), keys (from `terminalKeys.ts`); fed by `internal/terminal`'s Manager in a test; looked at under Xvfb (`terminal/internal/demo`) |
-| `extviews` | done: tree, list, table, form, chart and message views over `internal/extensions/host` types; webviews are a placeholder |
+| `extviews` | done: tree, list, table, form, chart and message views over `internal/extensions/host` types; webviews are a placeholder. `extviews/internal/demo <ext folder> [project]` installs an extension into a temporary folder through Flint's real host and draws its views; checked with `examples/extensions/stats` (tree with lazy children, sortable table, bar chart) |
 | `internal/shelldemo` | demo window: tree, tabs of editors and a shell, put together on the dark palette (`go run ./internal/shelldemo [dir]`, Linux/macOS); files are never saved |
 | `editor`, `editor/buffer`, `editor/syntax` | done: chunked line buffer with undo groups and multi-cursor (fuzz-tested), pluggable highlighting mapped to `--syn-*`, shared bounded glyph cache, IME ported from the spike; widget tested headless |
 
@@ -18,6 +18,8 @@ Not decided yet, so not done here: where the Gio host lives (package `main` behi
 Checks, in this folder: `gofmt -l . && go vet ./... && go test -race ./...`. GUI programs need Gio's system packages; see the spikes' reports.
 
 ![Demo window under Xvfb: file tree, a Go file edited at three cursors, a shell](docs/img/shell-demo.png)
+
+![Flint's example stats extension through the real host: tree, table, chart](docs/img/extviews-stats.png)
 
 ## Open for the morning
 

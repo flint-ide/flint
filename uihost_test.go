@@ -3,11 +3,53 @@ package main
 import (
 	"context"
 	"errors"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 )
+
+// No package under internal/ imports Wails (docs/design/ui-host.md): the
+// backend is the same for any UI host, and only package main's Wails host
+// talks to Wails. Every file counts, whatever its build tags.
+func TestInternalImportsNoWails(t *testing.T) {
+	files := 0
+	err := filepath.WalkDir("internal", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if d.Name() == "testdata" || d.Name() == "node_modules" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") {
+			return nil
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		files++
+		for _, imp := range f.Imports {
+			if strings.HasPrefix(strings.Trim(imp.Path.Value, "`\""), "github.com/wailsapp/") {
+				t.Errorf("%s imports %s", path, imp.Path.Value)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files < 100 {
+		t.Fatalf("only %d Go files under internal/", files)
+	}
+}
 
 // fakeHost is a UI host that records what the backend asked of it: what a
 // second host (not Wails) gets from the App.

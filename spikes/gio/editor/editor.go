@@ -126,7 +126,9 @@ func (e *Editor) LineHeight() float32 { return e.lineH }
 func (e *Editor) textX() float32 { return float32(int(e.gutterW + e.padX)) }
 
 // lineBase is the baseline's offset from the top of a line box.
-func (e *Editor) lineBase() float32 { return float32(int((e.lineH-e.ascent-e.descent)/2 + e.ascent + 0.5)) }
+func (e *Editor) lineBase() float32 {
+	return float32(int((e.lineH-e.ascent-e.descent)/2 + e.ascent + 0.5))
+}
 
 func (e *Editor) visibleLines() int { return int(float32(e.size.Y)/e.lineH) + 1 }
 

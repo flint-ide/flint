@@ -93,4 +93,11 @@ func runDump(cmd string) {
 		fmt.Println()
 	}
 	fmt.Println("links:", f.Links)
+	fmt.Printf("scrollback=%d first=%q\n", f.SbLen, s.firstScrollbackLine())
+}
+
+func (s *Session) firstScrollbackLine() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.em.Scrollback().Line(0).String()
 }

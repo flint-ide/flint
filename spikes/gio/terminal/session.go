@@ -285,10 +285,10 @@ func (s *Session) post(f func()) {
 }
 
 func (s *Session) SendText(t string) {
-	s.post(func() { s.off = 0; s.em.SendText(t) })
+	s.post(func() { s.off = 0; s.sel.Active = false; s.gen.Add(1); s.em.SendText(t) })
 }
 func (s *Session) SendKey(k uv.KeyPressEvent) {
-	s.post(func() { s.off = 0; s.em.SendKey(k) })
+	s.post(func() { s.off = 0; s.sel.Active = false; s.gen.Add(1); s.em.SendKey(k) })
 }
 func (s *Session) Paste(t string) {
 	s.post(func() { s.off = 0; s.em.Paste(t) })

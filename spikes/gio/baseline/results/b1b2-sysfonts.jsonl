@@ -1,0 +1,8 @@
+{"app":"gio-sysfonts","run":0,"r":{"b1_s": 0.0365, "first_frame_s": 0.1644, "win": [1400, 900], "pss_mib": 110.1, "rss_mib": 139.2, "nproc": 1, "by_proc_pss_mib": {"gio-baseline": 110.1}}}
+{"app":"gio-sysfonts","run":1,"r":{"b1_s": 0.0603, "first_frame_s": 0.2066, "win": [1400, 900], "pss_mib": 88.8, "rss_mib": 138.3, "nproc": 1, "by_proc_pss_mib": {"gio-baseline": 88.8}}}
+{"app":"gio-sysfonts","run":2,"r":{"b1_s": 0.0639, "first_frame_s": 0.2057, "win": [1400, 900], "pss_mib": 108.9, "rss_mib": 138.1, "nproc": 1, "by_proc_pss_mib": {"gio-baseline": 108.9}}}
+{"app":"gio-sysfonts","run":3,"r":{"b1_s": 0.0427, "first_frame_s": 0.1626, "win": [1400, 900], "pss_mib": 109.6, "rss_mib": 138.7, "nproc": 1, "by_proc_pss_mib": {"gio-baseline": 109.6}}}
+{"app":"gio-sysfonts","run":4,"r":{"b1_s": 0.0427, "first_frame_s": 0.1662, "win": [1400, 900], "pss_mib": 108.7, "rss_mib": 137.8, "nproc": 1, "by_proc_pss_mib": {"gio-baseline": 108.7}}}
+{"app":"gio-sysfonts","run":5,"r":{"b1_s": 0.0403, "first_frame_s": 0.172, "win": [1400, 900], "pss_mib": 108.6, "rss_mib": 137.7, "nproc": 1, "by_proc_pss_mib": {"gio-baseline": 108.6}}}
+{"app":"gio-sysfonts","run":6,"r":{"b1_s": 0.0372, "first_frame_s": 0.1512, "win": [1400, 900], "pss_mib": 109.8, "rss_mib": 138.9, "nproc": 1, "by_proc_pss_mib": {"gio-baseline": 109.8}}}
+{"app":"gio-sysfonts","run":7,"r":{"b1_s": 0.0433, "first_frame_s": 0.1667, "win": [1400, 900], "pss_mib": 108.7, "rss_mib": 137.8, "nproc": 1, "by_proc_pss_mib": {"gio-baseline": 108.7}}}

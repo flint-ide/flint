@@ -1,0 +1,5 @@
+# built prototype, generated test file, preload shim: never commit
+editor
+testdata/big.go
+bench/swapshim.so
+*.test

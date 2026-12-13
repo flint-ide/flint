@@ -40,6 +40,9 @@ func (x *xInput) keycode(keysym string) C.uint {
 // the time just before the events were flushed to the server.
 func (x *xInput) Key(keysym string) time.Time {
 	kc := x.keycode(keysym)
+	if kc == 0 {
+		return time.Now()
+	}
 	C.XTestFakeKeyEvent(x.d, kc, C.True, 0)
 	C.XTestFakeKeyEvent(x.d, kc, C.False, 0)
 	t := time.Now()

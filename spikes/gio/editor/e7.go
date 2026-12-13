@@ -263,13 +263,15 @@ func (b *bench) imeTest(shot string) {
 			b.res.Notes = append(b.res.Notes, fmt.Sprintf("%s: line %q compose %v", tag, e.buf.Lines[1], e.ime.compose))
 		})
 	}
-	// Switch IBus to Hangul mode (ibus-hangul toggles with Hangul / Shift+space).
+	// Select the Hangul engine (IBus; Fcitx is configured by bench/ime-fcitx5.sh).
 	if out, err := exec.Command("ibus", "engine", "hangul").CombinedOutput(); err != nil {
 		log("ibus engine: %v %s", err, out)
 	}
 	time.Sleep(300 * time.Millisecond)
-	b.x.Key("Hangul")
-	time.Sleep(300 * time.Millisecond)
+	if os.Getenv("SPIKE_IME_TOGGLE") != "" {
+		b.x.Key("Hangul")
+		time.Sleep(300 * time.Millisecond)
+	}
 	state("before")
 	// Dubeolsik: g=ㅎ k=ㅏ s=ㄴ -> 한 ; r=ㄱ m=ㅡ f=ㄹ -> 글
 	for i, k := range []string{"g", "k", "s"} {

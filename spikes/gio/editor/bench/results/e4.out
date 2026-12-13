@@ -1,0 +1,25 @@
+=== RUN   TestE4Rehighlight
+    editor_test.go:100: E4 char          median 782ns worst 1.532µs
+    editor_test.go:100: E4 open-comment  median 779ns worst 26.872µs
+    editor_test.go:107: full tokenize of 50001 lines: 13.721623ms
+--- PASS: TestE4Rehighlight (1.94s)
+=== RUN   TestE4Rehighlight
+    editor_test.go:100: E4 char          median 736ns worst 1.085µs
+    editor_test.go:100: E4 open-comment  median 780ns worst 19.867µs
+    editor_test.go:107: full tokenize of 50001 lines: 14.171141ms
+--- PASS: TestE4Rehighlight (1.89s)
+=== RUN   TestE4Rehighlight
+    editor_test.go:100: E4 char          median 808ns worst 1.304µs
+    editor_test.go:100: E4 open-comment  median 773ns worst 19.13µs
+    editor_test.go:107: full tokenize of 50001 lines: 18.590217ms
+--- PASS: TestE4Rehighlight (1.84s)
+=== RUN   TestE4Rehighlight
+    editor_test.go:100: E4 char          median 777ns worst 1.164µs
+    editor_test.go:100: E4 open-comment  median 837ns worst 20.084µs
+    editor_test.go:107: full tokenize of 50001 lines: 16.026487ms
+--- PASS: TestE4Rehighlight (1.81s)
+=== RUN   TestE4Rehighlight
+    editor_test.go:100: E4 char          median 760ns worst 1.071µs
+    editor_test.go:100: E4 open-comment  median 766ns worst 18.154µs
+    editor_test.go:107: full tokenize of 50001 lines: 16.653636ms
+--- PASS: TestE4Rehighlight (1.91s)

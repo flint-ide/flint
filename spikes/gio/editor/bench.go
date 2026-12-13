@@ -12,7 +12,6 @@ import (
 
 	"gioui.org/app"
 	"gioui.org/io/key"
-	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -30,7 +29,7 @@ const winTitle = "Gio editor spike"
 
 func benchMain(args []string) {
 	fs := flag.NewFlagSet("bench", flag.ExitOnError)
-	mode := fs.String("mode", "open", "open|type|cursors|xtype|scroll|xscroll|gioeditor|e7|shot|vsync")
+	mode := fs.String("mode", "open", "open|type|cursors|xtype|scroll|xscroll|gioeditor|e7|shot|ime")
 	file := fs.String("file", "testdata/big.go", "file to open")
 	n := fs.Int("n", 200, "samples")
 	pos := fs.String("pos", "end", "type position: end|mid")
@@ -72,8 +71,6 @@ func benchMain(args []string) {
 			b.e7(*shot)
 		case "shot":
 			b.screenshot(*shot)
-		case "vsync":
-			b.vsync(*n)
 		case "ime":
 			b.imeTest(*shot)
 		}
@@ -389,48 +386,6 @@ func inked(img image.Image, x0, y0, x1, y1 int) bool {
 	return false
 }
 
-// vsync: frame-to-frame interval when the window redraws continuously, to see
-// whether SwapBuffers paces frames (swap interval 1) under Xvfb.
-func (b *bench) vsync(n int) {
-	b.load()
-	b.do(func() { b.h.ed.SetText(b.text) })
-	var last time.Time
-	var iv []float64
-	for i := 0; i < n; i++ {
-		s := b.run(func() { b.h.ed.ScrollBy(b.h.ed.lineH) })
-		_ = s
-		now := time.Now()
-		if !last.IsZero() {
-			iv = append(iv, ms(now.Sub(last)))
-		}
-		last = now
-	}
-	// Back to back: post the next action from inside the frame.
-	_ = iv
-	b.res.Values = map[string]float64{}
-	var pres []float64
-	for i := 0; i < n; i++ {
-		s := b.run(func() {})
-		pres = append(pres, s.Present)
-	}
-	b.res.Values["present_noop_p50"] = median(pres)
-}
-
-func median(v []float64) float64 {
-	s := append([]float64(nil), v...)
-	for i := range s {
-		for j := i + 1; j < len(s); j++ {
-			if s[j] < s[i] {
-				s[i], s[j] = s[j], s[i]
-			}
-		}
-	}
-	if len(s) == 0 {
-		return 0
-	}
-	return s[len(s)/2]
-}
-
 // --- reference: Gio's own widget.Editor -------------------------------------
 
 type gioEd struct {
@@ -482,5 +437,3 @@ func (b *bench) gioEditor(n int) {
 	}
 	b.res.Lines = strings.Count(b.text, "\n") + 1
 }
-
-var _ = layout.Dimensions{}

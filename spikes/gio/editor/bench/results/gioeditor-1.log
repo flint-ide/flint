@@ -1,0 +1,16 @@
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+libEGL warning: DRI3 error: Could not get DRI3 device
+libEGL warning: Ensure your X server supports DRI3 to get accelerated rendering
+gioeditor: SetText 6684 ms, first frame after 6751 ms (layout 6691, frame 60, present 0)
+gioeditor: caret to middle: 22 ms
+gioeditor: keystroke 0: latency 5645.8 ms (layout 5618.8, frame 11.1, present 0.0)
+gioeditor: keystroke 1: latency 5636.5 ms (layout 5621.8, frame 14.6, present 0.0)
+gioeditor: keystroke 2: latency 5808.7 ms (layout 5791.7, frame 16.9, present 0.0)
+gioeditor: keystroke 3: latency 5784.9 ms (layout 5760.8, frame 23.9, present 0.0)
+gioeditor: keystroke 4: latency 5679.6 ms (layout 5658.5, frame 15.5, present 0.0)
+gioeditor: keystroke 5: latency 5633.3 ms (layout 5614.8, frame 18.4, present 0.0)
+gioeditor: keystroke 6: latency 5567.3 ms (layout 5555.6, frame 11.6, present 0.0)
+gioeditor: keystroke 7: latency 5635.6 ms (layout 5623.1, frame 12.4, present 0.0)
+gioeditor: keystroke 8: latency 5781.0 ms (layout 5762.9, frame 18.0, present 0.0)
+gioeditor: keystroke 9: latency 5578.0 ms (layout 5564.7, frame 13.2, present 0.0)
+RESULT {"mode":"gioeditor","window":"1920x1080","lines":50001,"samples":[{"latency":5645.775,"wait":15.857,"layout":5618.801,"frame":11.115,"present":0.002,"swap":0.647,"proc":5629.918,"hl":0,"shape":0,"shaped":0,"groups":0},{"latency":5636.471,"wait":0.129,"layout":5621.775,"frame":14.562,"present":0.003,"swap":0.802,"proc":5636.341,"hl":0,"shape":0,"shaped":0,"groups":0},{"latency":5808.695,"wait":0.119,"layout":5791.658,"frame":16.914,"present":0.003,"swap":1.174,"proc":5808.576,"hl":0,"shape":0,"shaped":0,"groups":0},{"latency":5784.888,"wait":0.244,"layout":5760.768,"frame":23.872,"present":0.002,"swap":2.234,"proc":5784.643,"hl":0,"shape":0,"shaped":0,"groups":0},{"latency":5679.574,"wait":5.531,"layout":5658.528,"frame":15.512,"present":0.002,"swap":1.653,"proc":5674.043,"hl":0,"shape":0,"shaped":0,"groups":0},{"latency":5633.305,"wait":0.096,"layout":5614.84,"frame":18.365,"present":0.002,"swap":2.604,"proc":5633.208,"hl":0,"shape":0,"shaped":0,"groups":0},{"latency":5567.345,"wait":0.108,"layout":5555.611,"frame":11.623,"present":0.002,"swap":0.761,"proc":5567.237,"hl":0,"shape":0,"shaped":0,"groups":0},{"latency":5635.645,"wait":0.112,"layout":5623.081,"frame":12.448,"present":0.002,"swap":1.01,"proc":5635.533,"hl":0,"shape":0,"shaped":0,"groups":0},{"latency":5781.041,"wait":0.102,"layout":5762.916,"frame":18.018,"present":0.003,"swap":3.403,"proc":5780.939,"hl":0,"shape":0,"shaped":0,"groups":0},{"latency":5578.027,"wait":0.083,"layout":5564.704,"frame":13.236,"present":0.002,"swap":0.801,"proc":5577.943,"hl":0,"shape":0,"shaped":0,"groups":0}],"values":{"open_latency_ms":6751.219,"open_layout_ms":6691.335,"rss_mb":929.83984375,"rss_peak_mb":929.83984375,"settext_ms":6684.165}}

@@ -3,3 +3,8 @@ node_modules/
 terminal/term
 terminal/term-sb10k
 *.test
+editor/editor
+editor/editor-bench
+editor/testdata/big.go
+baseline/baseline
+baseline/shell

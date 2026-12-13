@@ -1,0 +1,8 @@
+2026/12/13 13:06:06 Fyne error:  Failed to watch settings file:
+2026/12/13 13:06:06   Cause: too many open files
+2026/12/13 13:06:06   At: /tmp/claude-0/s/089423011416/scratchpad/fyne-patched/app/settings_desktop.go:38
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+2026/12/13 13:06:07 Fyne error:  Failed to watch settings file:
+2026/12/13 13:06:07   Cause: too many open files
+2026/12/13 13:06:07   At: /tmp/claude-0/s/089423011416/scratchpad/fyne-patched/app/settings_desktop.go:38
+RESULT {"mode":"open","window":"1920x1080","lines":50001,"samples":[{"latency":33.735,"handler":8.051,"wait":1.172,"paint":15.604,"swap":8.907,"proc":32.562,"layout":0.165,"hl":0.02,"hl_lines":53,"edit":0,"text_objs":154},{"latency":17.872,"handler":5.548,"wait":2.205,"paint":1.569,"swap":8.549,"proc":15.666,"layout":0.324,"hl":0.018,"hl_lines":53,"edit":0,"text_objs":154},{"latency":18.987,"handler":2.824,"wait":4.577,"paint":3.624,"swap":7.961,"proc":14.409,"layout":0.11,"hl":0.015,"hl_lines":53,"edit":0,"text_objs":154},{"latency":19.162,"handler":3.314,"wait":6.45,"paint":1.593,"swap":7.804,"proc":12.711,"layout":0.112,"hl":0.016,"hl_lines":53,"edit":0,"text_objs":154},{"latency":20.863,"handler":3.933,"wait":3.946,"paint":2.221,"swap":10.761,"proc":16.915,"layout":0.121,"hl":0.018,"hl_lines":53,"edit":0,"text_objs":154}],"values":{"cold_latency_ms":33.735,"read_ms":0.564,"rss_mb":187.72265625,"rss_peak_mb":187.72265625,"split_ms":7.303}}

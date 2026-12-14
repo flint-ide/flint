@@ -6,6 +6,12 @@ updates:
     groups:
       go-minor:
         update-types: [minor, patch]
+  - package-ecosystem: gomod
+    directory: /nativeui
+    schedule: { interval: weekly }
+    groups:
+      go-minor:
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }

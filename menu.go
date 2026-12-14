@@ -32,7 +32,8 @@ const (
 var isMac = runtime.GOOS == "darwin"
 
 // menuItem is one entry of the native menu, as data: menu.go decides what
-// the menu holds and the UI host draws it (wailsMenu for Wails). Exactly one
+// the menu holds and the UI host draws it (the Gio window: commands,
+// gio_commands.go). Exactly one
 // of Separator, Role, Items (a submenu) or Label with Action describes it.
 type menuItem struct {
 	Label string

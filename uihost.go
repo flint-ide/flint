@@ -10,12 +10,12 @@ import (
 )
 
 // uiHost is what Flint's backend needs from the program that shows it
-// (docs/design/ui-host.md): the window built with Wails (wailsHost,
-// wails_app.go) today. App.ui is nil where there is no window (the headless
+// (docs/design/ui-host.md): the window drawn with Gio (gioHost,
+// gio_host.go). App.ui is nil where there is no window (the headless
 // daemon, tests): events are dropped there, and the build's own askNative /
-// chooseNative answer questions (confirm_server.go, confirm_headless.go).
+// chooseNative answer questions (confirm.go, confirm_headless.go).
 //
-// The host also binds App.services and starts the App (App.startup before
+// The host also takes App.services and starts the App (App.startup before
 // any service runs, App.shutdown at quit), and calls back into the App for
 // what happens in the window: secondLaunch, openFiles, beforeClose, the
 // menu's actions.

@@ -1,4 +1,4 @@
-//go:build gio && !headless && windows
+//go:build !headless && windows
 
 package main
 

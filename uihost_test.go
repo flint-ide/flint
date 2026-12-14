@@ -13,10 +13,10 @@ import (
 	"testing"
 )
 
-// No package under internal/ imports Wails (docs/design/ui-host.md): the
-// backend is the same for any UI host, and only package main's Wails host
-// talks to Wails. Every file counts, whatever its build tags.
-func TestInternalImportsNoWails(t *testing.T) {
+// No package under internal/ imports the UI (docs/design/ui-host.md): Gio
+// or Flint's native UI kit. The backend is the same for any UI host, and the
+// headless build links none of it. Every file counts, whatever its build tags.
+func TestInternalImportsNoUI(t *testing.T) {
 	files := 0
 	err := filepath.WalkDir("internal", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -37,7 +37,7 @@ func TestInternalImportsNoWails(t *testing.T) {
 		}
 		files++
 		for _, imp := range f.Imports {
-			if strings.HasPrefix(strings.Trim(imp.Path.Value, "`\""), "github.com/wailsapp/") {
+			if p := strings.Trim(imp.Path.Value, "`\""); strings.HasPrefix(p, "gioui.org") || strings.HasPrefix(p, "flint/nativeui") {
 				t.Errorf("%s imports %s", path, imp.Path.Value)
 			}
 		}
@@ -52,7 +52,7 @@ func TestInternalImportsNoWails(t *testing.T) {
 }
 
 // fakeHost is a UI host that records what the backend asked of it: what a
-// second host (not Wails) gets from the App.
+// host gets from the App.
 type fakeHost struct {
 	mu    sync.Mutex
 	calls []string
@@ -106,7 +106,7 @@ func (f *fakeHost) Quit()                     { f.record("quit") }
 func TestAppTalksToItsUIHost(t *testing.T) {
 	host := &fakeHost{}
 	a := &App{ui: host}
-	a.emit("early") // before the application runs: dropped, as with Wails
+	a.emit("early") // before the application runs: dropped
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	a.ctx = ctx

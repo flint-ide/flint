@@ -2,9 +2,9 @@ package main
 
 // services are the APIs the UI calls, Flint's own and then the feature
 // modules' (features.go), as plain values: pointers to the structs whose
-// exported methods the frontend calls through frontend/bindings. A UI host
-// binds them (wailsServices for the window), in this order; it starts the App
-// itself first (App.startup), as the Wails lifecycle service does.
+// exported methods the UI calls in-process (the Gio window finds them with
+// gioService). A UI host takes them in this order; it starts the App itself
+// first (App.startup).
 func (a *App) services() []any {
 	gitAPI := &GitAPI{app: a}
 	lspAPI := &LSPAPI{app: a}

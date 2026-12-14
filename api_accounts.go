@@ -210,7 +210,7 @@ func (s *AccountsAPI) SignOut(providerID string) error {
 // OpenAuthorizedApps opens GitHub's page of authorized OAuth apps, where a
 // token is revoked.
 func (s *AccountsAPI) OpenAuthorizedApps() error {
-	e, _, err := s.app.githubEndpoints()
+	e, err := s.app.githubEndpoints()
 	if err != nil {
 		return err
 	}
@@ -224,9 +224,6 @@ func (s *AccountsAPI) ImportGitHubCLI() (accounts.Account, error) {
 	p, err := s.provider(github.ProviderID)
 	if err != nil {
 		return accounts.Account{}, err
-	}
-	if _, dev, _ := s.app.githubEndpoints(); dev {
-		return accounts.Account{}, errors.New("the GitHub CLI's token is never sent to a local fake GitHub")
 	}
 	host := p.Host()
 	msg := fmt.Sprintf("Flint will run `gh auth token` once to read the GitHub CLI's token for %s, check it with GitHub and keep it in the system keyring. "+

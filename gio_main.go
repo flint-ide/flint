@@ -1,4 +1,4 @@
-//go:build gio && !headless
+//go:build !headless
 
 package main
 
@@ -23,9 +23,9 @@ import (
 	"flint/nativeui/shell"
 )
 
-// main of the Gio build (`go build -tags gio .`, docs/design/ui-host.md,
-// "Gio host"): the same backend as the desktop app, in a window drawn with
-// Gio instead of a Wails web view. It does what main.go does for Wails, in
+// main of the desktop app (`go build .`, docs/design/ui-host.md, "Gio
+// host"): Flint's backend in a window drawn with Gio. It does what the Wails
+// window's main.go did before the cut-over (docs/design/native-ui.md), in
 // the same order, where Gio has an equivalent:
 //
 //   - sandbox.Main, clisock.Main and hostmode.Main first, before anything of
@@ -41,10 +41,10 @@ import (
 //     SingleInstanceOptions) after NewApp, before the window: a second
 //     `flint <folder>` hands its command line to this Flint and exits;
 //   - app.Events instead of app.Main: Finder's Open With (app.URLEvent of a
-//     file, main.go's ApplicationOpenedWithFile) opens the file;
+//     file, Wails' ApplicationOpenedWithFile before) opens the file;
 //   - the window's focus and full screen go on the shell's bus
 //     (shell.WindowFocus, shell.WindowFullscreen); on macOS the app's
-//     activation is followed too (followForeground's Mac events).
+//     activation is followed too (platform.OnActivation).
 //
 // TODO(gio): file drops onto the window (files:dropped from WindowFilesDropped):
 // gioui.org v0.10.3 has no OS drag and drop (nativeui/platform's doc).

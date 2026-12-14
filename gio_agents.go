@@ -1,4 +1,4 @@
-//go:build gio && !headless
+//go:build !headless
 
 package main
 

@@ -1,5 +1,3 @@
-//go:build !server && !gio
-
 package main
 
 import (

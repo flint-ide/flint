@@ -1,4 +1,4 @@
-//go:build !darwin || server || (gio && headless) || (darwin && gio && !cgo)
+//go:build !darwin || headless || !cgo
 
 package main
 
@@ -6,9 +6,8 @@ import "flint/internal/desktop"
 
 // Linux (and later Windows) keep the system's own window frame, so there is no
 // title bar to line up with and the window shows as soon as the app starts.
-// The browser-only server build uses this file on every system, and so do
-// the headless build and the Gio build (on macOS too, for now: window_darwin.go
-// is the Wails window's); the window's Wails side is window_other_wails.go.
+// The headless build uses this file on every system, and so does the window
+// on macOS without cgo (gio_platform_darwin.go is the macOS one).
 
 // setNativeAppearance reports whether theme ("dark", "light" or "system") is
 // dark. GTK draws the frame from the desktop's own theme, so nothing changes.

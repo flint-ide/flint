@@ -1,4 +1,4 @@
-//go:build gio && !headless && !((linux && !android) || freebsd || openbsd || (darwin && !ios) || windows)
+//go:build !headless && !((linux && !android) || freebsd || openbsd || (darwin && !ios) || windows)
 
 package main
 

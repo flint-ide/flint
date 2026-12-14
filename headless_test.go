@@ -23,7 +23,7 @@ import (
 )
 
 // The headless build's own behaviour (make test-headless: CGO_ENABLED=0 go
-// test -tags server,headless .). Every test sets the daemon's state it
+// test -tags headless .). Every test sets the daemon's state it
 // needs and puts it back.
 
 func withHeadless(t *testing.T, c *console.Console, allowDetached bool) {
@@ -360,39 +360,26 @@ func TestHeadlessStopOrder(t *testing.T) {
 	var order []string
 	stopCore(func() { order = append(order, "cancel") }, func() { order = append(order, "shutdown") })
 	if strings.Join(order, ",") != "cancel,shutdown" {
-		t.Fatalf("order %v: Wails cancels the context before the services shut down", order)
+		t.Fatalf("order %v: the context is cancelled before the services shut down", order)
 	}
 }
 
-// The headless build never creates a Wails application: no window, no web
-// view, no HTTP server.
-func TestHeadlessNeverStartsWails(t *testing.T) {
-	for _, name := range []string{"main_headless.go", "daemon_headless.go", "confirm_headless.go"} {
-		src, err := os.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if strings.Contains(string(src), "application.") {
-			t.Errorf("%s uses Wails' application package", name)
-		}
-	}
-}
-
-// The headless binary links no Wails at all (docs/design/ui-host.md): only
-// the Wails host's files import it, and they are not in this build.
-func TestHeadlessLinksNoWails(t *testing.T) {
+// The headless binary links no window system (docs/design/ui-host.md): the
+// window's files (gio_*.go) import Gio and Flint's native UI, and they are
+// not in this build.
+func TestHeadlessLinksNoGUI(t *testing.T) {
 	goTool, err := exec.LookPath("go")
 	if err != nil {
 		t.Skip("no go tool to list dependencies")
 	}
-	cmd := exec.Command(goTool, "list", "-buildvcs=false", "-deps", "-tags", "server,headless", "-f", "{{.ImportPath}}", ".")
+	cmd := exec.Command(goTool, "list", "-buildvcs=false", "-deps", "-tags", "headless", "-f", "{{.ImportPath}}", ".")
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("go list: %v\n%s", err, out)
 	}
 	for _, pkg := range strings.Fields(string(out)) {
-		if strings.HasPrefix(pkg, "github.com/wailsapp/") {
+		if strings.HasPrefix(pkg, "gioui.org") || strings.HasPrefix(pkg, "flint/nativeui") {
 			t.Errorf("the headless build depends on %s", pkg)
 		}
 	}

@@ -45,7 +45,7 @@ func Report(ctx context.Context, info Info) string {
 	b.WriteString("### Environment\n\n")
 	fmt.Fprintf(&b, "- Flint: %s\n", info.Version)
 	fmt.Fprintf(&b, "- macOS: %s (%s)\n", macOSVersion(ctx), runtime.GOARCH)
-	fmt.Fprintf(&b, "- Go: %s, Wails: %s\n", runtime.Version(), moduleVersion("github.com/wailsapp/wails/v3"))
+	fmt.Fprintf(&b, "- Go: %s, Gio: %s\n", runtime.Version(), moduleVersion("gioui.org"))
 	fmt.Fprintf(&b, "- Theme: %s, default agent: %s, open folders: %d\n", info.Theme, firstNonEmpty(info.Agent, "auto"), info.Roots)
 	b.WriteString("\n### Tools\n\n")
 	// The same table as the tool check: their versions explain most

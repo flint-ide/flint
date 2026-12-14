@@ -1,4 +1,4 @@
-//go:build gio && !headless && darwin && !ios
+//go:build !headless && darwin && !ios
 
 package main
 

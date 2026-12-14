@@ -23,21 +23,16 @@ func newGitHub(a *App) *github.Client {
 	})
 }
 
-// githubEndpoints are the URLs of the configured host (settings.GitHub.Host),
-// or of a local fake GitHub in a development server build (dev is true then).
-func (a *App) githubEndpoints() (e github.Endpoints, dev bool, err error) {
-	if e, ok, err := devGitHubEndpoints(); ok || err != nil {
-		return e, true, err
-	}
-	e, err = github.EndpointsFor(a.currentSettings().GitHub.Host)
-	return e, false, err
+// githubEndpoints are the URLs of the configured host (settings.GitHub.Host).
+func (a *App) githubEndpoints() (github.Endpoints, error) {
+	return github.EndpointsFor(a.currentSettings().GitHub.Host)
 }
 
 // githubAuth picks the token for the configured host: the signed-in account's
 // (from the keyring), else GH_TOKEN / GITHUB_TOKEN (or the Enterprise
 // variables) from Flint's environment, which is used as it is and never stored.
 func (a *App) githubAuth() (github.Auth, error) {
-	e, dev, err := a.githubEndpoints()
+	e, err := a.githubEndpoints()
 	if err != nil {
 		return github.Auth{}, err
 	}
@@ -50,10 +45,8 @@ func (a *App) githubAuth() (github.Auth, error) {
 			return github.Auth{Endpoints: e, Token: tok.Access}, nil
 		}
 	}
-	if !dev { // a fake GitHub never gets a real token from the environment
-		if _, v := github.EnvToken(e.Host, os.Getenv); accounts.CheckToken(v) == nil {
-			return github.Auth{Endpoints: e, Token: v}, nil
-		}
+	if _, v := github.EnvToken(e.Host, os.Getenv); accounts.CheckToken(v) == nil {
+		return github.Auth{Endpoints: e, Token: v}, nil
 	}
 	return github.Auth{Endpoints: e}, github.ErrNotAuthenticated
 }
@@ -61,7 +54,7 @@ func (a *App) githubAuth() (github.Auth, error) {
 // githubProvider registers GitHub with the accounts layer.
 func githubProvider(a *App) accounts.Provider {
 	host := func() string {
-		e, _, err := a.githubEndpoints()
+		e, err := a.githubEndpoints()
 		if err != nil {
 			return a.currentSettings().GitHub.Host
 		}
@@ -72,15 +65,12 @@ func githubProvider(a *App) accounts.Provider {
 		Name: "GitHub",
 		Host: host,
 		Flow: func() (accounts.DeviceFlow, error) {
-			e, dev, err := a.githubEndpoints()
+			e, err := a.githubEndpoints()
 			if err != nil {
 				return accounts.DeviceFlow{}, err
 			}
 			cfg := a.currentSettings().GitHub
 			clientID := cfg.ClientID
-			if dev && clientID == "" {
-				clientID = "Iv1.flint-dev-fake"
-			}
 			if clientID == "" {
 				return accounts.DeviceFlow{}, errNoClientID
 			}
@@ -90,7 +80,7 @@ func githubProvider(a *App) accounts.Provider {
 			}, nil
 		},
 		Identify: func(ctx context.Context, h string, tok accounts.Token) (accounts.Account, error) {
-			e, _, err := a.githubEndpoints()
+			e, err := a.githubEndpoints()
 			if err != nil {
 				return accounts.Account{}, err
 			}
@@ -100,9 +90,6 @@ func githubProvider(a *App) accounts.Provider {
 			return a.github.Identify(ctx, e, tok.Access)
 		},
 		EnvToken: func(h string) string {
-			if _, dev, _ := a.githubEndpoints(); dev {
-				return ""
-			}
 			name, _ := github.EnvToken(h, os.Getenv)
 			return name
 		},

@@ -6,9 +6,10 @@ import (
 	"testing"
 )
 
-// The host runs without a GUI, in a process that must never load Wails: this
-// keeps it true for the server and the client package.
-func TestImportGraphHasNoWails(t *testing.T) {
+// The host runs without a GUI, in a process that must never load a window
+// system (Gio, Flint's native UI): this keeps it true for the server and the
+// client package.
+func TestImportGraphHasNoGUI(t *testing.T) {
 	goTool, err := exec.LookPath("go")
 	if err != nil {
 		t.Skip("no go tool to list dependencies")
@@ -18,7 +19,7 @@ func TestImportGraphHasNoWails(t *testing.T) {
 		t.Skipf("go list failed: %v\n%s", err, out)
 	}
 	for _, pkg := range strings.Fields(string(out)) {
-		if strings.Contains(pkg, "github.com/wailsapp") {
+		if strings.HasPrefix(pkg, "gioui.org") || strings.HasPrefix(pkg, "flint/nativeui") {
 			t.Errorf("agenthost depends on %s", pkg)
 		}
 	}

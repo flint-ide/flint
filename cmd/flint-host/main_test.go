@@ -39,7 +39,8 @@ func goEnv(goos, goarch string) []string {
 
 // The host runs on machines without a GUI and must be a static, cgo-free
 // binary: it compiles for every release platform with CGO_ENABLED=0, and its
-// import graph never reaches Wails (or the C pseudo-package).
+// import graph never reaches a window system (Gio, Flint's native UI) or the
+// C pseudo-package.
 func TestCompilesWithoutCgoForEveryReleasePlatform(t *testing.T) {
 	if testing.Short() {
 		t.Skip("cross-compiles four targets")
@@ -60,7 +61,7 @@ func TestCompilesWithoutCgoForEveryReleasePlatform(t *testing.T) {
 				t.Fatalf("go list: %v\n%s", err, msg)
 			}
 			for _, pkg := range strings.Fields(string(msg)) {
-				if strings.Contains(pkg, "github.com/wailsapp") || pkg == "C" {
+				if strings.HasPrefix(pkg, "gioui.org") || strings.HasPrefix(pkg, "flint/nativeui") || pkg == "C" {
 					t.Errorf("flint-host depends on %s", pkg)
 				}
 			}

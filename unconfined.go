@@ -129,9 +129,6 @@ func (a *App) allowUnconfined(kind string, on bool) error {
 		}
 		return revokeUnconfined(a.configDir, k)
 	}
-	if serverBuild {
-		return errors.New("running without a sandbox can only be turned on in the desktop app")
-	}
 	if a.currentSettings().Windows.AllowUnconfined.Kind(kind) && unconfined.Confirmed(a.configDir)[k] {
 		return nil // already on and confirmed: nothing to ask
 	}

@@ -1,5 +1,3 @@
-//go:build !server || headless
-
 package main
 
 import (

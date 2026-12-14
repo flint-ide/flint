@@ -30,7 +30,7 @@ const (
 	Sha256Placeholder = "<sha256 shown for this file on the releases page>"
 	// Notice is shown above the steps until releases publish the archives.
 	Notice = "No release publishes these archives yet. The file names below are where releases will publish them; " +
-		"until then build one yourself with `wails3 task host:package` (see docs/DEVELOPMENT.md) and copy it to the machine."
+		"until then build one yourself with `task host:package` (see docs/DEVELOPMENT.md) and copy it to the machine."
 )
 
 // Platforms are the OS and architecture pairs the headless host is built for.

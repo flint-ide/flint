@@ -16,8 +16,8 @@
 // exists, so it must only construct (no I/O, no goroutines): Start is where
 // background work begins, after launch.
 //
-// The frontend half of a feature is a module in frontend/src/features/<id>
-// with the same id (see docs/design/extensions.md).
+// The UI half of a feature is drawn by Flint's native window (nativeui/<area>,
+// docs/design/native-ui.md).
 package feature
 
 import (
@@ -59,11 +59,10 @@ type Module struct {
 // Instance is what a module contributes once the app is built. Every field
 // is optional.
 type Instance struct {
-	// Services are bound to the UI: pointers to the module's API structs
-	// (&API{…}), whose exported methods become calls in frontend/bindings.
-	// The UI host binds them; for Wails, package main's wailsService has a
-	// case per type, where the bindings generator finds it. This package and
-	// the modules stay free of any UI toolkit.
+	// Services are offered to the UI: pointers to the module's API structs
+	// (&API{…}), whose exported methods the window calls in-process (package
+	// main's gioService finds them by type). This package and the modules
+	// stay free of any UI toolkit.
 	Services []any
 	// AgentTools are offered to agents by Flint's MCP server; read on every
 	// request, so they can follow the feature's settings.
@@ -832,7 +831,7 @@ func (s *Set) Has(id string) bool {
 }
 
 // Active are the ids of the modules running in this process, in list order:
-// the frontend installs the halves of these and leaves the others out.
+// the UI installs the areas of these and leaves the others out.
 func (s *Set) Active() []string {
 	if s == nil {
 		return nil

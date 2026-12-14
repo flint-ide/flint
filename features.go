@@ -24,8 +24,8 @@ import (
 )
 
 // features are the feature modules (internal/feature): adding a feature is a
-// package under internal/features and one line here. Its frontend half is
-// listed in frontend/src/features/index.ts.
+// package under internal/features and one line here. Its UI is an area of
+// the native window (nativeui/<area> and its gio_<area>.go adapter).
 var features = []feature.Module{
 	database.Module,
 	todo.Module,

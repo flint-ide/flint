@@ -11,9 +11,6 @@ import (
 // and its Identify (see githubProvider).
 func (a *App) wireAccounts() {
 	var secrets accounts.Secrets = keyringSecrets{service: accounts.SecretService}
-	if dev, ok := devSecrets(); ok {
-		secrets = dev
-	}
 	a.accounts = accounts.NewStore(secrets)
 	a.github = newGitHub(a)
 	a.registry = &accounts.Registry{}

@@ -183,7 +183,7 @@ type App struct {
 
 	confirmMu sync.Mutex      // one confirmation dialog at a time
 	confirmed map[string]bool // custom agent command lines the user allowed a Check of, this session
-	// emitHook replaces the Wails event bus in tests.
+	// emitHook replaces the UI host in tests.
 	emitHook func(name string, data ...any)
 	// ask replaces the native confirmation dialog (askNativeAnswered) in tests.
 	ask func(title, message, ok string) bool

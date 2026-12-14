@@ -1,12 +1,12 @@
-//go:build darwin && gio && !headless && !server && cgo
+//go:build darwin && !headless && cgo
 
 package main
 
 import "flint/nativeui/platform"
 
 // The Gio window on macOS (window_other.go elsewhere, and on macOS without
-// cgo): the app's chrome follows Flint's theme through AppKit, as
-// window_darwin.go does for the Wails window. The Gio window keeps the
+// cgo): the app's chrome follows Flint's theme through AppKit, as the Wails
+// window's window_darwin.go did. The Gio window keeps the
 // system's title bar (platform.UnifiedTitlebar is not used: the shell
 // doesn't leave room for the traffic lights yet), so there are no title
 // bar metrics to report.

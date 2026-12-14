@@ -1,103 +1,106 @@
-//go:build !server && !gio
+//go:build !headless
 
 package main
 
 import (
-	"context"
+	"errors"
 	"strconv"
+	"sync"
 	"sync/atomic"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-	"github.com/wailsapp/wails/v3/pkg/services/dock"
-	"github.com/wailsapp/wails/v3/pkg/services/notifications"
+	"flint/nativeui/platform"
 )
 
-// eventNotificationOpen asks the frontend to show the tab a clicked
+// eventNotificationOpen asks the window to show the tab a clicked
 // notification was about.
 const eventNotificationOpen = "notification:open"
 
-// AlertsAPI tells the user about what needs them while Flint is in the
-// background: a desktop notification, and a count on the Dock icon (macOS;
-// Linux has no Dock badge). The frontend decides when for what it sees (chat
-// events, runs, CI); Go itself for its own questions (attention.go).
+// AlertsAPI of the window (docs/design/ui-host.md, "Gio host"): desktop
+// notifications and the Dock badge (Wails' notification and dock services
+// before the cut-over), done with nativeui/platform: org.freedesktop.Notifications over D-Bus on Linux,
+// UNUserNotificationCenter and the Dock badge on macOS (from the app's
+// bundle only, as with Wails). Windows has neither here (platform says
+// why): Status reports it as unavailable.
 type AlertsAPI struct {
-	app      *App
-	notifier *notifications.NotificationService
-	// os is what sends and authorizes notifications: the notifier, a fake in
-	// tests.
-	os   osNotifier
-	dock *dock.DockService
-	// startErr is why the notification service could not start (no app
-	// bundle in development builds, no D-Bus session); nil when it did.
-	// Authorization is asked every time instead: the user may allow Flint in
-	// System Settings while it runs.
+	app *App
+	// os sends and authorizes notifications: the platform's notifier, a
+	// fake in tests. Started on first use (startOnce).
+	os        alertsOS
+	startOnce sync.Once
+	// startErr is why the notifier could not start (no D-Bus session, no
+	// app bundle); nil when it did.
 	startErr atomic.Pointer[error]
 	status   notifyStatus
 	seq      atomic.Uint64
+	// badge sets the Dock badge (platform.SetBadge; tests replace it).
+	badge func(count int) error
 }
 
-// osNotifier is the part of the notification service Notify and Status use.
-type osNotifier interface {
-	CheckNotificationAuthorization() (bool, error)
-	RequestNotificationAuthorization() (bool, error)
-	SendNotification(notifications.NotificationOptions) error
+// alertsOS is the part of platform.Notifier AlertsAPI uses.
+type alertsOS interface {
+	Authorized() (bool, error)
+	RequestAuthorization() (bool, error)
+	Send(platform.Notification) error
+	Close() error
 }
 
 func newAlertsAPI(app *App) *AlertsAPI {
-	n := notifications.New()
-	s := &AlertsAPI{app: app, notifier: n, os: n, dock: dock.New()}
+	s := &AlertsAPI{app: app, badge: platform.SetBadge}
 	s.status.logf = app.logf
 	app.alerts = s
 	return s
 }
 
-// ServiceStartup starts the Wails services; one that can't start only turns its
-// feature off (a development binary has no bundle, which notifications need).
-func (s *AlertsAPI) ServiceStartup(ctx context.Context, opts application.ServiceOptions) error {
-	if err := s.notifier.ServiceStartup(ctx, opts); err != nil {
-		s.startErr.Store(&err)
-		s.status.failed(err)
-	} else {
-		s.notifier.OnNotificationResponse(s.opened)
+// start connects to the system's notification service once; an error only
+// turns notifications off (as ServiceStartup's in api_alerts.go).
+func (s *AlertsAPI) start() {
+	s.startOnce.Do(func() {
+		if s.os != nil {
+			return // a test's fake
+		}
+		n, err := platform.NewNotifier(platform.NotifierOptions{AppName: "Flint", OnClick: s.opened})
+		if err != nil {
+			s.startErr.Store(&err)
+			s.status.failed(err)
+			return
+		}
+		s.os = n
+	})
+}
+
+// close disconnects (at shutdown).
+func (s *AlertsAPI) close() {
+	if s.os != nil {
+		_ = s.os.Close()
 	}
-	_ = s.dock.ServiceStartup(ctx, opts)
-	return nil
 }
 
-func (s *AlertsAPI) ServiceShutdown() error {
-	_ = s.dock.ServiceShutdown()
-	return s.notifier.ServiceShutdown()
-}
-
-// Notify shows a notification; clicking it brings Flint forward on tab (an
-// editor tab id, may be ""). macOS asks the user for permission the first
-// time. A failure is logged once and shown in Settings ▸ Agents (Status).
+// Notify shows a notification; clicking it brings Flint forward on tab.
 func (s *AlertsAPI) Notify(title, body, tab string) error {
 	return s.status.record(s.send(title, body, tab))
 }
 
 func (s *AlertsAPI) send(title, body, tab string) error {
+	s.start()
 	if err := s.startErr.Load(); err != nil {
 		return *err
 	}
 	if err := s.authorize(); err != nil {
 		return err
 	}
-	return s.os.SendNotification(notifications.NotificationOptions{
+	return s.os.Send(platform.Notification{
 		ID:    "flint-" + strconv.FormatUint(s.seq.Add(1), 10),
 		Title: notificationText(title),
 		Body:  notificationText(body),
-		Data:  map[string]any{"tab": tab},
+		Data:  map[string]string{"tab": tab},
 	})
 }
 
-// authorize checks the OS permission, asking for it when the user has not
-// decided yet. Checked on every notification, never cached: a denial the
-// user lifts in System Settings counts from the next one.
+// authorize checks the OS permission, asking when the user has not decided.
 func (s *AlertsAPI) authorize() error {
-	ok, err := s.os.CheckNotificationAuthorization()
+	ok, err := s.os.Authorized()
 	if err == nil && !ok {
-		ok, err = s.os.RequestNotificationAuthorization()
+		ok, err = s.os.RequestAuthorization()
 	}
 	if err != nil {
 		return err
@@ -110,42 +113,46 @@ func (s *AlertsAPI) authorize() error {
 
 // Status tells Settings ▸ Agents whether notifications can be delivered.
 func (s *AlertsAPI) Status() NotificationStatus {
+	s.start()
 	if err := s.startErr.Load(); err != nil {
-		return NotificationStatus{State: notifyUnavailable, Detail: unavailableDetail(*err)}
+		return NotificationStatus{State: notifyUnavailable, Detail: gioUnavailableDetail(*err)}
 	}
-	ok, err := s.os.CheckNotificationAuthorization()
+	ok, err := s.os.Authorized()
 	switch {
 	case err != nil:
-		return NotificationStatus{State: notifyUnavailable, Detail: unavailableDetail(err)}
+		return NotificationStatus{State: notifyUnavailable, Detail: gioUnavailableDetail(err)}
 	case !ok:
 		return NotificationStatus{State: notifyDenied, Detail: deniedDetail()}
 	}
 	return s.status.view()
 }
 
-// InFront says whether Flint is the app in front of the user, as Go follows
-// it (attention.go); the UI reads it once and then follows "attention:front".
+// gioUnavailableDetail is unavailableDetail, and on Windows that this
+// window has no notifications there.
+func gioUnavailableDetail(err error) string {
+	if errors.Is(err, platform.ErrUnsupported) {
+		return "Not available in the native (Gio) window on this system: " + err.Error()
+	}
+	return unavailableDetail(err)
+}
+
+// InFront says whether Flint is the app in front of the user (attention.go).
 func (s *AlertsAPI) InFront() FrontEvent { return s.app.attn.Front() }
 
-// Test sends a test notification, asking for the permission first if the
-// user has not decided yet.
-func (s *AlertsAPI) Test() error {
-	return s.Notify("Flint", testNotificationBody, "")
-}
+// Test sends a test notification.
+func (s *AlertsAPI) Test() error { return s.Notify("Flint", testNotificationBody, "") }
 
-// SetBadge shows count on the Dock icon (0 removes it); nothing on Linux.
+// SetBadge shows count on the Dock icon (0 removes it); nothing elsewhere.
 func (s *AlertsAPI) SetBadge(count int) error {
-	if count <= 0 {
-		return s.dock.RemoveBadge()
+	err := s.badge(max(count, 0))
+	if errors.Is(err, platform.ErrUnsupported) {
+		return nil // Linux and Windows have no badge, as with Wails
 	}
-	return s.dock.SetBadge(strconv.Itoa(count))
+	return err
 }
 
-func (s *AlertsAPI) opened(result notifications.NotificationResult) {
-	if result.Error != nil {
-		return
-	}
+// opened: the user clicked a notification.
+func (s *AlertsAPI) opened(c platform.Click) {
 	s.app.raiseWindow()
-	tab, _ := result.Response.UserInfo["tab"].(string)
-	s.app.emit(eventNotificationOpen, tab)
+	s.app.emit(eventNotificationOpen, c.Data["tab"])
 }

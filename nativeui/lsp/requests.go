@@ -220,22 +220,39 @@ func (a *Area) submitRename(d *doc, p buffer.Pos, old, name string) {
 // codeActions is lib/lsp.ts codeActions: the quick-fix menu for [from, to).
 // Extensions' quick fixes (lib/editorDecorations.ts) are not in the native
 // window yet.
+// QuickFixesAt asks other areas for the quick fixes they attach at a
+// place of a file, to share the quick-fix menu (lib/lsp.ts codeActions,
+// extensionQuickFixes). It is published on the UI goroutine before the
+// language server is asked; a subscriber (shell.SubscribeDirect) calls Add
+// for each fix before Publish returns.
+type QuickFixesAt struct {
+	Path string
+	At   buffer.Pos
+	Add  func(shell.MenuItem)
+}
+
 func (a *Area) codeActions(d *doc, from, to buffer.Pos, only []string) {
 	fl, fc := d.ed.UTF16Pos(from)
 	tl, tc := d.ed.UTF16Pos(to)
 	rng := ilsp.Range{Start: ilsp.Position{Line: fl, Character: fc}, End: ilsp.Position{Line: tl, Character: tc}}
 	v := a.version(d)
 	menu := len(only) == len(menuKinds)
+	// Fixes that extensions attached to their marks here share the menu.
+	var extra []shell.MenuItem
+	a.s.Bus.Publish(QuickFixesAt{Path: d.path, At: from, Add: func(m shell.MenuItem) { extra = append(extra, m) }})
 	request(a, d, func() ([]ilsp.CodeAction, error) { return a.b.CodeActions(d.path, rng, only) },
 		func(actions []ilsp.CodeAction, err error) {
 			if err != nil {
-				a.notify(err.Error())
-				return
+				if len(extra) == 0 {
+					a.notify(err.Error())
+					return
+				}
+				actions = nil
 			}
 			if a.version(d) != v {
 				return
 			}
-			if len(actions) == 0 {
+			if len(actions) == 0 && len(extra) == 0 {
 				if menu {
 					a.notify("No quick fixes or refactorings here")
 				} else {
@@ -248,6 +265,7 @@ func (a *Area) codeActions(d *doc, from, to buffer.Pos, only []string) {
 				items = append(items, shell.MenuItem{Label: act.Title, Hint: act.Disabled, Disabled: act.Disabled != "",
 					Run: func() { a.runCodeAction(d, act) }})
 			}
+			items = append(items, extra...)
 			a.menuAt = a.caretPoint(d)
 			a.openMenu(items)
 			a.menuAt = nil

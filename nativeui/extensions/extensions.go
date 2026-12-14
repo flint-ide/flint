@@ -184,6 +184,8 @@ func Install(s *shell.Shell, b Backend) *Area {
 	shell.Subscribe(s.Bus, a.docs.clear)
 	shell.Subscribe(s.Bus, a.docs.quickFix)
 	shell.Subscribe(s.Bus, a.drawDecorations)
+	// lsp publishes it on the UI goroutine and reads the answer right away.
+	shell.SubscribeDirect(s.Bus, a.lspQuickFixes)
 	shell.Subscribe(s.Bus, a.execute)
 	a.publishSession()
 	return a

@@ -8,6 +8,7 @@ import (
 	"flint/nativeui/editor"
 	"flint/nativeui/editor/buffer"
 	"flint/nativeui/files"
+	"flint/nativeui/lsp"
 	"flint/nativeui/shell"
 )
 
@@ -76,6 +77,12 @@ func TestDecorationsInTheEditor(t *testing.T) {
 		ed.Doc().SetCursors([]buffer.Cursor{buffer.Caret(buffer.Pos{Line: 0, Col: 2})}, 0)
 		if fixes := a.fixesOnLine(p, 0, &buffer.Pos{Line: 0, Col: 2}); len(fixes) != 1 || fixes[0].label != "Fix it" {
 			t.Errorf("fixes %+v", fixes)
+		}
+		// They share the language server's quick-fix menu.
+		var shared []string
+		s.Bus.Publish(lsp.QuickFixesAt{Path: p, At: buffer.Pos{Line: 0, Col: 2}, Add: func(m shell.MenuItem) { shared = append(shared, m.Label) }})
+		if !slices.Equal(shared, []string{"Fix it"}) {
+			t.Errorf("shared %q", shared)
 		}
 		ed.Doc().SetCursors([]buffer.Cursor{buffer.Caret(buffer.Pos{Line: 1})}, 0)
 		s.Commands.Run("extensions.quickFix")

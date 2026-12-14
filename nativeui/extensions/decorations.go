@@ -30,6 +30,7 @@ import (
 	"flint/nativeui/editor"
 	"flint/nativeui/editor/buffer"
 	"flint/nativeui/files"
+	"flint/nativeui/lsp"
 	"flint/nativeui/shell"
 )
 
@@ -277,6 +278,15 @@ func (a *Area) fixesOnLine(path string, l int, at *buffer.Pos) []quickFix {
 		}
 	}
 	return out
+}
+
+// lspQuickFixes adds the quick fixes of the decorations at a place to the
+// language server's quick-fix menu (extensionQuickFixes).
+func (a *Area) lspQuickFixes(q lsp.QuickFixesAt) {
+	at := q.At
+	for _, f := range a.fixesOnLine(q.Path, at.Line, &at) {
+		q.Add(shell.MenuItem{Label: f.label, Run: f.run})
+	}
 }
 
 func (a *Area) openFixes(path string, fixes []quickFix) {

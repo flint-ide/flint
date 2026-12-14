@@ -18,6 +18,7 @@ import (
 	"slices"
 
 	"gioui.org/f32"
+	"gioui.org/io/key"
 	"gioui.org/op"
 
 	"flint/nativeui/editor/buffer"
@@ -38,6 +39,19 @@ const (
 type DiagnosticAction struct {
 	Name string
 	Run  func()
+	// RunWith, when set, is called instead of Run with the modifiers held
+	// on the click (⌥-click sends a "Fix with agent" right away).
+	RunWith func(key.Modifiers)
+}
+
+// run calls RunWith, else Run.
+func (a DiagnosticAction) run(mods key.Modifiers) {
+	switch {
+	case a.RunWith != nil:
+		a.RunWith(mods)
+	case a.Run != nil:
+		a.Run()
+	}
 }
 
 // Diagnostic is a problem in a range of the document.

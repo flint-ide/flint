@@ -774,3 +774,32 @@ func TestEscapeOrder(t *testing.T) {
 		t.Fatal("4th Esc: signature")
 	}
 }
+
+// An action's RunWith gets the click's modifiers (⌥-click sends a "Fix
+// with agent" right away).
+func TestDiagnosticActionModifiers(t *testing.T) {
+	h := newHarness(t, "package x\n\nfunc f() {\n\tbad()\n}\n")
+	var got []key.Modifiers
+	h.ed.SetDiagnostics([]Diagnostic{{From: pos(3, 1), To: pos(3, 4), Severity: SeverityError, Message: "undefined: bad",
+		Actions: []DiagnosticAction{{Name: "Fix with agent", RunWith: func(m key.Modifiers) { got = append(got, m) }}}}})
+	h.frame()
+	for _, mods := range []key.Modifiers{0, key.ModAlt} {
+		h.move(h.xOf(pos(3, 2)), h.yOf(3))
+		h.wait(lintHoverTime)
+		if _, ok := h.ed.HoverShown(); !ok {
+			t.Fatal("no hover")
+		}
+		var act image.Rectangle
+		for _, p := range h.ed.popups {
+			if p.kind == popHover && len(p.rows) > 0 {
+				act = p.rows[0]
+			}
+		}
+		c := act.Min.Add(act.Size().Div(2))
+		h.click(float32(c.X), float32(c.Y), mods)
+		h.frame()
+	}
+	if len(got) != 2 || got[0] != 0 || got[1] != key.ModAlt {
+		t.Fatalf("modifiers: %v", got)
+	}
+}

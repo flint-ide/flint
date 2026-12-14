@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"gioui.org/io/key"
+
 	as "flint/internal/agentsession"
 	"flint/nativeui/agents/agentreq"
 	"flint/nativeui/editor"
@@ -187,9 +189,11 @@ func (a *Area) FixFileProblemsWithAgent(d *doc, send bool) {
 
 // agentActions are a diagnostic's agent buttons (lspAgent.ts agentActions).
 func (a *Area) agentActions(d *doc, x *editor.Diagnostic, count int) []editor.DiagnosticAction {
-	fix := editor.DiagnosticAction{Name: "Fix with agent", Run: func() { a.FixProblemWithAgent(d, *x, false) }}
+	// ⌥-click sends right away (lspAgent.ts altClick).
+	fix := editor.DiagnosticAction{Name: "Fix with agent", RunWith: func(m key.Modifiers) { a.FixProblemWithAgent(d, *x, m.Contain(key.ModAlt)) }}
 	if count <= 1 {
 		return []editor.DiagnosticAction{fix}
 	}
-	return []editor.DiagnosticAction{fix, {Name: fmt.Sprintf("Fix all %d in file", count), Run: func() { a.FixFileProblemsWithAgent(d, false) }}}
+	return []editor.DiagnosticAction{fix, {Name: fmt.Sprintf("Fix all %d in file", count),
+		RunWith: func(m key.Modifiers) { a.FixFileProblemsWithAgent(d, m.Contain(key.ModAlt)) }}}
 }

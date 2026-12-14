@@ -745,3 +745,40 @@ func TestTidyBeforeSave(t *testing.T) {
 		t.Errorf("calls %q: organize imports, then format", calls)
 	}
 }
+
+// Extensions' quick fixes at the place share the menu, after the server's.
+func TestCodeActionsWithExtensionFixes(t *testing.T) {
+	f := &fake{actions: []ilsp.CodeAction{{ID: 3, Title: "Fix it", Kind: "quickfix"}}}
+	s, h, a := setup(t, f)
+	var menus [][]shell.MenuItem
+	var asked []QuickFixesAt
+	ran := false
+	h.Do(func() {
+		a.openMenu = func(m []shell.MenuItem) { menus = append(menus, m) }
+		shell.SubscribeDirect(s.Bus, func(q QuickFixesAt) {
+			asked = append(asked, q)
+			q.Add(shell.MenuItem{Label: "Ext fix", Run: func() { ran = true }})
+		})
+	})
+	ed := open(t, s, h, "/p/a.go", "package a\nimport \"os\"\n")
+	waitCall(t, h, f, "SignatureTriggers /p/a.go")
+	h.Do(func() { ed.Hooks.CodeActions(buffer.Pos{Line: 1, Col: 2}, buffer.Pos{Line: 1, Col: 6}, f32.Point{}) })
+	h.Eventually(t, func() bool { return len(menus) == 1 })
+	if len(asked) != 1 || asked[0].Path != "/p/a.go" || asked[0].At != (buffer.Pos{Line: 1, Col: 2}) {
+		t.Fatalf("asked %+v", asked)
+	}
+	if len(menus[0]) != 2 || menus[0][0].Label != "Fix it" || menus[0][1].Label != "Ext fix" {
+		t.Fatalf("menu %+v", menus[0])
+	}
+	h.Do(menus[0][1].Run)
+	if !ran {
+		t.Fatal("the extension's fix did not run")
+	}
+	// Only the extension has a fix: the menu still opens.
+	f.actions = nil
+	h.Do(func() { ed.Hooks.CodeActions(buffer.Pos{}, buffer.Pos{}, f32.Point{}) })
+	h.Eventually(t, func() bool { return len(menus) == 2 })
+	if len(menus[1]) != 1 || menus[1][0].Label != "Ext fix" {
+		t.Fatalf("menu %+v", menus[1])
+	}
+}

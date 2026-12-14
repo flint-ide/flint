@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"gioui.org/io/key"
+
 	ilsp "flint/internal/lsp"
 	"flint/nativeui/agents/agentreq"
 	"flint/nativeui/editor"
@@ -63,7 +65,7 @@ func TestFixWithAgent(t *testing.T) {
 	if len(ds[0].Actions) != 2 || ds[0].Actions[1].Name != "Fix with agent" {
 		t.Fatalf("%+v", ds[0].Actions)
 	}
-	h.Do(ds[0].Actions[1].Run)
+	h.Do(func() { ds[0].Actions[1].RunWith(0) })
 	h.Eventually(t, func() bool { return len(asks) == 1 })
 	r := asks[0]
 	if r.Prompt != "Fix this error reported by compiler in a.go:\n\n- a.go:3:9 error (compiler): undefined: y" || r.Send ||
@@ -74,5 +76,11 @@ func TestFixWithAgent(t *testing.T) {
 	h.Eventually(t, func() bool { return len(asks) == 2 })
 	if asks[1].Prompt != r.Prompt {
 		t.Errorf("%q", asks[1].Prompt)
+	}
+	// ⌥-click sends right away.
+	h.Do(func() { ds[0].Actions[1].RunWith(key.ModAlt) })
+	h.Eventually(t, func() bool { return len(asks) == 3 })
+	if !asks[2].Send || asks[2].Prompt != r.Prompt {
+		t.Errorf("%+v", asks[2])
 	}
 }

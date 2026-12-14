@@ -48,7 +48,7 @@ type popupArea struct {
 	r    image.Rectangle
 	kind int // popHover, popCompletion
 	rows []image.Rectangle
-	acts []func()
+	acts []func(key.Modifiers)
 }
 
 const (
@@ -372,7 +372,7 @@ func (e *Editor) drawHover(gtx layout.Context) {
 	}
 	cols := int(560 * e.pxPerDp / e.ls.cellW)
 	var lines []popLine
-	var acts []func()
+	var acts []func(key.Modifiers)
 	fg, faint := e.th.Color("--fg"), e.th.Color("--fg-faint")
 	for _, d := range h.diags {
 		bar := e.severityColor(d.Severity)
@@ -383,7 +383,7 @@ func (e *Editor) drawHover(gtx layout.Context) {
 			lines = append(lines, popLine{segs: []popSeg{{text: d.Source, c: faint}}, bar: bar})
 		}
 		for _, a := range d.Actions {
-			acts = append(acts, a.Run)
+			acts = append(acts, a.run)
 			lines = append(lines, popLine{segs: []popSeg{{text: "[" + a.Name + "]", c: e.th.Color("--accent")}}, bar: bar, action: len(acts)})
 		}
 	}
@@ -522,7 +522,7 @@ func (e *Editor) handleOverlayPointer(gtx layout.Context) {
 						if j < len(a.acts) && a.acts[j] != nil {
 							run := a.acts[j]
 							e.closeHover()
-							run()
+							run(pe.Modifiers)
 						}
 					}
 					break

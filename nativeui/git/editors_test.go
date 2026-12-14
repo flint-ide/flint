@@ -128,10 +128,11 @@ func TestMarksFollowEdits(t *testing.T) {
 	})
 	// A file not in HEAD gets no marks.
 	openEditor(t, a, s, h, "/r/new.go", "x\n")
-	h.Do(func() {})
-	if fe := a.editors["/r/new.go"]; fe.marks != nil {
-		t.Fatalf("marks for an untracked file: %+v", fe.marks)
-	}
+	h.Do(func() {
+		if fe := a.editors["/r/new.go"]; fe.marks != nil {
+			t.Errorf("marks for an untracked file: %+v", fe.marks)
+		}
+	})
 }
 
 func TestBlameCommandsWithoutAFile(t *testing.T) {

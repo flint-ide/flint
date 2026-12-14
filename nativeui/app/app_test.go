@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -168,8 +169,13 @@ func TestAlertsNotifyAndBadge(t *testing.T) {
 	h.Do(func() { s.Bus.Publish(Alert{Title: "Task", Body: "did not start", Kind: "error"}) })
 	h.Do(func() { s.Bus.Publish(Question{ID: "7", Title: "Allow?", Open: true}) })
 	h.Eventually(t, func() bool { return len(b.notified()) == 2 && b.lastBadge() == 3 })
-	if n := b.notified()[0]; n.Tab != "run:x" {
-		t.Fatalf("notice %+v", n)
+	// Each notice is sent on its own goroutine, so their order is not fixed.
+	var tabs []string
+	for _, n := range b.notified() {
+		tabs = append(tabs, n.Tab)
+	}
+	if !slices.Contains(tabs, "run:x") {
+		t.Fatalf("notices %+v", b.notified())
 	}
 	h.Do(func() { s.Bus.Publish(Question{ID: "7", Open: false}) })
 	h.Eventually(t, func() bool { return b.lastBadge() == 2 })

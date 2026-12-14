@@ -101,6 +101,10 @@ func (f *fieldCore) Selection() (start, end int) {
 	return min(a, b), max(a, b)
 }
 
+// Tag is the field's focus tag, for key filters of keys the field leaves
+// alone or that its owner takes first (a list's arrows under a search box).
+func (f *fieldCore) Tag() event.Tag { return &f.ed }
+
 // Focus gives the field the keyboard focus.
 func (f *fieldCore) Focus(gtx C) { gtx.Execute(key.FocusCmd{Tag: &f.ed}) }
 

@@ -87,6 +87,9 @@ type Props struct {
 	// ExtraMenu adds entries (after a separator) to the cell context menu;
 	// row is a source row.
 	ExtraMenu func(row, col int) []controls.Entry
+	// HeaderMenu adds entries (after a separator) to a column header's
+	// context menu.
+	HeaderMenu func(col int) []controls.Entry
 	// Empty is shown when there are no rows ("No rows").
 	Empty string
 }
@@ -918,7 +921,7 @@ func (g *Grid) headerEntries(gtx C, p Props, col int) []controls.Entry {
 		}
 	}
 	last := g.n - 1
-	return []controls.Entry{
+	e := []controls.Entry{
 		{Label: "Sort ascending", OnSelect: desc(false)},
 		{Label: "Sort descending", OnSelect: desc(true)},
 		{Label: "Clear sort", Disabled: !sorted, OnSelect: func() { g.setSort(p, nil) }},
@@ -930,6 +933,13 @@ func (g *Grid) headerEntries(gtx C, p Props, col int) []controls.Entry {
 		}},
 		{Label: "Auto-fit width", OnSelect: func() { g.autoFit(col, p) }},
 	}
+	if p.HeaderMenu != nil {
+		if extra := p.HeaderMenu(col); len(extra) > 0 {
+			e = append(e, controls.Separator())
+			e = append(e, extra...)
+		}
+	}
+	return e
 }
 
 func f32pt(x, y float32) f32.Point { return f32.Pt(x, y) }

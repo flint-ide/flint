@@ -749,3 +749,18 @@ func BenchmarkFrame100k(b *testing.B) {
 		w.Frame(func(gtx C) { g.Layout(gtx, k, p) })
 	}
 }
+
+func TestHeaderMenuAppendsTheCallersEntries(t *testing.T) {
+	x := newH(t, image.Pt(500, 300), 3, 2)
+	x.frames(1)
+	n := len(x.g.headerEntries(x.Gtx, x.p, 1))
+	var asked int = -1
+	x.p.HeaderMenu = func(col int) []controls.Entry {
+		asked = col
+		return []controls.Entry{{Label: "Filter…"}}
+	}
+	e := x.g.headerEntries(x.Gtx, x.p, 1)
+	if asked != 1 || len(e) != n+2 || e[n].Label != "" || e[n+1].Label != "Filter…" {
+		t.Errorf("entries %d (was %d), asked %d", len(e), n, asked)
+	}
+}

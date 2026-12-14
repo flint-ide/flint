@@ -201,3 +201,95 @@ func TestMenuChecksAndPickModifiers(t *testing.T) {
 		t.Fatalf("Run ran %d times", plain)
 	}
 }
+
+// A shortcut pressed right after Escape closed a picker runs, also when it
+// reached the router before the frame that closed the picker; one pressed
+// while the picker is open doesn't run, then or later.
+func TestShortcutRightAfterAPickerCloses(t *testing.T) {
+	s := New(Options{Theme: theme.Default(true)})
+	ran := 0
+	s.Commands.Register(Command{ID: "x.test", Title: "Test", Keys: "Ctrl+K", Run: func() { ran++ }})
+	var r input.Router
+	ops := new(op.Ops)
+	frame := func() {
+		ops.Reset()
+		gtx := layout.Context{Ops: ops, Source: r.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Exact(image.Pt(800, 600))}
+		s.Layout(gtx)
+		r.Frame(ops)
+	}
+	open := func() {
+		s.OpenPicker(Picker{Query: func(_ string, reply func([]PickItem)) { reply([]PickItem{{Label: "a"}}) }})
+		frame()
+		frame()
+	}
+	ctrlK := key.Event{Name: "K", Modifiers: key.ModCtrl, State: key.Press}
+	esc := key.Event{Name: key.NameEscape, State: key.Press}
+
+	open()
+	r.Queue(ctrlK)
+	frame()
+	frame()
+	if ran != 0 || !s.PickerOpen() {
+		t.Fatalf("with the picker open: ran %d, open %v", ran, s.PickerOpen())
+	}
+
+	// Escape and the shortcut in one batch, before a frame.
+	r.Queue(esc, ctrlK)
+	frame()
+	frame()
+	if s.PickerOpen() || ran != 1 {
+		t.Fatalf("Escape then the shortcut in one batch: open %v, ran %d", s.PickerOpen(), ran)
+	}
+
+	// The shortcut after the frame that closed the picker.
+	open()
+	r.Queue(esc)
+	frame()
+	r.Queue(ctrlK)
+	frame()
+	if s.PickerOpen() || ran != 2 {
+		t.Fatalf("the shortcut a frame after Escape: open %v, ran %d", s.PickerOpen(), ran)
+	}
+}
+
+// Only a pointer move selects the picker row under it: a pointer at rest
+// doesn't take the selection back from the arrow keys, nor from rows that
+// changed under it as the query was typed.
+func TestPickerRowFollowsPointerMovesOnly(t *testing.T) {
+	s := New(Options{Theme: theme.Default(true)})
+	var r input.Router
+	ops := new(op.Ops)
+	frame := func() {
+		ops.Reset()
+		gtx := layout.Context{Ops: ops, Source: r.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Exact(image.Pt(800, 600))}
+		s.Layout(gtx)
+		r.Frame(ops)
+	}
+	rows := make([]PickItem, 30)
+	for i := range rows {
+		rows[i].Label = "row"
+	}
+	s.OpenPicker(Picker{Query: func(_ string, reply func([]PickItem)) { reply(rows) }})
+	frame()
+	frame()
+	r.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: f32.Pt(400, 250)})
+	frame()
+	under := s.PickerSelected()
+	if under == 0 {
+		t.Fatal("moving the pointer over a row didn't select it")
+	}
+	r.Queue(key.Event{Name: key.NameDownArrow, State: key.Press})
+	frame()
+	frame()
+	if got := s.PickerSelected(); got != under+1 {
+		t.Fatalf("after Down with the pointer at rest: selected %d, want %d", got, under+1)
+	}
+	s.RefreshPicker() // the rows change under the pointer
+	frame()
+	frame()
+	if got := s.PickerSelected(); got == under {
+		t.Fatal("rows changing under a pointer at rest selected the row under it")
+	}
+}

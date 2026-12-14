@@ -4,7 +4,9 @@ import (
 	"image"
 	"slices"
 
+	"gioui.org/io/event"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -79,6 +81,11 @@ type pickerState struct {
 	clicks  []widget.Clickable
 	acts    [][]widget.Clickable
 	focus   bool
+	// moveTag gets the pointer's moves over the card; moved says it moved
+	// in this frame: only a move selects the row under the pointer (the
+	// web's onMouseMove), not rows changing under a pointer at rest.
+	moveTag bool
+	moved   bool
 }
 
 // OpenPicker shows a picker (replacing one that is open).
@@ -287,6 +294,13 @@ func (s *Shell) layoutPicker(gtx C) {
 		s.picker = nil
 		return
 	}
+	st.moved = false
+	for {
+		if _, ok := gtx.Event(pointer.Filter{Target: &st.moveTag, Kinds: pointer.Move}); !ok {
+			break
+		}
+		st.moved = true
+	}
 	layout.N.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Min = image.Point{}
 		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X*92/100, gtx.Dp(640))
@@ -333,6 +347,11 @@ func (s *Shell) layoutPicker(gtx C) {
 			BlockPointer(gtx, &st.items)
 			area.Pop()
 			rec.Call.Add(gtx.Ops)
+			area = clip.Rect{Max: rec.Dims.Size}.Push(gtx.Ops)
+			pass := pointer.PassOp{}.Push(gtx.Ops)
+			event.Op(gtx.Ops, &st.moveTag)
+			pass.Pop()
+			area.Pop()
 			return rec.Dims
 		})
 	})
@@ -340,7 +359,7 @@ func (s *Shell) layoutPicker(gtx C) {
 
 func (s *Shell) pickRow(gtx C, st *pickerState, i int) D {
 	it := st.items[i]
-	if st.clicks[i].Hovered() {
+	if st.moved && st.clicks[i].Hovered() {
 		st.sel = i
 	}
 	right := dp(10) + unit.Dp(24*len(it.Actions))

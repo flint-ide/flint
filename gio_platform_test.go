@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -92,8 +93,14 @@ func TestGioAlertsAPI(t *testing.T) {
 }
 
 func TestGioSingleInstanceID(t *testing.T) {
-	// The ID is one platform.ClaimInstance takes.
-	in, err := platform.ClaimInstance(platform.InstanceOptions{ID: singleInstanceID("/x/config"), Dir: t.TempDir()})
+	// The ID is one platform.ClaimInstance takes. Not t.TempDir: on macOS
+	// its path is long enough to push the socket past the 104-byte limit.
+	dir, err := os.MkdirTemp("", "fl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	in, err := platform.ClaimInstance(platform.InstanceOptions{ID: singleInstanceID("/x/config"), Dir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}

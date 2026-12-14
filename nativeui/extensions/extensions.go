@@ -80,6 +80,9 @@ type Backend interface {
 
 	// PickFolder is the folder picker ("" when cancelled).
 	PickFolder() (string, error)
+	// ActiveFeatures are the features Go built (AppAPI.Features), for
+	// Settings ▸ Extensions ▸ Built-in.
+	ActiveFeatures() []string
 	// UpdateSettings saves change(the "extensions" settings in use) the way
 	// Settings does; the settings area follows through settings:changed.
 	UpdateSettings(change func(fext.Settings) fext.Settings) error
@@ -248,6 +251,7 @@ func (a *Area) setList(list []host.Info) {
 		a.status[i.ID] = m
 	}
 	a.syncContributions(list)
+	a.mgr.syncPages()
 	a.setPanels(list)
 	a.syncTabs()
 	a.docs.resync()

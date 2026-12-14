@@ -40,19 +40,21 @@ type page struct {
 // platform follow it, as the web UI's isMac() does.
 var isMac = runtime.GOOS == "darwin"
 
-// pages are Flint's own pages that the native window has. Machines (35),
-// AI in the Editor (80), Language Servers (90), Debugger (95), Windows
-// (150) and the pages of feature modules and extensions are not here yet
-// (docs/design/native-ui.md, Open points).
+// pages are Flint's own pages (SECTIONS). Windows (150) is added while Go
+// says it applies, and other areas add theirs (AddPage): allPages.
 func pages() []page {
 	ps := []page{
 		{"appearance", "Appearance", 10},
 		{"editor", "Editor", 20},
 		{"terminal", "Terminal", 30},
+		{"machines", "Machines", 35},
 		{"accounts", "Accounts", 40},
 		{"agents", "Agents", 50},
 		{"agentContext", "Agent Context", 60},
 		{"usage", "Usage", 70},
+		{"editorAi", "AI in the Editor", 80},
+		{"lsp", "Language Servers", 90},
+		{"debugger", "Debugger", 95},
 	}
 	if !isMac { // only Linux has something to set here (WatchSection)
 		ps = append(ps, page{"watch", "File Watching", 100})
@@ -93,7 +95,7 @@ func get[T any](v *view, id string) *T {
 
 // show makes id the page shown.
 func (v *view) show(id string) {
-	for _, p := range pages() {
+	for _, p := range v.allPages() {
 		if p.id == id {
 			if v.section != id {
 				v.leavePage()
@@ -129,6 +131,20 @@ func (v *view) enterPage() {
 		v.a.loadAccounts()
 	case "agents":
 		v.a.loadNotificationStatus()
+	case "machines":
+		v.a.loadMachines()
+	case "editorAi":
+		v.a.loadAPIKey()
+	case "lsp":
+		v.a.loadLanguages()
+	case "debugger":
+		v.a.loadDebugTools()
+	case "windows":
+		v.a.loadUnconfined()
+	default:
+		if p := v.contributedPage(v.section); p != nil && p.Shown != nil {
+			p.Shown()
+		}
 	}
 }
 
@@ -156,7 +172,7 @@ func (v *view) layoutNav(gtx C) D {
 	gtx.Constraints = layout.Exact(image.Pt(w, gtx.Constraints.Max.Y))
 	shell.FillMax(gtx, v.c("--bg-sidebar"))
 	shell.Fill(gtx, v.c("--border"), image.Rect(w-gtx.Dp(1), 0, w, gtx.Constraints.Max.Y))
-	ps := pages()
+	ps := v.allPages()
 	children := make([]layout.FlexChild, 0, len(ps))
 	for _, p := range ps {
 		b := v.nav[p.id]
@@ -248,6 +264,22 @@ func (v *view) items() []layout.Widget {
 		out = append(out, v.keymapPage()...)
 	case "import":
 		out = append(out, v.importPage()...)
+	case "machines":
+		out = append(out, v.machinesPage()...)
+	case "editorAi":
+		out = append(out, v.editorAiPage()...)
+	case "lsp":
+		out = append(out, v.lspPage()...)
+	case "debugger":
+		out = append(out, v.debuggerPage()...)
+	case "windows":
+		if v.a.unconfined != nil && v.a.unconfined.Applies {
+			out = append(out, v.windowsPage()...)
+		}
+	default:
+		if p := v.contributedPage(v.section); p != nil && p.Rows != nil {
+			out = append(out, p.Rows(&Form{v: v, page: p.ID})...)
+		}
 	}
 	return out
 }
@@ -397,6 +429,32 @@ func (v *view) toggle(id string, on, disabled bool, set func(bool)) layout.Widge
 	}
 }
 
+// checkbox is a Checkbox showing on; set gets the new state.
+func (v *view) checkbox(id string, on, disabled bool, set func(bool)) layout.Widget {
+	return func(gtx C) D {
+		c := get[controls.Checkbox](v, id)
+		c.Checked = on
+		d := c.Layout(gtx, v.k, controls.CheckboxProps{Disabled: disabled})
+		if c.Changed() && !disabled {
+			set(c.Checked)
+		}
+		return d
+	}
+}
+
+// selectField is a Select showing value; set gets the chosen one.
+func (v *view) selectField(id, value string, options []controls.Option, disabled bool, set func(string)) layout.Widget {
+	return func(gtx C) D {
+		sel := get[controls.Select](v, id)
+		sel.Value = value
+		d := sel.Layout(gtx, v.k, controls.SelectProps{Options: options, Size: controls.SM, Disabled: disabled})
+		if sel.Changed() && !disabled {
+			set(sel.Value)
+		}
+		return d
+	}
+}
+
 // switchRow is a row with a switch.
 func (v *view) switchRow(id, label, hint string, on bool, set func(bool), extra ...layout.Widget) layout.Widget {
 	return v.row(label, hint, append([]layout.Widget{v.toggle(id, on, false, set)}, extra...)...)
@@ -514,6 +572,10 @@ type areaField struct {
 }
 
 func (v *view) area(id, value, placeholder string, parse func(string) (save func(), errText string)) layout.Widget {
+	return v.areaField(id, value, placeholder, false, parse)
+}
+
+func (v *view) areaField(id, value, placeholder string, disabled bool, parse func(string) (save func(), errText string)) layout.Widget {
 	return func(gtx C) D {
 		f := get[areaField](v, id)
 		if !f.init || value != f.value {
@@ -522,7 +584,7 @@ func (v *view) area(id, value, placeholder string, parse func(string) (save func
 			_, f.err = parse(value)
 		}
 		d := width(420, func(gtx C) D {
-			return f.ta.Layout(gtx, v.k, controls.TextAreaProps{Size: controls.SM, Mono: true, Placeholder: placeholder, Error: f.err})
+			return f.ta.Layout(gtx, v.k, controls.TextAreaProps{Size: controls.SM, Mono: true, Placeholder: placeholder, Error: f.err, Disabled: disabled})
 		})(gtx)
 		if f.ta.Changed() {
 			_, f.err = parse(f.ta.Text())

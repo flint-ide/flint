@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"testing"
 
 	"flint/internal/extensions/host"
 )
@@ -21,4 +22,11 @@ func init() {
 			host.DecorationsEvent{Extension: "x.y", Set: "x.y.s", Path: "/p/a.go", Version: 2}},
 		gioEventCase{host.EventDecorationsCleared, []any{host.ClearDecorationsEvent{Extension: "x.y"}}, host.ClearDecorationsEvent{Extension: "x.y"}},
 	)
+}
+
+// Built-in reads the features Go built; none without AppAPI.
+func TestGioExtensionsActiveFeatures(t *testing.T) {
+	if (gioExtensions{}).ActiveFeatures() != nil {
+		t.Error("features without AppAPI")
+	}
 }

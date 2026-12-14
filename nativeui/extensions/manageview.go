@@ -12,13 +12,12 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
-	"gioui.org/widget"
-	"gioui.org/widget/material"
 
 	"flint/internal/extensions/host"
 	"flint/internal/extensions/index"
 	"flint/internal/extensions/manifest"
 	fext "flint/internal/features/extensions"
+	nsettings "flint/nativeui/settings"
 	"flint/nativeui/shell"
 	"flint/nativeui/widgets/controls"
 )
@@ -29,13 +28,11 @@ type (
 	D = layout.Dimensions
 )
 
-// manageView is the Extensions tab's content: the pages on the left, the
-// chosen one on the right, like the Settings tab.
+// manageView draws the Settings pages of the extensions area: Settings ▸
+// Extensions and the extensions' own settings pages.
 type manageView struct {
 	m       *manager
 	k       *controls.Kit
-	page    string
-	list    widget.List
 	state   map[string]any // controls by id, kept between frames
 	form    sourceForm
 	adding  bool
@@ -43,8 +40,7 @@ type manageView struct {
 }
 
 func newManageView(m *manager) *manageView {
-	v := &manageView{m: m, k: controls.NewKit(m.a.s.Theme, m.a.s.UIShaper), page: MainPage, state: map[string]any{}}
-	v.list.Axis = layout.Vertical
+	v := &manageView{m: m, k: controls.NewKit(m.a.s.Theme, m.a.s.UIShaper), state: map[string]any{}}
 	return v
 }
 
@@ -57,12 +53,10 @@ func get[T any](v *manageView, id string) *T {
 	return t
 }
 
-type navPage struct{ id, label string }
-
-// pages: Extensions, then a page per extension with settings (model.ts
-// settingsPages).
+// pageIDs: a page per extension with settings (model.ts settingsPages),
+// by id, with its label.
 func (v *manageView) pages() []navPage {
-	out := []navPage{{MainPage, "Extensions"}}
+	var out []navPage
 	for _, i := range v.m.a.list {
 		if contributes(i) && i.Settings != nil && len(i.Settings.Properties) > 0 {
 			label := i.Settings.Title
@@ -75,93 +69,9 @@ func (v *manageView) pages() []navPage {
 	return out
 }
 
-func (v *manageView) show(page string) {
-	if page != v.page {
-		v.list.Position = layout.Position{}
-	}
-	v.page = page
-	if page == MainPage {
-		v.m.entered()
-	}
-	v.m.a.s.Invalidate()
-}
-
-// SetActive: shown again, the page loads again (the web UI's effects).
-func (v *manageView) SetActive(on bool) {
-	if on && v.page == MainPage {
-		v.m.entered()
-	}
-}
-
-// Dispose: the tab was closed.
-func (v *manageView) Dispose() { v.m.isOpen = false }
+type navPage struct{ id, label string }
 
 func (v *manageView) c(name string) color.NRGBA { return v.m.a.s.Color(name) }
-
-// Layout draws the tab.
-func (v *manageView) Layout(gtx C) D {
-	size := gtx.Constraints.Max
-	shell.FillMax(gtx, v.c("--bg-editor"))
-	ps := v.pages()
-	if !slices.ContainsFunc(ps, func(p navPage) bool { return p.id == v.page }) {
-		v.page = MainPage // the extension went
-	}
-	layout.Flex{}.Layout(gtx,
-		layout.Rigid(func(gtx C) D { return v.nav(gtx, ps) }),
-		layout.Flexed(1, v.body),
-	)
-	return D{Size: size}
-}
-
-func (v *manageView) nav(gtx C, ps []navPage) D {
-	w := gtx.Dp(170)
-	gtx.Constraints = layout.Exact(image.Pt(w, gtx.Constraints.Max.Y))
-	shell.FillMax(gtx, v.c("--bg-sidebar"))
-	shell.Fill(gtx, v.c("--border"), image.Rect(w-gtx.Dp(1), 0, w, gtx.Constraints.Max.Y))
-	children := make([]layout.FlexChild, 0, len(ps))
-	for _, p := range ps {
-		children = append(children, layout.Rigid(func(gtx C) D {
-			b := get[controls.Button](v, "nav."+p.id)
-			variant := controls.Ghost
-			if p.id == v.page {
-				variant = controls.Tint
-			}
-			d := layout.Inset{Bottom: 2}.Layout(gtx, func(gtx C) D {
-				return b.Layout(gtx, v.k, controls.ButtonProps{Label: p.label, Variant: variant, Size: controls.SM, Block: true})
-			})
-			if b.Clicked() {
-				v.show(p.id)
-			}
-			return d
-		}))
-	}
-	return layout.Inset{Top: 16, Bottom: 16, Left: 8, Right: 9}.Layout(gtx, func(gtx C) D {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
-	})
-}
-
-func (v *manageView) body(gtx C) D {
-	var items []layout.Widget
-	if v.page == MainPage {
-		items = v.mainPage()
-	} else {
-		items = v.settingsPage(strings.TrimPrefix(v.page, "extension:"))
-	}
-	return material.List(v.m.a.s.Mat, &v.list).Layout(gtx, len(items), func(gtx C, i int) D {
-		in := layout.Inset{Left: 28, Right: 28}
-		if i == 0 {
-			in.Top = 18
-		}
-		if i == len(items)-1 {
-			in.Bottom = 40
-		}
-		return in.Layout(gtx, func(gtx C) D {
-			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(760))
-			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			return items[i](gtx)
-		})
-	})
-}
 
 // ---- text and rows ----
 
@@ -397,7 +307,7 @@ func (v *manageView) draft(id, placeholder string, value *string) layout.Widget 
 
 // ---- Settings ▸ Extensions ----
 
-func (v *manageView) mainPage() []layout.Widget {
+func (v *manageView) mainPage(f *nsettings.Form) []layout.Widget {
 	a := v.m.a
 	s := a.settings
 	out := []layout.Widget{
@@ -412,6 +322,7 @@ func (v *manageView) mainPage() []layout.Widget {
 			v.button("reload", "Reload Installed", controls.Plain, false, func() { a.load(true, nil) }),
 		),
 	}
+	out = append(out, v.builtinSection(f)...)
 	out = append(out, v.indexSection()...)
 	out = append(out, v.catalogSection()...)
 	out = append(out, v.sourcesSection()...)

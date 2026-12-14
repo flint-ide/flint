@@ -95,8 +95,11 @@ type Area struct {
 	lists     map[string]*listed
 	listSeq   map[string]int
 	schedules []fw.ScheduleView
-	costs     map[string]*fw.RunCost
-	busy      map[string]bool
+	// The agents of Settings ▸ Workflows' fallback picker.
+	settingsAgents  []string
+	settingsDefault string
+	costs           map[string]*fw.RunCost
+	busy            map[string]bool
 
 	timer    *time.Timer
 	timerGen int
@@ -113,6 +116,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 	a := &Area{s: s, b: b, u: cards.New(s), lists: map[string]*listed{}, listSeq: map[string]int{},
 		costs: map[string]*fw.RunCost{}, busy: map[string]bool{}, runTabs: map[string]*runTab{}, diagrams: map[string]*diagram{}}
 	a.panel = newPanel(a)
+	a.addSettingsPage()
 	if _, err := s.AddPanel(shell.SidePanel{ID: PanelID, Title: "Workflows", Icon: "workflow", Order: 16, Content: a.panel,
 		Badge:   func() int { return NeedsYouCount(a.runs) },
 		Command: &shell.PanelCommand{ID: "workflows.show", Title: "Show Workflows", Category: "Workflows", Keywords: keywords}}); err != nil {

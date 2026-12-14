@@ -40,6 +40,7 @@ type fakeBackend struct {
 	themes   []Theme
 	dark     bool
 	checkMsg string
+	tools    fakeTools
 }
 
 type saveCall struct {

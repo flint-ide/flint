@@ -241,6 +241,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 
 	shell.Subscribe(s.Bus, func(e settings.Changed) { a.machines = slices.Clone(e.Settings.Machines) })
 	shell.Subscribe(s.Bus, func(st iremote.MachineStatus) { a.statuses = WithStatus(a.statuses, st) })
+	shell.Subscribe(s.Bus, func(e settings.MachineWorkspaceRequest) { a.OpenMachineWorkspace(e.Machine) })
 	shell.Subscribe(s.Bus, a.workspaceStatus)
 	shell.Subscribe(s.Bus, a.changed)
 	shell.Subscribe(s.Bus, a.searchBatch)

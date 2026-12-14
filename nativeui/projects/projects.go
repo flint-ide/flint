@@ -138,6 +138,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 		collapsed: map[string]bool{"done": true}, clones: map[string]*CloneState{}, loadSeq: map[string]int{},
 		boards: map[string]*board{}, wantFolders: map[string]bool{}}
 	a.panel = newPanel(a)
+	a.addSettingsPage()
 	if _, err := s.AddPanel(shell.SidePanel{ID: PanelID, Title: "Projects", Icon: "board", Order: 18, Content: a.panel,
 		Command: &shell.PanelCommand{Keywords: "backlog items board plan work todo delegate agents tasks"}}); err != nil {
 		panic("projects: " + err.Error())

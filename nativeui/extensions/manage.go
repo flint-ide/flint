@@ -2,25 +2,28 @@ package extensions
 
 import (
 	"slices"
+	"strings"
+
+	"gioui.org/layout"
 
 	"flint/internal/extensions/catalog"
 	"flint/internal/extensions/host"
 	"flint/internal/extensions/sources"
 	fext "flint/internal/features/extensions"
+	nsettings "flint/nativeui/settings"
 	"flint/nativeui/shell"
 )
 
-// The Extensions tab: Settings ▸ Extensions (ExtensionsSection.tsx with
+// Settings ▸ Extensions (ExtensionsSection.tsx with BuiltinExtensions,
 // IndexSection, CatalogSection and SourcesSection, and their stores) and
-// the pages of the extensions' own settings (ExtensionSettingsPage.tsx).
-// The web UI has them as pages of the Settings tab; the native Settings
-// tab has no way for an area to add a page, so they are a tab of their
-// own with the same pages.
+// the pages of the extensions' own settings (ExtensionSettingsPage.tsx):
+// pages of the Settings tab, as in the web UI (nsettings.AddPage).
 
-// ManageKind and ManageTabID are the Extensions tab's.
+// MainOrder and ExtensionOrder place the pages among Settings' own
+// (features/extensions/index.ts, model.ts EXTENSION_ORDER).
 const (
-	ManageKind  = "extensions"
-	ManageTabID = "extensions"
+	MainOrder      = 155
+	ExtensionOrder = 1000
 )
 
 // MainPage is the Extensions page; an extension's settings page is
@@ -28,9 +31,11 @@ const (
 const MainPage = "extensions"
 
 type manager struct {
-	a      *Area
-	view   *manageView
-	isOpen bool // the tab is open
+	a     *Area
+	view  *manageView
+	pages map[string]func() // the extensions' settings pages added, by page id
+	// active are the features Go built (AppAPI.Features), for Built-in.
+	active []string
 
 	index struct {
 		status  *fext.IndexStatus
@@ -55,32 +60,50 @@ type manager struct {
 }
 
 func newManager(a *Area) *manager {
-	m := &manager{a: a, logs: map[string]string{}}
+	m := &manager{a: a, logs: map[string]string{}, pages: map[string]func(){}}
 	m.sources.errs = map[string]string{}
 	m.view = newManageView(m)
+	nsettings.AddPage(a.s, nsettings.Page{ID: MainPage, Title: "Extensions", Order: MainOrder,
+		Rows: m.view.mainPage, Shown: m.entered})
 	return m
 }
 
-// open opens (or shows) the Extensions tab at page ("" the Extensions page).
+// syncPages adds a Settings page for each extension with settings and
+// removes those of the others (model.ts settingsPages).
+func (m *manager) syncPages() {
+	want := map[string]bool{}
+	for _, p := range m.view.pages() {
+		want[p.id] = true
+		id, label := p.id, p.label
+		if remove, ok := m.pages[id]; ok {
+			remove() // the title may have changed
+		}
+		m.pages[id] = nsettings.AddPage(m.a.s, nsettings.Page{ID: id, Title: label, Order: ExtensionOrder,
+			Rows: func(*nsettings.Form) []layout.Widget {
+				return m.view.settingsPage(strings.TrimPrefix(id, "extension:"))
+			}})
+	}
+	for id, remove := range m.pages {
+		if !want[id] {
+			remove()
+			delete(m.pages, id)
+		}
+	}
+}
+
+// open opens Settings at page ("" the Extensions page).
 func (m *manager) open(page string) {
 	if page == "" {
 		page = MainPage
 	}
-	m.view.show(page)
-	if !m.isOpen {
-		m.isOpen = true
-		m.a.s.OpenTab(shell.Tab{ID: ManageTabID, Kind: ManageKind, Title: "Extensions", Content: m.view})
-		return
+	if !m.a.s.Bus.Publish(nsettings.OpenRequest{Page: page}) {
+		m.a.s.Toast("Settings are not in this window", shell.ToastError)
 	}
-	m.a.s.ActivateTab(ManageTabID)
 }
 
-// OpenManager opens the Extensions tab at page ("" for Extensions, or
+// OpenManager opens Settings at page ("" for Extensions, or
 // "extension:<id>").
 func (a *Area) OpenManager(page string) { a.mgr.open(page) }
-
-// ManagerPage is the page the Extensions tab shows.
-func (a *Area) ManagerPage() string { return a.mgr.view.page }
 
 // entered: the Extensions page is shown (its effects in the web UI).
 func (m *manager) entered() {
@@ -88,6 +111,7 @@ func (m *manager) entered() {
 	m.loadIndex()
 	m.loadCatalog(false)
 	m.loadSources(nil)
+	m.loadActive()
 }
 
 // ---- index (indexStore.ts) ----

@@ -16,7 +16,7 @@ import (
 )
 
 // The extensions area (nativeui/extensions): panels, tab views, commands,
-// status items, decorations and the Extensions tab, on extensions.API.
+// status items, decorations and the Settings ▸ Extensions pages, on extensions.API.
 
 func init() {
 	registerGioArea(gioArea{name: "extensions", order: 1000, install: func(env *gioAreaEnv) func() {
@@ -27,6 +27,7 @@ func init() {
 		g := gioExtensions{api: api}
 		g.ws, _ = gioService[*WorkspaceAPI](env)
 		g.st, _ = gioService[*SettingsAPI](env)
+		g.app, _ = gioService[*AppAPI](env)
 		a := nativeext.Install(env.shell, g)
 		return a.Start
 	}})
@@ -49,6 +50,15 @@ type gioExtensions struct {
 	api *extensions.API
 	ws  *WorkspaceAPI
 	st  *SettingsAPI
+	app *AppAPI // the features Go built (Settings ▸ Extensions ▸ Built-in)
+}
+
+// ActiveFeatures is AppAPI.Features (none without AppAPI).
+func (g gioExtensions) ActiveFeatures() []string {
+	if g.app == nil {
+		return nil
+	}
+	return g.app.Features()
 }
 
 func (g gioExtensions) List() []host.Info                         { return g.api.List() }

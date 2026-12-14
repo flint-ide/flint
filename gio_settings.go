@@ -31,6 +31,10 @@ func init() {
 		g.acc, _ = gioService[*AccountsAPI](env)
 		g.alerts, _ = gioService[*AlertsAPI](env)
 		g.ext, _ = gioService[*extensions.API](env)
+		g.machines, _ = gioService[*MachinesAPI](env)
+		g.completions, _ = gioService[*CompletionsAPI](env)
+		g.lsp, _ = gioService[*LSPAPI](env)
+		g.debug, _ = gioService[*DebugAPI](env)
 		a := nativesettings.Install(env.shell, g)
 		return a.Start
 	}})
@@ -58,6 +62,11 @@ type gioSettings struct {
 	alerts *AlertsAPI
 	ext    *extensions.API
 	app    *App
+	// The pages of gio_settings_tools.go; each may be missing (nil).
+	machines    *MachinesAPI
+	completions *CompletionsAPI
+	lsp         *LSPAPI
+	debug       *DebugAPI
 }
 
 func (g gioSettings) Load() nativesettings.View { return gioSettingsView(g.api.Load()) }

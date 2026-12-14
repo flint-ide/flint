@@ -4,6 +4,7 @@ import (
 	"image"
 	"time"
 
+	"gioui.org/io/input"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -21,12 +22,14 @@ import (
 	"flint/internal/extensions/host"
 	"flint/internal/extensions/manifest"
 	"flint/internal/extensions/sources"
+	"flint/internal/feature"
 	fext "flint/internal/features/extensions"
 	isettings "flint/internal/settings"
 	"flint/nativeui/editor"
 	"flint/nativeui/extviews"
 	"flint/nativeui/files"
 	nsettings "flint/nativeui/settings"
+	"flint/nativeui/settings/settingstest"
 	"flint/nativeui/shell"
 	"flint/nativeui/shell/shelltest"
 	"flint/nativeui/terminals"
@@ -130,6 +133,11 @@ func (f *fakeBackend) UpdateSettings(change func(fext.Settings) fext.Settings) e
 	f.mu.Unlock()
 	f.record("UpdateSettings")
 	return nil
+}
+
+func (f *fakeBackend) ActiveFeatures() []string {
+	f.record("ActiveFeatures")
+	return []string{"todo", "database", "projects"}
 }
 
 func (f *fakeBackend) settings() fext.Settings {
@@ -325,20 +333,51 @@ func TestDocumentsAndDecorations(t *testing.T) {
 func TestManagerAndSettings(t *testing.T) {
 	ext := host.Info{ID: "a.stats", Name: "Stats", Version: "1.0.0", Enabled: true, State: "running",
 		Settings: &manifest.Schema{Properties: []manifest.Property{{Key: "site", Type: "string", Default: ""}}}}
-	s, h, b, a := start(t, ext)
+	s, h := shelltest.New(t, false)
+	sa, sb := settingstest.Install(t, s, h, isettings.Default())
+	b := &fakeBackend{}
+	b.set([]host.Info{ext})
+	var a *Area
+	h.Do(func() { a = Install(s, b); a.Start() })
+	h.Eventually(t, func() bool { return a.loaded })
 	h.Do(func() { s.Commands.Run("extensions.show") })
 	h.Eventually(t, func() bool {
 		c := b.called()
-		return slices.Contains(c, "Catalog") && slices.Contains(c, "Index") && slices.Contains(c, "Sources")
+		return slices.Contains(c, "Catalog") && slices.Contains(c, "Index") && slices.Contains(c, "Sources") && slices.Contains(c, "ActiveFeatures")
 	})
+	var r input.Router
 	h.Do(func() {
-		if s.ActiveTab() != ManageTabID || a.ManagerPage() != MainPage {
-			t.Errorf("tab %q page %q", s.ActiveTab(), a.ManagerPage())
+		// Settings ▸ Extensions at 155 (after Windows' 150, before Import),
+		// and the extension's own page at 1000.
+		got := sa.Pages()
+		if i := slices.Index(got, MainPage); i < 0 || got[i+1] != "import" || got[len(got)-1] != "extension:a.stats" {
+			t.Errorf("pages %v", got)
 		}
+		if s.ActiveTab() != nsettings.TabID {
+			t.Errorf("tab %q", s.ActiveTab())
+		}
+		settingstest.Frame(s, &r)
+		settingstest.Frame(s, &r)
 		pages := a.mgr.view.pages()
-		if len(pages) != 2 || pages[1] != (navPage{"extension:a.stats", "Stats"}) {
+		if len(pages) != 1 || pages[0] != (navPage{"extension:a.stats", "Stats"}) {
 			t.Errorf("pages %v", pages)
 		}
+		// Built-in: Workflows is not built (switched off before the start).
+		f := sa.PageForm(MainPage)
+		setFeature(f, "database", false)
+		setFeature(f, "workflows", true)
+	})
+	sb.Saved(t, h, func(st isettings.Settings) bool {
+		e := feature.Section.Get(st).Enabled
+		on, set := e["workflows"]
+		return e["database"] == false && len(e) == 1 && !set && !on
+	})
+	h.Do(func() {
+		settingstest.Frame(s, &r)
+		setFeature(sa.PageForm(MainPage), "database", true)
+	})
+	sb.Saved(t, h, func(st isettings.Settings) bool { return len(feature.Section.Get(st).Enabled) == 0 })
+	h.Do(func() {
 		a.mgr.setFlag(false, "a.stats", false)
 		a.mgr.setValue("a.stats", "site", "acme.dev")
 		a.mgr.addSource(sources.Source{Repo: "acme/ext"})
@@ -374,13 +413,20 @@ func TestManagerAndSettings(t *testing.T) {
 	})
 	// Every page draws.
 	h.Do(func() {
-		tab, _ := s.Tab(ManageTabID)
-		frame(tab.Content)
+		settingstest.Frame(s, &r)
 		a.OpenManager("extension:a.stats")
-		frame(tab.Content)
-		if a.ManagerPage() != "extension:a.stats" {
-			t.Errorf("page %q", a.ManagerPage())
+	})
+	h.Do(func() {
+		settingstest.Frame(s, &r)
+		if sa.PageForm("extension:a.stats") == nil {
+			t.Error("no page for the extension's settings")
 		}
+		// The extension went: so did its page.
+		a.setList(nil)
+		if slices.Contains(sa.Pages(), "extension:a.stats") {
+			t.Error("page of a removed extension")
+		}
+		settingstest.Frame(s, &r)
 	})
 }
 

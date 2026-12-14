@@ -25,6 +25,8 @@ import (
 // Backend is the todo feature's API (internal/features/todo.API).
 type Backend interface {
 	Scan(exclude []string) (itodo.Result, error)
+	// AutoExcluded lists the folder names always skipped (Settings ▸ TODO List).
+	AutoExcluded() []string
 }
 
 // PanelID is the web UI's panel id.
@@ -45,6 +47,7 @@ type Area struct {
 	items     []itodo.Item
 	truncated bool
 	skipped   []string
+	auto      []string // AutoExcluded, for Settings ▸ TODO List
 	scanning  bool
 	again     bool // a scan was asked while one ran
 	err       string
@@ -63,6 +66,7 @@ type Area struct {
 func Install(s *shell.Shell, b Backend) *Area {
 	a := &Area{s: s, b: b, tags: map[string]bool{}}
 	a.p = newPanel(a)
+	a.addSettingsPage()
 	if _, err := s.AddPanel(shell.SidePanel{ID: PanelID, Title: "TODO", Icon: "checkbox", Order: 70, Content: a.p,
 		Command: &shell.PanelCommand{Title: "TODO List", Keywords: "fixme hack xxx bug notes comments"}}); err != nil {
 		panic("todo: " + err.Error())

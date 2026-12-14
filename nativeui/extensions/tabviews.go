@@ -42,9 +42,6 @@ func (a *Area) registerTabKinds() {
 	if _, err := a.s.RegisterTabKind(shell.TabKind{ID: ContribKind}); err != nil {
 		a.s.Toast(err.Error(), shell.ToastError)
 	}
-	if _, err := a.s.RegisterTabKind(shell.TabKind{ID: ManageKind, Icon: "puzzle"}); err != nil {
-		a.s.Toast(err.Error(), shell.ToastError)
-	}
 }
 
 // tabView is the extension's contributed tab view of this id, if it offers

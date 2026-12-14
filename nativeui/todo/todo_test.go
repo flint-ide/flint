@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"gioui.org/io/input"
 	"gioui.org/layout"
 	"gioui.org/op"
 
@@ -16,6 +17,7 @@ import (
 	itodo "flint/internal/todo"
 	"flint/nativeui/files"
 	"flint/nativeui/settings"
+	"flint/nativeui/settings/settingstest"
 	"flint/nativeui/shell"
 	"flint/nativeui/shell/shelltest"
 )
@@ -144,4 +146,43 @@ func TestTodoGroupingFilterAndOpen(t *testing.T) {
 	if !slices.Equal(Tags, []string{"TODO", "FIXME", "HACK", "XXX", "BUG"}) {
 		t.Fatal("tags")
 	}
+}
+
+func (f *fake) AutoExcluded() []string { return []string{"node_modules", ".venv"} }
+
+// Settings ▸ TODO List: listed at 130, opened by OpenRequest, reading and
+// writing "todoExclude".
+func TestTodoSettingsPage(t *testing.T) {
+	s, h := shelltest.New(t, false)
+	sa, b := settingstest.Install(t, s, h, ftodo.Exclude.With(isettings.Default(), []string{"docs"}))
+	var a *Area
+	var r input.Router
+	h.Do(func() { a = Install(s, &fake{}) })
+	h.Do(func() {
+		got := sa.Pages()
+		if i := slices.Index(got, SettingsPage); i < 0 || got[i-1] != "ci" || got[i+1] != "keymap" {
+			t.Errorf("TODO List not between CI and Keymap: %v", got)
+		}
+		s.Bus.Publish(settings.OpenRequest{Page: SettingsPage})
+	})
+	h.Eventually(t, func() bool { return len(a.auto) == 2 })
+	h.Do(func() {
+		settingstest.Frame(s, &r)
+		f := sa.PageForm(SettingsPage)
+		if _, msg := editExclude(f, "docs", "docs\n!keep\na,b"); msg != "Not allowed: !keep, a,b (no leading ! or commas)" {
+			t.Errorf("invalid lines: %q", msg)
+		}
+		if save, _ := editExclude(f, "docs", " docs \n\n"); save != nil {
+			t.Error("unchanged patterns saved")
+		}
+		save, msg := editExclude(f, "docs", "docs\n*.min.js\ndocs")
+		if save == nil || msg != "" {
+			t.Fatalf("valid patterns refused: %q", msg)
+		}
+		save()
+	})
+	b.Saved(t, h, func(st isettings.Settings) bool {
+		return slices.Equal(ftodo.Exclude.Get(st), []string{"docs", "*.min.js"})
+	})
+	h.Do(func() { settingstest.Frame(s, &r) })
 }

@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"flint/internal/accounts"
+	"flint/internal/lsp"
+	iremote "flint/internal/remote"
 	isettings "flint/internal/settings"
 	"flint/internal/vscodeimport"
 	"flint/nativeui/shell"
@@ -51,6 +53,29 @@ type Backend interface {
 	// AlertsAPI (Settings ▸ Agents ▸ Notifications)
 	Status() NotificationStatus
 	Test() error
+
+	// MachinesAPI (Settings ▸ Machines)
+	MachineStatus() []iremote.MachineStatus
+	MachineIssues() []isettings.MachineIssue
+	CheckMachineList(list []isettings.Machine) string
+	CheckMachine(id string) (iremote.CheckResult, error)
+	InstallSteps() iremote.InstallInstructions
+
+	// CompletionsAPI (Settings ▸ AI in the Editor)
+	HasAPIKey() (bool, error)
+	SetAPIKey(key string) error
+
+	// LSPAPI's Languages and SettingsAPI's checks (Settings ▸ Language Servers)
+	Languages() []lsp.LanguageInfo
+	CheckLanguageServer(language string, l isettings.LanguageServerSettings) string
+	CheckCustomLanguageServers(list []isettings.CustomLanguageServer) []isettings.CustomLanguageCheck
+
+	// DebugAPI's Tools (Settings ▸ Debugger)
+	DebugTools(root string) DebugTools
+
+	// SettingsAPI (Settings ▸ Windows)
+	UnconfinedView() Unconfined
+	AllowUnconfined(kind string, on bool) error
 
 	// Themes are the color themes of the enabled extensions (extensions.API
 	// List, lib/features.ts themes).
@@ -155,6 +180,9 @@ type Area struct {
 
 	themes []Theme
 
+	tools      toolState
+	unconfined *Unconfined // nil until Go answered
+
 	view *view
 	imp  importState
 	acc  accountsState
@@ -179,6 +207,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 	shell.Subscribe(s.Bus, func(e FileChanged) { a.fileChanged(View(e)) })
 	shell.Subscribe(s.Bus, func(e FileProblem) { a.setProblem(e.Problem) })
 	shell.Subscribe(s.Bus, func(AccountsChanged) { a.loadAccounts() })
+	shell.Subscribe(s.Bus, a.machineStatus)
 	return a
 }
 
@@ -189,6 +218,7 @@ func (a *Area) Start() {
 		a.systemDark = dark
 		a.Load()
 	})
+	a.loadUnconfined() // whether Settings ▸ Windows is listed
 }
 
 // Settings are the settings the window uses now.

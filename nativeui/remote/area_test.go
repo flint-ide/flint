@@ -252,7 +252,10 @@ func TestWorkspaceTabFlow(t *testing.T) {
 			t.Fatal("no machine list")
 		}
 		frame(s.TabsOfKind(WorkspaceKind)[0].Content.(*workspaceTab))
-		a.OpenMachineWorkspace("box")
+		// Settings ▸ Machines' "Open Remote Workspace…".
+		if !s.Bus.Publish(settings.MachineWorkspaceRequest{Machine: "box"}) {
+			t.Error("MachineWorkspaceRequest not served")
+		}
 	})
 	h.Eventually(t, func() bool { _, ok := s.Tab(WorkspaceTabID("box", "")); return ok })
 	h.Do(func() {

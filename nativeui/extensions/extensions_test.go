@@ -11,6 +11,7 @@ import (
 
 	"flint/internal/extensions/host"
 	"flint/internal/extensions/manifest"
+	fext "flint/internal/features/extensions"
 	"flint/nativeui/extviews"
 	"flint/nativeui/shell"
 	"flint/nativeui/shell/shelltest"
@@ -21,6 +22,10 @@ type fakeBackend struct {
 	list      []host.Info
 	pending   InstallRequest
 	installed []string
+	calls     []string
+	srcs      []fext.SourceStatus
+	saved     fext.Settings
+	host      func(string) extviews.Host
 }
 
 func (f *fakeBackend) List() []host.Info {
@@ -38,7 +43,12 @@ func (f *fakeBackend) Install(dir string) (*host.Info, error) {
 	}
 	return &host.Info{Name: "Stats", Version: "1.2.0"}, nil
 }
-func (f *fakeBackend) ViewHost(string) extviews.Host { return nopHost{} }
+func (f *fakeBackend) ViewHost(id string) extviews.Host {
+	if f.host != nil {
+		return f.host(id)
+	}
+	return nopHost{}
+}
 
 func (f *fakeBackend) set(list []host.Info) {
 	f.mu.Lock()

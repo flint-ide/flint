@@ -449,6 +449,17 @@ func TestEmptyAndSpinner(t *testing.T) {
 	if d.Size.X != 400 || d.Size.Y < 80+48 {
 		t.Errorf("empty state size %v", d.Size)
 	}
+	// An action wider than the padded width (a narrow sidebar) gets the
+	// whole width instead of the padded one.
+	narrow := newHarness(image.Pt(220, 300))
+	got := 0
+	narrow.frame(func(gtx C, k *Kit) {
+		k.Empty(gtx, EmptyProps{Title: "T", Action: func(gtx C) D {
+			got = gtx.Constraints.Max.X
+			return D{Size: image.Pt(gtx.Constraints.Max.X, 10)}
+		}})
+	})
+	eq(t, "action width", got, 220)
 	h.frame(func(gtx C, k *Kit) { d = Spinner{}.Layout(gtx, k, 0) })
 	eq(t, "spinner", d.Size, image.Pt(16, 16))
 	if a := SpinAngle(time.Unix(5, 0)); a != 0 {

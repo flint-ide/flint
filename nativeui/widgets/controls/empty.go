@@ -109,6 +109,9 @@ func (k *Kit) Empty(gtx C, p EmptyProps) D {
 		})
 	}
 	if p.Action != nil {
+		// A button is one line of a fixed height: wider than the padded
+		// width, it runs into the padding, centred, instead of being cut.
+		g.Constraints.Max.X = w
 		add(p.Action)
 	}
 	h := 2 * pad

@@ -13,6 +13,9 @@ type Tab struct {
 	// Dirty marks unsaved changes: a dot is shown in place of the close
 	// button until the pointer is over the tab.
 	Dirty bool
+	// Faint draws the title in the faint colour (an exited terminal's tab,
+	// the web UI's "exited" class).
+	Faint bool
 }
 
 // State is the list of tabs and the active one. It isn't safe for concurrent
@@ -115,6 +118,13 @@ func (s *State) SetTitle(id, title string) {
 func (s *State) SetDirty(id string, dirty bool) {
 	if i := s.Index(id); i >= 0 {
 		s.tabs[i].Dirty = dirty
+	}
+}
+
+// SetFaint sets the faint look of the tab with the given ID, if any.
+func (s *State) SetFaint(id string, faint bool) {
+	if i := s.Index(id); i >= 0 {
+		s.tabs[i].Faint = faint
 	}
 }
 

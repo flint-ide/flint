@@ -13,24 +13,29 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"gioui.org/app"
 	"gioui.org/io/system"
+
+	"flint/nativeui/shell"
 )
 
 // gioHost is the uiHost of the Gio build (`go build -tags gio`,
 // docs/design/ui-host.md, "Gio host"): Flint's window drawn with Gio
 // instead of a web view. It owns the questions (an in-window dialog), the
-// menu's items (the command list) and the work the backend's goroutines hand
-// to the window's goroutine; gioWindow (gio_window.go) draws the content.
+// menu's items (commands) and the work the backend's goroutines hand to the
+// window's goroutine; the shell (nativeui/shell, set up in gio_shell.go)
+// draws the content.
 type gioHost struct {
 	app    *App
 	window *app.Window
-	// sink is the window's content; events before it exists are dropped
-	// (none of the routed ones come before the window is up).
-	sink    gioSink
+	// ui is the window's shell, whose bus Emit publishes the events on;
+	// events before it exists are dropped (none of the decoded ones come
+	// before the window is up).
+	ui      atomic.Pointer[shell.Shell]
 	unknown unknownEvents
-	dialogs dialogQueue
+	dialogs *shell.Dialogs
 	pickers gioPickers
 	version string
 
@@ -39,13 +44,14 @@ type gioHost struct {
 	winOps []func() // window options and actions, run after a frame
 	clip   *string  // text to put on the clipboard at the next frame
 	menu   []menuItem
+	onMenu func([]menuItem) // the window's: the menu changed
 }
 
 var _ uiHost = (*gioHost)(nil)
 
 func newGioHost(a *App, w *app.Window, version string) *gioHost {
 	h := &gioHost{app: a, window: w, version: version}
-	h.dialogs.changed = w.Invalidate
+	h.dialogs = shell.NewDialogs(w.Invalidate)
 	h.unknown.debug = os.Getenv("FLINT_GIO_DEBUG") != ""
 	h.unknown.out = os.Stderr
 	h.pickers.window = w
@@ -100,16 +106,18 @@ func (h *gioHost) takeClip() (string, bool) {
 	return s, true
 }
 
-// Emit routes the event to the window (routeEvent). The events it doesn't
-// handle are logged once per name when FLINT_GIO_DEBUG is set; a menu item's
-// event says in the status bar that it isn't in the native window yet.
+// Emit decodes the event (decodeGioEvent) and publishes it on the shell's
+// bus. The events no area takes are logged once per name when
+// FLINT_GIO_DEBUG is set; a menu item's event says in a toast that it isn't
+// in the native window yet.
 func (h *gioHost) Emit(name string, data ...any) {
-	if h.sink != nil && routeEvent(h.sink, name, data) {
+	s := h.ui.Load()
+	if v, ok := decodeGioEvent(name, data); ok && s != nil && s.Bus.Publish(v) {
 		return
 	}
 	h.unknown.note(name)
-	if h.sink != nil && isMenuEvent(name) {
-		h.sink.notice(fmt.Sprintf("Not in the native window yet (%s): use the desktop app", name))
+	if s != nil && isMenuEvent(name) {
+		s.Toast(fmt.Sprintf("Not in the native window yet (%s): use the desktop app", name), shell.ToastWarning)
 	}
 }
 
@@ -120,12 +128,12 @@ func isMenuEvent(name string) bool {
 
 // Ask shows a question with ok and Cancel (the default) in the window.
 func (h *gioHost) Ask(ctx context.Context, title, message, ok string) bool {
-	return h.dialogs.ask(ctx, title, message, []string{ok}, "") == 0
+	return h.dialogs.Ask(ctx, title, message, []string{ok}, "") == 0
 }
 
 // Choose shows a question with buttons and Cancel; "" for Cancel.
 func (h *gioHost) Choose(ctx context.Context, title, message string, buttons []string) string {
-	i := h.dialogs.ask(ctx, title, message, slices.Clone(buttons), "")
+	i := h.dialogs.Ask(ctx, title, message, slices.Clone(buttons), "")
 	if i < 0 || i >= len(buttons) {
 		return ""
 	}
@@ -193,10 +201,21 @@ func (h *gioHost) OpenURL(link string) error {
 	return nil
 }
 
-// SetMenu keeps the menu's items for the command list.
+// SetMenu keeps the menu's items for the command palette.
 func (h *gioHost) SetMenu(items []menuItem) {
 	h.mu.Lock()
 	h.menu = items
+	on := h.onMenu
+	h.mu.Unlock()
+	if on != nil {
+		on(items)
+	}
+}
+
+// setOnMenu sets what follows the menu's changes.
+func (h *gioHost) setOnMenu(f func([]menuItem)) {
+	h.mu.Lock()
+	h.onMenu = f
 	h.mu.Unlock()
 }
 
@@ -209,7 +228,7 @@ func (h *gioHost) menuItems() []menuItem {
 
 // ShowAbout shows Flint's version in a dialog.
 func (h *gioHost) ShowAbout() {
-	go h.dialogs.ask(h.app.quitContext(), "About Flint",
+	go h.dialogs.Ask(h.app.quitContext(), "About Flint",
 		"Flint "+h.version+"\nNative window (Gio), a work in progress: docs/design/ui-host.md.", nil, "Close")
 }
 

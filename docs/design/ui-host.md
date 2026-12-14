@@ -99,17 +99,17 @@ A Gio host would be a `main` for its own build tag (like `main_headless.go`), in
 |---|---|
 | `gio_main.go` | `main`: what `main.go` does for Wails, in the same order (`sandbox.Main`, `clisock.Main`, `hostmode.Main`, `diag.Setup`, `NewApp`, `App.services`, the host as `App.ui`, `buildMenu`, `watchSettings`, `App.startup`), then the window's event loop; at the end the context is cancelled and `App.shutdown` runs (`stopCore`'s order) |
 | `gio_host.go` | `gioHost`, the `uiHost`; work handed to the window's goroutine (`post` before a frame, `winOp` after it, for `Window.Option` / `Perform`) |
-| `gio_events.go` | `routeEvent`: the events the window understands, decoded from `Emit`'s payloads |
-| `gio_dialog.go` | `Ask` / `Choose` as an in-window modal dialog |
-| `gio_commands.go` | the command list (the menu's items) |
+| `gio_events.go` | the decoder registry: each event the window takes, decoded once by name and published on the shell's bus ([native-ui.md](native-ui.md#events)) |
+| `gio_shell.go` | the window's content: the shell (`nativeui/shell`) with the areas installed, the menu's items as commands, the quit handshake |
+| `gio_<area>.go` | one adapter per area (`gio_files.go`, `gio_terminals.go`, `gio_extensions.go`): the area's backend and event decoders |
+| `gio_commands.go` | the menu's items flattened into commands |
 | `gio_pickers.go` | the file pickers, through `gioui.org/x/explorer` |
-| `gio_window.go` | the window's content |
 | `api_alerts_gio.go` | `AlertsAPI` without notifications (the desktop one is Wails services) |
 | `gio_host_test.go` | tests that need no window (`go test -race -tags gio -run TestGio .`) |
 
 ### The window
 
-Like `nativeui/internal/shelldemo`: the project's folders as a file tree on the left (with the extensions' panels below it, when there are any), editors in tabs, a terminal below them, a status bar. It calls the bound APIs in-process, the methods the frontend calls through the bindings, never from its frame loop except the file tree's `ListDir` (one directory read, when a folder is expanded):
+Since wave 0 the window is the shell of `nativeui/shell` with areas plugged in; [native-ui.md](native-ui.md) is the contract for it and supersedes what this section and the next say about the window's content, the command list, dialogs and events. Before wave 0 it was, like `nativeui/internal/shelldemo`: the project's folders as a file tree on the left (with the extensions' panels below it, when there are any), editors in tabs, a terminal below them, a status bar. It calls the bound APIs in-process, the methods the frontend calls through the bindings, never from its frame loop except the file tree's `ListDir` (one directory read, when a folder is expanded):
 
 - `WorkspaceAPI`: `InitialFolder`, `InitialFiles`, `OpenFolder`, `AddRoot`, `PickFolder`, `RecentFolders`, `ListDir`, `ReadFile`, `WriteFile`. Ctrl+S (⌘S) saves; a tab is dirty while its text differs from what was last read or written; closing a dirty tab asks first.
 - `TerminalAPI`: `Start`, `Write`, `Resize`, `Close`. One terminal, in the first folder; "New Terminal" starts another in its place.

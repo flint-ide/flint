@@ -5,97 +5,66 @@ package main
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"reflect"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"gioui.org/app"
-	"gioui.org/io/key"
 
 	"flint/internal/extensions/host"
 	"flint/internal/features/extensions"
 	"flint/internal/terminal"
-	"flint/internal/workspace"
+	nativeext "flint/nativeui/extensions"
+	"flint/nativeui/files"
+	"flint/nativeui/shell"
+	"flint/nativeui/shell/shelltest"
+	"flint/nativeui/terminals"
 )
 
-// The Gio host's logic that needs no window: event routing, the dialog
-// queue, the command list, the pickers' filters and the quit handshake.
+// The Gio host's logic that needs no window: event decoding, the areas, the
+// dialogs, the menu's commands, the pickers' filters and the quit handshake.
+// The shell and the areas are tested in nativeui.
 
-// recordSink records what the router asked of the window.
-type recordSink struct {
-	mu    sync.Mutex
-	calls []string
-}
-
-func (r *recordSink) add(format string, args ...any) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.calls = append(r.calls, fmt.Sprintf(format, args...))
-}
-
-func (r *recordSink) got() []string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return append([]string(nil), r.calls...)
-}
-
-func (r *recordSink) termOutput(id string, data []byte) { r.add("output %s %q", id, data) }
-func (r *recordSink) termExited(id string, code int)    { r.add("exit %s %d", id, code) }
-func (r *recordSink) termTitle(id string, info terminal.Info) {
-	r.add("title %s %s %s", id, info.Command, info.Cwd)
-}
-func (r *recordSink) filesChanged(paths []string) { r.add("changed %v", paths) }
-func (r *recordSink) rootRescan(root string)      { r.add("rescan %s", root) }
-func (r *recordSink) notice(text string)          { r.add("notice %s", text) }
-func (r *recordSink) extensionsChanged()          { r.add("extensions") }
-func (r *recordSink) extensionRefresh(ext, view, key string) {
-	r.add("refresh %s %s %s", ext, view, key)
-}
-func (r *recordSink) openFile(path string, line int) { r.add("open %s %d", path, line) }
-func (r *recordSink) installRequest(req extensions.InstallRequest) {
-	r.add("install %s %s", req.Dir, req.Error)
-}
-func (r *recordSink) openFolder(path string) { r.add("folder %s", path) }
-func (r *recordSink) openRecent()            { r.add("recent") }
-func (r *recordSink) addFolder()             { r.add("add") }
-func (r *recordSink) beforeClose()           { r.add("before-close") }
-
-var _ gioSink = (*recordSink)(nil)
-
-func TestGioRoutesTheEventsTheWindowShows(t *testing.T) {
+// decodes is what each event the window takes decodes to.
+func TestGioDecodesTheEventsTheWindowShows(t *testing.T) {
 	events := []struct {
 		name string
 		data []any
-		want string
+		want any
 	}{
-		{eventTermData, []any{TermData{ID: "t1", Seq: 1, Data: []byte("hi")}}, `output t1 "hi"`},
-		{eventTermData, []any{&TermData{ID: "t1", Seq: 2, Data: []byte("ptr")}}, `output t1 "ptr"`},
-		{eventTermExit, []any{TermExit{ID: "t1", Code: 3}}, "exit t1 3"},
-		{eventTermTitle, []any{TermTitle{ID: "t1", Info: terminal.Info{Command: "make", Cwd: "/p"}}}, "title t1 make /p"},
-		{eventFSChanged, []any{[]string{"/p/a.go", "/p/b"}}, "changed [/p/a.go /p/b]"},
-		{eventFSRescan, []any{"/p"}, "rescan /p"},
-		{eventFSWarning, []any{"out of inotify watches"}, "notice out of inotify watches"},
-		{host.EventChanged, nil, "extensions"},
-		{host.EventRefresh, []any{host.RefreshEvent{Extension: "x.y", View: "x.y.v"}}, "refresh x.y x.y.v "},
-		{host.EventMessage, []any{host.MessageEvent{Extension: "x.y", Name: "Stats", Message: "done"}}, "notice Stats: done"},
-		{host.EventOpenFile, []any{host.OpenFileEvent{Path: "/p/a.go", Line: 7}}, "open /p/a.go 7"},
-		{extensions.EventInstallRequest, []any{extensions.InstallRequest{Dir: "/ext"}}, "install /ext "},
-		{eventMenuOpenFolder, []any{"/q"}, "folder /q"},
-		{eventMenuOpenRecent, nil, "recent"},
-		{eventMenuAddProject, nil, "add"},
-		{eventBeforeClose, nil, "before-close"},
+		{eventTermData, []any{TermData{ID: "t1", Seq: 1, Data: []byte("hi")}}, terminals.Output{ID: "t1", Data: []byte("hi")}},
+		{eventTermData, []any{&TermData{ID: "t1", Seq: 2, Data: []byte("ptr")}}, terminals.Output{ID: "t1", Data: []byte("ptr")}},
+		{eventTermExit, []any{TermExit{ID: "t1", Code: 3}}, terminals.Exited{ID: "t1", Code: 3}},
+		{eventTermTitle, []any{TermTitle{ID: "t1", Info: terminal.Info{Command: "make", Cwd: "/p"}}}, terminals.Title{ID: "t1", Info: terminal.Info{Command: "make", Cwd: "/p"}}},
+		{eventFSChanged, []any{[]string{"/p/a.go", "/p/b"}}, files.Changed{Paths: []string{"/p/a.go", "/p/b"}}},
+		{eventFSRescan, []any{"/p"}, files.Rescan{Root: "/p"}},
+		{eventFSWarning, []any{"out of inotify watches"}, files.Warning{Message: "out of inotify watches"}},
+		{host.EventChanged, nil, nativeext.Changed{}},
+		{host.EventRefresh, []any{host.RefreshEvent{Extension: "x.y", View: "x.y.v"}}, host.RefreshEvent{Extension: "x.y", View: "x.y.v"}},
+		{host.EventMessage, []any{host.MessageEvent{Extension: "x.y", Name: "Stats", Message: "done"}}, host.MessageEvent{Extension: "x.y", Name: "Stats", Message: "done"}},
+		{host.EventOpenFile, []any{host.OpenFileEvent{Path: "/p/a.go", Line: 7}}, files.OpenFileRequest{Path: "/p/a.go", Line: 7}},
+		{extensions.EventInstallRequest, []any{extensions.InstallRequest{Dir: "/ext"}}, extensions.InstallRequest{Dir: "/ext"}},
+		{eventMenuOpenFolder, []any{"/q"}, files.OpenFolderRequest{Path: "/q"}},
+		{eventMenuOpenRecent, nil, files.RecentRequest{}},
+		{eventMenuAddProject, nil, files.AddFolderRequest{}},
+		{eventBeforeClose, nil, gioBeforeClose{}},
 	}
+	covered := map[string]bool{}
 	for _, e := range events {
-		s := &recordSink{}
-		if !routeEvent(s, e.name, e.data) {
-			t.Errorf("%s: not handled", e.name)
+		covered[e.name] = true
+		got, ok := decodeGioEvent(e.name, e.data)
+		if !ok {
+			t.Errorf("%s: not decoded", e.name)
 			continue
 		}
-		if got := s.got(); len(got) != 1 || got[0] != e.want {
-			t.Errorf("%s: window got %q, want %q", e.name, got, e.want)
+		if !reflect.DeepEqual(got, e.want) {
+			t.Errorf("%s: decoded %#v, want %#v", e.name, got, e.want)
+		}
+	}
+	for _, name := range gioDecodedEvents() {
+		if !covered[name] {
+			t.Errorf("%s has a decoder but no case here", name)
 		}
 	}
 }
@@ -117,14 +86,19 @@ func TestGioLeavesOtherEventsAndBadPayloads(t *testing.T) {
 		{eventTermExit, []any{TermData{}}},  // another event's payload
 		{host.EventRefresh, []any{"x.y.v"}}, // the wrong type
 	} {
-		s := &recordSink{}
-		if routeEvent(s, e.name, e.data) {
-			t.Errorf("%s %v: handled", e.name, e.data)
-		}
-		if got := s.got(); len(got) != 0 {
-			t.Errorf("%s %v: window got %q", e.name, e.data, got)
+		if v, ok := decodeGioEvent(e.name, e.data); ok {
+			t.Errorf("%s %v: decoded to %#v", e.name, e.data, v)
 		}
 	}
+}
+
+func TestGioDecoderNamesAreUnique(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Fatal("a second decoder for term:data was accepted")
+		}
+	}()
+	gioEventNoData(eventTermData, struct{}{})
 }
 
 func TestGioLogsUnknownEventsOncePerNameInDebugOnly(t *testing.T) {
@@ -150,27 +124,73 @@ func testGioHost(a *App) *gioHost {
 	return newGioHost(a, new(app.Window), "test")
 }
 
-func TestGioEmitTellsAboutMenuItemsNotPorted(t *testing.T) {
+func TestGioEmitPublishesOnTheShellsBus(t *testing.T) {
 	h := testGioHost(&App{})
-	s := &recordSink{}
-	h.sink = s
+	h.Emit(eventFSWarning, "x") // no shell yet: dropped, no panic
+	s, th := shelltest.New(t, false)
+	h.ui.Store(s)
+	var got []string
+	th.Do(func() {
+		shell.Subscribe(s.Bus, func(e files.Rescan) { got = append(got, e.Root) })
+	})
 	h.Emit("git:changed", "/p")
 	h.Emit(eventMenuSettings)
 	h.Emit(eventFSRescan, "/p")
-	got := s.got()
-	if len(got) != 2 || !strings.HasPrefix(got[0], "notice Not in the native window yet (menu:settings)") || got[1] != "rescan /p" {
-		t.Fatalf("window got %q", got)
+	h.Emit(eventFSChanged, []string{"/p"}) // decoded, but no area takes it here
+	th.Eventually(t, func() bool { return len(got) == 1 })
+	if got[0] != "/p" {
+		t.Fatalf("rescan %q", got)
 	}
-	// Without a window content nothing panics.
-	h.sink = nil
-	h.Emit(eventTermData, TermData{ID: "x"})
+	if toasts := s.Toasts(); len(toasts) != 1 || !strings.HasPrefix(toasts[0], "Not in the native window yet (menu:settings)") {
+		t.Fatalf("toasts %q", toasts)
+	}
+	if h.unknown.note("git:changed") || h.unknown.note(eventFSChanged) || !h.unknown.note(eventFSRescan) {
+		t.Fatal("unknown events not noted (or a handled one noted)")
+	}
+}
+
+func TestGioMenuItemsAreCommands(t *testing.T) {
+	a := &App{configDir: t.TempDir()}
+	h := testGioHost(a)
+	s, th := shelltest.New(t, false)
+	ran := make(chan string, 1)
+	u := &gioUI{h: h, s: s}
+	th.Do(func() { u.setMenu([]menuItem{submenu("File", action("Open Folder…", func() { ran <- "open" }))}) })
+	cmd, ok := s.Commands.Get("menu:File › Open Folder…")
+	if !ok || cmd.Title != "File › Open Folder…" || cmd.Category != "Menu" {
+		t.Fatalf("command %+v", cmd)
+	}
+	th.Do(cmd.Run)
+	if <-ran != "open" {
+		t.Fatal("the menu action didn't run")
+	}
+	th.Do(func() { u.setMenu([]menuItem{action("Other", func() {})}) })
+	if _, ok := s.Commands.Get("menu:File › Open Folder…"); ok {
+		t.Fatal("the old menu's commands stay")
+	}
+}
+
+func TestGioAreasRegistered(t *testing.T) {
+	var names []string
+	for _, a := range sortedGioAreas() {
+		names = append(names, a.name)
+	}
+	if !reflect.DeepEqual(names, []string{"files", "terminals", "extensions"}) {
+		t.Fatalf("areas %q", names)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("a second area named files was accepted")
+		}
+	}()
+	registerGioArea(gioArea{name: "files"})
 }
 
 // waitQuestion waits until q shows a question.
-func waitQuestion(t *testing.T, q *dialogQueue) *dialogReq {
+func waitQuestion(t *testing.T, q *shell.Dialogs) *shell.Dialog {
 	t.Helper()
 	for range 500 {
-		if r := q.current(); r != nil {
+		if r := q.Current(); r != nil {
 			return r
 		}
 		time.Sleep(2 * time.Millisecond)
@@ -179,109 +199,42 @@ func waitQuestion(t *testing.T, q *dialogQueue) *dialogReq {
 	return nil
 }
 
+// Ask and Choose are the window's dialogs (shell.Dialogs; the queue itself
+// is tested in nativeui/shell).
 func TestGioDialogAnswers(t *testing.T) {
 	h := testGioHost(&App{})
 	ctx := context.Background()
 
 	ok := make(chan bool)
 	go func() { ok <- h.Ask(ctx, "Install?", "It runs a program.", "Install") }()
-	r := waitQuestion(t, &h.dialogs)
-	if r.title != "Install?" || !reflect.DeepEqual(r.buttons, []string{"Install"}) || r.cancelLabel != "Cancel" {
+	r := waitQuestion(t, h.dialogs)
+	if r.Title != "Install?" || !reflect.DeepEqual(r.Buttons, []string{"Install"}) || r.Default != shell.DialogCancel {
 		t.Fatalf("question = %+v", r)
 	}
-	h.dialogs.answer(r, 0)
+	h.dialogs.Answer(r, 0)
 	if !<-ok {
 		t.Fatal("Ask = false after the ok button")
 	}
 
 	go func() { ok <- h.Ask(ctx, "Install?", "", "Install") }()
-	h.dialogs.answer(waitQuestion(t, &h.dialogs), dialogCancel)
+	h.dialogs.Answer(waitQuestion(t, h.dialogs), shell.DialogCancel)
 	if <-ok {
 		t.Fatal("Ask = true after Cancel")
 	}
 
 	chosen := make(chan string)
 	go func() { chosen <- h.Choose(ctx, "Quit?", "", []string{"Save", "Discard"}) }()
-	h.dialogs.answer(waitQuestion(t, &h.dialogs), 1)
+	h.dialogs.Answer(waitQuestion(t, h.dialogs), 1)
 	if got := <-chosen; got != "Discard" {
 		t.Fatalf("Choose = %q, want Discard", got)
 	}
 	go func() { chosen <- h.Choose(ctx, "Quit?", "", []string{"Save", "Discard"}) }()
-	r = waitQuestion(t, &h.dialogs)
-	h.dialogs.answer(r, 5) // no such button: ignored
-	if h.dialogs.current() != r {
-		t.Fatal("an answer out of range closed the question")
-	}
-	h.dialogs.answer(r, dialogCancel)
+	h.dialogs.Answer(waitQuestion(t, h.dialogs), shell.DialogCancel)
 	if got := <-chosen; got != "" {
 		t.Fatalf("Choose after Cancel = %q", got)
 	}
-	if h.dialogs.current() != nil {
+	if h.dialogs.Current() != nil {
 		t.Fatal("a question is still shown")
-	}
-}
-
-func TestGioDialogEndsWithItsContext(t *testing.T) {
-	q := &dialogQueue{}
-	ctx, cancel := context.WithCancel(context.Background())
-	got := make(chan int)
-	go func() { got <- q.ask(ctx, "Run?", "", []string{"Run"}, "") }()
-	r := waitQuestion(t, q)
-	cancel()
-	if i := <-got; i != dialogCancel {
-		t.Fatalf("ask = %d after the context ended, want Cancel", i)
-	}
-	if q.current() != nil {
-		t.Fatal("the question stays on screen after its context ended")
-	}
-	q.answer(r, 0) // too late: ignored, and nothing blocks
-}
-
-func TestGioDialogsQueueInOrder(t *testing.T) {
-	changed := 0
-	var mu sync.Mutex
-	q := &dialogQueue{changed: func() { mu.Lock(); changed++; mu.Unlock() }}
-	ctx := context.Background()
-	first, second := make(chan int), make(chan int)
-	go func() { first <- q.ask(ctx, "first", "", []string{"A"}, "Close") }()
-	r1 := waitQuestion(t, q)
-	go func() { second <- q.ask(ctx, "second", "", []string{"B"}, "") }()
-	for range 500 {
-		q.mu.Lock()
-		n := len(q.reqs)
-		q.mu.Unlock()
-		if n == 2 {
-			break
-		}
-		time.Sleep(2 * time.Millisecond)
-	}
-	if q.current() != r1 || r1.cancelLabel != "Close" {
-		t.Fatal("the first question isn't the one shown")
-	}
-	q.answer(r1, 0)
-	r2 := waitQuestion(t, q)
-	if r2.title != "second" {
-		t.Fatalf("next question = %q", r2.title)
-	}
-	q.answer(r2, dialogCancel)
-	if <-first != 0 || <-second != dialogCancel {
-		t.Fatal("wrong answers")
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if changed < 4 {
-		t.Fatalf("the window was asked for %d frames, want one per change", changed)
-	}
-}
-
-func TestGioDialogKeysChooseCancel(t *testing.T) {
-	for _, n := range []key.Name{key.NameEscape, key.NameReturn, key.NameEnter} {
-		if a, ok := dialogKey(n); !ok || a != dialogCancel {
-			t.Errorf("%s: %d %v, want Cancel", n, a, ok)
-		}
-	}
-	if _, ok := dialogKey("A"); ok {
-		t.Error("A answers the dialog")
 	}
 }
 
@@ -329,62 +282,6 @@ func TestGioMenuCommandsOfBuildMenu(t *testing.T) {
 	}
 }
 
-func TestGioFilterCommands(t *testing.T) {
-	cmds := []command{{label: "File › Open Folder…"}, {label: "File › Quit"}, {label: "Help › Show Logs in File Manager"}}
-	label := func(cs []command) []string {
-		var out []string
-		for _, c := range cs {
-			out = append(out, c.label)
-		}
-		return out
-	}
-	if got := label(filterCommands(cmds, "  ")); len(got) != 3 {
-		t.Errorf("empty query: %q", got)
-	}
-	if got := label(filterCommands(cmds, "file QUIT")); !reflect.DeepEqual(got, []string{"File › Quit"}) {
-		t.Errorf("file QUIT: %q", got)
-	}
-	if got := label(filterCommands(cmds, "file")); len(got) != 3 {
-		t.Errorf("file: %q (File Manager counts)", got)
-	}
-	if got := filterCommands(cmds, "nothing"); len(got) != 0 {
-		t.Errorf("nothing: %q", label(got))
-	}
-}
-
-func TestGioPalette(t *testing.T) {
-	var p palette
-	ran := ""
-	p.show("Commands", []command{{label: "Save", run: func() { ran = "save" }}, {label: "New Terminal"}, {label: "File › Quit"}})
-	if !p.open || p.sel != 0 || len(p.shown) != 3 {
-		t.Fatalf("after show: %+v", p)
-	}
-	p.move(-1)
-	if p.sel != 0 {
-		t.Fatal("moved above the first")
-	}
-	p.move(5)
-	if p.sel != 2 {
-		t.Fatalf("sel = %d, want the last", p.sel)
-	}
-	p.setQuery("sa")
-	if len(p.shown) != 1 || p.sel != 0 {
-		t.Fatalf("filtered: %v sel %d", p.shown, p.sel)
-	}
-	c, ok := p.choose()
-	if !ok || c.label != "Save" || p.open {
-		t.Fatalf("choose = %q %v, open %v", c.label, ok, p.open)
-	}
-	c.run()
-	if ran != "save" {
-		t.Fatal("the command didn't run")
-	}
-	p.show("Commands", nil)
-	if _, ok := p.choose(); ok {
-		t.Fatal("chose from an empty list")
-	}
-}
-
 func TestGioPickerFilters(t *testing.T) {
 	for _, tt := range []struct {
 		filters []fileFilter
@@ -411,14 +308,6 @@ func TestGioOpenURLOpensOnlyWebLinks(t *testing.T) {
 		if err := h.OpenURL(link); err == nil {
 			t.Errorf("OpenURL(%q) = nil", link)
 		}
-	}
-}
-
-func TestGioChangedDirs(t *testing.T) {
-	listed := map[string][]workspace.Entry{"/p": nil, "/p/src": nil}
-	got := changedDirs([]string{"/p/src/a.go", "/p/src", "/p/b.go", "/p/gone/c.go", "/q/d.go"}, listed)
-	if !reflect.DeepEqual(got, []string{"/p/src", "/p"}) {
-		t.Fatalf("changedDirs = %q", got)
 	}
 }
 

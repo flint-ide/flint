@@ -58,8 +58,7 @@ func main() {
 	host.SetMenu(flint.buildMenu())
 	themeName, _ := flint.startupAppearance()
 	dark := themeName == settings.ThemeDark || (themeName == settings.ThemeSystem && systemPrefersDark())
-	win := newGioWindow(host, services, dark)
-	host.sink = win
+	win := newGioUI(host, services, dark)
 	w.Option(app.Title("flint"), app.Size(unit.Dp(1400), unit.Dp(900)), app.MinSize(unit.Dp(800), unit.Dp(500)))
 
 	flint.watchSettings() // edits made outside Flint apply live (settings_watch.go)
@@ -76,7 +75,7 @@ func main() {
 }
 
 // runGioWindow runs the window's event loop until the window is gone.
-func runGioWindow(a *App, h *gioHost, win *gioWindow) {
+func runGioWindow(a *App, h *gioHost, win *gioUI) {
 	var ops op.Ops
 	started := false
 	for {

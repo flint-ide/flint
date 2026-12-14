@@ -5,113 +5,80 @@ package main
 import (
 	"fmt"
 	"io"
+	"sort"
 	"sync"
-
-	"flint/internal/extensions/host"
-	"flint/internal/features/extensions"
-	"flint/internal/terminal"
 )
 
-// The backend's events in the Gio window (docs/design/ui-host.md, "Gio
-// host"). App.emit hands every event to gioHost.Emit with the same names and
-// payloads the web frontend gets; routeEvent passes the ones the native
-// window understands to it, decoded, and reports the others as not handled.
+// The backend's events in the Gio window (docs/design/native-ui.md,
+// "Events"). App.emit hands every event to gioHost.Emit with the same names
+// and payloads the web frontend gets. Each event the native window
+// understands has one decoder, registered by name from the init of the
+// adapter file of the area that takes it (gio_<area>.go): it turns the
+// payload into a typed value, which Emit publishes on the shell's bus
+// (shell.Bus), where the areas subscribe by type. Names without a decoder,
+// or with a payload of an unexpected type, are not handled (and never a
+// panic).
 
-// gioSink is what the native window does with the backend's events. Emit
-// calls it from the backend's goroutines: an implementation must not block
-// (the terminal's output is written to its screen model, which is safe for
-// concurrent use; the rest is queued for the window's goroutine).
-type gioSink interface {
-	termOutput(id string, data []byte)            // term:data
-	termExited(id string, code int)               // term:exit
-	termTitle(id string, info terminal.Info)      // term:title
-	filesChanged(paths []string)                  // fs:changed
-	rootRescan(root string)                       // fs:rescan
-	notice(text string)                           // fs:warning, extensions:message, menu items not ported
-	extensionsChanged()                           // extensions:changed
-	extensionRefresh(ext, view, key string)       // extensions:refresh
-	openFile(path string, line int)               // extensions:openFile
-	installRequest(req extensions.InstallRequest) // extensions:install-request
-	openFolder(path string)                       // menu:open-folder (File ▸ Open Recent ▸ a folder)
-	openRecent()                                  // menu:open-recent (File ▸ Open Folder…)
-	addFolder()                                   // menu:add-project (File ▸ Add Folder to Workspace…)
-	beforeClose()                                 // app:before-close (the quit handshake)
+// gioDecoder turns an event's payload into the value published; false when
+// the payload isn't what the event carries.
+type gioDecoder func(data []any) (any, bool)
+
+var (
+	gioDecodersMu sync.Mutex
+	gioDecoders   = map[string]gioDecoder{}
+)
+
+// registerGioDecoder adds the decoder of an event name. Two decoders for one
+// name are a programming error: it panics.
+func registerGioDecoder(name string, d gioDecoder) {
+	gioDecodersMu.Lock()
+	defer gioDecodersMu.Unlock()
+	if _, dup := gioDecoders[name]; dup {
+		panic("gio: two decoders for the event " + name)
+	}
+	gioDecoders[name] = d
 }
 
-// routeEvent hands one event to the window and reports whether the window
-// understands it. A known name with a payload of an unexpected type is not
-// handled either (and is never a panic).
-func routeEvent(s gioSink, name string, data []any) bool {
-	switch name {
-	case eventTermData:
-		if d, ok := payload[TermData](data); ok {
-			s.termOutput(d.ID, d.Data)
-			return true
+// gioEvent registers the decoder of an event whose first value is a T (a
+// value or a pointer to one): conv makes the value published from it.
+func gioEvent[T any](name string, conv func(T) any) {
+	registerGioDecoder(name, func(data []any) (any, bool) {
+		v, ok := payload[T](data)
+		if !ok {
+			return nil, false
 		}
-	case eventTermExit:
-		if d, ok := payload[TermExit](data); ok {
-			s.termExited(d.ID, d.Code)
-			return true
-		}
-	case eventTermTitle:
-		if d, ok := payload[TermTitle](data); ok {
-			s.termTitle(d.ID, d.Info)
-			return true
-		}
-	case eventFSChanged:
-		if d, ok := payload[[]string](data); ok {
-			s.filesChanged(d)
-			return true
-		}
-	case eventFSRescan:
-		if d, ok := payload[string](data); ok {
-			s.rootRescan(d)
-			return true
-		}
-	case eventFSWarning:
-		if d, ok := payload[string](data); ok {
-			s.notice(d)
-			return true
-		}
-	case host.EventChanged:
-		s.extensionsChanged()
-		return true
-	case host.EventRefresh:
-		if d, ok := payload[host.RefreshEvent](data); ok {
-			s.extensionRefresh(d.Extension, d.View, d.Key)
-			return true
-		}
-	case host.EventMessage:
-		if d, ok := payload[host.MessageEvent](data); ok {
-			s.notice(d.Name + ": " + d.Message)
-			return true
-		}
-	case host.EventOpenFile:
-		if d, ok := payload[host.OpenFileEvent](data); ok {
-			s.openFile(d.Path, d.Line)
-			return true
-		}
-	case extensions.EventInstallRequest:
-		if d, ok := payload[extensions.InstallRequest](data); ok {
-			s.installRequest(d)
-			return true
-		}
-	case eventMenuOpenFolder:
-		if d, ok := payload[string](data); ok {
-			s.openFolder(d)
-			return true
-		}
-	case eventMenuOpenRecent:
-		s.openRecent()
-		return true
-	case eventMenuAddProject:
-		s.addFolder()
-		return true
-	case eventBeforeClose:
-		s.beforeClose()
-		return true
+		out := conv(v)
+		return out, out != nil
+	})
+}
+
+// gioEventNoData registers the decoder of an event whose payload is not
+// read: v is published.
+func gioEventNoData(name string, v any) {
+	registerGioDecoder(name, func([]any) (any, bool) { return v, true })
+}
+
+// decodeGioEvent decodes an event by name.
+func decodeGioEvent(name string, data []any) (any, bool) {
+	gioDecodersMu.Lock()
+	d := gioDecoders[name]
+	gioDecodersMu.Unlock()
+	if d == nil {
+		return nil, false
 	}
-	return false
+	return d(data)
+}
+
+// gioDecodedEvents are the names with a decoder, sorted.
+func gioDecodedEvents() []string {
+	gioDecodersMu.Lock()
+	defer gioDecodersMu.Unlock()
+	names := make([]string, 0, len(gioDecoders))
+	for n := range gioDecoders {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
 }
 
 // payload is an event's first value as a T (a value or a pointer to one).

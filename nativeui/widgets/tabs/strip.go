@@ -30,6 +30,9 @@ type Strip struct {
 	// asking about unsaved changes, and calls State.Close. If nil the tab is
 	// closed at once.
 	OnClose func(i int)
+	// OnMenu, if set, is called from Layout when tab i is pressed with the
+	// secondary button (its context menu).
+	OnMenu func(i int)
 	// Height is the strip's height (default 32 dp); MaxTabWidth caps a tab
 	// (default 220 dp), longer titles are cut with an ellipsis.
 	Height, MaxTabWidth unit.Dp
@@ -79,7 +82,7 @@ func (s *Strip) Layout(gtx layout.Context, th *theme.Theme, shaper *text.Shaper)
 		}
 	}
 
-	var activate, closeReq = -1, -1
+	var activate, closeReq, menu = -1, -1, -1
 	n := s.State.Len()
 	active := s.State.Active()
 	tf := draw.Typeface(th.UIFont)
@@ -90,9 +93,12 @@ func (s *Strip) Layout(gtx layout.Context, th *theme.Theme, shaper *text.Shaper)
 			ts = &tabState{}
 			s.tabs[tab.ID] = ts
 		}
-		a, c := s.update(gtx, ts)
+		a, c, m := s.update(gtx, ts)
 		if a {
 			activate = i
+		}
+		if m {
+			menu = i
 		}
 		if c {
 			closeReq = i
@@ -120,6 +126,9 @@ func (s *Strip) Layout(gtx layout.Context, th *theme.Theme, shaper *text.Shaper)
 			s.State.Close(closeReq)
 		}
 	}
+	if menu >= 0 && s.OnMenu != nil {
+		s.OnMenu(menu)
+	}
 	if activate >= 0 || closeReq >= 0 {
 		gtx.Execute(op.InvalidateCmd{}) // the strip changed after it was drawn
 	}
@@ -129,8 +138,9 @@ func (s *Strip) Layout(gtx layout.Context, th *theme.Theme, shaper *text.Shaper)
 }
 
 // update consumes a tab's pointer events: a press activates (primary), a
-// middle press followed by its release closes, the close button closes.
-func (s *Strip) update(gtx layout.Context, ts *tabState) (activate, closeTab bool) {
+// middle press followed by its release closes, the close button closes, a
+// secondary press asks for the menu.
+func (s *Strip) update(gtx layout.Context, ts *tabState) (activate, closeTab, menu bool) {
 	for {
 		ce, ok := ts.close.Update(gtx.Source)
 		if !ok {
@@ -165,6 +175,8 @@ func (s *Strip) update(gtx layout.Context, ts *tabState) (activate, closeTab boo
 				activate = true
 			case pe.Buttons == pointer.ButtonTertiary:
 				ts.mid = true
+			case pe.Buttons == pointer.ButtonSecondary:
+				menu = true
 			}
 		case pointer.Release:
 			if ts.mid {
@@ -186,6 +198,9 @@ func (s *Strip) layoutTab(gtx layout.Context, th *theme.Theme, shaper *text.Shap
 	fg := th.Color("--fg-muted")
 	if active {
 		fg = th.Color("--fg")
+	}
+	if tab.Faint {
+		fg = th.Color("--fg-faint")
 	}
 	st := op.Offset(image.Pt(padL, 0)).Push(gtx.Ops)
 	td := draw.Text(tg, shaper, tf, unit.Sp(th.UISize), fg, tab.Title, height)

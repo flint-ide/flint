@@ -132,7 +132,7 @@ To run Flint:
 
 To build Flint:
 
-- Go 1.27.4+
+- Go 1.27.5+
 - macOS: Xcode Command Line Tools; Linux: a C compiler, `pkg-config` and Gio's headers (see [Building on Linux](docs/DEVELOPMENT.md#building-on-linux)); Windows: nothing more (no C compiler; see [Building on Windows](docs/DEVELOPMENT.md#building-on-windows))
 - [Task](https://taskfile.dev) for the packages (`Taskfile.yml`): `go install github.com/go-task/task/v3/cmd/task@v3.40.1`
 

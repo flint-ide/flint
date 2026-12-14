@@ -52,7 +52,7 @@ The system needs the graphics and windowing libraries Flint's window uses (see b
 
 - x86_64 or arm64, with X11 or Wayland and an OpenGL ES driver (EGL; Mesa's or your GPU vendor's). The window links libEGL, libwayland-client, libwayland-cursor, libwayland-egl, libX11, libX11-xcb, libxkbcommon, libxkbcommon-x11, libXcursor and libXfixes, and loads libGLESv2 (and, on Wayland when EGL fails, libvulkan). A desktop installation usually has them; on Debian and Ubuntu they are `libegl1 libgles2 libwayland-client0 libwayland-cursor0 libwayland-egl1 libx11-6 libx11-xcb1 libxkbcommon0 libxkbcommon-x11-0 libxcursor1 libxfixes3`. CI builds and tests on Ubuntu 24.04.
 - To store database passwords and API keys: a Secret Service, which GNOME and KDE run already (GNOME Keyring, KWallet). Without one, saving a password fails with an error; nothing is written to disk instead.
-- To build: Go 1.27.4 or later, [Task](https://taskfile.dev), a C compiler, `pkg-config` and the development packages. On Debian and Ubuntu:
+- To build: Go 1.27.5 or later, [Task](https://taskfile.dev), a C compiler, `pkg-config` and the development packages. On Debian and Ubuntu:
 
   ```bash
   sudo apt install build-essential pkg-config libwayland-dev libx11-dev libx11-xcb-dev \

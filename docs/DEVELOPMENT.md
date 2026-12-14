@@ -5,7 +5,7 @@ This guide covers building, running and testing Flint from source. For how the c
 ## Requirements
 
 - macOS 12 or later, or Linux (x86_64 or arm64) with Gio's headers (see [Building on Linux](#building-on-linux))
-- Go 1.27.4+
+- Go 1.27.5+
 - macOS: Xcode Command Line Tools (`xcode-select --install`), needed for cgo
 - [Task](https://taskfile.dev) for the packages in `Taskfile.yml` (the app bundle, the Linux archive, `flint.exe`, the headless host):
 

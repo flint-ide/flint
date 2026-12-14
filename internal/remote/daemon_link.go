@@ -125,6 +125,7 @@ type daemonConn struct {
 	proc    *sshProc
 	since   time.Time
 	refused *refusal
+	served  chan struct{} // closed when Serve has read everything ssh printed
 
 	mu   sync.Mutex
 	asks []*interactiveCall // the interactive calls in flight, oldest first
@@ -436,7 +437,7 @@ func (l *DaemonLink) connectOnce(show State, fromSupervisor bool) error {
 		}
 	}()
 	refused := &refusal{}
-	dc := &daemonConn{proc: p, refused: refused}
+	dc := &daemonConn{proc: p, refused: refused, served: make(chan struct{})}
 	dc.rpc = jsonrpc.New(p, jsonrpc.Options{
 		MaxMessage:    remoteproto.MaxMessage,
 		MaxConcurrent: remoteproto.MaxInFlight,
@@ -445,7 +446,10 @@ func (l *DaemonLink) connectOnce(show State, fromSupervisor bool) error {
 		},
 		OnNotify: func(method string, params json.RawMessage) { l.onNotify(refused, method, params) },
 	})
-	go func() { _ = dc.rpc.Serve(p) }()
+	go func() {
+		defer close(dc.served)
+		_ = dc.rpc.Serve(p)
+	}()
 
 	hctx, cancel := context.WithTimeout(l.ctx, l.cfg.HelloTimeout)
 	defer cancel()
@@ -494,8 +498,11 @@ func (l *DaemonLink) abandon(dc *daemonConn, cause error) *DaemonError {
 		code = dc.proc.exitCode()
 	default:
 	}
-	select { // what ssh printed last (a remote.refused) has been read
-	case <-dc.rpc.Done():
+	// What ssh printed last (a remote.refused) has been read. Not rpc.Done:
+	// a failed write (the daemon refused and exited) closes the connection
+	// before the reader reaches the refusal.
+	select {
+	case <-dc.served:
 	case <-time.After(500 * time.Millisecond):
 	}
 	dc.rpc.Close(nil)

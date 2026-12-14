@@ -172,6 +172,13 @@ func Install(s *shell.Shell, b Backend) *Area {
 	shell.Subscribe(s.Bus, func(settings.Changed) { a.LoadSchedules() })
 	shell.Subscribe(s.Bus, func(agents.UsageChanged) { a.costsChanged() })
 	shell.Subscribe(s.Bus, func(r cards.OpenRunRequest) { a.OpenRun(r.ID) })
+	s.Bus.Publish(files.TreeMenu{Order: 10, Items: func(ts []files.TreeTarget) []shell.MenuItem {
+		if len(ts) != 1 || !IsWorkflowFile(ts[0].Path) {
+			return nil
+		}
+		p := ts[0].Path
+		return []shell.MenuItem{{Label: "Show Workflow Diagram", Run: func() { a.ShowDiagram(WorkflowFileRoot(p), p) }}}
+	}})
 	return a
 }
 

@@ -21,7 +21,9 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"flint/internal/agentsession"
 	"flint/internal/workspace"
+	"flint/nativeui/agents/agentreq"
 	"flint/nativeui/shell"
 	"flint/nativeui/terminals"
 	"flint/nativeui/widgets/tree"
@@ -404,9 +406,8 @@ type menuTarget struct {
 }
 
 // treeMenu is fileTreeMenu.ts for the targets (none: the workspace menu).
-// Entries of other areas whose requests aren't on the bus yet (Add to
-// Agent Chat, Run/Debug/Profile Tests, Show History, Show Diff, Rollback,
-// extensions' entries) are left out.
+// Other areas' entries (run, git, workflows) come from their TreeMenu
+// groups.
 func (a *Area) treeMenu(targets []menuTarget) []shell.MenuItem {
 	addProject := shell.MenuItem{Label: "Add Folder to Workspace…", Keys: "Mod+Shift+O", Run: a.PickAndAdd}
 	if len(targets) == 0 {
@@ -469,6 +470,22 @@ func (a *Area) treeMenu(targets []menuTarget) []shell.MenuItem {
 			shell.MenuItem{Separator: true},
 		)
 	}
+	items = append(items, shell.MenuItem{Label: "Add to Agent Chat", Run: func() {
+		atts := make([]agentsession.Attachment, len(paths))
+		for i, p := range paths {
+			atts[i] = agentsession.Attachment{Path: p}
+		}
+		a.s.Bus.Publish(agentreq.AskRequest{Attachments: atts})
+	}})
+	tts := make([]TreeTarget, len(targets))
+	for i, t := range targets {
+		tts[i] = TreeTarget{Path: t.path, IsDir: t.isDir}
+	}
+	for _, g := range a.treeMenus {
+		if more := g.Items(slices.Clone(tts)); len(more) > 0 {
+			items = append(append(items, shell.MenuItem{Separator: true}), more...)
+		}
+	}
 	if isRoot {
 		items = append(items, shell.MenuItem{Separator: true}, addProject)
 		if single.path != a.roots[0] {
@@ -476,10 +493,22 @@ func (a *Area) treeMenu(targets []menuTarget) []shell.MenuItem {
 			items = append(items, shell.MenuItem{Label: "Remove from Workspace", Run: func() { a.RemoveFromWorkspace(r) }})
 		}
 	}
-	for len(items) > 0 && items[len(items)-1].Separator {
-		items = items[:len(items)-1]
+	return tidySeparators(items)
+}
+
+// tidySeparators drops separators at either end and next to another one.
+func tidySeparators(items []shell.MenuItem) []shell.MenuItem {
+	out := items[:0:0]
+	for _, it := range items {
+		if it.Separator && (len(out) == 0 || out[len(out)-1].Separator) {
+			continue
+		}
+		out = append(out, it)
 	}
-	return items
+	for len(out) > 0 && out[len(out)-1].Separator {
+		out = out[:len(out)-1]
+	}
+	return out
 }
 
 // treeMenuAt opens the menu for tree row i (-1: the empty space: the

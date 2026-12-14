@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"time"
 
+	"gioui.org/io/key"
+
 	"flint/internal/httpfile"
 	"flint/internal/workspace"
 	"flint/nativeui/agents/agentreq"
@@ -304,7 +306,36 @@ func (a *Area) parse(he *httpEditor) {
 				Severity: editor.SeverityError, Message: e.Message, Source: "http"})
 		}
 		he.ed.SetDiagnostics(ds)
+		a.drawMarks(he)
 	})
+}
+
+// MarksOwner is the editor gutter marks owner of this area.
+const MarksOwner = "http"
+
+// drawMarks puts a ▶ next to each request; a click sends it (SendMarker).
+func (a *Area) drawMarks(he *httpEditor) {
+	lines := he.ed.Doc().Buffer().LineCount()
+	ms := make([]editor.GutterMark, 0, len(he.marks))
+	for _, m := range he.marks {
+		if m.Line < 1 || m.Line > lines {
+			continue
+		}
+		ms = append(ms, editor.GutterMark{Line: m.Line - 1, Shape: editor.MarkRun,
+			Tooltip: "Send " + LabelOf(m) + " (" + a.s.FormatKeys("Mod+Enter") + ")",
+			Click:   func(l int, _ key.Modifiers) { a.sendLine(he, l+1) }})
+	}
+	he.ed.SetGutterMarks(MarksOwner, ms)
+	a.s.Invalidate()
+}
+
+// sendLine sends the request around a 1-based line (send).
+func (a *Area) sendLine(he *httpEditor, line int) {
+	label := "request"
+	if m, ok := markAt(he.marks, line); ok {
+		label = LabelOf(m)
+	}
+	a.Send(he.path, he.ed.Text(), line, label)
 }
 
 // LabelOf is how a request is named in the response tab while it is sent.
@@ -337,12 +368,7 @@ func (a *Area) SendAtCursor() {
 	if he == nil {
 		return
 	}
-	line := cursorLine(he.ed)
-	label := "request"
-	if m, ok := markAt(he.marks, line); ok {
-		label = LabelOf(m)
-	}
-	a.Send(he.path, he.ed.Text(), line, label)
+	a.sendLine(he, cursorLine(he.ed))
 }
 
 // ---- sending ----

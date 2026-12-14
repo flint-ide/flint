@@ -151,5 +151,9 @@ func (a *Area) registerCommands() {
 			Keywords: "extension plugin index update upgrade new version", Run: a.mgr.checkUpdates},
 		shell.Command{ID: "extensions.refreshSources", Title: "Refresh Extension Sources", Category: "Extensions",
 			Keywords: "extension plugin source catalog repository index fetch refresh", Run: a.mgr.refreshAllSources},
+		shell.Command{ID: "extensions.quickFix", Title: "Show Extension Quick Fixes", Category: "Extensions", Keys: "Alt+Shift+Enter",
+			Keywords: "extension decoration fix action lightbulb intention", When: a.hasActiveEditor, Run: a.ShowQuickFixes},
+		shell.Command{ID: "extensions.toggleDecorations", Title: "Toggle Extension Decorations in This Editor", Category: "Extensions",
+			Keywords: "extension decoration marks gutter hints hide show", When: a.hasActiveEditor, Run: a.ToggleDecorations},
 	)
 }

@@ -449,3 +449,24 @@ func TestNewFile(t *testing.T) {
 		t.Error(f.written)
 	}
 }
+
+func TestGutterMarksSendTheirRequest(t *testing.T) {
+	_, h, f, a, ed := setup(t)
+	h.Do(func() {
+		ms := ed.GutterMarks(MarksOwner)
+		if len(ms) != 2 || ms[0].Line != 1 || ms[1].Line != 4 || ms[1].Shape != editor.MarkRun {
+			t.Fatalf("marks %+v", ms)
+		}
+		if !strings.HasPrefix(ms[1].Tooltip, "Send two — POST http://x/b (") {
+			t.Errorf("tooltip %q", ms[1].Tooltip)
+		}
+		ms[1].Click(ms[1].Line, 0)
+	})
+	h.Eventually(t, func() bool { v := a.view(reqFile); return v.pending == nil && v.response != nil })
+	f.mu.Lock()
+	tg := f.targets[0]
+	f.mu.Unlock()
+	if tg.Line != 5 {
+		t.Errorf("sent line %d", tg.Line)
+	}
+}

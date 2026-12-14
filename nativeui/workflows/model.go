@@ -1063,6 +1063,23 @@ func PullRequestsSummary(rs []fw.PullRequestResult) string {
 }
 
 // workflowFile is a file in a workflows folder (store.ts WORKFLOW_FILE).
+// workflowDefinition is a workflow's own file (workflows.ts isWorkflowFile).
+var workflowDefinition = regexp.MustCompile(`(?i)(^|/)\.flint/workflows/[^/]+\.md$`)
+
+// IsWorkflowFile: path is a workflow's file, .flint/workflows/<name>.md.
+func IsWorkflowFile(path string) bool { return workflowDefinition.MatchString(path) }
+
+// WorkflowFileRoot is the folder whose .flint/workflows holds path, ""
+// when path is not a workflow file (workflows.ts workflowFileRoot).
+func WorkflowFileRoot(path string) string {
+	if loc := workflowSuffix.FindStringIndex(path); loc != nil && loc[0] > 0 {
+		return path[:loc[0]]
+	}
+	return ""
+}
+
+var workflowSuffix = regexp.MustCompile(`(?i)/\.flint/workflows/[^/]+\.md$`)
+
 var workflowFile = regexp.MustCompile(`/workflows/[^/]+\.md$`)
 
 // AffectsWorkflows: a changed path is a workflow file (followWorkflows).

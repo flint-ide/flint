@@ -146,9 +146,10 @@ type Area struct {
 	conflicts map[string][]string      // default shortcuts left out, by extension
 	status    map[string]map[string]host.StatusText
 
-	tabs map[string]*viewTab // open tab views by tab id
-	docs *documents
-	mgr  *manager
+	tabs  map[string]*viewTab // open tab views by tab id
+	docs  *documents
+	drawn map[string]*drawnDoc // what the editors show of the decorations, by path (decorations.go)
+	mgr   *manager
 }
 
 // Install registers the area's commands, tab kinds and bus subscriptions.
@@ -156,7 +157,7 @@ type Area struct {
 func Install(s *shell.Shell, b Backend) *Area {
 	a := &Area{s: s, b: b, look: extviews.NewLook(s.Theme, s.UIShaper),
 		contrib: map[string]*contribution{}, conflicts: map[string][]string{},
-		status: map[string]map[string]host.StatusText{}, tabs: map[string]*viewTab{}}
+		status: map[string]map[string]host.StatusText{}, tabs: map[string]*viewTab{}, drawn: map[string]*drawnDoc{}}
 	a.docs = newDocuments(a)
 	a.mgr = newManager(a)
 	a.registerTabKinds()
@@ -182,6 +183,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 	shell.Subscribe(s.Bus, a.docs.publish)
 	shell.Subscribe(s.Bus, a.docs.clear)
 	shell.Subscribe(s.Bus, a.docs.quickFix)
+	shell.Subscribe(s.Bus, a.drawDecorations)
 	shell.Subscribe(s.Bus, a.execute)
 	return a
 }

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"flint/internal/workspace"
+	"flint/nativeui/agents/agentreq"
 	"flint/nativeui/shell"
 	"flint/nativeui/shell/shelltest"
 )
@@ -348,16 +349,63 @@ func TestTreeMenu(t *testing.T) {
 	h.Do(func() {
 		got := labels(a.treeMenu([]menuTarget{{"/p/src/a.go", false}}))
 		want := []string{"New File…", "New Folder…", "Rename…", "Move to Trash", "Copy Path", "Copy Relative Path",
-			"Reveal in File Manager", "Open in Terminal", "Find in Folder…"}
+			"Reveal in File Manager", "Open in Terminal", "Find in Folder…", "Add to Agent Chat"}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("file menu %q", got)
 		}
 		got = labels(a.treeMenu([]menuTarget{{"/p", true}}))
 		want = []string{"New File…", "New Folder…", "Copy Path", "Copy Relative Path", "Reveal in File Manager",
-			"Open in Terminal", "Find in Folder…", "Add Folder to Workspace…"}
+			"Open in Terminal", "Find in Folder…", "Add to Agent Chat", "Add Folder to Workspace…"}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("root menu %q", got)
 		}
+	})
+	// Other areas' groups, by order, each after one separator.
+	var seen [][]TreeTarget
+	h.Do(func() {
+		s.Bus.Publish(TreeMenu{Order: 20, Items: func(ts []TreeTarget) []shell.MenuItem {
+			seen = append(seen, ts)
+			return []shell.MenuItem{{Label: "Second"}, {Separator: true}, {Label: "Third"}}
+		}})
+		s.Bus.Publish(TreeMenu{Order: 10, Items: func(ts []TreeTarget) []shell.MenuItem {
+			if ts[0].IsDir {
+				return nil
+			}
+			return []shell.MenuItem{{Label: "First"}}
+		}})
+	})
+	h.Do(func() {
+		items := a.treeMenu([]menuTarget{{"/p/src/a.go", false}})
+		var got []string
+		for _, it := range items[len(items)-7:] {
+			if it.Separator {
+				got = append(got, "-")
+			} else {
+				got = append(got, it.Label)
+			}
+		}
+		if want := []string{"-", "Add to Agent Chat", "-", "First", "-", "Second", "-", "Third"}[1:]; !reflect.DeepEqual(got, want) {
+			t.Errorf("groups %q", got)
+		}
+		if len(seen) != 1 || !reflect.DeepEqual(seen[0], []TreeTarget{{Path: "/p/src/a.go"}}) {
+			t.Errorf("targets %v", seen)
+		}
+		got = labels(a.treeMenu([]menuTarget{{"/p", true}}))
+		if want := []string{"Add to Agent Chat", "Second", "Third", "Add Folder to Workspace…"}; !reflect.DeepEqual(got[len(got)-4:], want) {
+			t.Errorf("root groups %q", got)
+		}
+	})
+	var asked []agentreq.AskRequest
+	shell.Subscribe(s.Bus, func(r agentreq.AskRequest) { asked = append(asked, r) })
+	h.Do(func() {
+		for _, it := range a.treeMenu([]menuTarget{{"/p/src/a.go", false}}) {
+			if it.Label == "Add to Agent Chat" {
+				it.Run()
+			}
+		}
+	})
+	h.Eventually(t, func() bool {
+		return len(asked) == 1 && asked[0].Prompt == "" && len(asked[0].Attachments) == 1 && asked[0].Attachments[0].Path == "/p/src/a.go"
 	})
 	var term []string
 	shell.Subscribe(s.Bus, func(e FindInFolder) { term = append(term, "find "+e.Folder) })

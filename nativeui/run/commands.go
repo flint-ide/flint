@@ -291,8 +291,8 @@ func (a *Area) configMenu() []shell.MenuItem {
 }
 
 // TestMarkMenu is the menu of a test marker (store/testMenu.ts): run,
-// debug and profile the test, or the file and package at the file mark.
-// The editor has no test gutter yet; the menu is ported for when it has.
+// debug and profile the test, or the file and package at the file mark
+// (a right click on a test's ▶, gutter.go).
 func (a *Area) TestMarkMenu(p string, m testrun.Mark) []shell.MenuItem {
 	goFile := TestLang(p) == testrun.LangGo
 	file := path.Base(p)

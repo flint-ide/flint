@@ -47,6 +47,11 @@ type Diagnostic struct {
 	Message  string
 	Source   string
 	Actions  []DiagnosticAction
+	// Data is the host's own value, kept with the diagnostic as edits move
+	// it (an extension decoration's identity); the editor ignores it.
+	Data any
+
+	layer string // the SetDiagnosticsFor owner ("" for SetDiagnostics)
 }
 
 type diagState struct {
@@ -82,11 +87,24 @@ func (e *Editor) severityColor(s Severity) color4 {
 }
 
 // SetDiagnostics replaces the diagnostics (lib/lsp.ts applyDiagnostics).
-// An empty range is widened to one character, as lib/lsp.ts does.
-func (e *Editor) SetDiagnostics(ds []Diagnostic) {
+// An empty range is widened to one character, as lib/lsp.ts does. Those
+// set with SetDiagnosticsFor stay.
+func (e *Editor) SetDiagnostics(ds []Diagnostic) { e.SetDiagnosticsFor("", ds) }
+
+// SetDiagnosticsFor replaces the diagnostics of owner (an area's own name,
+// such as an extension's decoration set) and keeps everyone else's: they
+// are drawn, hovered and stepped through together. Diagnostics returns only
+// SetDiagnostics's, DiagnosticsFor an owner's.
+func (e *Editor) SetDiagnosticsFor(owner string, ds []Diagnostic) {
 	buf := e.doc.Buffer()
-	out := make([]Diagnostic, 0, len(ds))
+	out := make([]Diagnostic, 0, len(e.diags.ds)+len(ds))
+	for _, d := range e.diags.ds {
+		if d.layer != owner {
+			out = append(out, d)
+		}
+	}
 	for _, d := range ds {
+		d.layer = owner
 		d.From, d.To = buf.Clamp(d.From), buf.Clamp(d.To)
 		if d.To.Less(d.From) {
 			d.To = d.From
@@ -109,12 +127,26 @@ func (e *Editor) SetDiagnostics(ds []Diagnostic) {
 		return 0
 	})
 	e.diags.ds = out
-	e.diags.on = true
+	if owner == "" || len(ds) > 0 {
+		e.diags.on = true
+	}
 }
 
-// Diagnostics returns the diagnostics, moved by the edits since they were
-// set.
-func (e *Editor) Diagnostics() []Diagnostic { return slices.Clone(e.diags.ds) }
+// Diagnostics returns the diagnostics SetDiagnostics set, moved by the
+// edits since.
+func (e *Editor) Diagnostics() []Diagnostic { return e.DiagnosticsFor("") }
+
+// DiagnosticsFor returns owner's diagnostics, moved by the edits since
+// they were set.
+func (e *Editor) DiagnosticsFor(owner string) []Diagnostic {
+	var out []Diagnostic
+	for _, d := range e.diags.ds {
+		if d.layer == owner {
+			out = append(out, d)
+		}
+	}
+	return out
+}
 
 // DiagnosticsAt returns the diagnostics whose range contains p (ends
 // included, as CodeMirror's lint tooltip finds them).

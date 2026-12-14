@@ -201,6 +201,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 	shell.Subscribe(s.Bus, a.editorOpened)
 	shell.Subscribe(s.Bus, a.editorEdited)
 	shell.Subscribe(s.Bus, a.editorClosed)
+	s.Bus.Publish(files.TreeMenu{Order: 30, Items: a.treeMenu})
 	return a
 }
 

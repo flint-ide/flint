@@ -319,3 +319,34 @@ func TestWorkflowsModel(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+func TestTreeMenuShowsTheDiagram(t *testing.T) {
+	if !IsWorkflowFile("/w/.flint/workflows/broken.md") || IsWorkflowFile("/w/docs/workflows/x.md") || IsWorkflowFile("/w/.flint/workflows/a/b.md") {
+		t.Fatal("IsWorkflowFile")
+	}
+	if WorkflowFileRoot("/w/.flint/workflows/broken.md") != "/w" || WorkflowFileRoot("/w/x.md") != "" {
+		t.Fatal("WorkflowFileRoot")
+	}
+	s, h := shelltest.New(t, false)
+	var menus []files.TreeMenu
+	h.Do(func() {
+		shell.Subscribe(s.Bus, func(m files.TreeMenu) { menus = append(menus, m) })
+		s.SetWorkspace(shell.Workspace{Roots: []string{"/w"}})
+		Install(s, &fake{runs: sampleRuns()})
+	})
+	h.Do(func() {
+		if len(menus) != 1 {
+			t.Fatalf("menus %d", len(menus))
+		}
+		if menus[0].Items([]files.TreeTarget{{Path: "/w/main.go"}}) != nil ||
+			menus[0].Items([]files.TreeTarget{{Path: "/w/.flint/workflows/broken.md"}, {Path: "/w/x"}}) != nil {
+			t.Error("entries for other files")
+		}
+		items := menus[0].Items([]files.TreeTarget{{Path: "/w/.flint/workflows/broken.md"}})
+		if len(items) != 1 || items[0].Label != "Show Workflow Diagram" {
+			t.Fatalf("items %+v", items)
+		}
+		items[0].Run()
+	})
+	h.Eventually(t, func() bool { _, ok := s.Tab(WorkflowTabID("/w", "broken")); return ok })
+}

@@ -122,6 +122,11 @@ func (e *Editor) pointerMoved(gtx layout.Context, pe pointer.Event) {
 				e.startHover(gtx, pe, buffer.Pos{Line: l}, -1, b.Tooltip)
 				return
 			}
+		case c.marksW > 0 && pe.Position.X >= c.marksX && pe.Position.X < c.marksX+c.marksW:
+			if m, ok := e.GutterMarkAt(l); ok && m.Tooltip != "" {
+				e.startHover(gtx, pe, buffer.Pos{Line: l}, -1, m.Tooltip)
+				return
+			}
 		case c.lintW > 0 && pe.Position.X >= c.lintX && len(e.diagnosticsOnLine(l)) > 0:
 			e.startHover(gtx, pe, buffer.Pos{Line: l}, l, "")
 			return

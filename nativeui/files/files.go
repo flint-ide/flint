@@ -136,6 +136,26 @@ type Viewer struct {
 	Wrap func(path string, ed *editor.Editor, editor layout.Widget) layout.Widget
 }
 
+// TreeMenu is how another area adds entries to the file tree's context
+// menu (fileTreeMenu.ts: the run, debug and profile entries, Show History,
+// Show Diff and Rollback, and the entries feature modules contribute,
+// lib/features.ts FileMenuItem). An area publishes one on the bus when it
+// installs. Groups are shown by Order, each after a separator, after the
+// folder's own entries (… Find in Folder, Add to Agent Chat) and before the
+// workspace folder's (Add Folder to Workspace, Remove from Workspace).
+type TreeMenu struct {
+	Order int
+	// Items returns the group's entries for the right-clicked rows (one
+	// or more); none leaves the group out. A Separator may split it.
+	Items func(targets []TreeTarget) []shell.MenuItem
+}
+
+// TreeTarget is a row the tree menu is for.
+type TreeTarget struct {
+	Path  string
+	IsDir bool
+}
+
 // SaveHoldTimeout is how long a save waits for Saving's holds
 // (TIDY_TIMEOUT_MS).
 const SaveHoldTimeout = 3 * time.Second
@@ -162,6 +182,7 @@ type Area struct {
 	dismissed         map[string]bool // trust banners hidden this run
 	banner            trustBanner
 	viewers           []Viewer
+	treeMenus         []TreeMenu
 }
 
 // Install registers the area with the shell: the Files panel, the file tab
@@ -234,6 +255,13 @@ func Install(s *shell.Shell, b Backend) *Area {
 	shell.Subscribe(s.Bus, func(e OpenFileRequest) { a.OpenAt(e) })
 	shell.Subscribe(s.Bus, func(e AddRootRequest) { a.AddRoot(e.Path) })
 	shell.Subscribe(s.Bus, func(v Viewer) { a.viewers = append(a.viewers, v) })
+	shell.Subscribe(s.Bus, func(m TreeMenu) {
+		if m.Items == nil {
+			return
+		}
+		a.treeMenus = append(a.treeMenus, m)
+		slices.SortStableFunc(a.treeMenus, func(x, y TreeMenu) int { return x.Order - y.Order })
+	})
 	return a
 }
 

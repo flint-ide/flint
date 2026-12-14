@@ -212,6 +212,8 @@ type Area struct {
 
 	// editors are the open file editors with a breakpoint column.
 	editors map[string]*editor.Editor
+	// markEds are the open editors of test and Go program files (gutter.go).
+	markEds map[string]*markEditor
 }
 
 // Install registers the area: its tab kinds, commands, the title bar's run
@@ -221,7 +223,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 		s: s, b: b, kit: controls.NewKit(s.Theme, s.UIShaper), NewID: randomID,
 		loaded: map[string]loaded{}, selected: map[string]string{},
 		sessions: map[string]*session{}, runKeys: map[string]string{}, exitHooks: map[string]func(*runner.Result){},
-		sizes: map[string][2]int{}, editors: map[string]*editor.Editor{},
+		sizes: map[string][2]int{}, editors: map[string]*editor.Editor{}, markEds: map[string]*markEditor{},
 	}
 	a.dbg.breakpoints = BreakpointMap{}
 	a.prof.docs = map[string]*profileDoc{}
@@ -261,6 +263,10 @@ func Install(s *shell.Shell, b Backend) *Area {
 	})
 	shell.Subscribe(s.Bus, a.editorOpened)
 	shell.Subscribe(s.Bus, func(e files.EditorClosed) { delete(a.editors, e.Path) })
+	shell.Subscribe(s.Bus, a.markEditorOpened)
+	shell.Subscribe(s.Bus, a.markEditorEdited)
+	shell.Subscribe(s.Bus, a.markEditorClosed)
+	s.Bus.Publish(files.TreeMenu{Order: 20, Items: a.treeMenu})
 	return a
 }
 
@@ -604,6 +610,9 @@ func (a *Area) startSession(key string, sess *session, l testLaunch, then func()
 		a.exitHooks[runID] = l.onExit
 	}
 	sess.key, sess.runID, sess.running, sess.tree = key, runID, true, EmptyTree()
+	if key == TestsKey {
+		defer a.testResultsChanged()
+	}
 	if prev != nil {
 		sess.view = prev.view
 	}
@@ -707,6 +716,9 @@ func (a *Area) onEvent(ev Event) {
 		}
 		if len(ev.Tests) > 0 {
 			sess.tree = ApplyNodes(sess.tree, ev.Tests)
+			if key == TestsKey {
+				a.testResultsChanged()
+			}
 		}
 		if ev.Exit != nil {
 			sess.running = false

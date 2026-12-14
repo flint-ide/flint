@@ -23,8 +23,8 @@ const maxText = 1 << 20
 // EditorDecorations is published (on the UI goroutine) whenever what the
 // extensions' decoration sets show in an open file changes: every set that
 // is on, with its decorations for that file. A publish made for an older
-// document version than the editor's is dropped before. The file editors
-// draw them (lib/editorDecorations.ts); until they do, nothing does.
+// document version than the editor's is dropped before. This area draws
+// them in the file editors (decorations.go, lib/editorDecorations.ts).
 type EditorDecorations struct {
 	Path string
 	// Version is the document's version now (1 when opened, one more with

@@ -5,7 +5,7 @@ package editor
 // lineNumbers and foldGutter, then breakpointGutter, gitGutter and the
 // language server's lintGutter):
 //
-//	blame | line numbers | fold | breakpoints | git changes | diagnostics
+//	blame | line numbers | fold | breakpoints | git changes | marks | diagnostics
 //
 // Each column is fed by the host: SetBlame (components/editor/useBlame.ts),
 // SetBreakpoints and SetPausedLine (lib/breakpointGutter.ts), SetGitMarks
@@ -59,7 +59,8 @@ type gutterState struct {
 	paused      int   // the paused program's line, -1 for none
 	git         []GitMark
 	gitOn       bool
-	hoverLine   int // the blame entry under the pointer, -1 for none
+	hoverLine   int                     // the blame entry under the pointer, -1 for none
+	marks       map[string][]GutterMark // by owner, sorted by line (marks.go)
 }
 
 type gutterCols struct {
@@ -68,6 +69,7 @@ type gutterCols struct {
 	foldX, foldW   float32
 	bpX, bpW       float32
 	gitX, gitW     float32
+	marksX, marksW float32
 	lintX, lintW   float32
 }
 
@@ -113,6 +115,7 @@ func (g *gutterState) edited(changes []buffer.Change) (bpMoved bool) {
 		if g.paused >= 0 {
 			g.paused = mapLine(g.paused, c)
 		}
+		g.editedMarks(c)
 	}
 	return bpMoved || len(g.breakpoints) != before
 }
@@ -189,6 +192,11 @@ func (e *Editor) layoutGutter() {
 	x += c.bpW
 	c.gitX, c.gitW = x, round(4*dp) // .cm-git-gutter { width: 4px }
 	x += c.gitW
+	c.marksX, c.marksW = x, 0
+	if e.gut.hasMarks() {
+		c.marksW = round(16 * dp) // .cm-test-run { width: 12px } with padding 0 2px
+	}
+	x += c.marksW
 	c.lintX, c.lintW = x, 0
 	if e.diags.on {
 		c.lintW = round(1.4 * e.px) // .cm-gutter-lint: a 1em marker, padding 0 .2em
@@ -235,6 +243,9 @@ func (e *Editor) drawGutter(ops *op.Ops, first, last int) {
 		}
 	}
 	e.drawGitMarks(ops, first, last)
+	if c.marksW > 0 {
+		e.drawMarks(ops, first, last)
+	}
 	if c.lintW > 0 {
 		e.drawLintMarks(ops, first, last)
 	}
@@ -277,6 +288,11 @@ func (e *Editor) gutterPress(gtx layout.Context, pe pointer.Event) bool {
 	}
 	p := e.posAt(pe.Position)
 	l := p.Line
+	c := &e.cols
+	if c.marksW > 0 && x >= c.marksX && x < c.marksX+c.marksW &&
+		e.markPress(l, pe.Modifiers, pe.Buttons.Contain(pointer.ButtonSecondary), pe.Position) {
+		return true
+	}
 	if pe.Buttons.Contain(pointer.ButtonSecondary) {
 		if e.Hooks.GutterMenu != nil {
 			e.Hooks.GutterMenu(l, pe.Position)
@@ -287,7 +303,6 @@ func (e *Editor) gutterPress(gtx layout.Context, pe pointer.Event) bool {
 	if !pe.Buttons.Contain(pointer.ButtonPrimary) && pe.Buttons != 0 {
 		return false
 	}
-	c := &e.cols
 	switch {
 	case c.blameW > 0 && x < c.blameX+c.blameW:
 		if _, ok := e.BlameAt(l); ok && e.Hooks.BlameClick != nil {

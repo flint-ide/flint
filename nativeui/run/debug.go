@@ -2,6 +2,7 @@ package run
 
 import (
 	"encoding/json"
+	sess "flint/nativeui/session"
 	"fmt"
 	"path"
 	"regexp"
@@ -231,6 +232,7 @@ func (a *Area) breakpointsChanged() {
 	for p := range a.editors {
 		a.pushEditor(p)
 	}
+	a.s.Bus.Publish(sess.Changed{})
 	a.s.Invalidate()
 }
 

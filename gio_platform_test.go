@@ -4,8 +4,11 @@ package main
 
 import (
 	"errors"
+	"path/filepath"
+	"strings"
 	"testing"
 
+	"flint/internal/restore"
 	"flint/internal/update"
 	nativeapp "flint/nativeui/app"
 	"flint/nativeui/platform"
@@ -95,4 +98,21 @@ func TestGioSingleInstanceID(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = in.Close()
+}
+
+// TestGioPlatformSession: the adapter saves and loads through SessionAPI
+// (redacted, under the limit) and saves nothing without it.
+func TestGioPlatformSession(t *testing.T) {
+	g := gioPlatform{session: &SessionAPI{app: &App{sessions: restore.New(filepath.Join(t.TempDir(), "sessions"))}}}
+	data := `{"version":1,"active":0,"tabs":[{"kind":"file","path":"/p/a.go"}],"breakpoints":{}}`
+	res, err := g.SaveSession("/p", data)
+	if err != nil || !res.Saved || res.Limit != restore.MaxSize {
+		t.Fatalf("save %+v %v", res, err)
+	}
+	if got := g.LoadSession("/p"); !strings.Contains(got, `"tabs":[{"kind":"file","path":"/p/a.go"}]`) {
+		t.Errorf("loaded %q", got)
+	}
+	if res, err := (gioPlatform{}).SaveSession("/p", data); err != nil || !res.Saved {
+		t.Errorf("no session module: %+v %v", res, err)
+	}
 }

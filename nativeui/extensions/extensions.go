@@ -185,6 +185,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 	shell.Subscribe(s.Bus, a.docs.quickFix)
 	shell.Subscribe(s.Bus, a.drawDecorations)
 	shell.Subscribe(s.Bus, a.execute)
+	a.publishSession()
 	return a
 }
 

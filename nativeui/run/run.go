@@ -16,6 +16,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	sess "flint/nativeui/session"
 	"path"
 	"path/filepath"
 	"slices"
@@ -267,6 +268,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 	shell.Subscribe(s.Bus, a.markEditorEdited)
 	shell.Subscribe(s.Bus, a.markEditorClosed)
 	s.Bus.Publish(files.TreeMenu{Order: 20, Items: a.treeMenu})
+	a.publishSession()
 	return a
 }
 
@@ -316,6 +318,7 @@ func (a *Area) Select(id, root string) {
 	} else {
 		a.selected[root] = id
 	}
+	a.s.Bus.Publish(sess.Changed{})
 	a.s.Invalidate()
 }
 

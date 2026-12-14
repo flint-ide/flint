@@ -34,7 +34,7 @@ func (a *Area) OpenDiff(root, path, basePath string) {
 	if basePath == "" {
 		basePath = path
 	}
-	a.openDiffTab(id, "Δ "+baseName(path), diff.Request{RepoRoot: root, Path: path, BasePath: basePath})
+	a.openDiffTab(id, "Δ "+baseName(path), diff.Request{RepoRoot: root, Path: path, BasePath: basePath}, false)
 }
 
 // OpenRevisionDiff opens a diff between two revisions (store/editor.ts
@@ -70,19 +70,27 @@ func (a *Area) openRequest(r diff.Request) {
 		}
 		at = " vs " + l
 	}
-	a.openDiffTab(id, "Δ "+baseName(r.Path)+at, r)
+	a.openDiffTab(id, "Δ "+baseName(r.Path)+at, r, false)
 }
 
-func (a *Area) openDiffTab(id, title string, r diff.Request) {
+// openDiffTab opens a diff tab; in the background when asked (a session
+// restore).
+func (a *Area) openDiffTab(id, title string, r diff.Request, background bool) {
 	v := diff.NewDiffView(a.diffConfig(), a.b)
 	v.OnOpenFile = a.openFile
 	v.Open(r)
-	a.s.OpenTab(shell.Tab{ID: id, Kind: DiffKind, Title: title, Tip: r.Path, Path: r.Path, Content: &diffTab{v: v}})
+	tab := shell.Tab{ID: id, Kind: DiffKind, Title: title, Tip: r.Path, Path: r.Path, Content: &diffTab{v: v, r: r}}
+	if background {
+		a.s.AddTab(tab)
+	} else {
+		a.s.OpenTab(tab)
+	}
 }
 
 // diffTab is a diff (read-only).
 type diffTab struct {
 	v     *diff.DiffView
+	r     diff.Request // what it shows (saved with the session)
 	focus bool
 }
 
@@ -102,15 +110,28 @@ func (a *Area) ShowHistory(path string) {
 		a.s.Toast("Open a file to see its history", shell.ToastInfo)
 		return
 	}
+	a.openHistory(path, false)
+}
+
+// openHistory opens a file's history tab; in the background when asked (a
+// session restore).
+func (a *Area) openHistory(path string, background bool) {
 	id := historyTabID(path)
 	if _, ok := a.s.Tab(id); ok {
-		a.s.ActivateTab(id)
+		if !background {
+			a.s.ActivateTab(id)
+		}
 		return
 	}
 	v := diff.NewHistoryView(a.diffConfig(), a.b, path)
 	v.OnOpenDiff = a.openRequest
 	h := &historyTab{v: v}
-	a.s.OpenTab(shell.Tab{ID: id, Kind: HistoryKind, Title: "History: " + baseName(path), Tip: path, Path: path, Content: h})
+	tab := shell.Tab{ID: id, Kind: HistoryKind, Title: "History: " + baseName(path), Tip: path, Path: path, Content: h}
+	if background {
+		a.s.AddTab(tab)
+	} else {
+		a.s.OpenTab(tab)
+	}
 	// The work tree whose HEAD the history follows (store/git.ts useHeadVersion).
 	shell.Go(a.s, func() (RepoInfo, error) { return a.b.Info(dirname(path)) }, func(i RepoInfo, err error) {
 		h.treeKnown = true

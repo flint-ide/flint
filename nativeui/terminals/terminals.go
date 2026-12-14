@@ -3,7 +3,7 @@
 // of kind "terminal", as in the web UI (store/terminal.ts,
 // components/editor/EditorArea.tsx, lib/terminalTitle.ts; there is no
 // bottom panel there). It ports what the native window had of them; what is
-// not here yet (restore, agent state, tags, Claude
+// not here yet (agent state, tags, Claude
 // terminals) is listed in the design doc.
 package terminals
 
@@ -19,7 +19,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	iremote "flint/internal/remote"
 	"flint/internal/terminal"
+	"flint/nativeui/session"
 	"flint/nativeui/shell"
 	gioterm "flint/nativeui/terminal"
 	"flint/nativeui/terminal/vt"
@@ -102,6 +104,9 @@ type (
 		// failure ends the tab instead of starting a local shell.
 		// MachineName is shown before the title ("<name> ▸ <title>").
 		Machine, MachineName string
+		// EndedWith opens the tab ended, showing this text and starting
+		// nothing (a restored terminal whose machine is gone).
+		EndedWith string
 	}
 )
 
@@ -217,6 +222,8 @@ type Area struct {
 	mu    sync.Mutex
 	terms map[string]*term // guarded by mu: Output looks terminals up off the UI goroutine
 
+	agents *agentIn // the agent CLIs saved with the session
+
 	live      Live    // what the background host held, as last asked
 	listClose func()  // closes the Background Terminals list
 	list      *bgList // its state while open
@@ -256,10 +263,20 @@ func Install(s *shell.Shell, b Backend) *Area {
 	shell.Subscribe(s.Bus, func(r NewRequest) { a.Create(r) })
 	shell.Subscribe(s.Bus, func(e shell.WorkspaceChanged) {
 		root := e.Workspace.Root()
-		if root != "" && e.Workspace.Trusted[root] && len(s.TabsOfKind(TabKind)) == 0 {
-			a.New(root)
+		if root == "" || !e.Workspace.Trusted[root] || len(s.TabsOfKind(TabKind)) > 0 {
+			return
+		}
+		// After the session's restore, when it left no terminal (App.tsx).
+		first := func() {
+			if len(s.TabsOfKind(TabKind)) == 0 && s.Workspace().Root() == root {
+				a.New(root)
+			}
+		}
+		if !s.Bus.Publish(session.AfterRestore{Root: root, Run: first}) {
+			first()
 		}
 	})
+	a.publishSession()
 	return a
 }
 
@@ -314,9 +331,21 @@ func (a *Area) Create(r NewRequest) string {
 	if id == "" {
 		id = a.NewID()
 	}
-	t := &term{a: a, id: id, cwd: cwd, tag: r.Tag, pinned: r.Title, machine: r.Machine, machineName: r.MachineName}
+	project := r.Project
+	if project == "" {
+		project = cwd
+	}
+	t := &term{a: a, id: id, cwd: cwd, tag: r.Tag, pinned: r.Title, machine: r.Machine, machineName: r.MachineName,
+		env: r.Env, project: project}
+	// A restored terminal on a machine re-attaches there and never starts
+	// a local shell (store/terminal.ts create with attachId).
+	remoteAttach := r.Machine == "" && iremote.IsRemoteID(id)
+	if remoteAttach {
+		t.machine, _, _ = iremote.SplitID(id)
+		t.project = r.Project
+	}
 	if t.machineName == "" {
-		t.machineName = r.Machine
+		t.machineName = t.machine
 	}
 	t.screen = vt.New(80, 24, termInput{a.b, id}, vt.Options{})
 	t.redraw = vt.Throttle(8*time.Millisecond, a.s.Invalidate)
@@ -336,7 +365,9 @@ func (a *Area) Create(r NewRequest) string {
 	a.mu.Lock()
 	a.terms[id] = t
 	a.mu.Unlock()
-	if r.Restored != "" {
+	if r.EndedWith != "" {
+		_, _ = t.screen.Write([]byte("\x1b[2m" + strings.ReplaceAll(r.EndedWith, "\n", "\r\n") + "\x1b[0m\r\n"))
+	} else if r.Restored != "" {
 		_, _ = t.screen.Write([]byte("\x1b[2m" + strings.ReplaceAll(r.Restored, "\n", "\r\n") + "\r\n── restored ──\x1b[0m\r\n"))
 	}
 	title := r.Title
@@ -350,6 +381,27 @@ func (a *Area) Create(r NewRequest) string {
 		a.s.OpenTab(tab)
 	}
 	env, input, attach := r.Env, r.Input, r.AttachID != ""
+	if r.EndedWith != "" {
+		code := -1
+		t.exitCode = &code
+		a.s.SetTabDimmed(TabID(id), true)
+		t.calls.Unlock()
+		return id
+	}
+	if remoteAttach {
+		go func() {
+			defer t.calls.Unlock()
+			cols, rows := t.screen.Size()
+			err := a.b.Attach(id)
+			if err == nil {
+				err = a.b.Resize(id, cols, rows)
+			}
+			if err != nil {
+				a.s.Post(func() { a.failRemote(t, err) })
+			}
+		}()
+		return id
+	}
 	if r.Machine != "" {
 		go func() {
 			defer t.calls.Unlock()
@@ -475,6 +527,7 @@ func (a *Area) exited(e Exited) {
 	t.agent = ""
 	a.s.SetTabBadge(TabID(t.id), "", "")
 	t.redraw()
+	a.s.Bus.Publish(session.Changed{})
 }
 
 // failRemote ends a terminal on a machine that could not start
@@ -511,6 +564,7 @@ func (a *Area) title(e Title) {
 		t.cwd = e.Info.Cwd
 	}
 	t.retitle()
+	a.s.Bus.Publish(session.Changed{})
 }
 
 func (a *Area) agentState(e AgentState) {
@@ -551,6 +605,8 @@ type term struct {
 	tag, pinned                string // pinned: a fixed title
 	agent                      string // the agent CLI's state
 	machine, machineName       string // a terminal on a machine
+	env                        map[string]string
+	project                    string // the workspace folder it is for
 	exitCode                   *int
 	disposed                   bool
 }

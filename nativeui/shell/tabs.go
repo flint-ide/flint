@@ -112,6 +112,11 @@ type ActiveTabChanged struct {
 	ID, Kind, Path string
 }
 
+// TabsChanged is published on the bus whenever the drawn tabs change (a tab
+// opened, closed, hidden or shown): the session autosave follows it, as the
+// web UI's follows the editor store's tabs.
+type TabsChanged struct{}
+
 type banner struct {
 	id     int
 	order  int
@@ -388,6 +393,7 @@ func (a *tabArea) sync() {
 			a.state.Open(tabs.Tab{ID: id, Title: t.Title, Dirty: t.Dirty, Faint: t.Dimmed, Icon: a.kinds[t.Kind].Icon,
 				Badge: old.Badge, BadgeColor: old.BadgeColor})
 		}
+		a.s.Bus.Publish(TabsChanged{})
 	}
 	if i := a.state.Index(a.model.active); i >= 0 && i != a.state.Active() {
 		a.state.Activate(i)

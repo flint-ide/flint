@@ -207,6 +207,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 		s.Toast(t, shell.ToastInfo)
 		s.Bus.Publish(app.WorkDone{Title: t, Body: "All its agent tasks finished"})
 	})
+	a.publishSession()
 	return a
 }
 

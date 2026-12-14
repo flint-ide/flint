@@ -12,11 +12,12 @@ import (
 	"flint/internal/update"
 	nativeapp "flint/nativeui/app"
 	"flint/nativeui/platform"
+	"flint/nativeui/shell"
 )
 
 // The platform area (nativeui/app): notifications and the Dock badge
 // (alerts), the release check, the tool check, the Help menu's diagnostics,
-// files handed to Flint from outside and the session's file tabs, on
+// files handed to Flint from outside and the session, on
 // AlertsAPI, DiagnosticsAPI, SessionAPI and the update feature's API. The
 // window-level parts (single instance, focus, appearance, pickers, links)
 // are in gio_main.go, gio_host.go and gio_pickers.go, with platform's.
@@ -35,6 +36,10 @@ func init() {
 			up = u
 		}
 		a := nativeapp.Install(env.shell, g, up)
+		// Quitting saves the session first (store/quit.ts); this handler of
+		// app:before-close runs before the shell's quit handshake, which
+		// subscribes after every area.
+		shell.Subscribe(env.shell.Bus, func(gioBeforeClose) { a.SaveSessionNow() })
 		return a.Start
 	}})
 	gioEvent(eventFront, func(e FrontEvent) any { return nativeapp.Front{Front: e.Front, Seq: e.Seq} })
@@ -100,7 +105,17 @@ func (g gioPlatform) LoadSession(root string) string {
 	return g.session.Load(root)
 }
 
+func (g gioPlatform) SaveSession(root, data string) (nativeapp.SaveResult, error) {
+	if g.session == nil {
+		return nativeapp.SaveResult{Saved: true}, nil
+	}
+	r, err := g.session.Save(root, data)
+	return nativeapp.SaveResult{Saved: r.Saved, Size: r.Size, Limit: r.Limit}, err
+}
+
 func (g gioPlatform) Exists(path string) bool { return g.session != nil && g.session.Exists(path) }
+
+func (g gioPlatform) LogSession(text string) { g.diag.LogFrontend("session", text, "") }
 
 var (
 	_ nativeapp.Backend = gioPlatform{}

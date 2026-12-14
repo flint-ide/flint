@@ -3,6 +3,7 @@
 package main
 
 import (
+	"flint/internal/terminal"
 	"flint/nativeui/agents"
 	"flint/nativeui/shell"
 	"flint/nativeui/terminals"
@@ -17,7 +18,8 @@ func init() {
 			return nil
 		}
 		sess, _ := gioService[*SessionAPI](env)
-		a := terminals.Install(env.shell, gioTerminals{t, env.host.app, sess})
+		machines, _ := gioService[*MachinesAPI](env)
+		a := terminals.Install(env.shell, gioTerminals{t, env.host.app, sess, machines})
 		// term:agent is the agents area's event: its type is handed on as
 		// the terminals area's own.
 		shell.Subscribe(env.shell.Bus, func(e agents.TerminalAgent) {
@@ -35,6 +37,8 @@ type gioTerminals struct {
 	api  *TerminalAPI
 	app  *App
 	sess *SessionAPI // nil when the session module is off
+	// machines is nil when the remote module is off.
+	machines *MachinesAPI
 }
 
 func (g gioTerminals) Start(id, cwd string, cols, rows int, env map[string]string) error {
@@ -62,4 +66,23 @@ func (g gioTerminals) Resize(id string, cols, rows int) error { return g.api.Res
 func (g gioTerminals) Close(id string)                        { g.api.Close(id) }
 func (g gioTerminals) OpenURL(link string) error              { return g.app.openURL(link) }
 
-var _ terminals.Backend = gioTerminals{}
+// Cwd, Resume and MachineIDs save and restore terminals with the session.
+func (g gioTerminals) Cwd(id string) string             { return g.api.Cwd(id) }
+func (g gioTerminals) Resume(id string) terminal.Resume { return g.api.Resume(id) }
+
+// MachineIDs is configuredMachineIds: the machines of MachinesAPI.Status.
+func (g gioTerminals) MachineIDs() []string {
+	if g.machines == nil {
+		return nil
+	}
+	var ids []string
+	for _, s := range g.machines.Status() {
+		ids = append(ids, s.ID)
+	}
+	return ids
+}
+
+var (
+	_ terminals.Backend        = gioTerminals{}
+	_ terminals.SessionBackend = gioTerminals{}
+)

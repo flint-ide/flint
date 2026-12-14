@@ -38,6 +38,8 @@ type viewTab struct {
 	k              *controls.Kit
 }
 
+func (a *Area) kit() *controls.Kit { return controls.NewKit(a.s.Theme, a.s.UIShaper) }
+
 func (a *Area) registerTabKinds() {
 	if _, err := a.s.RegisterTabKind(shell.TabKind{ID: ContribKind}); err != nil {
 		a.s.Toast(err.Error(), shell.ToastError)
@@ -68,8 +70,7 @@ func (a *Area) openTab(e OpenTab) {
 	if _, ok := a.tabView(e.Extension, e.View); !ok {
 		return // Go checked it; the list here is older
 	}
-	t := &viewTab{a: a, id: id, ext: e.Extension, view: e.View, key: e.Key, title: e.Title, data: e.Data,
-		k: controls.NewKit(a.s.Theme, a.s.UIShaper)}
+	t := &viewTab{a: a, id: id, ext: e.Extension, view: e.View, key: e.Key, title: e.Title, data: e.Data, k: a.kit()}
 	t.makePanel()
 	a.tabs[id] = t
 	a.s.OpenTab(shell.Tab{ID: id, Kind: ContribKind, Title: e.Title, Content: t})

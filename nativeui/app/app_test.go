@@ -22,6 +22,10 @@ type fakeBackend struct {
 	front    Front
 	calls    []string
 	session  map[string]string
+	saved    []savedSession
+	saveRes  *SaveResult
+	saveErr  error
+	logged   []string
 	missing  map[string]bool
 	tools    []tools.Status
 	firstRun bool
@@ -73,15 +77,46 @@ func (f *fakeBackend) notified() []Notice {
 	return append([]Notice(nil), f.notes...)
 }
 
-func (f *fakeBackend) InFront() Front                 { return f.front }
-func (f *fakeBackend) Report() (string, error)        { f.call("Report"); return "report", nil }
-func (f *fakeBackend) OpenIssue(string) error         { f.call("OpenIssue"); return nil }
-func (f *fakeBackend) RevealLogs() error              { f.call("RevealLogs"); return errors.New("no file manager") }
-func (f *fakeBackend) Tools() []tools.Status          { f.call("Tools"); return f.tools }
-func (f *fakeBackend) ToolCheckOnFirstRun() bool      { return f.firstRun }
-func (f *fakeBackend) OpenURL(link string) error      { f.call("OpenURL " + link); return nil }
-func (f *fakeBackend) LoadSession(root string) string { return f.session[root] }
-func (f *fakeBackend) Exists(p string) bool           { return !f.missing[p] }
+func (f *fakeBackend) InFront() Front            { return f.front }
+func (f *fakeBackend) Report() (string, error)   { f.call("Report"); return "report", nil }
+func (f *fakeBackend) OpenIssue(string) error    { f.call("OpenIssue"); return nil }
+func (f *fakeBackend) RevealLogs() error         { f.call("RevealLogs"); return errors.New("no file manager") }
+func (f *fakeBackend) Tools() []tools.Status     { f.call("Tools"); return f.tools }
+func (f *fakeBackend) ToolCheckOnFirstRun() bool { return f.firstRun }
+func (f *fakeBackend) OpenURL(link string) error { f.call("OpenURL " + link); return nil }
+func (f *fakeBackend) LoadSession(root string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.session[root]
+}
+
+type savedSession struct{ root, data string }
+
+func (f *fakeBackend) SaveSession(root, data string) (SaveResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.saved = append(f.saved, savedSession{root, data})
+	if f.saveErr != nil {
+		return SaveResult{}, f.saveErr
+	}
+	if f.saveRes != nil {
+		return *f.saveRes, nil
+	}
+	return SaveResult{Saved: true, Size: len(data), Limit: 4 << 20}, nil
+}
+
+func (f *fakeBackend) savedSessions() []savedSession {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.saved)
+}
+
+func (f *fakeBackend) LogSession(text string) {
+	f.mu.Lock()
+	f.logged = append(f.logged, text)
+	f.mu.Unlock()
+}
+func (f *fakeBackend) Exists(p string) bool { return !f.missing[p] }
 
 type fakeUpdates struct {
 	fakeBackend
@@ -289,7 +324,7 @@ func TestToolCheck(t *testing.T) {
 	h.Eventually(t, func() bool { _, ok := s.Tab(ToolCheckTabID); return ok })
 }
 
-func TestDropAndSession(t *testing.T) {
+func TestDrop(t *testing.T) {
 	if p := planDrop([]DroppedPath{{"/a", true}, {"/b", true}, {"/f", false}}, nil); p.open != "/a" || len(p.add) != 1 || len(p.files) != 1 {
 		t.Fatalf("plan %+v", p)
 	}
@@ -297,9 +332,7 @@ func TestDropAndSession(t *testing.T) {
 		t.Fatalf("plan %+v", p)
 	}
 
-	b := &fakeBackend{missing: map[string]bool{"/p/gone.go": true}, session: map[string]string{
-		"/p": `{"version":1,"active":2,"tabs":[{"kind":"file","path":"/p/a.go","line":3},{"kind":"terminal","id":"1","cwd":"/p"},{"kind":"file","path":"/p/b.go"},{"kind":"file","path":"/p/gone.go"}]}`,
-	}}
+	b := &fakeBackend{}
 	s, h, _ := setup(t, b, nil)
 	var opened []files.OpenFileRequest
 	var folders []string
@@ -307,16 +340,7 @@ func TestDropAndSession(t *testing.T) {
 		shell.Subscribe(s.Bus, func(r files.OpenFileRequest) { opened = append(opened, r) })
 		shell.Subscribe(s.Bus, func(r files.OpenFolderRequest) { folders = append(folders, r.Path) })
 		s.SetWorkspace(shell.Workspace{Roots: []string{"/p"}})
-	})
-	h.Eventually(t, func() bool { return len(opened) == 2 })
-	h.Do(func() {
-		if opened[0] != (files.OpenFileRequest{Path: "/p/a.go", Line: 3}) || opened[1].Path != "/p/b.go" {
-			t.Errorf("opened %+v", opened)
-		}
 		s.Bus.Publish(Dropped{Paths: []DroppedPath{{"/q", true}, {"/p/c.go", false}}})
 	})
-	h.Eventually(t, func() bool { return len(opened) == 3 && hasToast(s, "/q") && len(folders) == 0 })
-	if parseSnapshot(`{"version":2,"tabs":[]}`) != nil || parseSnapshot("") != nil || parseSnapshot("{") != nil {
-		t.Fatal("foreign snapshot parsed")
-	}
+	h.Eventually(t, func() bool { return len(opened) == 1 && hasToast(s, "/q") && len(folders) == 0 })
 }

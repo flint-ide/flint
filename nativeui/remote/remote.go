@@ -247,6 +247,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 	shell.Subscribe(s.Bus, a.searchBatch)
 	shell.Subscribe(s.Bus, a.searchDone)
 	shell.Subscribe(s.Bus, func(e shell.ActiveTabChanged) { a.followActive(e.ID) })
+	a.publishSession()
 	return a
 }
 

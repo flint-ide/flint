@@ -94,6 +94,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 		}
 	})
 	shell.Subscribe(s.Bus, func(e files.EditorClosed) { a.stopFileTimer(e.Path) })
+	a.publishSession()
 	return a
 }
 

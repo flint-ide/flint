@@ -13,7 +13,8 @@
 //     Report an Issue, Copy Diagnostics, Show Logs (this file);
 //   - store/drop.ts: files and folders handed to Flint from outside
 //     (files:dropped: a second launch, Finder's Open With) (drop.go);
-//   - store/session.ts: the open tabs of a folder come back (session.go).
+//   - store/session.ts: a project's session is saved and comes back, each
+//     area saving its own (nativeui/session; session.go).
 //
 // It knows nothing of package main: Backend is the bound APIs' methods it
 // calls (AlertsAPI, DiagnosticsAPI, SessionAPI, the update feature's API).
@@ -46,7 +47,11 @@ type Backend interface {
 
 	// SessionAPI.
 	LoadSession(root string) string
+	SaveSession(root, data string) (SaveResult, error)
 	Exists(path string) bool
+	// LogSession writes a session problem to the log
+	// (DiagnosticsAPI.LogFrontend("session", text, "")).
+	LogSession(text string)
 }
 
 // Updates is the update feature's API (internal/features/update); nil when

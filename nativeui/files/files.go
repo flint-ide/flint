@@ -77,6 +77,9 @@ type (
 		Path     string
 		Line     int
 		From, To int
+		// cursor puts the cursor at From also when it is 0 (a restored
+		// tab's saved cursor).
+		cursor bool
 	}
 	// AddRootRequest adds a folder to the workspace (an agent task's
 	// worktree: workspace.addRoot).
@@ -262,6 +265,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 		a.treeMenus = append(a.treeMenus, m)
 		slices.SortStableFunc(a.treeMenus, func(x, y TreeMenu) int { return x.Order - y.Order })
 	})
+	a.publishSession()
 	return a
 }
 
@@ -579,6 +583,15 @@ func (a *Area) open(r OpenFileRequest, background bool) {
 		}
 	}
 	shell.Go(a.s, func() (workspace.FileContent, error) { return a.b.ReadFile(path) }, func(fc workspace.FileContent, err error) {
+		a.show(r, fc, err, background)
+	})
+}
+
+// show opens r.Path's tab with the text read (or says why not).
+func (a *Area) show(r OpenFileRequest, fc workspace.FileContent, err error, background bool) {
+	path := r.Path
+	id := TabID(path)
+	{
 		name := filepath.Base(path)
 		switch {
 		case err != nil:
@@ -617,7 +630,7 @@ func (a *Area) open(r OpenFileRequest, background bool) {
 		if t, ok := a.s.Tab(id); ok {
 			t.Content.(*fileTab).goTo(r)
 		}
-	})
+	}
 }
 
 // fileTab is an open file.
@@ -639,7 +652,7 @@ func (t *fileTab) goTo(r OpenFileRequest) {
 		return
 	}
 	l := r.Line - 1
-	if r.From > 0 || r.To > r.From {
+	if r.From > 0 || r.To > r.From || r.cursor {
 		from := t.ed.PosFromUTF16(l, r.From)
 		to := from
 		if r.To > r.From {

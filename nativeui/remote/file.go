@@ -55,14 +55,20 @@ type fileTab struct {
 
 // OpenFile opens (or shows) a remote file; line (1-based, 0 for none) is
 // revealed (openRemoteFile).
-func (a *Area) OpenFile(addr Address, line int) {
+func (a *Area) OpenFile(addr Address, line int) { a.openFile(addr, line, false) }
+
+// openFile opens a remote file; in the background when asked (a session
+// restore).
+func (a *Area) openFile(addr Address, line int, background bool) {
 	uri := URI(addr)
 	if uri == "" {
 		return
 	}
 	id := FileTabID(uri)
 	if t, ok := a.s.Tab(id); ok {
-		a.s.ActivateTab(id)
+		if !background {
+			a.s.ActivateTab(id)
+		}
 		if ft, ok := t.Content.(*fileTab); ok && line > 0 {
 			ft.reveal(line)
 		}
@@ -70,10 +76,17 @@ func (a *Area) OpenFile(addr Address, line int) {
 	}
 	name := AddressName(addr)
 	f := &fileTab{a: a, u: newUI(a.s), t: Target{addr.Machine, addr.Folder}, path: addr.Path, id: id, title: name, line: line}
-	a.s.OpenTab(shell.Tab{ID: id, Kind: FileKind, Title: name, Tip: a.MachineName(addr.Machine) + " ▸ " + addr.Folder + "/" + addr.Path,
-		Status: a.MachineName(addr.Machine) + " ▸ " + addr.Path, Content: f})
+	tab := shell.Tab{ID: id, Kind: FileKind, Title: name, Tip: a.MachineName(addr.Machine) + " ▸ " + addr.Folder + "/" + addr.Path,
+		Status: a.MachineName(addr.Machine) + " ▸ " + addr.Path, Content: f}
+	if background {
+		a.s.AddTab(tab)
+	} else {
+		a.s.OpenTab(tab)
+	}
 	a.s.SetTabBadge(id, MachineBadge(a.MachineName(addr.Machine)), "")
-	a.followActive(id)
+	if !background {
+		a.followActive(id)
+	}
 	f.linkUp()
 }
 

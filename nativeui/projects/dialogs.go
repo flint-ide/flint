@@ -13,6 +13,7 @@ import (
 
 	fp "flint/internal/features/projects"
 	"flint/internal/features/workflows"
+	"flint/nativeui/agents"
 	"flint/nativeui/shell"
 	"flint/nativeui/widgets/controls"
 	"flint/nativeui/workflows/cards"
@@ -448,4 +449,115 @@ func plainBadge(u *cards.UI, text string) layout.Widget {
 		var b controls.Badge
 		return b.Layout(gtx, u.K, controls.BadgeProps{Text: text})
 	}
+}
+
+// ---- Plan with Agent…
+
+type planForm struct {
+	form
+	goal    controls.TextArea
+	agent   controls.Select
+	trust   controls.Button
+	choices agents.AgentChoices
+}
+
+// planModal asks for the goal and the agent; the prompt Go builds goes
+// into a chat draft with that agent (nothing is sent for the user). An
+// untrusted project is refused by Go, and Trust Folder… is offered
+// (Dialogs.tsx PlanDialog).
+func (a *Area) planModal(d *dialog) shell.Modal {
+	f := &planForm{}
+	u := a.u
+	// Read again: agent definitions are files that change while Flint runs.
+	shell.Go(a.s, func() (agents.AgentChoices, error) { return a.b.AgentChoices(), nil },
+		func(c agents.AgentChoices, _ error) { f.choices = c })
+	return shell.Modal{Title: "Plan with Agent", Width: 560, Content: func(gtx C) D {
+		if !f.focused {
+			f.focused = true
+			f.goal.Focus(gtx)
+			gtx.Execute(op.InvalidateCmd{}) // the focus applies on the next frame
+		}
+		if f.goal.Changed() {
+			f.err = ""
+		}
+		chosen := f.agent.Value
+		if chosen == "" {
+			chosen = f.choices.Fallback()
+		}
+		goal := f.goal.Text()
+		problem := GoalProblem(goal)
+		info := a.info(d.folder)
+		restricted := (info != nil && !info.Trusted) || IsRestrictedError(f.err)
+		ready := !f.busy && problem == "" && chosen != ""
+		submit := func() {
+			if !ready {
+				return
+			}
+			f.busy = true
+			a.PlanWithAgent(d.folder, goal, chosen, func(err string) {
+				f.busy = false
+				if f.err = err; err == "" && a.dlg == d {
+					a.CloseDialog()
+				}
+			})
+		}
+		if _, ok := f.goal.Submitted(); ok {
+			submit()
+		}
+		if f.trust.Clicked() && info != nil {
+			a.TrustProject(*info, func() { f.err = "" })
+		}
+		n := utf8.RuneCountInString(goal)
+		countColor := "--fg-muted"
+		if n > MaxGoal {
+			countColor = "--danger"
+		}
+		ws := []layout.Widget{
+			func(gtx C) D {
+				return f.goal.Layout(gtx, u.K, controls.TextAreaProps{Size: controls.MD, Label: "Goal", SubmitOnMod: true,
+					Placeholder: "What should be built or changed? The agent splits it into items of the project's backlog."})
+			},
+			func(gtx C) D { return u.Text(gtx, strconv.Itoa(n)+" / "+strconv.Itoa(MaxGoal), countColor, 12) },
+			func(gtx C) D {
+				if len(f.choices.Agents) == 0 {
+					return u.Field(gtx, "Agent", func(gtx C) D {
+						return u.Wrapped(gtx, "No agent installed (claude, codex or a custom agent in Settings ▸ Agents)", "--fg-muted", 12)
+					}, "")
+				}
+				return u.Field(gtx, "Agent", func(gtx C) D {
+					f.agent.Value = chosen
+					return f.agent.Layout(gtx, u.K, controls.SelectProps{Options: f.choices.Options(""), Block: true, Size: controls.SM})
+				}, "")
+			},
+			func(gtx C) D {
+				return u.Wrapped(gtx, "Flint puts a prompt into a chat draft with this agent: the goal, this project and the item format. You read it and send it yourself. The agent adds items with add_project_item, which you approve one by one.", "--fg-muted", 12)
+			},
+		}
+		if restricted && info != nil {
+			ws = append(ws, func(gtx C) D {
+				return cards.Row(gtx, 6,
+					func(gtx C) D {
+						return u.Wrapped(gtx, "The project's folder is in Restricted Mode: agents could neither read the project nor add to it.", "--danger", 12)
+					},
+					func(gtx C) D {
+						return f.trust.Layout(gtx, u.K, controls.ButtonProps{Label: "Trust Folder…", Variant: controls.Link, Size: controls.SM})
+					})
+			})
+		}
+		if !IsRestrictedError(f.err) {
+			ws = append(ws, f.errLine(u, f.err))
+		}
+		label := "Put Prompt in Chat"
+		if f.busy {
+			label = "Preparing…"
+		}
+		ws = append(ws, func(gtx C) D {
+			dd, ok := f.actions(gtx, u, label, !ready, a.CloseDialog)
+			if ok {
+				submit()
+			}
+			return dd
+		})
+		return cards.Column(gtx, 8, ws...)
+	}}
 }

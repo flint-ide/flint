@@ -10,8 +10,7 @@
 // "Ask the agent" and Open on an item's agent task are requests to the
 // agents area (nativeui/agents/agentreq).
 //
-// Not here (Open points): Plan with Agent… (its dialog picks an agent among
-// the agents and agent definitions), Settings ▸ Projects (no pages for feature modules yet),
+// Not here (Open points): Settings ▸ Projects (no pages for feature modules yet),
 // dragging cards between columns (the Status menu moves them), and keeping
 // the selected project and the board tabs across restarts.
 package projects
@@ -69,6 +68,10 @@ type Backend interface {
 	Workflows(dir string) (list workflows.Listing, on bool, err error)
 	// OpenURL opens a pull request in the browser.
 	OpenURL(url string) error
+	// AgentChoices are the agents Plan with Agent… offers.
+	AgentChoices() agents.AgentChoices
+	// PlanPrompt is the feature's PlanPrompt.
+	PlanPrompt(folder, goal string) (fp.PlanPrompt, error)
 }
 
 // The events this area takes from the bus (the host decodes them).
@@ -153,7 +156,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 		cmd("projects.open", "Open Project…", "backlog items plan", a.OpenProject),
 		cmd("projects.new", "New Project…", "create backlog items plan", a.NewProject),
 		cmd("projects.newItem", "New Project Item…", "add work item task title", a.listedFirst(func() { a.OpenNewItem(a.selected, "panel") })),
-		cmd("projects.plan", "Plan with Agent…", "goal split items agent planner ai", func() { a.notYet("Plan with Agent") }),
+		cmd("projects.plan", "Plan with Agent…", "goal split items agent planner ai", a.listedFirst(func() { a.OpenPlan(a.selected, "panel") })),
 		cmd("projects.board", "Show Project Board", "kanban columns status drag", a.ShowBoard),
 		cmd("projects.importIssues", "Import Issues…", "github issues tracker import items", a.listedFirst(func() { a.OpenImportIssues(a.selected, "panel") })),
 		cmd("projects.refreshIssues", "Refresh from Issues", "github issues tracker sync update", a.listedFirst(func() { a.RefreshIssues(a.selected) })),
@@ -221,10 +224,6 @@ func (a *Area) listedFirst(f func()) func() {
 		}
 		a.RefreshProjects(f)
 	}
-}
-
-func (a *Area) notYet(what string) {
-	a.s.Toast("Not in the native window yet ("+what+")", shell.ToastInfo)
 }
 
 func (a *Area) toastErr(err error) { a.s.Toast(err.Error(), shell.ToastError) }
@@ -938,6 +937,8 @@ func (a *Area) openDialog(kind, folder, host string) {
 		m = a.newItemModal(d)
 	case "importIssues":
 		m = a.importModal(d)
+	case "plan":
+		m = a.planModal(d)
 	default:
 		return
 	}
@@ -965,4 +966,47 @@ func (a *Area) CloseDialog() {
 			d.close()
 		}
 	}
+}
+
+// OpenPlan is Plan with Agent…: it asks for the goal and the agent in the
+// panel ("panel") or the board that asked ("board") (store.ts openPlan).
+func (a *Area) OpenPlan(folder, host string) {
+	if !a.needProject(folder) {
+		return
+	}
+	if host == "panel" {
+		a.s.ShowPanel(PanelID)
+	}
+	a.openDialog("plan", folder, host)
+}
+
+// PlanWithAgent asks Go for the planning prompt and puts it into a chat
+// draft with the agent: the user reads it, adds words and sends it.
+// When the planning tool is off the user is told what to switch on. done
+// gets the error to show in the dialog, "" on success (store.ts
+// planWithAgent).
+func (a *Area) PlanWithAgent(folder, goal, agent string, done func(string)) {
+	shell.Go(a.s, func() (fp.PlanPrompt, error) { return a.b.PlanPrompt(folder, strings.TrimSpace(goal)) }, func(plan fp.PlanPrompt, err error) {
+		if err != nil {
+			done(err.Error())
+			return
+		}
+		if !plan.ToolOn {
+			a.s.Toast(PlanToolOff, shell.ToastInfo)
+		}
+		root := shell.RootOf(a.s.Workspace().Roots, folder)
+		if root == "" {
+			root = a.s.ActiveRoot()
+		}
+		none := "No chat with " + agent + " could be opened."
+		if !a.s.Bus.Publish(agentreq.AskRequest{Prompt: plan.Prompt, Root: root, Agent: agent, Done: func(id string) {
+			if id == "" {
+				done(none)
+				return
+			}
+			done("")
+		}}) {
+			done(none)
+		}
+	})
 }

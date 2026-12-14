@@ -44,7 +44,7 @@ func (p *panel) moreMenu(info *fp.ProjectInfo, oldFormat bool) []shell.MenuItem 
 	items := []shell.MenuItem{
 		{Label: "Open Project…", Run: a.OpenProject},
 		{Label: "New Project…", Run: a.NewProject},
-		{Label: "Plan with Agent…", Hint: hint, Disabled: none || oldFormat, Run: func() { a.notYet("Plan with Agent") }},
+		{Label: "Plan with Agent…", Hint: hint, Disabled: none || oldFormat, Run: func() { a.OpenPlan(a.selected, "panel") }},
 		{Label: "Show Board", Disabled: none, Run: func() { a.OpenBoard(*info) }},
 		{Label: "Import Issues…", Hint: hint, Disabled: none || oldFormat, Run: func() { a.OpenImportIssues(a.selected, "panel") }},
 		{Label: "Refresh from Issues", Hint: hint, Disabled: none || oldFormat, Run: func() { a.RefreshIssues(a.selected) }},

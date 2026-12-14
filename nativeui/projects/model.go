@@ -658,6 +658,25 @@ func CloneFailure(repo, msg string) (string, bool) {
 // MaxGoal is Go's MaxGoal (Plan with Agent).
 const MaxGoal = 2000
 
+// GoalProblem is why a goal can't be sent ("" when it can; goalProblem).
+func GoalProblem(goal string) string {
+	switch {
+	case strings.TrimSpace(goal) == "":
+		return "Say what the goal is."
+	case utf8.RuneCountInString(goal) > MaxGoal:
+		return fmt.Sprintf("At most %d characters.", MaxGoal)
+	}
+	return ""
+}
+
+// IsRestrictedError: Go refuses the plan of a project whose folder is in
+// Restricted Mode; the dialog then offers Trust Folder… (isRestrictedError).
+func IsRestrictedError(msg string) bool { return strings.Contains(msg, "Restricted Mode") }
+
+// PlanToolOff is what to tell the user when the planning tool is off
+// (PlanPrompt.ToolOn false; PLAN_TOOL_OFF).
+const PlanToolOff = "The prompt is in the chat draft. The agent can only add items after you switch on Add project items in Settings ▸ Agent Context ▸ Actions (and Share Flint's context with agents)."
+
 // NewItem's Workflow select.
 const WorkflowHelp = "The item runs this workflow when you delegate it."
 

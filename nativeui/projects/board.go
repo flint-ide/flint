@@ -76,7 +76,7 @@ func (b *board) Layout(gtx C) D {
 		a.OpenNewItem(b.folder, "board")
 	}
 	if b.plan.Clicked() && !p.OldFormat {
-		a.notYet("Plan with Agent")
+		a.OpenPlan(b.folder, "board")
 	}
 	if b.issues.Clicked() {
 		a.s.OpenMenu([]shell.MenuItem{

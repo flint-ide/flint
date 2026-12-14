@@ -278,3 +278,11 @@ jobs:
 
       - name: Tests (race)
         run: go test -race ./...
+
+      # Flint with the Gio window (`-tags gio`, docs/design/ui-host.md, "Gio
+      # host"): package main at the root, which needs no frontend build.
+      - name: Flint with the Gio host (vet, build)
+        working-directory: .
+        run: |
+          go vet -tags gio .
+          go build -tags gio -o /dev/null .

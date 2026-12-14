@@ -131,6 +131,10 @@ The build targets macOS 12 (`MACOSX_DEPLOYMENT_TARGET=12.0`) with cgo enabled.
 
 `make install` copies the app to `/Applications` and installs `scripts/flint` as `~/.local/bin/flint`. `flint [folder]` opens a folder (default: the current one); a running Flint takes it over and comes to the front. `flint --install-extension <folder>` asks Flint to install an extension from a folder (same confirmation as in the app).
 
+### The native window (Gio, work in progress)
+
+`go build -tags gio .` builds Flint with its window drawn by Gio instead of Wails (no frontend build needed; Gio's system headers, as in the `nativeui` CI job): a file tree, editors, a terminal and extension panels over the same backend; what works and what doesn't is in [ui-host.md](design/ui-host.md#gio-host). `go vet -tags gio .` and `go test -race -tags gio -run TestGio .` check it; the other builds are unchanged.
+
 ### The headless host (remote machines)
 
 `cmd/flint-host` is Flint without a window, Wails or cgo: the background session host and its ssh relay, for machines you open terminals on over ssh ([Remote terminals](FEATURES.md#remote-terminals)). It builds anywhere for linux and darwin on amd64 and arm64:

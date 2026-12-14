@@ -1,4 +1,4 @@
-//go:build (!darwin || server) && !headless
+//go:build (!darwin || server) && !headless && !gio
 
 package main
 

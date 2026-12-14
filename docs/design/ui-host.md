@@ -1,6 +1,6 @@
 # UI host: Flint's backend without Wails types
 
-Status: phase 1 built. This document is the contract for the implementation; where the code and this text disagree, fix one of them in the same pull request.
+Status: phase 1 built; phase 2b's first slice, a second host drawn with Gio, is built behind the `gio` build tag (see [Gio host](#gio-host)). This document is the contract for the implementation; where the code and this text disagree, fix one of them in the same pull request.
 
 ## Problem
 
@@ -42,7 +42,7 @@ The interface is unexported and in package `main`, where `App` is: the backend i
 
 ## The Wails host
 
-`wails_app.go` and `wails_services.go` (`!headless`), `main.go`, `window_darwin.go`, `window_other_wails.go`, `single_instance*.go` and `api_alerts.go` are the only files of package `main` that import Wails.
+`wails_app.go` and `wails_services.go` (`!headless`), `main.go`, `window_darwin.go`, `window_other_wails.go`, `single_instance*.go` and `api_alerts.go` are the only files of package `main` that import Wails. All of them, and their tests, are `!gio`: the Gio build links no Wails.
 
 - **`wailsHost`** holds the `*application.App` and the main window. Its methods are the code that was in `App` before, moved as it was: the same dialogs (Cancel the default and the cancel button, attached to the window), the same pickers and options, `Event.Emit`, `Clipboard.SetText`, `Browser.OpenURL`, `Menu.Set` / `ShowAbout`, `Quit`, and the window's title, background and unminimise / show / focus.
 - **Startup order is unchanged.** `main.go` sets `App.ui` right after `application.New`, where it set `App.wails`, and gives the host its window where it set `App.window`. The menu is installed before the window is made, the window is created hidden, and `onLaunched` / `showWindowEarly` / `onPageLoaded` (now methods of `wailsHost`, which also holds `pageLoaded`) show it as early as before. `lifecycle` is still the first Wails service and calls `App.startup` / `App.shutdown`. `followForeground`, the file-drop and open-with-file events, and the single-instance handshake stay Wails code that calls into the `App`.
@@ -88,6 +88,50 @@ A Gio host would be a `main` for its own build tag (like `main_headless.go`), in
 3. Take `App.services()` and call the API structs' methods directly, in-process: they are the same methods the frontend calls through the bindings.
 4. Call back into the `App` for what happens in its window: `beforeClose` before quitting, `secondLaunch`, `openFiles`, dropped files (`eventFilesDropped` / `droppedPaths`), focus (`attn.setFocused`), and settings reload on focus.
 5. Provide `askNative` / `chooseNative` through `Ask` / `Choose` (the desktop's `confirm.go` already does, for any host).
+
+## Gio host
+
+`go build -tags gio .` builds Flint with a second `uiHost`, `gioHost`, whose window is drawn with Gio (`gioui.org` v0.10.3) and the widgets of [`nativeui`](../../nativeui/README.md), instead of a Wails web view. It is the maintainer's decision for where the host lives: package `main`, behind the build tag. The default build, `-tags server`, `-tags server,headless` and `-tags production` are unchanged: every file that imports Wails is `!gio`, the Gio files are `gio && !headless`, and Gio is linked only with `-tags gio` (`go.mod` requires `flint/nativeui` with `replace flint/nativeui => ./nativeui`; `go mod tidy` only added requirements). Because `nativeui` requires `flint` in turn, its own `go.mod` follows Flint's: tidy there raised its indirect `golang.org/x/exp` and `golang.org/x/net` to the versions Flint's graph already selected (Wails requires them), without which `nativeui` no longer builds. The Gio build needs no frontend build (`main.go`, which embeds `frontend/dist`, is `!gio`) but needs Gio's system headers; the `nativeui` CI job vets and builds it. `-tags gio,server` is not a supported combination.
+
+### Files
+
+| File | What |
+|---|---|
+| `gio_main.go` | `main`: what `main.go` does for Wails, in the same order (`sandbox.Main`, `clisock.Main`, `hostmode.Main`, `diag.Setup`, `NewApp`, `App.services`, the host as `App.ui`, `buildMenu`, `watchSettings`, `App.startup`), then the window's event loop; at the end the context is cancelled and `App.shutdown` runs (`stopCore`'s order) |
+| `gio_host.go` | `gioHost`, the `uiHost`; work handed to the window's goroutine (`post` before a frame, `winOp` after it, for `Window.Option` / `Perform`) |
+| `gio_events.go` | `routeEvent`: the events the window understands, decoded from `Emit`'s payloads |
+| `gio_dialog.go` | `Ask` / `Choose` as an in-window modal dialog |
+| `gio_commands.go` | the command list (the menu's items) |
+| `gio_pickers.go` | the file pickers, through `gioui.org/x/explorer` |
+| `gio_window.go` | the window's content |
+| `api_alerts_gio.go` | `AlertsAPI` without notifications (the desktop one is Wails services) |
+| `gio_host_test.go` | tests that need no window (`go test -race -tags gio -run TestGio .`) |
+
+### The window
+
+Like `nativeui/internal/shelldemo`: the project's folders as a file tree on the left (with the extensions' panels below it, when there are any), editors in tabs, a terminal below them, a status bar. It calls the bound APIs in-process, the methods the frontend calls through the bindings, never from its frame loop except the file tree's `ListDir` (one directory read, when a folder is expanded):
+
+- `WorkspaceAPI`: `InitialFolder`, `InitialFiles`, `OpenFolder`, `AddRoot`, `PickFolder`, `RecentFolders`, `ListDir`, `ReadFile`, `WriteFile`. Ctrl+S (⌘S) saves; a tab is dirty while its text differs from what was last read or written; closing a dirty tab asks first.
+- `TerminalAPI`: `Start`, `Write`, `Resize`, `Close`. One terminal, in the first folder; "New Terminal" starts another in its place.
+- `AppAPI`: `Quit`, `CancelQuit` (the quit handshake).
+- `extensions.API` (when the module is on): `List`, then `PendingInstall` and `Install` (as the frontend's extensions store does), and for the panels `ResolveView`, `Resolve` (a tree node's children), `ViewAction`, `Execute`, `SubmitForm`, `SetViewVisible`, through `extviews.Panel`. Declarative panels only; webview panels show extviews' placeholder. The API runs every call with Flint's own context, so a panel's cancelled call still runs to its end (its answer is dropped).
+
+### The seam
+
+- **Emit.** `routeEvent` handles `term:data` (written to the terminal's screen model from the emitting goroutine, throttled redraw), `term:exit`, `term:title`, `fs:changed` (folders whose listing changed are reloaded, as `fsEvents.applyChanges` does), `fs:rescan`, `fs:warning`, `extensions:changed`, `extensions:refresh`, `extensions:message`, `extensions:openFile`, `extensions:install-request`, `menu:open-folder`, `menu:open-recent`, `menu:add-project` and `app:before-close`. Any other event is dropped and logged once per name to stderr when `FLINT_GIO_DEBUG` is set; an unhandled `menu:*` event (Settings…, Check Tools…, Report an Issue…, …) also says in the status bar that it isn't in the native window yet. A payload of an unexpected type is not handled, never a panic.
+- **Ask / Choose.** A modal dialog over the window: the title, the message, the buttons and Cancel, the default (Esc and Return choose it, as with the Wails dialog's default and cancel button; the other buttons are clicked, and Tab is kept from moving the focus behind the dialog). Nothing behind it takes input. The caller's goroutine waits for the answer or for its context to end, which takes the dialog away. Questions queue, oldest first.
+- **Pickers** (`gioui.org/x/explorer` v0.10.3): `PickFolder` uses `Explorer.ChooseFolder` (Linux through the XDG desktop portal over D-Bus, macOS, Windows); `PickFile` uses `ChooseFile`, whose result is an `*os.File` (the path) on Linux and Windows only, so it fails on macOS for now; filters become extensions (`*.png` → `.png`), or no filter when a pattern can't be expressed that way. `PickSaveFile` fails: `Explorer.CreateFile` creates the file before returning, which callers don't expect. The explorer takes no title. Cancel returns "".
+- **SetTitle, Raise, Quit**: `Window.Option(app.Title)`, `Window.Perform(system.ActionRaise)`, `Window.Perform(system.ActionClose)`, run between frames. **CopyText**: `clipboard.WriteCmd` at the next frame. **SetBackground** does nothing: the window paints the theme's background from its first frame.
+- **OpenURL**: http(s) links only, with `xdg-open` (`open` on macOS) as Wails' own browser package does; an error on Windows.
+- **SetMenu**: the items are kept for the command list (Ctrl+Shift+P, ⌘⇧P): every enabled, visible item with an action, labelled with its path ("File › Open Recent › api"), plus the window's own Save and New Terminal; About and Quit stand for their roles on macOS. **ShowAbout**: a dialog with the version.
+- **Quit and closing.** The close button (`app.ClosingEvent`) asks `beforeClose` and aborts the close while the window answers `app:before-close`; `gioHost.Quit` does the same, as Wails' `ShouldQuit`. The window asks about unsaved files (Save All and Quit, Quit Without Saving, Cancel), then calls `AppAPI.Quit` or `CancelQuit`. `DestroyEvent` ends the loop: the context is cancelled, `App.shutdown` runs, the process exits.
+- **Focus**: `app.ConfigEvent`'s `Focused` goes to `attention.setFocused`, and settings are reloaded on focus, as `followForeground` does.
+
+### Not in the Gio host (yet)
+
+Not ported, so not drawn (no stubs): Git, agents and chats, search and quick open, settings UI, the run/debug/test panels, language servers and diagnostics, HTTP files, SQL, previews and Markdown, tasks and workflows, remote machines, the session restore of tabs and terminals, extension commands, tab views, status items, decorations and themes, trust prompts (Restricted Mode folders stay restricted; an extension panel then says so), the keymap beyond Ctrl+S and Ctrl+Shift+P, more than one terminal, and reloading an open editor when its file changes on disk.
+
+TODO, with no Gio equivalent here yet: the single-instance handshake (a second `flint <folder>` starts another Flint), file drops, Finder's Open With while running, the app's activation on macOS, desktop notifications and the Dock badge, `PickSaveFile`, `PickFile` on macOS, `OpenURL` on Windows, the macOS appearance and title bar metrics (`window_darwin.go` is the Wails window's; the Gio build uses `window_other.go` everywhere), font lookup by the theme's family names (the Go fonts are used), custom themes. Only checked under Xvfb on Linux: IME, macOS, Windows, Wayland and a GPU are not.
 
 ## What a Gio host still needs that this phase does not give
 

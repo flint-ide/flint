@@ -1,83 +1,56 @@
-# Flint's build (Wails v3, macOS and Linux; Windows is a preview). Run with `wails3 task <name>`:
+# Flint's build (a Gio window; macOS and Linux, Windows is a preview). Run with Task
+# (https://taskfile.dev): `go install github.com/go-task/task/v3/cmd/task@v3.40.1`, then `task <name>`:
 #   build          the flint binary in build/bin (for the system it runs on)
 #   package        build/bin/flint.app (ad-hoc signed; macOS)
 #   package:linux  build/bin/flint-<version>-linux-<arch>.tar.gz (Linux)
-#   package:windows  build/bin/flint.exe with its icon and manifest (Windows preview; unsigned)
+#   package:windows  build/bin/flint.exe and flint.com (Windows preview; unsigned)
 #   host:package   build/bin/flint-host-<os>-<arch>.tar.gz: the headless host for remote machines (HOST_OS=, HOST_ARCH=)
 #   host:package:all  the four release archives of it
-#   dev            the app with live reload of Go and the frontend
-#   server         the app as an HTTP server for a browser (no window), for UI checks
-#   headless       build/bin/flint-headless: flint daemon and the command line, no GTK or WebKit (Linux)
+#   headless       build/bin/flint-headless: flint daemon and the command line, no window (Linux)
 version: '3'
 
 vars:
   APP_NAME: flint
   BIN_DIR: build/bin
-  DEV_PORT: 5173
   # Release builds pass VERSION=vX.Y.Z; it shows in diagnostics and About.
   VERSION: '{{.VERSION | default "dev"}}'
-  LDFLAGS: -w -s -X main.version={{.VERSION}}
+  # On Linux the window's Wayland app_id and X11 class are gioui.org/app.ID (set at link time, as
+  # Gio's docs say): the .desktop file, its StartupWMClass and the icon are named after it.
+  LDFLAGS: '-w -s -X main.version={{.VERSION}}{{if eq OS "linux"}} -X gioui.org/app.ID=io.github.flint_ide.flint{{end}}'
 
 env:
   CGO_ENABLED: 1
-  # macOS builds target macOS 12; elsewhere cgo keeps its defaults (GTK 4 / WebKitGTK 6 on Linux).
+  # macOS builds target macOS 12; elsewhere cgo keeps its defaults (Gio's X11, Wayland and EGL
+  # libraries on Linux, docs/DEVELOPMENT.md).
   MACOSX_DEPLOYMENT_TARGET: "12.0"
   CGO_CFLAGS: '{{if eq OS "darwin"}}-mmacosx-version-min=12.0{{else}}-O2 -g{{end}}'
   CGO_LDFLAGS: '{{if eq OS "darwin"}}-mmacosx-version-min=12.0{{else}}-O2 -g{{end}}'
 
 tasks:
-  bindings:
-    summary: Generates the TypeScript bindings of the Go services
-    sources: ["*.go", "internal/**/*.go", go.mod]
-    generates: ["frontend/bindings/**/*"]
-    cmds:
-      - wails3 generate bindings -ts -silent -d frontend/bindings ./
-
-  frontend:
-    summary: Typechecks and bundles the frontend (cmd/webbuild, no npm scripts)
-    deps: [bindings]
-    dir: frontend
-    cmds:
-      - go run ../cmd/webbuild --typecheck
-
-  wunderui:css:
-    summary: Regenerates ui/css/wunderui.css after a @wunderui/react update (downloads the pinned Tailwind CLI)
-    cmds:
-      - go run ./cmd/wuicss
-
-  icons:
-    summary: Makes the macOS icon from build/appicon.png
-    sources: [build/appicon.png]
-    generates: [build/darwin/icons.icns]
-    cmds:
-      - wails3 generate icons -input build/appicon.png -macfilename build/darwin/icons.icns
-
   build:
-    summary: Builds the production binary
-    deps: [frontend]
+    summary: Builds the release binary
     cmds:
       - mkdir -p {{.BIN_DIR}}
-      - go build -tags production -trimpath -ldflags="{{.LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}}
+      - go build -trimpath -ldflags="{{.LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}}
 
   build:universal:
     summary: Builds one binary for Apple silicon and Intel (release builds)
-    deps: [frontend]
     cmds:
       - mkdir -p {{.BIN_DIR}}
-      - GOARCH=arm64 go build -tags production -trimpath -ldflags="{{.LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}}-arm64
-      - GOARCH=amd64 go build -tags production -trimpath -ldflags="{{.LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}}-amd64
+      - GOARCH=arm64 go build -trimpath -ldflags="{{.LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}}-arm64
+      - GOARCH=amd64 go build -trimpath -ldflags="{{.LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}}-amd64
       - lipo -create -output {{.BIN_DIR}}/{{.APP_NAME}} {{.BIN_DIR}}/{{.APP_NAME}}-arm64 {{.BIN_DIR}}/{{.APP_NAME}}-amd64
       - rm {{.BIN_DIR}}/{{.APP_NAME}}-arm64 {{.BIN_DIR}}/{{.APP_NAME}}-amd64
 
   package:
-    summary: Bundles build/bin/flint.app
-    deps: [build, icons]
+    summary: Bundles build/bin/flint.app (build/darwin/icons.icns is committed)
+    deps: [build]
     cmds:
       - task: bundle
 
   package:universal:
     summary: Bundles a universal build/bin/flint.app (releases)
-    deps: ["build:universal", icons]
+    deps: ["build:universal"]
     cmds:
       - task: bundle
 
@@ -90,7 +63,7 @@ tasks:
       ARCHIVE: '{{.BIN_DIR}}/{{.APP_NAME}}-{{.VERSION}}-linux-{{ARCH}}.tar.gz'
     preconditions:
       - sh: '[ "{{OS}}" = linux ]'
-        msg: package:linux links against GTK and WebKitGTK, so it runs on Linux (see docs/DEVELOPMENT.md for the Docker recipe)
+        msg: package:linux links against Gio's X11, Wayland and EGL libraries with cgo, so it runs on Linux (see docs/DEVELOPMENT.md for the Docker recipe)
     cmds:
       # A prefix layout: `tar -xzf … -C ~/.local` installs the command, the launcher and the icon.
       - rm -rf "{{.PKG}}"
@@ -102,13 +75,12 @@ tasks:
       - rm -rf "{{.PKG}}"
 
   package:windows:
-    summary: Builds build/bin/flint.exe with its icon and manifest, and build/bin/flint.com, the command for terminals (run on Windows; unsigned preview)
-    deps: [frontend]
-    vars:
-      # file properties want a numeric version; a dev build has none
-      WIN_VERSION: '{{if eq .VERSION "dev"}}0.0.0{{else}}{{trimPrefix "v" .VERSION}}{{end}}'
+    # TODO: flint.exe has no icon, version information or manifest since the Wails CLI's
+    # `generate syso` went; Gio's own tool (gioui.org/cmd/gogio -target windows) embeds an
+    # icon and a manifest, not checked here yet.
+    summary: Builds build/bin/flint.exe and build/bin/flint.com, the command for terminals (run on Windows; unsigned preview)
     env:
-      CGO_ENABLED: 0 # Wails v3 needs no cgo on Windows (WebView2)
+      CGO_ENABLED: 0 # Gio needs no cgo on Windows
       GOOS: windows
       GOARCH: '{{ARCH}}'
     preconditions:
@@ -116,17 +88,13 @@ tasks:
         msg: package:windows runs on Windows (docs/design/windows.md); other systems can only check that Flint compiles for Windows with `make vet-windows`
     cmds:
       - mkdir -p {{.BIN_DIR}}
-      - |
-        printf '{"fixed":{"file_version":"{{.WIN_VERSION}}"},"info":{"0000":{"ProductVersion":"{{.WIN_VERSION}}","CompanyName":"Aleksander Dudek","FileDescription":"Flint","LegalCopyright":"© 2026 Aleksander Dudek","ProductName":"Flint","Comments":"A fast scratchpad IDE for code, SQL and data."}}}' > {{.BIN_DIR}}/windows-info.json
-      - wails3 generate syso -arch {{ARCH}} -icon build/windows/icon.ico -manifest build/windows/wails.exe.manifest -info build/bin/windows-info.json -out flint_windows_{{ARCH}}.syso
-      - go build -tags production -trimpath -ldflags="{{.LDFLAGS}} -H windowsgui" -o {{.BIN_DIR}}/{{.APP_NAME}}.exe
-      - rm -f flint_windows_{{ARCH}}.syso
+      - go build -trimpath -ldflags="{{.LDFLAGS}} -H windowsgui" -o {{.BIN_DIR}}/{{.APP_NAME}}.exe
       # The `flint` command for terminals: a console program (flint.exe has no console).
       # .com is just a name for a PE file; PATHEXT lists .COM before .EXE.
       - go build -trimpath -ldflags="{{.LDFLAGS}}" -o {{.BIN_DIR}}/flint.com ./cmd/flint-console
 
   host:package:
-    summary: Packs build/bin/flint-host-<os>-<arch>.tar.gz, the headless host for remote machines (no cgo, no Wails; any OS can build any target)
+    summary: Packs build/bin/flint-host-<os>-<arch>.tar.gz, the headless host for remote machines (no cgo, no window; any OS can build any target)
     vars:
       HOST_OS: '{{.HOST_OS | default OS}}'
       HOST_ARCH: '{{.HOST_ARCH | default ARCH}}'
@@ -179,39 +147,10 @@ tasks:
       - xattr -cr "{{.BIN_DIR}}/{{.APP_NAME}}.app"
       - codesign --force --deep --sign - "{{.BIN_DIR}}/{{.APP_NAME}}.app"
 
-  dev:frontend:
-    summary: Rebuilds the frontend on change and serves it on DEV_PORT
-    dir: frontend
-    cmds:
-      - go run ../cmd/webbuild --watch
-
-  dev:build:
-    summary: Development binary (devtools on, frontend from the dev server)
-    deps: [bindings]
-    cmds:
-      - mkdir -p {{.BIN_DIR}}
-      - go build -buildvcs=false -gcflags=all=-l -o {{.BIN_DIR}}/{{.APP_NAME}}
-
-  dev:run:
-    summary: Runs the development binary
-    cmds:
-      - "{{.BIN_DIR}}/{{.APP_NAME}} {{.CLI_ARGS}}"
-
-  dev:
-    summary: Runs Flint with live reload (Go rebuilds on change, the page reloads)
-    cmds:
-      - wails3 dev -config ./build/config.yml -port {{.DEV_PORT}}
-
   headless:
-    summary: Builds build/bin/flint-headless, the static headless build (flint daemon; no window, GTK, WebKit or frontend)
+    summary: Builds build/bin/flint-headless, the static headless build (flint daemon; no window, no cgo)
     env:
       CGO_ENABLED: 0
     cmds:
       - mkdir -p {{.BIN_DIR}}
-      - go build -tags server,headless -trimpath -ldflags "{{.LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}}-headless .
-
-  server:
-    summary: Runs Flint as an HTTP server for a browser (no window); frontend from dist
-    deps: [frontend]
-    cmds:
-      - go run -tags server . {{.CLI_ARGS}}
+      - go build -tags headless -trimpath -ldflags "{{.LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}}-headless .

@@ -19,8 +19,7 @@ In the release, @mentions are shown as code and HTML as text. This comment is re
 ## Checklist
 
 - [ ] `make test` and `make lint` pass
-- [ ] Bindings regenerated (`wails3 task bindings`) if Go service signatures changed
+- [ ] A changed Go API keeps its area's `Backend` and `gio_<area>.go` adapter in step (docs/design/native-ui.md)
 - [ ] Anything passed to a CLI is validated and never read as a flag; no secrets in logs (`internal/redact`)
-- [ ] No new npm dependency (or it is discussed in the issue)
 - [ ] Docs updated (`docs/FEATURES.md`, README) for user-visible changes
 - [ ] Release notes written above for user-visible changes ("none" otherwise)

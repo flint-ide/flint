@@ -51,7 +51,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  WAILS_VERSION: v3.0.0
+  # Task runs Taskfile.yml (the packages), as in CI.
+  TASK_VERSION: v3.40.1
 
 jobs:
   plan:
@@ -191,23 +192,14 @@ jobs:
           go-version-file: go.mod
           cache: false # no cache poisoning across releases
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-
-      - name: Install tools and dependencies
-        run: |
-          go install "github.com/wailsapp/wails/v3/cmd/wails3@${WAILS_VERSION}"
-          (cd frontend && npm ci --ignore-scripts)
+      - name: Install Task
+        run: go install "github.com/go-task/task/v3/cmd/task@${TASK_VERSION}"
 
       - name: Test
-        # go test needs frontend/dist (main.go embeds it), like CI: build it first.
-        run: |
-          (cd frontend && go run ../cmd/webbuild --test && go run ../cmd/webbuild --typecheck)
-          go test ./...
+        run: go test ./...
 
       - name: Build universal app
-        run: wails3 task package:universal VERSION="$VERSION"
+        run: task package:universal VERSION="$VERSION"
 
       - name: Sign and notarize
         if: env.MACOS_CERTIFICATE != ''
@@ -274,23 +266,20 @@ jobs:
           go-version-file: go.mod
           cache: false # no cache poisoning across releases
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-
-      - name: Install the GTK 4 and WebKitGTK 6 headers
+      # Gio's headers, as in CI (the packages of Gio's own CI, .builds/linux.yml in gioui.org).
+      - name: Install Gio's headers
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev pkg-config
+          sudo apt-get install -y --no-install-recommends pkg-config libwayland-dev libx11-dev libx11-xcb-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libegl1-mesa-dev libgles2-mesa-dev libffi-dev libxcursor-dev \
+            libxfixes-dev libvulkan-dev
 
-      - name: Install tools and dependencies
-        run: |
-          go install "github.com/wailsapp/wails/v3/cmd/wails3@${WAILS_VERSION}"
-          (cd frontend && npm ci --ignore-scripts)
+      - name: Install Task
+        run: go install "github.com/go-task/task/v3/cmd/task@${TASK_VERSION}"
 
       - name: Package (tar.gz with the binary, .desktop file and icon)
         run: |
-          wails3 task package:linux VERSION="$VERSION"
+          task package:linux VERSION="$VERSION"
           mkdir -p dist
           # build/bin/flint-vX.Y.Z-linux-amd64.tar.gz → dist/Flint-vX.Y.Z-linux-amd64.tar.gz
           for f in build/bin/flint-"$VERSION"-linux-*.tar.gz; do
@@ -305,7 +294,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The headless build (no window, no GTK or WebKit; site/how-to/run-flint-headless.md):
+  # The headless build (no window, no cgo; site/how-to/run-flint-headless.md):
   # pure Go, so one runner cross-compiles both architectures.
   headless:
     name: Build (Linux headless)
@@ -329,7 +318,7 @@ jobs:
 
       - name: Test
         run: |
-          go test -tags server,headless . ./internal/console/ ./internal/daemon/ ./internal/cli/...
+          go test -tags headless . ./internal/console/ ./internal/daemon/ ./internal/cli/...
           scripts/headless-smoke.sh
 
       - name: Package
@@ -338,7 +327,7 @@ jobs:
           for arch in amd64 arm64; do
             name="flint-headless-$VERSION-linux-$arch"
             mkdir -p "$RUNNER_TEMP/$name/bin"
-            GOARCH="$arch" go build -tags server,headless -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "$RUNNER_TEMP/$name/bin/flint" .
+            GOARCH="$arch" go build -tags headless -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "$RUNNER_TEMP/$name/bin/flint" .
             cp LICENSE "$RUNNER_TEMP/$name/"
             tar -C "$RUNNER_TEMP" -czf "dist/Flint-headless-$VERSION-linux-$arch.tar.gz" "$name"
           done

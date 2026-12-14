@@ -13,7 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  WAILS_VERSION: v3.0.0
+  # Task runs Taskfile.yml (the packages): the release the Wails CLI's `wails3 task` was built on.
+  TASK_VERSION: v3.40.1
   GOVULNCHECK_VERSION: v1.9.0
 
 jobs:
@@ -30,35 +31,11 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install frontend dependencies (no install scripts)
-        working-directory: frontend
-        run: npm ci --ignore-scripts
-
       - name: Install ripgrep (Flint's search engine; the built-in fallback is tested too)
         run: brew install ripgrep
 
-      - name: Install wails3
-        run: go install "github.com/wailsapp/wails/v3/cmd/wails3@${WAILS_VERSION}"
-
-      - name: Bindings are up to date
-        run: |
-          wails3 generate bindings -ts -silent -d frontend/bindings ./
-          git diff --exit-code -- frontend/bindings || { echo "::error::frontend/bindings is stale: run 'wails3 task bindings' and commit"; exit 1; }
-
-      - name: Frontend typecheck, tests and build
-        working-directory: frontend
-        run: |
-          go run ../cmd/webbuild --test
-          go run ../cmd/webbuild --typecheck
-
       - name: gofmt
-        run: test -z "$(gofmt -l . | grep -v '^frontend/node_modules/' | tee /dev/stderr)"
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
 
       - name: go vet
         run: go vet ./...
@@ -66,20 +43,16 @@ jobs:
       - name: go test
         run: go test -race ./...
 
-      - name: Build (production and server tags)
-        run: |
-          go build -tags production -o /dev/null .
-          go build -tags server -o /dev/null .
+      - name: Build
+        run: go build -o /dev/null .
 
       - name: govulncheck
-        run: go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
+        run: |
+          go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
+          (cd nativeui && go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...)
 
-      - name: npm audit (runtime dependencies)
-        working-directory: frontend
-        run: npm audit --omit=dev --audit-level=high
-
-  # The Linux build (GTK 4 / WebKitGTK 6) on x86_64 and arm64. Bindings, gofmt,
-  # govulncheck and npm audit don't depend on the system and run in the macOS job.
+  # The Linux build (Gio over X11 and Wayland, with cgo) on x86_64 and arm64.
+  # gofmt and govulncheck don't depend on the system and run in the macOS job.
   linux:
     name: Build and test (Linux ${{ matrix.arch }})
     strategy:
@@ -101,39 +74,26 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install the GTK 4 and WebKitGTK 6 headers (and ripgrep)
+      # Gio's headers, the packages of Gio's own CI (.builds/linux.yml in gioui.org).
+      - name: Install Gio's headers (and ripgrep)
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev pkg-config ripgrep
+          sudo apt-get install -y --no-install-recommends pkg-config libwayland-dev libx11-dev libx11-xcb-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libegl1-mesa-dev libgles2-mesa-dev libffi-dev libxcursor-dev \
+            libxfixes-dev libvulkan-dev ripgrep
 
-      - name: Install frontend dependencies (no install scripts)
-        working-directory: frontend
-        run: npm ci --ignore-scripts
-
-      - name: Install wails3
-        run: go install "github.com/wailsapp/wails/v3/cmd/wails3@${WAILS_VERSION}"
-
-      - name: Frontend tests and build
-        working-directory: frontend
-        run: |
-          go run ../cmd/webbuild --test
-          go run ../cmd/webbuild
+      - name: Install Task
+        run: go install "github.com/go-task/task/v3/cmd/task@${TASK_VERSION}"
 
       - name: go vet
         run: go vet ./...
 
-      - name: Windows cross-compile (vet amd64 and arm64, production build, package list)
+      - name: Windows cross-compile (vet amd64 and arm64, build, package list)
         if: matrix.arch == 'x86_64'
         run: |
           for arch in amd64 arm64; do
             GOOS=windows GOARCH=$arch go vet ./...
-            GOOS=windows GOARCH=$arch CGO_ENABLED=0 go build -tags production -o /dev/null .
+            GOOS=windows GOARCH=$arch CGO_ENABLED=0 go build -o /dev/null .
             GOOS=windows GOARCH=$arch CGO_ENABLED=0 go build -o /dev/null ./cmd/flint-console
           done
           scripts/windows-packages.sh check
@@ -141,12 +101,9 @@ jobs:
       - name: go test
         run: go test -race ./...
 
-      - name: Build the server tag
-        run: go build -tags server -o /dev/null .
-
       - name: Package (tar.gz with the binary, .desktop file and icon)
         run: |
-          wails3 task package:linux
+          task package:linux
           tar -tzf build/bin/flint-dev-linux-*.tar.gz
 
   # Windows is a preview (docs/design/windows.md): the packages whose tests are
@@ -169,22 +126,6 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install frontend dependencies (no install scripts)
-        working-directory: frontend
-        run: npm ci --ignore-scripts
-
-      - name: Frontend tests and build
-        working-directory: frontend
-        run: |
-          go run ../cmd/webbuild --test
-          go run ../cmd/webbuild
-
       - name: go vet
         run: go vet ./...
 
@@ -194,13 +135,11 @@ jobs:
       - name: go test (portable packages, .github/windows-packages.txt)
         run: go test $(scripts/windows-packages.sh test)
 
-      # The version of the wails module in go.mod, which has `generate syso`;
-      # installed with @version so its own dependencies need not be in go.sum.
-      - name: Install wails3
-        run: go install "github.com/wailsapp/wails/v3/cmd/wails3@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
+      - name: Install Task
+        run: go install "github.com/go-task/task/v3/cmd/task@${TASK_VERSION}"
 
       - name: Package (unsigned flint.exe)
-        run: wails3 task package:windows
+        run: task package:windows
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -212,7 +151,7 @@ jobs:
           if-no-files-found: error
 
   # The headless build (flint daemon, docs/design/headless.md) on a runner
-  # with no GTK, WebKit or Node installed: it must need none of them.
+  # with no window system headers installed: it must need none of them.
   headless:
     name: Headless (Linux)
     runs-on: ubuntu-latest
@@ -229,24 +168,24 @@ jobs:
           go-version-file: go.mod
 
       - name: go vet (headless)
-        run: go vet -tags server,headless .
+        run: go vet -tags headless .
 
       - name: Build (amd64 and arm64)
         run: |
-          GOARCH=amd64 go build -tags server,headless -o /dev/null .
-          GOARCH=arm64 go build -tags server,headless -o /dev/null .
+          GOARCH=amd64 go build -tags headless -o /dev/null .
+          GOARCH=arm64 go build -tags headless -o /dev/null .
 
       # The whole root package (cli_test.go and the rest built for headless)
       # and the daemon's packages; make test-headless.
       - name: Headless tests
-        run: go test -tags server,headless . ./internal/console/ ./internal/daemon/ ./internal/cli/...
+        run: go test -tags headless . ./internal/console/ ./internal/daemon/ ./internal/cli/...
 
       - name: Smoke test (a real daemon; the build with cgo stops at its guard)
         run: scripts/headless-smoke.sh
 
-  # The native (Gio) UI kit: its own module (nativeui/go.mod), so the jobs
-  # above don't build it. Packages from Gio's own CI (.builds/linux.yml in
-  # gioui.org), as in spikes/gio/phase0b/README.md.
+  # The native UI (Gio): its own module (nativeui/go.mod), so `go test ./...`
+  # at the root doesn't reach its packages. Packages from Gio's own CI
+  # (.builds/linux.yml in gioui.org), as in spikes/gio/phase0b/README.md.
   nativeui:
     name: Native UI kit (Linux)
     runs-on: ubuntu-24.04
@@ -278,11 +217,3 @@ jobs:
 
       - name: Tests (race)
         run: go test -race ./...
-
-      # Flint with the Gio window (`-tags gio`, docs/design/ui-host.md, "Gio
-      # host"): package main at the root, which needs no frontend build.
-      - name: Flint with the Gio host (vet, build)
-        working-directory: .
-        run: |
-          go vet -tags gio .
-          go build -tags gio -o /dev/null .

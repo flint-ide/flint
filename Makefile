@@ -1,35 +1,30 @@
-WAILS   ?= $(shell go env GOPATH)/bin/wails3
+# Task (https://taskfile.dev) runs Taskfile.yml: go install github.com/go-task/task/v3/cmd/task@v3.40.1
+TASK    ?= $(shell go env GOPATH)/bin/task
 export GOPROXY ?= https://proxy.golang.org,direct
 
 PG_PORT ?= 55432
 CH_HTTP_PORT ?= 58123
 
-.PHONY: dev build server headless docs vuln test test-go test-headless test-web test-integration test-db-up test-db-down install lint vet-windows
-
-dev: ## Run with live reload (Go rebuilds on change, the page reloads)
-	$(WAILS) task dev
+.PHONY: build headless docs vuln test test-go test-headless test-ui test-integration test-db-up test-db-down install lint vet-windows
 
 build: ## Build build/bin/flint.app
-	$(WAILS) task package
-
-server: ## Flint as an HTTP server for a browser, no window (http://localhost:8080)
-	$(WAILS) task server -- "$(CURDIR)"
+	$(TASK) package
 
 VERSION ?= dev
 
-headless: ## build/bin/flint-headless: no window, no GTK or WebKit, static (Linux; see site/how-to/run-flint-headless.md)
-	CGO_ENABLED=0 go build -tags server,headless -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o build/bin/flint-headless .
+headless: ## build/bin/flint-headless: no window, static, no cgo (Linux; see site/how-to/run-flint-headless.md)
+	CGO_ENABLED=0 go build -tags headless -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o build/bin/flint-headless .
 
-test: test-go test-web ## Unit tests (Go + frontend)
+test: test-go test-ui ## Unit tests (Go + the native UI kit)
 
 test-go:
 	go test ./internal/... -race -cover
 
-test-headless: ## The headless build's tests: the root package and the daemon's packages, no cgo, so no -race
-	CGO_ENABLED=0 go test -tags server,headless . ./internal/console/ ./internal/daemon/ ./internal/cli/...
+test-ui: ## The native window's own module (nativeui/go.mod)
+	cd nativeui && go test -race ./...
 
-test-web:
-	cd frontend && npm run typecheck && npm test
+test-headless: ## The headless build's tests: the root package and the daemon's packages, no cgo, so no -race
+	CGO_ENABLED=0 go test -tags headless . ./internal/console/ ./internal/daemon/ ./internal/cli/...
 
 test-db-up: ## Throwaway Postgres + ClickHouse for integration tests
 	docker run -d --rm --name flint-test-pg -e POSTGRES_PASSWORD=flint-test -p $(PG_PORT):5432 postgres:16-alpine
@@ -45,12 +40,13 @@ test-integration: ## Requires `make test-db-up`
 
 lint:
 	go vet ./...
-	gofmt -l . | grep -v '^frontend/node_modules/' | (! grep .)
+	cd nativeui && go vet ./...
+	gofmt -l . | (! grep .)
 
-vet-windows: ## Check that Flint compiles for Windows (amd64 and arm64) and every package is classified; needs a built frontend (go run ../cmd/webbuild in frontend/)
+vet-windows: ## Check that Flint compiles for Windows (amd64 and arm64) and every package is classified
 	for arch in amd64 arm64; do \
 		GOOS=windows GOARCH=$$arch go vet ./... && \
-		GOOS=windows GOARCH=$$arch CGO_ENABLED=0 go build -tags production -o /dev/null . && \
+		GOOS=windows GOARCH=$$arch CGO_ENABLED=0 go build -o /dev/null . && \
 		GOOS=windows GOARCH=$$arch CGO_ENABLED=0 go build -o /dev/null ./cmd/flint-console || exit 1; \
 	done
 	scripts/windows-packages.sh check
@@ -58,9 +54,9 @@ vet-windows: ## Check that Flint compiles for Windows (amd64 and arm64) and ever
 docs: ## Build the user docs into _site/ and preview them at http://localhost:8090
 	go run ./cmd/docsite -serve :8090
 
-vuln: ## Known vulnerabilities in Go and runtime npm dependencies
+vuln: ## Known vulnerabilities in Go dependencies
 	go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
-	cd frontend && npm audit --omit=dev
+	cd nativeui && go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
 install: build ## Copy to /Applications and add a `flint` command to ~/.local/bin
 	rm -rf /Applications/flint.app && cp -R build/bin/flint.app /Applications/

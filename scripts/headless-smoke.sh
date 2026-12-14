@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Smoke test of the headless build (docs/design/headless.md, "Tests"):
-# builds it without cgo, checks that it links no GTK or WebKit, and drives a
+# builds it without cgo, checks that it links no window system, and drives a
 # real `flint daemon` in a temporary configuration directory. No network,
 # no terminal (so the daemon has no console), Linux only.
 #
@@ -27,28 +27,28 @@ ok() { echo "ok: $*"; }
 bin=${FLINT_BIN:-}
 if [ -z "$bin" ]; then
 	bin="$work/flint"
-	CGO_ENABLED=0 go build -tags server,headless -o "$bin" . || fail "the headless build"
+	CGO_ENABLED=0 go build -tags headless -o "$bin" . || fail "the headless build"
 	ok "builds with CGO_ENABLED=0"
 fi
-if CGO_ENABLED=0 go list -deps -tags server,headless . | grep -Ei 'gtk|webkit'; then
-	fail "the headless build depends on a GTK or WebKit package"
+if CGO_ENABLED=0 go list -deps -tags headless . | grep -E '^(gioui\.org|flint/nativeui)'; then
+	fail "the headless build depends on the window (Gio or nativeui)"
 fi
-if [ -n "$(CGO_ENABLED=0 go list -deps -tags server,headless -f '{{if .CgoFiles}}{{.ImportPath}}{{end}}' .)" ]; then
+if [ -n "$(CGO_ENABLED=0 go list -deps -tags headless -f '{{if .CgoFiles}}{{.ImportPath}}{{end}}' .)" ]; then
 	fail "the headless build has cgo packages"
 fi
-ok "no GTK, WebKit or cgo package"
+ok "no Gio, nativeui or cgo package"
 if command -v file >/dev/null; then
 	file "$bin" | grep -q 'statically linked' || fail "not a static binary: $(file "$bin")"
 	ok "static binary"
 fi
 # The guard (an undefined name) is compiled into every other headless
-# combination. Checked with go list: without GTK installed, a cgo build
-# would fail in Wails before it reached the guard.
-guarded() { go list -tags "$1" -f '{{join .GoFiles " "}}' . | tr ' ' '\n' | grep -qx headless_guard.go; }
-CGO_ENABLED=0 guarded server,headless && fail "the guard is in the headless build"
-CGO_ENABLED=1 guarded server,headless || fail "a headless build with cgo does not stop at the guard"
-CGO_ENABLED=0 guarded headless || fail "a headless build without the server tag does not stop at the guard"
-ok "the guard stops a headless build with cgo or without the server tag"
+# combination. Checked with go list, which needs no C headers.
+guarded() { go list -tags "$1" -f '{{join .GoFiles " "}}' . | tr ' ' '\n' | grep -qx "$2"; }
+CGO_ENABLED=0 guarded headless headless_guard.go && fail "the guard is in the headless build"
+CGO_ENABLED=0 guarded server,headless headless_guard.go && fail "the guard is in the headless build with the old server tag"
+CGO_ENABLED=1 guarded headless headless_guard.go || fail "a headless build with cgo does not stop at the guard"
+CGO_ENABLED=0 guarded server server_guard.go || fail "the removed server build does not stop at its guard"
+ok "the guards stop a headless build with cgo and the removed server build"
 
 export FLINT_CONFIG_DIR="$work/config" XDG_STATE_HOME="$work/state" XDG_RUNTIME_DIR="$work/run" HOME="$work/home"
 mkdir -p "$FLINT_CONFIG_DIR" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR" "$HOME" "$work/proj"

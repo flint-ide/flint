@@ -35,6 +35,8 @@ func (a *Area) registerCommands() {
 		shell.Command{ID: "test.rerunFailed", Title: "Rerun Failed Tests", Category: "Run", When: a.hasFailures, Run: a.RerunFailedTests},
 		shell.Command{ID: "test.fixWithAgent", Title: "Fix Failed Tests with Agent", Category: "Agent", Keywords: "claude codex tests",
 			When: a.hasFailures, Run: func() { a.FixFailedTestsWithAgent(false) }},
+		shell.Command{ID: "run.fixExitWithAgent", Title: "Fix Failed Run with Agent", Category: "Agent", Keywords: "claude codex exit code crash build",
+			When: func() bool { return a.fixableRunKey() != "" }, Run: func() { a.FixRunExitWithAgent("", false) }},
 
 		// profileCommands
 		shell.Command{ID: "profile.testsInFile", Title: "Profile Tests in File", Category: "Profile", Keywords: "pprof cpu memory flame graph",

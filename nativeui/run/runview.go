@@ -42,6 +42,7 @@ type runView struct {
 	rerunB, stopB controls.IconButton
 	rerunFailedB  controls.Button
 	fixB          controls.Button
+	fixExitB      controls.Button
 	hidePassed    controls.Checkbox
 
 	// The results tree (TestPanel).
@@ -187,6 +188,7 @@ func (v *runView) layoutToolbar(gtx C, s *session) D {
 	a := v.a
 	tests := s.kind == "tests"
 	noFailures := len(FailedNodes(s.tree)) == 0
+	fixExit := canFixRunExit(s)
 	rerunIcon := "play"
 	if s.running {
 		rerunIcon = "retry"
@@ -219,6 +221,9 @@ func (v *runView) layoutToolbar(gtx C, s *session) D {
 			}),
 			gap(4),
 			layout.Rigid(func(gtx C) D {
+				if noFailures && fixExit {
+					return v.fixExitButton(gtx)
+				}
 				mods, ok, d := a.buttonWith(gtx, &v.fixB, "Fix with agent", controls.Plain, s.running || noFailures, "Send the failures to the agent chat ("+altName(a.s)+"-click sends right away)")
 				if ok {
 					a.FixFailedTestsWithAgent(mods.Contain(key.ModAlt)) // ⌥-click sends them right away (RunView.tsx)
@@ -231,6 +236,9 @@ func (v *runView) layoutToolbar(gtx C, s *session) D {
 			}),
 		)
 	}
+	if !tests && fixExit {
+		children = append(children, gap(4), layout.Rigid(v.fixExitButton))
+	}
 	children = append(children, grow())
 	if tests {
 		c := CountTests(s.tree)
@@ -240,6 +248,18 @@ func (v *runView) layoutToolbar(gtx C, s *session) D {
 	}
 	children = append(children, layout.Rigid(func(gtx C) D { return v.layoutStatus(gtx, s) }))
 	return a.toolbar(gtx, children...)
+}
+
+// fixExitButton is FixExitButton: "Fix with agent" for a run that failed
+// without a failed test (a configuration's exit, a build error).
+func (v *runView) fixExitButton(gtx C) D {
+	a := v.a
+	mods, ok, d := a.buttonWith(gtx, &v.fixExitB, "Fix with agent", controls.Plain, false,
+		"Send the command, how it ended and the end of its output to the agent chat ("+altName(a.s)+"-click sends right away)")
+	if ok {
+		a.FixRunExitWithAgent(v.key, mods.Contain(key.ModAlt))
+	}
+	return d
 }
 
 // layoutCounts is TestCountsView: failed, passed, skipped of total.

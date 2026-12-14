@@ -165,6 +165,8 @@ type session struct {
 	running bool
 	exit    *runner.Result
 	tree    *Tree
+	// output is the end of the output, for "Fix Failed Run with Agent".
+	output []byte
 	// again reruns a custom test launch (profiling).
 	again func()
 
@@ -639,7 +641,9 @@ func (a *Area) startSession(key string, sess *session, l testLaunch, then func()
 		if err != nil {
 			msg := err.Error()
 			if cur := a.sessions[key]; cur != nil && cur.runID == runID {
-				_, _ = cur.view.screen.Write([]byte("\x1b[31m" + msg + "\x1b[0m\r\n"))
+				line := []byte("\x1b[31m" + msg + "\x1b[0m\r\n")
+				cur.keepOutput(line)
+				_, _ = cur.view.screen.Write(line)
 				cur.running = false
 				cur.exit = &runner.Result{Code: -1, Error: msg}
 			}
@@ -715,6 +719,7 @@ func (a *Area) onEvent(ev Event) {
 	sess := a.sessions[key]
 	if ok && sess != nil && sess.runID == ev.ID {
 		if len(ev.Data) > 0 {
+			sess.keepOutput(ev.Data)
 			_, _ = sess.view.screen.Write(ev.Data)
 		}
 		if len(ev.Tests) > 0 {

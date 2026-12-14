@@ -23,9 +23,14 @@ cask "flint" do
 
   zap trash: [
     "~/Library/Application Support/flint",
+    "~/Library/Caches/io.github.flint-ide.flint",
+    "~/Library/HTTPStorages/io.github.flint-ide.flint",
+    "~/Library/Logs/Flint",
+    "~/Library/Preferences/io.github.flint-ide.flint.plist",
+    "~/Library/Saved Application State/io.github.flint-ide.flint.savedState",
+    # Left by versions before the native window (bundle id com.wails.flint, a WebKit view).
     "~/Library/Caches/com.wails.flint",
     "~/Library/HTTPStorages/com.wails.flint",
-    "~/Library/Logs/Flint",
     "~/Library/Preferences/com.wails.flint.plist",
     "~/Library/Saved Application State/com.wails.flint.savedState",
     "~/Library/WebKit/com.wails.flint",

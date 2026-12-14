@@ -9,7 +9,7 @@
 #
 # The base image is pinned by digest and Task by version; Dependabot doesn't
 # track them, so bump them together with go.mod and the CI's TASK_VERSION.
-FROM golang:1.27.3-trixie@sha256:c65ecfe613b539ac74c62a4c3b2c27e8f8a6076384c8f27e8a3c0f3be17cc385
+FROM golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c
 
 RUN apt-get update \
 	&& apt-get install -y --no-install-recommends \

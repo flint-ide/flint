@@ -7,6 +7,7 @@ import (
 	"flint/nativeui/diff"
 	"flint/nativeui/files"
 	"flint/nativeui/shell"
+	"flint/nativeui/terminals"
 )
 
 // The branches popup (components/git/BranchesPopup.tsx) as a picker: its
@@ -28,7 +29,10 @@ func (a *Area) ShowBranches() {
 	if root == "" {
 		return
 	}
-	a.loadBranches(root, func(l branchList) { a.s.OpenPicker(a.branchesPicker(root, l)) })
+	a.loadBranches(root, func(l branchList) {
+		a.branches = l
+		a.s.OpenPicker(a.branchesPicker(root))
+	})
 }
 
 func (a *Area) loadBranches(root string, done func(branchList)) {
@@ -50,12 +54,12 @@ func (a *Area) loadBranches(root string, done func(branchList)) {
 	})
 }
 
-func (a *Area) branchesPicker(root string, l branchList) shell.Picker {
+func (a *Area) branchesPicker(root string) shell.Picker {
 	return shell.Picker{
 		Placeholder: "Search branches and worktrees",
 		Empty:       "No matching branches",
 		Query: func(q string, reply func([]shell.PickItem)) {
-			reply(a.branchItems(root, l, q))
+			reply(a.branchItems(root, a.branches, q))
 		},
 	}
 }
@@ -89,7 +93,16 @@ func (a *Area) branchItems(root string, l branchList, q string) []shell.PickItem
 				label = "● " + label
 			}
 			path := w.Path
-			items = append(items, shell.PickItem{Label: label, Detail: "worktree · " + path, Separated: sep,
+			actions := []shell.PickAction{
+				{Icon: "external", Tooltip: "Open in new window", Run: func() { a.run(func() error { return a.b.OpenWindow(path) }, "") }},
+				{Icon: "terminal", Tooltip: "Open terminal here", Run: func() { a.s.Bus.Publish(terminals.NewRequest{Cwd: path}) }},
+			}
+			if !w.Main && !w.Current {
+				w := w
+				actions = append(actions, shell.PickAction{Icon: "close", Tooltip: "Remove worktree", KeepOpen: true,
+					Run: func() { a.removeWorktree(root, w) }})
+			}
+			items = append(items, shell.PickItem{Label: label, Detail: "worktree · " + path, Separated: sep, Selected: w.Current, Actions: actions,
 				Run: func() { a.s.Bus.Publish(files.OpenFolderRequest{Path: path}) }})
 			sep = false
 		}
@@ -109,10 +122,14 @@ func (a *Area) branchItems(root string, l branchList, q string) []shell.PickItem
 		if b.Current {
 			label = "● " + label
 		}
-		it := shell.PickItem{Label: label, Detail: hint, Separated: sep}
+		it := shell.PickItem{Label: label, Detail: hint, Separated: sep, Selected: b.Current && len(l.worktrees) < 2}
 		if !b.Current {
 			b := b
 			it.Run = func() { a.checkout(root, b) }
+			if b.Worktree == "" {
+				it.Actions = []shell.PickAction{{Icon: "close", Tooltip: "Delete branch", KeepOpen: true,
+					Run: func() { a.deleteBranch(root, b) }}}
+			}
 		}
 		items = append(items, it)
 		sep = false
@@ -127,6 +144,74 @@ func (a *Area) branchItems(root string, l branchList, q string) []shell.PickItem
 		sep = false
 	}
 	return items
+}
+
+// deleteBranch asks, deletes a local branch (again with force when it
+// isn't fully merged and the user agrees) and lists the branches again
+// (BranchesPopup.tsx deleteBranch).
+func (a *Area) deleteBranch(root string, b igit.Branch) {
+	a.s.Confirm("Delete branch "+b.Name+"?", "Delete", func(ok bool) {
+		if !ok {
+			return
+		}
+		shell.Go(a.s, func() (struct{}, error) { return struct{}{}, a.b.DeleteBranch(root, b.Name, false) }, func(_ struct{}, err error) {
+			if err == nil {
+				a.reloadBranches(root)
+				return
+			}
+			if !strings.Contains(err.Error(), "not fully merged") {
+				a.s.Toast(err.Error(), shell.ToastError)
+				return
+			}
+			a.s.Confirm(b.Name+" is not fully merged. Delete anyway?", "Force delete", func(ok bool) {
+				if !ok {
+					return
+				}
+				shell.Go(a.s, func() (struct{}, error) { return struct{}{}, a.b.DeleteBranch(root, b.Name, true) }, func(_ struct{}, err error) {
+					if err != nil {
+						a.s.Toast(err.Error(), shell.ToastError)
+					}
+					a.reloadBranches(root)
+				})
+			})
+		})
+	})
+}
+
+// removeWorktree asks, removes a linked worktree (forced when the user
+// agrees after a failure) and lists again (BranchesPopup.tsx
+// removeWorktree).
+func (a *Area) removeWorktree(root string, w igit.Worktree) {
+	a.s.Confirm("Remove worktree "+w.Path+"? Its folder is deleted (the branch stays).", "Remove", func(ok bool) {
+		if !ok {
+			return
+		}
+		shell.Go(a.s, func() (struct{}, error) { return struct{}{}, a.b.RemoveWorktree(root, w.Path, false) }, func(_ struct{}, err error) {
+			if err == nil {
+				a.reloadBranches(root)
+				return
+			}
+			a.s.Confirm(err.Error()+"\n\nForce removal and discard its changes?", "Force remove", func(ok bool) {
+				if !ok {
+					return
+				}
+				shell.Go(a.s, func() (struct{}, error) { return struct{}{}, a.b.RemoveWorktree(root, w.Path, true) }, func(_ struct{}, err error) {
+					if err != nil {
+						a.s.Toast(err.Error(), shell.ToastError)
+					}
+					a.reloadBranches(root)
+				})
+			})
+		})
+	})
+}
+
+// reloadBranches lists the branches again into the open picker.
+func (a *Area) reloadBranches(root string) {
+	a.loadBranches(root, func(l branchList) {
+		a.branches = l
+		a.s.RefreshPicker()
+	})
 }
 
 // checkout switches to a branch; one checked out in another worktree is
@@ -164,20 +249,18 @@ func (a *Area) NewBranch() {
 	if a.status != nil && a.status.Branch != "" {
 		from = a.status.Branch
 	}
-	a.s.OpenPicker(shell.Picker{
-		Placeholder: "New branch from " + from + " (feature/name)",
-		Empty:       "Type the new branch's name",
-		Query: func(q string, reply func([]shell.PickItem)) {
-			name := strings.TrimSpace(q)
-			if name == "" {
-				reply(nil)
-				return
+	a.s.Prompt(shell.PromptOptions{Title: "New branch from " + from, Placeholder: "feature/name", OKLabel: "Create & checkout",
+		Validate: func(v string) string {
+			if strings.TrimSpace(v) == "" {
+				return "A name is required"
 			}
-			reply([]shell.PickItem{{Label: "Create & checkout " + name, Run: func() {
-				a.run(func() error { return a.b.CreateBranch(root, name, "", true) }, "Created "+name)
-			}}})
+			return ""
 		},
-	})
+		Done: func(v string, ok bool) {
+			if name := strings.TrimSpace(v); ok && name != "" {
+				a.run(func() error { return a.b.CreateBranch(root, name, "", true) }, "Created "+name)
+			}
+		}})
 }
 
 // NewWorktree opens the "New worktree" form in the Commit panel.

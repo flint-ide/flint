@@ -130,6 +130,19 @@ func (f *fake) CreateBranch(dir, name, start string, checkout bool) error {
 	return nil
 }
 
+func (f *fake) DeleteBranch(dir, name string, force bool) error {
+	f.log(fmt.Sprintf("DeleteBranch %s %v", name, force))
+	if !force && name == "unmerged" {
+		return fmt.Errorf("error: the branch 'unmerged' is not fully merged")
+	}
+	return nil
+}
+
+func (f *fake) RemoveWorktree(dir, path string, force bool) error {
+	f.log(fmt.Sprintf("RemoveWorktree %s %v", path, force))
+	return nil
+}
+
 func (f *fake) Fetch(dir string) error { f.log("Fetch " + dir); return nil }
 
 func (f *fake) Pull(dir string) error {

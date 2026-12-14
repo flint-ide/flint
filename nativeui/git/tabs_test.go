@@ -8,6 +8,7 @@ import (
 	igit "flint/internal/git"
 	"flint/nativeui/files"
 	"flint/nativeui/shell"
+	"flint/nativeui/terminals"
 )
 
 func TestDiffHistoryAndMergeTabs(t *testing.T) {
@@ -189,15 +190,58 @@ func TestBranchesPickerCheckoutAndNewBranch(t *testing.T) {
 			t.Errorf("opened %q", opened)
 		}
 		a.NewBranch()
-		if !s.PickerOpen() {
-			t.Fatal("no new-branch picker")
+		if !s.PromptOpen() {
+			t.Fatal("no new-branch prompt")
 		}
-		s.ClosePicker()
+		if s.AnswerPrompt(true) {
+			t.Error("an empty name was taken")
+		}
+		s.SetPromptValue(" topic ")
+		s.AnswerPrompt(true)
 	})
-	h.Do(func() {
-		a.run(func() error { return f.CreateBranch("/r", "topic", "", true) }, "Created topic")
-	})
+	h.Eventually(t, func() bool { return f.called("CreateBranch topic true") })
 	h.Eventually(t, toasted(s, "Created topic"))
+}
+
+func TestBranchesPickerRowActions(t *testing.T) {
+	f := newFake()
+	f.branches = []igit.Branch{{Name: "main", Current: true}, {Name: "unmerged"}}
+	f.worktrees = []igit.Worktree{{Path: "/r", Branch: "main", Main: true, Current: true}, {Path: "/r.wt/x", Branch: "x"}}
+	_, s, h := start(t, f)
+	var terms []string
+	shell.Subscribe(s.Bus, func(e terminals.NewRequest) { terms = append(terms, e.Cwd) })
+	h.Do(func() { s.Commands.Run("git.branches") })
+	h.Eventually(t, func() bool { return s.PickerOpen() && len(s.PickerItems()) > 0 })
+	row := func(label string) int {
+		for i, it := range s.PickerItems() {
+			if it.Label == label {
+				return i
+			}
+		}
+		t.Fatalf("no row %q", label)
+		return -1
+	}
+	h.Do(func() {
+		if got := s.PickerItems()[s.PickerSelected()].Label; got != "● main" {
+			t.Errorf("preselected %q", got)
+		}
+		wt := s.PickerItems()[row("x")]
+		if len(wt.Actions) != 3 {
+			t.Fatalf("worktree actions %+v", wt.Actions)
+		}
+		s.PickAction(row("unmerged"), 0)
+	})
+	h.Eventually(t, func() bool { return s.Dialogs.Current() != nil })
+	s.Dialogs.Answer(s.Dialogs.Current(), 0)
+	h.Eventually(t, func() bool {
+		d := s.Dialogs.Current()
+		return d != nil && strings.Contains(d.Title, "not fully merged")
+	})
+	s.Dialogs.Answer(s.Dialogs.Current(), 0)
+	h.Eventually(t, func() bool { return f.called("DeleteBranch unmerged true") })
+	h.Eventually(t, s.PickerOpen)
+	h.Do(func() { s.PickAction(row("x"), 1) })
+	h.Eventually(t, func() bool { return len(terms) == 1 && terms[0] == "/r.wt/x" })
 }
 
 func TestNewWorktree(t *testing.T) {

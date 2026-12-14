@@ -9,6 +9,7 @@ package lsp
 // or detached meanwhile is dropped.
 
 import (
+	"image"
 	"strings"
 
 	"gioui.org/f32"
@@ -182,26 +183,21 @@ func (a *Area) startRename(d *doc, p buffer.Pos) {
 }
 
 // renamePrompt asks for the new name. The web editor shows an input at the
-// symbol, filled with the old name; here it is a picker whose query is the
-// new name (shell has no text prompt).
+// symbol, filled with the old name and selected; here it is the shell's
+// prompt, the same way.
 func (a *Area) renamePrompt(d *doc, p buffer.Pos, v uint64, old string) {
-	a.openPicker(shell.Picker{
-		Placeholder: "New name for " + old,
-		Empty:       "Type the new name of " + old,
-		Query: func(q string, reply func([]shell.PickItem)) {
-			name := strings.TrimSpace(q)
-			if name == "" || name == old {
-				reply(nil)
+	a.s.Prompt(shell.PromptOptions{Title: "Rename " + old, Placeholder: "New name for " + old, Value: old, OKLabel: "Rename",
+		Done: func(value string, ok bool) {
+			name := strings.TrimSpace(value)
+			if !ok || name == "" || name == old {
+				d.ed.Focus()
 				return
 			}
-			reply([]shell.PickItem{{Label: "Rename " + old + " to " + name, Detail: "Enter", Run: func() {
-				if a.version(d) != v {
-					return // the prompt closes on any edit in the web UI
-				}
-				a.submitRename(d, p, old, name)
-			}}})
-		},
-	})
+			if a.version(d) != v {
+				return // the prompt closes on any edit in the web UI
+			}
+			a.submitRename(d, p, old, name)
+		}})
 }
 
 // submitRename is lib/lsp.ts submitRename.
@@ -252,8 +248,24 @@ func (a *Area) codeActions(d *doc, from, to buffer.Pos, only []string) {
 				items = append(items, shell.MenuItem{Label: act.Title, Hint: act.Disabled, Disabled: act.Disabled != "",
 					Run: func() { a.runCodeAction(d, act) }})
 			}
+			a.menuAt = a.caretPoint(d)
 			a.openMenu(items)
+			a.menuAt = nil
 		})
+}
+
+// caretPoint is where a menu for d opens: under its cursor, in window
+// coordinates (lib/lsp.ts coordsAtPos), when d is the active tab's editor.
+func (a *Area) caretPoint(d *doc) *image.Point {
+	if a.activeDoc() != d {
+		return nil
+	}
+	r := d.ed.PosRect(d.ed.Doc().PrimaryCursor().Head)
+	if r.Empty() && r.Min == (image.Point{}) {
+		return nil
+	}
+	pt := a.s.TabContentOrigin().Add(image.Pt(r.Min.X, r.Max.Y))
+	return &pt
 }
 
 // runCodeAction is lib/lsp.ts runCodeAction.

@@ -17,6 +17,7 @@ package lsp
 
 import (
 	"context"
+	"image"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -32,6 +33,7 @@ import (
 	"flint/nativeui/editor/buffer"
 	"flint/nativeui/files"
 	"flint/nativeui/markdown"
+	nsettings "flint/nativeui/settings"
 	"flint/nativeui/shell"
 )
 
@@ -118,6 +120,7 @@ type Area struct {
 
 	// Overlays, replaced in tests.
 	openMenu   func([]shell.MenuItem)
+	menuAt     *image.Point // where openMenu opens it (nil: at the pointer)
 	openPicker func(shell.Picker)
 }
 
@@ -153,11 +156,25 @@ type explained struct {
 func Install(s *shell.Shell, b Backend) *Area {
 	a := &Area{s: s, b: b, q: newSerial(), docs: map[string]*doc{}, diags: map[string][]ilsp.Diagnostic{},
 		statuses: map[string]ilsp.Status{}, explained: map[string]*explained{}, goTo: map[string]ilsp.Range{},
-		openMenu: s.OpenMenu, openPicker: s.OpenPicker}
+		openPicker: s.OpenPicker}
+	a.openMenu = func(items []shell.MenuItem) {
+		if a.menuAt != nil {
+			s.OpenMenuAt(items, *a.menuAt)
+			return
+		}
+		s.OpenMenu(items)
+	}
 	shell.Subscribe(s.Bus, func(e files.EditorOpened) { a.opened(e.Path, e.Editor) })
 	shell.Subscribe(s.Bus, func(e files.Edited) { a.edited(e.Path) })
 	shell.Subscribe(s.Bus, func(e files.Saved) { a.saved(e.Path) })
 	shell.Subscribe(s.Bus, func(e files.EditorClosed) { a.closed(e.Path) })
+	shell.Subscribe(s.Bus, a.tidyBeforeSave)
+	shell.Subscribe(s.Bus, func(e nsettings.Changed) {
+		a.set, a.setOK = e.Settings, true
+		for _, d := range a.docs {
+			d.ed.SetVimMode(a.set.Editor.VimMode)
+		}
+	})
 	shell.Subscribe(s.Bus, func(shell.WorkspaceChanged) { a.reattachAll() })
 	shell.Subscribe(s.Bus, func(e Diagnostics) { a.setDiagnostics(e.Path, e.Diagnostics) })
 	shell.Subscribe(s.Bus, func(e StatusChanged) { a.statuses[e.Status.Language] = e.Status })
@@ -468,4 +485,30 @@ func (q *serial) wait() {
 	done := make(chan struct{})
 	q.do(func() { close(done) })
 	<-done
+}
+
+// tidyBeforeSave organizes imports, then formats, before a file is written,
+// as the settings say (FileView.tsx tidyBeforeSave); files waits at most
+// files.SaveHoldTimeout for it.
+func (a *Area) tidyBeforeSave(e files.Saving) {
+	if !a.setOK || (!a.set.Editor.FormatOnSave && !a.set.Editor.OrganizeImportsOnSave) {
+		return
+	}
+	d := a.docs[e.Path]
+	if d == nil || !d.on {
+		return
+	}
+	release := e.Hold()
+	format := func(bool) {
+		if a.set.Editor.FormatOnSave {
+			a.Format(e.Path, true, func(bool) { release() })
+			return
+		}
+		release()
+	}
+	if a.set.Editor.OrganizeImportsOnSave {
+		a.OrganizeImports(e.Path, true, format)
+		return
+	}
+	format(true)
 }

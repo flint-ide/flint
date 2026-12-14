@@ -368,9 +368,7 @@ func TestRequestsSendPendingEditsFirst(t *testing.T) {
 
 func TestRenameAndWorkspaceEdit(t *testing.T) {
 	f := &fake{target: ilsp.RenameTarget{Known: true, Range: ilsp.Range{Start: ilsp.Position{Line: 2, Character: 5}, End: ilsp.Position{Line: 2, Character: 8}}}}
-	s, h, a := setup(t, f)
-	var pickers []shell.Picker
-	h.Do(func() { a.openPicker = func(p shell.Picker) { pickers = append(pickers, p) } })
+	s, h, _ := setup(t, f)
 	ed := open(t, s, h, "/p/a.go", "package a\n\nfunc Foo() {}\n")
 	waitCall(t, h, f, "SignatureTriggers /p/a.go")
 	f.rename = ilsp.WorkspaceEdit{Files: []ilsp.FileEdit{
@@ -378,22 +376,19 @@ func TestRenameAndWorkspaceEdit(t *testing.T) {
 		{Path: "/p/b.go", Edits: []ilsp.TextEdit{{NewText: "x"}, {NewText: "y"}}},
 	}}
 	h.Do(func() { ed.Hooks.Rename(buffer.Pos{Line: 2, Col: 6}) })
-	h.Eventually(t, func() bool { return len(pickers) == 1 })
-	if pickers[0].Placeholder != "New name for Foo" {
-		t.Errorf("placeholder %q", pickers[0].Placeholder)
-	}
-	var items []shell.PickItem
+	h.Eventually(t, s.PromptOpen)
 	h.Do(func() {
-		pickers[0].Query("Foo", func(it []shell.PickItem) { items = it })
-		if len(items) != 0 {
-			t.Error("the same name offered a rename")
+		if s.PromptValue() != "Foo" {
+			t.Errorf("prompt holds %q", s.PromptValue())
 		}
-		pickers[0].Query(" Bar ", func(it []shell.PickItem) { items = it })
+		s.AnswerPrompt(true) // the same name: nothing
 	})
-	if len(items) != 1 || items[0].Label != "Rename Foo to Bar" {
-		t.Fatalf("items %+v", items)
-	}
-	h.Do(items[0].Run)
+	h.Do(func() { ed.Hooks.Rename(buffer.Pos{Line: 2, Col: 6}) })
+	h.Eventually(t, s.PromptOpen)
+	h.Do(func() {
+		s.SetPromptValue(" Bar ")
+		s.AnswerPrompt(true)
+	})
 	waitCall(t, h, f, "Rename /p/a.go 2:6 Bar")
 	waitCall(t, h, f, "ApplyToDisk /p/b.go 2")
 	h.Eventually(t, func() bool { return ed.Text() == "package a\n\nfunc Bar() {}\n" })
@@ -420,15 +415,13 @@ func TestRenameAndWorkspaceEdit(t *testing.T) {
 
 func TestRenameWithoutKnownTarget(t *testing.T) {
 	f := &fake{}
-	s, h, a := setup(t, f)
-	var pickers []shell.Picker
-	h.Do(func() { a.openPicker = func(p shell.Picker) { pickers = append(pickers, p) } })
+	s, h, _ := setup(t, f)
 	ed := open(t, s, h, "/p/a.go", "a := b +  c\n")
 	waitCall(t, h, f, "SignatureTriggers /p/a.go")
 	h.Do(func() { ed.Hooks.Rename(buffer.Pos{Col: 8}) })
 	h.Eventually(t, func() bool { return slices.Contains(s.Toasts(), "Nothing to rename here: put the cursor on a name") })
 	h.Do(func() { ed.Hooks.Rename(buffer.Pos{Col: 5}) })
-	h.Eventually(t, func() bool { return len(pickers) == 1 && pickers[0].Placeholder == "New name for b" })
+	h.Eventually(t, func() bool { return s.PromptOpen() && s.PromptValue() == "b" })
 }
 
 func TestCodeActionsFormatImports(t *testing.T) {
@@ -726,5 +719,28 @@ func TestEditorContext(t *testing.T) {
 	f.mu.Unlock()
 	if n != 1 {
 		t.Errorf("sent %d snapshots", n)
+	}
+}
+
+func TestTidyBeforeSave(t *testing.T) {
+	f := &fake{}
+	s, h, a := setup(t, f)
+	ed := open(t, s, h, "/p/a.go", "package a\n")
+	waitCall(t, h, f, "SignatureTriggers /p/a.go")
+	h.Do(func() {
+		a.set.Editor.FormatOnSave, a.set.Editor.OrganizeImportsOnSave = true, true
+		a.setOK = true
+	})
+	released := make(chan struct{})
+	h.Do(func() {
+		a.tidyBeforeSave(files.Saving{Path: "/p/a.go", Editor: ed, Hold: func() func() {
+			return func() { close(released) }
+		}})
+	})
+	<-released
+	calls := f.Calls()
+	oi, fm := slices.Index(calls, "OrganizeImports /p/a.go"), slices.IndexFunc(calls, func(c string) bool { return strings.HasPrefix(c, "Format /p/a.go") })
+	if oi < 0 || fm < oi {
+		t.Errorf("calls %q: organize imports, then format", calls)
 	}
 }

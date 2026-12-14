@@ -49,6 +49,8 @@ type Backend interface {
 	Branches(dir string) ([]igit.Branch, error)
 	Checkout(dir, name string, remote bool) error
 	CreateBranch(dir, name, startPoint string, checkout bool) error
+	DeleteBranch(dir, name string, force bool) error
+	RemoveWorktree(dir, path string, force bool) error
 	Fetch(dir string) error
 	Pull(dir string) error
 	Push(dir string) error
@@ -105,6 +107,7 @@ type Area struct {
 	busy       string // "fetch", "pull", "push", "commit" or ""
 
 	counts    map[string]int // changed files per folder (several folders)
+	branches  branchList     // the branches picker's lists, as last loaded
 	repos     []repoView     // every repository of the workspace (several folders)
 	reposGen  int
 	infoCache map[string]string
@@ -138,7 +141,6 @@ func Install(s *shell.Shell, b Backend) *Area {
 
 	s.AddTitleItem(shell.BarItem{ID: "git.branch", Side: shell.Left, Order: 20, Icon: "branch",
 		Text: func() string {
-			a.followActive() // the shell has no "active tab changed" event: checked each frame
 			if !a.isRepo || a.status == nil {
 				return ""
 			}
@@ -195,6 +197,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 		a.scheduleRefresh(100 * time.Millisecond)
 	})
 	shell.Subscribe(s.Bus, func(e files.Changed) { a.filesChanged(e.Paths) })
+	shell.Subscribe(s.Bus, func(shell.ActiveTabChanged) { a.followActive() })
 	shell.Subscribe(s.Bus, a.editorOpened)
 	shell.Subscribe(s.Bus, a.editorEdited)
 	shell.Subscribe(s.Bus, a.editorClosed)

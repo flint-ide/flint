@@ -1,5 +1,7 @@
 package syntax
 
+import "strings"
+
 // Go is a small hand-written Go tokenizer with per-line state (from the
 // phase-0 spike). It knows keywords, predeclared types, strings (including
 // multi-line raw strings), numbers, comments (including multi-line block
@@ -149,19 +151,21 @@ func isPunct(c byte) bool {
 }
 
 func indexFrom(s string, from int, sub string) int {
-	for i := from; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return i
-		}
+	if from > len(s) {
+		return -1
+	}
+	if i := strings.Index(s[from:], sub); i >= 0 {
+		return from + i
 	}
 	return -1
 }
 
 func indexByteFrom(s string, from int, c byte) int {
-	for i := from; i < len(s); i++ {
-		if s[i] == c {
-			return i
-		}
+	if from > len(s) {
+		return -1
+	}
+	if i := strings.IndexByte(s[from:], c); i >= 0 {
+		return from + i
 	}
 	return -1
 }

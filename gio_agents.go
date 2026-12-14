@@ -66,6 +66,18 @@ func (g gioAgents) SetPolicy(p as.Policy) error { return g.chat.SetPolicy(p) }
 func (g gioAgents) DraftChanged(id string, open bool) error {
 	return g.chat.DraftChanged(id, open)
 }
+func (g gioAgents) RedactContext(in agents.RedactContext) (agents.RedactContext, error) {
+	c := ChatContext{Prompt: in.Prompt, Attachments: make([]ChatContextSnippet, len(in.Attachments))}
+	for i, at := range in.Attachments {
+		c.Attachments[i] = ChatContextSnippet{Path: at.Path, Text: at.Text}
+	}
+	r := g.chat.RedactContext(c)
+	out := agents.RedactContext{Prompt: r.Prompt, Attachments: make([]agents.RedactSnippet, len(r.Attachments))}
+	for i, at := range r.Attachments {
+		out.Attachments[i] = agents.RedactSnippet{Path: at.Path, Text: at.Text}
+	}
+	return out, nil
+}
 func (g gioAgents) PreferredAgent() string { return g.agent.Info().Preferred }
 
 func (g gioAgents) ListAll(dirs []string) ([]agents.TaskView, error) {

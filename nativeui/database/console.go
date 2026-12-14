@@ -63,6 +63,7 @@ type console struct {
 
 	connSel, dbSel, limitSel                              controls.Select
 	runBtn, cancelBtn, explainBtn, analyzeBtn, historyBtn controls.Button
+	askBtn                                                controls.Button
 	split                                                 split.Split
 
 	results *resultsView
@@ -433,6 +434,9 @@ func (c *console) toolbar(gtx C, conn db.Connection, hasConn bool) D {
 	if c.historyBtn.Clicked() && hasConn {
 		c.showHistory()
 	}
+	if c.askBtn.Clicked() {
+		c.askAgent(false)
+	}
 	c.connSel.Value = c.sc.ConnID
 	ch := hasConn && conn.Driver == db.ClickHouse
 	tip := func(b *controls.Button, t string) {
@@ -531,6 +535,20 @@ func (c *console) resultArea(gtx C) D {
 			}
 		}
 		return placeholder(gtx, a, what+" "+Abbreviate(st.sql), "--fg-muted")
+	case st.err != "" && c.canAskAgent():
+		return layout.UniformInset(12).Layout(gtx, func(gtx C) D {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(func(gtx C) D {
+					return a.kit.Text(gtx, st.err, controls.TextStyle{Size: 13, Wrap: true, Color: a.s.Color("--danger")})
+				}),
+				layout.Rigid(layout.Spacer{Height: 8}.Layout),
+				layout.Rigid(func(gtx C) D {
+					if c.askBtn.Hovered() {
+						a.s.Tooltip("Send the statement, the error, the driver and the table names to the agent chat, never the connection's credentials")
+					}
+					return c.askBtn.Layout(gtx, a.kit, controls.ButtonProps{Label: "Ask agent", Variant: controls.Plain, Size: controls.SM})
+				}))
+		})
 	case st.err != "":
 		return placeholder(gtx, a, st.err, "--danger")
 	case st.notice != "":

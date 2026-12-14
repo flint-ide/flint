@@ -46,6 +46,8 @@ type Backend interface {
 	Policy() as.Policy
 	SetPolicy(p as.Policy) error
 	DraftChanged(sessionID string, open bool) error
+	// RedactContext redacts what Ask is about to put in a draft.
+	RedactContext(in RedactContext) (RedactContext, error)
 
 	// AgentAPI.Info().Preferred: the default agent.
 	PreferredAgent() string
@@ -216,6 +218,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 	shell.Subscribe(s.Bus, a.usageAlert)
 	shell.Subscribe(s.Bus, a.terminalAgent)
 	shell.Subscribe(s.Bus, func(e files.Changed) { a.tasks.filesChanged(a, e.Paths) })
+	a.subscribeRequests()
 	shell.Subscribe(s.Bus, func(e shell.WorkspaceChanged) {
 		if len(e.Workspace.Roots) > 0 {
 			// Go starts the queued tasks whose repository is open now

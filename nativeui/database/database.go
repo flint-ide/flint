@@ -128,6 +128,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 			When:     inConsole, Run: func() { a.active().explainAtCursor(true) }},
 		shell.Command{ID: "sql.history", Title: "Query History…", Category: "Database", Keywords: "recent statements log rerun",
 			When: inConsole, Run: func() { a.active().showHistory() }},
+		a.askAgentCommand(),
 		shell.Command{ID: "db.newConnection", Title: "New Database Connection…", Category: "Database", Keywords: "postgres clickhouse add",
 			Run: func() { s.ShowPanel(PanelID); a.EditConnection(nil) }},
 	)

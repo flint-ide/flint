@@ -63,6 +63,19 @@ func (t *taskStore) filesChanged(a *Area, paths []string) {
 		return
 	}
 	ids := TasksTouchedBy(paths, t.list)
+	t.recount(a, ids)
+}
+
+// recountAll recounts every task once the burst settled (git:changed).
+func (t *taskStore) recountAll(a *Area) {
+	ids := make([]string, len(t.list))
+	for i, x := range t.list {
+		ids[i] = x.ID
+	}
+	t.recount(a, ids)
+}
+
+func (t *taskStore) recount(a *Area, ids []string) {
 	if len(ids) == 0 {
 		return
 	}
@@ -79,10 +92,16 @@ func (t *taskStore) filesChanged(a *Area, paths []string) {
 }
 
 // LoadTasks lists the tasks of every folder of the window; with counts it
-// then reads what each changed (loadTasks, loadChanges).
-func (a *Area) LoadTasks(counts bool) {
+// then reads what each changed (loadTasks, loadChanges). then, if given,
+// runs once the list is read (or failed).
+func (a *Area) LoadTasks(counts bool, then ...func()) {
 	roots := a.s.Workspace().Roots
 	shell.Go(a.s, func() ([]TaskView, error) { return a.b.ListAll(roots) }, func(list []TaskView, err error) {
+		defer func() {
+			for _, f := range then {
+				f()
+			}
+		}()
 		if err != nil {
 			a.tasks.err = err.Error()
 			return

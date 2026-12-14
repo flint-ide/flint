@@ -30,6 +30,7 @@ type fakeBackend struct {
 	budget   BudgetStatus
 	summary  UsageView
 	remove   RemoveInfo
+	redact   func(RedactContext) (RedactContext, error)
 }
 
 func (f *fakeBackend) record(format string, args ...any) {
@@ -87,6 +88,13 @@ func (f *fakeBackend) SetPolicy(p as.Policy) error { f.record("SetPolicy %+v", p
 func (f *fakeBackend) DraftChanged(id string, o bool) error {
 	f.record("DraftChanged %s %v", id, o)
 	return nil
+}
+func (f *fakeBackend) RedactContext(in RedactContext) (RedactContext, error) {
+	f.record("RedactContext %s", in.Prompt)
+	if f.redact != nil {
+		return f.redact(in)
+	}
+	return in, nil
 }
 func (f *fakeBackend) PreferredAgent() string { return "codex" }
 func (f *fakeBackend) ListAll(dirs []string) ([]TaskView, error) {

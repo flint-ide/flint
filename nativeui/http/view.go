@@ -187,6 +187,7 @@ type responseTab struct {
 	path string
 
 	cancel, curl, save, saveNotice controls.Button
+	ask                            controls.Button
 	history                        controls.Select
 	headersOpen                    bool
 	headersToggle                  widget.Clickable
@@ -279,6 +280,9 @@ func (t *responseTab) handle(v *fileView, shown *httpfile.Response) {
 	if t.cancel.Clicked() {
 		a.CancelRequest(t.path)
 	}
+	if t.ask.Clicked() {
+		a.AskAgent(t.path, false)
+	}
 	if shown == nil {
 		return
 	}
@@ -339,6 +343,11 @@ func (t *responseTab) toolbar(gtx C, v *fileView, shown *httpfile.Response) D {
 		}
 		items = append(items, layout.Rigid(func(gtx C) D {
 			return t.history.Layout(gtx, a.kit, controls.SelectProps{Options: opts, Label: "history", Size: controls.SM, Align: controls.AlignEnd})
+		}))
+	}
+	if a.CanAskAgent(t.path) {
+		items = append(items, layout.Rigid(func(gtx C) D {
+			return t.ask.Layout(gtx, a.kit, controls.ButtonProps{Label: "Ask agent", Variant: controls.Ghost, Size: controls.SM})
 		}))
 	}
 	if shown != nil {

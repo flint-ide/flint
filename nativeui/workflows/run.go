@@ -193,7 +193,7 @@ func (t *runTab) header(gtx C, r fw.RunView, cost *fw.RunCost) D {
 		}
 		moves = append(moves, b)
 		if name == "approve" {
-			moves = append(moves, w.act(u, "changes:head", "Show changes", "Show the changed files, Merge and Create PR in the Agent Tasks panel", controls.Plain, false, func() { a.OpenTask(r.Task) }))
+			moves = append(moves, w.act(u, "changes:head", "Show changes", "Show the changed files, Merge and Create PR in the Agent Tasks panel", controls.Plain, false, func() { a.ShowTaskChanges(r.Task) }))
 		}
 	}
 	if len(ends) > 0 && len(moves) > 0 {
@@ -276,7 +276,7 @@ func (t *runTab) notice(gtx C, r fw.RunView) D {
 		return box("--danger", lines, acts...)
 	case r.State == "done":
 		return box("--ok", []string{DoneNote},
-			w.act(u, "notice:changes", "Show changes", "Show the changed files, Merge and Create PR in the Agent Tasks panel", controls.Primary, false, func() { a.OpenTask(r.Task) }),
+			w.act(u, "notice:changes", "Show changes", "Show the changed files, Merge and Create PR in the Agent Tasks panel", controls.Primary, false, func() { a.ShowTaskChanges(r.Task) }),
 			w.act(u, "notice:task", "Open task", "Open the agent task: its folder and chat", controls.Plain, false, func() { a.OpenTask(r.Task) }))
 	case r.State == "waiting" && PrimaryAction(r.Actions) != nil:
 		return box("--accent", []string{WaitingNote(r)})
@@ -309,7 +309,7 @@ func (t *runTab) taskCard(gtx C, r fw.RunView) D {
 	body = append(body, func(gtx C) D {
 		return cards.Row(gtx, 6,
 			w.act(u, "task:open", "Open task", "Open the agent task: its folder and chat", controls.Plain, false, func() { a.OpenTask(r.Task) }),
-			w.act(u, "task:changes", "Show changes", "Show the changed files, Merge and Create PR in the Agent Tasks panel", controls.Plain, false, func() { a.OpenTask(r.Task) }))
+			w.act(u, "task:changes", "Show changes", "Show the changed files, Merge and Create PR in the Agent Tasks panel", controls.Plain, false, func() { a.ShowTaskChanges(r.Task) }))
 	})
 	return t.card(gtx, "Task", "", body...)
 }
@@ -331,7 +331,7 @@ func (t *runTab) reposCard(gtx C, r fw.RunView) D {
 		line := RepoLine(repo, change)
 		k := "repo:" + repo.Name
 		body = append(body, func(gtx C) D {
-			acts := []layout.Widget{w.act(u, k+":changes", "Show changes", "Show the changes in the Agent Tasks panel", controls.Plain, false, func() { a.OpenTask(repo.Task) })}
+			acts := []layout.Widget{w.act(u, k+":changes", "Show changes", "Show the changes in the Agent Tasks panel", controls.Plain, false, func() { a.ShowTaskChanges(repo.Task) })}
 			if repo.PullRequest != "" {
 				pr := repo.PullRequest
 				acts = append(acts, w.act(u, k+":pr", "Pull request", pr, controls.Plain, false, func() { a.OpenURL(pr) }))

@@ -88,19 +88,20 @@ func (f *fake) Prompt(id, text string, _ []as.Attachment) error {
 	}()
 	return nil
 }
-func (f *fake) Cancel(string) error                    { return nil }
-func (f *fake) Respond(id, req, opt string) error      { return nil }
-func (f *fake) Stop(string) error                      { return nil }
-func (f *fake) Policy() as.Policy                      { return as.Policy{AutoApproveReads: true} }
-func (f *fake) SetPolicy(as.Policy) error              { return nil }
-func (f *fake) DraftChanged(string, bool) error        { return nil }
-func (f *fake) PreferredAgent() string                 { return "claude" }
-func (f *fake) StartDone(string) error                 { return nil }
-func (f *fake) StartQueued()                           {}
-func (f *fake) Override(string) error                  { return nil }
-func (f *fake) OpenURL(string) error                   { return nil }
-func (f *fake) Budget(string) agents.BudgetStatus      { return agents.BudgetStatus{} }
-func (f *fake) AgentTaskSettings() settings.AgentTasks { return settings.AgentTasks{} }
+func (f *fake) Cancel(string) error                                                 { return nil }
+func (f *fake) Respond(id, req, opt string) error                                   { return nil }
+func (f *fake) Stop(string) error                                                   { return nil }
+func (f *fake) Policy() as.Policy                                                   { return as.Policy{AutoApproveReads: true} }
+func (f *fake) SetPolicy(as.Policy) error                                           { return nil }
+func (f *fake) DraftChanged(string, bool) error                                     { return nil }
+func (f *fake) RedactContext(in agents.RedactContext) (agents.RedactContext, error) { return in, nil }
+func (f *fake) PreferredAgent() string                                              { return "claude" }
+func (f *fake) StartDone(string) error                                              { return nil }
+func (f *fake) StartQueued()                                                        {}
+func (f *fake) Override(string) error                                               { return nil }
+func (f *fake) OpenURL(string) error                                                { return nil }
+func (f *fake) Budget(string) agents.BudgetStatus                                   { return agents.BudgetStatus{} }
+func (f *fake) AgentTaskSettings() settings.AgentTasks                              { return settings.AgentTasks{} }
 func (f *fake) Branches(string) ([]git.Branch, error) {
 	return []git.Branch{{Name: "main", Current: true}, {Name: "release"}}, nil
 }

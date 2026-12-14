@@ -18,6 +18,7 @@ import (
 
 	"flint/internal/httpfile"
 	"flint/internal/workspace"
+	"flint/nativeui/agents/agentreq"
 	"flint/nativeui/editor"
 	"flint/nativeui/editor/buffer"
 	"flint/nativeui/files"
@@ -38,6 +39,10 @@ type Backend interface {
 	Curl(target httpfile.Target, opts SendOptions) (string, error)
 	ClearCookies(path string)
 	SaveBody(id, suggestedName string) (string, error)
+	// AgentReport describes a failed exchange for the agent: the request
+	// as written (credential headers redacted), the environment's name and
+	// the response or the error.
+	AgentReport(target httpfile.Target, responseID, errText string) (string, error)
 
 	ListDir(path string) ([]workspace.Entry, error)
 	CreateFile(dir, name string) (string, error)
@@ -128,6 +133,12 @@ func Install(s *shell.Shell, b Backend) *Area {
 	s.Commands.RegisterAll(
 		shell.Command{ID: "http.send", Title: "Send Request", Category: "HTTP Client", Keys: "Mod+Enter", Keywords: "rest api run execute http",
 			When: func() bool { return a.activeEditor() != nil }, Run: a.SendAtCursor},
+		shell.Command{ID: "http.askAgent", Title: "Ask Agent about HTTP Failure", Category: "Agent", Keywords: "claude codex request error status fix",
+			When: func() bool { return a.CanAskAgent(a.activePath()) }, Run: func() {
+				if p := a.activePath(); p != "" {
+					a.AskAgent(p, false)
+				}
+			}},
 		shell.Command{ID: "http.newFile", Title: "New HTTP Request File", Category: "HTTP Client", Keywords: "rest api client scratch .http",
 			Run: a.NewFile},
 		shell.Command{ID: "http.selectEnv", Title: "Select HTTP Environment", Category: "HTTP Client", Keywords: "env variables dev prod http-client.env.json",
@@ -614,4 +625,74 @@ func HistoryLabel(h httpfile.Response) string {
 		name = h.Method + " " + ShortURL(h.URL)
 	}
 	return strconv.Itoa(h.Status) + " " + name
+}
+
+// ---- Ask agent (store/httpClient.ts askAgentAboutHttp) ----
+
+// Failed: the view shows a failure worth asking about, a send that failed
+// (not a cancelled one) or a status ≥ 400 (lib/failurePrompts.ts
+// httpFailed).
+func Failed(errText string, r *httpfile.Response) bool {
+	if errText != "" {
+		return errText != Cancelled
+	}
+	return r != nil && r.Status >= 400
+}
+
+// FailurePrompt is the prompt around AgentReport's description of the
+// exchange (lib/failurePrompts.ts httpFailurePrompt); status 0: no
+// response.
+func FailurePrompt(report string, status int) string {
+	what := "This HTTP request failed"
+	if status != 0 {
+		what = "This HTTP request got an error response"
+		if status >= 500 {
+			what = "This HTTP request got a server error"
+		}
+	}
+	return what + ". Find out why and tell me how to fix the request or the code that serves it. Do not send requests that change data without asking me.\n\n" + report
+}
+
+// CanAskAgent: path's response tab shows a failure the agent can look at
+// (canAskAgentAboutHttp).
+func (a *Area) CanAskAgent(path string) bool {
+	v := a.views[path]
+	return path != "" && v != nil && v.pending == nil && Failed(v.err, v.response) && (v.response != nil || v.sent != nil)
+}
+
+// AskAgent hands the shown failure of path's response tab to the agent
+// chat; send sends it right away.
+func (a *Area) AskAgent(path string, send bool) {
+	if !a.CanAskAgent(path) {
+		a.s.Toast("No failed request to ask about", shell.ToastInfo)
+		return
+	}
+	v := a.views[path]
+	// The editor's text when the file is open (the response may be from
+	// history), else what was sent; with neither, "" makes AgentReport read
+	// the saved file.
+	text, line := "", 1
+	if v.sent != nil {
+		text, line = v.sent.text, v.sent.line
+	}
+	if he := a.editors[path]; he != nil {
+		text = he.ed.Text()
+	}
+	var resp *httpfile.Response
+	if v.err == "" {
+		resp = v.response
+	}
+	id, status := "", 0
+	if resp != nil {
+		id, status = resp.ID, resp.Status
+	}
+	target, errText := a.target(path, text, line), v.err
+	root := shell.RootOf(a.s.Workspace().Roots, path)
+	shell.Go(a.s, func() (string, error) { return a.b.AgentReport(target, id, errText) }, func(report string, err error) {
+		if err != nil {
+			a.s.Toast(err.Error(), shell.ToastError)
+			return
+		}
+		a.s.Bus.Publish(agentreq.AskRequest{Prompt: FailurePrompt(report, status), Send: send, Root: root})
+	})
 }

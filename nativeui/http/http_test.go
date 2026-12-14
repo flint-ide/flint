@@ -103,6 +103,13 @@ func (f *fake) Response(id string) (*httpfile.Response, error) {
 	return nil, errors.New("gone")
 }
 
+func (f *fake) AgentReport(t httpfile.Target, id, errText string) (string, error) {
+	f.mu.Lock()
+	f.targets = append(f.targets, t)
+	f.mu.Unlock()
+	f.log("AgentReport " + id + " " + errText)
+	return "REPORT", nil
+}
 func (f *fake) CurlOf(id string) (string, error) { f.log("CurlOf " + id); return "curl x", nil }
 func (f *fake) Curl(t httpfile.Target, _ SendOptions) (string, error) {
 	f.mu.Lock()

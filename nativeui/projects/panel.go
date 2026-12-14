@@ -159,7 +159,7 @@ func (p *panel) Layout(gtx C) D {
 		for i, pr := range proj.Problems {
 			rows = append(rows, func(gtx C) D {
 				return u.TaskCard(gtx, cards.Card{Label: pr.File, Notes: []cards.Note{{Text: pr.Reason, Tone: "error"}},
-					Actions: []layout.Widget{w.act(u, "ask:"+strconv.Itoa(i), "✦ Ask the agent", "Put the problem in an agent chat", false, func() { a.notYet("Ask the agent") })}})
+					Actions: []layout.Widget{w.act(u, "ask:"+strconv.Itoa(i), "✦ Ask the agent", "Put the problem in an agent chat", false, func() { a.AskAboutProblem(proj, pr) })}})
 			})
 		}
 	}

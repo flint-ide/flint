@@ -7,23 +7,27 @@
 // board tab shows one per column, and Delegate turns an item into agent
 // tasks.
 //
-// Not here (Open points): Plan with Agent… and "Ask the agent" (they put a
-// prompt into a chat draft: the agents area takes no such request yet),
-// Open on an item's agent task (the agents area opens a task only from its
-// own panel), Settings ▸ Projects (no pages for feature modules yet),
+// "Ask the agent" and Open on an item's agent task are requests to the
+// agents area (nativeui/agents/agentreq).
+//
+// Not here (Open points): Plan with Agent… (its dialog picks an agent among
+// the agents and agent definitions), Settings ▸ Projects (no pages for feature modules yet),
 // dragging cards between columns (the Status menu moves them), and keeping
 // the selected project and the board tabs across restarts.
 package projects
 
 import (
 	"context"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	as "flint/internal/agentsession"
 	fp "flint/internal/features/projects"
 	"flint/internal/features/workflows"
 	"flint/nativeui/agents"
+	"flint/nativeui/agents/agentreq"
 	"flint/nativeui/app"
 	"flint/nativeui/files"
 	"flint/nativeui/git"
@@ -859,11 +863,20 @@ func (a *Area) delegate(folder, id string) {
 	}
 }
 
-// OpenTask: Open on an item's agent task. The agents area opens a task only
-// from its own panel: this shows that panel.
+// OpenTask: Open on an item's agent task, its folder and chat, as in the
+// Agent Tasks panel (store.ts openItemTask): the agents area opens it.
 func (a *Area) OpenTask(t fp.TaskView) {
-	a.s.ShowPanel(agents.PanelTasks)
-	a.notYet("open the agent task " + TaskRepo(t) + " from here: it is in the Agent Tasks panel")
+	if !a.s.Bus.Publish(agentreq.OpenTaskRequest{ID: t.ID}) {
+		a.s.ShowPanel(agents.PanelTasks)
+	}
+}
+
+// AskAboutProblem: Ask the agent hands a problem file to the agent chat
+// (store.ts askAboutProblem).
+func (a *Area) AskAboutProblem(p *fp.Project, pr fp.Problem) {
+	path := filepath.Join(p.Path, pr.File)
+	a.s.Bus.Publish(agentreq.AskRequest{Prompt: ProblemPrompt(p.Name, p.Path, pr),
+		Attachments: []as.Attachment{{Path: path}}, Root: shell.RootOf(a.s.Workspace().Roots, path)})
 }
 
 // OpenURL opens a pull request.

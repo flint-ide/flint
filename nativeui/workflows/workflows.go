@@ -12,6 +12,7 @@ import (
 
 	fw "flint/internal/features/workflows"
 	"flint/nativeui/agents"
+	"flint/nativeui/agents/agentreq"
 	"flint/nativeui/files"
 	"flint/nativeui/run"
 	"flint/nativeui/settings"
@@ -556,12 +557,21 @@ func (a *Area) ShowDiagram(folder, file string) {
 	})
 }
 
-// OpenTask shows the Agent Tasks panel: the agents area offers no request
-// that opens one task.
+// TaskGone is the toast of Open task when the run's task is not listed
+// (store.ts TASK_GONE).
+const TaskGone = "The run's agent task is not listed: its repository may not be open in this window"
+
+// OpenTask: Open task, the run's agent task, its folder and chat, as in
+// the Agent Tasks panel (store.ts openTask): the agents area opens it.
 func (a *Area) OpenTask(task string) {
-	a.s.ShowPanel(agents.PanelTasks)
-	a.notYet("open the run's agent task: it is in the Agent Tasks panel")
+	if !a.s.Bus.Publish(agentreq.OpenTaskRequest{ID: task, Missing: TaskGone}) {
+		a.s.ShowPanel(agents.PanelTasks)
+	}
 }
+
+// ShowTaskChanges: Show changes, the Agent Tasks panel (store.ts
+// showTaskChanges; the task's files are not opened there yet).
+func (a *Area) ShowTaskChanges(task string) { a.s.ShowPanel(agents.PanelTasks) }
 
 // OpenStepChat shows the chat of a step when its tab is open.
 func (a *Area) OpenStepChat(chat string) {

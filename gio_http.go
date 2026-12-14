@@ -46,6 +46,9 @@ func (g gioHTTP) Response(id string) (*httpfile.Response, error) { return g.h.Re
 func (g gioHTTP) CurlOf(id string) (string, error)               { return g.h.CurlOf(id) }
 func (g gioHTTP) ClearCookies(path string)                       { g.h.ClearCookies(path) }
 func (g gioHTTP) SaveBody(id, name string) (string, error)       { return g.h.SaveBody(id, name) }
+func (g gioHTTP) AgentReport(t httpfile.Target, responseID, errText string) (string, error) {
+	return g.h.AgentReport(t, responseID, errText)
+}
 func (g gioHTTP) ListDir(path string) ([]workspace.Entry, error) { return g.ws.ListDir(path) }
 func (g gioHTTP) CreateFile(dir, name string) (string, error)    { return g.ws.CreateFile(dir, name) }
 func (g gioHTTP) WriteFile(path, content string) error           { return g.ws.WriteFile(path, content) }

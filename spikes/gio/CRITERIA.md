@@ -1,5 +1,7 @@
 # Go / no-go criteria
 
+> Written for the Fyne spike, which was removed from the repository after phase 0 ([its last version](https://github.com/flint-ide/flint/tree/335325488c51320ccd38ebcb5634fc6705609489/spikes/fyne)); the Gio spike was measured against these criteria unchanged. Where a criterion says "Fyne", read the toolkit under test.
+
 Written before any prototype. A **hard** criterion that fails means no-go for the migration, whatever else passes. A **soft** one is weighed.
 
 Measure every number at least 5 times and report the median and the worst. Timings are taken in software rendering (see README), so where a criterion compares with Flint's current UI, measure both on this machine.

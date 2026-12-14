@@ -1,13 +1,13 @@
 # Verdict: Gio is a conditional candidate; IME on real machines and a GPU run decide
 
-Phase 0 asked of Gio the question it had asked of Fyne: could Flint's UI move to it from Wails? It used the same criteria ([../fyne/CRITERIA.md](../fyne/CRITERIA.md)), the same machine and the same baselines as the Fyne spike ([../fyne/VERDICT.md](../fyne/VERDICT.md)).
+Phase 0 asked of Gio the question it had asked of Fyne: could Flint's UI move to it from Wails? It used the same criteria ([CRITERIA.md](CRITERIA.md)), the same machine and the same baselines as the Fyne spike ([Fyne verdict](https://github.com/flint-ide/flint/blob/335325488c51320ccd38ebcb5634fc6705609489/spikes/fyne/VERDICT.md)).
 
 **Gio fixes three of Fyne's four failures:**
 - The terminal passes every criterion: throughput, wide characters and responsiveness after bulk output.
 - The editor is the fastest of the three, provided Flint renders its own glyphs.
 - IME has a real protocol on every platform.
 
-**Screen readers (P1) fail, but P1 is no longer a hard criterion.** Gio has no desktop accessibility at all: only Android reads its semantic tree, and it has no roles for text, lists, trees or tables. This was first written up as the deciding no-go. On 2026-12-13 the maintainer decided that Flint does not require screen reader support, so P1 became a soft criterion ([CRITERIA.md](../fyne/CRITERIA.md)). Moving to Gio would still take away what Flint has today (ARIA labels and roles in the React UI, CodeMirror's screen reader support), and that is a cost to weigh, not a blocker.
+**Screen readers (P1) fail, but P1 is no longer a hard criterion.** Gio has no desktop accessibility at all: only Android reads its semantic tree, and it has no roles for text, lists, trees or tables. This was first written up as the deciding no-go. On 2026-12-13 the maintainer decided that Flint does not require screen reader support, so P1 became a soft criterion ([CRITERIA.md](CRITERIA.md)). Moving to Gio would still take away what Flint has today (ARIA labels and roles in the React UI, CodeMirror's screen reader support), and that is a cost to weigh, not a blocker.
 
 **No hard criterion fails outright now.** What remains open is IME (E6, partial: verified only on X11, with a Gio patch) and the timing criteria, which were measured without a GPU.
 

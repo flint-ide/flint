@@ -1,5 +1,5 @@
 // Command editor is a phase-0 spike: a code editor widget for Gio, plus the
-// benchmark harness that measures it (criteria E1-E7 in ../../fyne/CRITERIA.md).
+// benchmark harness that measures it (criteria E1-E7 in ../CRITERIA.md).
 //
 //	go run . gen -out testdata/big.go            # 50,000-line Go file
 //	go run . run -file testdata/big.go           # interactive

@@ -2,11 +2,11 @@
 
 The baseline agent could not write this file (its Write tool refused it). The coordinating session saved it from the agent's findings.
 
-This is the Gio half of criteria B1–B3 in [../../fyne/CRITERIA.md](../../fyne/CRITERIA.md).
+This is the Gio half of criteria B1–B3 in [../CRITERIA.md](../CRITERIA.md).
 
 - **Environment:** Linux, 4 vCPU, no GPU, Xvfb 1920×1080×24 with Mesa llvmpipe, Go 1.27.4, Gio v0.10.3, `golang.org/x/exp/shiny` for Material icons.
 - **Project:** Go 1.27.4 stdlib source, 12,054 files, 13,424 rows when fully expanded.
-- **Method:** every run under the shared `flock`; numbers are median / worst. Definitions, Flint's numbers and Fyne's come from [../../fyne/baseline/REPORT.md](../../fyne/baseline/REPORT.md), and the harnesses are copied from there (`scripts/run1.py`, `b1b2.sh`) and adapted. Flint's B1 and B2 were measured again here; its B3 numbers are reused.
+- **Method:** every run under the shared `flock`; numbers are median / worst. Definitions, Flint's numbers and Fyne's come from [the Fyne baseline report](https://github.com/flint-ide/flint/blob/335325488c51320ccd38ebcb5634fc6705609489/spikes/fyne/baseline/REPORT.md), and the harnesses are copied from there (`scripts/run1.py`, `b1b2.sh`) and adapted. Flint's B1 and B2 were measured again here; its B3 numbers are reused.
 - **Data:** raw data in `results/`, summaries in `results/summary.txt`.
 
 ## Results

@@ -1,4 +1,0 @@
-{ "kind": "chart", "type": "bar", "title": "Lines by language",
-  "x": { "type": "category", "label": "Language" }, "y": { "label": "KLOC" },
-  "series": [{ "id": "src", "label": "Source", "points": [["Go", 48], ["TypeScript", 112], ["CSS", 9], ["Shell", 4]] },
-             { "id": "test", "label": "Tests", "points": [["Go", 31], ["TypeScript", 40], ["CSS", 0], ["Shell", 2]] }] }

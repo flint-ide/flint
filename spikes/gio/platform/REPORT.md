@@ -2,7 +2,7 @@
 
 The platform agent could not write this file (its Write tool refused it). The coordinating session saved it from the agent's findings, after checking the P1 claims in source (`io/semantic/semantic.go`; `LookupSemantic`/`SemanticRoot` only in `app/window.go` and `app/os_android.go`; no AT-SPI, NSAccessibility or UIA anywhere in the module).
 
-Gio `gioui.org` v0.10.3 and `gioui.org/x` v0.10.3 (both tagged 2026-09-28), Go 1.27.4, Linux, no GPU (llvmpipe). Evidence kinds: **run** (executed here), **src** (module cache `/root/go/pkg/mod/gioui.org@v0.10.3/…`, paths relative to it), **url**. gioui.org, todo.sr.ht and lists.sr.ht were blocked by the sandbox proxy (403), so no Gio issue is cited. The Fyne column is from [../../fyne/platform/REPORT.md](../../fyne/platform/REPORT.md).
+Gio `gioui.org` v0.10.3 and `gioui.org/x` v0.10.3 (both tagged 2026-09-28), Go 1.27.4, Linux, no GPU (llvmpipe). Evidence kinds: **run** (executed here), **src** (module cache `/root/go/pkg/mod/gioui.org@v0.10.3/…`, paths relative to it), **url**. gioui.org, todo.sr.ht and lists.sr.ht were blocked by the sandbox proxy (403), so no Gio issue is cited. The Fyne column is from [the Fyne platform report](https://github.com/flint-ide/flint/blob/335325488c51320ccd38ebcb5634fc6705609489/spikes/fyne/platform/REPORT.md).
 
 **Verdict: no-go on P1, as for Fyne.** Gio has no desktop screen-reader backend at all, and no role for lists, trees, tables or a text caret. The extension views (P3) work, with better charts, menus and tooltips than Fyne, at an estimated 8–10 person-weeks. P2 and P4 are partial. There is no webview on Linux.
 

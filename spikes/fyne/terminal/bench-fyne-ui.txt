@@ -1,5 +1,0 @@
-RESULT ms=908 ui_idle_ms=20329 firstbyte_ms=115 bytes=1488895 cols=149 rows=43
-RESULT ms=886 ui_idle_ms=15044 firstbyte_ms=88 bytes=1488895 cols=149 rows=43
-RESULT ms=783 ui_idle_ms=18824 firstbyte_ms=95 bytes=1488895 cols=149 rows=43
-RESULT ms=886 ui_idle_ms=22078 firstbyte_ms=92 bytes=1488895 cols=149 rows=43
-RESULT ms=868 ui_idle_ms=20071 firstbyte_ms=122 bytes=1488895 cols=149 rows=43

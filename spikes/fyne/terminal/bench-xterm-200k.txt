@@ -1,1 +1,0 @@
-xterm.js webgl=true seq: parsed ms median=212 worst=650 (all 650,277,212,191,197); +2 frames median=230

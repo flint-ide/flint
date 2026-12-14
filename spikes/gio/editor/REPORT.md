@@ -15,7 +15,7 @@ The editor agent's Write tool refused this file, so the coordinating session sav
 - Gio v0.10.3 (`gioui.org@v0.10.3`), go-text/typesetting v0.3.5, Go 1.27.4.
 - Linux, Xvfb 1920×1080×24, Mesa llvmpipe (EGL/GLES, software rendering), 4 vCPU shared with other agents.
 - Every timing ran under `flock …/bench.lock`: 5 processes per configuration, each in its own Xvfb. Numbers are **median / worst of the 5 per-run values** unless noted.
-- The CodeMirror 6 and Fyne figures come from [../../fyne/editor/REPORT.md](../../fyne/editor/REPORT.md): same machine, same file, same generator.
+- The CodeMirror 6 and Fyne figures come from [the Fyne editor report](https://github.com/flint-ide/flint/blob/335325488c51320ccd38ebcb5634fc6705609489/spikes/fyne/editor/REPORT.md): same machine, same file, same generator.
 
 Two ways of drawing text were measured in the same prototype:
 

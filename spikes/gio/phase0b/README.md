@@ -5,7 +5,7 @@
 1. **IME.** Does composition work with the spike's editor on real macOS (Japanese Kotoeri, Chinese Pinyin), Windows (Microsoft Japanese IME, Microsoft Pinyin) and Wayland (GNOME or KDE, IBus or Fcitx5, text-input-v3), and what breaks? Gio is a no-go if composition can't be made to work there with patches to Gio of a size Flint can maintain. The tool is an in-app test screen: [IME-TEST.md](IME-TEST.md).
 2. **Frame times on a real GPU at 1× and 2×.** The editor (own glyph cache and stock text), the terminal under bulk output, the 12k-row file tree. All timings so far came from Mesa llvmpipe, without a GPU. The tool is a run script that builds, benchmarks and summarizes: `run.sh` (macOS, Linux) and `run.ps1` (Windows).
 
-Criteria are the Fyne spike's ([../../fyne/CRITERIA.md](../../fyne/CRITERIA.md)): E2, E3, E5, E6, T2 and B3, now on a GPU.
+Criteria are the Fyne spike's ([../CRITERIA.md](../CRITERIA.md)): E2, E3, E5, E6, T2 and B3, now on a GPU.
 
 ## What is here
 

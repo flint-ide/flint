@@ -1,7 +1,7 @@
 package editor
 
 // Benchmarks of the hot paths the phase-0 spike measured (criteria E1, E2,
-// E3 and E5 in spikes/fyne/CRITERIA.md), without a window: each operation is
+// E3 and E5 in spikes/gio/CRITERIA.md), without a window: each operation is
 // the input plus one frame's CPU work (Layout, which handles the input,
 // re-highlights, shapes, rasterizes and composes glyphs and records the
 // ops, and input.Router.Frame). GPU work and presenting are not included:

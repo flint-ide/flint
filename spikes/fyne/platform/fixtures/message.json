@@ -1,1 +1,0 @@
-{ "kind": "message", "text": "Sign in to Jira first.", "actions": [{ "id": "signin", "label": "Sign In" }, { "id": "refresh", "label": "Retry" }] }

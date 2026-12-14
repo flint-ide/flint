@@ -1,3 +1,0 @@
-{ "kind": "chart", "type": "area", "title": "Build duration",
-  "x": { "type": "number", "label": "Run" }, "y": { "label": "Seconds", "min": 0, "max": 120 },
-  "series": [{ "id": "dur", "label": "Duration", "points": [[1, 40], [2, 52], [3, 48], [4, 70], [5, 66], [6, 150], [7, 58], [8, 44]] }] }

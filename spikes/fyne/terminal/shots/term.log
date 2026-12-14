@@ -1,7 +1,0 @@
-error: XDG_RUNTIME_DIR is invalid or not set in the environment.
-2026/12/13 12:32:22 Fyne error:  Failed to watch settings file:
-2026/12/13 12:32:22   Cause: too many open files
-2026/12/13 12:32:22   At: /root/go/pkg/mod/fyne.io/fyne/v2@v2.8.4/app/settings_desktop.go:38
-2026/12/13 12:32:56 Fyne error:  Failed to parse color mode: 4:3
-2026/12/13 12:32:56   Cause: strconv.Atoi: parsing "4:3": invalid syntax
-2026/12/13 12:32:56   At: /root/go/pkg/mod/github.com/fyne-io/terminal@v0.0.0-20261212211132-0b02288ed32b/color.go:86

@@ -8,7 +8,7 @@ Written by the coordinating session from the terminal agent's findings, because 
 
 ## T1–T5
 
-Each figure is the median of 5 runs, with the worst in brackets. The Fyne and xterm.js figures come from the Fyne spike (`../../fyne/terminal/`) and were not run again.
+Each figure is the median of 5 runs, with the worst in brackets. The Fyne and xterm.js figures come from the Fyne spike ([`spikes/fyne/terminal/`](https://github.com/flint-ide/flint/tree/335325488c51320ccd38ebcb5634fc6705609489/spikes/fyne/terminal)) and were not run again.
 
 | # | Criterion | Gio | Fyne | xterm.js 6 + WebGL |
 |---|---|---|---|---|
@@ -159,6 +159,6 @@ gofmt -l . && go vet ./...
 ```
 
 - Every GUI step runs under `xvfb-run -a -s "-screen 0 1920x1080x24"`. The scripts set a default `XDG_RUNTIME_DIR`, and the timing scripts wrap each run in `flock $BENCH_LOCK`. Under Xvfb Gio picked X11 without being forced.
-- The xterm.js baseline is `../../fyne/terminal/node/bench.js`; its numbers are in `../../fyne/terminal/bench-xterm*.txt`.
+- The xterm.js baseline is [`spikes/fyne/terminal/node/bench.js`](https://github.com/flint-ide/flint/blob/335325488c51320ccd38ebcb5634fc6705609489/spikes/fyne/terminal/node/bench.js); its numbers are in `bench-xterm*.txt` [next to it](https://github.com/flint-ide/flint/tree/335325488c51320ccd38ebcb5634fc6705609489/spikes/fyne/terminal).
 - Raw outputs: `bench-gio-parse.txt`, `bench-gio.txt`, `bench-gio-ui.txt`, `bench-gio-lat.txt`, `bench-gio-latx.txt`, `bench-gio-latx2.txt`.
 - apt packages added for Gio: `libx11-xcb-dev libxkbcommon-x11-dev libgles2-mesa-dev libxkbcommon-dev libx11-dev libxfixes-dev`.

@@ -28,14 +28,13 @@ Checks, in this folder: `gofmt -l . && go vet ./... && go test -race ./...`. GUI
 Things found while building this that need a decision or a real machine; nothing here was guessed.
 
 - **Webviews:** decided: removed from extension contract 2 (`docs/design/extension-views-without-webviews.md`).
-- **extviews, contract 2:** the native window doesn't yet open extension tab views (so tab titles and the form's unsaved dot aren't shown there) and its global Ctrl+S isn't routed to a focused form's `Panel.Save`; the select menu has no keyboard navigation; its chevron glyph is missing from the Go font (shows a box); a 255,000-character multiline field costs about 200 ms a frame (Gio's editor shapes the whole text).
+- **extviews, contract 2:** the select menu has no keyboard navigation; its chevron glyph is missing from the Go font (shows a box); a 255,000-character multiline field costs about 200 ms a frame (Gio's editor shapes the whole text).
 - **Terminal reflow.** cvt v1.0.0 keeps no soft-wrap flag, so lines aren't rewrapped on resize, copying joins wrapped rows with a newline and links can't span rows. Needs an upstream change in cvt or our own wrap tracking.
 - **Terminal scrollback.** Once the scrollback is full, a scrolled-up view and the selection drift (cvt doesn't count dropped lines).
 - **Theme.** CSS `rgba()` alphas are rounded to 8 bits as browsers do; CSS px are taken as Gio dp (not checked against Gio docs). Variables outside `ThemeVariables` (`--flash`, `--badge-*`, `--run`, …) aren't in the palette; widgets that need them need theme additions.
-- **Fonts.** Font families are kept as CSS lists; mapping `sans-serif`/`monospace`/`-apple-system` to real fonts is the host's job and not done.
+- **Fonts.** The host maps the theme's CSS font lists to installed fonts (`platform.ResolveWindowFonts`), with a symbol fallback. The UI shaper still has no system fonts for CJK and emoji.
 - **Dirty state.** The demo marks a tab dirty on any edit, even after undoing back to the saved text: nothing tracks the saved version yet (an undo-history mark in `editor/buffer` would).
 - **Badges** in extension tables: the web UI uses `--ok-bg`/`--info-bg`/`--danger-bg`, which aren't theme variables; here the severity colour at alpha 60.
 - **Not checked anywhere but Xvfb on Linux:** IME, macOS, Windows, Wayland, a real GPU. Phase 0b ([../spikes/gio/phase0b](../spikes/gio/phase0b/README.md)) covers this.
 - **From the code review** (three bugs found and fixed in extviews; two minor points left, since the right behaviour isn't clear to me): `editor/buffer` `Apply` accepts an insert at a deletion's start or not depending on the order the edits are given; in extviews tables, rows without an `id` all show as selected when one is (does the protocol allow rows without an id?).
-- **CI.** This module isn't built in CI (it needs Gio's X11/Wayland headers on the runner). Adding a job is a decision for the maintainer.
 - From phase 1 (see `docs/design/ui-host.md`): keep one `wailsService` line per new service? drop `-tags server` for headless? typed events instead of `Emit(name, data ...any)`? move `App` and `api_*.go` out of `main`? where does the Gio host live?

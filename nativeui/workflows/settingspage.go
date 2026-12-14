@@ -16,8 +16,8 @@ import (
 
 // Settings ▸ Workflows (features/workflows/WorkflowsSection.tsx): attempts
 // per step, usage limits, the script sandbox and the schedules, the
-// "workflows" key. Adding and editing a schedule (ScheduleDialog.tsx) is
-// not here yet: the page lists, reviews and removes them.
+// "workflows" key. The schedules are added and edited in a dialog
+// (schedule.go), reviewed and removed here.
 
 // SettingsPage is the page's id (OpenRequest).
 const SettingsPage = "workflows"
@@ -198,9 +198,12 @@ func (a *Area) settingsRows(f *settings.Form) []layout.Widget {
 			view := *changed
 			buttons = append(buttons, f.Button("review."+sc.Name, "Review and accept…", controls.Ghost, false, func() { a.OpenScheduleReview(view) }))
 		}
-		name := sc.Name
-		buttons = append(buttons, f.Button("remove."+name, "Remove", controls.Ghost, false, func() { a.removeSchedule(f, name) }))
+		name, edit := sc.Name, sc
+		buttons = append(buttons,
+			f.Button("edit."+name, "Edit…", controls.Ghost, false, func() { a.OpenScheduleDialog(f, &edit) }),
+			f.Button("remove."+name, "Remove", controls.Ghost, false, func() { a.removeSchedule(f, name) }))
 		out = append(out, f.Row(sc.Name, "", f.Stack(lines...), f.Stack(buttons...)))
 	}
-	return out
+	return append(out, f.Button("addSchedule", "Add Schedule…", controls.Plain, len(st.Schedules) >= MaxSchedules,
+		func() { a.OpenScheduleDialog(f, nil) }))
 }

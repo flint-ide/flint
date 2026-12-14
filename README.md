@@ -9,7 +9,7 @@ Flint is a fast, minimal workspace for AI-native work on macOS and Linux (a prev
 
 **Stack:** Go · [Gio](https://gioui.org) for the window (GPU-drawn, immediate mode) · Flint's own editor, terminal and widgets in Go ([nativeui](nativeui/README.md))
 
-![A tour of Flint: go to a file, search the code, review a change in the Commit panel, and hand a failing Kubernetes deploy to the agent](site/images/tour.gif)
+![A tour of Flint: go to a file, search the code, and review a change in the Commit panel](site/images/tour.gif)
 
 ## Fast and light
 

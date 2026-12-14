@@ -314,3 +314,57 @@ func TestAgentBadgeClaudeAndBackground(t *testing.T) {
 		return slices.Contains(b.attach, "bg")
 	})
 }
+
+// remoteFake is a backend that starts shells on machines.
+type remoteFake struct {
+	fakeBackend
+	remote []string
+}
+
+func (f *remoteFake) StartRemote(id string, cols, rows int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.remote = append(f.remote, id)
+	if strings.HasPrefix(id, "down:") {
+		return fmt.Errorf("ssh: connection refused")
+	}
+	return nil
+}
+
+func TestTerminalOnMachine(t *testing.T) {
+	s, h := shelltest.New(t, false)
+	b := &remoteFake{}
+	var a *Area
+	n := 0
+	h.Do(func() {
+		a = Install(s, b)
+		a.NewID = func() string { n++; return fmt.Sprintf("t%d", n) }
+	})
+	// The shell starts on the machine, in its home: no cwd, no env, no local Start.
+	s.Bus.Publish(NewRequest{Cwd: "/p", Env: map[string]string{"A": "1"}, Machine: "box", MachineName: "Build box"})
+	h.Eventually(t, func() bool { b.mu.Lock(); defer b.mu.Unlock(); return len(b.remote) == 1 })
+	s.Bus.Publish(Title{ID: "box:t1", Info: terminal.Info{Command: "top", Cwd: "/home/me"}})
+	h.Do(func() {
+		tab, ok := s.Tab(TabID("box:t1"))
+		if !ok || tab.Title != "Build box ▸ top" || tab.Dimmed {
+			t.Errorf("remote tab %+v", tab)
+		}
+	})
+	if started, _ := b.snapshot(); len(started) != 0 {
+		t.Errorf("a local shell started: %v", started)
+	}
+	// A failure ends the tab and says why; nothing local starts instead.
+	s.Bus.Publish(NewRequest{Machine: "down"})
+	h.Eventually(t, func() bool { tab, ok := s.Tab(TabID("down:t2")); return ok && tab.Dimmed })
+	h.Do(func() {
+		tab, _ := s.Tab(TabID("down:t2"))
+		if tab.Title != "down ▸ ~" || len(s.Toasts()) == 0 || !strings.Contains(s.Toasts()[0], "connection refused") {
+			t.Errorf("failed tab %+v, toasts %q", tab, s.Toasts())
+		}
+	})
+	// A backend without remote support fails the same way.
+	s2, h2 := shelltest.New(t, false)
+	h2.Do(func() { Install(s2, &fakeBackend{}).NewID = func() string { return "x" } })
+	s2.Bus.Publish(NewRequest{Machine: "box"})
+	h2.Eventually(t, func() bool { tab, ok := s2.Tab(TabID("box:x")); return ok && tab.Dimmed })
+}

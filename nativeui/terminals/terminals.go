@@ -3,13 +3,14 @@
 // of kind "terminal", as in the web UI (store/terminal.ts,
 // components/editor/EditorArea.tsx, lib/terminalTitle.ts; there is no
 // bottom panel there). It ports what the native window had of them; what is
-// not here yet (restore, remote machines, agent state, tags, Claude
+// not here yet (restore, agent state, tags, Claude
 // terminals) is listed in the design doc.
 package terminals
 
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -94,8 +95,22 @@ type (
 		// AttachID shows the background host's terminal of this id instead
 		// of starting a shell (a new one starts should it be gone).
 		AttachID string
+		// Machine opens a shell on that machine of Settings ▸ Machines
+		// (store/terminal.ts create with opts.machine): the id is
+		// "<machine>:<session>", the shell starts in the remote home (Cwd
+		// and Env are not sent) through RemoteBackend.StartRemote, and a
+		// failure ends the tab instead of starting a local shell.
+		// MachineName is shown before the title ("<name> ▸ <title>").
+		Machine, MachineName string
 	}
 )
+
+// RemoteBackend is implemented by a Backend that can start shells on
+// remote machines (TerminalAPI.StartRemote). Without it a NewRequest with
+// a Machine fails in its tab.
+type RemoteBackend interface {
+	StartRemote(id string, cols, rows int) error
+}
 
 // Live is what the background host holds (main's LiveTerminals).
 type Live struct {
@@ -293,10 +308,16 @@ func (a *Area) NewClaude() {
 func (a *Area) Create(r NewRequest) string {
 	cwd := r.Cwd
 	id := r.AttachID
+	if r.Machine != "" {
+		cwd, id = "", r.Machine+":"+a.NewID()
+	}
 	if id == "" {
 		id = a.NewID()
 	}
-	t := &term{a: a, id: id, cwd: cwd, tag: r.Tag, pinned: r.Title}
+	t := &term{a: a, id: id, cwd: cwd, tag: r.Tag, pinned: r.Title, machine: r.Machine, machineName: r.MachineName}
+	if t.machineName == "" {
+		t.machineName = r.Machine
+	}
 	t.screen = vt.New(80, 24, termInput{a.b, id}, vt.Options{})
 	t.redraw = vt.Throttle(8*time.Millisecond, a.s.Invalidate)
 	t.calls.Lock() // held until the shell started: resizes wait for it
@@ -320,7 +341,7 @@ func (a *Area) Create(r NewRequest) string {
 	}
 	title := r.Title
 	if title == "" {
-		title = TaggedTitle("", cwd, "", r.Tag)
+		title = t.titled(TaggedTitle("", cwd, "", r.Tag))
 	}
 	tab := shell.Tab{ID: TabID(id), Kind: TabKind, Title: title, Tip: cwd, Path: cwd, Content: t}
 	if r.Background {
@@ -329,6 +350,22 @@ func (a *Area) Create(r NewRequest) string {
 		a.s.OpenTab(tab)
 	}
 	env, input, attach := r.Env, r.Input, r.AttachID != ""
+	if r.Machine != "" {
+		go func() {
+			defer t.calls.Unlock()
+			cols, rows := t.screen.Size()
+			err := errors.New("remote machines are not available")
+			if rb, ok := a.b.(RemoteBackend); ok {
+				err = rb.StartRemote(id, cols, rows)
+			}
+			if err != nil {
+				// A terminal on a machine is never replaced by a local
+				// shell: the tab says why and ends (failRemoteTerminal).
+				a.s.Post(func() { a.failRemote(t, err) })
+			}
+		}()
+		return id
+	}
 	go func() {
 		defer t.calls.Unlock()
 		cols, rows := t.screen.Size()
@@ -440,6 +477,20 @@ func (a *Area) exited(e Exited) {
 	t.redraw()
 }
 
+// failRemote ends a terminal on a machine that could not start
+// (store/terminal.ts failRemoteTerminal and the toast of TerminalView.tsx).
+func (a *Area) failRemote(t *term, err error) {
+	if t.exitCode != nil || t.disposedNow() {
+		return
+	}
+	code := -1
+	t.exitCode = &code
+	_, _ = t.screen.Write([]byte(notice(err.Error())))
+	a.s.SetTabDimmed(TabID(t.id), true)
+	a.s.Toast("Terminal failed: "+err.Error(), shell.ToastError)
+	t.redraw()
+}
+
 func (a *Area) newHint() string {
 	if k := a.s.KeyHint("terminal.new"); k != "" {
 		return "New Terminal (" + k + ")"
@@ -499,6 +550,7 @@ type term struct {
 	cwd, command, programTitle string
 	tag, pinned                string // pinned: a fixed title
 	agent                      string // the agent CLI's state
+	machine, machineName       string // a terminal on a machine
 	exitCode                   *int
 	disposed                   bool
 }
@@ -533,7 +585,16 @@ func (t *term) retitle() {
 	if t.pinned != "" {
 		return
 	}
-	t.a.s.SetTabTitle(TabID(t.id), TaggedTitle(t.command, t.cwd, t.programTitle, t.tag))
+	t.a.s.SetTabTitle(TabID(t.id), t.titled(TaggedTitle(t.command, t.cwd, t.programTitle, t.tag)))
+}
+
+// titled puts the machine before a remote terminal's title
+// (lib/machines.ts remoteTabTitle).
+func (t *term) titled(title string) string {
+	if t.machine == "" {
+		return title
+	}
+	return t.machineName + " ▸ " + title
 }
 
 // Layout draws the terminal.

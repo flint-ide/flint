@@ -1,10 +1,6 @@
 package settings
 
 import (
-	"os"
-	"path/filepath"
-	"regexp"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -129,27 +125,6 @@ func TestCloneCopiesTerminalColors(t *testing.T) {
 	}
 }
 
-// The frontend's terminal palette has exactly these colors (lib/terminalTheme.ts).
-func TestTerminalColorsMatchFrontend(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("..", "..", "frontend", "src", "lib", "terminalTheme.ts"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	start := strings.Index(string(src), "TERMINAL_COLOR_NAMES")
-	end := strings.Index(string(src[start:]), "])")
-	if start < 0 || end < 0 {
-		t.Fatal("TERMINAL_COLOR_NAMES not found in lib/terminalTheme.ts")
-	}
-	got := regexp.MustCompile(`'([A-Za-z]+)'`).FindAllStringSubmatch(string(src[start:start+end]), -1)
-	var names []string
-	for _, m := range got {
-		names = append(names, m[1])
-	}
-	if !slices.Equal(names, TerminalColors) {
-		t.Errorf("frontend TERMINAL_COLOR_NAMES = %v\nGo TerminalColors = %v", names, TerminalColors)
-	}
-}
-
 func TestAppearance(t *testing.T) {
 	s := Default()
 	for theme, want := range map[string]string{ThemeDark: ThemeDark, ThemeLight: ThemeLight, ThemeSystem: ThemeSystem} {
@@ -200,27 +175,6 @@ func TestSaveActionsRoundtrip(t *testing.T) {
 	}
 	if d := Default().Editor; d.FormatOnSave || d.OrganizeImportsOnSave {
 		t.Error("save actions are on by default")
-	}
-}
-
-// The frontend filters cached settings with the same allow-list (lib/settings.ts).
-func TestThemeVariablesMatchFrontend(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("..", "..", "frontend", "src", "lib", "settings.ts"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	start := strings.Index(string(src), "THEME_VARIABLES")
-	end := strings.Index(string(src[start:]), "])")
-	if start < 0 || end < 0 {
-		t.Fatal("THEME_VARIABLES not found in lib/settings.ts")
-	}
-	got := regexp.MustCompile(`'(--[a-z0-9-]+)'`).FindAllStringSubmatch(string(src[start:start+end]), -1)
-	var names []string
-	for _, m := range got {
-		names = append(names, m[1])
-	}
-	if !slices.Equal(names, ThemeVariables) {
-		t.Errorf("frontend THEME_VARIABLES = %v\nGo ThemeVariables = %v", names, ThemeVariables)
 	}
 }
 

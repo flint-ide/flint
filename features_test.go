@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -88,32 +87,15 @@ func TestFeaturesAreRegistered(t *testing.T) {
 	}
 }
 
-// The frontend registers the same sections (features/*/settings.ts), and the
-// settings reference documents each one (site/reference/_settings/<key>.md).
-func TestFeatureSettingsMatchFrontendAndDocs(t *testing.T) {
+// The settings reference documents every feature section
+// (site/reference/_settings/<key>.md).
+func TestFeatureSettingsAreDocumented(t *testing.T) {
 	if err := registerFeatures(); err != nil {
 		t.Fatal(err)
 	}
-	files, err := filepath.Glob("frontend/src/features/*/settings.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defineSection := regexp.MustCompile(`defineSection\('([^']+)'`)
-	var frontend []string
-	for _, f := range files {
-		src, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, m := range defineSection.FindAllStringSubmatch(string(src), -1) {
-			frontend = append(frontend, m[1])
-		}
-	}
 	goKeys := settings.SectionKeys()
-	slices.Sort(frontend)
-	slices.Sort(goKeys)
-	if !slices.Equal(frontend, goKeys) {
-		t.Errorf("frontend sections %v, Go sections %v", frontend, goKeys)
+	if len(goKeys) == 0 {
+		t.Fatal("no feature settings sections")
 	}
 	for _, key := range goKeys {
 		doc, err := os.ReadFile(filepath.Join("site", "reference", "_settings", key+".md"))

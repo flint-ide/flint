@@ -179,7 +179,8 @@ func TestEveryIconParsesAndStaysOnTheGrid(t *testing.T) {
 	}
 }
 
-// The names of frontend/src/components/ui/icons.ts (ICONS) must all be there.
+// The names of the web UI's icons.ts (ICONS, kept in gen.mjs) must all be there:
+// extension manifests name them (site/extensions/protocol.md).
 func TestFlintNamedIcons(t *testing.T) {
 	flint := map[string]string{
 		"files": "files", "search": "search", "branch": "git-branch", "fork": "git-fork", "updown": "arrow-down-up",

@@ -187,13 +187,14 @@ func TestLineHeightConversion(t *testing.T) {
 	}
 }
 
-// Every Flint command the table maps to must exist in the frontend registry,
+// Every Flint command the table maps to must exist in the window's command
+// registry (nativeui: shell.Command{ID: …}, a side panel's id for view.<id>),
 // so a renamed command fails here instead of importing a dead shortcut.
 func TestCommandMapTargetsExist(t *testing.T) {
 	var src strings.Builder
-	root := filepath.Join("..", "..", "frontend", "src")
+	root := filepath.Join("..", "..", "nativeui")
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() || strings.Contains(path, ".test.") || !(strings.HasSuffix(path, ".ts") || strings.HasSuffix(path, ".tsx")) {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
 		}
 		data, err := os.ReadFile(path)
@@ -204,15 +205,25 @@ func TestCommandMapTargetsExist(t *testing.T) {
 		t.Fatal(err)
 	}
 	all := src.String()
+	keymap, err := os.ReadFile(filepath.Join(root, "shell", "keymap.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := strings.Index(string(keymap), "var DefaultHintKeys")
+	end := strings.Index(string(keymap[start:]), "\n}")
+	if start < 0 || end < 0 {
+		t.Fatal("DefaultHintKeys not found in nativeui/shell/keymap.go")
+	}
+	hints := string(keymap[start : start+end])
 	for vs, id := range commandMap {
-		want := regexp.QuoteMeta("id: '" + id + "'")
+		want := `ID:\s*"` + regexp.QuoteMeta(id) + `"`
 		if panel, ok := strings.CutPrefix(id, "view."); ok && id != "view.toggleSidebar" {
-			want = regexp.QuoteMeta("id: '" + panel + "'") // panels get "view.<id>"
+			want = `"` + regexp.QuoteMeta(panel) + `"` // panels get "view.<id>"
 		}
 		if !regexp.MustCompile(want).MatchString(all) {
 			t.Errorf("%s maps to %s, which is not a Flint command", vs, id)
 		}
-		if regexp.MustCompile(regexp.QuoteMeta("id: '"+id+"'") + `[^}]*hintKeys`).MatchString(all) {
+		if strings.Contains(hints, `"`+id+`"`) {
 			t.Errorf("%s maps to %s, whose shortcut belongs to the editor and can't be rebound", vs, id)
 		}
 	}

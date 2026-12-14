@@ -3,7 +3,19 @@ package session
 import (
 	"encoding/json"
 	"testing"
+
+	"flint/internal/restore"
 )
+
+// The window fits the session to Limit; it must be the limit Go enforces.
+func TestLimitMatchesRestore(t *testing.T) {
+	if Limit != restore.MaxSize {
+		t.Errorf("Limit = %d, restore.MaxSize = %d", Limit, restore.MaxSize)
+	}
+	if Budget >= Limit {
+		t.Errorf("Budget %d leaves no margin under Limit %d", Budget, Limit)
+	}
+}
 
 func TestParse(t *testing.T) {
 	for _, raw := range []string{"", "{", `{"version":2,"tabs":[]}`, `{"version":1}`} {

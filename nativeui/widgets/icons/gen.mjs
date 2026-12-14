@@ -1,21 +1,29 @@
 // Generates data.go: the SVG drawing data of Flint's icon set.
 //
-//   node gen.mjs ../../../frontend/node_modules/lucide-react/dist/esm/icons > data.go
+// It reads the icon modules of the lucide-react npm package, version 1.87.0
+// (the version data.go was made from), and needs Node only. Fetch the
+// package into a directory of its own, outside the repository, then run
+// this from here:
+//
+//   (mkdir -p /tmp/lucide && cd /tmp/lucide && npm pack lucide-react@1.87.0 --ignore-scripts && tar -xzf lucide-react-1.87.0.tgz)
+//   node gen.mjs /tmp/lucide/package/dist/esm/icons | gofmt > data.go
 //
 // Source of the data: the Lucide icons (https://lucide.dev, ISC licence,
 // Copyright (c) 2026 Lucide Icons and Contributors; some derive from Feather,
-// MIT, Copyright (c) 2013-present Cole Bemis), version 1.87.0 as installed in
-// frontend/node_modules. The names and the choice of icon come from
-// frontend/src/components/ui/icons.ts (Flint's named icons) and, for the
-// control glyphs, from DEFAULT_ICONS in @wunderui/react (dist/chunk-*.js),
-// which the web UI kit draws its chevrons, check marks and spinners with.
-// Every element (path, circle, ellipse, rect, line, polyline, polygon) is
-// written as one SVG path "d" string, so the Go side parses only paths.
+// MIT, Copyright (c) 2013-present Cole Bemis; LICENSE-lucide). The names and
+// the choice of icon come from the web UI that Flint had before its native
+// window (frontend/src/components/ui/icons.ts, Flint's named icons) and, for
+// the control glyphs, from DEFAULT_ICONS in @wunderui/react, which that UI's
+// kit drew its chevrons, check marks and spinners with. The tables below are
+// now the source. Every element (path, circle, ellipse, rect, line, polyline,
+// polygon) is written as one SVG path "d" string, so the Go side parses only
+// paths. To add an icon, add its name and Lucide file to a table and run the
+// generator again.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const dir = process.argv[2]
-// Flint's names (frontend/src/components/ui/icons.ts) -> lucide file.
+// Flint's names (the web UI's icons.ts) -> lucide file.
 const flint = {
   files: 'files', search: 'search', branch: 'git-branch', fork: 'git-fork', updown: 'arrow-down-up',
   database: 'database', pencil: 'pencil', checkbox: 'square-check', ship: 'ship', cloud: 'cloud',

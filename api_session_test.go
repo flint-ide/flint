@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"log"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -158,22 +157,5 @@ func TestSessionSizeLimit(t *testing.T) {
 		if got := (&SessionAPI{limit: tc.limit}).sizeLimit(); got != tc.want {
 			t.Errorf("limit %d: sizeLimit = %d, want %d", tc.limit, got, tc.want)
 		}
-	}
-}
-
-// The frontend fits the session to SESSION_LIMIT; it must be the limit Go enforces.
-func TestSessionLimitMatchesFrontend(t *testing.T) {
-	src, err := os.ReadFile("frontend/src/lib/sessionSnapshot.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := regexp.MustCompile(`export const SESSION_LIMIT = (\d+) << (\d+)`).FindSubmatch(src)
-	if m == nil {
-		t.Fatal("SESSION_LIMIT not found in sessionSnapshot.ts")
-	}
-	base, _ := strconv.Atoi(string(m[1]))
-	shift, _ := strconv.Atoi(string(m[2]))
-	if base<<shift != restore.MaxSize {
-		t.Errorf("SESSION_LIMIT = %d, restore.MaxSize = %d", base<<shift, restore.MaxSize)
 	}
 }

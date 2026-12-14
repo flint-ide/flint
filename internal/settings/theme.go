@@ -39,8 +39,10 @@ type CustomTheme struct {
 // MaxThemeSourceLen is the longest CustomTheme.Source, in bytes.
 const MaxThemeSourceLen = 200
 
-// TerminalColors are the xterm.js theme colors a custom theme may set
-// (frontend lib/terminalTheme.ts, TerminalColors; a test keeps them equal).
+// TerminalColors are the terminal colors a custom theme may set, named as
+// xterm's theme names them (the window's terminal palette,
+// nativeui/terminal/palette.go; nativeui/theme's tests check that both
+// palettes set each).
 var TerminalColors = []string{
 	"background", "foreground", "cursor", "cursorAccent", "selectionBackground",
 	"black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
@@ -48,8 +50,10 @@ var TerminalColors = []string{
 	"brightBlue", "brightMagenta", "brightCyan", "brightWhite",
 }
 
-// ThemeVariables are the CSS variables a custom theme may set (style.css).
-// Anything else is refused: the values end up in the page's style.
+// ThemeVariables are the theme variables a custom theme may set, named as
+// CSS variables (the window's palettes, nativeui/theme; its tests check that
+// both palettes define each). Anything else is refused. This list is the
+// contract for themes, extensions' included (site/extensions/protocol.md).
 var ThemeVariables = []string{
 	"--bg", "--bg-sidebar", "--bg-editor", "--bg-raised", "--bg-hover", "--bg-active", "--border",
 	"--fg", "--fg-muted", "--fg-faint", "--fg-name",

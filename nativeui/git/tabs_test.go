@@ -83,7 +83,13 @@ func TestResolveConflictsCommand(t *testing.T) {
 		}
 		s.SaveActive()
 	})
-	h.Eventually(t, func() bool { frame(a.activeMerge()); return f.called("SaveMergeResult /r/c.go") })
+	// Saved, and the view has taken the result (it ignores Mark as Resolved
+	// while a write is still being handed back).
+	h.Eventually(t, func() bool {
+		m := a.activeMerge()
+		frame(m)
+		return f.called("SaveMergeResult /r/c.go") && !m.v.Dirty()
+	})
 	h.Do(func() { s.Commands.Run("merge.markResolved") })
 	h.Eventually(t, func() bool {
 		if m := a.activeMerge(); m != nil {

@@ -7,7 +7,7 @@
 // sent to the running Flint and its answer printed; anything else
 // (`flint .`, `flint C:\src\app`) starts flint.exe from the same folder with
 // the same arguments, detached, and returns at once, as scripts/flint does on
-// macOS. It needs no Wails and no window system, so it builds everywhere.
+// macOS. It needs no window system, so it builds everywhere.
 // See docs/design/windows.md.
 package main
 

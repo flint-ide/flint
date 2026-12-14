@@ -394,9 +394,8 @@ func waitForStop() {
 	}
 }
 
-// stopCore quits like the window: Wails cancels the application's context
-// first, then shuts the services down (the lifecycle service runs
-// App.shutdown).
+// stopCore quits like the window (gio_main.go): the application's context
+// is cancelled first, then App.shutdown runs.
 func stopCore(cancel context.CancelFunc, shutdown func()) {
 	cancel()
 	shutdown()

@@ -68,7 +68,7 @@ const (
 type Event struct {
 	SessionID string `json:"sessionId"`
 	// Seq numbers events per session (from 1) so the UI can restore order when the
-	// transport delivers them out of order (Wails' dev server does).
+	// transport delivers them out of order.
 	Seq        uint64             `json:"seq"`
 	Kind       string             `json:"kind"`
 	Text       string             `json:"text,omitempty"`

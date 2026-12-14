@@ -5,7 +5,7 @@
 // The server is transport-agnostic: Serve takes any io.ReadWriteCloser. The
 // socket, its permissions, the peer-credential check and the process around it
 // belong to the host mode that uses this package, which is why the package
-// must not import Wails (a test checks the import graph).
+// must not import Gio or nativeui (a test checks the import graph).
 //
 // Output is kept in bounded replay buffers per terminal and per chat, so a
 // window that attaches later, or one that lost a message, catches up from a

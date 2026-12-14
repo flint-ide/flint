@@ -1,5 +1,5 @@
 // Package hostmode is the background session host as a process: the same
-// binary as Flint, started with --agent-host, with no window and no Wails. It
+// binary as Flint, started with --agent-host, with no window and no UI toolkit. It
 // owns the terminals and agent chats (package agenthost serves them) and
 // outlives the windows that started them
 // (docs/design/agent-runtime.md, "Phase 3").
@@ -9,7 +9,7 @@
 // and a token in a 0600 file), and exits by itself when it has nothing left to
 // serve. Dial and Spawn are what a window uses to find or start it.
 //
-// The package must not import Wails: a test checks the import graph.
+// The package must not import Gio or nativeui: a test checks the import graph.
 package hostmode
 
 import (
@@ -86,7 +86,7 @@ type Options struct {
 // first argument and then never returns: it exits with status 0, with
 // ExitAlreadyRunning when another host holds the lock, or with 1. In any
 // other process it returns immediately and startup goes on. Call it right
-// after sandbox.Main, before anything that touches Wails.
+// after sandbox.Main, before anything that touches the window.
 func Main(o Options) {
 	if len(os.Args) == 2 && os.Args[1] == versionFlag {
 		fmt.Println(agenthost.VersionLine(o.Version)) // what the Check of a machine reads

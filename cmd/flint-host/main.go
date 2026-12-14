@@ -1,6 +1,6 @@
 // Command flint-host is the headless Flint for a machine you reach over ssh
 // (docs/design/agent-runtime.md, "Phase 4"): the background session host and
-// its ssh relay, with no window, no Wails and no cgo, so one static binary
+// its ssh relay, with no window, no Gio and no cgo, so one static binary
 // builds for linux and darwin on amd64 and arm64.
 //
 //	flint --version                 the version and the host protocol version

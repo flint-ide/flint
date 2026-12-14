@@ -1,19 +1,19 @@
-// Package platform is what Flint's Gio host needs from the operating system
-// once Wails is gone: what Wails v3 (github.com/wailsapp/wails/v3 v3.1.0,
-// the version Flint's go.mod selects) did for the desktop app, ported
-// without Wails, per OS behind build tags.
+// Package platform is what Flint's Gio host needs from the operating system:
+// what Wails v3 (github.com/wailsapp/wails/v3 v3.1.0,
+// the version Flint's go.mod selected before the cut-over) did for the
+// desktop app, ported without Wails, per OS behind build tags.
 //
 //   - ClaimInstance: the single-instance handshake (Wails'
-//     SingleInstanceOptions; single_instance.go).
+//     SingleInstanceOptions).
 //   - NewNotifier, SetBadge: desktop notifications and the Dock badge
-//     (Wails' notifications and dock services; api_alerts.go).
+//     (Wails' notifications and dock services).
 //   - Pickers: PickFile and PickSaveFile returning paths on Linux, macOS
 //     and Windows (gio_pickers.go's gaps).
 //   - OpenURL: the default browser, Windows included.
 //   - Faces, Regular: system fonts by family name for text.Shaper.
 //   - SetAppearance, SystemPrefersDark, TitlebarMetrics, UnifiedTitlebar,
-//     OnActivation, AppActive: the macOS window and app (window_darwin.go,
-//     followForeground); elsewhere what window_other.go does, or
+//     OnActivation, AppActive: the macOS window and app; elsewhere what
+//     window_other.go does, or
 //     ErrUnsupported.
 //   - OpenedFile: Finder's Open With through Gio's app.URLEvent.
 //
@@ -33,12 +33,12 @@
 //
 // # Wiring
 //
-// In package main's Gio build (-tags gio):
+// In package main's window build (every build but -tags headless):
 //
 //   - ClaimInstance: gioClaimInstance (gio_platform.go), after NewApp and
 //     before the window; ErrAlreadyRunning exits 0, another error runs
 //     without the handshake; Instance.Close after App.shutdown.
-//   - NewNotifier, SetBadge: api_alerts_gio.go (started on first use).
+//   - NewNotifier, SetBadge: api_alerts.go (started on first use).
 //   - Pickers: gio_pickers.go (files to open and to save; SetParent from
 //     the view events). PickFolder stays on gioui.org/x/explorer.
 //   - OpenURL: gioHost.OpenURL (gio_host.go).

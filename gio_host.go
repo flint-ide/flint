@@ -18,7 +18,7 @@ import (
 	"flint/nativeui/shell"
 )
 
-// gioHost is the uiHost of the Gio build (`go build -tags gio`,
+// gioHost is the uiHost of the desktop build (every build but -tags headless;
 // docs/design/ui-host.md, "Gio host"): Flint's window drawn with Gio
 // instead of a web view. It owns the questions (an in-window dialog), the
 // menu's items (commands) and the work the backend's goroutines hand to the

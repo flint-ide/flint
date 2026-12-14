@@ -135,6 +135,11 @@ type Editor struct {
 	sb    scrollbar
 	ime   imeState
 	kinds []uint8 // scratch: a token kind per glyph
+
+	// pathsDrawn, if set (tests), is called for every run drawPaths draws
+	// with the run's glyphs and the screen x of its origin: Gio's Shape and
+	// Bitmaps draw a glyph at origin + (g.X - gs[0].X).
+	pathsDrawn func(gs []text.Glyph, x float32)
 }
 
 // New returns an editor with an empty document.
@@ -514,8 +519,14 @@ func (e *Editor) drawGlyphRuns(ops *op.Ops, sl *shapedLine, kinds []uint8, x, y 
 }
 
 // drawPaths draws glyphs through Gio's text paths; bitmap glyphs (colour
-// emoji) through the shaper's bitmap op.
+// emoji) through the shaper's bitmap op. x is the line's start: Gio's Shape
+// and Bitmaps place gs[0] at the origin and the others relative to it
+// (g.X - gs[0].X; text/gotext.go), so the run is moved to gs[0].X.
 func (e *Editor) drawPaths(ops *op.Ops, gs []text.Glyph, x, base float32, c color.NRGBA) {
+	x += float32(gs[0].X) / 64
+	if e.pathsDrawn != nil {
+		e.pathsDrawn(gs, x)
+	}
 	t := op.Affine(f32.AffineId().Offset(f32.Pt(x, base))).Push(ops)
 	st := clip.Outline{Path: e.sh.Shape(gs)}.Op().Push(ops)
 	paint.ColorOp{Color: c}.Add(ops)

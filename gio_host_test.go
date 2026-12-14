@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,12 +28,23 @@ import (
 // The shell and the areas are tested in nativeui.
 
 // decodes is what each event the window takes decodes to.
+// gioEventCase is one event and what it decodes to.
+type gioEventCase struct {
+	name string
+	data []any
+	want any
+}
+
+// gioEventCases and gioWantAreas are where an area's own test file
+// (gio_<area>_test.go) adds, in its init, the cases for its decoders and its
+// area name, so that areas ported in parallel never edit this file.
+var (
+	gioEventCases []gioEventCase
+	gioWantAreas  []string
+)
+
 func TestGioDecodesTheEventsTheWindowShows(t *testing.T) {
-	events := []struct {
-		name string
-		data []any
-		want any
-	}{
+	events := []gioEventCase{
 		{eventTermData, []any{TermData{ID: "t1", Seq: 1, Data: []byte("hi")}}, terminals.Output{ID: "t1", Data: []byte("hi")}},
 		{eventTermData, []any{&TermData{ID: "t1", Seq: 2, Data: []byte("ptr")}}, terminals.Output{ID: "t1", Data: []byte("ptr")}},
 		{eventTermExit, []any{TermExit{ID: "t1", Code: 3}}, terminals.Exited{ID: "t1", Code: 3}},
@@ -50,6 +62,7 @@ func TestGioDecodesTheEventsTheWindowShows(t *testing.T) {
 		{eventMenuAddProject, nil, files.AddFolderRequest{}},
 		{eventBeforeClose, nil, gioBeforeClose{}},
 	}
+	events = append(events, gioEventCases...)
 	covered := map[string]bool{}
 	for _, e := range events {
 		covered[e.name] = true
@@ -75,16 +88,16 @@ func TestGioLeavesOtherEventsAndBadPayloads(t *testing.T) {
 		name string
 		data []any
 	}{
-		{"git:changed", []any{"/p"}},        // not in the native window
-		{"menu:settings", nil},              // a menu item not ported
-		{eventTermData, nil},                // no payload
-		{eventTermData, []any{"text"}},      // the wrong type
-		{eventTermData, []any{nilData}},     // a nil pointer
-		{eventFSChanged, []any{"/p/a.go"}},  // a string, not a list
-		{host.EventOpenFile, []any{42}},     // the wrong type
-		{eventMenuOpenFolder, []any{nil}},   // nil
-		{eventTermExit, []any{TermData{}}},  // another event's payload
-		{host.EventRefresh, []any{"x.y.v"}}, // the wrong type
+		{"example:not-an-event", []any{"/p"}}, // not in the native window
+		{"menu:example-not-ported", nil},      // a menu item not ported
+		{eventTermData, nil},                  // no payload
+		{eventTermData, []any{"text"}},        // the wrong type
+		{eventTermData, []any{nilData}},       // a nil pointer
+		{eventFSChanged, []any{"/p/a.go"}},    // a string, not a list
+		{host.EventOpenFile, []any{42}},       // the wrong type
+		{eventMenuOpenFolder, []any{nil}},     // nil
+		{eventTermExit, []any{TermData{}}},    // another event's payload
+		{host.EventRefresh, []any{"x.y.v"}},   // the wrong type
 	} {
 		if v, ok := decodeGioEvent(e.name, e.data); ok {
 			t.Errorf("%s %v: decoded to %#v", e.name, e.data, v)
@@ -104,15 +117,15 @@ func TestGioDecoderNamesAreUnique(t *testing.T) {
 func TestGioLogsUnknownEventsOncePerNameInDebugOnly(t *testing.T) {
 	var out bytes.Buffer
 	u := unknownEvents{debug: true, out: &out}
-	if !u.note("git:changed") || u.note("git:changed") || !u.note("agent:event") {
+	if !u.note("example:unknown") || u.note("example:unknown") || !u.note("example:other") {
 		t.Fatal("note should report only the first time of each name")
 	}
-	if n := strings.Count(out.String(), "\n"); n != 2 || !strings.Contains(out.String(), `"git:changed"`) {
+	if n := strings.Count(out.String(), "\n"); n != 2 || !strings.Contains(out.String(), `"example:unknown"`) {
 		t.Fatalf("logged %q, want one line per name", out.String())
 	}
 	out.Reset()
 	quiet := unknownEvents{out: &out}
-	quiet.note("git:changed")
+	quiet.note("example:unknown")
 	if out.Len() != 0 {
 		t.Fatalf("logged without debug: %q", out.String())
 	}
@@ -133,18 +146,18 @@ func TestGioEmitPublishesOnTheShellsBus(t *testing.T) {
 	th.Do(func() {
 		shell.Subscribe(s.Bus, func(e files.Rescan) { got = append(got, e.Root) })
 	})
-	h.Emit("git:changed", "/p")
-	h.Emit(eventMenuSettings)
+	h.Emit("example:unknown", "/p")
+	h.Emit("menu:example-not-ported")
 	h.Emit(eventFSRescan, "/p")
 	h.Emit(eventFSChanged, []string{"/p"}) // decoded, but no area takes it here
 	th.Eventually(t, func() bool { return len(got) == 1 })
 	if got[0] != "/p" {
 		t.Fatalf("rescan %q", got)
 	}
-	if toasts := s.Toasts(); len(toasts) != 1 || !strings.HasPrefix(toasts[0], "Not in the native window yet (menu:settings)") {
+	if toasts := s.Toasts(); len(toasts) != 1 || !strings.HasPrefix(toasts[0], "Not in the native window yet (menu:example-not-ported)") {
 		t.Fatalf("toasts %q", toasts)
 	}
-	if h.unknown.note("git:changed") || h.unknown.note(eventFSChanged) || !h.unknown.note(eventFSRescan) {
+	if h.unknown.note("example:unknown") || h.unknown.note(eventFSChanged) || !h.unknown.note(eventFSRescan) {
 		t.Fatal("unknown events not noted (or a handled one noted)")
 	}
 }
@@ -175,8 +188,11 @@ func TestGioAreasRegistered(t *testing.T) {
 	for _, a := range sortedGioAreas() {
 		names = append(names, a.name)
 	}
-	if !reflect.DeepEqual(names, []string{"files", "terminals", "extensions"}) {
-		t.Fatalf("areas %q", names)
+	want := append([]string{"files", "terminals", "extensions"}, gioWantAreas...)
+	slices.Sort(names)
+	slices.Sort(want)
+	if !reflect.DeepEqual(names, want) {
+		t.Fatalf("areas %q, want %q", names, want)
 	}
 	defer func() {
 		if recover() == nil {

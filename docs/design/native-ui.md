@@ -105,7 +105,7 @@ The dispatcher asks Gio for exactly the chords of the commands available now, fi
    - Use the panel order as the area's `order`.
 4. **Tests, without a window:**
    - In `nativeui/<area>`, use `s, h := shelltest.New(t, mac)`, a fake `Backend`, `h.Do(...)` and `h.Eventually(t, cond)`, and publish events on `s.Bus`. Test every command, every event and the backend calls made. See `terminals_test.go`, `files_test.go` and `extensions_test.go`.
-   - In main, add the area's events to `TestGioDecodesTheEventsTheWindowShows` (it fails for a decoder without a case) and its name to `TestGioAreasRegistered`.
+   - In main, a test file `gio_<area>_test.go` whose `init` appends the area's decoder cases to `gioEventCases` (`TestGioDecodesTheEventsTheWindowShows` fails for a decoder without a case) and its name to `gioWantAreas` (`TestGioAreasRegistered`). `gio_host_test.go` itself is not edited.
 5. **Checks:**
    - in `nativeui/`: `gofmt -l . && go vet ./... && go test -race ./...`
    - at the root: `go vet -tags gio . && go test -race -tags gio -run TestGio . && go build -tags gio .`

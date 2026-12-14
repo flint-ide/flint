@@ -9,7 +9,7 @@ import (
 
 // rubyLanguage is a language-only extension: files, comments, a server and a grammar.
 const rubyLanguage = `{
-  "contract": 1, "id": "me.ruby", "name": "Ruby", "version": "1.0.0",
+  "contract": 2, "id": "me.ruby", "name": "Ruby", "version": "1.0.0",
   "contributes": { "languages": [ {
     "id": "ruby", "label": "Ruby", "extensions": [".rb", ".rake"], "filenames": ["Gemfile"],
     "lineComment": "#", "blockComment": ["=begin", "=end"],

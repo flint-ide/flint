@@ -98,7 +98,7 @@ func handle(m msg) {
 			reply(m.ID, map[string]any{"contract": 99})
 			return
 		}
-		reply(m.ID, map[string]any{"contract": 1, "capabilities": map[string]any{}})
+		reply(m.ID, map[string]any{"contract": 2, "capabilities": map[string]any{}})
 	case "shutdown":
 		reply(m.ID, nil)
 		os.Exit(0)
@@ -317,6 +317,24 @@ func richView(view, key string, data json.RawMessage) any {
 			},
 			"sort":    map[string]any{"column": "size", "descending": true},
 			"actions": []any{map[string]any{"id": "open", "label": "Open"}},
+			// A tab's title (dropped for the panel), a toolbar and banners,
+			// each with something Flint must clean.
+			"title": "Tab " + key + "\x1b[31m",
+			"toolbar": []any{
+				map[string]any{"id": "scope", "type": "select", "label": "Scope", "value": "b",
+					"options": []any{map[string]any{"value": "a", "label": "Alpha"}, map[string]any{"value": "b"}, map[string]any{"value": "a", "label": "again"}}},
+				map[string]any{"id": "mode", "type": "choice", "label": "Mode", "value": "nope",
+					"options": []any{map[string]any{"value": "x"}, map[string]any{"value": "y"}}},
+				map[string]any{"id": "q", "type": "text", "label": "Query", "maxLength": 5, "value": "abcdefgh"},
+				map[string]any{"id": "go", "type": "button", "label": "Go", "icon": "<svg>"},
+				map[string]any{"id": "filter", "type": "filter", "label": "Filter", "value": "preset"},
+				map[string]any{"id": "scope", "type": "button", "label": "Repeated id"},
+				map[string]any{"id": "slider", "type": "slider", "label": "Unknown type"},
+			},
+			"banners": []any{
+				map[string]any{"severity": "fatal", "text": "Signed out.\nSign in again.\x07", "actions": []any{map[string]any{"id": "signin", "label": "Sign In", "danger": true}, map[string]any{"id": "go", "label": "Repeats a control"}}},
+				map[string]any{"severity": "info", "text": "", "busy": true},
+			},
 		}
 	case "test.ext.form":
 		return map[string]any{"kind": "form", "id": "account", "description": "Your account.", "submit": "Save",

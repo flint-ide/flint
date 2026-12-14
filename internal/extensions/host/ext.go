@@ -62,9 +62,10 @@ type ext struct {
 	idle     *time.Timer
 	restart  *time.Timer
 	status   map[string]StatusText
-	origins  map[string]bool // links the user let it open this session
-	messages []time.Time     // recent showMessage, for the rate limit
-	forms    formCache       // the form views last drawn (richviews.go)
+	origins  map[string]bool        // links the user let it open this session
+	messages []time.Time            // recent showMessage, for the rate limit
+	forms    viewCache[[]FormField] // the form views last drawn (richviews.go)
+	toolbars viewCache[[]Control]   // the toolbars last drawn (toolbar.go)
 	// sandboxed: the process last started runs confined (sandbox.go).
 	sandboxed bool
 }
@@ -403,7 +404,7 @@ func (e *ext) initializeParams() map[string]any {
 		"platform":     runtime.GOOS,
 		"sandbox":      e.sandboxParams(),
 		"capabilities": map[string]any{
-			"views": ViewKinds, "charts": ChartTypes, "secrets": true, "agent": true, "openUrl": true,
+			"views": ViewKinds, "viewFeatures": ViewFeatures, "charts": ChartTypes, "secrets": true, "agent": true, "openUrl": true,
 			"decorations": DecorationKinds, "quickFixes": true,
 		},
 	}

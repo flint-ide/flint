@@ -41,7 +41,7 @@ func TestEntryLanguagesParse(t *testing.T) {
 }
 
 func TestEntryOfListsLanguagesWithAServer(t *testing.T) {
-	m, err := manifest.Parse([]byte(`{"contract":1,"id":"acme.c","name":"C","version":"1.0.0","run":{},
+	m, err := manifest.Parse([]byte(`{"contract":2,"id":"acme.c","name":"C","version":"1.0.0","run":{},
 "contributes":{"languages":[
  {"id":"c","label":"C","extensions":[".c",".h"],"server":{"candidates":[["clangd"]]}},
  {"id":"cfg","label":"Cfg","extensions":[".cfg"]}]}}`))

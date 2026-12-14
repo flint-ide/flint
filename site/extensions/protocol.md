@@ -1,6 +1,6 @@
 # Extension protocol reference
 
-Everything an extension and Flint say to each other, for extension contract **1**. For a walk-through, see [Write an extension](write-an-extension.md).
+Everything an extension and Flint say to each other, for extension contract **2**. For a walk-through, see [Write an extension](write-an-extension.md). What changed since contract 1 is listed under [Versioning](#versioning).
 
 ## Transport
 
@@ -30,7 +30,7 @@ Editor decorations add no error code: `editor/setDecorations` and `editor/clearD
 
 | Field | Type | Rules |
 |---|---|---|
-| `contract` | integer | Required. The major version of the contract; this Flint supports `1` and refuses others ("built for Flint's extension contract 2; this Flint supports 1") |
+| `contract` | integer | Required. The major version of the contract; this Flint supports `2` and refuses others ("built for Flint's extension contract 1; this Flint supports 2") |
 | `id` | string | Required. `publisher.name`: lower-case letters, digits and dashes, each part at most 31 characters. The installed folder is named after it |
 | `name` | string | Required, at most 60 characters |
 | `version` | string | Required, `major.minor.patch` with an optional `-suffix` |
@@ -105,37 +105,11 @@ At most 100. `{ "id", "title" (≤ 100), "category"? (≤ 40, default: the exten
 
 ### contributes.panels
 
-At most 10. `{ "id", "title" (≤ 40), "icon", "order", "view" }`. `icon` is a name from Flint's icon set (`files`, `search`, `branch`, `fork`, `updown`, `database`, `pencil`, `checkbox`, `ship`, `cloud`, `helm`, `terminal`, `sum`, `puzzle`); an unknown name shows `puzzle`. `order` places the panel among other extensions' panels, after Flint's. `view` is what the panel shows: `tree`, `list`, `table`, `form` or `chart`, drawn by Flint from the answer to [`view/resolve`](#viewresolve), or `webview`; a `webview` panel also has `"webview": { "html": "<path>" }` (see [Webviews](#webviews)) and no other panel may have that key. Any other `view` (`markdown`, `cards`, `stack`) refuses the manifest: this Flint doesn't draw it. Each panel also gets a **Show …** command, `view.<panel id>`.
+At most 10. `{ "id", "title" (≤ 40), "icon", "order", "view" }`. `icon` is a name from Flint's icon set (`files`, `search`, `branch`, `fork`, `updown`, `database`, `pencil`, `checkbox`, `ship`, `cloud`, `helm`, `terminal`, `sum`, `puzzle`, and since contract 2 `dot`, `star`, `plus`, `alert`, `sparkles`); an unknown name shows `puzzle`. The same names are used for items, tab views and toolbar buttons. `order` places the panel among other extensions' panels, after Flint's. `view` is what the panel shows: `tree`, `list`, `table`, `form` or `chart`, drawn by Flint from the answer to [`view/resolve`](#viewresolve). Any other `view` (`markdown`, `cards`, `stack`) refuses the manifest: this Flint doesn't draw it. `"view": "webview"`, or a `"webview"` key on a panel or tab view, refuses the manifest too ("webviews are not part of extension contract 2: draw it with a declarative view"): an extension shows nothing of its own HTML. Each panel also gets a **Show …** command, `view.<panel id>`.
 
 ### contributes.tabViews
 
-At most 50. `{ "id", "title" (≤ 60), "icon"?, "view", "webview"?, "restore"? }`. Kinds of editor tabs the extension opens with `window/openTab` (or `flint.openTab` from a page). `view` is `table`, `form` or `chart` (drawn by Flint from [`view/resolve`](#viewresolve), which gets the tab's `key` and `data`), or `webview` with `"webview": { "html" }`; `tree` and `list` are for panels only. With `restore: true`, open tabs are saved with the session (`{ view, key, title, data }`, `data` ≤ 64 KiB) and reopened at the next start; a restored tab is resolved when it is first shown.
-
-### Webviews
-
-A `webview` panel or tab view shows the extension's own UI: **one self-contained HTML file** in the extension's folder (≤ 32 MiB; inline every script, style, font and image, e.g. with a single-file build). Flint loads it into a sandboxed frame with an opaque origin and this policy, put first in `<head>`:
-
-```
-default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:;
-font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'
-```
-
-The page has no network and nothing to load: it talks to its process through `window.flint`, which Flint defines before the page's scripts run:
-
-| | |
-|---|---|
-| `flint.request(method, params?)` → `Promise` | sends `webview/request { view, key?, method, params }` to the process (starting it); resolves with the result, rejects with the error message; 30 s, 4 MiB |
-| `flint.onMessage(fn)` → unsubscribe | the `message` of each `webview/post` the process sends to this view (and key) |
-| `flint.view`, `flint.key`, `flint.data` | the panel or tab (`key` is `""` for a panel; `data` is the tab's saved data) |
-| `flint.theme`, `flint.onTheme(fn)` | Flint's theme: CSS variables (`--bg-editor`, `--fg`, `--accent`, `--font-mono`, …), also set on `:root`, and `dark`; `<html data-theme>` is `dark` or `light` |
-| `flint.openTab(view, key, title, data?)` | opens or focuses one of the extension's tab views |
-| `flint.setTitle(title)`, `flint.setDirty(bool)`, `flint.setData(json)` | the tab's title, unsaved dot and saved data |
-| `flint.runCommand(id, args?)`, `flint.copy(text)`, `flint.showMessage(type, text)` | one of its own commands; the clipboard; a toast |
-| `flint.openFile(path, line?)` | opens a file in a workspace folder; needs `workspace.read` |
-
-**Building a page with Flint's components.** A page written in TypeScript/React can use Flint's UI kit, `@flint-ide/ui` (`ui/` in the Flint repository: the components Flint itself uses, on its palette, with Lucide icons from `@flint-ide/ui/icons`). From a Flint checkout, after `npm ci --ignore-scripts` in `frontend/`, `go run ./cmd/flint-webview -o <extension>/ui/panel.html <extension>/webview/panel.tsx` bundles the page into the one self-contained file this section asks for, with only the components the page uses, the kit's styles and base page styles on Flint's theme variables. The page renders into `<div id="root">`; `syncFlintTheme()` keeps the components' dark and light tokens in step with Flint, `flint()` is `window.flint` with types. Add `-check` to type check the page's sources first (it needs Node.js; the extension needs no tsconfig). The kit has a context menu for lists (`ContextMenuProvider`, `useContextMenu`) and a dense mode for sidebars (the class `fui-dense` on `<body>`). The extensions repository's Kubernetes panel is an example.
-
-Shortcuts with ⌘/Ctrl/Alt, F-keys and Escape that the page doesn't `preventDefault()` reach Flint's keymap; ⌘A/C/V/X/Z/Y stay with the page. The example `examples/extensions/notes` uses all of this.
+At most 50. `{ "id", "title" (≤ 60), "icon"?, "view", "restore"? }`. Kinds of editor tabs the extension opens with `window/openTab`. `view` is `table`, `form` or `chart`, drawn by Flint from [`view/resolve`](#viewresolve), which gets the tab's `key` and `data`; `tree` and `list` are for panels only. With `restore: true`, open tabs are saved with the session (`{ view, key, title, data }`, `data` ≤ 64 KiB) and reopened at the next start; a restored tab is resolved when it is first shown. A tab's title is the one `window/openTab` gave, or the `title` of its view model once one has it ([Tab titles](#tab-titles)).
 
 ### contributes.statusItems
 
@@ -214,7 +188,7 @@ Other variables of the user's environment reach the program only when the manife
 | Request | Timeout |
 |---|---|
 | `initialize` | 10 s |
-| `view/resolve` | 5 s (the panel or tab shows "not responding" and **Try again**) |
+| `view/resolve` | 5 s (the panel or tab shows "not responding" and **Try again**). A slow source answers from what it has and refreshes: see [Slow sources](#slow-sources) |
 | `agentTool/call` | 120 s |
 | everything else | 30 s |
 
@@ -226,7 +200,7 @@ A request that times out is cancelled with `$/cancelRequest`; the process keeps 
 
 ```json
 { "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-  "contract": 1,
+  "contract": 2,
   "flintVersion": "v1.4.0",
   "extension": { "id": "acme.jira", "version": "0.3.0", "dir": "/Users/me/Library/Application Support/flint/extensions/acme.jira" },
   "settings": { "site": "acme.atlassian.net", "pollMinutes": 10 },
@@ -234,6 +208,7 @@ A request that times out is cancelled with `$/cancelRequest`; the process keeps 
   "platform": "darwin",
   "sandbox": { "active": true, "network": false, "localSockets": false, "exec": false },
   "capabilities": { "views": ["tree", "list", "table", "form", "chart", "message"], "charts": ["line", "bar", "area"],
+                    "viewFeatures": ["toolbar", "banners", "treeChildren", "itemBadges", "actionStyles", "actionValues", "tabTitle", "formSave"],
                     "secrets": true, "agent": true, "openUrl": true,
                     "decorations": ["diagnostic", "gutter", "inline", "highlight"], "quickFixes": true }
 } }
@@ -241,15 +216,17 @@ A request that times out is cancelled with `$/cancelRequest`; the process keeps 
 
 `capabilities.views` lists the view kinds this Flint draws and `charts` the chart types. A Flint without `table`, `form` or `chart` there refuses a manifest that declares such a panel, so an extension that wants to run on both declares what the older one knows.
 
+`capabilities.viewFeatures` names the additions to view models this Flint draws, one name each: `toolbar` ([Toolbar](#toolbar)), `banners` ([Banners](#banners)), `treeChildren` (inline `children` and `expanded`), `itemBadges` (`severity`, `badge` and multi-line tooltips on items), `actionStyles` (`separator`, `danger`, `inline` on actions), `actionValues` (`value` in [`view/action`](#viewaction)), `tabTitle` ([Tab titles](#tab-titles)) and `formSave` (`save` and long `multiline` fields in [forms](#form-views)). Every Flint that speaks contract 2 has all eight; a later Flint may list more. An extension that needs a feature a Flint lacks answers with a `message` view saying so.
+
 `capabilities.decorations` lists the decoration kinds this Flint draws and `quickFixes` says it sends `editor/action`; a Flint without them has no editor decorations (and ignores `contributes.decorationSets` with a warning).
 
 `roots` are the open workspace folders the user trusts; folders in Restricted Mode are left out. `sandbox.active` says whether the process is confined ([run.sandbox](#runsandbox)); the other three fields are present when it is. Answer:
 
 ```json
-{ "jsonrpc": "2.0", "id": 1, "result": { "contract": 1, "capabilities": {} } }
+{ "jsonrpc": "2.0", "id": 1, "result": { "contract": 2, "capabilities": {} } }
 ```
 
-`contract` is optional; any value other than `1` makes Flint stop the process.
+`contract` is optional; any value other than `2` makes Flint stop the process.
 
 ### initialized
 
@@ -279,34 +256,112 @@ Request, `{}`. Answer `null`; Flint then closes standard input.
 { "jsonrpc": "2.0", "id": 8, "method": "view/resolve", "params": { "view": "acme.jira.board", "key": "sprint-42", "data": { "team": "core" } } }
 ```
 
-Answer with a view model of the kind the panel or tab view declares: a tree or list (below), a [table](#table-views), a [form](#form-views), a [chart](#chart-views), or a message. A tree:
+Answer with a view model of the kind the panel or tab view declares: a tree or list (below), a [table](#table-views), a [form](#form-views), a [chart](#chart-views), or a message. Any of them but a message may also carry a [toolbar](#toolbar) and [banners](#banners), and a tab's a [title](#tab-titles). A tree:
 
 ```json
 { "kind": "tree", "items": [{
-  "id": "ABC-1", "label": "Fix login", "description": "In progress", "tooltip": "ABC-1 · Fix login",
-  "icon": "checkbox", "hasChildren": false,
-  "actions": [{ "id": "open", "label": "Open in Browser" }],
-  "command": { "id": "acme.jira.open", "args": { "key": "ABC-1" } }
+  "id": "payments", "label": "payments", "description": "3 workloads", "tooltip": "payments\nCrashLoopBackOff: api-7d9f",
+  "severity": "error", "badge": "1 problem", "expanded": true,
+  "actions": [{ "id": "logs", "label": "Logs", "inline": true }, { "id": "restart", "label": "Restart", "separator": true, "danger": true }],
+  "children": [
+    { "id": "payments/api", "label": "api", "icon": "ship", "severity": "warning", "badge": "1/2", "hasChildren": true },
+    { "id": "payments/worker", "label": "worker", "icon": "ship", "severity": "ok", "badge": "2/2",
+      "command": { "id": "acme.kube.describe", "args": { "name": "worker" } } }
+  ]
 }] }
 ```
 
 | Field | Rules |
 |---|---|
 | `kind` | The panel's or tab view's `view`, or `message`. Another kind is shown as a message saying so |
-| `items[].id` | Required, unique in the answer, ≤ 256 characters |
-| `label`, `description`, `tooltip` | Plain text (never HTML or Markdown), ≤ 2,000 characters; control characters are removed |
+| `items[].id` | Required, unique in the whole answer (children included), ≤ 256 characters. An item without one, or with one already used, is left out |
+| `label`, `description` | Plain text (never HTML or Markdown), ≤ 2,000 characters; control characters are removed |
+| `tooltip` | Plain text, ≤ 2,000 characters; line breaks are kept, other control characters removed |
 | `icon` | An icon name, else none |
-| `hasChildren` | Trees only |
-| `actions` | ≤ 10, each `{ id (≤ 64), label (≤ 60) }`: the item's context menu, sent back as `view/action` |
+| `severity` | `info`, `ok`, `warning` or `error`: colors the item's icon (and its badge) from the theme. With `severity` and no `icon`, the icon is `dot`. Another value is ignored |
+| `badge` | ≤ 40 characters, plain text: a pill at the end of the row, in the `severity`'s color (neutral without one) |
+| `hasChildren` | Trees only: the node can be opened, and its children come from `view/resolve` with `parent` |
+| `children` | Trees only: the node's children, inline, items of the same shape. A node with `children` (even `[]`) is never resolved with `parent`; an empty list makes it a leaf. At most 8 levels, the top one included: deeper children are left out |
+| `expanded` | Trees only: the node is open the first time Flint sees its id. Once the user opened or closed it, their choice wins for as long as the panel is open, across refreshes |
+| `actions` | ≤ 10 (more are cut), each `{ id (≤ 64), label (≤ 60), separator?, danger?, inline? }`: the item's context menu, sent back as `view/action`. `separator` draws a line before the entry; `danger` draws it as destructive (Flint asks nothing: ask with `window/showMessageRequest` first); `inline` also shows it as a small button on the row, on hover and keyboard focus, for the first 2 such entries |
 | `command` | One of the extension's commands, run on click with `args` (≤ 16 KiB) |
 
-At most 5,000 items per answer; Flint shows the first 5,000 and says so. Instead of its content, any panel or tab may show a message with buttons:
+At most 5,000 items per answer, **counted at all levels**; Flint shows the first 5,000 (depth first, in order) and says so. In a `list`, `hasChildren`, `children` and `expanded` are ignored; `severity`, `badge` and `actions` work as in a tree. An answer for a `parent` (a lazily opened node) holds that node's children; its `toolbar`, `banners` and `title` are ignored. Instead of its content, any panel or tab may show a message with buttons (a message has no toolbar or banners):
 
 ```json
 { "kind": "message", "text": "Sign in to Jira first.", "actions": [{ "id": "signin", "label": "Sign In" }] }
 ```
 
-Everything in a view model is checked and cut to its limits by Flint before it is drawn. Text is plain text everywhere: never HTML or Markdown, control characters removed. An extension can't set a color: badges and chart series take theirs from the theme.
+Everything in a view model is checked and cut to its limits by Flint before it is drawn: what breaks a rule is left out, never an error (`flint-extcheck` fails on anything Flint had to leave out). Text is plain text everywhere: never HTML or Markdown, control characters removed. An extension can't set a color: severities, badges and chart series take theirs from the theme.
+
+#### Toolbar
+
+Controls between a view's header and its content, for `tree`, `list`, `table`, `form` and `chart`, in panels and tabs. They wrap onto more rows when the view is narrow.
+
+```json
+{ "kind": "tree",
+  "toolbar": [
+    { "id": "context", "type": "select", "label": "Context", "value": "prod",
+      "options": [{ "value": "prod", "label": "prod (1234)", "description": "current · aws:prod" }, { "value": "kind-dev" }] },
+    { "id": "view", "type": "choice", "label": "View", "value": "apps",
+      "options": [{ "value": "apps", "label": "Apps" }, { "value": "resources", "label": "Resources" }] },
+    { "id": "namespace", "type": "text", "label": "Namespace", "value": "default", "maxLength": 63 },
+    { "id": "terminal", "type": "button", "label": "Terminal in this context", "icon": "terminal" },
+    { "id": "filter", "type": "filter", "label": "Filter" }
+  ],
+  "items": [ … ] }
+```
+
+| Field | Rules |
+|---|---|
+| `toolbar` | ≤ 8 controls, drawn in order; more are left out |
+| `id` | Required, ≤ 64 characters, unique among the toolbar's controls and the banners' actions |
+| `type` | `select` (a menu, with a search field when it has more than 10 options), `choice` (a segmented control of 2–5 options), `text` (a one-line field; Enter applies it), `button` or `filter`. A control of another type is left out |
+| `label` | Required, ≤ 100: the control's accessible name, a button's tooltip, the placeholder of `text` and `filter` |
+| `value` | `select`, `choice`, `text`: the current value, ≤ 256 characters. A `select`'s or `choice`'s value that isn't one of its options shows no choice. Ignored for `button` and `filter` |
+| `options` | `select`: ≤ 1,000; `choice`: 2–5 (a choice with fewer is left out). Each `{ value (required, ≤ 256, unique), label (≤ 100, default: the value), description? (≤ 200) }` |
+| `maxLength` | `text`: 1–256 (default 256) |
+| `icon` | `button`: an icon name; without one, the label is the button |
+| `disabled` | The control is shown but can't be used |
+
+What each control does:
+
+- **`select`, `choice`, `text`**: the user's choice is sent as [`view/action`](#viewaction) with `item: ""`, `action` the control's id and `value` the new value. Flint sends only an option's value (`select`, `choice`) or a text within `maxLength` without control characters (`text`); it checks it against the control it last drew, so a refused value never reaches the extension. Flint shows the new value at once and resolves the view again once the extension answered without an error, so don't send `view/refresh` for it. An error answer is a toast, and the next resolve shows the extension's value.
+- **`button`**: `view/action` with `item: ""` and the button's id, like a message's button. Nothing is resolved after it: send `view/refresh` when the click changed what is shown.
+- **`filter`**: never sent to the extension. Flint filters what it has loaded itself, case-insensitively: a tree's or list's items by their label (a table's rows by the text of their cells). A tree item is shown when it or a loaded descendant matches, and the ancestors of a match are shown open; children not loaded yet (lazy `hasChildren` nodes) aren't searched. "Nothing matches." replaces an empty result; Escape clears the field. The text stays across refreshes of that panel or tab and is not saved. At most one per toolbar; in a `form` or `chart` it is left out.
+
+#### Banners
+
+Up to 3 notices between the toolbar and the content, each with a severity, text and buttons. Unlike a message, they leave the content in place: a sign-in that expired, partial results, "refreshing…".
+
+```json
+"banners": [
+  { "severity": "error", "text": "You must be logged in to the server (Unauthorized)", "actions": [{ "id": "aws-refresh", "label": "Refresh AWS credentials" }] },
+  { "severity": "info", "text": "Loading pods…", "busy": true }
+]
+```
+
+| Field | Rules |
+|---|---|
+| `banners` | ≤ 3; more are left out |
+| `severity` | `info` (default), `ok`, `warning` or `error`: the color, from the theme |
+| `text` | Required, ≤ 2,000 characters, plain text; line breaks are kept, other control characters removed |
+| `actions` | ≤ 3, each `{ id (≤ 64), label (≤ 60) }`; a click sends `view/action` with `item: ""` and the action's id. Ids are unique among the toolbar's controls and the banners' actions |
+| `busy` | A spinner before the text |
+
+#### Tab titles
+
+A view model for a tab may carry `"title"` (≤ 100 characters, plain text): Flint sets the tab's title to it, without focusing the tab or resetting it (as calling `window/openTab` again would). A message may carry one too. In a panel it is ignored.
+
+#### Slow sources
+
+`view/resolve` has 5 seconds. An extension whose data takes longer (a `kubectl` call on a slow cluster, a remote API) doesn't make Flint wait:
+
+1. Answer `view/resolve` at once from what you have: the last result you kept, or an empty tree or list, with a banner `{ "severity": "info", "text": "Loading…", "busy": true }`.
+2. Fetch in the background, outside the request.
+3. When the data arrives, keep it and send `view/refresh { view, key? }`. Flint resolves again, keeping what the user opened, and you answer from the fresh data without the banner (or with an `error` banner and the old data, if the fetch failed).
+
+While a view is on screen ([`view/visible`](#viewvisible)) you may refresh it on a timer the same way; stop when it is hidden.
 
 #### Table views
 
@@ -333,7 +388,7 @@ Everything in a view model is checked and cut to its limits by Flint before it i
 | `rows` | ≤ 5,000; Flint shows the first 5,000 and says so. `id` required, unique, ≤ 256 characters; a row without one is left out |
 | `rows[].cells` | An object by column id. `text` and `badge`: a string ≤ 2,000 characters (a number or boolean is shown as written); `number`: a JSON number; `date`: an ISO 8601 date (`2026-11-01`) or date and time (`2026-11-01T09:30:00Z`; without a zone it is UTC). A missing value, or one of another type, is an empty cell. Keys that aren't columns are ignored |
 | `rows[].command` | One of the extension's commands, run with `args` (≤ 16 KiB) on Enter or a double click |
-| `actions`, `rows[].actions` | ≤ 10 each, `{ id (≤ 64), label (≤ 60) }`: the row's context menu, sent as [`view/action`](#viewaction) with the row's id as `item`. A row's own `actions` replace the table's for that row |
+| `actions`, `rows[].actions` | ≤ 10 each, `{ id (≤ 64), label (≤ 60), separator?, danger?, inline? }` as for [items](#viewresolve): the row's context menu, sent as [`view/action`](#viewaction) with the row's id as `item`. A row's own `actions` replace the table's for that row |
 | `sort` | `{ "column", "descending"? }`: the order the table is first shown in. Without it, the order of `rows` |
 
 Flint sorts the rows itself when the user clicks a column header (ascending, descending, then the extension's order again): numbers by value, dates by time, text without case and with the numbers in it by value, empty cells last. The extension is not asked again. Rows are drawn as they scroll into view, so 5,000 rows cost no more than 50. There is no paging: an extension with more rows filters or summarizes them.
@@ -341,8 +396,8 @@ Flint sorts the rows itself when the user clicks a column header (ascending, des
 #### Form views
 
 ```json
-{ "kind": "form", "id": "comment", "description": "Add a comment to ABC-1.", "submit": "Add Comment",
-  "fields": [{ "id": "comment", "type": "string", "title": "Comment", "multiline": true, "maxLength": 4000, "required": true },
+{ "kind": "form", "id": "comment", "description": "Add a comment to ABC-1.", "submit": "Add Comment", "save": true,
+  "fields": [{ "id": "comment", "type": "string", "title": "Comment", "multiline": true, "maxLength": 20000, "required": true },
              { "id": "notify", "type": "boolean", "title": "Notify watchers", "default": true },
              { "id": "priority", "type": "string", "enum": ["low", "normal", "high"], "value": "normal" },
              { "id": "token", "type": "string", "title": "API token", "secret": true }] }
@@ -355,11 +410,13 @@ A field is a property of the [settings schema](#contributessettings), with the s
 | `id` | Required: letters, digits, dashes and underscores (≤ 40), unique in the form. The key of the value in `form/submit` |
 | `value` | The value to show. One the field's rules refuse is replaced with `default` |
 | `required` | Text and lists may not be empty |
-| `multiline` | A text field of several lines (strings without `enum`) |
+| `multiline` | A text field of several lines (strings without `enum`). Its `maxLength` may be up to 262,144 characters (256 Ki) instead of 4,096 |
 | `secret` | A password field (strings without `enum`). Flint never shows a value in it: `value` and `default` are dropped, so the field always starts empty, and what the user types is sent with the submit only. Flint stores it nowhere; keep it with [`secrets/set`](#requests) |
 | `placeholder` | Dim text in an empty field, ≤ 100 characters |
 
-At most 50 fields. `maxLength` above 4,096 is lowered to 4,096, the longest text a field holds. `submit` is the button's label (≤ 60, default "Submit"); `description` is plain text above the fields (≤ 2,000). `id` (≤ 64) is for the extension's own use. Keywords Flint doesn't know are ignored; a field it can't draw (an unknown `type`, a `default` its own rules refuse, a title with control characters) makes the whole form a message that names the field, so it is noticed while developing. The read-only Markdown field and the `select` type of the design are not part of the contract: use `enum` for a menu.
+At most 50 fields. `maxLength` above 4,096 is lowered to 4,096, the longest text a one-line field holds; for a `multiline` field the limit is 262,144 (a `default` is still checked against 4,096: give a long text as `value`). All values of one submit together are at most 1 MiB. `submit` is the button's label (≤ 60, default "Submit"); `description` is plain text above the fields (≤ 2,000). `id` (≤ 64) is for the extension's own use.
+
+In a tab, Flint shows the tab as unsaved (a dot) while a value differs from the one it last drew, and clears it after an accepted submit; closing the tab doesn't ask. With `"save": true`, Flint's Save shortcut (⌘S / Ctrl+S) submits the form while its tab is focused, as its button would. `save` is ignored in a panel. Keywords Flint doesn't know are ignored; a field it can't draw (an unknown `type`, a `default` its own rules refuse, a title with control characters) makes the whole form a message that names the field, so it is noticed while developing. The read-only Markdown field and the `select` type of the design are not part of the contract: use `enum` for a menu.
 
 Submitting sends [`form/submit`](#formsubmit).
 
@@ -387,9 +444,10 @@ More series or points than that are cut, and the chart says so. Lines and areas 
 
 ```json
 { "jsonrpc": "2.0", "id": 9, "method": "view/action", "params": { "view": "acme.jira.issues", "item": "ABC-1", "action": "open" } }
+{ "jsonrpc": "2.0", "id": 10, "method": "view/action", "params": { "view": "acme.kube.panel", "item": "", "action": "namespace", "value": "payments" } }
 ```
 
-`item` is the id of a tree or list item or of a table's row, and `""` for a message's button. For a tab of a tab view, `key` names the tab. Answer `null`.
+`item` is the id of a tree or list item or of a table's row, and `""` for a message's button, a banner's action or a toolbar control; `action` is the action's or control's id. `value` (a string) is present only for a [toolbar](#toolbar) `select`, `choice` or `text`: the value the user chose, already checked by Flint against what it drew. For a tab of a tab view, `key` names the tab. Answer `null`; an error answer is shown as a toast. Timeout 30 s.
 
 ### form/submit
 
@@ -445,16 +503,7 @@ Sent when a folder is opened, attached, removed, trusted or untrusted.
 { "jsonrpc": "2.0", "method": "view/visible", "params": { "view": "acme.jira.issues", "visible": true } }
 ```
 
-If the extension refreshes a view on a timer, it should do so only while the view is visible. For a tab view (declarative or webview), `key` names the tab.
-
-### webview/request
-
-A page's `flint.request(method, params)`. The result (any JSON, ≤ 4 MiB) resolves the page's promise; an error rejects it with the error's message. Timeout: 30 s.
-
-```json
-{ "jsonrpc": "2.0", "id": 9, "method": "webview/request",
-  "params": { "view": "example.notes.note", "key": "2", "method": "save", "params": { "title": "Plan", "text": "…" } } }
-```
+If the extension refreshes a view on a timer, it should do so only while the view is visible. For a tab view, `key` names the tab.
 
 ### editor/opened, editor/changed, editor/closed
 
@@ -506,9 +555,8 @@ At most 1,000 edits and 1 MiB of text. Flint applies the edits as one change (on
 | Method | Params | Notes |
 |---|---|---|
 | `status/update` | `{ "id", "text", "tooltip"?, "command"?, "severity"? }` | `id` is a declared status item; `text` ≤ 40 characters (`""` hides the item); `command` one of the extension's commands, run on click; `severity` `info`, `warning` or `error` |
-| `view/refresh` | `{ "view", "key"?, "item"? }` | Flint resolves the panel again, with the nodes the user expanded. For a table, form or chart tab view, `key` refreshes one tab and no `key` every open tab of the view. A view that isn't in the manifest, or a webview, is a line in the log |
+| `view/refresh` | `{ "view", "key"?, "item"? }` | Flint resolves the panel again, with the nodes the user expanded and the filter's text. For a tab view, `key` refreshes one tab and no `key` every open tab of the view. A view that isn't in the manifest is a line in the log |
 | `window/showMessage` | `{ "type": "info" \| "warning" \| "error", "message" }` | A toast, prefixed with the extension's name; ≤ 1,000 characters; at most 5 per 10 seconds |
-| `webview/post` | `{ "view", "key"?, "message" }` | `message` (any JSON, ≤ 4 MiB) reaches `flint.onMessage` in the view's frames: the tab with that key, or every frame of the view without one |
 | `editor/setDecorations` | `{ "set", "path", "version"?, "decorations" }` | Replaces what a decoration set shows in one open document; needs `workspace.read`. See [Editor decorations](#editor-decorations) |
 | `editor/clearDecorations` | `{ "set", "path"? }` | Removes a set's decorations from one document, or from all |
 | `log` | `{ "level", "message" }` | A line in the extension's log |
@@ -584,5 +632,13 @@ How Flint treats a publish:
 
 ## Versioning
 
-- `contract` is a major version. Flint supports one major version at a time and says so when a manifest asks for another.
+- `contract` is a major version. Flint supports one major version at a time and says so when a manifest asks for another, or when `initialize` is answered with another.
 - Within a major version, changes are additive only: new methods, new optional fields, new view kinds, new contribution points, announced in `initialize`'s `capabilities`. A side that doesn't know a method answers `-32601`, and callers must cope with that. Unknown fields are ignored.
+
+### What changed in contract 2
+
+Contract 2 is not compatible with 1: a contract-1 manifest is refused, and so is the answer `"contract": 1` to `initialize`. To move an extension, set `"contract": 2` in the manifest (and in `initialize`'s answer, if you send one) and, if it had any, replace its webviews:
+
+- **Removed:** webviews: `"view": "webview"`, the `"webview": { "html" }` key of panels and tab views, `webview/request`, `webview/post`, `window.flint` and the pages' bridge. Flint draws every panel and tab itself; nothing of the extension's runs in Flint's window. `webview/post` is now an unknown notification (a line in the log).
+- **Added**, all optional, all in the answer to `view/resolve` or in `view/action`: a [toolbar](#toolbar) of controls (with a filter Flint runs itself) and [banners](#banners) above any view; inline `children`, `expanded`, `severity`, `badge` and multi-line tooltips on tree items; `separator`, `danger` and `inline` on actions; `value` in [`view/action`](#viewaction); a tab's [title](#tab-titles) from its view model; `save` and 256 Ki-character `multiline` fields in [forms](#form-views); the icons `dot`, `star`, `plus`, `alert` and `sparkles`; `capabilities.viewFeatures`. A data source slower than `view/resolve`'s 5 seconds [answers from its cache and refreshes](#slow-sources).
+- **Unchanged:** everything else, including data-only extensions (themes, languages), which only need the new `contract`.

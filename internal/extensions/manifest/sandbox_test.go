@@ -6,7 +6,7 @@ import (
 )
 
 func sandboxManifest(run string) string {
-	return `{"contract": 1, "id": "acme.ext", "name": "Ext", "version": "1.0.0", "run": ` + run + `,
+	return `{"contract": 2, "id": "acme.ext", "name": "Ext", "version": "1.0.0", "run": ` + run + `,
 	  "contributes": {"commands": [{"id": "acme.ext.go", "title": "Go"}]}}`
 }
 
@@ -107,7 +107,7 @@ func TestSandboxState(t *testing.T) {
 	}
 	// A manifest written before the field existed parses as before, and one
 	// with only data has nothing to confine.
-	m, err := Parse([]byte(`{"contract": 1, "id": "acme.theme", "name": "T", "version": "1.0.0", "contributes": {"themes": [{"id": "acme.theme.dark", "label": "D", "base": "dark", "colors": {"--bg": "#000000"}}]}}`))
+	m, err := Parse([]byte(`{"contract": 2, "id": "acme.theme", "name": "T", "version": "1.0.0", "contributes": {"themes": [{"id": "acme.theme.dark", "label": "D", "base": "dark", "colors": {"--bg": "#000000"}}]}}`))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,10 +11,10 @@ import (
 	"time"
 )
 
-const themeManifest = `{"contract":1,"id":"acme.theme","name":"Acme Theme","version":"1.0.0","run":{},
+const themeManifest = `{"contract":2,"id":"acme.theme","name":"Acme Theme","version":"1.0.0","run":{},
 "contributes":{"themes":[{"id":"acme.theme.dark","label":"Acme Dark","base":"dark","colors":{"--bg-editor":"#000000"}}]}}`
 
-const toolManifest = `{"contract":1,"id":"acme.tool","name":"Acme Tool","version":"0.2.0","run":{"command":"tool"},
+const toolManifest = `{"contract":2,"id":"acme.tool","name":"Acme Tool","version":"0.2.0","run":{"command":"tool"},
 "activation":["onCommand:acme.tool.run"],"permissions":["workspace.read"],
 "contributes":{"commands":[{"id":"acme.tool.run","title":"Run"}]}}`
 
@@ -99,7 +99,7 @@ func TestRefreshPullsNewCommits(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(repo, "theme2", "flint-extension.json"),
-		`{"contract":1,"id":"acme.theme2","name":"Another","version":"1.0.0","run":{},"contributes":{"themes":[]}}`)
+		`{"contract":2,"id":"acme.theme2","name":"Another","version":"1.0.0","run":{},"contributes":{"themes":[]}}`)
 	run(t, repo, "add", ".")
 	run(t, repo, "commit", "--quiet", "-m", "more")
 	if l, _ := c.List(context.Background()); len(l.Entries) != len(first.Entries) {
@@ -229,7 +229,7 @@ func TestRefreshWaitsForAnInstall(t *testing.T) {
 func TestListReclonesAnotherURL(t *testing.T) {
 	first, second := newRepo(t), newRepo(t)
 	write(t, filepath.Join(second, "extra", "flint-extension.json"),
-		`{"contract":1,"id":"acme.extra","name":"Extra","version":"1.0.0","run":{},"contributes":{"themes":[]}}`)
+		`{"contract":2,"id":"acme.extra","name":"Extra","version":"1.0.0","run":{},"contributes":{"themes":[]}}`)
 	run(t, second, "add", ".")
 	run(t, second, "commit", "--quiet", "-m", "extra")
 	dir := filepath.Join(t.TempDir(), "repo")

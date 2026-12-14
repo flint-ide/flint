@@ -40,7 +40,7 @@ func main() {
 		reply := map[string]any{"jsonrpc": "2.0", "id": req.ID}
 		switch req.Method {
 		case "initialize":
-			reply["result"] = map[string]any{"contract": 1, "capabilities": map[string]any{}}
+			reply["result"] = map[string]any{"contract": 2, "capabilities": map[string]any{}}
 		case "view/resolve":
 			reply["result"] = map[string]any{"kind": "list", "items": []any{
 				map[string]any{"id": "1", "label": "Hello from Go", "icon": "files"},

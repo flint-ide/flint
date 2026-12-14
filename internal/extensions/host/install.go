@@ -250,9 +250,6 @@ func installMessage(m *manifest.Manifest) string {
 	if len(m.Run.Env) > 0 {
 		fmt.Fprintf(&b, "Reads from your environment: %s\n", strings.Join(m.Run.Env, ", "))
 	}
-	if m.HasWebviews() {
-		b.WriteString("Shows its own UI in Flint (webviews, in a sandboxed frame without network)\n")
-	}
 	if sets := m.Contributes.DecorationSets; len(sets) > 0 {
 		titles := make([]string, len(sets))
 		unsaved := false

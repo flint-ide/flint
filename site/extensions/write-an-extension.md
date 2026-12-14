@@ -27,7 +27,7 @@ Make a folder `hello` with this `flint-extension.json`:
 
 ```json
 {
-  "contract": 1,
+  "contract": 2,
   "id": "me.hello",
   "name": "Hello",
   "version": "0.1.0",
@@ -41,7 +41,7 @@ Make a folder `hello` with this `flint-extension.json`:
 }
 ```
 
-- `contract` is the version of the extension contract; this Flint speaks `1`.
+- `contract` is the version of the extension contract; this Flint speaks `2` (contract 1, which had webviews, is refused: see [What changed in contract 2](protocol.md#what-changed-in-contract-2)).
 - `id` is `publisher.name` in lower-case letters, digits and dashes. Every id the extension contributes starts with it (`me.hello.greet`), so it can't collide with Flint's own or another extension's.
 - `run.command` is a path inside the folder. Flint runs it directly, never through a shell or `PATH`, so a script needs a `#!` line and the executable bit.
 
@@ -64,7 +64,7 @@ for line in sys.stdin:
     msg = json.loads(line)
     method, id = msg.get("method"), msg.get("id")
     if method == "initialize":
-        reply(id, {"contract": 1, "capabilities": {}})
+        reply(id, {"contract": 2, "capabilities": {}})
     elif method == "view/resolve":
         reply(id, {"kind": "list", "items": [{"id": "1", "label": "Hello from Python", "icon": "files"}]})
     elif method == "command/execute":
@@ -116,8 +116,43 @@ Change the panel's `view` to `tree` and return items with `hasChildren`. Flint a
 
 - `command` runs when the item is clicked: Flint sends `command/execute` with its `args`. It must be one of your own commands.
 - `actions` are the item's context menu: Flint sends `view/action` with the item and action ids.
-- `icon` is a name from Flint's icon set (`files`, `search`, `branch`, `database`, `checkbox`, `terminal`, `sum`, `puzzle` and a few others); an unknown name shows no icon.
+- `icon` is a name from Flint's icon set (`files`, `search`, `branch`, `database`, `checkbox`, `terminal`, `sum`, `puzzle`, `dot`, `star`, `plus`, `alert`, `sparkles` and a few others); an unknown name shows no icon.
 - When the content changes, send the `view/refresh` notification and Flint asks again.
+
+When you already have the whole tree (one API call returns everything), send the children inline instead of waiting for `parent`, open the nodes that matter and mark their state:
+
+```json
+{ "kind": "tree", "items": [
+  { "id": "payments", "label": "payments", "severity": "error", "badge": "1 problem", "expanded": true,
+    "tooltip": "payments\nCrashLoopBackOff: api-7d9f",
+    "children": [{ "id": "payments/api", "label": "api", "severity": "warning", "badge": "1/2" }],
+    "actions": [{ "id": "logs", "label": "Logs", "inline": true },
+                { "id": "restart", "label": "Restart", "separator": true, "danger": true }] }
+] }
+```
+
+- `children` are the node's children (at most 8 levels; all items at all levels count towards the 5,000 of an answer); `expanded` opens a node the first time it is shown, after that the user's choice wins.
+- `severity` (`info`, `ok`, `warning`, `error`) colors the icon (a `dot` when there is none) and `badge` (≤ 40 characters) is a pill at the end of the row. Tooltips keep their line breaks.
+- In `actions`, `separator` draws a line before an entry, `danger` draws it as destructive (Flint asks nothing: ask with `window/showMessageRequest` before you delete), and `inline` also shows it as a button on the row (2 at most).
+
+### Above the content: a toolbar and banners
+
+Any panel or tab can put controls above its content and up to 3 notices between them and the content:
+
+```json
+{ "kind": "tree", "items": [ … ],
+  "toolbar": [
+    { "id": "namespace", "type": "select", "label": "Namespace", "value": "default",
+      "options": [{ "value": "default" }, { "value": "payments" }] },
+    { "id": "new", "type": "button", "label": "New", "icon": "plus" },
+    { "id": "filter", "type": "filter", "label": "Filter" }
+  ],
+  "banners": [{ "severity": "warning", "text": "Signed out.", "actions": [{ "id": "signin", "label": "Sign In" }] }] }
+```
+
+- A `select`, `choice` or `text` control sends `view/action` with `item: ""`, the control's id as `action` and the new `value`; Flint resolves the view again after you answer, so answer from the new value. A `button` and a banner's action send `view/action` with `item: ""` and their id.
+- A `filter` never reaches you: Flint filters the loaded items by their label itself.
+- If your data is slow, answer `view/resolve` from what you have with a banner `{ "text": "Loading…", "busy": true }` and send `view/refresh` when the data is there ([Slow sources](protocol.md#slow-sources)). `view/resolve` has 5 seconds.
 
 A panel can also be a table, a form or a chart: see [Tables, forms and charts](#13-tables-forms-and-charts).
 
@@ -180,7 +215,7 @@ Requests your program can send to Flint, each needing a permission declared in t
 | `window/openUrl` | none | Opens an `http(s)` link in the browser (Flint asks the user the first time per site) |
 | `window/openTerminal` | `terminal` | Opens a terminal tab in a trusted workspace folder that runs a command you give |
 
-Your program also gets a private folder for its own data in `FLINT_EXTENSION_DATA`, and the variables of the user's environment it names in the manifest's `run.env` (for example `["KUBECONFIG"]`). For a panel or tab drawn by your own HTML, see [Webviews](protocol.md#webviews) and the [`notes`](https://github.com/flint-ide/flint/tree/main/examples/extensions/notes) example.
+Your program also gets a private folder for its own data in `FLINT_EXTENSION_DATA`, and the variables of the user's environment it names in the manifest's `run.env` (for example `["KUBECONFIG"]`). An extension can't show its own HTML: everything it shows is a view Flint draws (the [`notes`](https://github.com/flint-ide/flint/tree/main/examples/extensions/notes) example is a list with a toolbar and a form tab that saves).
 
 A request without its permission fails with error `-32001`. The user sees the permissions when installing, so ask only for what you need. If your program talks to the network, declare `network:<host>` so users know where; Flint shows the hosts but can't limit the program to them.
 
@@ -384,6 +419,8 @@ When the user submits, Flint checks every value against its field and sends you 
 
 Answer `{}` to accept, or `{ "errors": { "token": "was rejected by the server" }, "error": "Not signed in." }`: the messages appear under the fields and above the button. A `secret` field is a password field that always starts empty: Flint never shows a value in it, sends what the user typed with the submit only and keeps it nowhere. Store it with `secrets/set` (permission `secrets`), never in a file or a setting.
 
+A form in a tab can be an editor: a `multiline` field holds up to 262,144 characters (`maxLength`), `"save": true` lets the user submit with ⌘S / Ctrl+S, and the tab shows an unsaved dot while a value differs from what you sent. The [`notes`](https://github.com/flint-ide/flint/tree/main/examples/extensions/notes) example does this.
+
 **A chart** is a `line`, `bar` or `area` chart of up to 10 series of 2,000 points, each point `[x, y]`:
 
 ```json
@@ -404,9 +441,9 @@ Answer `{}` to accept, or `{ "errors": { "token": "was rejected by the server" }
 { "jsonrpc": "2.0", "id": 3, "method": "window/openTab", "params": { "view": "me.hello.chart", "key": "files", "title": "Files by Type" } }
 ```
 
-Flint opens the tab (or focuses the one with that key) and sends `view/resolve` with `view`, `key` and the tab's `data`; the key is how one view shows different things in different tabs. `view/refresh` with a `key` reloads one tab, without it every tab of the view. With `restore`, the tab comes back with the session and is resolved when it is first shown, so answer `view/resolve` for any key, with a `message` view when the key means nothing any more.
+Flint opens the tab (or focuses the one with that key) and sends `view/resolve` with `view`, `key` and the tab's `data`; the key is how one view shows different things in different tabs. A `"title"` in your answer renames the tab (for example after the user renamed what it shows). `view/refresh` with a `key` reloads one tab, without it every tab of the view. With `restore`, the tab comes back with the session and is resolved when it is first shown, so answer `view/resolve` for any key, with a `message` view when the key means nothing any more.
 
-Any of these may answer `{ "kind": "message", "text": "…", "actions": […] }` instead, for empty and sign-in states. `initialize`'s `capabilities.views` and `capabilities.charts` list what the running Flint draws. Every field and limit is in the [protocol reference](protocol.md#table-views); the [`stats`](https://github.com/flint-ide/flint/tree/main/examples/extensions/stats) example has a table panel and a chart tab.
+Any of these may answer `{ "kind": "message", "text": "…", "actions": […] }` instead, for empty and sign-in states. `initialize`'s `capabilities.views`, `capabilities.charts` and `capabilities.viewFeatures` list what the running Flint draws. Every field and limit is in the [protocol reference](protocol.md#table-views); the [`stats`](https://github.com/flint-ide/flint/tree/main/examples/extensions/stats) example has a table panel and a chart tab.
 ## Publish your extension
 
 Three ways, from the widest to the narrowest. In every one, users get the same checks: Flint validates the manifest, shows the permissions and the sandbox before it installs anything, and asks for confirmation each time.
@@ -460,10 +497,10 @@ Then **Refresh** shows the source's extensions, each marked with the source's na
 
 ## Checklist before you share an extension
 
-- The manifest has `contract`, a `publisher.name` id, `name` and a `major.minor.patch` version.
+- The manifest has `"contract": 2`, a `publisher.name` id, `name` and a `major.minor.patch` version.
 - The program starts in under 10 seconds and answers `initialize`; `view/resolve` answers in under 5 seconds; other requests in under 30 (agent tools: 120).
 - Nothing but protocol messages on standard output; one message is at most 4 MiB.
 - The program exits when its standard input closes.
 - `run.sandbox` is declared: `{}` if the program only needs its own folder, its data folder and Flint; otherwise the paths, `network`, `localSockets` and `exec` it needs; `"mode": "none"` only when it can't work confined.
 - Build the program for both macOS and Linux if you can, using `run.darwin` and `run.linux` for separate binaries.
-- Run the contract checker from a Flint checkout: `go run ./cmd/flint-extcheck path/to/hello`. It checks the manifest and webview files with Flint's own code, then starts the program (in its sandbox, on a system that has one), sends `initialize`, resolves every declarative panel and tab view (a table, form or chart Flint can't draw, or one that is cut, fails the check), submits every form with the values it shows and lists the agent tools. It prints the sandbox the program ran in, and a wrong `run.sandbox` fails the check. The [flint-ide/extensions](https://github.com/flint-ide/extensions) repository runs it in CI; a Go extension there is built by Flint on the user's machine when they install it from Settings ▸ Extensions.
+- Run the contract checker from a Flint checkout: `go run ./cmd/flint-extcheck path/to/hello`. It checks the manifest with Flint's own code, then starts the program (in its sandbox, on a system that has one), sends `initialize`, resolves every panel and tab view (a view Flint can't draw, or anything Flint has to cut or leave out of it, fails the check), sends every toolbar `select`, `choice` and `text` its own value (never presses a button), submits every form with the values it shows and lists the agent tools. It prints the sandbox the program ran in, and a wrong `run.sandbox` fails the check. The [flint-ide/extensions](https://github.com/flint-ide/extensions) repository runs it in CI; a Go extension there is built by Flint on the user's machine when they install it from Settings ▸ Extensions.

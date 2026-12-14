@@ -159,10 +159,17 @@ func (a *API) ResolveView(id, view, key string, data json.RawMessage) (host.View
 	return a.host.ResolveView(a.ctx(), id, view, key, data, "")
 }
 
-// ViewAction sends the choice of a row's or a message's action in a panel
-// (key "") or a tab.
+// ViewAction sends the choice of a row's, a message's or a banner's action,
+// or a toolbar button, in a panel (key "") or a tab.
 func (a *API) ViewAction(id, view, key, item, action string) error {
 	return a.host.ViewAction(a.ctx(), id, view, key, item, action)
+}
+
+// ViewControl sends a toolbar control's new value (a select's or choice's
+// option, or a text) in a panel (key "") or a tab, once Go checked it against
+// the control it last drew; the frontend resolves the view again after it.
+func (a *API) ViewControl(id, view, key, control, value string) error {
+	return a.host.ViewControl(a.ctx(), id, view, key, control, value)
 }
 
 // SubmitForm sends a form view's values (a JSON object by field id) to the
@@ -204,17 +211,4 @@ func (a *API) EditorClosed(path string) { a.host.EditorClosed(path) }
 // chose on one of its decorations.
 func (a *API) EditorAction(id string, req host.ActionRequest) (host.ActionResult, error) {
 	return a.host.EditorAction(a.ctx(), id, req)
-}
-
-// WebviewHTML returns a webview's HTML file, to show in a sandboxed frame.
-func (a *API) WebviewHTML(id, view string) (string, error) { return a.host.WebviewHTML(id, view) }
-
-// WebviewRequest relays a webview's flint.request to its extension's process.
-func (a *API) WebviewRequest(id, view, key, method string, params json.RawMessage) (json.RawMessage, error) {
-	return a.host.WebviewRequest(a.ctx(), id, view, key, method, params)
-}
-
-// SetWebviewVisible tells the host a webview panel or tab was shown or hidden.
-func (a *API) SetWebviewVisible(id, view, key string, visible bool) error {
-	return a.host.SetWebviewVisible(id, view, key, visible)
 }

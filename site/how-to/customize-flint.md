@@ -48,7 +48,7 @@ A minimal theme extension:
 
 ```json
 {
-  "contract": 1,
+  "contract": 2,
   "id": "me.nord",
   "name": "Nord",
   "version": "1.0.0",

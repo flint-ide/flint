@@ -37,7 +37,7 @@ type Info struct {
 	StatusItems     []StatusItemInfo   `json:"statusItems"`
 	Settings        *manifest.Schema   `json:"settings"`
 	AgentTools      []ToolInfo         `json:"agentTools"`
-	// TabViews are the kinds of tabs the extension opens (webviews).
+	// TabViews are the kinds of tabs the extension opens (window/openTab).
 	TabViews []manifest.TabView `json:"tabViews"`
 	// Themes are color themes, already checked with the custom theme rules.
 	Themes []manifest.Theme `json:"themes"`

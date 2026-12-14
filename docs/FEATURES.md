@@ -534,7 +534,7 @@ IntelliJ-style `.http` / `.rest` files with requests to your own APIs.
 
 ## Infrastructure panels
 
-Docker / Compose, Kubernetes and AWS Profiles are not part of Flint any more: they are extensions in [flint-ide/extensions](https://github.com/flint-ide/extensions) (`docker/`, `kubernetes/`, `aws/`; ids `flint.docker`, `flint.kubernetes`, `flint.aws`), installed with **Install Extension from Folder…**. They use webview panels, terminal tabs (logs, shells, logins, port forwards and context or profile terminals run the CLIs there) and `run.env` for `DOCKER_HOST`, `KUBECONFIG` and the AWS variables. Their settings are their own Settings pages, stored under `extensions.flint.<name>`. Guides: [Docker](../site/guides/docker.md), [Kubernetes](../site/guides/kubernetes.md), [AWS](../site/guides/aws.md).
+Docker / Compose, Kubernetes and AWS Profiles are not part of Flint any more: they are extensions in [flint-ide/extensions](https://github.com/flint-ide/extensions) (`docker/`, `kubernetes/`, `aws/`; ids `flint.docker`, `flint.kubernetes`, `flint.aws`), installed with **Install Extension from Folder…**. Docker and AWS draw tree panels and Kubernetes (0.2.1) a webview panel, which extension contract 2 removes (its contract-2 version is a tree with a toolbar); they use terminal tabs (logs, shells, logins, port forwards and context or profile terminals run the CLIs there) and `run.env` for `DOCKER_HOST`, `KUBECONFIG` and the AWS variables. Their settings are their own Settings pages, stored under `extensions.flint.<name>`. Guides: [Docker](../site/guides/docker.md), [Kubernetes](../site/guides/kubernetes.md), [AWS](../site/guides/aws.md).
 
 ## Settings and macOS integration
 

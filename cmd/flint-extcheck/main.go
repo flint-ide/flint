@@ -1,9 +1,10 @@
 // Command flint-extcheck checks extension folders against this Flint's
-// extension contract, with the same code Flint runs: the manifest rules, the
-// webview files, and a run of the program through the extension host
-// (install, initialize, every declarative panel and tab view resolved and
-// every form submitted, a file opened for
-// every decoration set, agent tools listed, shutdown). It is what the flint-ide/extensions CI runs.
+// extension contract, with the same code Flint runs: the manifest rules and a
+// run of the program through the extension host (install, initialize, every
+// panel and tab view resolved, nothing in the answers cut, every toolbar
+// control with a value sent its own value and every form submitted, a file
+// opened for every decoration set, agent tools listed, shutdown). It is what
+// the flint-ide/extensions CI runs.
 //
 //	go run ./cmd/flint-extcheck path/to/extension [more folders…]
 //
@@ -106,31 +107,11 @@ func check(dir string) (r report) {
 	if len(m.Contributes.Unsupported) > 0 {
 		r.fail("contribution points this Flint doesn't offer: %s", strings.Join(m.Contributes.Unsupported, ", "))
 	}
-	for _, view := range webviews(m) {
-		if _, err := m.ReadWebview(dir, view); err != nil {
-			r.fail("%v", err)
-		}
-	}
 	if !m.HasProgram() {
 		return r // data only: nothing runs
 	}
 	runChecks(&r, dir, m)
 	return r
-}
-
-func webviews(m *manifest.Manifest) []string {
-	var out []string
-	for _, p := range m.Contributes.Panels {
-		if p.Webview != nil {
-			out = append(out, p.ID)
-		}
-	}
-	for _, t := range m.Contributes.TabViews {
-		if t.Webview != nil {
-			out = append(out, t.ID)
-		}
-	}
-	return out
 }
 
 // runChecks installs the folder into a scratch Flint and drives the program.
@@ -161,35 +142,22 @@ func runChecks(r *report, dir string, m *manifest.Manifest) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
-	// Each declarative panel must answer view/resolve (a message view is a
-	// fine answer when there is nothing to show; an error is not).
+	// Each panel must answer view/resolve (a message view is a fine answer
+	// when there is nothing to show; an error is not).
 	for _, p := range m.Contributes.Panels {
-		if p.Webview != nil {
-			if _, err := h.WebviewHTML(m.ID, p.ID); err != nil {
-				r.fail("webview %s: %v", p.ID, err)
-			}
-			// A page's request starts the program; any answer (an error for an
-			// unknown method included) shows it initialized and answers webview/request.
-			if _, err := h.WebviewRequest(ctx, m.ID, p.ID, "", "flint.extcheck/ping", nil); err != nil && !answered(err) {
-				r.fail("webview %s: webview/request: %v", p.ID, err)
-			}
-			continue
-		}
 		checkView(ctx, r, h, m, "panel", p.ID, "", p.View)
 	}
-	// A declarative tab view is resolved as a tab with the key "extcheck" and
-	// no data would be: the program must answer for a tab it doesn't know
-	// (a message view is a fine answer).
+	// A tab view is resolved as a tab with the key "extcheck" and no data
+	// would be: the program must answer for a tab it doesn't know (a message
+	// view is a fine answer).
 	for _, t := range m.Contributes.TabViews {
-		if t.Webview == nil {
-			checkView(ctx, r, h, m, "tab view", t.ID, "extcheck", t.View)
-		}
+		checkView(ctx, r, h, m, "tab view", t.ID, "extcheck", t.View)
 	}
 	checkDecorationSets(ctx, r, h, m, project)
 
 	// No panel to resolve: start it through its first command's activation
-	// only when it declares onStartup; otherwise a webview or tool start is
-	// enough to see it initialize.
+	// only when it declares onStartup; otherwise a tool start is enough to
+	// see it initialize.
 	if len(m.Contributes.Panels) == 0 && len(m.Contributes.AgentTools) > 0 {
 		h.StartAtLaunch()
 	}
@@ -213,10 +181,12 @@ func runChecks(r *report, dir string, m *manifest.Manifest) {
 	}
 }
 
-// checkView resolves a declarative panel or tab: the answer must be a view
-// of the declared kind that Flint can draw, or a message. A form is then
-// submitted with the values it shows: the program must answer form/submit
-// (refusing the values is a fine answer; an error is not).
+// checkView resolves a panel or tab: the answer must be a view of the
+// declared kind that Flint can draw without cutting anything, or a message.
+// Each toolbar control with a value is then sent the value it shows
+// (view/action with value; buttons are never pressed, they act), and a form
+// is submitted with the values it shows: the program must answer both
+// (refusing the form's values is a fine answer; an error is not).
 func checkView(ctx context.Context, r *report, h *host.Host, m *manifest.Manifest, what, id, key, kind string) {
 	v, err := h.ResolveView(ctx, m.ID, id, key, nil, "")
 	if err != nil {
@@ -230,7 +200,18 @@ func checkView(ctx context.Context, r *report, h *host.Host, m *manifest.Manifes
 		r.fail("%s %s: %s", what, id, v.Text)
 	}
 	if v.Truncated {
-		r.fail("%s %s: the answer holds more than Flint shows (5,000 rows or items, 10 series of 2,000 points)", what, id)
+		r.fail("%s %s: the answer holds more than Flint shows (5,000 rows or items at all levels, 10 series of 2,000 points)", what, id)
+	}
+	for _, cut := range v.Cut {
+		r.fail("%s %s: Flint left out %s", what, id, cut)
+	}
+	for _, c := range v.Toolbar {
+		if c.Disabled || (c.Type != "select" && c.Type != "choice" && c.Type != "text") || (c.Type != "text" && c.Value == "") {
+			continue
+		}
+		if err := h.ViewControl(ctx, m.ID, id, key, c.ID, c.Value); err != nil {
+			r.fail("%s %s: toolbar control %s: view/action with its own value %q: %v", what, id, c.ID, c.Value, err)
+		}
 	}
 	if v.Form == nil {
 		return

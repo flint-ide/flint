@@ -13,6 +13,5 @@ export {
     Server,
     TabView,
     TestRunner,
-    Theme,
-    Webview
+    Theme
 } from "./models.js";

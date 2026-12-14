@@ -299,7 +299,7 @@ func TestAgentTools(t *testing.T) {
 // A tool whose manifest says it acts is offered as one (the MCP server then
 // asks before each call), and the install confirmation and the info say so.
 func TestActingAgentTools(t *testing.T) {
-	m, err := manifest.Parse([]byte(`{"id":"acme.jira","name":"Jira","version":"1.0.0","contract":1,"run":{"command":"jira"},
+	m, err := manifest.Parse([]byte(`{"id":"acme.jira","name":"Jira","version":"1.0.0","contract":2,"run":{"command":"jira"},
 		"contributes":{"agentTools":[
 			{"name":"issue","description":"An issue by key."},
 			{"name":"comment","description":"Adds a comment.","acts":true}]}}`))

@@ -7,7 +7,7 @@ import (
 
 // rubyTools is a data-only extension with a debugger and a test runner.
 const rubyTools = `{
-  "contract": 1, "id": "me.ruby-tools", "name": "Ruby tools", "version": "1.0.0",
+  "contract": 2, "id": "me.ruby-tools", "name": "Ruby tools", "version": "1.0.0",
   "contributes": {
     "debuggers": [ {
       "type": "ruby-rdbg", "label": "Ruby (rdbg)", "languages": ["ruby"],
@@ -93,7 +93,7 @@ func TestTooManyDebuggers(t *testing.T) {
 	for i := range maxDebuggers + 1 {
 		list = append(list, strings.Replace(one, "%d", string(rune('a'+i)), 1))
 	}
-	src := `{ "contract": 1, "id": "me.d", "name": "D", "version": "1.0.0", "contributes": { "debuggers": [` + strings.Join(list, ",") + `] } }`
+	src := `{ "contract": 2, "id": "me.d", "name": "D", "version": "1.0.0", "contributes": { "debuggers": [` + strings.Join(list, ",") + `] } }`
 	if _, err := Parse([]byte(src)); err == nil || !strings.Contains(err.Error(), "contributes.debuggers: at most") {
 		t.Fatalf("Parse() = %v", err)
 	}

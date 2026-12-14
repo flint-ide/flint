@@ -6,7 +6,7 @@ import (
 )
 
 func viewsManifest(contributes string) string {
-	return `{"contract":1,"id":"acme.jira","name":"Jira","version":"0.1.0","run":{"command":"bin/jira"},"contributes":` + contributes + `}`
+	return `{"contract":2,"id":"acme.jira","name":"Jira","version":"0.1.0","run":{"command":"bin/jira"},"contributes":` + contributes + `}`
 }
 
 func TestDeclarativeViews(t *testing.T) {
@@ -21,9 +21,6 @@ func TestDeclarativeViews(t *testing.T) {
 }`)))
 	if err != nil {
 		t.Fatal(err)
-	}
-	if m.HasWebviews() {
-		t.Error("declarative tab views count as webviews")
 	}
 	for id, want := range map[string]struct {
 		kind string
@@ -44,21 +41,27 @@ func TestDeclarativeViews(t *testing.T) {
 	if _, _, ok := m.ViewKind("acme.jira.none"); ok {
 		t.Error("an unknown view has a kind")
 	}
-	if _, ok := m.WebviewOf("acme.jira.board"); ok {
-		t.Error("a table tab view has a webview")
+	if tv, ok := m.TabView("acme.jira.board"); !ok || !tv.Restore || tv.View != "table" {
+		t.Errorf("tab view = %+v", tv)
 	}
 }
 
 func TestDeclarativeViewRules(t *testing.T) {
 	for name, tc := range map[string]struct{ contributes, want string }{
-		"unknown panel kind": {`{"panels":[{"id":"acme.jira.p","title":"P","icon":"files","view":"cards"}]}`, `view "cards" is not supported (this Flint draws "tree", "list", "table", "form", "chart" and "webview")`},
+		"unknown panel kind": {`{"panels":[{"id":"acme.jira.p","title":"P","icon":"files","view":"cards"}]}`, `view "cards" is not supported (this Flint draws "tree", "list", "table", "form", "chart")`},
 		"markdown panel":     {`{"panels":[{"id":"acme.jira.p","title":"P","icon":"files","view":"markdown"}]}`, "not supported"},
 		"no view":            {`{"panels":[{"id":"acme.jira.p","title":"P","icon":"files"}]}`, "not supported"},
-		"table with webview": {`{"panels":[{"id":"acme.jira.p","title":"P","icon":"files","view":"table","webview":{"html":"x.html"}}]}`, `only for a "webview" view`},
-		"tree tab":           {`{"tabViews":[{"id":"acme.jira.t","title":"T","view":"tree"}]}`, `view "tree" is not supported (this Flint draws "table", "form", "chart" and "webview")`},
+		"tree tab":           {`{"tabViews":[{"id":"acme.jira.t","title":"T","view":"tree"}]}`, `view "tree" is not supported (this Flint draws "table", "form", "chart")`},
 		"stack tab":          {`{"tabViews":[{"id":"acme.jira.t","title":"T","view":"stack"}]}`, "not supported"},
-		"chart tab webview":  {`{"tabViews":[{"id":"acme.jira.t","title":"T","view":"chart","webview":{"html":"x.html"}}]}`, `only for a "webview" view`},
 		"tab bad icon":       {`{"tabViews":[{"id":"acme.jira.t","title":"T","view":"chart","icon":"<svg>"}]}`, "icon"},
+		"tab not ours":       {`{"tabViews":[{"id":"other.x","title":"X","view":"table"}]}`, `must start with "acme.jira."`},
+		"tab no title":       {`{"tabViews":[{"id":"acme.jira.t","view":"table"}]}`, "title"},
+		// Contract 2 has no webviews: the kind and the key are refused, with the reason.
+		"webview panel":      {`{"panels":[{"id":"acme.jira.p","title":"P","icon":"files","view":"webview"}]}`, `panel acme.jira.p: view "webview": webviews are not part of extension contract 2`},
+		"webview tab":        {`{"tabViews":[{"id":"acme.jira.t","title":"T","view":"webview"}]}`, `tab view acme.jira.t: view "webview": webviews are not part of extension contract 2`},
+		"webview key":        {`{"panels":[{"id":"acme.jira.p","title":"P","icon":"files","view":"webview","webview":{"html":"ui/p.html"}}]}`, `panel acme.jira.p: "webview": webviews are not part of extension contract 2`},
+		"table with webview": {`{"panels":[{"id":"acme.jira.p","title":"P","icon":"files","view":"table","webview":{"html":"x.html"}}]}`, `"webview": webviews are not part of`},
+		"tab webview key":    {`{"tabViews":[{"id":"acme.jira.t","title":"T","view":"chart","webview":null}]}`, `tab view acme.jira.t: "webview": webviews are not part of`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Parse([]byte(viewsManifest(tc.contributes)))

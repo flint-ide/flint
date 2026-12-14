@@ -8,7 +8,6 @@ import (
 	"math"
 	"slices"
 	"strconv"
-	"sync"
 	"time"
 
 	"flint/internal/extensions/manifest"
@@ -29,11 +28,13 @@ const (
 	maxFormFields  = 50
 	maxFormText    = 500
 	maxFieldLength = 4096 // of a text field, the settings schema's limit
-	maxFormValues  = 1 << 20
-	maxFormCache   = 64
-	maxSeries      = 10
-	maxPoints      = 2000
-	maxCategory    = 200
+	// maxMultilineLength is a multiline field's longest text (256 KiB of
+	// characters); all values of one submit stay within maxFormValues.
+	maxMultilineLength = 256 << 10
+	maxFormValues      = 1 << 20
+	maxSeries          = 10
+	maxPoints          = 2000
+	maxCategory        = 200
 )
 
 // ViewKinds are the view kinds this Flint draws from data (initialize's
@@ -89,6 +90,8 @@ type Form struct {
 	Fields      []FormField `json:"fields"`
 	// Submit is the button's label.
 	Submit string `json:"submit"`
+	// Save: in a tab, Flint's Save shortcut submits the form (tab views only).
+	Save bool `json:"save,omitempty"`
 }
 
 // FormField is a field: a property of the settings schema subset (its key is
@@ -157,12 +160,22 @@ func messageView(format string, args ...any) View {
 }
 
 // cleanResolved makes a view/resolve answer safe to draw as a view of kind
-// want. A form's fields are returned too, for the checks of its submit.
-func cleanResolved(raw json.RawMessage, want string, m *manifest.Manifest) (View, []FormField) {
+// want, in a tab or a panel. A form's fields are returned too, for the
+// checks of its submit.
+func cleanResolved(raw json.RawMessage, want string, tab bool, m *manifest.Manifest) (View, []FormField) {
 	var head struct {
-		Kind string `json:"kind"`
+		Kind    string    `json:"kind"`
+		Toolbar []Control `json:"toolbar"`
+		Banners []Banner  `json:"banners"`
+		Title   string    `json:"title"`
 	}
 	if err := json.Unmarshal(raw, &head); err != nil {
+		var kind struct {
+			Kind string `json:"kind"`
+		}
+		if json.Unmarshal(raw, &kind) == nil && kind.Kind != "" {
+			return messageView("The extension sent a %s Flint can't draw: its toolbar, banners or title are not as the protocol describes them", want), nil
+		}
 		return messageView("The extension's answer is not a view."), nil
 	}
 	if head.Kind == "message" || head.Kind != want || want == "tree" || want == "list" {
@@ -170,7 +183,7 @@ func cleanResolved(raw json.RawMessage, want string, m *manifest.Manifest) (View
 		if err := json.Unmarshal(raw, &v); err != nil {
 			return messageView("The extension's answer is not a %s view.", want), nil
 		}
-		return cleanView(v, manifest.Panel{View: want}, m), nil
+		return cleanView(v, want, tab, m), nil
 	}
 	out := View{Kind: want, Items: []Item{}}
 	var err error
@@ -179,7 +192,7 @@ func cleanResolved(raw json.RawMessage, want string, m *manifest.Manifest) (View
 	case "table":
 		out.Table, out.Truncated, err = cleanTable(raw, m)
 	case "form":
-		out.Form, err = cleanForm(raw)
+		out.Form, err = cleanForm(raw, tab)
 		if out.Form != nil {
 			fields = out.Form.Fields
 		}
@@ -191,6 +204,10 @@ func cleanResolved(raw json.RawMessage, want string, m *manifest.Manifest) (View
 	if err != nil {
 		return messageView("The extension sent a %s Flint can't draw: %v", want, err), nil
 	}
+	if tab {
+		out.Title = cleanText(head.Title, maxTabTitle)
+	}
+	cleanChrome(&out, head.Toolbar, head.Banners, want)
 	return out, fields
 }
 
@@ -209,7 +226,7 @@ func cleanTable(raw json.RawMessage, m *manifest.Manifest) (*Table, bool, error)
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil, false, errors.New("its columns or rows are not as the protocol describes them")
 	}
-	t := &Table{Columns: []Column{}, Rows: []Row{}, Actions: cleanActions(in.Actions)}
+	t := &Table{Columns: []Column{}, Rows: []Row{}, Actions: cleanActions(in.Actions, true)}
 	var keys []string // the columns' ids as the extension wrote them, for its cells
 	seen := map[string]bool{}
 	for _, c := range in.Columns {
@@ -253,7 +270,7 @@ func cleanTable(raw json.RawMessage, m *manifest.Manifest) (*Table, bool, error)
 			continue
 		}
 		rows[id] = true
-		row := Row{ID: id, Cells: make([]any, len(t.Columns)), Actions: cleanActions(r.Actions), Command: cleanCommand(r.Command, m)}
+		row := Row{ID: id, Cells: make([]any, len(t.Columns)), Actions: cleanActions(r.Actions, true), Command: cleanCommand(r.Command, m)}
 		for i, c := range t.Columns {
 			row.Cells[i] = cleanCell(c.Type, r.Cells[keys[i]])
 		}
@@ -340,12 +357,13 @@ func parseDate(s string) (time.Time, bool) {
 // schema's; the others are the form's own or, unknown, ignored.
 var schemaKeywords = []string{"type", "title", "description", "default", "enum", "minimum", "maximum", "maxLength", "pattern", "format", "items"}
 
-func cleanForm(raw json.RawMessage) (*Form, error) {
+func cleanForm(raw json.RawMessage, tab bool) (*Form, error) {
 	var in struct {
 		ID          string                       `json:"id"`
 		Description string                       `json:"description"`
 		Fields      []map[string]json.RawMessage `json:"fields"`
 		Submit      string                       `json:"submit"`
+		Save        bool                         `json:"save"`
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil, errors.New("its fields are not as the protocol describes them")
@@ -353,7 +371,7 @@ func cleanForm(raw json.RawMessage) (*Form, error) {
 	if len(in.Fields) > maxFormFields {
 		return nil, fmt.Errorf("it has more than %d fields", maxFormFields)
 	}
-	f := &Form{ID: cleanText(in.ID, 64), Description: cleanText(in.Description, maxLabel), Fields: []FormField{}, Submit: cleanText(in.Submit, 60)}
+	f := &Form{ID: cleanText(in.ID, 64), Description: cleanText(in.Description, maxLabel), Fields: []FormField{}, Submit: cleanText(in.Submit, 60), Save: in.Save && tab}
 	if f.Submit == "" {
 		f.Submit = "Submit"
 	}
@@ -381,7 +399,8 @@ func cleanField(raw map[string]json.RawMessage) (FormField, error) {
 			schema[k] = v
 		}
 	}
-	// A longer text than a setting holds is cut to that, not refused.
+	// A longer text than a setting holds is cut to that, not refused; a
+	// multiline field may hold up to maxMultilineLength (below).
 	var length float64
 	if json.Unmarshal(schema["maxLength"], &length) == nil && length > maxFieldLength {
 		schema["maxLength"] = json.RawMessage(strconv.Itoa(maxFieldLength))
@@ -400,6 +419,9 @@ func cleanField(raw map[string]json.RawMessage) (FormField, error) {
 	text := p.Type == "string" && len(p.Enum) == 0
 	f.Secret = flag("secret") && text
 	f.Multiline = flag("multiline") && text && !f.Secret
+	if f.Multiline && length > maxFieldLength {
+		f.Property.MaxLength = int(min(length, maxMultilineLength))
+	}
 	f.Required = flag("required")
 	var placeholder string
 	_ = json.Unmarshal(raw["placeholder"], &placeholder)
@@ -411,7 +433,7 @@ func cleanField(raw map[string]json.RawMessage) (FormField, error) {
 	}
 	if v, ok := raw["value"]; ok {
 		var value any
-		if json.Unmarshal(v, &value) == nil && p.Check(value) == nil {
+		if json.Unmarshal(v, &value) == nil && f.Property.Check(value) == nil {
 			f.Value = value
 		}
 	}
@@ -540,39 +562,6 @@ func cleanPoint(axis string, p []json.RawMessage) (Point, bool) {
 	return Point{}, false
 }
 
-// formCache remembers the fields of the forms last drawn, by view and tab
-// key, so a submit is checked against the form the user saw.
-type formCache struct {
-	mu sync.Mutex
-	m  map[string][]FormField
-}
-
-func (c *formCache) put(key string, fields []FormField) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if fields == nil {
-		delete(c.m, key)
-		return
-	}
-	if c.m == nil {
-		c.m = map[string][]FormField{}
-	}
-	if _, ok := c.m[key]; !ok && len(c.m) >= maxFormCache {
-		for k := range c.m { // any one: its tab resolves again before the next submit works
-			delete(c.m, k)
-			break
-		}
-	}
-	c.m[key] = fields
-}
-
-func (c *formCache) get(key string) ([]FormField, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	f, ok := c.m[key]
-	return f, ok
-}
-
 // declarative finds a panel or tab view Flint draws from data and checks the
 // tab key: "" for a panel, required for a tab view.
 func (h *Host) declarative(id, view, key string) (*ext, string, string, error) {
@@ -589,8 +578,6 @@ func (h *Host) declarative(id, view, key string) (*ext, string, string, error) {
 		return nil, "", "", fmt.Errorf("%s has no panel %q", e.name(), view)
 	case !ok:
 		return nil, "", "", fmt.Errorf("%s has no tab view %q", e.name(), view)
-	case kind == "webview":
-		return nil, "", "", fmt.Errorf("%s: %q is a webview", e.name(), view)
 	case len(key) > maxTabKey:
 		return nil, "", "", errors.New("the tab's key is too long")
 	}
@@ -633,15 +620,22 @@ func (h *Host) ResolveView(ctx context.Context, id, view, key string, data json.
 	if err := e.call(ctx, h.o.ResolveTimeout, "view/resolve", params, &raw); err != nil {
 		return View{}, err
 	}
-	v, fields := cleanResolved(raw, kind, e.m)
-	if kind == "form" {
-		e.forms.put(view+"\x00"+key, fields)
+	v, fields := cleanResolved(raw, kind, key != "", e.m)
+	if parent != "" {
+		// A node's children: the toolbar, banners and title are the view's.
+		v.Toolbar, v.Banners, v.Title = nil, nil, ""
+		return v, nil
 	}
+	if kind == "form" {
+		e.forms.put(view+"\x00"+key, fields, fields != nil)
+	}
+	e.toolbars.put(view+"\x00"+key, v.Toolbar, v.Toolbar != nil)
 	return v, nil
 }
 
 // ViewAction sends the choice of an action of a row or item (item "" for a
-// message's button) in a panel or a tab.
+// message's or a banner's button, or a toolbar button) in a panel or a tab.
+// A toolbar control with a value uses ViewControl.
 func (h *Host) ViewAction(ctx context.Context, id, view, key, item, action string) error {
 	e, _, key, err := h.declarative(id, view, key)
 	if err != nil {

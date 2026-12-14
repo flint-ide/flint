@@ -265,13 +265,6 @@ export function SetVisible(id: string, view: string, visible: boolean): $Cancell
 }
 
 /**
- * SetWebviewVisible tells the host a webview panel or tab was shown or hidden.
- */
-export function SetWebviewVisible(id: string, view: string, key: string, visible: boolean): $CancellablePromise<void> {
-    return $Call.ByID(1782850794, id, view, key, visible);
-}
-
-/**
  * SourceOrigins maps installed extension ids to the name of the source they
  * were installed from; extensions from a default catalog or a folder are absent.
  */
@@ -309,25 +302,20 @@ export function Uninstall(id: string): $CancellablePromise<boolean> {
 }
 
 /**
- * ViewAction sends the choice of a row's or a message's action in a panel
- * (key "") or a tab.
+ * ViewAction sends the choice of a row's, a message's or a banner's action,
+ * or a toolbar button, in a panel (key "") or a tab.
  */
 export function ViewAction(id: string, view: string, key: string, item: string, action: string): $CancellablePromise<void> {
     return $Call.ByID(2805817436, id, view, key, item, action);
 }
 
 /**
- * WebviewHTML returns a webview's HTML file, to show in a sandboxed frame.
+ * ViewControl sends a toolbar control's new value (a select's or choice's
+ * option, or a text) in a panel (key "") or a tab, once Go checked it against
+ * the control it last drew; the frontend resolves the view again after it.
  */
-export function WebviewHTML(id: string, view: string): $CancellablePromise<string> {
-    return $Call.ByID(1138719235, id, view);
-}
-
-/**
- * WebviewRequest relays a webview's flint.request to its extension's process.
- */
-export function WebviewRequest(id: string, view: string, key: string, method: string, params: json$0.RawMessage): $CancellablePromise<json$0.RawMessage> {
-    return $Call.ByID(4078688051, id, view, key, method, params);
+export function ViewControl(id: string, view: string, key: string, control: string, value: string): $CancellablePromise<void> {
+    return $Call.ByID(3764146523, id, view, key, control, value);
 }
 
 // Private type creation functions

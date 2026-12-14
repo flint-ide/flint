@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -27,7 +28,7 @@ func extension(t *testing.T, manifestJSON, script string) string {
 	return dir
 }
 
-const panelManifest = `{"contract":1,"id":"test.ext","name":"T","version":"0.1.0","run":{"command":"run.sh"},
+const panelManifest = `{"contract":2,"id":"test.ext","name":"T","version":"0.1.0","run":{"command":"run.sh"},
   "activation":["onView:test.ext.p"],
   "contributes":{"panels":[{"id":"test.ext.p","title":"P","icon":"files","order":1,"view":"list"}]}}`
 
@@ -45,7 +46,7 @@ done
 `
 }
 
-const setManifest = `{"contract":1,"id":"test.ext","name":"T","version":"0.1.0","run":{"command":"run.sh"},
+const setManifest = `{"contract":2,"id":"test.ext","name":"T","version":"0.1.0","run":{"command":"run.sh"},
   "permissions":["workspace.read"],
   "contributes":{"decorationSets":[{"id":"test.ext.marks","title":"Marks","globs":["*.txt"]}]}}`
 
@@ -123,7 +124,7 @@ func TestCheck(t *testing.T) {
 	}{
 		"good":                 {panelManifest, shellExtension(`"result":{"kind":"list","items":[{"id":"1","label":"one"}]}`), ""},
 		"message view is fine": {panelManifest, shellExtension(`"result":{"kind":"message","text":"Sign in first."}`), ""},
-		"bad manifest":         {`{"contract":1,"id":"Bad Id","name":"T","version":"1"}`, "", "manifest"},
+		"bad manifest":         {`{"contract":2,"id":"Bad Id","name":"T","version":"1"}`, "", "manifest"},
 		"no program":           {panelManifest, "", "manifest"},
 		"resolve error":        {panelManifest, shellExtension(`"error":{"code":-32603,"message":"boom"}`), "view/resolve"},
 		"wrong view kind":      {panelManifest, shellExtension(`"result":{"kind":"tree","items":[]}`), "list panel"},
@@ -145,7 +146,7 @@ func TestCheck(t *testing.T) {
 
 // viewManifest declares one panel of a declarative kind and one tab view.
 func viewManifest(kind string) string {
-	return `{"contract":1,"id":"test.ext","name":"T","version":"0.1.0","run":{"command":"run.sh"},
+	return `{"contract":2,"id":"test.ext","name":"T","version":"0.1.0","run":{"command":"run.sh"},
   "contributes":{"panels":[{"id":"test.ext.p","title":"P","icon":"files","order":1,"view":"` + kind + `"}],
                  "tabViews":[{"id":"test.ext.t","title":"T","view":"` + kind + `"}]}}`
 }
@@ -184,6 +185,50 @@ func TestCheckDeclarativeViews(t *testing.T) {
 		"submit not handled": {viewManifest("form"), shellForm(form, `"error":{"code":-32601,"message":"method not found"}`), "form/submit"},
 		"unknown view kind":  {viewManifest("cards"), shellExtension(table), "manifest"},
 		"tab resolve error":  {strings.Replace(viewManifest("table"), `"panels":[{"id":"test.ext.p","title":"P","icon":"files","order":1,"view":"table"}],`, "", 1), shellExtension(`"error":{"code":-32603,"message":"boom"}`), "tab view test.ext.t: view/resolve"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := check(extension(t, tc.manifest, tc.script))
+			got := strings.Join(r.problems, "\n")
+			if tc.want == "" && got != "" {
+				t.Errorf("problems:\n%s", got)
+			}
+			if tc.want != "" && !strings.Contains(got, tc.want) {
+				t.Errorf("problems %q, want one with %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// shellAction is shellExtension that also answers view/action with action.
+func shellAction(resolve, action string) string {
+	return strings.Replace(shellExtension(resolve), `    *'"method":"shutdown"'*)`,
+		`    *'"method":"view/action"'*) printf '{"jsonrpc":"2.0","id":%s,%s}\n' "$id" '`+action+`' ;;
+    *'"method":"shutdown"'*)`, 1)
+}
+
+// The additions of contract 2: anything Flint cuts fails, each control with a
+// value is sent its own value, and webviews are refused.
+func TestCheckViewAdditions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell extensions")
+	}
+	toolbar := `"result":{"kind":"list","items":[{"id":"1","label":"one","badge":"ok","severity":"ok"}],"toolbar":[{"id":"ns","type":"select","label":"Namespace","value":"a","options":[{"value":"a"},{"value":"b"}]},{"id":"go","type":"button","label":"Go"},{"id":"f","type":"filter","label":"Filter"}],"banners":[{"text":"Loading…","busy":true}]}`
+	deep := `{"id":"x9","label":"x"}`
+	for i := 8; i >= 1; i-- {
+		deep = fmt.Sprintf(`{"id":"x%d","label":"x","children":[%s]}`, i, deep)
+	}
+	treeManifest := strings.Replace(panelManifest, `"view":"list"`, `"view":"tree"`, 1)
+	for name, tc := range map[string]struct {
+		manifest, script, want string
+	}{
+		"toolbar":                 {panelManifest, shellAction(toolbar, `"result":null`), ""},
+		"value refused":           {panelManifest, shellAction(toolbar, `"error":{"code":-32602,"message":"no such namespace"}`), "toolbar control ns: view/action with its own value \"a\""},
+		"view/action not handled": {panelManifest, shellExtension(toolbar), "toolbar control ns"},
+		"too many banners":        {panelManifest, shellAction(`"result":{"kind":"list","items":[],"banners":[{"text":"1"},{"text":"2"},{"text":"3"},{"text":"4"}]}`, `"result":null`), "Flint left out banners after the first 3"},
+		"repeated control id":     {panelManifest, shellAction(`"result":{"kind":"list","items":[],"toolbar":[{"id":"a","type":"button","label":"A"},{"id":"a","type":"button","label":"B"}]}`, `"result":null`), "repeated id"},
+		"children too deep":       {treeManifest, shellExtension(`"result":{"kind":"tree","items":[` + deep + `]}`), "children deeper than 8 levels"},
+		"webview panel":           {strings.Replace(panelManifest, `"view":"list"`, `"view":"webview","webview":{"html":"ui/p.html"}`, 1), "", "webviews are not part of extension contract 2"},
+		"contract 1":              {strings.Replace(panelManifest, `"contract":2`, `"contract":1`, 1), "", "this Flint supports 2"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := check(extension(t, tc.manifest, tc.script))

@@ -13,10 +13,10 @@ import (
 	"flint/internal/extensions/index"
 )
 
-const themeManifest = `{"contract":1,"id":"me.colors","name":"Colors","version":"1.2.0",
+const themeManifest = `{"contract":2,"id":"me.colors","name":"Colors","version":"1.2.0",
  "contributes":{"themes":[{"id":"me.colors.dark","label":"Dark","base":"dark","colors":{"--bg":"#101010"}}]}}`
 
-const programManifest = `{"contract":1,"id":"me.tool","name":"Tool","version":"0.3.1","run":{"command":"tool"},
+const programManifest = `{"contract":2,"id":"me.tool","name":"Tool","version":"0.3.1","run":{"command":"tool"},
  "activation":["onCommand:me.tool.go"],"contributes":{"commands":[{"id":"me.tool.go","title":"Go"}]}}`
 
 func write(t *testing.T, dir, name, content string, mode os.FileMode) {

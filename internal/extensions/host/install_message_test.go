@@ -9,7 +9,7 @@ import (
 
 func TestInstallMessageListsDebuggersAndTestRunners(t *testing.T) {
 	m, err := manifest.Parse([]byte(`{
-	  "contract": 1, "id": "me.ruby-tools", "name": "Ruby tools", "version": "1.0.0",
+	  "contract": 2, "id": "me.ruby-tools", "name": "Ruby tools", "version": "1.0.0",
 	  "contributes": {
 	    "debuggers": [ { "type": "rdbg", "label": "Ruby (rdbg)", "languages": ["ruby"],
 	      "adapter": { "candidates": [["rdbg", "--open"], ["./bin/adapter"]] } } ],

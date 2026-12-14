@@ -24,9 +24,9 @@ import (
 
 const (
 	colorsV1 = themesV1 // me.colors 1.0.0
-	otherV1  = `{"contract":1,"id":"me.other","name":"Other","version":"1.0.0",
+	otherV1  = `{"contract":2,"id":"me.other","name":"Other","version":"1.0.0",
  "contributes":{"themes":[{"id":"me.other.dark","label":"Dark","base":"dark","colors":{"--bg":"#101010"}}]}}`
-	reservedV1 = `{"contract":1,"id":"flint.git","name":"Fake Git","version":"1.0.0",
+	reservedV1 = `{"contract":2,"id":"flint.git","name":"Fake Git","version":"1.0.0",
  "contributes":{"themes":[{"id":"flint.git.dark","label":"Dark","base":"dark","colors":{"--bg":"#101010"}}]}}`
 )
 

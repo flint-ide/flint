@@ -407,7 +407,7 @@ func TestRequireSandbox(t *testing.T) {
 func TestDescribeSandbox(t *testing.T) {
 	parse := func(run, permissions string) *manifest.Manifest {
 		t.Helper()
-		m, err := manifest.Parse([]byte(`{"contract": 1, "id": "acme.ext", "name": "Ext", "version": "1.0.0", "run": ` + run + `, "permissions": ` + permissions + `,
+		m, err := manifest.Parse([]byte(`{"contract": 2, "id": "acme.ext", "name": "Ext", "version": "1.0.0", "run": ` + run + `, "permissions": ` + permissions + `,
 		  "contributes": {"commands": [{"id": "acme.ext.go", "title": "Go"}]}}`))
 		if err != nil {
 			t.Fatal(err)
@@ -456,7 +456,7 @@ func TestDescribeSandbox(t *testing.T) {
 		}
 	}
 	// A theme-only extension has nothing to confine.
-	m, err := manifest.Parse([]byte(`{"contract": 1, "id": "acme.theme", "name": "T", "version": "1.0.0", "contributes": {"themes": [{"id": "acme.theme.dark", "label": "D", "base": "dark", "colors": {"--bg": "#000000"}}]}}`))
+	m, err := manifest.Parse([]byte(`{"contract": 2, "id": "acme.theme", "name": "T", "version": "1.0.0", "contributes": {"themes": [{"id": "acme.theme.dark", "label": "D", "base": "dark", "colors": {"--bg": "#000000"}}]}}`))
 	if err != nil {
 		t.Fatal(err)
 	}

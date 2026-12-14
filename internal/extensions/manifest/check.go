@@ -225,16 +225,8 @@ func (m *Manifest) checkContributions() error {
 		if !iconPattern.MatchString(p.Icon) {
 			return fmt.Errorf("panel %s: icon %q is not a name from Flint's icon set", p.ID, p.Icon)
 		}
-		switch p.View {
-		case "tree", "list":
-		case "webview":
-			if err := checkWebview("panel", p.ID, p.Webview); err != nil {
-				return err
-			}
-		default:
-			if err := checkDeclarative("panel", p.ID, p.View, PanelViews, p.Webview); err != nil {
-				return err
-			}
+		if err := checkDeclarative("panel", p.ID, p.View, PanelViews); err != nil {
+			return err
 		}
 	}
 	if err := m.checkTabViews(own); err != nil {

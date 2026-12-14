@@ -25,7 +25,7 @@ This page is the format, for people who publish an index or want to check what F
       "description": "Counts files and lines per language.",
       "publisher": "Flint",
       "version": "0.3.0",
-      "contract": 1,
+      "contract": 2,
       "kind": "program",
       "permissions": ["workspace.read"],
       "agentTools": [{ "name": "summary" }, { "name": "reset", "acts": true }],
@@ -40,7 +40,7 @@ This page is the format, for people who publish an index or want to check what F
       "id": "flint.nord",
       "name": "Nord",
       "version": "1.0.0",
-      "contract": 1,
+      "contract": 2,
       "kind": "themes",
       "permissions": [],
       "agentTools": [],
@@ -55,7 +55,7 @@ This page is the format, for people who publish an index or want to check what F
 | `format` | The format version, `1`. Flint refuses an index with another number and says to update Flint. |
 | `generatedAt` | When the index was built (RFC 3339). Shown in Settings. |
 | `extensions` | At most 2,000 entries, each id once. |
-| `id`, `name`, `description`, `publisher`, `version`, `contract` | As in the extension's [manifest](protocol.md#manifest). Shown before anything is downloaded. An entry whose `contract` this Flint doesn't support is listed but can't be installed. |
+| `id`, `name`, `description`, `publisher`, `version`, `contract` | As in the extension's [manifest](protocol.md#manifest). Shown before anything is downloaded. An entry whose `contract` this Flint doesn't support is listed but can't be installed ("needs a newer Flint" or "was built for an older Flint"). The index holds one entry per id, so an index of contract-2 builds offers nothing installable to a Flint that supports contract 1. |
 | `kind` | `program` (it runs a program), `themes` (color themes only), `languages` (languages with their servers, debuggers and test runners only) or `data` (other data without a program). |
 | `permissions`, `agentTools` | The manifest's permissions and the names of its agent tools (`acts` marks tools that change things), for display. The manifest inside the archive is what the confirmation shows and what counts. |
 | `archives` | One archive per platform for a `program`: `darwin-arm64`, `darwin-amd64`, `linux-amd64`, `linux-arm64`. Exactly one, `any`, for the other kinds. An extension without an archive for your platform is listed but can't be installed. |

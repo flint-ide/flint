@@ -19,6 +19,21 @@ export class Action {
     "id": string;
     "label": string;
 
+    /**
+     * Separator draws a line before the entry in a menu.
+     */
+    "separator"?: boolean;
+
+    /**
+     * Danger draws the entry as destructive; Flint asks nothing.
+     */
+    "danger"?: boolean;
+
+    /**
+     * Inline also shows the entry as a button on its row.
+     */
+    "inline"?: boolean;
+
     /** Creates a new Action instance. */
     constructor($$source: Partial<Action> = {}) {
         if (!("id" in $$source)) {
@@ -136,6 +151,51 @@ export class ActionResult {
 }
 
 /**
+ * Banner is a notice above a view's content.
+ */
+export class Banner {
+    /**
+     * Severity is "info", "ok", "warning" or "error": the theme's color.
+     */
+    "severity": string;
+
+    /**
+     * Text is plain text; line breaks are kept.
+     */
+    "text": string;
+    "actions"?: Action[];
+
+    /**
+     * Busy draws a spinner before the text.
+     */
+    "busy"?: boolean;
+
+    /** Creates a new Banner instance. */
+    constructor($$source: Partial<Banner> = {}) {
+        if (!("severity" in $$source)) {
+            this["severity"] = "";
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Banner instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Banner {
+        const $$createField2_0 = $$createType3;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("actions" in $$parsedSource) {
+            $$parsedSource["actions"] = $$createField2_0($$parsedSource["actions"]);
+        }
+        return new Banner($$parsedSource as Partial<Banner>);
+    }
+}
+
+/**
  * Chart is a chart view: up to maxSeries series of up to maxPoints points.
  */
 export class Chart {
@@ -170,9 +230,9 @@ export class Chart {
      * Creates a new Chart instance from a string or object.
      */
     static createFrom($$source: any = {}): Chart {
-        const $$createField2_0 = $$createType2;
-        const $$createField3_0 = $$createType3;
-        const $$createField4_0 = $$createType5;
+        const $$createField2_0 = $$createType4;
+        const $$createField3_0 = $$createType5;
+        const $$createField4_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("x" in $$parsedSource) {
             $$parsedSource["x"] = $$createField2_0($$parsedSource["x"]);
@@ -282,7 +342,7 @@ export class Column {
      * Creates a new Column instance from a string or object.
      */
     static createFrom($$source: any = {}): Column {
-        const $$createField4_0 = $$createType6;
+        const $$createField4_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("badges" in $$parsedSource) {
             $$parsedSource["badges"] = $$createField4_0($$parsedSource["badges"]);
@@ -313,6 +373,76 @@ export class CommandRef {
     static createFrom($$source: any = {}): CommandRef {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new CommandRef($$parsedSource as Partial<CommandRef>);
+    }
+}
+
+/**
+ * Control is a toolbar control.
+ */
+export class Control {
+    "id": string;
+
+    /**
+     * Type is "select" (a menu), "choice" (a segmented control), "text" (a
+     * one-line field), "button" or "filter" (Flint filters the loaded
+     * items itself and never tells the extension).
+     */
+    "type": string;
+
+    /**
+     * Label is the accessible name, a button's tooltip and the placeholder
+     * of text and filter.
+     */
+    "label": string;
+
+    /**
+     * Value is a select's, choice's or text's current value. A select's or
+     * choice's value that isn't one of its options is "" (no choice).
+     */
+    "value"?: string;
+
+    /**
+     * Options are a select's or a choice's.
+     */
+    "options"?: Option[];
+
+    /**
+     * MaxLength is a text's longest value, in characters.
+     */
+    "maxLength"?: number;
+
+    /**
+     * Icon is a button's, from Flint's icon set; without one the label is
+     * the button.
+     */
+    "icon"?: string;
+    "disabled"?: boolean;
+
+    /** Creates a new Control instance. */
+    constructor($$source: Partial<Control> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("type" in $$source)) {
+            this["type"] = "";
+        }
+        if (!("label" in $$source)) {
+            this["label"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Control instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Control {
+        const $$createField4_0 = $$createType10;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("options" in $$parsedSource) {
+            $$parsedSource["options"] = $$createField4_0($$parsedSource["options"]);
+        }
+        return new Control($$parsedSource as Partial<Control>);
     }
 }
 
@@ -423,6 +553,11 @@ export class Form {
      */
     "submit": string;
 
+    /**
+     * Save: in a tab, Flint's Save shortcut submits the form (tab views only).
+     */
+    "save"?: boolean;
+
     /** Creates a new Form instance. */
     constructor($$source: Partial<Form> = {}) {
         if (!("fields" in $$source)) {
@@ -439,7 +574,7 @@ export class Form {
      * Creates a new Form instance from a string or object.
      */
     static createFrom($$source: any = {}): Form {
-        const $$createField2_0 = $$createType8;
+        const $$createField2_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("fields" in $$parsedSource) {
             $$parsedSource["fields"] = $$createField2_0($$parsedSource["fields"]);
@@ -481,7 +616,7 @@ export class FormField {
      * Creates a new FormField instance from a string or object.
      */
     static createFrom($$source: any = {}): FormField {
-        const $$createField0_0 = $$createType9;
+        const $$createField0_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("property" in $$parsedSource) {
             $$parsedSource["property"] = $$createField0_0($$parsedSource["property"]);
@@ -519,7 +654,7 @@ export class FormResult {
      * Creates a new FormResult instance from a string or object.
      */
     static createFrom($$source: any = {}): FormResult {
-        const $$createField0_0 = $$createType6;
+        const $$createField0_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("errors" in $$parsedSource) {
             $$parsedSource["errors"] = $$createField0_0($$parsedSource["errors"]);
@@ -576,7 +711,7 @@ export class Info {
     "agentTools": ToolInfo[];
 
     /**
-     * TabViews are the kinds of tabs the extension opens (webviews).
+     * TabViews are the kinds of tabs the extension opens (window/openTab).
      */
     "tabViews": manifest$0.TabView[];
 
@@ -695,21 +830,21 @@ export class Info {
      * Creates a new Info instance from a string or object.
      */
     static createFrom($$source: any = {}): Info {
-        const $$createField10_0 = $$createType10;
-        const $$createField11_0 = $$createType10;
-        const $$createField12_0 = $$createType10;
-        const $$createField14_0 = $$createType12;
-        const $$createField15_0 = $$createType14;
-        const $$createField16_0 = $$createType16;
-        const $$createField17_0 = $$createType18;
-        const $$createField18_0 = $$createType20;
-        const $$createField19_0 = $$createType22;
-        const $$createField20_0 = $$createType24;
-        const $$createField21_0 = $$createType26;
-        const $$createField22_0 = $$createType28;
-        const $$createField23_0 = $$createType30;
-        const $$createField24_0 = $$createType32;
-        const $$createField25_0 = $$createType33;
+        const $$createField10_0 = $$createType14;
+        const $$createField11_0 = $$createType14;
+        const $$createField12_0 = $$createType14;
+        const $$createField14_0 = $$createType16;
+        const $$createField15_0 = $$createType18;
+        const $$createField16_0 = $$createType20;
+        const $$createField17_0 = $$createType22;
+        const $$createField18_0 = $$createType24;
+        const $$createField19_0 = $$createType26;
+        const $$createField20_0 = $$createType28;
+        const $$createField21_0 = $$createType30;
+        const $$createField22_0 = $$createType32;
+        const $$createField23_0 = $$createType34;
+        const $$createField24_0 = $$createType36;
+        const $$createField25_0 = $$createType37;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("warnings" in $$parsedSource) {
             $$parsedSource["warnings"] = $$createField10_0($$parsedSource["warnings"]);
@@ -767,6 +902,10 @@ export class Item {
     "id": string;
     "label": string;
     "description"?: string;
+
+    /**
+     * Tooltip is plain text; line breaks are kept.
+     */
     "tooltip"?: string;
 
     /**
@@ -775,9 +914,30 @@ export class Item {
     "icon"?: string;
 
     /**
-     * HasChildren: a tree node the user can expand (view/resolve with parent).
+     * HasChildren: a tree node the user can expand. Without Children its
+     * children come from view/resolve with parent; with them, never.
      */
     "hasChildren"?: boolean;
+
+    /**
+     * Children are a tree node's children, sent inline with it.
+     */
+    "children"?: Item[];
+
+    /**
+     * Expanded: a tree node is open the first time Flint sees its id.
+     */
+    "expanded"?: boolean;
+
+    /**
+     * Severity (info, ok, warning, error) colors the icon and the badge.
+     */
+    "severity"?: string;
+
+    /**
+     * Badge is a short text drawn as a pill at the end of the row.
+     */
+    "badge"?: string;
 
     /**
      * Actions are the item's context menu.
@@ -805,16 +965,49 @@ export class Item {
      * Creates a new Item instance from a string or object.
      */
     static createFrom($$source: any = {}): Item {
-        const $$createField6_0 = $$createType35;
-        const $$createField7_0 = $$createType37;
+        const $$createField6_0 = $$createType39;
+        const $$createField10_0 = $$createType3;
+        const $$createField11_0 = $$createType41;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("children" in $$parsedSource) {
+            $$parsedSource["children"] = $$createField6_0($$parsedSource["children"]);
+        }
         if ("actions" in $$parsedSource) {
-            $$parsedSource["actions"] = $$createField6_0($$parsedSource["actions"]);
+            $$parsedSource["actions"] = $$createField10_0($$parsedSource["actions"]);
         }
         if ("command" in $$parsedSource) {
-            $$parsedSource["command"] = $$createField7_0($$parsedSource["command"]);
+            $$parsedSource["command"] = $$createField11_0($$parsedSource["command"]);
         }
         return new Item($$parsedSource as Partial<Item>);
+    }
+}
+
+/**
+ * Option is an entry of a select or a choice.
+ */
+export class Option {
+    "value": string;
+    "label": string;
+    "description"?: string;
+
+    /** Creates a new Option instance. */
+    constructor($$source: Partial<Option> = {}) {
+        if (!("value" in $$source)) {
+            this["value"] = "";
+        }
+        if (!("label" in $$source)) {
+            this["label"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Option instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Option {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Option($$parsedSource as Partial<Option>);
     }
 }
 
@@ -873,9 +1066,9 @@ export class Row {
      * Creates a new Row instance from a string or object.
      */
     static createFrom($$source: any = {}): Row {
-        const $$createField1_0 = $$createType38;
-        const $$createField2_0 = $$createType35;
-        const $$createField3_0 = $$createType37;
+        const $$createField1_0 = $$createType42;
+        const $$createField2_0 = $$createType3;
+        const $$createField3_0 = $$createType41;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("cells" in $$parsedSource) {
             $$parsedSource["cells"] = $$createField1_0($$parsedSource["cells"]);
@@ -940,7 +1133,7 @@ export class SandboxInfo {
      * Creates a new SandboxInfo instance from a string or object.
      */
     static createFrom($$source: any = {}): SandboxInfo {
-        const $$createField2_0 = $$createType10;
+        const $$createField2_0 = $$createType14;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("details" in $$parsedSource) {
             $$parsedSource["details"] = $$createField2_0($$parsedSource["details"]);
@@ -976,7 +1169,7 @@ export class Series {
      * Creates a new Series instance from a string or object.
      */
     static createFrom($$source: any = {}): Series {
-        const $$createField2_0 = $$createType40;
+        const $$createField2_0 = $$createType44;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("points" in $$parsedSource) {
             $$parsedSource["points"] = $$createField2_0($$parsedSource["points"]);
@@ -1062,10 +1255,10 @@ export class Table {
      * Creates a new Table instance from a string or object.
      */
     static createFrom($$source: any = {}): Table {
-        const $$createField0_0 = $$createType42;
-        const $$createField1_0 = $$createType44;
-        const $$createField2_0 = $$createType46;
-        const $$createField3_0 = $$createType35;
+        const $$createField0_0 = $$createType46;
+        const $$createField1_0 = $$createType48;
+        const $$createField2_0 = $$createType50;
+        const $$createField3_0 = $$createType3;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("columns" in $$parsedSource) {
             $$parsedSource["columns"] = $$createField0_0($$parsedSource["columns"]);
@@ -1195,7 +1388,8 @@ export class ToolInfo {
 
 /**
  * View is a panel's or a tab's content: items of a tree or list, a table, a
- * form or a chart (richviews.go), or a message.
+ * form or a chart (richviews.go), or a message; any of them but a message
+ * may have a toolbar and banners above it (toolbar.go).
  */
 export class View {
     /**
@@ -1218,10 +1412,29 @@ export class View {
     "actions"?: Action[];
 
     /**
+     * Toolbar are the controls above the content, Banners the notices
+     * between them and the content (toolbar.go).
+     */
+    "toolbar"?: Control[];
+    "banners"?: Banner[];
+
+    /**
+     * Title is a tab's title (a tab view only; "" keeps the tab's).
+     */
+    "title"?: string;
+
+    /**
      * Truncated: the extension sent more than maxItems items or rows, or
      * more series or points than a chart holds.
      */
     "truncated"?: boolean;
+
+    /**
+     * Cut says, in words, what else Flint left out of the answer because it
+     * broke a rule (too many controls or banners, children too deep, a
+     * repeated id, …). flint-extcheck fails on it.
+     */
+    "cut"?: string[];
 
     /** Creates a new View instance. */
     constructor($$source: Partial<View> = {}) {
@@ -1239,11 +1452,14 @@ export class View {
      * Creates a new View instance from a string or object.
      */
     static createFrom($$source: any = {}): View {
-        const $$createField1_0 = $$createType48;
-        const $$createField2_0 = $$createType50;
-        const $$createField3_0 = $$createType52;
-        const $$createField4_0 = $$createType54;
-        const $$createField6_0 = $$createType35;
+        const $$createField1_0 = $$createType39;
+        const $$createField2_0 = $$createType52;
+        const $$createField3_0 = $$createType54;
+        const $$createField4_0 = $$createType56;
+        const $$createField6_0 = $$createType3;
+        const $$createField7_0 = $$createType58;
+        const $$createField8_0 = $$createType60;
+        const $$createField11_0 = $$createType14;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("items" in $$parsedSource) {
             $$parsedSource["items"] = $$createField1_0($$parsedSource["items"]);
@@ -1260,6 +1476,15 @@ export class View {
         if ("actions" in $$parsedSource) {
             $$parsedSource["actions"] = $$createField6_0($$parsedSource["actions"]);
         }
+        if ("toolbar" in $$parsedSource) {
+            $$parsedSource["toolbar"] = $$createField7_0($$parsedSource["toolbar"]);
+        }
+        if ("banners" in $$parsedSource) {
+            $$parsedSource["banners"] = $$createField8_0($$parsedSource["banners"]);
+        }
+        if ("cut" in $$parsedSource) {
+            $$parsedSource["cut"] = $$createField11_0($$parsedSource["cut"]);
+        }
         return new View($$parsedSource as Partial<View>);
     }
 }
@@ -1267,56 +1492,62 @@ export class View {
 // Private type creation functions
 const $$createType0 = TextEdit.createFrom;
 const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = ChartXAxis.createFrom;
-const $$createType3 = ChartYAxis.createFrom;
-const $$createType4 = Series.createFrom;
-const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = $Create.Map($Create.Any, $Create.Any);
-const $$createType7 = FormField.createFrom;
-const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = manifest$0.Property.createFrom;
-const $$createType10 = $Create.Array($Create.Any);
-const $$createType11 = manifest$0.Command.createFrom;
+const $$createType2 = Action.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = ChartXAxis.createFrom;
+const $$createType5 = ChartYAxis.createFrom;
+const $$createType6 = Series.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = $Create.Map($Create.Any, $Create.Any);
+const $$createType9 = Option.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = FormField.createFrom;
 const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = manifest$0.Panel.createFrom;
-const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = StatusItemInfo.createFrom;
+const $$createType13 = manifest$0.Property.createFrom;
+const $$createType14 = $Create.Array($Create.Any);
+const $$createType15 = manifest$0.Command.createFrom;
 const $$createType16 = $Create.Array($$createType15);
-const $$createType17 = manifest$0.Schema.createFrom;
-const $$createType18 = $Create.Nullable($$createType17);
-const $$createType19 = ToolInfo.createFrom;
+const $$createType17 = manifest$0.Panel.createFrom;
+const $$createType18 = $Create.Array($$createType17);
+const $$createType19 = StatusItemInfo.createFrom;
 const $$createType20 = $Create.Array($$createType19);
-const $$createType21 = manifest$0.TabView.createFrom;
-const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = manifest$0.Theme.createFrom;
+const $$createType21 = manifest$0.Schema.createFrom;
+const $$createType22 = $Create.Nullable($$createType21);
+const $$createType23 = ToolInfo.createFrom;
 const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = manifest$0.Language.createFrom;
+const $$createType25 = manifest$0.TabView.createFrom;
 const $$createType26 = $Create.Array($$createType25);
-const $$createType27 = manifest$0.Debugger.createFrom;
+const $$createType27 = manifest$0.Theme.createFrom;
 const $$createType28 = $Create.Array($$createType27);
-const $$createType29 = manifest$0.TestRunner.createFrom;
+const $$createType29 = manifest$0.Language.createFrom;
 const $$createType30 = $Create.Array($$createType29);
-const $$createType31 = DecorationSetInfo.createFrom;
+const $$createType31 = manifest$0.Debugger.createFrom;
 const $$createType32 = $Create.Array($$createType31);
-const $$createType33 = SandboxInfo.createFrom;
-const $$createType34 = Action.createFrom;
-const $$createType35 = $Create.Array($$createType34);
-const $$createType36 = CommandRef.createFrom;
-const $$createType37 = $Create.Nullable($$createType36);
-const $$createType38 = $Create.Array($Create.Any);
-const $$createType39 = Point.createFrom;
-const $$createType40 = $Create.Array($$createType39);
-const $$createType41 = Column.createFrom;
-const $$createType42 = $Create.Array($$createType41);
-const $$createType43 = Row.createFrom;
+const $$createType33 = manifest$0.TestRunner.createFrom;
+const $$createType34 = $Create.Array($$createType33);
+const $$createType35 = DecorationSetInfo.createFrom;
+const $$createType36 = $Create.Array($$createType35);
+const $$createType37 = SandboxInfo.createFrom;
+const $$createType38 = Item.createFrom;
+const $$createType39 = $Create.Array($$createType38);
+const $$createType40 = CommandRef.createFrom;
+const $$createType41 = $Create.Nullable($$createType40);
+const $$createType42 = $Create.Array($Create.Any);
+const $$createType43 = Point.createFrom;
 const $$createType44 = $Create.Array($$createType43);
-const $$createType45 = TableSort.createFrom;
-const $$createType46 = $Create.Nullable($$createType45);
-const $$createType47 = Item.createFrom;
+const $$createType45 = Column.createFrom;
+const $$createType46 = $Create.Array($$createType45);
+const $$createType47 = Row.createFrom;
 const $$createType48 = $Create.Array($$createType47);
-const $$createType49 = Table.createFrom;
+const $$createType49 = TableSort.createFrom;
 const $$createType50 = $Create.Nullable($$createType49);
-const $$createType51 = Form.createFrom;
+const $$createType51 = Table.createFrom;
 const $$createType52 = $Create.Nullable($$createType51);
-const $$createType53 = Chart.createFrom;
+const $$createType53 = Form.createFrom;
 const $$createType54 = $Create.Nullable($$createType53);
+const $$createType55 = Chart.createFrom;
+const $$createType56 = $Create.Nullable($$createType55);
+const $$createType57 = Control.createFrom;
+const $$createType58 = $Create.Array($$createType57);
+const $$createType59 = Banner.createFrom;
+const $$createType60 = $Create.Array($$createType59);

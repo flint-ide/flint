@@ -13,7 +13,7 @@ import (
 	"flint/internal/extensions/manifest"
 )
 
-const nordManifest = `{"contract":1,"id":"me.nord","name":"Nord","version":"1.0.0",
+const nordManifest = `{"contract":2,"id":"me.nord","name":"Nord","version":"1.0.0",
  "contributes":{"themes":[{"id":"me.nord.dark","label":"Nord","base":"dark",
    "colors":{"--bg-editor":"#2e3440"},"terminal":{"red":"#bf616a"}}]}}`
 

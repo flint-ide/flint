@@ -10,7 +10,7 @@ import (
 )
 
 const valid = `{
-  "contract": 1, "id": "acme.jira", "name": "Jira", "version": "0.3.0", "publisher": "Acme",
+  "contract": 2, "id": "acme.jira", "name": "Jira", "version": "0.3.0", "publisher": "Acme",
   "run": { "command": "bin/jira", "args": ["--stdio"] },
   "activation": ["onStartup", "onCommand:acme.jira.refresh", "onView:acme.jira.issues", "onAgentTool:jira_issue"],
   "permissions": ["network:acme.atlassian.net", "secrets", "workspace.read"],
@@ -97,7 +97,8 @@ func TestParseRefuses(t *testing.T) {
 		name, want string
 		change     func(m map[string]any)
 	}{
-		{"newer contract", "contract 2; this Flint supports 1", func(m map[string]any) { m["contract"] = 2 }},
+		{"newer contract", "contract 3; this Flint supports 2", func(m map[string]any) { m["contract"] = 3 }},
+		{"contract 1", "built for Flint's extension contract 1; this Flint supports 2", func(m map[string]any) { m["contract"] = 1 }},
 		{"no contract", `"contract" is missing`, func(m map[string]any) { delete(m, "contract") }},
 		{"upper-case id", "publisher.name", func(m map[string]any) { m["id"] = "Acme.Jira" }},
 		{"id without publisher", "publisher.name", func(m map[string]any) { m["id"] = "jira" }},

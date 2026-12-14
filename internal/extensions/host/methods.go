@@ -105,8 +105,6 @@ func (e *ext) notified(method string, params json.RawMessage) {
 		err = e.viewRefresh(params)
 	case "window/showMessage":
 		err = e.showMessage(params)
-	case "webview/post":
-		err = e.webviewPost(params)
 	case "editor/setDecorations":
 		err = e.setDecorations(params)
 	case "editor/clearDecorations":
@@ -180,9 +178,9 @@ func (e *ext) viewRefresh(params json.RawMessage) error {
 	if err := decode(params, &p); err != nil {
 		return err
 	}
-	kind, tab, ok := e.m.ViewKind(p.View)
-	if !ok || kind == "webview" {
-		return invalid("no panel or tab view %q drawn by Flint in the manifest", p.View)
+	_, tab, ok := e.m.ViewKind(p.View)
+	if !ok {
+		return invalid("no panel or tab view %q in the manifest", p.View)
 	}
 	if !tab || len(p.Key) > maxTabKey {
 		p.Key = ""

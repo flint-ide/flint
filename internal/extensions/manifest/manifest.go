@@ -27,8 +27,9 @@ const (
 	// FileName is the manifest's name inside the extension's directory.
 	FileName = "flint-extension.json"
 	// Contract is the major version of the extension contract this Flint
-	// speaks (the manifest's "contract" and initialize's "contract").
-	Contract = 1
+	// speaks (the manifest's "contract" and initialize's "contract"). It
+	// supports exactly this one: contract 1 (with webviews) is refused.
+	Contract = 2
 	// maxFileSize bounds the manifest file.
 	maxFileSize = 256 << 10
 )
@@ -105,10 +106,8 @@ type Panel struct {
 	// Icon is a name from Flint's icon set (frontend/src/components/ui/icons.ts).
 	Icon  string `json:"icon"`
 	Order int    `json:"order"`
-	// View is "tree", "list", "table", "form", "chart" (views.go) or "webview".
+	// View is "tree", "list", "table", "form" or "chart" (views.go).
 	View string `json:"view"`
-	// Webview is a "webview" panel's HTML (webview.go).
-	Webview *Webview `json:"webview,omitempty"`
 }
 
 // StatusItem is a status bar item whose text comes from status/update.
@@ -219,7 +218,9 @@ func Parse(data []byte) (*Manifest, error) {
 		case "commands":
 			err = json.Unmarshal(raw, &m.Contributes.Commands)
 		case "panels":
-			err = json.Unmarshal(raw, &m.Contributes.Panels)
+			if err = refuseWebviewKey("panel", raw); err == nil {
+				err = json.Unmarshal(raw, &m.Contributes.Panels)
+			}
 		case "statusItems":
 			err = json.Unmarshal(raw, &m.Contributes.StatusItems)
 		case "agentTools":
@@ -227,7 +228,9 @@ func Parse(data []byte) (*Manifest, error) {
 		case "themes":
 			err = json.Unmarshal(raw, &m.Contributes.Themes)
 		case "tabViews":
-			err = json.Unmarshal(raw, &m.Contributes.TabViews)
+			if err = refuseWebviewKey("tab view", raw); err == nil {
+				err = json.Unmarshal(raw, &m.Contributes.TabViews)
+			}
 		case "languages":
 			err = json.Unmarshal(raw, &m.Contributes.Languages)
 		case "debuggers":

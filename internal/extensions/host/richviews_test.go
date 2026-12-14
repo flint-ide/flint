@@ -15,7 +15,7 @@ import (
 
 func viewManifest(t *testing.T) *manifest.Manifest {
 	t.Helper()
-	m, err := manifest.Parse([]byte(`{"contract":1,"id":"acme.jira","name":"Jira","version":"0.1.0","run":{"command":"bin/jira"},
+	m, err := manifest.Parse([]byte(`{"contract":2,"id":"acme.jira","name":"Jira","version":"0.1.0","run":{"command":"bin/jira"},
   "contributes":{"commands":[{"id":"acme.jira.open","title":"Open"}]}}`))
 	if err != nil {
 		t.Fatal(err)
@@ -33,7 +33,7 @@ func TestCleanTable(t *testing.T) {
           {"id":"ABC-2","cells":{"key":12,"points":"3","updated":"last week","status":true},"command":{"id":"git.push"}},
           {"id":"ABC-1","cells":{}},{"cells":{"key":"no id"}},{"id":"ABC-3"}],
   "sort":{"column":"updated","descending":true},
-  "actions":[{"id":"open","label":"Open"},{"id":"","label":"x"}]}`), "table", m)
+  "actions":[{"id":"open","label":"Open"},{"id":"","label":"x"}]}`), "table", false, m)
 	if v.Kind != "table" || v.Table == nil {
 		t.Fatalf("view = %+v", v)
 	}
@@ -85,7 +85,7 @@ func TestCleanTableBounds(t *testing.T) {
 	}
 	rows[0] = `{"id":"r0","cells":{"c0":"` + strings.Repeat("é", maxLabel+50) + `"}}`
 	raw := `{"kind":"table","columns":[` + strings.Join(cols, ",") + `],"rows":[` + strings.Join(rows, ",") + `],"sort":{"column":"nope"}}`
-	v, _ := cleanResolved(json.RawMessage(raw), "table", m)
+	v, _ := cleanResolved(json.RawMessage(raw), "table", false, m)
 	if v.Table == nil || len(v.Table.Columns) != maxColumns || len(v.Table.Rows) != maxItems || !v.Truncated || v.Table.Sort != nil {
 		t.Fatalf("kind %s, truncated %v", v.Kind, v.Truncated)
 	}
@@ -101,7 +101,7 @@ func TestCleanTableBounds(t *testing.T) {
 		"a message":    {`{"kind":"message","text":"Sign in first.","actions":[{"id":"in","label":"Sign In"}]}`, "Sign in first."},
 	} {
 		t.Run(name, func(t *testing.T) {
-			v, _ := cleanResolved(json.RawMessage(tc.raw), "table", m)
+			v, _ := cleanResolved(json.RawMessage(tc.raw), "table", false, m)
 			if v.Kind != "message" || !strings.Contains(v.Text, tc.want) || v.Table != nil {
 				t.Errorf("view = %+v, want a message with %q", v, tc.want)
 			}
@@ -116,7 +116,7 @@ func TestCleanForm(t *testing.T) {
             {"id":"points","type":"integer","minimum":1,"maximum":13,"default":3,"value":40},
             {"id":"kind","type":"string","enum":["bug","task"],"value":"task","multiline":true,"secret":true},
             {"id":"token","type":"string","secret":true,"multiline":true,"value":"s3cret","default":"s3cret"},
-            {"id":"labels","type":"array","items":{"type":"string"},"value":["a","b"],"someNewKeyword":{"x":1}}]}`), "form", viewManifest(t))
+            {"id":"labels","type":"array","items":{"type":"string"},"value":["a","b"],"someNewKeyword":{"x":1}}]}`), "form", false, viewManifest(t))
 	if v.Kind != "form" || v.Form == nil || len(v.Form.Fields) != 6 || len(fields) != 6 {
 		t.Fatalf("view = %+v", v)
 	}
@@ -124,7 +124,7 @@ func TestCleanForm(t *testing.T) {
 	if f.ID != "comment" || f.Submit != "Add Comment" || f.Description != "Say something." {
 		t.Errorf("form = %+v", f)
 	}
-	if c := f.Fields[0]; !c.Multiline || !c.Required || c.Secret || c.Value != "" || c.Placeholder != "Text" || c.Property.MaxLength != maxFieldLength {
+	if c := f.Fields[0]; !c.Multiline || !c.Required || c.Secret || c.Value != "" || c.Placeholder != "Text" || c.Property.MaxLength != 5000 {
 		t.Errorf("comment = %+v", c)
 	}
 	if n := f.Fields[1]; n.Value != false || n.Property.Default != true {
@@ -160,13 +160,13 @@ func TestCleanForm(t *testing.T) {
 		"control chars": {`{"kind":"form","fields":[{"id":"x","type":"string","title":"a\u0007b"}]}`, "field 1"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			v, fields := cleanResolved(json.RawMessage(tc.raw), "form", viewManifest(t))
+			v, fields := cleanResolved(json.RawMessage(tc.raw), "form", false, viewManifest(t))
 			if v.Kind != "message" || !strings.Contains(v.Text, tc.want) || fields != nil {
 				t.Errorf("view = %+v, want a message with %q", v, tc.want)
 			}
 		})
 	}
-	if v, _ := cleanResolved(json.RawMessage(`{"kind":"form","fields":[]}`), "form", viewManifest(t)); v.Form == nil || v.Form.Submit != "Submit" {
+	if v, _ := cleanResolved(json.RawMessage(`{"kind":"form","fields":[]}`), "form", false, viewManifest(t)); v.Form == nil || v.Form.Submit != "Submit" {
 		t.Errorf("an empty form = %+v", v)
 	}
 }
@@ -176,7 +176,7 @@ func TestCleanChart(t *testing.T) {
 	v, _ := cleanResolved(json.RawMessage(`{"kind":"chart","type":"line","title":"Open issues","color":"#ff0000",
   "x":{"type":"date","label":"Week"},"y":{"label":"Issues","min":0},
   "series":[{"id":"open","label":"Open","color":"red","points":[["2026-10-01",14],["2026-10-08T00:00:00Z",11],["soon",1],["2026-10-15","many"],["2026-10-15"],["2026-10-22",null]]},
-            {"points":[["2026-10-01",2]]},{"id":"open","points":[]}]}`), "chart", m)
+            {"points":[["2026-10-01",2]]},{"id":"open","points":[]}]}`), "chart", false, m)
 	if v.Kind != "chart" || v.Chart == nil {
 		t.Fatalf("view = %+v", v)
 	}
@@ -203,14 +203,14 @@ func TestCleanChart(t *testing.T) {
 	for i := 0; i < maxSeries+2; i++ {
 		series = append(series, fmt.Sprintf(`{"id":"s%d","points":[%s]}`, i, strings.Join(points, ",")))
 	}
-	v, _ = cleanResolved(json.RawMessage(`{"kind":"chart","type":"area","x":{"type":"number"},"y":{"min":5,"max":1},"series":[`+strings.Join(series, ",")+`]}`), "chart", m)
+	v, _ = cleanResolved(json.RawMessage(`{"kind":"chart","type":"area","x":{"type":"number"},"y":{"min":5,"max":1},"series":[`+strings.Join(series, ",")+`]}`), "chart", false, m)
 	if v.Chart == nil || len(v.Chart.Series) != maxSeries || len(v.Chart.Series[0].Points) != maxPoints || !v.Truncated || v.Chart.Y.Min != nil || v.Chart.Y.Max != nil {
 		t.Fatalf("bounds: kind %s, truncated %v", v.Kind, v.Truncated)
 	}
 	if p := v.Chart.Series[0].Points[3]; p.X != float64(3) || p.Y != 6 {
 		t.Errorf("point = %+v", p)
 	}
-	v, _ = cleanResolved(json.RawMessage(`{"kind":"chart","type":"bar","x":{"type":"weird"},"series":[{"id":"n","points":[["go",3],[7,1],["",2],[true,2],["`+strings.Repeat("x", 300)+`",1]]}]}`), "chart", m)
+	v, _ = cleanResolved(json.RawMessage(`{"kind":"chart","type":"bar","x":{"type":"weird"},"series":[{"id":"n","points":[["go",3],[7,1],["",2],[true,2],["`+strings.Repeat("x", 300)+`",1]]}]}`), "chart", false, m)
 	if v.Chart == nil || v.Chart.X.Type != "category" {
 		t.Fatalf("view = %+v", v)
 	}
@@ -218,7 +218,7 @@ func TestCleanChart(t *testing.T) {
 	if len(pts) != 3 || pts[0].X != "go" || pts[1].X != "7" || len([]rune(pts[2].X.(string))) != maxCategory {
 		t.Errorf("category points = %+v", pts)
 	}
-	if v, _ := cleanResolved(json.RawMessage(`{"kind":"chart","type":"pie","series":[]}`), "chart", m); v.Kind != "message" || !strings.Contains(v.Text, `chart type "pie"`) {
+	if v, _ := cleanResolved(json.RawMessage(`{"kind":"chart","type":"pie","series":[]}`), "chart", false, m); v.Kind != "message" || !strings.Contains(v.Text, `chart type "pie"`) {
 		t.Errorf("a pie chart = %+v", v)
 	}
 }
@@ -399,26 +399,27 @@ func TestInitializeListsViews(t *testing.T) {
 	}
 	waitFor(t, "initialize in the log", func() bool { return strings.Contains(f.log(t), "initialize {") })
 	log := f.log(t)
-	for _, want := range []string{`"views":["tree","list","table","form","chart","message"]`, `"charts":["line","bar","area"]`} {
+	for _, want := range []string{`"views":["tree","list","table","form","chart","message"]`, `"charts":["line","bar","area"]`, `"contract":2`,
+		`"viewFeatures":["toolbar","banners","treeChildren","itemBadges","actionStyles","actionValues","tabTitle","formSave"]`} {
 		if !strings.Contains(log, want) {
 			t.Errorf("initialize lacks %s:\n%s", want, log)
 		}
 	}
 }
 
-func TestFormCache(t *testing.T) {
-	var c formCache
-	for i := 0; i < maxFormCache+10; i++ {
-		c.put(fmt.Sprint(i), []FormField{{}})
+func TestViewCache(t *testing.T) {
+	var c viewCache[[]FormField]
+	for i := 0; i < maxViewCacheItems+10; i++ {
+		c.put(fmt.Sprint(i), []FormField{{}}, true)
 	}
-	if len(c.m) != maxFormCache {
+	if len(c.m) != maxViewCacheItems {
 		t.Errorf("%d forms remembered", len(c.m))
 	}
-	c.put("x", []FormField{{Required: true}})
+	c.put("x", []FormField{{Required: true}}, true)
 	if f, ok := c.get("x"); !ok || !f[0].Required {
 		t.Error("the last form is not remembered")
 	}
-	c.put("x", nil)
+	c.put("x", nil, false)
 	if _, ok := c.get("x"); ok {
 		t.Error("a form that is gone is remembered")
 	}

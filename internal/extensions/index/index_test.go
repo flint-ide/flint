@@ -20,10 +20,10 @@ import (
 	"time"
 )
 
-const themeManifest = `{"contract":1,"id":"me.colors","name":"Colors","version":"1.2.0","description":"Two themes.",
+const themeManifest = `{"contract":2,"id":"me.colors","name":"Colors","version":"1.2.0","description":"Two themes.",
  "contributes":{"themes":[{"id":"me.colors.dark","label":"Dark","base":"dark","colors":{"--bg":"#101010"}}]}}`
 
-const programManifest = `{"contract":1,"id":"me.tool","name":"Tool","version":"0.3.1","publisher":"Me",
+const programManifest = `{"contract":2,"id":"me.tool","name":"Tool","version":"0.3.1","publisher":"Me",
  "run":{"command":"bin/tool"},"permissions":["workspace.read","network:example.com"],
  "activation":["onCommand:me.tool.go"],
  "contributes":{"commands":[{"id":"me.tool.go","title":"Go"}],
@@ -56,12 +56,12 @@ func validIndex() map[string]any {
 		"generatedAt": "2026-01-02T03:04:05Z",
 		"extensions": []any{
 			map[string]any{
-				"id": "me.colors", "name": "Colors", "version": "1.2.0", "contract": 1, "kind": "themes",
+				"id": "me.colors", "name": "Colors", "version": "1.2.0", "contract": 2, "kind": "themes",
 				"permissions": []string{}, "agentTools": []any{},
 				"archives": map[string]any{"any": map[string]any{"url": "https://example.com/a.tar.gz", "sha256": strings.Repeat("ab", 32), "size": 10}},
 			},
 			map[string]any{
-				"id": "me.tool", "name": "Tool", "version": "0.3.1", "contract": 1, "kind": "program",
+				"id": "me.tool", "name": "Tool", "version": "0.3.1", "contract": 2, "kind": "program",
 				"permissions": []string{"workspace.read"}, "agentTools": []any{map[string]any{"name": "look"}, map[string]any{"name": "change", "acts": true}},
 				"archives": map[string]any{
 					"linux-amd64":  map[string]any{"url": "https://example.com/l.tar.gz", "sha256": strings.Repeat("cd", 32), "size": 20},
@@ -695,7 +695,7 @@ func TestBuildRefuses(t *testing.T) {
 	unbuilt := folder(t, map[string]string{"flint-extension.json": programManifest})
 	notExec := folder(t, map[string]string{"flint-extension.json": programManifest, "bin/tool": "x"})
 	newer := folder(t, map[string]string{"flint-extension.json": strings.Replace(programManifest, "0.3.1", "0.4.0", 1), "bin/tool*": "x"})
-	broken := folder(t, map[string]string{"flint-extension.json": `{"contract":1,"id":"Bad Id","name":"x","version":"1.0.0"}`})
+	broken := folder(t, map[string]string{"flint-extension.json": `{"contract":2,"id":"Bad Id","name":"x","version":"1.0.0"}`})
 	cases := []struct {
 		name   string
 		inputs []string

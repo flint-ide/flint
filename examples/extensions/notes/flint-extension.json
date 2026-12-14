@@ -1,15 +1,18 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "example.notes",
   "name": "Notes",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "Flint",
-  "description": "An example of webviews: a panel and tabs with the extension's own UI.",
+  "description": "An example of declarative views: a list panel with a toolbar and a form tab per note that saves with ⌘S.",
   "run": { "command": "notes", "sandbox": {} },
-  "activation": ["onView:example.notes.list", "onView:example.notes.note", "onCommand:example.notes.new"],
+  "activation": ["onView:example.notes.list", "onView:example.notes.note", "onCommand:example.notes.new", "onCommand:example.notes.open"],
   "contributes": {
-    "commands": [{ "id": "example.notes.new", "title": "New Note", "category": "Notes" }],
-    "panels": [{ "id": "example.notes.list", "title": "Notes", "icon": "pencil", "order": 300, "view": "webview", "webview": { "html": "ui/list.html" } }],
-    "tabViews": [{ "id": "example.notes.note", "title": "Note", "icon": "pencil", "view": "webview", "webview": { "html": "ui/note.html" }, "restore": true }]
+    "commands": [
+      { "id": "example.notes.new", "title": "New Note", "category": "Notes" },
+      { "id": "example.notes.open", "title": "Open Note", "category": "Notes" }
+    ],
+    "panels": [{ "id": "example.notes.list", "title": "Notes", "icon": "pencil", "order": 300, "view": "list" }],
+    "tabViews": [{ "id": "example.notes.note", "title": "Note", "icon": "pencil", "view": "form", "restore": true }]
   }
 }

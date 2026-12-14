@@ -15,7 +15,7 @@ func setsManifest(sets string, more ...string) []byte {
 	if len(more) > 1 {
 		activation = more[1]
 	}
-	return fmt.Appendf(nil, `{"contract":1,"id":"acme.lint","name":"Lint","version":"1.0.0","run":{"command":"lint"},
+	return fmt.Appendf(nil, `{"contract":2,"id":"acme.lint","name":"Lint","version":"1.0.0","run":{"command":"lint"},
 	  "permissions":%s,"activation":%s,"contributes":{"decorationSets":%s}}`, perms, activation, sets)
 }
 
@@ -83,7 +83,7 @@ func TestDecorationSetsRefused(t *testing.T) {
 		"no permission":     {setsManifest(`[{"id":"acme.lint.a","title":"T","globs":["*"]}]`, `[]`), `needs the "workspace.read" permission`},
 		"unlisted language": {setsManifest(`[{"id":"acme.lint.a","title":"T","languages":["go"]}]`, `["workspace.read"]`, `["onLanguage:python"]`), "activation event"},
 		"wrong type":        {setsManifest(`{"id":"acme.lint.a"}`), "contributes.decorationSets"},
-		"no program": {[]byte(`{"contract":1,"id":"acme.lint","name":"Lint","version":"1.0.0","permissions":["workspace.read"],
+		"no program": {[]byte(`{"contract":2,"id":"acme.lint","name":"Lint","version":"1.0.0","permissions":["workspace.read"],
 		  "contributes":{"decorationSets":[{"id":"acme.lint.a","title":"T","globs":["*"]}]}}`), "run.command is missing"},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -14,7 +14,7 @@ import (
 
 func terminalExt(t *testing.T, perms string) (*ext, *fakeApp, string) {
 	t.Helper()
-	m, err := manifest.Parse([]byte(`{"contract":1,"id":"flint.kubernetes","name":"Kubernetes","version":"0.1.0",
+	m, err := manifest.Parse([]byte(`{"contract":2,"id":"flint.kubernetes","name":"Kubernetes","version":"0.1.0",
 	  "run":{"command":"bin/k"},"permissions":[` + perms + `]}`))
 	if err != nil {
 		t.Fatal(err)

@@ -20,17 +20,17 @@ func offerManifest(t *testing.T, json string) *manifest.Manifest {
 	return m
 }
 
-const cppManifest = `{"contract":1,"id":"flint.cpp","name":"C and C++","version":"0.1.0","run":{},"contributes":{"languages":[
+const cppManifest = `{"contract":2,"id":"flint.cpp","name":"C and C++","version":"0.1.0","run":{},"contributes":{"languages":[
  {"id":"c","label":"C","extensions":[".c",".H"],"server":{"candidates":[["clangd"]]}},
  {"id":"cpp","label":"C++","extensions":[".cpp"],"server":{"candidates":[["clangd"]]}}]}}`
 
-const rubyManifest = `{"contract":1,"id":"flint.ruby","name":"Ruby","version":"0.1.0","run":{},"contributes":{"languages":[
+const rubyManifest = `{"contract":2,"id":"flint.ruby","name":"Ruby","version":"0.1.0","run":{},"contributes":{"languages":[
  {"id":"ruby","label":"Ruby","extensions":[".rb"],"filenames":["Gemfile"],"server":{"candidates":[["ruby-lsp"]]}}]}}`
 
-const themeOnly = `{"contract":1,"id":"acme.theme","name":"Acme","version":"1.0.0","run":{},
+const themeOnly = `{"contract":2,"id":"acme.theme","name":"Acme","version":"1.0.0","run":{},
 "contributes":{"themes":[{"id":"acme.theme.dark","label":"Dark","base":"dark","colors":{"--bg-editor":"#000000"}}]}}`
 
-const noServer = `{"contract":1,"id":"acme.cfg","name":"Cfg","version":"1.0.0","run":{},"contributes":{"languages":[
+const noServer = `{"contract":2,"id":"acme.cfg","name":"Cfg","version":"1.0.0","run":{},"contributes":{"languages":[
  {"id":"cfg","label":"Cfg","extensions":[".cfg"]}]}}`
 
 func TestCatalogOffers(t *testing.T) {

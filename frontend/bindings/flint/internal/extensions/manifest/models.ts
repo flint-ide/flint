@@ -263,14 +263,9 @@ export class Panel {
     "order": number;
 
     /**
-     * View is "tree", "list", "table", "form", "chart" (views.go) or "webview".
+     * View is "tree", "list", "table", "form" or "chart" (views.go).
      */
     "view": string;
-
-    /**
-     * Webview is a "webview" panel's HTML (webview.go).
-     */
-    "webview"?: Webview | null;
 
     /** Creates a new Panel instance. */
     constructor($$source: Partial<Panel> = {}) {
@@ -297,11 +292,7 @@ export class Panel {
      * Creates a new Panel instance from a string or object.
      */
     static createFrom($$source: any = {}): Panel {
-        const $$createField5_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("webview" in $$parsedSource) {
-            $$parsedSource["webview"] = $$createField5_0($$parsedSource["webview"]);
-        }
         return new Panel($$parsedSource as Partial<Panel>);
     }
 }
@@ -382,7 +373,7 @@ export class Schema {
      * Creates a new Schema instance from a string or object.
      */
     static createFrom($$source: any = {}): Schema {
-        const $$createField1_0 = $$createType11;
+        const $$createField1_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("properties" in $$parsedSource) {
             $$parsedSource["properties"] = $$createField1_0($$parsedSource["properties"]);
@@ -417,7 +408,7 @@ export class Server {
      * Creates a new Server instance from a string or object.
      */
     static createFrom($$source: any = {}): Server {
-        const $$createField0_0 = $$createType12;
+        const $$createField0_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("candidates" in $$parsedSource) {
             $$parsedSource["candidates"] = $$createField0_0($$parsedSource["candidates"]);
@@ -427,8 +418,7 @@ export class Server {
 }
 
 /**
- * TabView is a kind of editor tab the extension opens (window/openTab, or
- * flint.openTab from one of its webviews).
+ * TabView is a kind of editor tab the extension opens (window/openTab).
  */
 export class TabView {
     "id": string;
@@ -440,10 +430,9 @@ export class TabView {
     "icon"?: string;
 
     /**
-     * View is "webview", or a declarative kind (views.go: "table", "form", "chart").
+     * View is a declarative kind (TabViewKinds: "table", "form", "chart").
      */
     "view": string;
-    "webview"?: Webview | null;
 
     /**
      * Restore: open tabs of this view are saved with the session.
@@ -469,11 +458,7 @@ export class TabView {
      * Creates a new TabView instance from a string or object.
      */
     static createFrom($$source: any = {}): TabView {
-        const $$createField4_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("webview" in $$parsedSource) {
-            $$parsedSource["webview"] = $$createField4_0($$parsedSource["webview"]);
-        }
         return new TabView($$parsedSource as Partial<TabView>);
     }
 }
@@ -563,8 +548,8 @@ export class Theme {
      * Creates a new Theme instance from a string or object.
      */
     static createFrom($$source: any = {}): Theme {
-        const $$createField3_0 = $$createType13;
-        const $$createField4_0 = $$createType13;
+        const $$createField3_0 = $$createType11;
+        const $$createField4_0 = $$createType11;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("colors" in $$parsedSource) {
             $$parsedSource["colors"] = $$createField3_0($$parsedSource["colors"]);
@@ -573,33 +558,6 @@ export class Theme {
             $$parsedSource["terminal"] = $$createField4_0($$parsedSource["terminal"]);
         }
         return new Theme($$parsedSource as Partial<Theme>);
-    }
-}
-
-/**
- * Webview names a view's HTML file.
- */
-export class Webview {
-    /**
-     * HTML is a clean relative path of an .html file inside the extension's folder.
-     */
-    "html": string;
-
-    /** Creates a new Webview instance. */
-    constructor($$source: Partial<Webview> = {}) {
-        if (!("html" in $$source)) {
-            this["html"] = "";
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new Webview instance from a string or object.
-     */
-    static createFrom($$source: any = {}): Webview {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new Webview($$parsedSource as Partial<Webview>);
     }
 }
 
@@ -612,9 +570,7 @@ const $$createType4 = $Create.Array($$createType3);
 const $$createType5 = $Create.Map($Create.Any, $$createType4);
 const $$createType6 = Grammar.createFrom;
 const $$createType7 = $Create.Nullable($$createType6);
-const $$createType8 = Webview.createFrom;
-const $$createType9 = $Create.Nullable($$createType8);
-const $$createType10 = Property.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = $Create.Array($$createType0);
-const $$createType13 = $Create.Map($Create.Any, $Create.Any);
+const $$createType8 = Property.createFrom;
+const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = $Create.Array($$createType0);
+const $$createType11 = $Create.Map($Create.Any, $Create.Any);

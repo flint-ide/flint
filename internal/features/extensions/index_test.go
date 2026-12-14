@@ -51,13 +51,13 @@ func (a *indexApp) lastAsked() string {
 }
 
 const (
-	themesV1 = `{"contract":1,"id":"me.colors","name":"Colors","version":"1.0.0",
+	themesV1 = `{"contract":2,"id":"me.colors","name":"Colors","version":"1.0.0",
  "contributes":{"themes":[{"id":"me.colors.dark","label":"Dark","base":"dark","colors":{"--bg":"#101010"}}]}}`
-	toolV1 = `{"contract":1,"id":"me.tool","name":"Tool","version":"1.0.0","run":{"command":"tool"},
+	toolV1 = `{"contract":2,"id":"me.tool","name":"Tool","version":"1.0.0","run":{"command":"tool"},
  "permissions":["workspace.read"],"activation":["onCommand:me.tool.go"],
  "contributes":{"commands":[{"id":"me.tool.go","title":"Go"}],
   "agentTools":[{"name":"look","description":"Looks.","inputSchema":{"type":"object"}}]}}`
-	toolV2 = `{"contract":1,"id":"me.tool","name":"Tool","version":"1.1.0","run":{"command":"tool"},
+	toolV2 = `{"contract":2,"id":"me.tool","name":"Tool","version":"1.1.0","run":{"command":"tool"},
  "permissions":["workspace.read","terminal","network:api.example.com"],"activation":["onCommand:me.tool.go"],
  "contributes":{"commands":[{"id":"me.tool.go","title":"Go"}],
   "agentTools":[{"name":"look","description":"Looks.","inputSchema":{"type":"object"}},

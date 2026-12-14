@@ -54,7 +54,7 @@ func main() {
 func (e *ext) handle(method string, params json.RawMessage) (any, error) {
 	switch method {
 	case "initialize":
-		return map[string]any{"contract": 1, "capabilities": map[string]any{}}, nil
+		return map[string]any{"contract": 2, "capabilities": map[string]any{}}, nil
 	case "shutdown":
 		return nil, nil
 	case "editor/action":

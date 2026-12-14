@@ -6,7 +6,7 @@ import (
 )
 
 func TestRunEnv(t *testing.T) {
-	ok := `{"contract":1,"id":"flint.kubernetes","name":"K","version":"0.1.0","run":{"command":"k","env":["KUBECONFIG","AWS_CONFIG_FILE"]}}`
+	ok := `{"contract":2,"id":"flint.kubernetes","name":"K","version":"0.1.0","run":{"command":"k","env":["KUBECONFIG","AWS_CONFIG_FILE"]}}`
 	m, err := Parse([]byte(ok))
 	if err != nil || len(m.Run.Env) != 2 {
 		t.Fatalf("Parse() = %+v, %v", m, err)

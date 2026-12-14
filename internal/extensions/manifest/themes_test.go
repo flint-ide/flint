@@ -9,7 +9,7 @@ import (
 
 // themeOnly is an extension without a program: a color theme.
 const themeOnly = `{
-  "contract": 1, "id": "me.nord", "name": "Nord", "version": "1.0.0",
+  "contract": 2, "id": "me.nord", "name": "Nord", "version": "1.0.0",
   "contributes": { "themes": [
     { "id": "me.nord.dark", "label": "Nord", "base": "dark", "colors": { "--bg-editor": "#2e3440", "--fg": "#d8dee9" },
       "terminal": { "background": "#2e3440", "red": "#bf616a" } },

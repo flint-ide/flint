@@ -118,6 +118,24 @@ type (
 	}
 )
 
+// Viewer is how another area shows some files in place of their text
+// editor, or around it: the preview area's image tabs and Markdown preview
+// (EditorArea.tsx FileOrImage, FileView.tsx's md-layout). An area
+// publishes one on the bus when it installs; the files area keeps them in
+// that order.
+type Viewer struct {
+	// Open, when set, may take a file over before it is read: it shows
+	// r.Path in a tab of its own (ID TabID(r.Path), Kind TabKind; in the
+	// background when asked) and returns true, or returns false to leave
+	// the file to the text editor. It is not asked for a file whose tab is
+	// open.
+	Open func(r OpenFileRequest, background bool) bool
+	// Wrap, when set, may lay a new file tab out around its editor: it
+	// returns the widget that draws the tab, given the one that draws the
+	// editor, or nil to leave the tab as it is.
+	Wrap func(path string, ed *editor.Editor, editor layout.Widget) layout.Widget
+}
+
 // SaveHoldTimeout is how long a save waits for Saving's holds
 // (TIDY_TIMEOUT_MS).
 const SaveHoldTimeout = 3 * time.Second
@@ -143,6 +161,7 @@ type Area struct {
 	counting, recount bool
 	dismissed         map[string]bool // trust banners hidden this run
 	banner            trustBanner
+	viewers           []Viewer
 }
 
 // Install registers the area with the shell: the Files panel, the file tab
@@ -214,6 +233,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 	shell.Subscribe(s.Bus, func(AddFolderRequest) { a.PickAndAdd() })
 	shell.Subscribe(s.Bus, func(e OpenFileRequest) { a.OpenAt(e) })
 	shell.Subscribe(s.Bus, func(e AddRootRequest) { a.AddRoot(e.Path) })
+	shell.Subscribe(s.Bus, func(v Viewer) { a.viewers = append(a.viewers, v) })
 	return a
 }
 
@@ -525,6 +545,11 @@ func (a *Area) open(r OpenFileRequest, background bool) {
 		}
 		return
 	}
+	for _, v := range a.viewers {
+		if v.Open != nil && v.Open(r, background) {
+			return
+		}
+	}
 	shell.Go(a.s, func() (workspace.FileContent, error) { return a.b.ReadFile(path) }, func(fc workspace.FileContent, err error) {
 		name := filepath.Base(path)
 		switch {
@@ -543,6 +568,13 @@ func (a *Area) open(r OpenFileRequest, background bool) {
 			ed.SetText(fc.Content)
 			ed.Changed() // loading isn't an edit
 			ft := &fileTab{a: a, path: path, ed: ed, saved: fc.Content}
+			for _, v := range a.viewers {
+				if v.Wrap != nil {
+					if ft.wrap = v.Wrap(path, ed, ed.Layout); ft.wrap != nil {
+						break
+					}
+				}
+			}
 			tab := shell.Tab{ID: id, Kind: TabKind, Title: name, Tip: path, Path: path,
 				Status: shell.DisplayPath(a.roots, path), Content: ft}
 			if background {
@@ -567,6 +599,7 @@ type fileTab struct {
 	ed    *editor.Editor
 	saved string // the text on disk, as last read or written
 	dirty bool
+	wrap  layout.Widget // a Viewer's layout around the editor, or nil
 
 	saving  bool          // a save runs; saves asked meanwhile wait
 	waiting []func(error) // their done callbacks: one more save serves them
@@ -591,7 +624,12 @@ func (t *fileTab) goTo(r OpenFileRequest) {
 }
 
 func (t *fileTab) Layout(gtx shell.C) shell.D {
-	d := t.ed.Layout(gtx)
+	var d shell.D
+	if t.wrap != nil {
+		d = t.wrap(gtx)
+	} else {
+		d = t.ed.Layout(gtx)
+	}
 	if t.ed.Changed() {
 		t.dirty = t.ed.Text() != t.saved
 		t.a.s.SetTabDirty(TabID(t.path), t.dirty)

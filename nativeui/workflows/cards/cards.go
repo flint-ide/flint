@@ -180,6 +180,9 @@ func (u *UI) Header(gtx C, title string, actions layout.Widget) D {
 // title, a muted hint and the count. It reports a click (toggle).
 func (u *UI) Section(gtx C, c *widget.Clickable, title, hint, count string, open bool) (D, bool) {
 	clicked := c.Clicked(gtx)
+	if clicked {
+		gtx.Execute(op.InvalidateCmd{}) // the caller changes what it draws
+	}
 	d := u.Clickable(gtx, c, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		return layout.Inset{Left: 8, Right: 10, Top: 4, Bottom: 4}.Layout(gtx, func(gtx C) D {

@@ -2,6 +2,7 @@ package projects
 
 import (
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/widget"
 
 	fp "flint/internal/features/projects"
@@ -31,6 +32,9 @@ func newWidgets() widgets {
 func (w widgets) button(gtx C, u *cards.UI, key, label, hint string, disabled bool) (D, bool) {
 	b := w.btn.Get(key)
 	clicked := b.Clicked() && !disabled
+	if clicked {
+		gtx.Execute(op.InvalidateCmd{}) // the caller changes what it draws
+	}
 	d := u.Tip(gtx, w.tip.Get(key), hint, func(gtx C) D {
 		return b.Layout(gtx, u.K, controls.ButtonProps{Label: label, Variant: controls.Ghost, Size: controls.SM, Disabled: disabled})
 	})

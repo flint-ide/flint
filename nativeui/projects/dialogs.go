@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/widget"
 
 	fp "flint/internal/features/projects"
@@ -79,6 +80,7 @@ func (a *Area) newProjectModal(d *dialog) shell.Modal {
 		if !f.focused {
 			f.focused = true
 			f.name.Focus(gtx)
+			gtx.Execute(op.InvalidateCmd{}) // the focus applies on the next frame
 		}
 		if f.name.Changed() {
 			f.err = ""
@@ -178,6 +180,7 @@ func (a *Area) newItemModal(d *dialog) shell.Modal {
 		if !f.focused {
 			f.focused = true
 			f.title.Focus(gtx)
+			gtx.Execute(op.InvalidateCmd{}) // the focus applies on the next frame
 		}
 		if f.title.Changed() {
 			f.err = ""

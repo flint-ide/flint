@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/widget"
 
 	fw "flint/internal/features/workflows"
@@ -432,6 +433,7 @@ func (a *Area) stepBlock(gtx C, w widgets, key string, steps []fw.StepView, i in
 	click := w.click.Get(key + ":step:" + strconv.Itoa(i))
 	if click.Clicked(gtx) && pick != nil {
 		pick(i)
+		gtx.Execute(op.InvalidateCmd{})
 	}
 	border := u.K.C("--border")
 	if selected {

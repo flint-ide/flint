@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/widget"
 
 	fw "flint/internal/features/workflows"
@@ -38,6 +39,7 @@ func (w widgets) act(u *cards.UI, key, label, hint string, v controls.Variant, d
 		b := w.btn.Get(key)
 		if b.Clicked() && !disabled {
 			f()
+			gtx.Execute(op.InvalidateCmd{})
 		}
 		return u.Tip(gtx, w.tip.Get(key), hint, func(gtx C) D {
 			return b.Layout(gtx, u.K, controls.ButtonProps{Label: label, Variant: v, Size: controls.SM, Disabled: disabled})

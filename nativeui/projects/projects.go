@@ -147,11 +147,11 @@ func Install(s *shell.Shell, b Backend) *Area {
 	s.Commands.RegisterAll(
 		cmd("projects.open", "Open Project…", "backlog items plan", a.OpenProject),
 		cmd("projects.new", "New Project…", "create backlog items plan", a.NewProject),
-		cmd("projects.newItem", "New Project Item…", "add work item task title", func() { a.OpenNewItem(a.selected, "panel") }),
+		cmd("projects.newItem", "New Project Item…", "add work item task title", a.listedFirst(func() { a.OpenNewItem(a.selected, "panel") })),
 		cmd("projects.plan", "Plan with Agent…", "goal split items agent planner ai", func() { a.notYet("Plan with Agent") }),
 		cmd("projects.board", "Show Project Board", "kanban columns status drag", a.ShowBoard),
-		cmd("projects.importIssues", "Import Issues…", "github issues tracker import items", func() { a.OpenImportIssues(a.selected, "panel") }),
-		cmd("projects.refreshIssues", "Refresh from Issues", "github issues tracker sync update", func() { a.RefreshIssues(a.selected) }),
+		cmd("projects.importIssues", "Import Issues…", "github issues tracker import items", a.listedFirst(func() { a.OpenImportIssues(a.selected, "panel") })),
+		cmd("projects.refreshIssues", "Refresh from Issues", "github issues tracker sync update", a.listedFirst(func() { a.RefreshIssues(a.selected) })),
 	)
 
 	// Following: while the panel is shown or a board is open.
@@ -203,6 +203,18 @@ func Install(s *shell.Shell, b Backend) *Area {
 		s.Bus.Publish(app.WorkDone{Title: t, Body: "All its agent tasks finished"})
 	})
 	return a
+}
+
+// listedFirst runs f once the projects were listed (a command run before
+// any view showed them knows no selected project yet).
+func (a *Area) listedFirst(f func()) func() {
+	return func() {
+		if a.listed {
+			f()
+			return
+		}
+		a.RefreshProjects(f)
+	}
 }
 
 func (a *Area) notYet(what string) {

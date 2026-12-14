@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/widget"
 
 	fw "flint/internal/features/workflows"
@@ -263,6 +264,7 @@ func (a *Area) runForm(gtx C, f *runForm) D {
 		if !f.focused {
 			f.focused = true
 			f.task.Focus(gtx)
+			gtx.Execute(op.InvalidateCmd{}) // the focus applies on the next frame
 		}
 		return f.task.Layout(gtx, u.K, controls.TextAreaProps{Size: controls.SM, Label: "What should be done?",
 			Placeholder: "Describe the change you want. Every step of the workflow gets this text.", SubmitOnMod: true})
@@ -346,6 +348,7 @@ func (a *Area) OpenNewDialog() {
 		if !f.focused {
 			f.focused = true
 			f.name.Focus(gtx)
+			gtx.Execute(op.InvalidateCmd{}) // the focus applies on the next frame
 		}
 		if f.name.Changed() {
 			f.err = ""
@@ -450,6 +453,7 @@ func (a *Area) OpenSendBack(id string) {
 				if !f.focused {
 					f.focused = true
 					f.note.Focus(gtx)
+					gtx.Execute(op.InvalidateCmd{}) // the focus applies on the next frame
 				}
 				return f.note.Layout(gtx, u.K, controls.TextAreaProps{Size: controls.SM, Label: "Note for the agent", Placeholder: "What should be different this time?", Error: problem})
 			},

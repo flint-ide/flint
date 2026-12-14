@@ -9,6 +9,7 @@ import (
 	iremote "flint/internal/remote"
 	"flint/internal/remoteproto"
 	"flint/nativeui/agents"
+	"flint/nativeui/markdown"
 	"flint/nativeui/shell"
 	"flint/nativeui/widgets/controls"
 )
@@ -37,6 +38,7 @@ type workspaceTab struct {
 	openRun   string
 	openChat  string
 	tr        *Transcript
+	md        map[*agents.Item]*itemMarkdown // the transcript's messages as Markdown
 
 	reading bool
 	pending Reads
@@ -615,6 +617,13 @@ func (w *workspaceTab) chatPane(enabled bool) []layout.Widget {
 	} else if w.tr.Earlier {
 		out = append(out, u.text("— "+EarlierNote(w.a.MachineName(w.machine))+" —", "--fg-faint"))
 	}
+	md := make(map[*agents.Item]*itemMarkdown, len(w.tr.Chat.Items))
+	for _, it := range w.tr.Chat.Items {
+		if m := w.md[it]; m != nil {
+			md[it] = m
+		}
+	}
+	w.md = md // drops the views of items no longer shown
 	for _, it := range w.tr.Chat.Items {
 		out = append(out, w.item(it))
 	}
@@ -655,11 +664,14 @@ func (w *workspaceTab) item(it *agents.Item) layout.Widget {
 		if it.From != "" {
 			who = "From " + it.From
 		}
-		return col(u.text(who, "--fg-muted"), u.wrap(it.Text(), ""))
+		return col(u.text(who, "--fg-muted"), w.markdown(it))
 	case agents.ItemAssistant:
-		return u.wrap(it.Text(), "")
+		return w.markdown(it)
 	case agents.ItemThought:
-		return u.wrap(it.Text(), "--fg-muted")
+		// As the agents area draws a thought (ChatMessage role="thought").
+		return func(gtx C) D {
+			return layout.Inset{Left: 8}.Layout(gtx, col(u.text("thinking", "--fg-muted"), w.markdown(it)))
+		}
 	case agents.ItemTool:
 		c := it.Call
 		title := c.Title
@@ -687,4 +699,25 @@ func (w *workspaceTab) item(it *agents.Item) layout.Widget {
 		return u.wrap(it.Text(), "--danger")
 	}
 	return func(gtx C) D { return D{} }
+}
+
+// itemMarkdown is a transcript message's Markdown view (ChatMarkdown).
+type itemMarkdown struct {
+	v       *markdown.View
+	version int
+}
+
+// markdown draws a message's text as Markdown, re-read when it changed.
+func (w *workspaceTab) markdown(it *agents.Item) layout.Widget {
+	m := w.md[it]
+	if m == nil {
+		m = &itemMarkdown{v: markdown.New(markdown.Options{Compact: true, Embedded: true, Invalidate: w.a.s.Invalidate}), version: -1}
+		w.md[it] = m
+	}
+	if m.version != it.Version {
+		m.version = it.Version
+		m.v.SetSource(it.Text())
+	}
+	s := w.a.s
+	return func(gtx C) D { return m.v.Layout(gtx, s.Theme, s.UIShaper) }
 }

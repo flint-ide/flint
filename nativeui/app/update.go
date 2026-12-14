@@ -7,9 +7,13 @@ import (
 
 	"gioui.org/layout"
 
+	fupdate "flint/internal/features/update"
+	isettings "flint/internal/settings"
 	"flint/internal/update"
 	"flint/nativeui/markdown"
+	nsettings "flint/nativeui/settings"
 	"flint/nativeui/shell"
+	"flint/nativeui/widgets/controls"
 )
 
 // The release check (features/update/*): Go decides when to ask GitHub and
@@ -38,6 +42,7 @@ func (a *Area) installUpdates() {
 	)
 	shell.Subscribe(a.s.Bus, func(e UpdateAvailable) { a.offer(e.Result) })
 	shell.Subscribe(a.s.Bus, func(CheckUpdatesRequest) { a.checkForUpdates() })
+	nsettings.AddPage(a.s, nsettings.Page{ID: UpdatesPage, Title: "Updates", Order: 150, Rows: a.updatesRows})
 
 	// UpdateWidget.tsx: the notice, Download, Skip This Version, Dismiss.
 	shown := func(s string) func() string {
@@ -274,4 +279,27 @@ func mdEscape(s string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+// UpdatesPage is the id of Settings ▸ Updates.
+const UpdatesPage = "updates"
+
+// updatesRows is Settings ▸ Updates (UpdatesSection.tsx): the daily release
+// check and Check Now.
+func (a *Area) updatesRows(f *nsettings.Form) []layout.Widget {
+	label := "Check Now"
+	if a.updates.checking {
+		label = "Checking…"
+	}
+	return []layout.Widget{
+		f.H2("Updates"),
+		f.Row("Check for new releases", "Once a day Flint asks GitHub which release is the latest and shows a notice in the status bar when there is a newer one.",
+			f.Checkbox("checkForUpdates", fupdate.Enabled.Get(f.Settings()), false, func(on bool) {
+				f.Update(func(s *isettings.Settings) { *s = fupdate.Enabled.With(*s, on) })
+			})),
+		f.Actions(f.Button("checkNow", label, controls.Plain, a.updates.checking, a.checkForUpdates)),
+		f.Note("The check is one anonymous request to api.github.com for the latest release of flint-ide/flint, with Flint's version in the User-Agent and no " +
+			"account, token, cookie or identifier. Flint never downloads or installs anything itself: Download opens the release page in your browser. " +
+			"With the check off, GitHub is asked only when you choose Check Now or Help ▸ Check for Updates…."),
+	}
 }

@@ -6,11 +6,17 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"gioui.org/io/input"
 	"time"
 
+	fupdate "flint/internal/features/update"
+	isettings "flint/internal/settings"
 	"flint/internal/tools"
 	"flint/internal/update"
 	"flint/nativeui/files"
+	nsettings "flint/nativeui/settings"
+	"flint/nativeui/settings/settingstest"
 	"flint/nativeui/shell"
 	"flint/nativeui/shell/shelltest"
 )
@@ -343,4 +349,31 @@ func TestDrop(t *testing.T) {
 		s.Bus.Publish(Dropped{Paths: []DroppedPath{{"/q", true}, {"/p/c.go", false}}})
 	})
 	h.Eventually(t, func() bool { return len(opened) == 1 && hasToast(s, "/q") && len(folders) == 0 })
+}
+
+func TestUpdatesSettingsPage(t *testing.T) {
+	u := &fakeUpdates{result: update.Result{Current: "v1.0.0", Latest: update.Release{Tag: "v1.0.0"}}}
+	s, h := shelltest.New(t, false)
+	sa, sb := settingstest.Install(t, s, h, isettings.Default())
+	var a *Area
+	h.Do(func() { a = Install(s, &u.fakeBackend, u) })
+	var r input.Router
+	h.Do(func() {
+		got := sa.Pages()
+		if !slices.Contains(got, UpdatesPage) {
+			t.Errorf("pages %v", got)
+		}
+		s.Bus.Publish(nsettings.OpenRequest{Page: UpdatesPage})
+	})
+	h.Do(func() {
+		settingstest.Frame(s, &r)
+		f := sa.PageForm(UpdatesPage)
+		if rows := a.updatesRows(f); len(rows) != 4 {
+			t.Errorf("%d rows", len(rows))
+		}
+		f.Update(func(st *isettings.Settings) { *st = fupdate.Enabled.With(*st, false) })
+	})
+	sb.Saved(t, h, func(st isettings.Settings) bool { return !fupdate.Enabled.Get(st) })
+	h.Do(a.checkForUpdates)
+	h.Eventually(t, func() bool { return hasToast(s, "You're up to date (v1.0.0)") })
 }

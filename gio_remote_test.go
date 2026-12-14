@@ -3,6 +3,7 @@
 package main
 
 import (
+	"flint/internal/lsp"
 	"flint/internal/remote"
 	"flint/internal/remoteproto"
 	nativeremote "flint/nativeui/remote"
@@ -15,7 +16,13 @@ func init() {
 	ch := remoteproto.Changed{Runs: true, ChatSeqs: map[string]uint64{"c1": 4}}
 	matches := []remoteproto.Match{{Path: "a.go", Line: 3, Text: "x"}}
 	sum := remoteproto.SearchSummary{Matches: 1, Files: 1}
+	diags := []lsp.Diagnostic{{Severity: 1, Message: "undefined: x"}}
+	lst := RemoteLSPStatus{Machine: "box", Folder: "/srv", Language: "go", State: "ready", Message: "On box: ok", Served: true}
 	gioEventCases = append(gioEventCases,
+		gioEventCase{eventRemoteDiagnostics, []any{RemoteDiagnostics{URI: "flint-remote://box/%2Fsrv/a.go", Diagnostics: diags}},
+			nativeremote.Diagnostics{URI: "flint-remote://box/%2Fsrv/a.go", Diagnostics: diags}},
+		gioEventCase{eventRemoteLSPStatus, []any{lst},
+			nativeremote.LSPStatus{Machine: "box", Folder: "/srv", Language: "go", State: "ready", Message: "On box: ok", Served: true}},
 		gioEventCase{eventMachineStatus, []any{ms}, ms},
 		gioEventCase{eventMachineWorkspace, []any{ws}, ws},
 		gioEventCase{eventRemoteChanged, []any{RemoteChanged{Machine: "box", Changed: ch}}, nativeremote.Changed{Machine: "box", Changed: ch}},

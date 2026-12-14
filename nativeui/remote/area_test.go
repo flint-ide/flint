@@ -33,6 +33,7 @@ type fake struct {
 	writeErr  error
 	statVer   string
 	events    []as.Event
+	lsp       lspFake
 }
 
 func (f *fake) log(s string) {
@@ -147,6 +148,7 @@ func (f *fake) ListDir(m, fo, p string) (Listing, error) {
 	return Listing{Entries: []Entry{{Name: "x.go", Kind: "file"}}}, nil
 }
 func (f *fake) StatFile(m, fo, p string) (Stat, error) {
+	f.log("StatFile " + p)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return Stat{Kind: "file", Version: f.statVer}, nil

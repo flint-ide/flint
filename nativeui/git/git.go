@@ -198,6 +198,12 @@ func Install(s *shell.Shell, b Backend) *Area {
 	})
 	shell.Subscribe(s.Bus, func(e files.Changed) { a.filesChanged(e.Paths) })
 	shell.Subscribe(s.Bus, func(shell.ActiveTabChanged) { a.followActive() })
+	// The window regained the focus (store/git.ts: window focus).
+	shell.Subscribe(s.Bus, func(e shell.WindowFocus) {
+		if e.Focused {
+			a.scheduleRefresh(0)
+		}
+	})
 	shell.Subscribe(s.Bus, a.editorOpened)
 	shell.Subscribe(s.Bus, a.editorEdited)
 	shell.Subscribe(s.Bus, a.editorClosed)

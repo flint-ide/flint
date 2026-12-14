@@ -446,3 +446,24 @@ func TestGitChangedRefreshesAndHeadMovesReloadEditors(t *testing.T) {
 }
 
 func shellSleep() { <-afterMs(2) }
+
+func TestWindowFocusRefreshesTheStatus(t *testing.T) {
+	f := newFake()
+	a, s, h := start(t, f)
+	f.mu.Lock()
+	n := f.statusN
+	f.mu.Unlock()
+	st := f.status["/r"]
+	st.Head = "h9"
+	f.setStatus("/r", st)
+	h.Do(func() { s.Bus.Publish(shell.WindowFocus{Focused: false}) })
+	shellSleep()
+	f.mu.Lock()
+	same := f.statusN == n
+	f.mu.Unlock()
+	if !same {
+		t.Fatal("losing the focus read the status")
+	}
+	h.Do(func() { s.Bus.Publish(shell.WindowFocus{Focused: true}) })
+	h.Eventually(t, func() bool { return a.status.Head == "h9" })
+}

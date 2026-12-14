@@ -19,6 +19,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"gioui.org/layout"
+
 	iremote "flint/internal/remote"
 	"flint/internal/terminal"
 	"flint/nativeui/session"
@@ -227,6 +229,8 @@ type Area struct {
 	live      Live    // what the background host held, as last asked
 	listClose func()  // closes the Background Terminals list
 	list      *bgList // its state while open
+
+	machines map[string]MachineView // the remote area's Machines
 }
 
 // Install registers the area: the terminal tab kind, its commands, the "+"
@@ -260,6 +264,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 	shell.Subscribe(s.Bus, a.exited)
 	shell.Subscribe(s.Bus, a.title)
 	shell.Subscribe(s.Bus, a.agentState)
+	a.followMachines()
 	shell.Subscribe(s.Bus, func(r NewRequest) { a.Create(r) })
 	shell.Subscribe(s.Bus, func(e shell.WorkspaceChanged) {
 		root := e.Workspace.Root()
@@ -344,6 +349,9 @@ func (a *Area) Create(r NewRequest) string {
 		t.machine, _, _ = iremote.SplitID(id)
 		t.project = r.Project
 	}
+	if n := a.knownName(t.machine); t.machine != "" && n != "" {
+		t.machineName = n // the label of Settings ▸ Machines (store/terminal.ts tabTitle)
+	}
 	if t.machineName == "" {
 		t.machineName = t.machine
 	}
@@ -379,6 +387,9 @@ func (a *Area) Create(r NewRequest) string {
 		a.s.AddTab(tab)
 	} else {
 		a.s.OpenTab(tab)
+	}
+	if t.machine != "" {
+		t.showMachineBadge()
 	}
 	env, input, attach := r.Env, r.Input, r.AttachID != ""
 	if r.EndedWith != "" {
@@ -525,7 +536,7 @@ func (a *Area) exited(e Exited) {
 	_, _ = t.screen.Write([]byte(notice(fmt.Sprintf("the shell exited with code %d: %s starts another", code, a.newHint()))))
 	a.s.SetTabDimmed(TabID(t.id), true)
 	t.agent = ""
-	a.s.SetTabBadge(TabID(t.id), "", "")
+	t.showMachineBadge()
 	t.redraw()
 	a.s.Bus.Publish(session.Changed{})
 }
@@ -574,6 +585,10 @@ func (a *Area) agentState(e AgentState) {
 	}
 	label, col, _ := Badge(e.State)
 	t.agent = e.State
+	if label == "" {
+		t.showMachineBadge()
+		return
+	}
 	a.s.SetTabBadge(TabID(t.id), label, col)
 }
 
@@ -654,7 +669,15 @@ func (t *term) titled(title string) string {
 }
 
 // Layout draws the terminal.
-func (t *term) Layout(gtx shell.C) shell.D { return t.w.Layout(gtx, t.a.s.Theme) }
+// A terminal on a machine has the machine's banner above it.
+func (t *term) Layout(gtx shell.C) shell.D {
+	b := t.banner()
+	if b == nil {
+		return t.w.Layout(gtx, t.a.s.Theme)
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(b),
+		layout.Flexed(1, func(gtx shell.C) shell.D { return t.w.Layout(gtx, t.a.s.Theme) }))
+}
 
 // Focus focuses the terminal when its tab is activated.
 func (t *term) Focus() { t.w.Focus() }

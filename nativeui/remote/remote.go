@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 
+	ilsp "flint/internal/lsp"
 	iremote "flint/internal/remote"
 	"flint/internal/remoteproto"
 	isettings "flint/internal/settings"
@@ -122,6 +123,17 @@ type Backend interface {
 	StartSearch(machine, folder, id string, opts SearchOptions) error
 	CancelSearch(machine string) error
 	RunConfigs(machine, folder string) (RunConfigs, error)
+
+	// The machine's language servers (api_remote_workspace_code.go).
+	LSPOpen(machine, folder, path, text string) (LSPStatus, error)
+	LSPChange(machine, folder, path, text string) error
+	LSPSaved(machine, folder, path string) error
+	LSPClose(machine, folder, path string) error
+	LSPCompletion(machine, folder, path string, line, character int) (ilsp.CompletionList, error)
+	LSPHover(machine, folder, path string, line, character int) (string, error)
+	LSPDefinition(machine, folder, path string, line, character int) (Locations, error)
+	LSPReferences(machine, folder, path string, line, character int) (Locations, error)
+	LSPFormat(machine, folder, path string, tabSize int, insertSpaces bool) ([]ilsp.TextEdit, error)
 }
 
 // The events this area takes from the bus. machine:status and
@@ -178,6 +190,10 @@ type Area struct {
 	diffSeq   int
 
 	closePicker func()
+
+	lspDocs      map[string]LSPStatus // the open documents' servers, by address
+	lspQueue     serial
+	formatOnSave bool
 }
 
 // Install registers the area: the tab kinds, the Remote panel, the
@@ -185,7 +201,7 @@ type Area struct {
 // subscriptions.
 func Install(s *shell.Shell, b Backend) *Area {
 	a := &Area{s: s, b: b, links: map[string]*iremote.WorkspaceStatus{}, folders: map[string][]Folder{},
-		serves: map[string]bool{}, files: map[string]*filesState{}}
+		serves: map[string]bool{}, files: map[string]*filesState{}, lspDocs: map[string]LSPStatus{}}
 	must(s.RegisterTabKind(shell.TabKind{ID: WorkspaceKind, Icon: "cloud"}))
 	must(s.RegisterTabKind(shell.TabKind{ID: FileKind, Icon: "file", AskBeforeQuit: true}))
 	must(s.RegisterTabKind(shell.TabKind{ID: DiffKind, Icon: "diff"}))
@@ -239,8 +255,20 @@ func Install(s *shell.Shell, b Backend) *Area {
 		},
 		Tooltip: func() string { return strings.Join(a.workspaceLines(), "\n") }})
 
-	shell.Subscribe(s.Bus, func(e settings.Changed) { a.machines = slices.Clone(e.Settings.Machines) })
-	shell.Subscribe(s.Bus, func(st iremote.MachineStatus) { a.statuses = WithStatus(a.statuses, st) })
+	s.AddStatusItem(shell.BarItem{ID: "remote.lsp", Side: shell.Right, Order: 50, Text: a.lspStatusText, Tooltip: a.lspStatusText})
+
+	shell.Subscribe(s.Bus, func(e settings.Changed) {
+		a.machines = slices.Clone(e.Settings.Machines)
+		a.formatOnSave = e.Settings.Editor.FormatOnSave
+		a.machinesChanged()
+	})
+	shell.Subscribe(s.Bus, a.lspStatus)
+	shell.Subscribe(s.Bus, a.diagnostics)
+	shell.Subscribe(s.Bus, a.windowFocus)
+	shell.Subscribe(s.Bus, func(st iremote.MachineStatus) {
+		a.statuses = WithStatus(a.statuses, st)
+		a.machinesChanged()
+	})
 	shell.Subscribe(s.Bus, func(e settings.MachineWorkspaceRequest) { a.OpenMachineWorkspace(e.Machine) })
 	shell.Subscribe(s.Bus, a.workspaceStatus)
 	shell.Subscribe(s.Bus, a.changed)
@@ -349,6 +377,13 @@ func (a *Area) workspaceStatus(st iremote.WorkspaceStatus) {
 	a.links[st.ID] = &st
 	if ActionsEnabled(&st) && !was {
 		a.linkUp(st.ID)
+	}
+	if was && !ActionsEnabled(&st) {
+		for _, f := range a.fileTabs() {
+			if f.t.Machine == st.ID {
+				f.syncLSP() // a reconnect opens the document again
+			}
+		}
 	}
 	a.s.Invalidate()
 }
@@ -542,5 +577,54 @@ func (a *Area) OpenWorkspace(machine, folder string) {
 func (a *Area) workspaceClosed(machine string) {
 	if machine != "" && !a.machinesWithTabs()[machine] {
 		go func() { _ = a.b.Disconnect(machine) }()
+	}
+}
+
+// TabBanner is the banner of a terminal on a machine: its state while
+// connecting, reconnecting or failed; "" otherwise (tabBanner).
+func TabBanner(st *iremote.MachineStatus) (text string, failed bool) {
+	if st == nil || (st.State != iremote.StateConnecting && st.State != iremote.StateReconnecting && st.State != iremote.StateFailed) {
+		return "", false
+	}
+	return MachineLine(*st), st.State == iremote.StateFailed
+}
+
+// machinesChanged tells the terminals each machine's label, badge and
+// banner (TerminalTabView, TerminalMachineBadge, store/terminal.ts tabTitle).
+func (a *Area) machinesChanged() {
+	by := map[string]terminals.MachineView{}
+	for _, m := range a.machines {
+		name := MachineLabel(m)
+		by[m.ID] = terminals.MachineView{Name: name, Badge: MachineBadge(name)}
+	}
+	for i := range a.statuses {
+		st := &a.statuses[i]
+		v := by[st.ID]
+		if v.Name == "" {
+			v.Badge = MachineBadge(st.ID) // a machine no longer configured keeps its id
+		}
+		v.Banner, v.Failed = TabBanner(st)
+		by[st.ID] = v
+	}
+	a.s.Bus.Publish(terminals.Machines{ByID: by})
+}
+
+// windowFocus: when the window regains the focus the Remote panel, while
+// shown, reads its tree and changes again (RemotePanel.tsx), and the
+// active remote file tab asks for its file's version (RemoteFileView.tsx).
+func (a *Area) windowFocus(e shell.WindowFocus) {
+	if !e.Focused {
+		return
+	}
+	if id, visible := a.s.ActivePanel(); id == PanelID && visible {
+		if t, ok := a.panelTarget(); ok && ActionsEnabled(a.Link(t.Machine)) {
+			a.RefreshTree(t)
+			a.ReadChanges(t)
+		}
+	}
+	if t, ok := a.s.Tab(a.s.ActiveTab()); ok {
+		if f, ok := t.Content.(*fileTab); ok {
+			f.check()
+		}
 	}
 }

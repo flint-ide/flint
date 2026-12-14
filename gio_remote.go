@@ -3,6 +3,7 @@
 package main
 
 import (
+	"flint/internal/lsp"
 	"flint/internal/remote"
 	"flint/internal/remoteproto"
 	nativeremote "flint/nativeui/remote"
@@ -34,6 +35,10 @@ func init() {
 	gioEvent(eventRemoteSearch, func(b RemoteSearchBatch) any {
 		return nativeremote.SearchBatch{Machine: b.Machine, ID: b.ID, Matches: b.Matches}
 	})
+	gioEvent(eventRemoteDiagnostics, func(d RemoteDiagnostics) any {
+		return nativeremote.Diagnostics{URI: d.URI, Diagnostics: d.Diagnostics}
+	})
+	gioEvent(eventRemoteLSPStatus, func(st RemoteLSPStatus) any { return gioRemoteLSPStatus(st) })
 	gioEvent(eventRemoteSearchDone, func(d RemoteSearchDone) any {
 		return nativeremote.SearchDone{Machine: d.Machine, ID: d.ID, Summary: d.Summary, Error: d.Error}
 	})
@@ -160,6 +165,40 @@ func (g gioRemote) RunConfigs(m, f string) (nativeremote.RunConfigs, error) {
 		out.Configs = append(out.Configs, nativeremote.RunConfig{ID: c.ID, Name: c.Name, Type: c.Type, Detected: c.Detected, Debug: c.Debug, Why: c.Why})
 	}
 	return out, err
+}
+
+func gioRemoteLSPStatus(st RemoteLSPStatus) nativeremote.LSPStatus {
+	return nativeremote.LSPStatus{Machine: st.Machine, Folder: st.Folder, Language: st.Language, State: st.State,
+		Message: st.Message, Served: st.Served}
+}
+
+func gioRemoteLocations(l RemoteLocations) nativeremote.Locations {
+	return nativeremote.Locations{Locations: l.Locations, Outside: l.Outside, Truncated: l.Truncated}
+}
+
+func (g gioRemote) LSPOpen(m, f, path, text string) (nativeremote.LSPStatus, error) {
+	st, err := g.w.LSPOpen(m, f, path, text)
+	return gioRemoteLSPStatus(st), err
+}
+func (g gioRemote) LSPChange(m, f, path, text string) error { return g.w.LSPChange(m, f, path, text) }
+func (g gioRemote) LSPSaved(m, f, path string) error        { return g.w.LSPSaved(m, f, path) }
+func (g gioRemote) LSPClose(m, f, path string) error        { return g.w.LSPClose(m, f, path) }
+func (g gioRemote) LSPCompletion(m, f, path string, line, ch int) (lsp.CompletionList, error) {
+	return g.w.LSPCompletion(m, f, path, line, ch)
+}
+func (g gioRemote) LSPHover(m, f, path string, line, ch int) (string, error) {
+	return g.w.LSPHover(m, f, path, line, ch)
+}
+func (g gioRemote) LSPDefinition(m, f, path string, line, ch int) (nativeremote.Locations, error) {
+	l, err := g.w.LSPDefinition(m, f, path, line, ch)
+	return gioRemoteLocations(l), err
+}
+func (g gioRemote) LSPReferences(m, f, path string, line, ch int) (nativeremote.Locations, error) {
+	l, err := g.w.LSPReferences(m, f, path, line, ch)
+	return gioRemoteLocations(l), err
+}
+func (g gioRemote) LSPFormat(m, f, path string, tabSize int, insertSpaces bool) ([]lsp.TextEdit, error) {
+	return g.w.LSPFormat(m, f, path, tabSize, insertSpaces)
 }
 
 var (

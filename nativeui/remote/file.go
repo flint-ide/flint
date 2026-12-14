@@ -51,6 +51,8 @@ type fileTab struct {
 
 	saving bool
 	queued *string // a save asked for while one runs: its Overwrite version
+
+	code *lspDoc // the document on the machine's language server
 }
 
 // OpenFile opens (or shows) a remote file; line (1-based, 0 for none) is
@@ -108,7 +110,9 @@ func (f *fileTab) reveal(line int) {
 func (f *fileTab) linkUp() {
 	if f.file == nil && !f.loading && f.connected() {
 		f.load()
+		return
 	}
+	f.syncLSP()
 }
 
 func (f *fileTab) load() {
@@ -130,6 +134,7 @@ func (f *fileTab) setFile(file File) {
 	f.crlf = strings.Contains(file.Content, "\r\n")
 	text := strings.ReplaceAll(file.Content, "\r\n", "\n")
 	f.saved, f.base = text, file.Version
+	f.closeLSP()
 	if file.Binary {
 		f.ed = nil
 		return
@@ -144,6 +149,7 @@ func (f *fileTab) setFile(file File) {
 		f.ed.ScrollToLine(f.line - 1)
 		f.line = 0
 	}
+	f.syncLSP()
 }
 
 func (f *fileTab) setDirty(d bool) {
@@ -158,7 +164,14 @@ func (f *fileTab) applyText(text string) {
 }
 
 // Save writes the buffer with the version it is based on (Saver).
-func (f *fileTab) Save(done func(error)) { f.save("", done) }
+// Format on save runs first (tidyBeforeSave).
+func (f *fileTab) Save(done func(error)) {
+	if f.ed == nil || f.file == nil || f.file.ReadOnly || f.file.Binary {
+		f.save("", done)
+		return
+	}
+	f.tidyBeforeSave(func() { f.save("", done) })
+}
 
 // save chains writes so two cannot land out of order; over is the
 // machine's version when the user chose Overwrite.
@@ -197,6 +210,7 @@ func (f *fileTab) save(over string, done func(error)) {
 			}
 			f.a.s.Toast(SaveFailure(o, name), shell.ToastError)
 		} else {
+			f.lspSaved()
 			f.saved, f.base, f.bar = text, version, barNone
 			if f.ed.Text() == text {
 				f.setDirty(false)
@@ -296,6 +310,7 @@ func (f *fileTab) reload() {
 				return
 			}
 			if fresh.Binary || fresh.ReadOnly {
+				f.closeLSP()
 				f.file, f.ed = nil, nil // shows what it now is
 				f.load()
 				return
@@ -359,6 +374,7 @@ func (f *fileTab) Layout(gtx C) D {
 		d := f.ed.Layout(gtx)
 		if f.ed.Changed() {
 			f.setDirty(f.ed.Text() != f.saved)
+			f.edited()
 		}
 		return d
 	}))
@@ -393,3 +409,6 @@ func (f *fileTab) RequestClose(close func()) {
 		}
 	})
 }
+
+// Dispose closes the document on the machine's language server.
+func (f *fileTab) Dispose() { f.closeLSP() }

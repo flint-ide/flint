@@ -8,16 +8,12 @@
 
 skip flint - the app: end-to-end tests with Unix processes and sockets
 skip flint/cmd/docsite - tests not yet run on Windows (candidates for a later widening)
-test flint/cmd/fakegithub
 test flint/cmd/flint-console
 skip flint/cmd/flint-extcheck - tests not yet run on Windows (candidates for a later widening)
 skip flint/cmd/flint-extindex - tests not yet run on Windows (candidates for a later widening)
 skip flint/cmd/flint-host b the headless host stays Linux only
-skip flint/cmd/flint-webview - tests not yet run on Windows (candidates for a later widening)
 test flint/cmd/nextversion
 skip flint/cmd/releasenotes - tests not yet run on Windows (candidates for a later widening)
-skip flint/cmd/webbuild - tests not yet run on Windows (candidates for a later widening)
-skip flint/cmd/wuicss - tests not yet run on Windows (candidates for a later widening)
 test flint/examples/extensions/hello
 test flint/examples/extensions/notes
 test flint/examples/extensions/stats

@@ -140,6 +140,30 @@ type Editor struct {
 	// with the run's glyphs and the screen x of its origin: Gio's Shape and
 	// Bitmaps draw a glyph at origin + (g.X - gs[0].X).
 	pathsDrawn func(gs []text.Glyph, x float32)
+
+	// Hooks connect the editor to the rest of the app (language server,
+	// git, debugger, AI); all are optional. See features.go.
+	Hooks Hooks
+
+	full     image.Point // the whole widget; size is the text view above the panel
+	cols     gutterCols
+	folds    foldState
+	search   searchState
+	vim      vimState
+	diags    diagState
+	comp     completionState
+	hov      hoverState
+	sig      sigState
+	gut      gutterState
+	ghost    ghostState
+	match    bracketState
+	popups   []popupArea
+	popTag   [3]bool // pointer tags of the tooltips, by kind
+	filters  []event.Filter
+	vimFiles bool
+	// HoverRenderer draws hover text (Markdown); nil draws it as plain
+	// text. See overlay.go.
+	HoverRenderer HoverRenderer
 }
 
 // New returns an editor with an empty document.
@@ -171,6 +195,8 @@ func New(cfg Config) *Editor {
 	e.doc = buffer.NewDoc("")
 	e.hl.Reset(e.doc.Buffer())
 	e.ime.reset()
+	e.gut.paused, e.gut.hoverLine, e.hov.gutter = -1, -1, -1
+	e.vim.regs = map[rune]vimReg{}
 	return e
 }
 
@@ -181,6 +207,7 @@ func (e *Editor) Doc() *buffer.Doc { return e.doc }
 // Refresh re-reads the whole document, as after SetText but keeping cursors
 // and history: use it after changing Doc directly.
 func (e *Editor) Refresh() {
+	e.folds = foldState{}
 	e.hl.Reset(e.doc.Buffer())
 	e.ime.version++
 	e.changed = true
@@ -190,6 +217,11 @@ func (e *Editor) Refresh() {
 // history and scrolls to the top.
 func (e *Editor) SetText(s string) {
 	e.doc.SetText(s)
+	e.folds = foldState{}
+	e.closeCompletion()
+	e.closeHover()
+	e.ghost.clear()
+	e.sig.help = nil
 	e.hl.Reset(e.doc.Buffer())
 	e.scrollX, e.scrollY = 0, 0
 	e.ime.reset()
@@ -246,17 +278,20 @@ func (e *Editor) ScrollTo(y float32) { e.scrollY = min(max(0, y), e.maxScrollY()
 func (e *Editor) ScrollBy(dy float32) { e.ScrollTo(e.scrollY + dy) }
 
 // ScrollToLine scrolls so that line l is at the top.
-func (e *Editor) ScrollToLine(l int) { e.ScrollTo(float32(l) * e.lineH) }
+func (e *Editor) ScrollToLine(l int) { e.ScrollTo(float32(e.folds.row(l)) * e.lineH) }
 
 // RevealCursor scrolls the primary cursor into view at the next frame.
 func (e *Editor) RevealCursor() { e.reveal = true }
 
 func (e *Editor) maxScrollY() float32 {
 	// Half a screen of scrolling past the end, as the spike had.
-	return max(0, float32(e.doc.Buffer().LineCount())*e.lineH-float32(e.size.Y)/2)
+	return max(0, float32(e.doc.Buffer().LineCount()-e.folds.hidden())*e.lineH-float32(e.size.Y)/2)
 }
 
 func (e *Editor) maxScrollX() float32 { return max(0, e.widest+4*e.ls.cellW-e.textW) }
+
+// lineTop is the screen y of line l's top (a folded line's: its fold's).
+func (e *Editor) lineTop(l int) float32 { return float32(e.folds.row(l))*e.lineH - e.scrollY }
 
 // textX is the screen x of the text's left edge (line x = 0).
 func (e *Editor) textX() float32 { return float32(int(e.gutterW+e.padX)) - e.scrollX }
@@ -311,8 +346,7 @@ func (e *Editor) metrics(gtx layout.Context) {
 		e.paletteFrom = e.th
 		e.images.clear()
 	}
-	digits := len(strconv.Itoa(e.doc.Buffer().LineCount()))
-	e.gutterW = float32(math.Round(float64(float32(max(digits, 2)+2) * e.ls.cellW)))
+	e.layoutGutter()
 	e.textW = max(0, float32(e.size.X)-e.gutterW-e.padX-e.sbW)
 }
 
@@ -330,28 +364,37 @@ func rectF(x0, y0, x1, y1 float32) image.Rectangle {
 // Layout handles this frame's events and draws the visible part of the
 // document, filling gtx.Constraints.Max.
 func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
-	e.size = gtx.Constraints.Max
+	e.full = gtx.Constraints.Max
+	e.size = e.full
 	e.metrics(gtx)
+	e.size.Y = max(0, e.full.Y-e.panelHeight())
 	e.images.frame++
 	if e.wantFocus {
 		e.wantFocus = false
 		gtx.Execute(key.FocusCmd{Tag: e})
 	}
+	e.handlePanel(gtx)
 	e.handleScrollbar(gtx)
+	e.handleOverlayPointer(gtx)
 	e.handlePointer(gtx)
 	e.handleKeys(gtx)
+	// A key may have opened or closed the panel: lay it out this frame, so
+	// its field takes the focus before the next key.
+	e.size.Y = max(0, e.full.Y-e.panelHeight())
 	if e.resetBlink {
 		e.blinkStart, e.resetBlink = gtx.Now, false
 	}
 	if e.reveal {
+		e.unfoldAt(e.doc.PrimaryCursor().Head.Line)
 		e.revealHead()
 		e.reveal = false
 	}
 	e.ScrollTo(e.scrollY)
 	e.scrollX = min(max(0, e.scrollX), e.maxScrollX())
+	e.afterInput(gtx)
 
 	ops := gtx.Ops
-	defer clip.Rect(image.Rectangle{Max: e.size}).Push(ops).Pop()
+	defer clip.Rect(image.Rectangle{Max: e.full}).Push(ops).Pop()
 	paint.Fill(ops, e.th.Color("--bg-editor"))
 
 	// Input areas: the text (and gutter), and the scrollbar beside it.
@@ -363,25 +406,31 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 	area.Pop()
 
 	buf := e.doc.Buffer()
-	first := max(0, int(e.scrollY/e.lineH))
-	last := min(buf.LineCount()-1, first+int(float32(e.size.Y)/e.lineH)+1)
+	first := e.folds.lineOfRow(max(0, int(e.scrollY/e.lineH)))
+	last := min(buf.LineCount()-1, e.folds.lineOfRow(e.folds.row(first)+int(float32(e.size.Y)/e.lineH)+1))
 	e.hl.Update(last)
 
 	e.drawBackgrounds(ops, first, last)
 	e.widest = 0
+	viewClip := clip.Rect(image.Rect(0, 0, e.size.X, e.size.Y)).Push(ops)
 	textClip := clip.Rect(image.Rect(int(e.gutterW), 0, sbRect.Min.X, e.size.Y)).Push(ops)
-	for l := first; l <= last; l++ {
+	for l := first; l <= last; l = e.folds.next(l) {
 		sl := e.ls.line(buf.Line(l))
 		e.widest = max(e.widest, sl.width)
-		y := float32(l)*e.lineH - e.scrollY
+		y := e.lineTop(l)
 		e.drawText(ops, sl, e.hl.Spans(l), e.textX(), y)
+		e.drawLineExtras(ops, l, sl, y)
 	}
+	e.drawSquiggles(ops, first, last)
 	e.drawCarets(gtx, first, last)
 	textClip.Pop()
 	e.drawGutter(ops, first, last)
 	e.drawScrollbar(ops, sbRect)
+	e.drawOverlays(gtx)
+	viewClip.Pop()
+	e.layoutPanel(gtx)
 	e.updateIME(gtx)
-	return layout.Dimensions{Size: e.size}
+	return layout.Dimensions{Size: e.full}
 }
 
 // drawBackgrounds draws the active line, selections and the IME composition
@@ -392,12 +441,16 @@ func (e *Editor) drawBackgrounds(ops *op.Ops, first, last int) {
 	prim := e.doc.PrimaryCursor()
 	right := float32(e.size.X) - e.sbW
 	tx := e.textX()
-	for l := first; l <= last; l++ {
-		y := float32(l)*e.lineH - e.scrollY
+	for l := first; l <= last; l = e.folds.next(l) {
+		y := e.lineTop(l)
 		if l == prim.Head.Line && prim.Empty() {
 			fillRect(ops, rectF(e.gutterW, y, right, y+e.lineH), e.th.Color("--active-line"))
 		}
+		if l == e.gut.paused {
+			e.drawPausedLine(ops, y, right)
+		}
 	}
+	e.drawMatches(ops, first, last)
 	textClip := clip.Rect(image.Rect(int(e.gutterW), 0, int(right), e.size.Y)).Push(ops)
 	defer textClip.Pop()
 	sel := e.th.Color("--selection")
@@ -407,8 +460,11 @@ func (e *Editor) drawBackgrounds(ops *op.Ops, first, last int) {
 		}
 		f, t := c.Range()
 		for l := max(f.Line, first); l <= min(t.Line, last); l++ {
+			if e.folds.hiddenLine(l) {
+				continue
+			}
 			sl := e.ls.line(buf.Line(l))
-			y := float32(l)*e.lineH - e.scrollY
+			y := e.lineTop(l)
 			a, b := float32(0), sl.width
 			if l == f.Line {
 				a = sl.x(f.Col)
@@ -424,6 +480,9 @@ func (e *Editor) drawBackgrounds(ops *op.Ops, first, last int) {
 	if from, to, ok := e.compositionRange(); ok {
 		acc := e.th.Color("--accent")
 		for l := max(from.Line, first); l <= min(to.Line, last); l++ {
+			if e.folds.hiddenLine(l) {
+				continue
+			}
 			sl := e.ls.line(buf.Line(l))
 			a, b := float32(0), sl.width
 			if l == from.Line {
@@ -432,7 +491,7 @@ func (e *Editor) drawBackgrounds(ops *op.Ops, first, last int) {
 			if l == to.Line {
 				b = sl.x(to.Col)
 			}
-			base := float32(l)*e.lineH - e.scrollY + e.baseline()
+			base := e.lineTop(l) + e.baseline()
 			th := max(1, float32(math.Round(float64(e.pxPerDp))))
 			fillRect(ops, rectF(tx+min(a, b), base+e.descent-th, tx+max(a, b), base+e.descent), acc)
 		}
@@ -536,18 +595,19 @@ func (e *Editor) drawPaths(ops *op.Ops, gs []text.Glyph, x, base float32, c colo
 	t.Pop()
 }
 
-// drawGutter draws the line numbers, right-aligned.
-func (e *Editor) drawGutter(ops *op.Ops, first, last int) {
+// drawLineNumbers draws the line numbers, right-aligned in their column.
+func (e *Editor) drawLineNumbers(ops *op.Ops, first, last int) {
 	prim := e.doc.PrimaryCursor().Head.Line
 	faint, muted := e.th.Color("--fg-faint"), e.th.Color("--fg-muted")
-	for l := first; l <= last; l++ {
+	right := e.cols.numX + e.cols.numW
+	for l := first; l <= last; l = e.folds.next(l) {
 		sl := e.ls.line(strconv.Itoa(l + 1))
 		c := faint
 		if l == prim {
 			c = muted
 		}
-		y := float32(l)*e.lineH - e.scrollY
-		x := float32(math.Round(float64(e.gutterW - e.ls.cellW - sl.width)))
+		y := e.lineTop(l)
+		x := float32(math.Round(float64(right - e.ls.cellW - sl.width)))
 		e.drawGlyphRuns(ops, sl, nil, x, y, c)
 	}
 }
@@ -575,11 +635,23 @@ func (e *Editor) drawCarets(gtx layout.Context, first, last int) {
 	acc := e.th.Color("--accent")
 	for _, c := range e.doc.Cursors() {
 		l := c.Head.Line
-		if l < first || l > last {
+		if l < first || l > last || e.folds.hiddenLine(l) {
 			continue
 		}
-		y := float32(l)*e.lineH - e.scrollY
-		x := e.textX() + e.ls.line(buf.Line(l)).x(c.Head.Col)
+		y := e.lineTop(l)
+		sl := e.ls.line(buf.Line(l))
+		x := e.textX() + sl.x(c.Head.Col)
+		if e.vimBlockCaret() {
+			// Vim's normal and visual modes draw a block over the character.
+			x1 := e.textX() + sl.x(buffer.NextGraphemeIn(buf.Line(l), c.Head.Col))
+			if x1 <= x {
+				x1 = x + e.ls.cellW
+			}
+			b := acc
+			b.A = 0x70
+			fillRect(gtx.Ops, rectF(x, y, x1, y+e.lineH), b)
+			continue
+		}
 		fillRect(gtx.Ops, rectF(x, y, x+w, y+e.lineH), acc)
 	}
 }
@@ -590,7 +662,7 @@ func (e *Editor) revealHead() {
 		return
 	}
 	h := e.doc.PrimaryCursor().Head
-	y := float32(h.Line) * e.lineH
+	y := float32(e.folds.row(h.Line)) * e.lineH
 	if y < e.scrollY {
 		e.scrollY = y
 	} else if y+e.lineH > e.scrollY+float32(e.size.Y) {

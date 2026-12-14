@@ -118,7 +118,7 @@ func (e *Editor) updateIME(gtx layout.Context) {
 	buf := e.doc.Buffer()
 	c := e.doc.PrimaryCursor()
 	rng := key.Range{Start: buf.RuneOffset(c.Head), End: buf.RuneOffset(c.Anchor)}
-	base := float32(c.Head.Line)*e.lineH - e.scrollY + e.baseline()
+	base := e.lineTop(c.Head.Line) + e.baseline()
 	caret := key.Caret{
 		Pos:     f32.Pt(e.textX()+e.ls.line(buf.Line(c.Head.Line)).x(c.Head.Col), base),
 		Ascent:  e.ascent,
@@ -128,7 +128,7 @@ func (e *Editor) updateIME(gtx layout.Context) {
 	if from, to, ok := e.compositionRange(); ok && from.Line == to.Line {
 		sl := e.ls.line(buf.Line(from.Line))
 		a, b := sl.x(from.Col), sl.x(to.Col)
-		y := float32(from.Line)*e.lineH - e.scrollY + e.baseline()
+		y := e.lineTop(from.Line) + e.baseline()
 		bounds = rectF(e.textX()+min(a, b), y-e.ascent, e.textX()+max(a, b), y+e.descent)
 	}
 	if !e.ime.sentValid || rng != e.ime.sentRange || caret != e.ime.sentCaret || bounds != e.ime.sentBounds {

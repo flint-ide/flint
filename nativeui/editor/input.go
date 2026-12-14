@@ -52,7 +52,7 @@ func (e *Editor) handlePointer(gtx layout.Context) {
 	for {
 		ev, ok := gtx.Event(pointer.Filter{
 			Target:  e,
-			Kinds:   pointer.Press | pointer.Drag | pointer.Release | pointer.Cancel | pointer.Scroll,
+			Kinds:   pointer.Press | pointer.Drag | pointer.Release | pointer.Cancel | pointer.Scroll | pointer.Move | pointer.Leave,
 			ScrollX: pointer.ScrollRange{Min: -1 << 30, Max: 1 << 30},
 			ScrollY: pointer.ScrollRange{Min: -1 << 30, Max: 1 << 30},
 		})
@@ -64,14 +64,27 @@ func (e *Editor) handlePointer(gtx layout.Context) {
 			continue
 		}
 		switch pe.Kind {
+		case pointer.Move:
+			e.pointerMoved(gtx, pe)
+		case pointer.Leave:
+			e.pointerLeft()
 		case pointer.Scroll:
+			e.closeHover()
 			e.wheel(pe)
 		case pointer.Press:
+			e.closeHover()
+			if e.gutterPress(gtx, pe) {
+				break
+			}
 			if pe.Buttons != 0 && !pe.Buttons.Contain(pointer.ButtonPrimary) {
 				break // TODO: context menu on the secondary button; middle-click paste (X11 primary selection)
 			}
 			gtx.Execute(key.FocusCmd{Tag: e})
 			gtx.Execute(key.SoftKeyboardCmd{Show: true})
+			e.closeCompletion()
+			if e.definitionClick(pe) {
+				break
+			}
 			e.press(pe)
 		case pointer.Drag:
 			if e.ptr.dragging {
@@ -178,13 +191,14 @@ func (e *Editor) unitAt(p buffer.Pos) (from, to buffer.Pos) {
 // posAt returns the position under a point in the editor.
 func (e *Editor) posAt(p f32.Point) buffer.Pos {
 	buf := e.doc.Buffer()
-	l := int((p.Y + e.scrollY) / e.lineH)
 	if p.Y+e.scrollY < 0 {
 		return buffer.Pos{}
 	}
-	if l >= buf.LineCount() {
+	row := int((p.Y + e.scrollY) / e.lineH)
+	if row >= buf.LineCount()-e.folds.hidden() {
 		return buf.End()
 	}
+	l := e.folds.lineOfRow(row)
 	return buffer.Pos{Line: l, Col: e.ls.line(buf.Line(l)).col(p.X - e.textX())}
 }
 
@@ -306,9 +320,17 @@ func (e *Editor) keyFilters() []event.Filter {
 	}
 }
 
+// allKeyFilters is keyFilters plus the features' keys (features.go).
+func (e *Editor) allKeyFilters() []event.Filter {
+	if e.filters == nil {
+		e.filters = append(e.keyFilters(), e.featureKeyFilters()...)
+	}
+	return e.filters
+}
+
 func (e *Editor) handleKeys(gtx layout.Context) {
 	for {
-		ev, ok := gtx.Event(e.keyFilters()...)
+		ev, ok := gtx.Event(e.allKeyFilters()...)
 		if !ok {
 			break
 		}
@@ -326,7 +348,11 @@ func (e *Editor) handleKeys(gtx layout.Context) {
 				e.resetBlink = true
 			}
 		case key.EditEvent:
+			if e.vimEdit(ke) {
+				break
+			}
 			e.imeEdit(ke)
+			e.typed(ke.Text)
 		case key.SelectionEvent:
 			e.imeSelection(ke)
 		case key.CompositionEvent:
@@ -346,6 +372,9 @@ func (e *Editor) handleKeys(gtx layout.Context) {
 
 // command runs a key binding.
 func (e *Editor) command(gtx layout.Context, k key.Event) {
+	if e.featureKey(gtx, k) {
+		return
+	}
 	m := k.Modifiers
 	ext := m.Contain(key.ModShift)
 	if m.Contain(key.ModShortcut) {
@@ -408,7 +437,7 @@ func (e *Editor) command(gtx layout.Context, k key.Event) {
 	case key.NameTab:
 		e.Indent(ext)
 	case key.NameEscape:
-		e.doc.SetCursors([]buffer.Cursor{e.doc.PrimaryCursor()}, 0)
+		e.escape(gtx)
 	case key.NameLeftArrow, key.NameRightArrow:
 		left := k.Name == key.NameLeftArrow
 		e.move(func(c buffer.Cursor) (buffer.Pos, float32) {
@@ -494,13 +523,14 @@ func (e *Editor) vertical(c buffer.Cursor, delta int) (buffer.Pos, float32) {
 	if goal < 0 {
 		goal = e.ls.line(buf.Line(c.Head.Line)).x(c.Head.Col)
 	}
-	l := c.Head.Line + delta
-	if l < 0 {
+	row := e.folds.row(c.Head.Line) + delta
+	if row < 0 {
 		return buffer.Pos{}, goal
 	}
-	if l >= buf.LineCount() {
+	if row >= buf.LineCount()-e.folds.hidden() {
 		return buf.End(), goal
 	}
+	l := e.folds.lineOfRow(row)
 	return buffer.Pos{Line: l, Col: e.ls.line(buf.Line(l)).col(goal)}, goal
 }
 
@@ -558,6 +588,7 @@ func (e *Editor) apply(edits []buffer.Edit, kind buffer.EditKind) bool {
 	for _, c := range changes {
 		e.hl.Changed(c)
 	}
+	e.edited(changes, edits)
 	e.reveal = true
 	e.resetBlink = true
 	return true
@@ -744,6 +775,7 @@ func (e *Editor) history(fn func() ([]buffer.Change, bool)) {
 	for _, c := range changes {
 		e.hl.Changed(c)
 	}
+	e.edited(changes, nil)
 	e.changed = true
 	e.ime.version++
 	e.reveal = true

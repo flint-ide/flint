@@ -140,6 +140,7 @@ func run(root string) error {
 			ed := editor.New(editor.Config{Theme: th, Face: face, Shaper: edShaper, Glyphs: glyphs, Highlighter: hl})
 			ed.SetText(string(b))
 			ed.Changed() // loading isn't an edit
+			edfeat(ed)
 			editors[path] = ed
 		}
 		tabState.Activate(tabState.Open(tabs.Tab{ID: path, Title: filepath.Base(path)}))
@@ -153,6 +154,9 @@ func run(root string) error {
 		}
 	}
 	tr.Model.Expand(0)
+	if edfeatMode() != "" && len(os.Args) > 2 {
+		open(os.Args[2])
+	}
 
 	side := &split.Split{Axis: layout.Horizontal, Ratio: 0.22, MinFirst: 140, MinSecond: 300}
 	bottom := &split.Split{Axis: layout.Vertical, Ratio: 0.68, MinFirst: 120, MinSecond: 80}
@@ -183,6 +187,9 @@ func run(root string) error {
 									if i := tabState.Active(); i >= 0 && i < tabState.Len() {
 										id := tabState.Tab(i).ID
 										if ed := editors[id]; ed != nil {
+											if l := ed.VimModeLabel(); l != "" {
+												return vimStatus(gtx, th, uiShaper, ed, l)
+											}
 											dims := ed.Layout(gtx)
 											if ed.Changed() {
 												tabState.SetDirty(id, true)

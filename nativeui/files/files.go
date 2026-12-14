@@ -63,6 +63,31 @@ type (
 	}
 )
 
+// The events this area publishes about its file editors, on the UI
+// goroutine, for the areas that work inside them (language server, git
+// blame and marks, breakpoints, inline suggestions). A subscriber sets only
+// the editor.Hooks fields it owns and calls the editor only on the UI
+// goroutine.
+type (
+	// EditorOpened: a file tab's editor was made and holds the file's text.
+	EditorOpened struct {
+		Path   string
+		Editor *editor.Editor
+	}
+	// Edited: the user changed the text (at most once a frame).
+	Edited struct {
+		Path   string
+		Editor *editor.Editor
+	}
+	// Saved: Text was written to Path.
+	Saved struct {
+		Path string
+		Text string
+	}
+	// EditorClosed: the file's tab is gone; its editor is no longer used.
+	EditorClosed struct{ Path string }
+)
+
 // TabKind is the kind of the file editor tabs ("file:<path>").
 const TabKind = "file"
 
@@ -416,16 +441,13 @@ func (a *Area) Open(path string, line int) {
 			return
 		}
 		if _, ok := a.s.Tab(id); !ok {
-			var hl syntax.Highlighter = syntax.None{}
-			if strings.HasSuffix(path, ".go") {
-				hl = syntax.NewGo()
-			}
-			ed := editor.New(editor.Config{Theme: a.s.Theme, Face: a.s.MonoFace, Shaper: a.s.MonoShaper, Glyphs: a.s.Glyphs, Highlighter: hl})
+			ed := editor.New(editor.Config{Theme: a.s.Theme, Face: a.s.MonoFace, Shaper: a.s.MonoShaper, Glyphs: a.s.Glyphs, Highlighter: syntax.ForFile(path)})
 			ed.SetText(fc.Content)
 			ed.Changed() // loading isn't an edit
 			ft := &fileTab{a: a, path: path, ed: ed, saved: fc.Content}
 			a.s.OpenTab(shell.Tab{ID: id, Kind: TabKind, Title: name, Tip: path, Path: path,
 				Status: shell.DisplayPath(a.roots, path), Content: ft})
+			a.s.Bus.Publish(EditorOpened{Path: path, Editor: ed})
 		} else {
 			a.s.ActivateTab(id)
 		}
@@ -449,9 +471,13 @@ func (t *fileTab) Layout(gtx shell.C) shell.D {
 	if t.ed.Changed() {
 		t.dirty = t.ed.Text() != t.saved
 		t.a.s.SetTabDirty(TabID(t.path), t.dirty)
+		t.a.s.Bus.Publish(Edited{Path: t.path, Editor: t.ed})
 	}
 	return d
 }
+
+// Dispose tells the other areas the editor is gone.
+func (t *fileTab) Dispose() { t.a.s.Bus.Publish(EditorClosed{Path: t.path}) }
 
 func (t *fileTab) Focus() { t.ed.Focus() }
 
@@ -470,6 +496,7 @@ func (t *fileTab) Save(done func(error)) {
 			t.saved = text
 			t.dirty = t.ed.Text() != text
 			t.a.s.SetTabDirty(TabID(t.path), t.dirty)
+			t.a.s.Bus.Publish(Saved{Path: t.path, Text: text})
 		}
 		if done != nil {
 			done(err)

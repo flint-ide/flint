@@ -41,6 +41,7 @@ gio_<area>.go   one adapter per area ─────────► <area>/     
    - A request is an event type owned by the area that serves it. For example, `files.OpenFileRequest{Path, Line}` comes from `extensions:openFile`, and the git area publishes the same type to open a file.
    - Shared facts are shell types, for example `shell.WorkspaceChanged{Workspace{Roots, Trusted}}`.
    - `s.Commands.Run("terminal.new")` runs another area's command.
+4. **Areas that work inside a file editor** (language server, git blame and change marks, breakpoints, inline suggestions) subscribe to the files area's `files.EditorOpened{Path, Editor}`, `files.Edited`, `files.Saved{Path, Text}` and `files.EditorClosed{Path}`. Each sets only the `editor.Hooks` fields it owns and calls the editor only on the UI goroutine.
 
 ### Contributing UI: the shell's registries
 
@@ -140,7 +141,7 @@ The frontend files are under `frontend/src/`. "Events" are the names the area's 
 | search | `components/sidebar/SearchPanel.tsx`, `components/QuickOpen.tsx`, `store/search.ts` | `SearchAPI`, `WorkspaceAPI.FindFiles` | `search:batch`, `search:done` | — (quick open uses `OpenPicker`) |
 | settings | `components/settings/*`, `store/{settings,vscodeImport}.ts`, `lib/settings.ts`, `components/accounts/*` | `SettingsAPI`, `ImportAPI`, `AccountsAPI` | `settings:changed`, `settings:problem`, `accounts:changed`, `menu:settings` | — (keymap → `Commands.SetKeyOverrides`; theme → `shell.Theme`) |
 | run / debug / profile | `components/{run,debug,profile}/*`, `store/{run,mainRun,debug,profile,testMenu}.ts`, `lib/breakpoint*.ts` | `RunAPI`, `DebugAPI`, `ProfileAPI` | `run:event`, `run:adopt`, `debug:event` | — |
-| LSP and editor features | `components/lsp/*`, `store/{lsp,lspEdits,diagnostics,editorAi,editorContext,vimStatus}.ts` | `LSPAPI`, `EditorContextAPI`, completions API | `lsp:diagnostics`, `lsp:status`, `lsp:applyEdit` | — (works on the files area's `file` tabs; how it hooks into them is the first thing to agree) |
+| LSP and editor features | `components/lsp/*`, `store/{lsp,lspEdits,diagnostics,editorAi,editorContext,vimStatus}.ts` | `LSPAPI`, `EditorContextAPI`, completions API | `lsp:diagnostics`, `lsp:status`, `lsp:applyEdit` | — (works on the files area's `file` tabs through `files.EditorOpened`/`Edited`/`Saved`/`EditorClosed`) |
 | database | `features/database/*` | `internal/features/database` API | — | — |
 | HTTP | `components/http/*`, `store/httpClient.ts` | `HTTPAPI` | `http:agent-response` | — |
 | preview | `components/preview/*`, `store/preview.ts` | `PreviewAPI` | — | — |

@@ -12,6 +12,7 @@ import (
 	"flint/internal/dap"
 	"flint/internal/runconfig"
 	"flint/internal/testrun"
+	"flint/nativeui/editor"
 	"flint/nativeui/files"
 	"flint/nativeui/shell"
 )
@@ -41,6 +42,8 @@ type debugSession struct {
 	vars                 map[int][]dap.Variable
 	expanded             map[int]bool
 	restart              func()
+	// remote is set for a session on a machine: its requests go over the link.
+	remote *RemoteTarget
 }
 
 type debugState struct {
@@ -51,6 +54,8 @@ type debugState struct {
 	output    string
 	outputGen int
 	view      *debugView
+	// active is the last DebugActive published.
+	active bool
 }
 
 func (a *Area) isDebugging() bool {
@@ -148,6 +153,12 @@ func (a *Area) SetAllBreakpoints(m BreakpointMap) {
 // ToggleBreakpointAtCursor toggles the cursor line's breakpoint (⌘F8).
 func (a *Area) ToggleBreakpointAtCursor() {
 	p := a.activeFile()
+	if p == "" {
+		// A remote file's breakpoints are kept by its address.
+		if t, ok := a.s.Tab(a.s.ActiveTab()); ok {
+			p = remoteTabURI(t)
+		}
+	}
 	ed := a.editors[p]
 	if p == "" || ed == nil {
 		return
@@ -158,12 +169,14 @@ func (a *Area) ToggleBreakpointAtCursor() {
 // syncBreakpoints sends a file's breakpoints to the running session.
 func (a *Area) syncBreakpoints(p string) {
 	s := a.dbg.session
-	if s == nil || s.status == statusEnded || s.status == statusStarting || !localAbsolute(p) {
+	// Only to a session of the file's own kind (a local file's to a local
+	// session, a machine's to its own).
+	if !a.syncTarget(p, s) {
 		return
 	}
-	id := s.id
+	id, calls := s.id, a.calls(s)
 	bps := sourceBreakpoints(a.dbg.breakpoints[p])
-	shell.Go(a.s, func() ([]dap.Breakpoint, error) { return a.b.SetBreakpoints(id, p, bps) }, func(_ []dap.Breakpoint, err error) {
+	shell.Go(a.s, func() ([]dap.Breakpoint, error) { return calls.setBreakpoints(id, p, bps) }, func(_ []dap.Breakpoint, err error) {
 		if err != nil {
 			a.s.Toast("Breakpoint: "+err.Error(), shell.ToastError)
 		}
@@ -178,11 +191,12 @@ func sourceBreakpoints(lines []int) []dap.SourceBreakpoint {
 	return out
 }
 
-// launchBreakpoints are the breakpoints a local session starts with.
-func (a *Area) launchBreakpoints() map[string][]dap.SourceBreakpoint {
+// launchBreakpoints are the breakpoints a session starts with: a local one
+// gets the local files', a remote one its own machine and folder's.
+func (a *Area) launchBreakpoints(target *RemoteTarget) map[string][]dap.SourceBreakpoint {
 	out := map[string][]dap.SourceBreakpoint{}
 	for p, lines := range a.dbg.breakpoints {
-		if localAbsolute(p) {
+		if a.belongs(p, target) {
 			out[p] = sourceBreakpoints(lines)
 		}
 	}
@@ -195,7 +209,12 @@ func (a *Area) editorOpened(e files.EditorOpened) {
 	if !CanSetBreakpoints(e.Path) || e.Editor == nil {
 		return
 	}
-	p, ed := e.Path, e.Editor
+	a.attachBreakpoints(e.Path, e.Editor)
+}
+
+// attachBreakpoints gives editor ed of p (a path or a remote address) the
+// breakpoint column and keeps it in step.
+func (a *Area) attachBreakpoints(p string, ed *editor.Editor) {
 	a.editors[p] = ed
 	ed.SetBreakpointColumn(true)
 	ed.Hooks.ToggleBreakpoint = func(l int) { a.ToggleBreakpoint(p, l+1) }
@@ -380,22 +399,28 @@ func (a *Area) DebugFile(p string) {
 
 // startDebug replaces the session with a new one (store/debug.ts start).
 func (a *Area) startDebug(title string, launch func(id string, bps map[string][]dap.SourceBreakpoint) error, restart func(), starting string) {
+	a.startDebugSession(title, launch, restart, starting, nil)
+}
+
+// startDebugSession starts a local session, or one on a machine's folder.
+func (a *Area) startDebugSession(title string, launch func(id string, bps map[string][]dap.SourceBreakpoint) error, restart func(), starting string, remote *RemoteTarget) {
 	if starting == "" {
 		starting = "Building and starting " + strings.TrimPrefix(title, "Debug ") + "…"
 	}
 	stopID := ""
+	var stopCalls debugCalls
 	if prev := a.dbg.session; prev != nil && prev.status != statusEnded {
-		stopID = prev.id
+		stopID, stopCalls = prev.id, a.calls(prev)
 	}
 	id := a.NewID()
-	a.dbg.session = &debugSession{id: id, title: title, status: statusStarting, vars: map[int][]dap.Variable{}, expanded: map[int]bool{}, restart: restart}
+	a.dbg.session = &debugSession{id: id, title: title, status: statusStarting, vars: map[int][]dap.Variable{}, expanded: map[int]bool{}, restart: restart, remote: remote}
 	a.setOutput(starting + "\n")
 	a.openDebugTab(title)
 	a.pausedChanged()
-	bps := a.launchBreakpoints()
+	bps := a.launchBreakpoints(remote)
 	shell.Go(a.s, func() (struct{}, error) {
 		if stopID != "" {
-			a.b.DebugStop(stopID)
+			stopCalls.stop(stopID)
 		}
 		return struct{}{}, launch(id, bps)
 	}, func(_ struct{}, err error) {
@@ -409,6 +434,7 @@ func (a *Area) startDebug(title string, launch func(id string, bps map[string][]
 		} else if s.status == statusStarting {
 			s.status = statusRunning
 		}
+		a.publishActive()
 		a.s.Invalidate()
 	})
 }
@@ -436,8 +462,8 @@ func (a *Area) sessionOf(id string) *debugSession {
 // StopDebug ends the session.
 func (a *Area) StopDebug() {
 	if s := a.dbg.session; s != nil && s.status != statusEnded {
-		id := s.id
-		go a.b.DebugStop(id)
+		id, calls := s.id, a.calls(s)
+		go calls.stop(id)
 	}
 }
 
@@ -457,11 +483,11 @@ func (a *Area) DebugStep(action string) {
 	if action != "pause" && s.status != statusPaused {
 		return
 	}
-	id, thread := s.id, s.threadID
+	id, thread, calls := s.id, s.threadID, a.calls(s)
 	if thread == 0 {
 		thread = 1
 	}
-	shell.Go(a.s, func() (struct{}, error) { return struct{}{}, a.b.Step(id, action, thread) }, func(_ struct{}, err error) {
+	shell.Go(a.s, func() (struct{}, error) { return struct{}{}, calls.step(id, action, thread) }, func(_ struct{}, err error) {
 		if err != nil {
 			a.s.Toast(err.Error(), shell.ToastError)
 		}
@@ -485,11 +511,9 @@ func (a *Area) SelectFrame(frameID int) {
 	}
 	s.frameID, s.scopes, s.vars, s.expanded = frameID, nil, map[int][]dap.Variable{}, map[int]bool{}
 	a.pausedChanged()
-	if p := framePath(*frame); localAbsolute(p) {
-		a.openFile(p, frame.Line)
-	}
-	id := s.id
-	shell.Go(a.s, func() ([]dap.Scope, error) { return a.b.Scopes(id, frameID) }, func(scopes []dap.Scope, err error) {
+	a.openFrameSource(s, *frame)
+	id, calls := s.id, a.calls(s)
+	shell.Go(a.s, func() ([]dap.Scope, error) { return calls.scopes(id, frameID) }, func(scopes []dap.Scope, err error) {
 		cur := a.sessionOf(id)
 		if cur == nil {
 			return
@@ -520,8 +544,8 @@ func (a *Area) ToggleVariable(ref int) {
 	if _, loaded := s.vars[ref]; !open || loaded {
 		return
 	}
-	id := s.id
-	shell.Go(a.s, func() ([]dap.Variable, error) { return a.b.Variables(id, ref) }, func(vars []dap.Variable, err error) {
+	id, calls := s.id, a.calls(s)
+	shell.Go(a.s, func() ([]dap.Variable, error) { return calls.variables(id, ref) }, func(vars []dap.Variable, err error) {
 		cur := a.sessionOf(id)
 		if cur == nil {
 			return
@@ -545,12 +569,12 @@ func (a *Area) Evaluate(expr string) {
 	if s == nil || s.status == statusEnded || strings.TrimSpace(expr) == "" {
 		return
 	}
-	id := s.id
+	id, calls := s.id, a.calls(s)
 	frame := -1
 	if s.status == statusPaused {
 		frame = s.frameID
 	}
-	shell.Go(a.s, func() (dap.EvaluateResult, error) { return a.b.Evaluate(id, expr, frame) }, func(res dap.EvaluateResult, err error) {
+	shell.Go(a.s, func() (dap.EvaluateResult, error) { return calls.evaluate(id, expr, frame) }, func(res dap.EvaluateResult, err error) {
 		line := ""
 		if err != nil {
 			line = expr + ": " + err.Error()
@@ -594,6 +618,7 @@ func (a *Area) pausedChanged() {
 	for p := range a.editors {
 		a.pushEditor(p)
 	}
+	a.publishActive()
 	a.s.Invalidate()
 }
 
@@ -643,8 +668,8 @@ func (a *Area) onStopped(s *debugSession, body dap.StoppedEvent) {
 	}
 	s.status, s.stopReason, s.stopText, s.threadID, s.frames = statusPaused, body.Reason, body.Text, thread, nil
 	a.pausedChanged()
-	id := s.id
-	shell.Go(a.s, func() ([]dap.StackFrame, error) { return a.b.StackTrace(id, thread) }, func(frames []dap.StackFrame, err error) {
+	id, calls := s.id, a.calls(s)
+	shell.Go(a.s, func() ([]dap.StackFrame, error) { return calls.stackTrace(id, thread) }, func(frames []dap.StackFrame, err error) {
 		cur := a.sessionOf(id)
 		if cur == nil {
 			return

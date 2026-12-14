@@ -8,6 +8,7 @@ import (
 	"flint/internal/runconfig"
 	"flint/internal/testrun"
 	"flint/internal/workspace"
+	nativeremote "flint/nativeui/remote"
 	"flint/nativeui/run"
 )
 
@@ -24,7 +25,8 @@ func init() {
 		d, _ := gioService[*DebugAPI](env)
 		p, _ := gioService[*ProfileAPI](env)
 		ws, _ := gioService[*WorkspaceAPI](env)
-		a := run.Install(env.shell, gioRun{run: r, debug: d, profile: p, ws: ws, app: env.host.app})
+		rw, _ := gioService[*RemoteWorkspaceAPI](env)
+		a := run.Install(env.shell, gioRun{run: r, debug: d, profile: p, ws: ws, remote: rw, app: env.host.app})
 		return a.Start
 	}})
 	gioEvent(eventRun, func(e RunEvent) any {
@@ -43,6 +45,7 @@ type gioRun struct {
 	debug   *DebugAPI
 	profile *ProfileAPI
 	ws      *WorkspaceAPI
+	remote  *RemoteWorkspaceAPI // debugging on a machine; nil when off
 	app     *App
 }
 
@@ -214,4 +217,64 @@ func gioFrame(f profiling.Frame) run.Frame {
 	return out
 }
 
-var _ run.Backend = gioRun{}
+// run.RemoteDebugger on RemoteWorkspaceAPI's Debug* methods.
+
+func (g gioRun) RemoteDebugStart(id, machine, folder, configID string, bps map[string][]dap.SourceBreakpoint) error {
+	if g.remote == nil {
+		return errGioRunModuleOff
+	}
+	return g.remote.DebugStart(id, machine, folder, configID, Breakpoints(bps))
+}
+func (g gioRun) RemoteDebugStop(id string) error {
+	if g.remote == nil {
+		return errGioRunModuleOff
+	}
+	return g.remote.DebugStop(id)
+}
+func (g gioRun) RemoteSetBreakpoints(id, uri string, bps []dap.SourceBreakpoint) ([]dap.Breakpoint, error) {
+	if g.remote == nil {
+		return nil, errGioRunModuleOff
+	}
+	return g.remote.DebugSetBreakpoints(id, uri, bps)
+}
+func (g gioRun) RemoteStep(id, action string, threadID int) error {
+	if g.remote == nil {
+		return errGioRunModuleOff
+	}
+	return g.remote.DebugStep(id, action, threadID)
+}
+func (g gioRun) RemoteStackTrace(id string, threadID int) ([]dap.StackFrame, error) {
+	if g.remote == nil {
+		return nil, errGioRunModuleOff
+	}
+	return g.remote.DebugStack(id, threadID)
+}
+func (g gioRun) RemoteScopes(id string, frameID int) ([]dap.Scope, error) {
+	if g.remote == nil {
+		return nil, errGioRunModuleOff
+	}
+	return g.remote.DebugScopes(id, frameID)
+}
+func (g gioRun) RemoteVariables(id string, ref int) ([]dap.Variable, error) {
+	if g.remote == nil {
+		return nil, errGioRunModuleOff
+	}
+	return g.remote.DebugVariables(id, ref)
+}
+func (g gioRun) RemoteEvaluate(id, expr string, frameID int) (dap.EvaluateResult, error) {
+	if g.remote == nil {
+		return dap.EvaluateResult{}, errGioRunModuleOff
+	}
+	return g.remote.DebugEvaluate(id, expr, frameID)
+}
+
+// ParseRemoteURI is the remote area's address rule (lib/remoteUri.ts toAddress).
+func (g gioRun) ParseRemoteURI(uri string) (run.RemoteAddress, bool) {
+	a, ok := nativeremote.ToAddress(uri)
+	return run.RemoteAddress{Machine: a.Machine, Folder: a.Folder, Path: a.Path}, ok
+}
+
+var (
+	_ run.Backend        = gioRun{}
+	_ run.RemoteDebugger = gioRun{}
+)

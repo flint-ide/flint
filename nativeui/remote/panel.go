@@ -493,9 +493,14 @@ func (p *panel) runSection(t Target, name string, trusted bool) []layout.Widget 
 		if c.Detected {
 			kind += " · detected"
 		}
-		// Debug is the run/debug area's (store/debug.ts): not offered here
-		// yet; the reason a configuration can't be debugged is shown.
-		out = append(out, row(0, u.text(c.Name, ""), u.text(kind, "--fg-muted"), u.text(DebugWhy(c), "--fg-faint")))
+		// Debug runs in the run area's debugger (store/debug.ts); a
+		// configuration that can't be debugged shows why.
+		act := u.text(DebugWhy(c), "--fg-faint")
+		if DebugWhy(c) == "" {
+			c := c
+			act = u.small("debug:"+t.key()+":"+c.ID, "Debug", controls.Plain, a.debugging, func() { a.DebugConfig(t, name, c) })
+		}
+		out = append(out, row(0, u.text(c.Name, ""), u.text(kind, "--fg-muted"), act))
 	}
 	return out
 }

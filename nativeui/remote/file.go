@@ -136,6 +136,9 @@ func (f *fileTab) setFile(file File) {
 	f.saved, f.base = text, file.Version
 	f.closeLSP()
 	if file.Binary {
+		if f.ed != nil {
+			f.editorGone()
+		}
 		f.ed = nil
 		return
 	}
@@ -149,6 +152,7 @@ func (f *fileTab) setFile(file File) {
 		f.ed.ScrollToLine(f.line - 1)
 		f.line = 0
 	}
+	f.editorMade()
 	f.syncLSP()
 }
 
@@ -410,5 +414,11 @@ func (f *fileTab) RequestClose(close func()) {
 	})
 }
 
-// Dispose closes the document on the machine's language server.
-func (f *fileTab) Dispose() { f.closeLSP() }
+// Dispose closes the document on the machine's language server and takes
+// the editor from the debugger.
+func (f *fileTab) Dispose() {
+	f.closeLSP()
+	if f.ed != nil {
+		f.editorGone()
+	}
+}

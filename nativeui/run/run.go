@@ -191,6 +191,7 @@ type loaded struct {
 type Area struct {
 	s   *shell.Shell
 	b   Backend
+	rd  RemoteDebugger // nil without remote debugging
 	kit *controls.Kit
 	// NewID makes process, session and profile ids; random by default.
 	NewID func() string
@@ -228,6 +229,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 		sessions: map[string]*session{}, runKeys: map[string]string{}, exitHooks: map[string]func(*runner.Result){},
 		sizes: map[string][2]int{}, editors: map[string]*editor.Editor{}, markEds: map[string]*markEditor{},
 	}
+	a.rd, _ = b.(RemoteDebugger)
 	a.dbg.breakpoints = BreakpointMap{}
 	a.prof.docs = map[string]*profileDoc{}
 	a.prof.collecting = map[string]string{}
@@ -266,6 +268,9 @@ func Install(s *shell.Shell, b Backend) *Area {
 	})
 	shell.Subscribe(s.Bus, a.editorOpened)
 	shell.Subscribe(s.Bus, func(e files.EditorClosed) { delete(a.editors, e.Path) })
+	shell.Subscribe(s.Bus, a.DebugRemote)
+	shell.Subscribe(s.Bus, a.remoteEditorOpened)
+	shell.Subscribe(s.Bus, func(e RemoteEditorClosed) { delete(a.editors, e.URI) })
 	shell.Subscribe(s.Bus, a.markEditorOpened)
 	shell.Subscribe(s.Bus, a.markEditorEdited)
 	shell.Subscribe(s.Bus, a.markEditorClosed)

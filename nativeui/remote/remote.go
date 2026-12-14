@@ -176,6 +176,8 @@ type Area struct {
 	s *shell.Shell
 	b Backend
 
+	debugging bool // a debug session is active (run.DebugActive)
+
 	machines []isettings.Machine
 	statuses []iremote.MachineStatus             // machine:status
 	links    map[string]*iremote.WorkspaceStatus // machine:workspace, by machine
@@ -275,6 +277,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 	shell.Subscribe(s.Bus, a.searchBatch)
 	shell.Subscribe(s.Bus, a.searchDone)
 	shell.Subscribe(s.Bus, func(e shell.ActiveTabChanged) { a.followActive(e.ID) })
+	a.subscribeDebug()
 	a.publishSession()
 	return a
 }

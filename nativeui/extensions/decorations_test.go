@@ -37,7 +37,11 @@ func TestDecorationsInTheEditor(t *testing.T) {
 			Actions: []host.DecorationAction{{ID: "fix", Label: "Fix it"}}},
 		{Kind: "gutter", Line: 2, EndLine: 2, To: -1, Severity: "ok", Icon: "check", Message: "fine",
 			Actions: []host.DecorationAction{{ID: "run", Label: "Run it", Command: &host.CommandRef{ID: "acme.x.run"}}}},
-		{Kind: "inline", Line: 2, EndLine: 2, To: -1, Severity: "info", Text: "not drawn"},
+		{Kind: "inline", Line: 2, EndLine: 2, To: -1, Severity: "info", Text: "3 refs", Message: "References",
+			Command: &host.CommandRef{ID: "acme.x.refs"}},
+		{Kind: "highlight", Line: 1, EndLine: 1, From: 8, To: 9, Severity: "warning", Message: "hot",
+			Actions: []host.DecorationAction{{ID: "cool", Label: "Cool it"}}},
+		{Kind: "highlight", Line: 2, EndLine: 2, To: -1, Severity: "ok"},
 	}
 	s.Bus.Publish(DecorationsEvent{Extension: "acme.x", Set: "acme.x.lint", Path: p, Version: 1, Decorations: decos})
 	h.Eventually(t, func() bool { return len(ed.DiagnosticsFor(layerOf("acme.x.lint"))) == 1 })
@@ -55,6 +59,18 @@ func TestDecorationsInTheEditor(t *testing.T) {
 			ms[1].Line != 1 || ms[1].Shape != editor.MarkPassed || ms[1].Color != "--ok" || ms[1].Tooltip != "fine\nClick for quick fixes" {
 			t.Errorf("marks %+v", ms)
 		}
+		// Inline: a line note whose click runs its command; highlight: a
+		// background over the range, or the whole line.
+		ns := ed.LineNotesFor(layerOf("acme.x.lint"))
+		if len(ns) != 1 || ns[0].Line != 1 || ns[0].Text != "3 refs" || ns[0].Tooltip != "References" || ns[0].Click == nil {
+			t.Errorf("notes %+v", ns)
+		}
+		hs := ed.HighlightsFor(layerOf("acme.x.lint"))
+		if len(hs) != 2 || hs[0].From != (buffer.Pos{Col: 8}) || hs[0].To != (buffer.Pos{Col: 9}) || hs[0].Lines || hs[0].Color != "--warn" ||
+			!hs[1].Lines || hs[1].From != (buffer.Pos{Line: 1}) || hs[1].To != (buffer.Pos{Line: 1, Col: 11}) || hs[1].Color != "--ok" {
+			t.Errorf("highlights %+v", hs)
+		}
+		ns[0].Click(1)
 		// The gutter mark's click lists its quick fixes; one with a command runs it.
 		ms[1].Click(1, 0)
 		items := s.MenuItems()
@@ -64,7 +80,8 @@ func TestDecorationsInTheEditor(t *testing.T) {
 		items[0].Run()
 	})
 	h.Eventually(t, func() bool {
-		return slices.ContainsFunc(b.called(), func(c string) bool { return c == "Execute acme.x acme.x.run " })
+		return slices.ContainsFunc(b.called(), func(c string) bool { return c == "Execute acme.x acme.x.run " }) &&
+			slices.ContainsFunc(b.called(), func(c string) bool { return c == "Execute acme.x acme.x.refs " })
 	})
 	// The diagnostic's action asks for edits and applies them.
 	h.Do(func() { ed.DiagnosticsFor(layerOf("acme.x.lint"))[0].Actions[0].Run() })
@@ -78,6 +95,9 @@ func TestDecorationsInTheEditor(t *testing.T) {
 		if fixes := a.fixesOnLine(p, 0, &buffer.Pos{Line: 0, Col: 2}); len(fixes) != 1 || fixes[0].label != "Fix it" {
 			t.Errorf("fixes %+v", fixes)
 		}
+		if fixes := a.fixesOnLine(p, 0, nil); len(fixes) != 2 || fixes[1].label != "Cool it" {
+			t.Errorf("fixes on the line %+v", fixes)
+		}
 		// They share the language server's quick-fix menu.
 		var shared []string
 		s.Bus.Publish(lsp.QuickFixesAt{Path: p, At: buffer.Pos{Line: 0, Col: 2}, Add: func(m shell.MenuItem) { shared = append(shared, m.Label) }})
@@ -90,7 +110,8 @@ func TestDecorationsInTheEditor(t *testing.T) {
 			t.Errorf("quick fixes %+v", items)
 		}
 		s.Commands.Run("extensions.toggleDecorations")
-		if len(ed.DiagnosticsFor(layerOf("acme.x.lint"))) != 0 || len(ed.GutterMarks(layerOf("acme.x.lint"))) != 0 {
+		if len(ed.DiagnosticsFor(layerOf("acme.x.lint"))) != 0 || len(ed.GutterMarks(layerOf("acme.x.lint"))) != 0 ||
+			len(ed.HighlightsFor(layerOf("acme.x.lint"))) != 0 || len(ed.LineNotesFor(layerOf("acme.x.lint"))) != 0 {
 			t.Error("not hidden")
 		}
 		s.Commands.Run("extensions.toggleDecorations")
@@ -101,7 +122,8 @@ func TestDecorationsInTheEditor(t *testing.T) {
 	// Cleared: gone from the editor.
 	s.Bus.Publish(DecorationsCleared{Extension: "acme.x"})
 	h.Eventually(t, func() bool {
-		return len(ed.DiagnosticsFor(layerOf("acme.x.lint"))) == 0 && len(ed.GutterMarks(layerOf("acme.x.lint"))) == 0
+		return len(ed.DiagnosticsFor(layerOf("acme.x.lint"))) == 0 && len(ed.GutterMarks(layerOf("acme.x.lint"))) == 0 &&
+			len(ed.HighlightsFor(layerOf("acme.x.lint"))) == 0 && len(ed.LineNotesFor(layerOf("acme.x.lint"))) == 0
 	})
 	h.Do(func() {
 		s.Commands.Run("extensions.quickFix")

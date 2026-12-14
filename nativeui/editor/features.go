@@ -191,6 +191,7 @@ func (e *Editor) simplifySelection() bool {
 func (e *Editor) edited(changes []buffer.Change, edits []buffer.Edit) {
 	e.folds.edited(changes)
 	e.diags.edited(changes)
+	e.deco.edited(changes)
 	if e.gut.edited(changes) && e.Hooks.BreakpointsMoved != nil {
 		e.Hooks.BreakpointsMoved(e.Breakpoints())
 	}

@@ -803,3 +803,48 @@ func TestDiagnosticActionModifiers(t *testing.T) {
 		t.Fatalf("modifiers: %v", got)
 	}
 }
+
+// Highlights and line notes: drawn, moved by edits, a note's tooltip and
+// click.
+func TestHighlightsAndLineNotes(t *testing.T) {
+	h := newHarness(t, "package x\n\nfunc f() {\n\tbad()\n}\n")
+	var clicked []int
+	h.ed.SetHighlights("ext:a", []Highlight{{From: pos(3, 1), To: pos(3, 4), Color: "--warn", Data: "r"}, {From: pos(0, 0), To: pos(1, 0), Lines: true, Color: "--info"}})
+	h.ed.SetLineNotes("ext:a", []LineNote{{Line: 3, Text: "3 refs", Tooltip: "References", Click: func(l int) { clicked = append(clicked, l) }},
+		{Line: 99, Text: "clamped"}})
+	h.frame()
+	if n := h.ed.LineNotesFor("ext:a"); len(n) != 2 || n[1].Line != 5 {
+		t.Fatalf("notes %+v", n)
+	}
+	if len(h.ed.deco.drawn) != 2 || h.ed.deco.drawn[0].r.Min.X <= int(h.ed.textX()) {
+		t.Fatalf("drawn %+v", h.ed.deco.drawn)
+	}
+	// A line inserted above moves them.
+	h.cursors(caret(1, 0))
+	h.key(key.NameReturn, 0)
+	h.frame()
+	if hs := h.ed.HighlightsFor("ext:a"); hs[0].From.Line != 4 || hs[0].Data != "r" || hs[1].To.Line != 1 {
+		t.Fatalf("highlights %+v", hs)
+	}
+	r := h.ed.deco.drawn[0].r
+	c := r.Min.Add(r.Size().Div(2))
+	h.move(float32(c.X), float32(c.Y))
+	h.wait(lintHoverTime)
+	if txt, ok := h.ed.HoverShown(); !ok || txt != "References" {
+		t.Fatalf("tooltip %q %v", txt, ok)
+	}
+	if h.ed.deco.hoverBox != r {
+		t.Error("the clickable note is not hovered")
+	}
+	head := h.head()
+	h.click(float32(c.X), float32(c.Y), 0)
+	if len(clicked) != 1 || clicked[0] != 4 || h.head() != head {
+		t.Fatalf("clicked %v, head %v", clicked, h.head())
+	}
+	h.ed.SetHighlights("ext:a", nil)
+	h.ed.SetLineNotes("ext:a", nil)
+	h.frame()
+	if len(h.ed.HighlightsFor("ext:a")) != 0 || len(h.ed.deco.drawn) != 0 {
+		t.Error("not removed")
+	}
+}

@@ -158,12 +158,13 @@ func (e *Editor) ghostKey(k key.Event) bool {
 	return false
 }
 
-// drawLineExtras draws what goes after a line's text: a fold's placeholder
-// and the inline suggestion's first line.
+// drawLineExtras draws what goes after a line's text: a fold's placeholder,
+// the notes of decorations and the inline suggestion's first line.
 func (e *Editor) drawLineExtras(ops *op.Ops, l int, sl *shapedLine, y float32) {
 	if r, ok := e.folds.at(l); ok {
 		e.drawFoldPlaceholder(ops, r, sl, y)
 	}
+	e.drawLineNotes(ops, l, sl, y)
 	g := &e.ghost
 	if !g.shown || g.pos.Line != l {
 		return

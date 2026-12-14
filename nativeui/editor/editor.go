@@ -151,6 +151,7 @@ type Editor struct {
 	search   searchState
 	vim      vimState
 	diags    diagState
+	deco     decoState
 	comp     completionState
 	hov      hoverState
 	sig      sigState
@@ -423,6 +424,7 @@ func (e *Editor) Layout(gtx layout.Context) layout.Dimensions {
 
 	e.drawBackgrounds(ops, first, last)
 	e.widest = 0
+	e.deco.drawn = e.deco.drawn[:0]
 	viewClip := clip.Rect(image.Rect(0, 0, e.size.X, e.size.Y)).Push(ops)
 	textClip := clip.Rect(image.Rect(int(e.gutterW), 0, sbRect.Min.X, e.size.Y)).Push(ops)
 	for l := first; l <= last; l = e.folds.next(l) {
@@ -461,6 +463,7 @@ func (e *Editor) drawBackgrounds(ops *op.Ops, first, last int) {
 			e.drawPausedLine(ops, y, right)
 		}
 	}
+	e.drawHighlights(ops, first, last)
 	e.drawMatches(ops, first, last)
 	textClip := clip.Rect(image.Rect(int(e.gutterW), 0, int(right), e.size.Y)).Push(ops)
 	defer textClip.Pop()

@@ -63,6 +63,9 @@ func (e *Editor) handlePointer(gtx layout.Context) {
 		if !ok {
 			continue
 		}
+		if e.notePointer(gtx, pe) {
+			continue
+		}
 		switch pe.Kind {
 		case pointer.Move:
 			e.pointerMoved(gtx, pe)

@@ -8,9 +8,10 @@ package extensions
 //	gutter      a mark in the editor's marks column, one per line and set
 //	            (the most severe), with the messages as its tooltip; a
 //	            click lists the quick fixes of the line
-//
-// inline (text after a line) and highlight (a background) decorations need
-// editor features the native editor doesn't have yet and are not drawn.
+//	inline      an editor line note: dim text after the line, the message
+//	            as its tooltip, a click runs the decoration's command
+//	highlight   an editor highlight: a background over the range, or over
+//	            whole lines for one without columns
 //
 // A set's decorations are placed when they arrive and then move with the
 // edits, as the web editor maps them; a quick fix asks for edits with the
@@ -99,8 +100,7 @@ func (a *Area) drawDecorations(e EditorDecorations) {
 	for id := range dd.sets {
 		if !keep[id] {
 			delete(dd.sets, id)
-			dd.ed.SetDiagnosticsFor(layerOf(id), nil)
-			dd.ed.SetGutterMarks(layerOf(id), nil)
+			clearSet(dd.ed, id)
 		}
 	}
 	a.s.Invalidate()
@@ -147,6 +147,14 @@ func severityColor(s string) string {
 var gutterShapes = map[string]editor.MarkShape{"dot": editor.MarkDot, "check": editor.MarkPassed,
 	"cross": editor.MarkFailed, "alert": editor.MarkAlert, "info": editor.MarkInfo, "arrow": editor.MarkArrow}
 
+// clearSet removes a set's decorations from an editor.
+func clearSet(ed *editor.Editor, set string) {
+	ed.SetDiagnosticsFor(layerOf(set), nil)
+	ed.SetGutterMarks(layerOf(set), nil)
+	ed.SetHighlights(layerOf(set), nil)
+	ed.SetLineNotes(layerOf(set), nil)
+}
+
 // placeSet puts a set's decorations in the editor (placeMarks, draw).
 func (a *Area) placeSet(path string, dd *drawnDoc, ds *drawnSet) {
 	ed := dd.ed
@@ -154,29 +162,49 @@ func (a *Area) placeSet(path string, dd *drawnDoc, ds *drawnSet) {
 	lines := buf.LineCount()
 	clampLine := func(l int) int { return min(max(l, 1), lines) - 1 }
 	var diags []editor.Diagnostic
+	var hls []editor.Highlight
+	var notes []editor.LineNote
 	byLine := map[int][]*host.Decoration{}
+	// rangeOf is decorationRange: the columns clamped to the lines, a
+	// negative To is the last line's end.
+	rangeOf := func(d *host.Decoration, first int) (buffer.Pos, buffer.Pos) {
+		last := clampLine(max(d.EndLine, d.Line))
+		from := ed.PosFromUTF16(first, max(d.From, 0))
+		to := buffer.Pos{Line: last, Col: len(buf.Line(last))}
+		if d.To >= 0 {
+			to = ed.PosFromUTF16(last, d.To)
+		}
+		if to.Less(from) {
+			to = from
+		}
+		return from, to
+	}
 	for i := range ds.src.Decorations {
 		d := &ds.src.Decorations[i]
 		first := clampLine(d.Line)
 		switch d.Kind {
+		case "inline":
+			n := editor.LineNote{Line: first, Text: d.Text, Tooltip: d.Message, Data: d}
+			if c := d.Command; c != nil {
+				ext := ds.src.Extension
+				n.Click = func(int) { a.run(ext, c.ID, c.Args) }
+			}
+			notes = append(notes, n)
+		case "highlight":
+			from, to := rangeOf(d, first)
+			hls = append(hls, editor.Highlight{From: from, To: to, Lines: d.From == 0 && d.To < 0, Color: severityColor(d.Severity), Data: d})
 		case "gutter":
 			byLine[first] = append(byLine[first], d)
 		case "diagnostic":
 			byLine[first] = append(byLine[first], d) // the web UI marks its line too
-			last := clampLine(max(d.EndLine, d.Line))
-			from := ed.PosFromUTF16(first, max(d.From, 0))
-			to := buffer.Pos{Line: last, Col: len(buf.Line(last))}
-			if d.To >= 0 {
-				to = ed.PosFromUTF16(last, d.To)
-			}
-			if to.Less(from) {
-				to = from
-			}
+			from, to := rangeOf(d, first)
 			diags = append(diags, editor.Diagnostic{From: from, To: to, Severity: editorSeverity(d.Severity),
 				Message: d.Message, Source: ds.title, Actions: a.diagActions(path, ds, d), Data: d})
 		}
 	}
 	ed.SetDiagnosticsFor(layerOf(ds.src.Set), diags)
+	ed.SetHighlights(layerOf(ds.src.Set), hls)
+	ed.SetLineNotes(layerOf(ds.src.Set), notes)
 	ls := make([]int, 0, len(byLine))
 	for l := range byLine {
 		ls = append(ls, l)
@@ -266,6 +294,20 @@ func (a *Area) fixesOnLine(path string, l int, at *buffer.Pos) []quickFix {
 				add(ds, d)
 			}
 		}
+		for _, x := range dd.ed.HighlightsFor(layerOf(id)) {
+			d, _ := x.Data.(*host.Decoration)
+			if d == nil || l < x.From.Line || l > x.To.Line {
+				continue
+			}
+			if at == nil || x.Lines || x.From == x.To || (!at.Less(x.From) && !x.To.Less(*at)) {
+				add(ds, d)
+			}
+		}
+		for _, n := range dd.ed.LineNotesFor(layerOf(id)) {
+			if d, _ := n.Data.(*host.Decoration); d != nil && n.Line == l {
+				add(ds, d) // about the whole line
+			}
+		}
 		for i, m := range dd.ed.GutterMarks(layerOf(id)) {
 			if m.Line != l || i >= len(ds.gutter) {
 				continue
@@ -310,6 +352,18 @@ func (a *Area) placeOf(dd *drawnDoc, ds *drawnSet, d *host.Decoration) (line, fr
 			l0, c0 := ed.UTF16Pos(x.From)
 			l1, c1 := ed.UTF16Pos(x.To)
 			return l0 + 1, c0, l1 + 1, c1, true
+		}
+	}
+	for _, x := range ed.HighlightsFor(layerOf(ds.src.Set)) {
+		if x.Data == d {
+			l0, c0 := ed.UTF16Pos(x.From)
+			l1, c1 := ed.UTF16Pos(x.To)
+			return l0 + 1, c0, l1 + 1, c1, true
+		}
+	}
+	for _, n := range ed.LineNotesFor(layerOf(ds.src.Set)) {
+		if n.Data == d {
+			return n.Line + 1, 0, n.Line + 1, 0, true
 		}
 	}
 	for i, m := range ed.GutterMarks(layerOf(ds.src.Set)) {
@@ -467,8 +521,7 @@ func (a *Area) ToggleDecorations() {
 	dd.hidden = !dd.hidden
 	for id, ds := range dd.sets {
 		if dd.hidden {
-			dd.ed.SetDiagnosticsFor(layerOf(id), nil)
-			dd.ed.SetGutterMarks(layerOf(id), nil)
+			clearSet(dd.ed, id)
 		} else if v := ds.src.Version; v == 0 || v == a.docs.open[p].version {
 			a.placeSet(p, dd, ds)
 		}

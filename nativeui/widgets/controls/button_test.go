@@ -4,7 +4,9 @@ import (
 	"image"
 	"testing"
 
+	"gioui.org/f32"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 )
 
 func TestButtonClickAndKeys(t *testing.T) {
@@ -95,4 +97,104 @@ func TestButtonSizes(t *testing.T) {
 	var ib IconButton
 	h.frame(func(gtx C, k *Kit) { d = ib.Layout(gtx, k, IconButtonProps{Icon: "plus", Size: SM}) })
 	eq(t, "icon button", d.Size, image.Pt(32, 32))
+}
+
+// A click that opens a dialog with a field: the owner reads Clicked before
+// the layout, so the activation shows in the next frame. The button asks for
+// that frame itself, so the field has the focus before the next key arrives
+// (it used to wait for that key, which then went to the button).
+func TestButtonActivationAsksForTheNextFrame(t *testing.T) {
+	h := newHarness(image.Pt(300, 200))
+	var b Button
+	var in Input
+	open, focusAsked := false, false
+	f := func(gtx C, k *Kit) {
+		if b.Clicked() {
+			open = true
+		}
+		b.Layout(gtx, k, ButtonProps{Label: "New", Size: SM})
+		if open {
+			if !focusAsked {
+				focusAsked = true
+				in.Focus(gtx)
+			}
+			layoutAt(gtx, image.Pt(0, 100), func(gtx C) { in.Layout(gtx, k, InputProps{}) })
+		}
+	}
+	h.frames(2, f)
+	if _, wake := h.Router.WakeupTime(); wake {
+		t.Fatal("idle window asks for frames")
+	}
+	h.click(10, 10)
+	h.frame(f) // the click is read here
+	if open {
+		t.Fatal("test assumption: the activation shows in the next frame")
+	}
+	// The window runs frames while the router asks for them, and only those.
+	for range 5 {
+		if _, wake := h.Router.WakeupTime(); !wake {
+			break
+		}
+		h.frame(f)
+	}
+	if !open || !h.focused(in.Tag()) {
+		t.Fatalf("after the click's frames: open %v, field focused %v", open, h.focused(in.Tag()))
+	}
+	h.typeText(&in.ed, "q")
+	h.frames(2, f)
+	eq(t, "first key", in.Text(), "q")
+}
+
+// ClickedWith gives the modifiers of each activation (⌥-click sends an agent
+// request right away); a Tooltip wraps the button without taking its clicks.
+func TestButtonClickModifiersAndTooltip(t *testing.T) {
+	altClick := func(h *harness, x, y int, m key.Modifiers) {
+		at := f32.Pt(float32(x), float32(y))
+		h.Router.Queue(
+			pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: at, Modifiers: m},
+			pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: at, Modifiers: m},
+		)
+	}
+	h := newHarness(image.Pt(300, 100))
+	var b Button
+	var got []key.Modifiers
+	f := func(gtx C, k *Kit) {
+		for {
+			m, ok := b.ClickedWith()
+			if !ok {
+				break
+			}
+			got = append(got, m)
+		}
+		b.Layout(gtx, k, ButtonProps{Label: "Fix", Size: SM, Tooltip: TooltipProps{Text: "⌥-click sends it"}})
+	}
+	h.frames(2, f)
+	altClick(h, 10, 10, key.ModAlt)
+	h.frames(2, f)
+	altClick(h, 10, 10, 0)
+	h.frames(2, f)
+	if len(got) != 2 || got[0] != key.ModAlt || got[1] != 0 {
+		t.Fatalf("modifiers %v, want [Alt 0]", got)
+	}
+	if !b.tip.inside {
+		t.Error("the tooltip should see the pointer resting on the button")
+	}
+
+	h = newHarness(image.Pt(300, 100))
+	var ib IconButton
+	var mods []key.Modifiers
+	g := func(gtx C, k *Kit) {
+		if m, ok := ib.ClickedWith(); ok {
+			mods = append(mods, m)
+		}
+		layoutAt(gtx, image.Pt(150, 0), func(gtx C) {
+			ib.Layout(gtx, k, IconButtonProps{Icon: "plus", Size: SM, Tooltip: TooltipProps{Text: "Add"}})
+		})
+	}
+	h.frames(2, g)
+	altClick(h, 160, 10, key.ModAlt)
+	h.frames(2, g)
+	if len(mods) != 1 || mods[0] != key.ModAlt || !ib.tip.inside {
+		t.Fatalf("icon button: modifiers %v, tip sees the pointer %v", mods, ib.tip.inside)
+	}
 }

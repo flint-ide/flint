@@ -11,8 +11,10 @@ import (
 //   - light vars: frontend/src/style.css, :root[data-theme='light'] (92-168)
 //   - terminal:   frontend/src/lib/terminalTheme.ts, TERMINAL_THEMES
 //
-// Only the variables in settings.ThemeVariables are taken; style.css has more
-// (--flash, --flame-*, --badge-*, …) that a custom theme can't set. Values
+// The variables in settings.ThemeVariables are taken, plus (baseOnly) the few
+// others widgets need that a custom theme can't set: they come from the base
+// palette, as style.css's base values stay under a custom theme's overrides.
+// style.css has more (--flash, --flame-*, …) that no widget uses yet. Values
 // stay CSS strings here so they can be compared with the source by eye;
 // rgba(…) values are converted by parseCSS (alpha rounded to 1/255).
 
@@ -47,6 +49,24 @@ var lightCSS = map[string]string{
 	"--syn-comment": "#8a8f98", "--syn-function": "#3567d6", "--syn-type": "#a96b00",
 	"--syn-property": "#0b7bab", "--syn-definition": "#1f2328", "--syn-punct": "#5f6570",
 }
+
+// baseOnlyCSS are style.css's variables that are not theme variables: tints,
+// badge colours and the untracked colour. Index 0 is dark, 1 light.
+var baseOnlyCSS = [2]map[string]string{{
+	"--untracked": "#e57373",
+	"--ok-bg":     "rgba(134, 239, 172, 0.12)", "--info-bg": "rgba(130, 170, 255, 0.12)", "--danger-bg": "rgba(248, 113, 113, 0.14)",
+	"--diff-ins-text": "rgba(134, 239, 172, 0.25)", "--diff-del-text": "rgba(248, 113, 113, 0.3)",
+	"--badge-blue-bg": "#1e3a5f", "--badge-blue-fg": "#93c5fd",
+	"--badge-amber-bg": "#4a3b10", "--badge-amber-fg": "#fcd34d",
+	"--badge-purple-bg": "#2e1f4a", "--badge-purple-fg": "#d8b4fe",
+}, {
+	"--untracked": "#c2410c",
+	"--ok-bg":     "rgba(26, 127, 55, 0.1)", "--info-bg": "rgba(47, 99, 209, 0.1)", "--danger-bg": "rgba(209, 45, 45, 0.1)",
+	"--diff-ins-text": "rgba(26, 127, 55, 0.22)", "--diff-del-text": "rgba(209, 45, 45, 0.2)",
+	"--badge-blue-bg": "#dbe8fb", "--badge-blue-fg": "#1d4ed8",
+	"--badge-amber-bg": "#fdf0c8", "--badge-amber-fg": "#8a4b00",
+	"--badge-purple-bg": "#ece6fb", "--badge-purple-fg": "#6d28d9",
+}}
 
 var darkTerminalCSS = map[string]string{
 	"background": "#141518", "foreground": "#d4d4d8", "cursor": "#f59e0b",
@@ -87,10 +107,12 @@ const (
 var darkTheme, lightTheme = mustBuild(true), mustBuild(false)
 
 func mustBuild(dark bool) *Theme {
-	vars, term := lightCSS, lightTerminalCSS
+	vars, term, extra := lightCSS, lightTerminalCSS, baseOnlyCSS[1]
 	if dark {
-		vars, term = darkCSS, darkTerminalCSS
+		vars, term, extra = darkCSS, darkTerminalCSS, baseOnlyCSS[0]
 	}
+	vars = maps.Clone(vars)
+	maps.Copy(vars, extra)
 	t := &Theme{
 		Dark:     dark,
 		Vars:     make(map[string]color.NRGBA, len(vars)),

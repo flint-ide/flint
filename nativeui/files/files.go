@@ -216,7 +216,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 		if len(a.roots) == 0 {
 			return ""
 		}
-		return formatCount(a.fileCount) + " files"
+		return filesText(a.fileCount)
 	}})
 	s.AddBanner(10, a.layoutTrustBanner)
 	w := s.Welcome()
@@ -860,4 +860,12 @@ func (t *fileTab) RequestClose(close func()) {
 			close()
 		}
 	})
+}
+
+// filesText is the status bar's file count ("1 file", "12,345 files").
+func filesText(n int) string {
+	if n == 1 {
+		return "1 file"
+	}
+	return formatCount(n) + " files"
 }

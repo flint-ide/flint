@@ -429,17 +429,19 @@ func StatusLetter(status string) string {
 }
 
 // StatusColorVar is the theme colour of a changed file's letter (the
-// change-kind classes of style.css).
+// change-kind classes of style.css, PullRequestView.tsx STATUS_KIND: added
+// --ok, removed --fg-faint, renamed and copied have no class of their own and
+// keep --fg, the rest are modified, --info).
 func StatusColorVar(status string) string {
 	switch status {
 	case "added":
-		return "--git-added"
+		return "--ok"
 	case "removed":
-		return "--git-deleted"
+		return "--fg-faint"
 	case "renamed", "copied":
-		return "--git-renamed"
+		return "--fg"
 	}
-	return "--git-modified"
+	return "--info"
 }
 
 // HeadLabel is the head branch, owner:branch for a fork's

@@ -263,7 +263,7 @@ func (p *tasksPanel) layoutFiles(gtx C, c git.DiffStat) D {
 		}
 		col := "--fg"
 		if f.Untracked {
-			col = "--git-untracked"
+			col = "--untracked"
 		}
 		ws = append(ws, func(gtx C) D {
 			return layout.Inset{Left: 24}.Layout(gtx, func(gtx C) D {

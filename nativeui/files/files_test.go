@@ -176,6 +176,9 @@ func TestNamesAndPaths(t *testing.T) {
 	if formatCount(1234567) != "1,234,567" || formatCount(12) != "12" {
 		t.Error("formatCount")
 	}
+	if filesText(1) != "1 file" || filesText(0) != "0 files" || filesText(1234) != "1,234 files" {
+		t.Error("filesText")
+	}
 }
 
 func TestMinimalEdit(t *testing.T) {

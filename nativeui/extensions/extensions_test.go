@@ -127,3 +127,13 @@ func TestMessagesAndInstallRequests(t *testing.T) {
 		t.Fatalf("toasts %q, want %q", got, want)
 	}
 }
+
+// A panel's activity-bar icon is the manifest's when Flint has that name (the
+// web UI's isIconName), else the puzzle piece (features/extensions/model.ts).
+func TestPanelIconIsTheManifestsOrPuzzle(t *testing.T) {
+	for in, want := range map[string]string{"ship": "ship", "helm": "helm", "cloud": "cloud", "sum": "sum", "nope": "puzzle", "": "puzzle"} {
+		if got := iconOr(in); got != want {
+			t.Errorf("iconOr(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

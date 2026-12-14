@@ -1,6 +1,7 @@
 package controls
 
 import (
+	"gioui.org/io/key"
 	"image"
 	"image/color"
 
@@ -88,17 +89,26 @@ type ButtonProps struct {
 	Pending bool
 	// Block makes the button as wide as the space it is given.
 	Block bool
+	// Tooltip, if set, shows over the button while the pointer rests on it
+	// (the kit's Tooltip around a button).
+	Tooltip TooltipProps
 }
 
 // Button is a push button. Keep it between frames; Clicked reports a click
 // (pointer, Enter or Space).
 type Button struct {
 	press press
+	tip   Tooltip
 }
 
 // Clicked reports whether the button was activated (pointer, Enter or Space)
 // in a Layout since the last call; each activation is reported once.
 func (b *Button) Clicked() bool { return b.press.clicked() }
+
+// ClickedWith is Clicked with the modifiers held for the activation: a
+// ⌥-click (key.ModAlt) is the web UI's e.altKey, which sends an agent
+// request right away.
+func (b *Button) ClickedWith() (key.Modifiers, bool) { return b.press.clickedWith() }
 
 // Focus gives the button the keyboard focus.
 func (b *Button) Focus(gtx C) { focus(gtx, b) }
@@ -152,6 +162,13 @@ func (k *Kit) variantColors(v Variant, state int) buttonColors {
 
 // Layout draws the button at the current origin.
 func (b *Button) Layout(gtx C, k *Kit, p ButtonProps) D {
+	if p.Tooltip.Text == "" {
+		return b.layout(gtx, k, p)
+	}
+	return b.tip.Layout(gtx, k, p.Tooltip, func(gtx C) D { return b.layout(gtx, k, p) })
+}
+
+func (b *Button) layout(gtx C, k *Kit, p ButtonProps) D {
 	enabled := !p.Disabled
 	b.press.update(gtx, b, enabled && !p.Pending)
 	h := gtx.Dp(p.Size.Height())
@@ -270,17 +287,23 @@ type IconButtonProps struct {
 	Active bool
 	// Round makes it a circle (shape="circle").
 	Round bool
+	// Tooltip, if set, shows over the button while the pointer rests on it.
+	Tooltip TooltipProps
 }
 
 // IconButton is a square button with an icon only (kit IconButton: sm 32 with a
 // 16 px icon, md 36 with 18, lg 40 with 20). Give it a Tooltip: it has no label.
 type IconButton struct {
 	press press
+	tip   Tooltip
 }
 
 // Clicked reports whether the button was activated in a Layout since the last
 // call; each activation is reported once.
 func (b *IconButton) Clicked() bool { return b.press.clicked() }
+
+// ClickedWith is Clicked with the modifiers held for the activation.
+func (b *IconButton) ClickedWith() (key.Modifiers, bool) { return b.press.clickedWith() }
 
 // Focus gives the button the keyboard focus.
 func (b *IconButton) Focus(gtx C) { focus(gtx, b) }
@@ -290,6 +313,13 @@ func (b *IconButton) Hovered() bool { return b.press.hovered() }
 
 // Layout draws the button at the current origin.
 func (b *IconButton) Layout(gtx C, k *Kit, p IconButtonProps) D {
+	if p.Tooltip.Text == "" {
+		return b.layout(gtx, k, p)
+	}
+	return b.tip.Layout(gtx, k, p.Tooltip, func(gtx C) D { return b.layout(gtx, k, p) })
+}
+
+func (b *IconButton) layout(gtx C, k *Kit, p IconButtonProps) D {
 	enabled := !p.Disabled
 	b.press.update(gtx, b, enabled && !p.Pending)
 	side := gtx.Dp(p.Size.Height())

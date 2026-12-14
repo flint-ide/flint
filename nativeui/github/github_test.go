@@ -1,7 +1,10 @@
 package github
 
 import (
+	"gioui.org/io/key"
+
 	"errors"
+	"flint/nativeui/agents/agentreq"
 	"image"
 	"slices"
 	"strings"
@@ -439,8 +442,22 @@ func TestRowMenu(t *testing.T) {
 		}
 		items[len(items)-1].Run()
 		items[6].Run()
+		if items[2].Hint != "Alt-click sends" || items[2].RunMods == nil || items[3].RunMods == nil {
+			t.Errorf("agent items: %+v %+v", items[2], items[3])
+		}
 	})
 	h.Eventually(t, func() bool { return slices.Contains(s.Toasts(), "Copied #3") && f.called("OpenURL "+pr.URL) })
+	// ⌥ on "Review with Agent" sends the request right away.
+	var asks []agentreq.AskRequest
+	h.Do(func() {
+		shell.Subscribe(s.Bus, func(r agentreq.AskRequest) { asks = append(asks, r) })
+		a.rowMenu(root, pr)[2].RunMods(key.ModAlt)
+		a.rowMenu(root, pr)[2].RunMods(0)
+	})
+	h.Eventually(t, func() bool { return len(asks) == 2 })
+	if !asks[0].Send || asks[1].Send {
+		t.Errorf("sends: %v %v", asks[0].Send, asks[1].Send)
+	}
 }
 
 func TestPanelRowClicks(t *testing.T) {

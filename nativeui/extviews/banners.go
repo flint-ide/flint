@@ -2,6 +2,7 @@ package extviews
 
 import (
 	"image"
+	"image/color"
 
 	"gioui.org/layout"
 	"gioui.org/widget"
@@ -52,6 +53,15 @@ func bannerSeverity(s string) string {
 	return "info"
 }
 
+// bannerBackground is .ext-banner's background: --info-bg, --ok-bg,
+// --danger-bg, and for a warning --warn at 12%.
+func bannerBackground(l *Look, severity string) color.NRGBA {
+	if severity == "warning" {
+		return withAlpha(l.C("--warn"), 31) // color-mix(in srgb, var(--warn) 12%, transparent)
+	}
+	return l.C(PillBackground(severity))
+}
+
 // press is a click on a banner's button.
 func (s *bannerStrip) press(banner, action int) {
 	s.cb.action("", s.banners[banner].b.Actions[action].ID)
@@ -83,7 +93,7 @@ func (s *bannerStrip) one(gtx C, l *Look, b *bannerW) D {
 		return layout.Stack{}.Layout(gtx,
 			layout.Expanded(func(gtx C) D {
 				sz := gtx.Constraints.Min
-				fillRR(gtx, withAlpha(c, 40), image.Rectangle{Max: sz}, gtx.Dp(4))
+				fillRR(gtx, bannerBackground(l, bannerSeverity(b.b.Severity)), image.Rectangle{Max: sz}, gtx.Dp(4))
 				fillRR(gtx, c, image.Rect(0, 0, gtx.Dp(3), sz.Y), gtx.Dp(1))
 				return D{Size: sz}
 			}),

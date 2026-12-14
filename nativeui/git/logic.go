@@ -48,8 +48,7 @@ func stashKindLetter(kind string) string {
 
 // kindColor is the colour of a change kind (style.css .change-kind.*:
 // modified and renamed --info, added --ok, deleted --fg-faint, conflicted
-// --danger; untracked is --untracked there, which is not a theme variable,
-// so --git-deleted, its nearest; copied and typechange keep --fg).
+// --danger, untracked --untracked; copied and typechange keep --fg).
 func kindColor(kind string) string {
 	switch kind {
 	case igit.Modified, igit.Renamed:
@@ -59,7 +58,7 @@ func kindColor(kind string) string {
 	case igit.Deleted:
 		return "--fg-faint"
 	case igit.Untracked:
-		return "--git-deleted"
+		return "--untracked"
 	case igit.Conflicted:
 		return "--danger"
 	}

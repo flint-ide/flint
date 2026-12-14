@@ -307,12 +307,6 @@ func tint(c, bg color.NRGBA) color.NRGBA {
 	return c
 }
 
-// withAlpha scales c's alpha by f (capped at opaque).
-func withAlpha(c color.NRGBA, f float32) color.NRGBA {
-	c.A = uint8(min(255, float32(c.A)*f+0.5))
-	return c
-}
-
 // mix is c at alpha a/255, as CSS color-mix(in srgb, c a%, transparent).
 func mix(c color.NRGBA, a uint8) color.NRGBA {
 	c.A = uint8(uint16(c.A) * uint16(a) / 255)

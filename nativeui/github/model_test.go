@@ -194,7 +194,7 @@ func TestTexts(t *testing.T) {
 	if HeadLabel(gh.Details{HeadRef: "b", HeadOwner: "o", CrossRepository: true}) != "o:b" || HeadLabel(gh.Details{HeadRef: "b", HeadOwner: "o"}) != "b" {
 		t.Error("head label")
 	}
-	if StatusLetter("removed") != "D" || StatusLetter("weird") != "M" || StatusColorVar("added") != "--git-added" {
+	if StatusLetter("removed") != "D" || StatusLetter("weird") != "M" || StatusColorVar("added") != "--ok" || StatusColorVar("renamed") != "--fg" || StatusColorVar("changed") != "--info" {
 		t.Error("status letters")
 	}
 	if Plural(1, "commit") != "1 commit" || Plural(2, "commit") != "2 commits" || ShortOID("0123456789") != "0123456" {

@@ -5,8 +5,10 @@ import (
 	"image/color"
 	"testing"
 
+	"gioui.org/f32"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -134,5 +136,68 @@ func TestOverlaysGiveTheFocusBackAndPromptKeys(t *testing.T) {
 	frame()
 	if !closed || s.ModalOpen() {
 		t.Fatal("Escape didn't close the modal")
+	}
+}
+
+// Menu items: the check column shows when an item is checkable, and RunMods
+// gets the modifiers of the pick (⌥-Enter and ⌥-click), Run none.
+func TestMenuChecksAndPickModifiers(t *testing.T) {
+	s := New(Options{Theme: theme.Default(true)})
+	var r input.Router
+	ops := new(op.Ops)
+	frame := func() {
+		ops.Reset()
+		gtx := layout.Context{Ops: ops, Source: r.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Exact(image.Pt(800, 600))}
+		s.Layout(gtx)
+		r.Frame(ops)
+	}
+	var got []key.Modifiers
+	plain := 0
+	items := func() []MenuItem {
+		return []MenuItem{
+			{Label: "Send", RunMods: func(m key.Modifiers) { got = append(got, m) }},
+			{Label: "Plain", Checked: true, Run: func() { plain++ }},
+		}
+	}
+	s.OpenMenuAt(items(), image.Pt(10, 10))
+	frame()
+	frame()
+	if !s.menu.checks {
+		t.Fatal("a checked item should show the check column")
+	}
+	r.Queue(key.Event{Name: key.NameReturn, Modifiers: key.ModAlt, State: key.Press})
+	frame()
+	if len(got) != 1 || got[0] != key.ModAlt || s.MenuOpen() {
+		t.Fatalf("⌥-Enter: got %v, open %v", got, s.MenuOpen())
+	}
+
+	s.OpenMenuAt(items(), image.Pt(10, 10))
+	frame()
+	frame()
+	// The first row: 4 px card inset + 4 px row inset, at (10, 10).
+	at := f32.Pt(40, 22)
+	r.Queue(
+		pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: at, Modifiers: key.ModAlt},
+		pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: at, Modifiers: key.ModAlt},
+	)
+	frame()
+	if len(got) != 2 || got[1] != key.ModAlt {
+		t.Fatalf("⌥-click: got %v", got)
+	}
+
+	s.OpenMenuAt([]MenuItem{{Label: "a", Run: func() {}}}, image.Pt(10, 10))
+	frame()
+	if s.menu.checks {
+		t.Fatal("no checkable item: no check column")
+	}
+	r.Queue(key.Event{Name: key.NameReturn, State: key.Press})
+	frame()
+	s.OpenMenuAt(items()[1:], image.Pt(10, 10))
+	frame()
+	r.Queue(key.Event{Name: key.NameReturn, Modifiers: key.ModAlt, State: key.Press})
+	frame()
+	if plain != 1 {
+		t.Fatalf("Run ran %d times", plain)
 	}
 }

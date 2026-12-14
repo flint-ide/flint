@@ -84,6 +84,20 @@ func (l *Look) Severity(s string) color.NRGBA {
 	return l.C("--fg-muted")
 }
 
+// PillBackground is the theme variable behind a badge of a severity
+// (style.css .ext-badge.*).
+func PillBackground(severity string) string {
+	switch severity {
+	case "ok":
+		return "--ok-bg"
+	case "info":
+		return "--info-bg"
+	case "error":
+		return "--danger-bg"
+	}
+	return "--bg-active"
+}
+
 // seriesVars are the theme variables of a chart's series, in order
 // (frontend/src/style.css, .ext-chart .s0 … .s9).
 var seriesVars = [...]string{"--accent", "--ok", "--warn", "--danger", "--info", "--syn-keyword", "--syn-string", "--syn-number", "--syn-type", "--syn-function"}
@@ -211,16 +225,13 @@ func IconFor(name string) (ic *widget.Icon, exact, ok bool) {
 	return ic, exact, ok
 }
 
-// pill draws text as a rounded badge in a severity's colour ("" is neutral:
-// --bg-active with muted text). The web UI uses variables such as --ok-bg
-// that are not theme variables; the tint here is the severity's own colour at
-// low alpha. Table badge cells and tree badges both use it.
+// pill draws text as a rounded badge in a severity's colour (.ext-badge: the
+// text in the severity's colour on --info-bg, --ok-bg or --danger-bg; a
+// warning and "" keep --bg-active, "" with muted text). Table badge cells and
+// tree badges both use it.
 func (l *Look) pill(gtx C, txt, severity string) D {
 	fg := l.Severity(severity)
-	bg := withAlpha(fg, 60)
-	if severity == "" {
-		bg = l.C("--bg-active")
-	}
+	bg := l.C(PillBackground(severity))
 	return layout.Stack{Alignment: layout.Center}.Layout(gtx,
 		layout.Expanded(func(gtx C) D {
 			fillRR(gtx, bg, image.Rectangle{Max: gtx.Constraints.Min}, gtx.Dp(8))

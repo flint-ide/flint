@@ -244,7 +244,7 @@ func TestKindLettersAndColors(t *testing.T) {
 	if kindLetter(igit.Untracked) != "?" || stashKindLetter(igit.Untracked) != "U" || kindLetter(igit.Conflicted) != "!" {
 		t.Fatal("letters")
 	}
-	if kindColor(igit.Added) != "--ok" || kindColor(igit.Renamed) != "--info" || kindColor(igit.Copied) != "--fg" {
+	if kindColor(igit.Added) != "--ok" || kindColor(igit.Renamed) != "--info" || kindColor(igit.Copied) != "--fg" || kindColor(igit.Untracked) != "--untracked" {
 		t.Fatal("colors")
 	}
 }

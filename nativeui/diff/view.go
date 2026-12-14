@@ -438,10 +438,7 @@ func (v *DiffView) colours() colours {
 	del, ins := over(bg, delBg), over(bg, insBg)
 	return colours{
 		del: del, ins: ins,
-		// The web UI's --diff-del-text / --diff-ins-text aren't theme
-		// variables; three times the line tint's alpha matches their
-		// default alphas within 0.05.
-		delText: over(del, withAlpha(delBg, 3)), insText: over(ins, withAlpha(insBg, 3)),
+		delText: over(del, th.Color("--diff-del-text")), insText: over(ins, th.Color("--diff-ins-text")),
 		raised: th.Color("--bg-raised"), border: th.Color("--border"),
 		faint: th.Color("--fg-faint"), muted: th.Color("--fg-muted"), fg: th.Color("--fg"),
 	}

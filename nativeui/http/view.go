@@ -1,6 +1,7 @@
 package httpclient
 
 import (
+	"gioui.org/io/key"
 	"image"
 	"image/color"
 	"strconv"
@@ -47,11 +48,6 @@ func fill(gtx C, c color.NRGBA, r image.Rectangle) {
 	defer clip.Rect(r).Push(gtx.Ops).Pop()
 	paint.ColorOp{Color: c}.Add(gtx.Ops)
 	paint.PaintOp{}.Add(gtx.Ops)
-}
-
-func withAlpha(c color.NRGBA, f float32) color.NRGBA {
-	c.A = uint8(float32(c.A) * f)
-	return c
 }
 
 // row lays children out in a row, vertically centred, gap dp apart.
@@ -102,19 +98,16 @@ func (a *Area) borderBottom(gtx C, bg string, w layout.Widget) D {
 }
 
 // toneColors are the .http-status colours of a tone: text and background.
-// --ok-bg, --info-bg and --danger-bg aren't theme variables: the tone's
-// colour at alpha 60 stands in, as for extension badges.
 func (a *Area) toneColors(t Tone) (fg, bg color.NRGBA) {
-	const tint = 60.0 / 255
 	switch t {
 	case ToneOK:
-		return a.s.Color("--ok"), withAlpha(a.s.Color("--ok"), tint)
+		return a.s.Color("--ok"), a.s.Color("--ok-bg")
 	case ToneRedirect, ToneInfo:
-		return a.s.Color("--syn-function"), withAlpha(a.s.Color("--info"), tint)
+		return a.s.Color("--syn-function"), a.s.Color("--info-bg")
 	case ToneClientError:
 		return a.s.Color("--accent"), a.s.Color("--accent-dim")
 	case ToneServerError:
-		return a.s.Color("--danger"), withAlpha(a.s.Color("--danger"), tint)
+		return a.s.Color("--danger"), a.s.Color("--danger-bg")
 	}
 	return a.s.Color("--fg-muted"), a.s.Color("--bg-raised") // pending
 }
@@ -280,8 +273,8 @@ func (t *responseTab) handle(v *fileView, shown *httpfile.Response) {
 	if t.cancel.Clicked() {
 		a.CancelRequest(t.path)
 	}
-	if t.ask.Clicked() {
-		a.AskAgent(t.path, false)
+	if m, ok := t.ask.ClickedWith(); ok {
+		a.AskAgent(t.path, m.Contain(key.ModAlt)) // ⌥-click sends it right away (HttpResponseView.tsx)
 	}
 	if shown == nil {
 		return
@@ -347,7 +340,11 @@ func (t *responseTab) toolbar(gtx C, v *fileView, shown *httpfile.Response) D {
 	}
 	if a.CanAskAgent(t.path) {
 		items = append(items, layout.Rigid(func(gtx C) D {
-			return t.ask.Layout(gtx, a.kit, controls.ButtonProps{Label: "Ask agent", Variant: controls.Ghost, Size: controls.SM})
+			d := t.ask.Layout(gtx, a.kit, controls.ButtonProps{Label: "Ask agent", Variant: controls.Ghost, Size: controls.SM})
+			if t.ask.Hovered() {
+				a.s.Tooltip("Send the request as written (credential headers redacted, variables not filled in), the environment's name and the response or error to the agent chat (" + altName(a.s) + "-click sends right away)")
+			}
+			return d
 		}))
 	}
 	if shown != nil {
@@ -462,4 +459,12 @@ func BodyNotice(r *httpfile.Response) (msg string, muted, save bool) {
 		return "Showing the start of " + FormatBytes(r.Size) + ".", false, true
 	}
 	return "", false, false
+}
+
+// altName is the Alt key as the platform calls it (lib/platform.ts modifierName).
+func altName(s *shell.Shell) string {
+	if s.Mac {
+		return "⌥"
+	}
+	return "Alt"
 }

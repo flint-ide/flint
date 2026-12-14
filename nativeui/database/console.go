@@ -1,6 +1,7 @@
 package database
 
 import (
+	"gioui.org/io/key"
 	"regexp"
 	"strings"
 	"sync"
@@ -434,8 +435,8 @@ func (c *console) toolbar(gtx C, conn db.Connection, hasConn bool) D {
 	if c.historyBtn.Clicked() && hasConn {
 		c.showHistory()
 	}
-	if c.askBtn.Clicked() {
-		c.askAgent(false)
+	if m, ok := c.askBtn.ClickedWith(); ok {
+		c.askAgent(m.Contain(key.ModAlt)) // ⌥-click sends it right away (QueryPanel.tsx)
 	}
 	c.connSel.Value = c.sc.ConnID
 	ch := hasConn && conn.Driver == db.ClickHouse
@@ -544,7 +545,7 @@ func (c *console) resultArea(gtx C) D {
 				layout.Rigid(layout.Spacer{Height: 8}.Layout),
 				layout.Rigid(func(gtx C) D {
 					if c.askBtn.Hovered() {
-						a.s.Tooltip("Send the statement, the error, the driver and the table names to the agent chat, never the connection's credentials")
+						a.s.Tooltip("Send the statement, the error, the driver and the table names to the agent chat, never the connection's credentials (" + altName(a.s) + "-click sends right away)")
 					}
 					return c.askBtn.Layout(gtx, a.kit, controls.ButtonProps{Label: "Ask agent", Variant: controls.Plain, Size: controls.SM})
 				}))
@@ -597,4 +598,12 @@ func hline(gtx C, a *Area) D {
 	h := max(gtx.Dp(1), 1)
 	shell.Fill(gtx, a.s.Color("--border"), imageRect(gtx.Constraints.Max.X, h))
 	return D{Size: imagePt(gtx.Constraints.Max.X, h)}
+}
+
+// altName is the Alt key as the platform calls it (lib/platform.ts modifierName).
+func altName(s *shell.Shell) string {
+	if s.Mac {
+		return "⌥"
+	}
+	return "Alt"
 }

@@ -7,6 +7,7 @@ import (
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 )
 
@@ -22,8 +23,8 @@ type press struct {
 	focused    bool
 	// byMouse says the focus came from a click, which hides the ring.
 	byMouse bool
-	// activated counts activations not yet taken.
-	activated int
+	// activated holds the modifiers of the activations not yet taken.
+	activated []key.Modifiers
 	// lastClick is where the last click was, in the control's coordinates.
 	lastClick image.Point
 	// spaceOnly makes Enter not activate (checkboxes and switches: Enter is
@@ -47,7 +48,7 @@ func (p *press) update(gtx C, tag event.Tag, enabled bool) {
 			p.byMouse = true
 			gtx.Execute(key.FocusCmd{Tag: tag})
 		case gesture.KindClick:
-			p.activated++
+			p.activate(gtx, e.Modifiers)
 			p.lastClick = e.Position
 		}
 	}
@@ -78,23 +79,40 @@ func (p *press) update(gtx C, tag event.Tag, enabled bool) {
 			case e.Name == key.NameSpace && e.State == key.Release:
 				if p.pressedKey == e.Name {
 					p.pressedKey = ""
-					p.activated++
+					p.activate(gtx, e.Modifiers)
 				}
 			case (e.Name == key.NameReturn || e.Name == key.NameEnter) && e.State == key.Press && !p.spaceOnly:
-				p.activated++
+				p.activate(gtx, e.Modifiers)
 			}
 		}
 	}
 	p.focused = gtx.Focused(tag)
 }
 
+// activate counts an activation and asks for the next frame right away:
+// owners read Clicked before they lay the control out, so the activation is
+// only seen in the next frame. Without the request that frame waits for the
+// next input event, and a key typed right after a click that opens a dialog
+// reached the old focus before the dialog's field took it.
+func (p *press) activate(gtx C, mods key.Modifiers) {
+	p.activated = append(p.activated, mods)
+	gtx.Execute(op.InvalidateCmd{})
+}
+
 // clicked reports one activation, if there is one.
 func (p *press) clicked() bool {
-	if p.activated == 0 {
-		return false
+	_, ok := p.clickedWith()
+	return ok
+}
+
+// clickedWith reports one activation and the modifiers held for it.
+func (p *press) clickedWith() (key.Modifiers, bool) {
+	if len(p.activated) == 0 {
+		return 0, false
 	}
-	p.activated--
-	return true
+	m := p.activated[0]
+	p.activated = p.activated[1:]
+	return m, true
 }
 
 // ringVisible says whether to draw the focus ring.

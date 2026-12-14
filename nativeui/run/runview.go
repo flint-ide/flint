@@ -2,6 +2,7 @@ package run
 
 import (
 	"fmt"
+	"gioui.org/io/key"
 	"image"
 	"path"
 	"strconv"
@@ -218,9 +219,9 @@ func (v *runView) layoutToolbar(gtx C, s *session) D {
 			}),
 			gap(4),
 			layout.Rigid(func(gtx C) D {
-				ok, d := a.button(gtx, &v.fixB, "Fix with agent", controls.Plain, s.running || noFailures, "Send the failures to the agent chat")
+				mods, ok, d := a.buttonWith(gtx, &v.fixB, "Fix with agent", controls.Plain, s.running || noFailures, "Send the failures to the agent chat ("+altName(a.s)+"-click sends right away)")
 				if ok {
-					a.FixFailedTestsWithAgent(false)
+					a.FixFailedTestsWithAgent(mods.Contain(key.ModAlt)) // ⌥-click sends them right away (RunView.tsx)
 				}
 				return d
 			}),
@@ -493,4 +494,12 @@ func (dv *detailsView) layoutLine(gtx C, a *Area, key string, n testrun.Node, i 
 		kids = append(kids, layout.Rigid(func(gtx C) D { return a.mono(gtx, rest, "--fg", smallSize) }))
 	}
 	return layout.Flex{}.Layout(gtx, kids...)
+}
+
+// altName is the Alt key as the platform calls it (lib/platform.ts modifierName).
+func altName(s *shell.Shell) string {
+	if s.Mac {
+		return "⌥"
+	}
+	return "Alt"
 }

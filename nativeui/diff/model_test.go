@@ -239,7 +239,7 @@ func TestRequests(t *testing.T) {
 	if got := (Request{RepoRoot: "/repo", Path: "/repository/x"}).Rel(); got != "/repository/x" {
 		t.Errorf("Rel outside %q", got)
 	}
-	if CommitCount(3) != "3 commits" || CommitCount(HistoryLimit) != "500+ commits" {
+	if CommitCount(1) != "1 commit" || CommitCount(3) != "3 commits" || CommitCount(HistoryLimit) != "500+ commits" {
 		t.Error("CommitCount")
 	}
 	if KindLetter(git.Modified) != "" || KindLetter(git.Added) != "A" || KindLetter(git.Renamed) != "R" {

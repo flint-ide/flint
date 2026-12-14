@@ -1,6 +1,7 @@
 package run
 
 import (
+	"gioui.org/io/key"
 	"image"
 	"image/color"
 
@@ -89,11 +90,18 @@ func (a *Area) iconButton(gtx C, b *controls.IconButton, icon, tip string, disab
 
 // button draws a small button and reports a click.
 func (a *Area) button(gtx C, b *controls.Button, label string, v controls.Variant, disabled bool, tip string) (bool, D) {
+	_, ok, d := a.buttonWith(gtx, b, label, v, disabled, tip)
+	return ok, d
+}
+
+// buttonWith is button with the modifiers held for the click (⌥).
+func (a *Area) buttonWith(gtx C, b *controls.Button, label string, v controls.Variant, disabled bool, tip string) (key.Modifiers, bool, D) {
 	d := b.Layout(gtx, a.kit, controls.ButtonProps{Label: label, Variant: v, Size: controls.SM, Disabled: disabled})
 	if b.Hovered() && tip != "" {
 		a.s.Tooltip(tip)
 	}
-	return b.Clicked() && !disabled, d
+	m, ok := b.ClickedWith()
+	return m, ok && !disabled, d
 }
 
 // clipRect clips to a rectangle of size sz at the origin.

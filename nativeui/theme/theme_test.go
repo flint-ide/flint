@@ -27,8 +27,8 @@ func TestDefaultsCoverEveryVariable(t *testing.T) {
 				t.Errorf("dark=%v: terminal colour %s missing", dark, n)
 			}
 		}
-		if len(th.Vars) != len(settings.ThemeVariables) {
-			t.Errorf("dark=%v: %d vars, want %d", dark, len(th.Vars), len(settings.ThemeVariables))
+		if want := len(settings.ThemeVariables) + len(baseOnlyCSS[0]); len(th.Vars) != want {
+			t.Errorf("dark=%v: %d vars, want %d", dark, len(th.Vars), want)
 		}
 		if len(th.UIFont) == 0 || len(th.MonoFont) == 0 || th.UISize == 0 || th.MonoSize == 0 {
 			t.Errorf("dark=%v: fonts or sizes unset", dark)
@@ -49,6 +49,12 @@ func TestDefaultSamples(t *testing.T) {
 	}
 	if got, want := l.Terminal["brightBlue"], (color.NRGBA{0x21, 0x8b, 0xff, 0xff}); got != want {
 		t.Errorf("light brightBlue = %v", got)
+	}
+	if got, want := d.Color("--ok-bg"), (color.NRGBA{134, 239, 172, 31}); got != want { // 0.12*255 = 30.6
+		t.Errorf("dark ok-bg = %v", got)
+	}
+	if got, want := l.Color("--untracked"), (color.NRGBA{0xc2, 0x41, 0x0c, 0xff}); got != want {
+		t.Errorf("light untracked = %v", got)
 	}
 	if got := d.Color("--nope"); got != (color.NRGBA{R: 255, B: 255, A: 255}) {
 		t.Errorf("unknown = %v", got)
@@ -162,5 +168,30 @@ func TestFromCustomErrors(t *testing.T) {
 		if _, err := FromCustom(c); err == nil {
 			t.Errorf("%s: no error", name)
 		}
+	}
+}
+
+// The variables a custom theme can't set keep its base palette's values, and
+// both palettes define the same ones.
+func TestBaseOnlyVariables(t *testing.T) {
+	if len(baseOnlyCSS[0]) != len(baseOnlyCSS[1]) {
+		t.Fatal("dark and light base-only variables differ")
+	}
+	for name := range baseOnlyCSS[0] {
+		if _, ok := baseOnlyCSS[1][name]; !ok {
+			t.Errorf("%s missing from light", name)
+		}
+		for _, v := range settings.ThemeVariables {
+			if v == name {
+				t.Errorf("%s is a theme variable; it belongs in darkCSS/lightCSS", name)
+			}
+		}
+	}
+	c, err := FromCustom(settings.CustomTheme{Name: "X", Base: "light", Colors: map[string]string{"--ok": "#00ff00"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Color("--ok-bg") != Default(false).Color("--ok-bg") {
+		t.Error("custom theme lost the base --ok-bg")
 	}
 }

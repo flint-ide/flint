@@ -1,6 +1,7 @@
 package github
 
 import (
+	"gioui.org/io/key"
 	"strconv"
 	"strings"
 
@@ -378,6 +379,15 @@ func (p *panel) row(gtx C, root string, pr gh.PullRequest) D {
 	return d
 }
 
+// altSends is the agent items' hint, "⌥-click sends" ("Alt-click sends"
+// off macOS: lib/platform.ts modifierName).
+func (a *Area) altSends() string {
+	if a.s.Mac {
+		return "⌥-click sends"
+	}
+	return "Alt-click sends"
+}
+
 // rowMenu is the row's right-click menu (lib/prMenu.ts).
 func (a *Area) rowMenu(root string, pr gh.PullRequest) []shell.MenuItem {
 	var items []shell.MenuItem
@@ -397,9 +407,14 @@ func (a *Area) rowMenu(root string, pr gh.PullRequest) []shell.MenuItem {
 		case MenuCopyNumber:
 			it.Run = func() { a.copy("#" + strconv.Itoa(pr.Number)) }
 		case MenuReview:
-			it.Run = func() { a.RequestCodeReview(ReviewTarget{root, pr.Number}, false) }
+			// ⌥ sends it right away (lib/prMenu.ts).
+			it.Hint = a.altSends()
+			it.RunMods = func(m key.Modifiers) { a.RequestCodeReview(ReviewTarget{root, pr.Number}, m.Contain(key.ModAlt)) }
 		case MenuAddress:
-			it.Run = func() { a.AddressReviewComments(ReviewTarget{root, pr.Number}, "", false) }
+			it.Hint = a.altSends()
+			it.RunMods = func(m key.Modifiers) {
+				a.AddressReviewComments(ReviewTarget{root, pr.Number}, "", m.Contain(key.ModAlt))
+			}
 		}
 		items = append(items, it)
 	}

@@ -521,9 +521,9 @@ func (p *panel) spans(gtx C, x, h, maxW int, parts []span, excluded bool) {
 		case spanMark:
 			fg, bg = s.Color("--fg"), s.Color("--search-match")
 		case spanDel:
-			bg = s.Color("--diff-del-bg")
+			bg = s.Color("--diff-del-text")
 		case spanIns:
-			fg, bg = s.Color("--fg"), s.Color("--diff-ins-bg")
+			fg, bg = s.Color("--fg"), s.Color("--diff-ins-text")
 		}
 		g := gtx
 		g.Constraints = layout.Constraints{Max: image.Pt(end-x, h)}

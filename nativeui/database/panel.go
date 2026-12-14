@@ -488,13 +488,22 @@ func (p *panel) icon(name, colorVar string) layout.FlexChild {
 	})
 }
 
-// driverBadge is .driver-badge: PG or CH. The web UI's --badge-blue and
-// --badge-amber aren't theme variables; --info and --warn stand in.
+// driverBadge is .driver-badge: PG or CH, in the --badge-blue and
+// --badge-amber colours.
 func (p *panel) driverBadge(d db.Driver) layout.FlexChild {
+	fg, bg := "--badge-blue-fg", "--badge-blue-bg"
+	text := "PG"
 	if d == db.ClickHouse {
-		return p.badge("CH", "--warn")
+		fg, bg, text = "--badge-amber-fg", "--badge-amber-bg", "CH"
 	}
-	return p.badge("PG", "--info")
+	return layout.Rigid(func(gtx C) D {
+		return layout.Inset{Right: 6}.Layout(gtx, func(gtx C) D {
+			return layout.W.Layout(gtx, func(gtx C) D {
+				gtx.Constraints.Min = image.Point{}
+				return badgeBox(gtx, p.a.kit, text, p.a.s.Color(fg), p.a.s.Color(bg))
+			})
+		})
+	})
 }
 
 func (p *panel) badge(text, colorVar string) layout.FlexChild {
@@ -508,18 +517,18 @@ func drawBadge(gtx C, k *controls.Kit, text string, c color.NRGBA) D {
 	// Centred vertically in the row.
 	return layout.W.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Min = image.Point{}
-		return badgeBox(gtx, k, text, c)
+		bg := c
+		bg.A = 40
+		return badgeBox(gtx, k, text, c, bg)
 	})
 }
 
-func badgeBox(gtx C, k *controls.Kit, text string, c color.NRGBA) D {
+func badgeBox(gtx C, k *controls.Kit, text string, c, bg color.NRGBA) D {
 	m := shell.Record(gtx, func(gtx C) D {
 		return layout.Inset{Left: 4, Right: 4, Top: 1, Bottom: 1}.Layout(gtx, func(gtx C) D {
 			return k.Text(gtx, text, controls.TextStyle{Size: 9, Weight: font.Bold, Color: c})
 		})
 	})
-	bg := c
-	bg.A = 40
 	shell.FillRRect(gtx, bg, image.Rectangle{Max: m.Dims.Size}, gtx.Dp(3))
 	m.Call.Add(gtx.Ops)
 	return m.Dims

@@ -204,3 +204,11 @@ func TestXText(t *testing.T) {
 		t.Error("number, category")
 	}
 }
+
+func TestPillAndBannerBackgrounds(t *testing.T) {
+	for sev, want := range map[string]string{"ok": "--ok-bg", "info": "--info-bg", "error": "--danger-bg", "warning": "--bg-active", "": "--bg-active"} {
+		if got := PillBackground(sev); got != want {
+			t.Errorf("PillBackground(%q) = %s, want %s", sev, got, want)
+		}
+	}
+}

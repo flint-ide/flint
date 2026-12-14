@@ -249,9 +249,8 @@ func (p *panel) rowContent(gtx C, r listRow, label string, editing bool) D {
 	)
 }
 
-// kindBadge is the .kind-badge of a scratchpad. The web UI's
-// --badge-blue/purple-* colours aren't theme variables: SQL uses --info,
-// Markdown --accent, text --fg-muted on --bg-active.
+// kindBadge is the .kind-badge of a scratchpad: SQL in the --badge-blue
+// colours, Markdown in --badge-purple, text --fg-muted on --bg-active.
 func (p *panel) kindBadge(gtx C, kind scratch.Kind) D {
 	a := p.a
 	text := kindLabel[kind]
@@ -261,11 +260,9 @@ func (p *panel) kindBadge(gtx C, kind scratch.Kind) D {
 	fg, bg := a.s.Color("--fg-muted"), a.s.Color("--bg-active")
 	switch kind {
 	case scratch.SQL:
-		fg = a.s.Color("--info")
-		bg = withAlpha(fg, 0x33)
+		fg, bg = a.s.Color("--badge-blue-fg"), a.s.Color("--badge-blue-bg")
 	case scratch.Markdown:
-		fg = a.s.Color("--accent")
-		bg = withAlpha(fg, 0x33)
+		fg, bg = a.s.Color("--badge-purple-fg"), a.s.Color("--badge-purple-bg")
 	}
 	m := shell.Record(gtx, func(gtx C) D {
 		return layout.Inset{Left: 4, Right: 4, Top: 1, Bottom: 1}.Layout(gtx, func(gtx C) D {

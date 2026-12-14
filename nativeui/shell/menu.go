@@ -2,6 +2,7 @@ package shell
 
 import (
 	"image"
+	"slices"
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
@@ -24,9 +25,19 @@ type MenuItem struct {
 	Section    bool
 	Separator  bool
 	Disabled   bool
+	// Checked draws a check mark before the label (AppMenu's checked). A
+	// menu with any Checkable or Checked item keeps the check column on
+	// every row, as the web UI does when an item's checked is set at all.
+	Checked, Checkable bool
 	// Run runs on the UI goroutine once the menu closed.
 	Run func()
+	// RunMods, when set, runs instead of Run with the modifiers held for the
+	// pick (AppMenu's onSelect({altKey, metaKey}): ⌥ sends an agent request
+	// right away).
+	RunMods func(mods key.Modifiers)
 }
+
+func (it MenuItem) checkable() bool { return it.Checked || it.Checkable }
 
 type contextMenu struct {
 	open   bool
@@ -36,6 +47,8 @@ type contextMenu struct {
 	at     image.Point
 	placed bool
 	focus  bool
+	// checks: some item is checkable, so every row has the check column.
+	checks bool
 }
 
 // OpenMenu shows a menu at the pointer; an empty one says "Nothing here".
@@ -71,7 +84,7 @@ func (s *Shell) MenuOpen() bool { return s.menu.open }
 
 func (m *contextMenu) pickable(i int) bool {
 	it := m.items[i]
-	return !it.Section && !it.Separator && !it.Disabled && it.Run != nil
+	return !it.Section && !it.Separator && !it.Disabled && (it.Run != nil || it.RunMods != nil)
 }
 
 // next is the next pickable row after i in direction d, or i.
@@ -87,13 +100,17 @@ func (m *contextMenu) next(i, d int) int {
 	return i
 }
 
-func (m *contextMenu) pick(s *Shell, i int) {
+func (m *contextMenu) pick(s *Shell, i int, mods key.Modifiers) {
 	if i < 0 || i >= len(m.items) || !m.pickable(i) {
 		return
 	}
-	run := m.items[i].Run
+	it := m.items[i]
 	m.open = false
-	run()
+	if it.RunMods != nil {
+		it.RunMods(mods)
+		return
+	}
+	it.Run()
 }
 
 func (m *contextMenu) layout(gtx C, s *Shell) {
@@ -106,11 +123,12 @@ func (m *contextMenu) layout(gtx C, s *Shell) {
 	}
 	for {
 		ev, ok := gtx.Event(
+			key.FocusFilter{Target: m}, // else the focus it asks for is dropped
 			key.Filter{Name: key.NameEscape},
 			key.Filter{Focus: m, Name: key.NameUpArrow},
 			key.Filter{Focus: m, Name: key.NameDownArrow},
-			key.Filter{Focus: m, Name: key.NameReturn},
-			key.Filter{Focus: m, Name: key.NameEnter},
+			key.Filter{Focus: m, Name: key.NameReturn, Optional: key.ModAlt | key.ModShortcut},
+			key.Filter{Focus: m, Name: key.NameEnter, Optional: key.ModAlt | key.ModShortcut},
 			key.Filter{Focus: m, Name: key.NameTab, Optional: key.ModShift},
 		)
 		if !ok {
@@ -129,13 +147,13 @@ func (m *contextMenu) layout(gtx C, s *Shell) {
 		case key.NameDownArrow:
 			m.sel = m.next(m.sel, 1)
 		case key.NameReturn, key.NameEnter:
-			m.pick(s, m.sel)
+			m.pick(s, m.sel, e.Modifiers)
 			return
 		}
 	}
 	for i := range m.clicks {
-		if m.clicks[i].Clicked(gtx) {
-			m.pick(s, i)
+		if c, ok := m.clicks[i].Update(gtx); ok {
+			m.pick(s, i, c.Modifiers)
 			return
 		}
 	}
@@ -157,6 +175,7 @@ func (m *contextMenu) layout(gtx C, s *Shell) {
 				if len(m.items) == 0 {
 					return layout.UniformInset(dp(6)).Layout(gtx, func(gtx C) D { return s.Label(gtx, "Nothing here", "--fg-faint") })
 				}
+				m.checks = slices.ContainsFunc(m.items, MenuItem.checkable)
 				var rows []layout.FlexChild
 				for i := range m.items {
 					rows = append(rows, layout.Rigid(func(gtx C) D { return m.row(gtx, s, i) }))
@@ -199,6 +218,21 @@ func (m *contextMenu) row(gtx C, s *Shell, i int) D {
 					col = "--fg-faint"
 				}
 				return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
+					layout.Rigid(func(gtx C) D {
+						if !m.checks {
+							return D{}
+						}
+						// .app-menu-check: a 14 px column, a 13 px --accent check.
+						d := layout.Inset{Right: dp(8)}.Layout(gtx, func(gtx C) D {
+							gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(14), gtx.Dp(14)))
+							if !it.Checked {
+								return D{Size: gtx.Constraints.Min}
+							}
+							return layout.Center.Layout(gtx, func(gtx C) D { return s.DrawIcon(gtx, "check", 13, "--accent") })
+						})
+						d.Baseline = gtx.Dp(2) // sits on the label's baseline like a glyph
+						return d
+					}),
 					layout.Rigid(func(gtx C) D { return s.Label(gtx, it.Label, col) }),
 					layout.Rigid(func(gtx C) D {
 						if it.Hint == "" {

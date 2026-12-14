@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
 )
 
 func TestShellRoundTrip(t *testing.T) {
@@ -133,11 +133,21 @@ func TestResizeSetsWindowSize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, cols, err := pty.Getsize(s.con.(*unixConsole).pty)
+	// Through SyscallConn, as Resize does: pty.Getsize reads Fd() without
+	// holding the descriptor and races with a Close from pump.
+	rc, err := s.con.(*unixConsole).pty.SyscallConn()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cols != 132 || rows != 43 {
-		t.Errorf("window size = %dx%d, want 132x43", cols, rows)
+	var ws *unix.Winsize
+	var gerr error
+	if err := rc.Control(func(fd uintptr) { ws, gerr = unix.IoctlGetWinsize(int(fd), unix.TIOCGWINSZ) }); err != nil {
+		t.Fatal(err)
+	}
+	if gerr != nil {
+		t.Fatal(gerr)
+	}
+	if ws.Col != 132 || ws.Row != 43 {
+		t.Errorf("window size = %dx%d, want 132x43", ws.Col, ws.Row)
 	}
 }

@@ -3,7 +3,8 @@
 #   build          the flint binary in build/bin (for the system it runs on)
 #   package        build/bin/flint.app (ad-hoc signed; macOS)
 #   package:linux  build/bin/flint-<version>-linux-<arch>.tar.gz (Linux)
-#   package:windows  build/bin/flint.exe and flint.com (Windows preview; unsigned)
+#   package:windows  build/bin/flint.exe (icon, version, manifest) and flint.com (Windows preview; unsigned)
+#   icons:darwin   build/darwin/icons.icns from build/appicon.png (macOS)
 #   host:package   build/bin/flint-host-<os>-<arch>.tar.gz: the headless host for remote machines (HOST_OS=, HOST_ARCH=)
 #   host:package:all  the four release archives of it
 #   headless       build/bin/flint-headless: flint daemon and the command line, no window (Linux)
@@ -11,6 +12,8 @@ version: '3'
 
 vars:
   APP_NAME: flint
+  # gogio, Gio's packaging tool (Windows resources), at the version of gioui.org in nativeui/go.mod.
+  GOGIO_VERSION: v0.10.3
   BIN_DIR: build/bin
   # Release builds pass VERSION=vX.Y.Z; it shows in diagnostics and About.
   VERSION: '{{.VERSION | default "dev"}}'
@@ -43,10 +46,27 @@ tasks:
       - rm {{.BIN_DIR}}/{{.APP_NAME}}-arm64 {{.BIN_DIR}}/{{.APP_NAME}}-amd64
 
   package:
-    summary: Bundles build/bin/flint.app (build/darwin/icons.icns is committed)
+    summary: Bundles build/bin/flint.app (build/darwin/icons.icns is committed; `task icons:darwin` remakes it)
     deps: [build]
     cmds:
       - task: bundle
+
+  icons:darwin:
+    summary: Makes build/darwin/icons.icns from build/appicon.png with macOS's sips and iconutil (run when the icon changes; commit the result)
+    preconditions:
+      - sh: '[ "{{OS}}" = darwin ]'
+        msg: icons:darwin needs macOS (sips and iconutil)
+    vars:
+      SET: build/bin/icons.iconset
+    cmds:
+      - rm -rf {{.SET}} && mkdir -p {{.SET}}
+      # The names and sizes iconutil expects in an .iconset (16 to 512 points, each at 1x and 2x).
+      - for: ['16', '32', '128', '256', '512']
+        cmd: |
+          sips -z {{.ITEM}} {{.ITEM}} build/appicon.png --out {{.SET}}/icon_{{.ITEM}}x{{.ITEM}}.png >/dev/null
+          sips -z $(({{.ITEM}}*2)) $(({{.ITEM}}*2)) build/appicon.png --out {{.SET}}/icon_{{.ITEM}}x{{.ITEM}}@2x.png >/dev/null
+      - iconutil --convert icns --output build/darwin/icons.icns {{.SET}}
+      - rm -rf {{.SET}}
 
   package:universal:
     summary: Bundles a universal build/bin/flint.app (releases)
@@ -75,23 +95,28 @@ tasks:
       - rm -rf "{{.PKG}}"
 
   package:windows:
-    # TODO: flint.exe has no icon, version information or manifest since the Wails CLI's
-    # `generate syso` went; Gio's own tool (gioui.org/cmd/gogio -target windows) embeds an
-    # icon and a manifest, not checked here yet.
+    # flint.exe gets its icon (build/appicon.png), version information and manifest (DPI aware,
+    # asInvoker) from Gio's own tool, gogio -target windows: it writes them as a .syso next to
+    # main.go and runs go build with -H=windowsgui. The .syso is removed afterwards.
     summary: Builds build/bin/flint.exe and build/bin/flint.com, the command for terminals (run on Windows; unsigned preview)
+    vars:
+      # Windows wants four 16-bit numbers: vX.Y.Z becomes X.Y.Z.0, anything else 0.0.0.0.
+      WIN_VERSION: '{{if regexMatch "^v[0-9]+\\.[0-9]+\\.[0-9]+$" .VERSION}}{{trimPrefix "v" .VERSION}}.0{{else}}0.0.0.0{{end}}'
     env:
       CGO_ENABLED: 0 # Gio needs no cgo on Windows
       GOOS: windows
       GOARCH: '{{ARCH}}'
+      GOFLAGS: -trimpath
     preconditions:
       - sh: '[ "{{OS}}" = windows ]'
         msg: package:windows runs on Windows (docs/design/windows.md); other systems can only check that Flint compiles for Windows with `make vet-windows`
     cmds:
       - mkdir -p {{.BIN_DIR}}
-      - go build -trimpath -ldflags="{{.LDFLAGS}} -H windowsgui" -o {{.BIN_DIR}}/{{.APP_NAME}}.exe
+      - defer: rm -f {{.APP_NAME}}_windows_*.syso
+      - go run gioui.org/cmd/gogio@{{.GOGIO_VERSION}} -target windows -arch {{ARCH}} -icon build/appicon.png -version {{.WIN_VERSION}} -ldflags "{{.LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}}.exe .
       # The `flint` command for terminals: a console program (flint.exe has no console).
       # .com is just a name for a PE file; PATHEXT lists .COM before .EXE.
-      - go build -trimpath -ldflags="{{.LDFLAGS}}" -o {{.BIN_DIR}}/flint.com ./cmd/flint-console
+      - go build -ldflags="{{.LDFLAGS}}" -o {{.BIN_DIR}}/flint.com ./cmd/flint-console
 
   host:package:
     summary: Packs build/bin/flint-host-<os>-<arch>.tar.gz, the headless host for remote machines (no cgo, no window; any OS can build any target)

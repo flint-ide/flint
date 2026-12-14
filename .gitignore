@@ -6,3 +6,6 @@ coverage.out
 /flint
 
 _site/
+
+# gogio writes the Windows resources here while it builds (Taskfile package:windows).
+/flint_windows_*.syso

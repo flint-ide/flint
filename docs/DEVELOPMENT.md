@@ -92,7 +92,7 @@ This runs `task package`:
 1. `build`: `go build -trimpath` into `build/bin/flint`;
 2. assemble `build/bin/flint.app` with `build/darwin/Info.plist` and the committed `build/darwin/icons.icns`, clear extended attributes and sign it ad hoc (`codesign --sign -`).
 
-The build targets macOS 12 (`MACOSX_DEPLOYMENT_TARGET=12.0`) with cgo enabled (Gio uses AppKit and Metal through cgo on macOS). `build/darwin/icons.icns` was made from `build/appicon.png` with the Wails CLI's `generate icons`; regenerate it with macOS's `iconutil` if the icon changes.
+The build targets macOS 12 (`MACOSX_DEPLOYMENT_TARGET=12.0`) with cgo enabled (Gio uses AppKit and Metal through cgo on macOS). `build/darwin/icons.icns` is made from `build/appicon.png`: when the icon changes, run `task icons:darwin` on a Mac (it uses `sips` and `iconutil`) and commit the result.
 
 `make install` copies the app to `/Applications` and installs `scripts/flint` as `~/.local/bin/flint`. `flint [folder]` opens a folder (default: the current one); a running Flint takes it over and comes to the front. `flint --install-extension <folder>` asks Flint to install an extension from a folder (same confirmation as in the app).
 

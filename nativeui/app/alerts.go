@@ -10,6 +10,7 @@ import (
 
 	"flint/nativeui/settings"
 	"flint/nativeui/shell"
+	"flint/nativeui/terminals"
 )
 
 // alerts is store/alerts.ts: it feeds the attention model with Go's events
@@ -74,6 +75,12 @@ func (a *Area) installAlerts() {
 	shell.Subscribe(bus, func(e TerminalAgentChanged) {
 		a.apply(terminalChanged(a.alerts.att, e, a.alerts.now(), a.alerts.prefs))
 	})
+	// The terminals area's (store/terminal.ts terminalAgentChanged, tabClosed).
+	shell.Subscribe(bus, func(e terminals.AgentChanged) {
+		a.apply(terminalChanged(a.alerts.att, TerminalAgentChanged{Tab: terminals.TabID(e.ID), Cwd: e.Cwd, Command: e.Command,
+			Prev: e.Prev, Next: e.Next}, a.alerts.now(), a.alerts.prefs))
+	})
+	shell.Subscribe(bus, func(e terminals.Gone) { a.applyState(tabGone(a.alerts.att, terminals.TabID(e.ID))) })
 	a.installNotice()
 }
 

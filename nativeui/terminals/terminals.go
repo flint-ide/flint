@@ -75,6 +75,17 @@ type (
 	AgentState struct {
 		ID, State string
 	}
+	// AgentChanged is published when a terminal's agent state changed,
+	// from Prev to Next ("" for none), with the folder and command Go read
+	// from the process (store/terminal.ts calls terminalAgentChanged): the
+	// platform area tells the user, as for a chat.
+	AgentChanged struct {
+		ID, Cwd, Command, Prev, Next string
+	}
+	// Gone is published when a terminal's shell exited or its tab closed:
+	// an agent that waited there waits no more (store/terminal.ts
+	// tabClosed).
+	Gone struct{ ID string }
 	// NewRequest opens a terminal (store/terminal.ts create with its
 	// CreateOptions): in Cwd ("" for the home folder), for other areas
 	// (git's "open terminal there", the file tree's "Open in Terminal", an
@@ -533,6 +544,7 @@ func (a *Area) exited(e Exited) {
 	}
 	code := e.Code
 	t.exitCode = &code
+	a.s.Bus.Publish(Gone{ID: t.id})
 	_, _ = t.screen.Write([]byte(notice(fmt.Sprintf("the shell exited with code %d: %s starts another", code, a.newHint()))))
 	a.s.SetTabDimmed(TabID(t.id), true)
 	t.agent = ""
@@ -584,6 +596,9 @@ func (a *Area) agentState(e AgentState) {
 		return
 	}
 	label, col, _ := Badge(e.State)
+	if prev := t.agent; prev != e.State {
+		a.s.Bus.Publish(AgentChanged{ID: t.id, Cwd: t.cwd, Command: t.command, Prev: prev, Next: e.State})
+	}
 	t.agent = e.State
 	if label == "" {
 		t.showMachineBadge()
@@ -714,6 +729,7 @@ func (t *term) Dispose() {
 	delete(a.terms, t.id)
 	t.disposed = true
 	a.mu.Unlock()
+	a.s.Bus.Publish(Gone{ID: t.id})
 	go func() {
 		t.calls.Lock()
 		defer t.calls.Unlock()

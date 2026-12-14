@@ -270,7 +270,14 @@ func TestNewRequestOptions(t *testing.T) {
 
 func TestAgentBadgeClaudeAndBackground(t *testing.T) {
 	s, h, a, b := setup(t)
+	var mu sync.Mutex
+	var changed []AgentChanged
+	var gone []Gone
+	shell.Subscribe(s.Bus, func(e AgentChanged) { mu.Lock(); changed = append(changed, e); mu.Unlock() })
+	shell.Subscribe(s.Bus, func(e Gone) { mu.Lock(); gone = append(gone, e); mu.Unlock() })
 	h.Do(func() { a.New("/p") })
+	s.Bus.Publish(Title{ID: "t1", Info: terminal.Info{Command: "claude", Cwd: "/p/sub"}})
+	s.Bus.Publish(AgentState{ID: "t1", State: "waiting"})
 	s.Bus.Publish(AgentState{ID: "t1", State: "waiting"})
 	h.Do(func() {
 		if term := a.lookup("t1"); term.agent != "waiting" {
@@ -283,6 +290,12 @@ func TestAgentBadgeClaudeAndBackground(t *testing.T) {
 			t.Error("the badge stayed after the exit")
 		}
 	})
+	h.Eventually(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(gone) == 1 })
+	mu.Lock()
+	if want := []AgentChanged{{ID: "t1", Cwd: "/p/sub", Command: "claude", Next: "waiting"}}; !reflect.DeepEqual(changed, want) {
+		t.Errorf("changes %+v", changed)
+	}
+	mu.Unlock()
 
 	h.Do(func() { s.SetWorkspace(shell.Workspace{Roots: []string{"/p"}, Trusted: map[string]bool{"/p": true}}) })
 	h.Do(func() { s.Commands.Run("terminal.newClaude") })

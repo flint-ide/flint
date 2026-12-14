@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"flint/nativeui/shell"
+	"flint/nativeui/terminals"
 )
 
 func TestTerminalChanged(t *testing.T) {
@@ -84,4 +85,10 @@ func TestInAppNotice(t *testing.T) {
 		s.Bus.Publish(TerminalAgentChanged{Tab: "term:9", Cwd: "/p", Command: "codex", Prev: "working", Next: "waiting"})
 	})
 	h.Eventually(t, func() bool { n := a.CurrentNotice(); return n != nil && n.Key == "term:9" })
+	h.Do(func() { s.Bus.Publish(terminals.Gone{ID: "9"}) })
+	h.Eventually(t, func() bool { return a.CurrentNotice() == nil })
+	h.Do(func() {
+		s.Bus.Publish(terminals.AgentChanged{ID: "8", Cwd: "/p", Command: "claude", Prev: "working", Next: "waiting"})
+	})
+	h.Eventually(t, func() bool { n := a.CurrentNotice(); return n != nil && n.Tab == "term:8" })
 }

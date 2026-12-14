@@ -263,7 +263,8 @@ func TestNewRequestOptions(t *testing.T) {
 	attach := slices.Clone(b.attach)
 	b.mu.Unlock()
 	started, _ := b.snapshot()
-	if !reflect.DeepEqual(attach, []string{"live1", "gone"}) || started[2] != "gone /p" {
+	slices.Sort(attach) // the two requests attach concurrently
+	if !reflect.DeepEqual(attach, []string{"gone", "live1"}) || started[2] != "gone /p" {
 		t.Fatalf("attach %v started %v", attach, started)
 	}
 }

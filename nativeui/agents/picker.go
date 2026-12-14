@@ -23,6 +23,9 @@ type DefinedAgent struct {
 	// ResolvedModel what a tier means now.
 	Model, ResolvedModel string
 	Profile              *as.Profile
+	// Source is "personal" or "project"; Path is the Markdown file, for
+	// Open.
+	Source, Path string
 }
 
 // AgentChoices is what an agent picker offers: the installed agents

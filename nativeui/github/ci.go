@@ -14,8 +14,7 @@ import (
 // branch starts being followed, on a refresh, after a check out here, and,
 // only while some check is still running, again after
 // settings.ci.pollSeconds, backing off while nothing changes. Agent tasks'
-// pull requests (followed in the web UI for the Agent Tasks panel) belong to
-// the agents area.
+// pull requests are followed the same way in taskci.go.
 
 // ciEntry is what store/ci.ts keeps for a followed branch.
 type ciEntry struct {

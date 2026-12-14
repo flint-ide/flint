@@ -19,7 +19,7 @@ func (f *fakeBackend) ListPrompts(root string) (PromptLibrary, error) {
 	f.record("ListPrompts %s", root)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return PromptLibrary{Prompts: f.prompts, Problems: []string{"bad.md: no"}}, nil
+	return PromptLibrary{Prompts: f.prompts, Problems: []string{"bad.md: no"}, PersonalDir: "/cfg/prompts"}, nil
 }
 
 func (f *fakeBackend) ExpandPrompt(root, name string, in PromptInput) (string, error) {

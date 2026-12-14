@@ -409,11 +409,13 @@ func (a *Area) rowMenu(root string, pr gh.PullRequest) []shell.MenuItem {
 		case MenuReview:
 			// ⌥ sends it right away (lib/prMenu.ts).
 			it.Hint = a.altSends()
-			it.RunMods = func(m key.Modifiers) { a.RequestCodeReview(ReviewTarget{root, pr.Number}, m.Contain(key.ModAlt)) }
+			it.RunMods = func(m key.Modifiers) {
+				a.RequestCodeReview(ReviewTarget{Root: root, Number: pr.Number}, m.Contain(key.ModAlt))
+			}
 		case MenuAddress:
 			it.Hint = a.altSends()
 			it.RunMods = func(m key.Modifiers) {
-				a.AddressReviewComments(ReviewTarget{root, pr.Number}, "", m.Contain(key.ModAlt))
+				a.AddressReviewComments(ReviewTarget{Root: root, Number: pr.Number}, "", m.Contain(key.ModAlt))
 			}
 		}
 		items = append(items, it)

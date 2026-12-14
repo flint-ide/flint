@@ -7,8 +7,11 @@
 // Behaviour is ported from the web UI: components/agent/AgentChat.tsx and
 // ChatItems.tsx, store/agentChat.ts and lib/agentReducer.ts (chats);
 // components/agents/AgentsPanel.tsx, store/agents.ts and lib/agentList.ts
-// (Agents panel); components/tasks/TasksPanel.tsx and NewTaskForm.tsx,
-// store/agentTasks.ts and lib/agentTasks.ts (Agent Tasks);
+// (Agents panel); components/tasks/TasksPanel.tsx, NewTaskForm.tsx,
+// CompareView.tsx and TaskCI.tsx (its data and actions are the GitHub
+// area's), store/agentTasks.ts and lib/agentTasks.ts (Agent Tasks);
+// components/settings/AgentDefsSection.tsx and PromptsSection.tsx
+// (sections of Settings ▸ Agents);
 // components/usage/UsagePanel.tsx, components/agent/BudgetWarning.tsx,
 // store/usage.ts and lib/usageView.ts (Usage); commands/appCommands.ts
 // (policy toggles, New Chat with …), commands/taskCommands.ts and
@@ -29,6 +32,7 @@ import (
 	"flint/internal/usage"
 	"flint/nativeui/editor"
 	"flint/nativeui/files"
+	"flint/nativeui/github"
 	"flint/nativeui/shell"
 	"flint/nativeui/widgets/controls"
 )
@@ -180,8 +184,12 @@ type Area struct {
 	syncWait      debounce
 	termState     map[string]string // terminal id → the state its agent reported
 	offAgents     func()
-	defined       []DefinedAgent // the defined agents of the last read
-	dialog        string         // the open dialog (Dialog)
+	defined       []DefinedAgent           // the defined agents of the last read
+	defs          *AgentDefinitions        // the last read, for Settings ▸ Agents (nil before it)
+	promptDir     string                   // the personal prompts' folder, for Settings ▸ Agents
+	taskCI        map[string]github.TaskCI // the tasks' pull requests' CI, by task id (github.TaskCIChanged)
+	compare       *compareState            // the comparison of a group open (CompareView), nil for none
+	dialog        string                   // the open dialog (Dialog)
 	closeDlg      func()
 	peek          *peekState
 	editors       map[string]*editor.Editor // the file editors open, by path
@@ -224,6 +232,8 @@ func Install(s *shell.Shell, b Backend) *Area {
 			Keywords: "cost tokens budget spend dollars claude codex csv"}}))
 	a.registerCommands()
 	a.registerPromptCommands()
+	a.addSettingsSections()
+	a.installTaskCI()
 	s.AddTitleItem(shell.BarItem{ID: "agents.newChat", Side: shell.Right, Order: 20, Icon: "agents",
 		Text: func() string {
 			if a.quickAgent() == "" {

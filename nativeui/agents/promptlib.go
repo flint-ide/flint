@@ -21,6 +21,8 @@ import (
 type PromptLibrary struct {
 	Prompts  []prompts.Prompt
 	Problems []string
+	// PersonalDir holds the user's own prompts.
+	PersonalDir string
 }
 
 // PromptInput mirrors main's PromptInput (PromptsAPI.Expand): the editor

@@ -68,7 +68,7 @@ func TestReviewAndAddressWithAgent(t *testing.T) {
 	f.set(func() {
 		f.draft = ReviewDraft{Prompt: "Address these", Number: 7, HeadBranch: "fix", Branch: "main", Open: true}
 	})
-	h.Do(func() { a.AddressReviewComments(ReviewTarget{root, 7}, "T1", true) })
+	h.Do(func() { a.AddressReviewComments(ReviewTarget{Root: root, Number: 7}, "T1", true) })
 	h.Eventually(t, func() bool { return len(asks) == 2 })
 	if r := asks[1]; r.Prompt != "Address these" || r.Send || !f.called("ReviewDraft "+root+" 7 T1") {
 		t.Errorf("not on the branch, so not sent: %+v", r)

@@ -36,6 +36,8 @@ type fakeBackend struct {
 	cliErr     error
 	draft      ReviewDraft
 	draftErr   error
+	reports    map[int64]CIReport // CIFailure, by run
+	failureErr error
 }
 
 func newFake() *fakeBackend {
@@ -154,6 +156,13 @@ func (f *fakeBackend) CILog(dir string, runID, jobID int64) (CILog, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.log, nil
+}
+
+func (f *fakeBackend) CIFailure(dir string, runID int64, jobIDs []int64) (CIReport, error) {
+	f.rec("CIFailure %s %d %v", dir, runID, jobIDs)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.reports[runID], f.failureErr
 }
 
 func (f *fakeBackend) RerunFailed(dir string, runID int64) error {

@@ -233,6 +233,9 @@ func (f *fake) RerunFailed(string, int64) error                { return errors.N
 func (f *fake) Branch(string) (string, error)                  { return "rate-limit", nil }
 func (f *fake) CIPollSeconds() int                             { return 30 }
 func (f *fake) OpenURL(string) error                           { return nil }
+func (f *fake) CIFailure(string, int64, []int64) (nativegh.CIReport, error) {
+	return nativegh.CIReport{}, errors.New("no CI logs in the demo")
+}
 func (f *fake) ReviewDraft(string, int, string) (nativegh.ReviewDraft, error) {
 	return nativegh.ReviewDraft{}, nil
 }

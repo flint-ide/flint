@@ -457,3 +457,49 @@ func (h *areaHost) install() *Area {
 	h.Do(func() { a = Install(h.s, h.b); a.Start() })
 	return a
 }
+
+// Sections another area adds to the Agents page: drawn between the page's
+// own sections by order, shown with the page, replaced by id, removable.
+func TestAgentsPageSections(t *testing.T) {
+	s, h, a, _, _ := newArea(t, isettings.Default())
+	g := &gioFrame{s: s}
+	var drawn []string
+	shown := 0
+	add := func(id string, order int) func() {
+		return AddSection(s, Section{Page: "agents", ID: id, Order: order, Shown: func() { shown++ },
+			Rows: func(f *Form) []layout.Widget { drawn = append(drawn, id); return []layout.Widget{f.H3(id)} }})
+	}
+	h.Do(func() {
+		add("prompts", AgentsOrderPrompts)
+		rm := add("defined", AgentsOrderDefined)
+		got := sections(s, "agents")
+		if len(got) != 2 || got[0].ID != "defined" || got[1].ID != "prompts" {
+			t.Fatalf("sections not by order: %v", got)
+		}
+		s.Bus.Publish(OpenRequest{Page: "agents"})
+		_ = rm
+	})
+	h.Do(func() {
+		if shown != 2 {
+			t.Errorf("shown %d, want 2", shown)
+		}
+		drawn = nil
+		g.frame()
+		if !slices.Equal(drawn, []string{"defined", "prompts"}) {
+			t.Errorf("drawn %v", drawn)
+		}
+		rows := a.view.agentsPage()
+		n := len(rows)
+		r2 := AddSection(s, Section{Page: "agents", ID: "defined", Order: AgentsOrderDefined})
+		if got := len(a.view.agentsPage()); got != n-1 {
+			t.Errorf("a later section with the same id doesn't replace it: %d rows, want %d", got, n-1)
+		}
+		r2()
+		if a.SectionForm("agents", "defined") == nil || a.SectionForm("agents", "nope") != nil {
+			t.Error("SectionForm")
+		}
+		if AddSection(s, Section{Page: "other", ID: "x"}); len(sections(s, "agents")) != 2 {
+			t.Error("a section of another page is listed")
+		}
+	})
+}

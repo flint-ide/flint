@@ -176,10 +176,14 @@ func (g gioAgents) AgentDefinitions() (agents.AgentDefinitions, error) {
 		return agents.AgentDefinitions{}, nil
 	}
 	l := g.defs.List()
-	out := agents.AgentDefinitions{Problems: l.Problems}
+	out := agents.AgentDefinitions{Problems: l.Problems, PersonalDir: l.PersonalDir}
 	for _, d := range l.Agents {
 		out.Agents = append(out.Agents, agents.DefinedAgent{Name: d.Name, Description: d.Description, Engine: d.Engine,
-			ResolvedEngine: d.ResolvedEngine, Model: d.Model, ResolvedModel: d.ResolvedModel, Profile: d.Profile})
+			ResolvedEngine: d.ResolvedEngine, Model: d.Model, ResolvedModel: d.ResolvedModel, Profile: d.Profile,
+			Source: string(d.Source), Path: d.Path})
+	}
+	for _, i := range l.Ignored {
+		out.Ignored = append(out.Ignored, agents.IgnoredDefs{Dir: i.Dir, Count: i.Count})
 	}
 	return out, nil
 }
@@ -196,7 +200,7 @@ func (g gioAgents) ListPrompts(root string) (agents.PromptLibrary, error) {
 		return agents.PromptLibrary{}, errors.New("the prompt library is not available")
 	}
 	l, err := g.prompts.List(root)
-	return agents.PromptLibrary{Prompts: l.Prompts, Problems: l.Problems}, err
+	return agents.PromptLibrary{Prompts: l.Prompts, Problems: l.Problems, PersonalDir: l.PersonalDir}, err
 }
 
 func (g gioAgents) ExpandPrompt(root, name string, in agents.PromptInput) (string, error) {
@@ -224,3 +228,36 @@ var (
 	_ agents.Backend       = gioAgents{}
 	_ agents.ResumeBackend = gioAgents{}
 )
+
+// TaskAPI's comparison of a group (agents.CompareBackend).
+
+func (g gioAgents) Compare(group string) (agents.TaskComparison, error) {
+	c, err := g.tasks.Compare(group)
+	out := agents.TaskComparison{Group: c.Group, Files: c.Files, Truncated: c.Truncated}
+	for _, t := range c.Tasks {
+		out.Tasks = append(out.Tasks, agents.ComparedTask{Task: taskView(t.Task), MergeBase: t.MergeBase, Count: t.Count,
+			Added: t.Added, Deleted: t.Deleted, Error: t.Error})
+	}
+	return out, err
+}
+
+func taskFileDiff(d TaskFileDiff) agents.TaskFileDiff {
+	return agents.TaskFileDiff{TaskID: d.TaskID, OrigPath: d.OrigPath, Changed: d.Changed, Note: d.Note, Lines: d.Lines,
+		Added: d.Added, Deleted: d.Deleted, Truncated: d.Truncated}
+}
+
+func (g gioAgents) CompareFile(group, path string) (agents.FileComparison, error) {
+	f, err := g.tasks.CompareFile(group, path)
+	out := agents.FileComparison{Path: f.Path}
+	for _, d := range f.Tasks {
+		out.Tasks = append(out.Tasks, taskFileDiff(d))
+	}
+	return out, err
+}
+
+func (g gioAgents) DiffBetween(idA, idB, path string) (agents.TaskFileDiff, error) {
+	d, err := g.tasks.DiffBetween(idA, idB, path)
+	return taskFileDiff(d), err
+}
+
+var _ agents.CompareBackend = gioAgents{}

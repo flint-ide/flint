@@ -35,7 +35,8 @@ type Page struct {
 
 // pageSet is one window's contributed pages.
 type pageSet struct {
-	pages []*Page
+	pages    []*Page
+	sections []*Section
 }
 
 var (
@@ -235,3 +236,127 @@ func (a *Area) PageForm(id string) *Form { return a.view.Form(id) }
 
 // Loaded reports whether the settings were loaded from the backend.
 func (a *Area) Loaded() bool { return a.loaded }
+
+// Section is part of one of Flint's own pages that another area adds: the
+// web UI's sections of a page that belong to another feature (Settings ▸
+// Agents ▸ Defined agents and Prompts are the agents area's,
+// AgentDefsSection.tsx and PromptsSection.tsx in AgentsSection.tsx).
+type Section struct {
+	// Page is the page's id ("agents").
+	Page string
+	// ID names the section; a later section with the same page and id
+	// replaces it until removed.
+	ID string
+	// Order places it among the page's own sections (SectionOrders).
+	Order int
+	// Rows are the section's rows, made for each frame.
+	Rows func(f *Form) []layout.Widget
+	// Shown, if set, runs when its page is opened or shown again.
+	Shown func()
+}
+
+// The orders of the Agents page's own sections, as AgentsSection.tsx lists
+// them: the CLIs' rows and their note, then (CustomAgentsSection,
+// AgentDefsSection, AgentTasksSection) Orchestration, (TerminalAgentSection,
+// PromptsSection, AgentReviewSection) Notifications. Sections go between
+// them by Order.
+const (
+	AgentsOrderCLIs          = 0
+	AgentsOrderDefined       = 20
+	AgentsOrderOrchestration = 40
+	AgentsOrderPrompts       = 60
+	AgentsOrderNotifications = 80
+)
+
+// AddSection adds a section to a page of s's Settings tab. remove takes it
+// away again.
+func AddSection(s *shell.Shell, sec Section) (remove func()) {
+	ps := &sec
+	pagesMu.Lock()
+	set := pageSets[s]
+	if set == nil {
+		set = &pageSet{}
+		pageSets[s] = set
+	}
+	set.sections = append(set.sections, ps)
+	pagesMu.Unlock()
+	s.Invalidate()
+	return func() {
+		pagesMu.Lock()
+		if set := pageSets[s]; set != nil {
+			set.sections = slices.DeleteFunc(set.sections, func(x *Section) bool { return x == ps })
+		}
+		pagesMu.Unlock()
+		s.Invalidate()
+	}
+}
+
+// sections lists the sections of page, the latest of each id, by order.
+func sections(s *shell.Shell, page string) []*Section {
+	pagesMu.Lock()
+	defer pagesMu.Unlock()
+	set := pageSets[s]
+	if set == nil {
+		return nil
+	}
+	var out []*Section
+	for i := len(set.sections) - 1; i >= 0; i-- {
+		x := set.sections[i]
+		if x.Page == page && !slices.ContainsFunc(out, func(y *Section) bool { return y.ID == x.ID }) {
+			out = append(out, x)
+		}
+	}
+	slices.Reverse(out)
+	slices.SortStableFunc(out, func(a, b *Section) int { return a.Order - b.Order })
+	return out
+}
+
+// withSections puts page's sections between its own parts: own are the
+// page's sections with their orders.
+func (v *view) withSections(page string, own []ownSection) []layout.Widget {
+	var out []layout.Widget
+	added := sections(v.a.s, page)
+	i := 0
+	for _, o := range own {
+		for ; i < len(added) && added[i].Order < o.order; i++ {
+			out = append(out, v.sectionRows(added[i])...)
+		}
+		out = append(out, o.rows()...)
+	}
+	for ; i < len(added); i++ {
+		out = append(out, v.sectionRows(added[i])...)
+	}
+	return out
+}
+
+type ownSection struct {
+	order int
+	rows  func() []layout.Widget
+}
+
+func (v *view) sectionRows(sec *Section) []layout.Widget {
+	if sec.Rows == nil {
+		return nil
+	}
+	return sec.Rows(&Form{v: v, page: sec.Page + "\x00" + sec.ID})
+}
+
+// sectionsShown runs the Shown of page's sections.
+func (v *view) sectionsShown(page string) {
+	for _, sec := range sections(v.a.s, page) {
+		if sec.Shown != nil {
+			sec.Shown()
+		}
+	}
+}
+
+// SectionForm is the Form of a section of page (nil when none has the id),
+// for an area's tests.
+func (a *Area) SectionForm(page, id string) *Form {
+	for _, sec := range sections(a.s, page) {
+		if sec.ID == id {
+			return &Form{v: a.view, page: page + "\x00" + id}
+		}
+	}
+	return nil
+}

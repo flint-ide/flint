@@ -72,6 +72,21 @@ func (g gioGitHub) CILog(dir string, runID, jobID int64) (nativegh.CILog, error)
 }
 func (g gioGitHub) RerunFailed(dir string, runID int64) error { return g.api.RerunFailed(dir, runID) }
 
+func (g gioGitHub) CIFailure(dir string, runID int64, jobIDs []int64) (nativegh.CIReport, error) {
+	r, err := g.api.CIFailure(dir, runID, jobIDs)
+	out := nativegh.CIReport{RunID: r.RunID, Workflow: r.Workflow, Title: r.Title, URL: r.URL, Branch: r.Branch, SHA: r.SHA,
+		Attempt: r.Attempt, More: r.More}
+	for _, j := range r.Jobs {
+		job := nativegh.CIJob{Name: j.Name, URL: j.URL, Step: j.Step, StepNumber: j.StepNumber, Lines: j.Lines, Omitted: j.Omitted,
+			NoLog: j.NoLog, LogCut: j.LogCut}
+		for _, f := range j.Files {
+			job.Files = append(job.Files, nativegh.CIFileRef{Text: f.Text, Path: f.Path, Line: f.Line, Column: f.Column})
+		}
+		out.Jobs = append(out.Jobs, job)
+	}
+	return out, err
+}
+
 func (g gioGitHub) Branch(dir string) (string, error) {
 	st, err := g.api.git.Status(dir)
 	return st.Branch, err

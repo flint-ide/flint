@@ -32,6 +32,9 @@ type ReviewDraft struct {
 type ReviewTarget struct {
 	Root   string
 	Number int
+	// Task: Root is an agent task's worktree; its folder is shown and its
+	// chat gets the draft.
+	Task bool
 }
 
 // DraftNotice is what to tell the user once the draft is in the chat (""
@@ -128,8 +131,14 @@ func (a *Area) AddressReviewComments(t ReviewTarget, threadID string, send bool)
 		return
 	}
 	a.drafting[key] = true
+	if t.Task {
+		a.publishTaskCI() // its card shows "Reading comments…"
+	}
 	shell.Go(a.s, func() (ReviewDraft, error) { return a.b.ReviewDraft(t.Root, t.Number, threadID) }, func(d ReviewDraft, err error) {
 		delete(a.drafting, key)
+		if t.Task {
+			defer a.publishTaskCI()
+		}
 		if err != nil {
 			msg := err.Error()
 			switch {
@@ -141,6 +150,9 @@ func (a *Area) AddressReviewComments(t ReviewTarget, threadID string, send bool)
 				a.s.Toast("Couldn't read the review comments: "+msg, shell.ToastError)
 			}
 			return
+		}
+		if t.Task {
+			a.showFolder(t.Root)
 		}
 		a.s.Bus.Publish(agentreq.AskRequest{Prompt: d.Prompt, Root: t.Root, Send: send && d.OnBranch, Done: func(chat string) {
 			if chat == "" {
@@ -164,12 +176,12 @@ func (a *Area) commandReviewTarget() *ReviewTarget {
 	if t, ok := a.s.Tab(a.s.ActiveTab()); ok && (t.Kind == KindPR || t.Kind == KindPRDiff) {
 		if r, ok := t.Content.(interface{ pr() (string, int) }); ok {
 			if root, n := r.pr(); root != "" && n != 0 {
-				return &ReviewTarget{root, n}
+				return &ReviewTarget{Root: root, Number: n}
 			}
 		}
 	}
 	if e := a.ci; e != nil && e.data != nil && e.data.PR != nil && e.data.PR.State == "OPEN" {
-		return &ReviewTarget{e.root, e.data.PR.Number}
+		return &ReviewTarget{Root: e.root, Number: e.data.PR.Number}
 	}
 	return nil
 }

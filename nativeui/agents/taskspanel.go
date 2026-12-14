@@ -15,6 +15,7 @@ import (
 
 	"flint/internal/git"
 	"flint/internal/settings"
+	"flint/nativeui/github"
 	"flint/nativeui/shell"
 	"flint/nativeui/widgets/controls"
 )
@@ -105,6 +106,7 @@ func (p *tasksPanel) Layout(gtx C) D {
 // groupWidgets are a row of the panel: a task, or a group's heading and its
 // tasks.
 func (p *tasksPanel) groupWidgets(g TaskGroupRow) []layout.Widget {
+	a := p.a
 	var out []layout.Widget
 	labels := map[string]string{}
 	switch {
@@ -114,7 +116,20 @@ func (p *tasksPanel) groupWidgets(g TaskGroupRow) []layout.Widget {
 		out = append(out, p.heading(lead.Title, meta, nil))
 	case g.Group != "":
 		labels = AttemptLabels(g.Tasks)
-		out = append(out, p.heading(g.Tasks[0].Title, GroupSummary(g.Tasks), nil))
+		var compare layout.Widget
+		if _, ok := a.compareBackend(); ok {
+			group := g.Group
+			compare = func(gtx C) D {
+				return p.tips.get("cmp:"+group).Layout(gtx, a.kit, controls.TooltipProps{Text: "Compare what each task changed, file by file"}, func(gtx C) D {
+					d, ok := a.btn(gtx, p.btns.get("compare:"+group), "Compare", controls.Ghost, false)
+					if ok {
+						a.OpenCompare(group)
+					}
+					return d
+				})
+			}
+		}
+		out = append(out, p.heading(g.Tasks[0].Title, GroupSummary(g.Tasks), compare))
 	}
 	for _, t := range g.Tasks {
 		label := labels[t.ID]
@@ -131,9 +146,16 @@ func (p *tasksPanel) heading(title, meta string, actions layout.Widget) layout.W
 	a := p.a
 	return func(gtx C) D {
 		return layout.Inset{Left: 12, Right: 8, Top: 8, Bottom: 2}.Layout(gtx, func(gtx C) D {
-			return column(gtx, 2,
-				func(gtx C) D { return a.text(gtx, title, "--fg", controls.TextStyle{Weight: font.SemiBold}) },
-				func(gtx C) D { return a.muted(gtx, meta) })
+			text := func(gtx C) D {
+				return column(gtx, 2,
+					func(gtx C) D { return a.text(gtx, title, "--fg", controls.TextStyle{Weight: font.SemiBold}) },
+					func(gtx C) D { return a.muted(gtx, meta) })
+			}
+			if actions == nil {
+				return text(gtx)
+			}
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return spread(gtx, text, actions)
 		})
 	}
 }
@@ -213,6 +235,23 @@ func (p *tasksPanel) layoutTask(gtx C, t TaskView, label string, keep bool) D {
 										}
 										var b controls.Badge
 										return b.Layout(gtx, a.kit, controls.BadgeProps{Text: txt})
+									}),
+									layout.Rigid(func(gtx C) D {
+										// The checks of the task's pull request (TaskCard ci).
+										c, ok := a.TaskCI(t)
+										if !ok {
+											return D{}
+										}
+										st, title, ok := github.TaskCIBadge(c)
+										if !ok {
+											return D{}
+										}
+										return layout.Inset{Left: 4}.Layout(gtx, func(gtx C) D {
+											return p.tips.get("ci:"+t.ID).Layout(gtx, a.kit, controls.TooltipProps{Text: title}, func(gtx C) D {
+												var b controls.Badge
+												return b.Layout(gtx, a.kit, controls.BadgeProps{Text: "CI", Color: ciBadgeColor(st)})
+											})
+										})
 									}))
 							},
 							func(gtx C) D { return a.muted(gtx, strings.Join(meta, "  ")) },
@@ -339,6 +378,18 @@ func (p *tasksPanel) layoutActions(gtx C, t TaskView, acts TaskActions, open, bu
 			}
 		}()
 	})
+	if c, ok := a.TaskCI(t); ok {
+		fix := "✦ Fix CI"
+		if c.Fixing {
+			fix = "Reading the log…"
+		}
+		add("fixCI", fix, c.CanFix(), c.Fixing, func() { a.FixTaskCI(t) })
+		review := "✦ Review comments"
+		if c.Drafting {
+			review = "Reading comments…"
+		}
+		add("review", review, c.CanAddressReview(), c.Drafting, func() { a.AddressTaskReview(t) })
+	}
 	add("remove", "Remove", true, busy, func() { a.RemoveTask(t) })
 	return layout.Inset{Left: 4}.Layout(gtx, func(gtx C) D {
 		return wrapRow(gtx, ws)

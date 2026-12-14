@@ -404,14 +404,19 @@ var cliAgents = []struct{ id, label, modelHint string }{
 var tierLabels = map[string]string{agent.TierFast: "Fast model", agent.TierBalanced: "Balanced model", agent.TierStrong: "Strong model"}
 
 func (v *view) agentsPage() []layout.Widget {
-	out := []layout.Widget{v.h2("Agents")}
-	for _, c := range cliAgents {
-		out = append(out, v.agentRows(c.id, c.label, c.modelHint)...)
+	clis := func() []layout.Widget {
+		out := []layout.Widget{v.h2("Agents")}
+		for _, c := range cliAgents {
+			out = append(out, v.agentRows(c.id, c.label, c.modelHint)...)
+		}
+		return append(out, v.note("Applies to new chats, commit messages and conflict resolution; running chats keep their settings. Extra arguments go before Flint's own flags, may not change the flags Flint sets (output format, permission prompt, setting sources, sandbox, approvals, model) and are ignored in Restricted Mode."))
 	}
-	out = append(out, v.note("Applies to new chats, commit messages and conflict resolution; running chats keep their settings. Extra arguments go before Flint's own flags, may not change the flags Flint sets (output format, permission prompt, setting sources, sandbox, approvals, model) and are ignored in Restricted Mode."))
-	out = append(out, v.orchestrationRows()...)
-	out = append(out, v.notificationRows()...)
-	return out
+	// Other areas' sections (AddSection) go between these by order.
+	return v.withSections("agents", []ownSection{
+		{AgentsOrderCLIs, clis},
+		{AgentsOrderOrchestration, v.orchestrationRows},
+		{AgentsOrderNotifications, v.notificationRows},
+	})
 }
 
 // agentRows are the path, model, tier models and extra arguments of one

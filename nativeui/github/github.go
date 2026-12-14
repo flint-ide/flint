@@ -13,9 +13,12 @@
 // and the GitHub commands of commands/featureCommands.ts. ✦ Review with
 // Agent and ✦ Address Review Comments (the row menu and
 // commands/prCommands.ts, store/prAgent.ts) hand the work to the agents
-// area (agentreq.AskRequest). Not here yet: the PR tab's agent buttons and
-// a thread's ✦ Ask agent (components/github/ReviewAgent.tsx), the CI
-// banner's Fix with agent (store/ci.ts), components/review/* and
+// area (agentreq.AskRequest). The CI of agent tasks' pull requests, with
+// their ✦ Fix CI and ✦ Review comments (components/tasks/TaskCI.tsx), is
+// followed here for the agents area (taskci.go). Not here yet: the PR tab's
+// agent buttons and a thread's ✦ Ask agent (components/github/
+// ReviewAgent.tsx), the CI banner's Fix with agent (store/ci.ts; its
+// prompt, CIFixPrompt, is here), components/review/* and
 // commands/reviewCommands.ts.
 package github
 
@@ -72,6 +75,10 @@ type Backend interface {
 	// ReviewDraft is GitHubAPI.ReviewDraft: the agent's draft of a pull
 	// request's unresolved review feedback (threadID: one thread).
 	ReviewDraft(dir string, number int, threadID string) (ReviewDraft, error)
+	// CIFailure is GitHubAPI.CIFailure: the failed jobs of a run (jobIDs:
+	// only these) with their logs, redacted and bounded, for Fix with
+	// agent.
+	CIFailure(dir string, runID int64, jobIDs []int64) (CIReport, error)
 }
 
 // CILog mirrors main.CILog: a run's failed-steps log for the log tab.
@@ -164,6 +171,8 @@ type Area struct {
 	threads map[string]*threadView // by thread id: open state and unsent replies
 	// drafting are the review drafts being built (prAgent.ts busy).
 	drafting map[string]bool
+	// taskCI are the agent tasks' pull requests followed, by task id.
+	taskCI map[string]*taskCIEntry
 }
 
 // listState is the list of pullRequests.ts.
@@ -229,6 +238,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 	)
 	s.Commands.RegisterAll(a.agentCommands()...)
 	a.installCIStatus()
+	a.installTaskCI()
 	shell.Subscribe(s.Bus, func(e shell.WorkspaceChanged) { a.workspaceChanged(e.Workspace) })
 	return a
 }

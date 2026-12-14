@@ -119,6 +119,7 @@ func (a *Area) LoadTasks(counts bool, then ...func()) {
 			}
 		}
 		a.revealSettled()
+		a.followTaskCI()
 		if counts {
 			a.loadChanges(nil)
 		}
@@ -330,7 +331,11 @@ func (a *Area) KeepTask(t TaskView, merge bool) {
 			`)? Their chats are stopped and their worktrees deleted; Flint asks again before deleting uncommitted work or an unmerged branch.`
 		a.s.Confirm(q, label, func(ok bool) {
 			if ok {
-				a.removeAll(others)
+				a.removeAll(others, func() {
+					if a.Comparing() == t.Group {
+						a.CloseCompare()
+					}
+				})
 			}
 		})
 	}
@@ -341,11 +346,12 @@ func (a *Area) KeepTask(t TaskView, merge bool) {
 	}
 }
 
-func (a *Area) removeAll(ts []TaskView) {
+func (a *Area) removeAll(ts []TaskView, done func()) {
 	if len(ts) == 0 {
+		done()
 		return
 	}
-	a.removeTask(ts[0], true, func() { a.removeAll(ts[1:]) })
+	a.removeTask(ts[0], true, func() { a.removeAll(ts[1:], done) })
 }
 
 // RemoveTask removes a task after asking; its chats are stopped first

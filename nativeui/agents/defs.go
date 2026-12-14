@@ -24,6 +24,17 @@ import (
 type AgentDefinitions struct {
 	Agents   []DefinedAgent
 	Problems []string
+	// Ignored are the project folders in Restricted Mode whose definitions
+	// were not loaded; PersonalDir holds the user's own definitions.
+	Ignored     []IgnoredDefs
+	PersonalDir string
+}
+
+// IgnoredDefs mirrors agentdefs.Ignored: a project's definition folder
+// and how many files it holds.
+type IgnoredDefs struct {
+	Dir   string
+	Count int
 }
 
 // ValidAgentName is Go's agentdefs.ValidName: lowercase letters, digits and
@@ -145,6 +156,7 @@ func (a *Area) loadDefs(then func()) {
 			a.s.Toast("Couldn't read the agent definitions: "+err.Error(), shell.ToastError)
 		} else {
 			a.defined = d.Agents
+			a.defs = &d
 			a.registerChatCommands()
 		}
 		if then != nil {

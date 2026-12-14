@@ -131,6 +131,7 @@ func (v *view) enterPage() {
 		v.a.loadAccounts()
 	case "agents":
 		v.a.loadNotificationStatus()
+		v.sectionsShown("agents")
 	case "machines":
 		v.a.loadMachines()
 	case "editorAi":

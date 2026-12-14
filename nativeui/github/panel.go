@@ -396,6 +396,10 @@ func (a *Area) rowMenu(root string, pr gh.PullRequest) []shell.MenuItem {
 			it.Run = func() { a.copy(pr.URL) }
 		case MenuCopyNumber:
 			it.Run = func() { a.copy("#" + strconv.Itoa(pr.Number)) }
+		case MenuReview:
+			it.Run = func() { a.RequestCodeReview(ReviewTarget{root, pr.Number}, false) }
+		case MenuAddress:
+			it.Run = func() { a.AddressReviewComments(ReviewTarget{root, pr.Number}, "", false) }
 		}
 		items = append(items, it)
 	}

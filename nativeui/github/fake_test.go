@@ -34,6 +34,8 @@ type fakeBackend struct {
 	code       SignInCode
 	finish     chan error // FinishSignIn waits for it
 	cliErr     error
+	draft      ReviewDraft
+	draftErr   error
 }
 
 func newFake() *fakeBackend {
@@ -213,6 +215,11 @@ func (f *fakeBackend) ImportGitHubCLI() (accounts.Account, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return accounts.Account{Host: "github.com", Login: "octo"}, f.cliErr
+}
+
+func (f *fakeBackend) ReviewDraft(dir string, number int, thread string) (ReviewDraft, error) {
+	f.rec("ReviewDraft %s %d %s", dir, number, thread)
+	return f.draft, f.draftErr
 }
 
 func (f *fakeBackend) OpenURL(url string) error {

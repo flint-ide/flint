@@ -433,12 +433,12 @@ func TestRowMenu(t *testing.T) {
 		for _, it := range items {
 			labels = append(labels, it.Label)
 		}
-		want := []string{"Open #3", "", "Check Out", "Open on GitHub", "", "Copy Link", "Copy Number"}
+		want := []string{"Open #3", "", "✦ Review with Agent", "✦ Address Review Comments", "", "Check Out", "Open on GitHub", "", "Copy Link", "Copy Number"}
 		if !slices.Equal(labels, want) {
 			t.Errorf("menu %q", labels)
 		}
 		items[len(items)-1].Run()
-		items[3].Run()
+		items[6].Run()
 	})
 	h.Eventually(t, func() bool { return slices.Contains(s.Toasts(), "Copied #3") && f.called("OpenURL "+pr.URL) })
 }

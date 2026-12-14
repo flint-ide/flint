@@ -233,8 +233,11 @@ func (f *fake) RerunFailed(string, int64) error                { return errors.N
 func (f *fake) Branch(string) (string, error)                  { return "rate-limit", nil }
 func (f *fake) CIPollSeconds() int                             { return 30 }
 func (f *fake) OpenURL(string) error                           { return nil }
-func (f *fake) OpenSignInPage(string) error                    { return nil }
-func (f *fake) CancelSignIn(string)                            {}
+func (f *fake) ReviewDraft(string, int, string) (nativegh.ReviewDraft, error) {
+	return nativegh.ReviewDraft{}, nil
+}
+func (f *fake) OpenSignInPage(string) error { return nil }
+func (f *fake) CancelSignIn(string)         {}
 func (f *fake) ImportGitHubCLI() (accounts.Account, error) {
 	return accounts.Account{}, errors.New("cancelled")
 }

@@ -122,4 +122,10 @@ func (g gioGitHub) ImportGitHubCLI() (accounts.Account, error) {
 
 func (g gioGitHub) OpenURL(link string) error { return g.app.openURL(link) }
 
+func (g gioGitHub) ReviewDraft(dir string, number int, threadID string) (nativegh.ReviewDraft, error) {
+	d, err := g.api.ReviewDraft(dir, number, threadID)
+	return nativegh.ReviewDraft{Prompt: d.Prompt, Number: d.Number, Threads: d.Threads, LeftOut: d.LeftOut,
+		HeadBranch: d.HeadBranch, Branch: d.Branch, OnBranch: d.OnBranch, Open: d.Open}, err
+}
+
 var _ nativegh.Backend = gioGitHub{}

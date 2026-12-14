@@ -535,6 +535,8 @@ const (
 	MenuCopyLink
 	MenuCopyNumber
 	MenuSeparator
+	MenuReview
+	MenuAddress
 )
 
 // MenuEntry is an item of a pull request row's menu.
@@ -544,10 +546,10 @@ type MenuEntry struct {
 }
 
 // PullRequestMenu is the right-click menu of a row of the list
-// (lib/prMenu.ts pullRequestMenu) without the two agent items (✦ Review
-// with Agent, ✦ Address Review Comments), which belong to the agents area.
+// (lib/prMenu.ts pullRequestMenu).
 func PullRequestMenu(number int, state string) []MenuEntry {
-	out := []MenuEntry{{Label: "Open #" + strconv.Itoa(number), Action: MenuOpen}, {Action: MenuSeparator}}
+	out := []MenuEntry{{Label: "Open #" + strconv.Itoa(number), Action: MenuOpen}, {Action: MenuSeparator},
+		{Label: "✦ Review with Agent", Action: MenuReview}, {Label: "✦ Address Review Comments", Action: MenuAddress}, {Action: MenuSeparator}}
 	if state == "OPEN" {
 		out = append(out, MenuEntry{Label: "Check Out", Action: MenuCheckout})
 	}

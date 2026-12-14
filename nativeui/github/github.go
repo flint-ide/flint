@@ -10,11 +10,13 @@
 // CILogView, PrBadge), components/layout/CIWidget.tsx,
 // components/accounts/{SignInWithGitHub,GitHubError}.tsx, the stores
 // store/pullRequests.ts and store/ci.ts, lib/prReview.ts, lib/prMenu.ts
-// and the GitHub commands of commands/featureCommands.ts. Everything that
-// hands work to an agent (✦ Review with agent, ✦ Address review comments,
-// ✦ Ask agent, ✦ Fix with agent, store/prAgent.ts, components/review/*,
-// commands/{prCommands,reviewCommands}.ts) belongs to the agents area and
-// is not here.
+// and the GitHub commands of commands/featureCommands.ts. ✦ Review with
+// Agent and ✦ Address Review Comments (the row menu and
+// commands/prCommands.ts, store/prAgent.ts) hand the work to the agents
+// area (agentreq.AskRequest). Not here yet: the PR tab's agent buttons and
+// a thread's ✦ Ask agent (components/github/ReviewAgent.tsx), the CI
+// banner's Fix with agent (store/ci.ts), components/review/* and
+// commands/reviewCommands.ts.
 package github
 
 import (
@@ -67,6 +69,9 @@ type Backend interface {
 
 	// OpenURL opens an http(s) link in the browser.
 	OpenURL(url string) error
+	// ReviewDraft is GitHubAPI.ReviewDraft: the agent's draft of a pull
+	// request's unresolved review feedback (threadID: one thread).
+	ReviewDraft(dir string, number int, threadID string) (ReviewDraft, error)
 }
 
 // CILog mirrors main.CILog: a run's failed-steps log for the log tab.
@@ -157,6 +162,8 @@ type Area struct {
 	signIn  signInState
 	panel   *panel
 	threads map[string]*threadView // by thread id: open state and unsent replies
+	// drafting are the review drafts being built (prAgent.ts busy).
+	drafting map[string]bool
 }
 
 // listState is the list of pullRequests.ts.
@@ -186,7 +193,7 @@ type detailsEntry struct {
 // subscriptions. Start does the first backend calls.
 func Install(s *shell.Shell, b Backend) *Area {
 	a := &Area{s: s, b: b, kit: controls.NewKit(s.Theme, s.UIShaper), Now: time.Now,
-		details: map[string]*detailsEntry{}, busy: map[string]string{}}
+		details: map[string]*detailsEntry{}, busy: map[string]string{}, drafting: map[string]bool{}}
 	a.After = func(d time.Duration, f func()) func() {
 		t := time.AfterFunc(d, func() { s.Post(f); s.Invalidate() })
 		return func() { t.Stop() }
@@ -220,6 +227,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 				}
 			}},
 	)
+	s.Commands.RegisterAll(a.agentCommands()...)
 	a.installCIStatus()
 	shell.Subscribe(s.Bus, func(e shell.WorkspaceChanged) { a.workspaceChanged(e.Workspace) })
 	return a

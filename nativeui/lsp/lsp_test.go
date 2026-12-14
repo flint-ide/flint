@@ -282,7 +282,8 @@ func TestDiagnostics(t *testing.T) {
 		t.Errorf("hint: %+v", ds[0])
 	}
 	if ds[1].From != (buffer.Pos{Col: 6}) || ds[1].To != (buffer.Pos{Col: 12}) || ds[1].Source != "compiler" ||
-		len(ds[1].Actions) != 1 || ds[1].Actions[0].Name != "Quick fix…" {
+		len(ds[1].Actions) != 3 || ds[1].Actions[0].Name != "Quick fix…" || ds[1].Actions[1].Name != "Fix with agent" ||
+		ds[1].Actions[2].Name != "Fix all 2 in file" {
 		t.Errorf("error: %+v", ds[1])
 	}
 	f.actions = []ilsp.CodeAction{{ID: 1, Title: "Fix", Kind: "quickfix"}}

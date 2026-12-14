@@ -61,6 +61,12 @@ func (a *Area) commands() {
 		})),
 		cmd("editor.format", "Reformat File", "Editor", "Mod+Alt+L", "format document gofmt prettier lsp", at(func(d *doc, _ buffer.Pos) { a.Format(d.path, false, nil) })),
 		cmd("editor.organizeImports", "Organize Imports", "Editor", "Shift+Alt+O", "optimize imports sort lsp", at(func(d *doc, _ buffer.Pos) { a.OrganizeImports(d.path, false, nil) })),
+		shell.Command{ID: "agent.fixFileProblems", Title: "Fix Problems in File with Agent", Category: "Agent", HintKeys: "Mod+Alt+Shift+L",
+			Keywords: "lsp diagnostics errors claude codex", When: hasEditor, Run: func() {
+				if d := a.activeDoc(); d != nil {
+					a.FixFileProblemsWithAgent(d, false)
+				}
+			}},
 		cmd("editor.parameterInfo", "Parameter Info", "Editor", "Mod+Shift+Space", "signature help arguments lsp", at(func(d *doc, _ buffer.Pos) { a.showSignature(d, true) })),
 	)
 }

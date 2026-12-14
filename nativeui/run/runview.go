@@ -40,6 +40,7 @@ type runView struct {
 
 	rerunB, stopB controls.IconButton
 	rerunFailedB  controls.Button
+	fixB          controls.Button
 	hidePassed    controls.Checkbox
 
 	// The results tree (TestPanel).
@@ -212,6 +213,14 @@ func (v *runView) layoutToolbar(gtx C, s *session) D {
 				ok, d := a.button(gtx, &v.rerunFailedB, "Rerun Failed", controls.Ghost, s.running || noFailures, "Rerun failed tests")
 				if ok {
 					a.RerunFailedTests()
+				}
+				return d
+			}),
+			gap(4),
+			layout.Rigid(func(gtx C) D {
+				ok, d := a.button(gtx, &v.fixB, "Fix with agent", controls.Plain, s.running || noFailures, "Send the failures to the agent chat")
+				if ok {
+					a.FixFailedTestsWithAgent(false)
 				}
 				return d
 			}),

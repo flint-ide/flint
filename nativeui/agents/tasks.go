@@ -161,19 +161,36 @@ func (a *Area) chatOf(t TaskView) string {
 
 // OpenTask shows the task's chat, or starts one in its worktree
 // (openTask). The tasks of a joint group have one chat, in the lead's
-// worktree.
-func (a *Area) OpenTask(t TaskView) {
+// worktree. done, if given, gets the chat ("" for none).
+func (a *Area) OpenTask(t TaskView, done ...func(chat string)) {
 	target := JointLead(t, a.tasks.list)
 	if target.Joint != "" && !target.Lead {
 		a.s.Toast("This task shares one agent chat with its group, and the group's lead task is not listed: its repository may not be open in this window", shell.ToastError)
+		for _, f := range done {
+			f("")
+		}
 		return
 	}
 	if id := a.chatOf(target); id != "" {
 		a.unsettle(id)
 		a.s.ActivateTab(ChatTabID(id))
+		for _, f := range done {
+			f(id)
+		}
 		return
 	}
-	a.StartChat(target.Agent, target.Worktree)
+	a.StartChat(target.Agent, target.Worktree, done...)
+}
+
+// AskAboutTask hands a failed task to its agent: a draft in the task's
+// chat, for the user to send (askAgentAboutTask).
+func (a *Area) AskAboutTask(t TaskView) {
+	a.OpenTask(t, func(chat string) {
+		if chat == "" {
+			return
+		}
+		a.Ask(AskRequest{Prompt: FailurePrompt(t), Root: JointLead(t, a.tasks.list).Worktree})
+	})
 }
 
 func (a *Area) withBusy(t TaskView, work func() error, done func(error)) {

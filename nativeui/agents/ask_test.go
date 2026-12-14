@@ -175,3 +175,13 @@ func TestGitChangedRelistsWhileFollowed(t *testing.T) {
 	h.Do(func() { s.Bus.Publish(git.Changed{Root: "/p"}) })
 	h.Eventually(t, func() bool { return b.count("ListAll") == 2 && b.count("Changes t1") == 2 })
 }
+
+func TestAskAboutAFailedTask(t *testing.T) {
+	_, h, a, b := setup(t)
+	task := TaskView{ID: "t1", Title: "T", Agent: "claude", Worktree: "/w/t1", State: "failed", Error: "boom"}
+	h.Do(func() { a.AskAboutTask(task) })
+	h.Eventually(t, func() bool { c := a.chats["s1"]; return c != nil && c.view.draft() == FailurePrompt(task) })
+	if b.count("Start ") != 1 || !b.has("Start claude /w/t1") {
+		t.Error(b.calls)
+	}
+}

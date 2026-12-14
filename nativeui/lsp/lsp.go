@@ -414,7 +414,8 @@ func (a *Area) setDiagnostics(path string, ds []ilsp.Diagnostic) {
 }
 
 // applyDiagnostics is lib/lsp.ts applyDiagnostics: the file's diagnostics
-// as the editor's, with "Quick fix…" on errors and warnings.
+// as the editor's, with "Quick fix…" and the agent's actions on errors and
+// warnings (lib/lspAgent.ts agentActions).
 func (a *Area) applyDiagnostics(d *doc) {
 	list := a.diags[d.path]
 	out := make([]editor.Diagnostic, 0, len(list))
@@ -428,7 +429,9 @@ func (a *Area) applyDiagnostics(d *doc) {
 		ed := editor.Diagnostic{From: from, To: to, Severity: sev, Message: x.Message, Source: x.Source}
 		if sev != editor.SeverityInfo {
 			at := from
-			ed.Actions = []editor.DiagnosticAction{{Name: "Quick fix…", Run: func() { a.codeActions(d, at, at, []string{"quickfix"}) }}}
+			plain := ed
+			ed.Actions = append([]editor.DiagnosticAction{{Name: "Quick fix…", Run: func() { a.codeActions(d, at, at, []string{"quickfix"}) }}},
+				a.agentActions(d, &plain, len(list))...)
 		}
 		out = append(out, ed)
 	}

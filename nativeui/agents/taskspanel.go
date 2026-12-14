@@ -312,6 +312,7 @@ func (p *tasksPanel) layoutActions(gtx C, t TaskView, acts TaskActions, open, bu
 		diff = "Hide diff"
 	}
 	add("diff", diff, acts.Diff, false, func() { a.ToggleChanges(t) })
+	add("ask", "✦ Ask agent", acts.AskAgent, false, func() { a.AskAboutTask(t) })
 	merge, pr := "Merge", "Create PR"
 	if keep {
 		merge, pr = "Keep: Merge", "Keep: PR"

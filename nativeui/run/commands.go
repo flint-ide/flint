@@ -33,6 +33,8 @@ func (a *Area) registerCommands() {
 		shell.Command{ID: "test.package", Title: "Run Package Tests", Category: "Run", Keywords: "directory folder", When: testFile,
 			Run: func() { a.RunTestsInPackage(a.activeFile()) }},
 		shell.Command{ID: "test.rerunFailed", Title: "Rerun Failed Tests", Category: "Run", When: a.hasFailures, Run: a.RerunFailedTests},
+		shell.Command{ID: "test.fixWithAgent", Title: "Fix Failed Tests with Agent", Category: "Agent", Keywords: "claude codex tests",
+			When: a.hasFailures, Run: func() { a.FixFailedTestsWithAgent(false) }},
 
 		// profileCommands
 		shell.Command{ID: "profile.testsInFile", Title: "Profile Tests in File", Category: "Profile", Keywords: "pprof cpu memory flame graph",

@@ -119,8 +119,14 @@ type (
 	// NeedClosed: the need with Key was answered or withdrawn.
 	NeedClosed struct{ Key string }
 	// TabNeedsClosed: every need of Tab is gone (its turn ended, its tab
-	// closed).
+	// closed); a closed terminal's notification times are forgotten too
+	// (tabClosed).
 	TabNeedsClosed struct{ Tab string }
+	// TerminalAgentChanged: an agent CLI in a terminal tab changed state
+	// from Prev to Next ("" for none; working, waiting, done, idle)
+	// (store/alerts.ts terminalAgentChanged). Cwd and Command are what Go
+	// read from the process, never the terminal's output.
+	TerminalAgentChanged struct{ Tab, Cwd, Command, Prev, Next string }
 )
 
 // Area is the platform area.

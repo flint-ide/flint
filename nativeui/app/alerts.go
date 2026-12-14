@@ -4,6 +4,9 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
+
+	"gioui.org/widget"
 
 	"flint/nativeui/settings"
 	"flint/nativeui/shell"
@@ -18,6 +21,11 @@ type alerts struct {
 	badge int
 	// later are toasts kept for when the user is back (tellUser).
 	later []laterToast
+	// dismissed are the needs whose in-app notice the user closed.
+	dismissed map[string]bool
+	// now is the clock terminal notifications are spaced by (tests).
+	now                   func() time.Time
+	noticeShow, noticeOff widget.Clickable
 
 	// The badge is set off the UI goroutine, the latest count last: want is
 	// the count to show, sent the one shown (under sendMu).
@@ -36,6 +44,8 @@ const maxLater = 5
 
 func (a *Area) installAlerts() {
 	a.alerts.att = emptyAttention()
+	a.alerts.dismissed = map[string]bool{}
+	a.alerts.now = time.Now
 	// The settings' defaults (internal/settings) until settings.Changed says.
 	a.alerts.prefs = NotifyPrefs{NotifyInBackground: true, NotifyOnApproval: true}
 	bus := a.s.Bus
@@ -60,7 +70,11 @@ func (a *Area) installAlerts() {
 		a.apply(needOpened(a.alerts.att, e.Need, !a.alerts.att.Front, a.alerts.prefs))
 	})
 	shell.Subscribe(bus, func(e NeedClosed) { a.applyState(needClosed(a.alerts.att, e.Key)) })
-	shell.Subscribe(bus, func(e TabNeedsClosed) { a.applyState(needsOfTabClosed(a.alerts.att, e.Tab)) })
+	shell.Subscribe(bus, func(e TabNeedsClosed) { a.applyState(tabGone(a.alerts.att, e.Tab)) })
+	shell.Subscribe(bus, func(e TerminalAgentChanged) {
+		a.apply(terminalChanged(a.alerts.att, e, a.alerts.now(), a.alerts.prefs))
+	})
+	a.installNotice()
 }
 
 // startAlerts asks where Flint is now (the events only say when it moves).
@@ -73,6 +87,12 @@ func (a *Area) applyState(st Attention) { a.apply(step{state: st}) }
 // apply takes the model's step: the new state, its notifications, the badge.
 func (a *Area) apply(st step) {
 	a.alerts.att = st.state
+	for k := range a.alerts.dismissed {
+		if !st.state.hasNeed(k) {
+			delete(a.alerts.dismissed, k)
+		}
+	}
+	a.s.Invalidate()
 	for _, n := range st.notify {
 		n := n
 		// A failure is Go's to log and to show in Settings (AlertsAPI.Status).

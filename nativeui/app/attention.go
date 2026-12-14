@@ -1,12 +1,18 @@
 package app
 
-import "slices"
+import (
+	"maps"
+	"slices"
+	"strings"
+	"time"
+)
 
 // The "something needs you" model, ported from the web UI's
-// lib/attention.ts (the parts that are not about one chat's or one
-// terminal's events: those are chatSignals and terminalSignals there, fed
-// by the agents and terminals areas, which reach this model through
-// NeedOpened, NeedClosed, TabNeedsClosed, WorkDone and Tell on the bus).
+// lib/attention.ts. A chat's events (chatSignals there) are the agents
+// area's to read: it reaches this model through NeedOpened, NeedClosed,
+// TabNeedsClosed and WorkDone on the bus. A terminal agent's state changes
+// come as TerminalAgentChanged (terminalSignals and terminalChanged, here,
+// because they are spaced by what this model keeps).
 // Pure, so every rule is testable; alerts.go feeds it and acts on it.
 
 // NeedKind is what waits: "approval", "terminal" or "question".
@@ -36,7 +42,13 @@ type Attention struct {
 	Front bool
 	// FrontSeq is the newest front event applied.
 	FrontSeq uint64
+	// Terminals is when each terminal tab last notified (terminalChanged).
+	Terminals map[string]TerminalSent
 }
+
+// TerminalSent is when a terminal tab last sent a "waiting" and a
+// "finished" notification (zero: never).
+type TerminalSent struct{ Waiting, Finished time.Time }
 
 // emptyAttention is the state at start: in front, nothing waits.
 func emptyAttention() Attention { return Attention{Front: true} }
@@ -162,4 +174,139 @@ func badgeCount(a Attention, p NotifyPrefs) int {
 		n += len(a.Needs)
 	}
 	return n
+}
+
+// tabGone: a tab closed (a chat, a terminal): what it asked is gone, and so
+// is what is kept about it.
+func tabGone(a Attention, tab string) Attention {
+	next := needsOfTabClosed(a, tab)
+	if _, ok := next.Terminals[tab]; !ok {
+		return next
+	}
+	next.Terminals = maps.Clone(next.Terminals)
+	delete(next.Terminals, tab)
+	return next
+}
+
+// inAppNotice is the newest need with an in-app notice whose tab is not the
+// active one and that was not dismissed; nil for none.
+func inAppNotice(a Attention, activeTab string, dismissed map[string]bool) *Need {
+	for i := len(a.Needs) - 1; i >= 0; i-- {
+		n := a.Needs[i]
+		if n.InApp != "" && n.Tab != activeTab && !dismissed[n.Key] {
+			return &n
+		}
+	}
+	return nil
+}
+
+func folderName(p string) string {
+	p = strings.TrimRight(p, "/")
+	return p[strings.LastIndex(p, "/")+1:]
+}
+
+// TerminalAgents are the agent CLIs whose state a terminal tells the user
+// about (TERMINAL_AGENTS): the state comes from sequences any program can
+// print, so only these may notify.
+var TerminalAgents = []string{"claude", "codex", "gemini", "opencode"}
+
+// TerminalAgentName is the agent CLI a terminal runs ("" for none): the
+// program of its command, if it is a known one.
+func TerminalAgentName(command string) string {
+	program, _, _ := strings.Cut(command, " ")
+	if slices.Contains(TerminalAgents, program) {
+		return program
+	}
+	return ""
+}
+
+// TerminalNotifyInterval: at most one "waiting" and one "finished"
+// notification per terminal tab in this long.
+const TerminalNotifyInterval = time.Minute
+
+// terminalSignal is one of terminalSignals' results: a need (Need set), a
+// closed need (Closed set) or finished work (Finished set).
+type terminalSignal struct {
+	Need     *Need
+	Closed   string
+	Finished *Notice
+}
+
+// terminalSignals are the signals of a terminal agent moving from prev to
+// next ("" for none); none for a program that is not a known agent CLI. The
+// texts name the program and the folder, both read by Go from the process.
+func terminalSignals(t TerminalAgentChanged, prev, next string) []terminalSignal {
+	agent := TerminalAgentName(t.Command)
+	if prev == next || agent == "" {
+		return nil
+	}
+	folder := folderName(t.Cwd)
+	var out []terminalSignal
+	if prev == "waiting" {
+		out = append(out, terminalSignal{Closed: t.Tab})
+	}
+	if next == "waiting" {
+		out = append(out, terminalSignal{Need: &Need{Key: t.Tab, Kind: "terminal", Title: agent + " is waiting for you",
+			Body: "In a terminal in " + folder, Tab: t.Tab, InApp: agent + " is waiting for you in a terminal in " + folder}})
+	}
+	if next == "done" && (prev == "working" || prev == "waiting") {
+		out = append(out, terminalSignal{Finished: &Notice{Title: agent + " finished its turn", Body: "In a terminal in " + folder, Tab: t.Tab}})
+	}
+	return out
+}
+
+// terminalChanged applies a terminal agent's state change at now, with at
+// most one "waiting" and one "finished" notification per tab per
+// TerminalNotifyInterval. A wait inside that interval still counts (badge,
+// in-app notice) but is not announced; a finish inside it is not counted
+// either.
+func terminalChanged(a Attention, t TerminalAgentChanged, now time.Time, p NotifyPrefs) step {
+	state := a
+	var notify []Notice
+	recent := func(at time.Time) bool { return !at.IsZero() && now.Sub(at) < TerminalNotifyInterval }
+	sent := func(waiting bool) {
+		m := maps.Clone(state.Terminals)
+		if m == nil {
+			m = map[string]TerminalSent{}
+		}
+		e := m[t.Tab]
+		if waiting {
+			e.Waiting = now
+		} else {
+			e.Finished = now
+		}
+		m[t.Tab] = e
+		state.Terminals = m
+	}
+	for _, s := range terminalSignals(t, t.Prev, t.Next) {
+		switch {
+		case s.Closed != "":
+			state = needClosed(state, s.Closed)
+		case s.Need != nil:
+			quiet := recent(state.Terminals[t.Tab].Waiting)
+			st := needOpened(state, *s.Need, !state.Front && !quiet, p)
+			state = st.state
+			if quiet {
+				needs := slices.Clone(state.Needs)
+				for i := range needs {
+					if needs[i].Key == s.Need.Key {
+						needs[i].Announced = true
+					}
+				}
+				state = state.withNeeds(needs)
+			}
+			if len(st.notify) > 0 {
+				sent(true)
+			}
+			notify = append(notify, st.notify...)
+		case !recent(state.Terminals[t.Tab].Finished):
+			st := workFinished(state, *s.Finished, !state.Front, p)
+			state = st.state
+			if len(st.notify) > 0 {
+				sent(false)
+			}
+			notify = append(notify, st.notify...)
+		}
+	}
+	return step{state: state, notify: notify}
 }

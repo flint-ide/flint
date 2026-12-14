@@ -161,3 +161,15 @@ func TestTextAreaSubmitOnMod(t *testing.T) {
 		t.Errorf("Ctrl+Enter: %q %v", s, ok)
 	}
 }
+
+func TestInputSelectAll(t *testing.T) {
+	var in Input
+	in.SetText("héllo")
+	if a, b := in.Selection(); a != 5 || b != 5 {
+		t.Fatalf("after SetText selection = %d..%d, want the caret at the end", a, b)
+	}
+	in.SelectAll()
+	if a, b := in.Selection(); a != 0 || b != 5 {
+		t.Fatalf("SelectAll selection = %d..%d, want 0..5", a, b)
+	}
+}

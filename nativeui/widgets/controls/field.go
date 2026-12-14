@@ -91,6 +91,16 @@ func (f *fieldCore) SetText(s string) {
 	f.ed.SetCaret(n, n)
 }
 
+// SelectAll selects the whole text (the caret at its end), as a web
+// field's select().
+func (f *fieldCore) SelectAll() { f.ed.SetCaret(f.ed.Len(), 0) }
+
+// Selection is the selected range in runes, start before end.
+func (f *fieldCore) Selection() (start, end int) {
+	a, b := f.ed.Selection()
+	return min(a, b), max(a, b)
+}
+
 // Focus gives the field the keyboard focus.
 func (f *fieldCore) Focus(gtx C) { gtx.Execute(key.FocusCmd{Tag: &f.ed}) }
 

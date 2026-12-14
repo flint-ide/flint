@@ -5,6 +5,7 @@ import { useVirtualList } from '../../lib/virtualList'
 import { ariaSort, badgeSeverity, cellText, columnWidths, sortRows, tableToTSV, toggleSort, type TableSort } from '../../lib/viewTable'
 import { openContextMenu } from '../../store/contextMenu'
 import { showToast } from '../../store/dialog'
+import { actionMenu, inlineActions } from './viewModel'
 
 const ROW_HEIGHT = 24
 const PAGE_ROWS = 20
@@ -17,6 +18,8 @@ interface Props {
   onCommand: (row: Row) => void
   /** Sends the choice of a row's action. */
   onAction: (row: string, action: string) => void
+  /** What an empty table says (default "No rows."; "Nothing matches." while filtered). */
+  empty?: string
 }
 
 /**
@@ -25,7 +28,7 @@ interface Props {
  * a row's command on Enter or a double click and its actions in a context
  * menu. Cells are text; a badge's color is a severity of Flint's theme.
  */
-export function ViewTable({ table, truncated, onCommand, onAction }: Props) {
+export function ViewTable({ table, truncated, onCommand, onAction, empty = 'No rows.' }: Props) {
   // The user's sort wins until the next reload of the page; undefined follows the extension's.
   const [userSort, setUserSort] = useState<TableSort | null | undefined>(undefined)
   const sort = userSort === undefined ? (table.sort ?? null) : userSort
@@ -60,7 +63,7 @@ export function ViewTable({ table, truncated, onCommand, onAction }: Props) {
     openContextMenu(
       x,
       y,
-      actions.map((a) => ({ label: a.label, onSelect: () => onAction(row.id, a.id) })),
+      actionMenu(actions, (id) => onAction(row.id, id)),
       { onClose: () => scroller.current?.focus() },
     )
   }
@@ -160,6 +163,7 @@ export function ViewTable({ table, truncated, onCommand, onAction }: Props) {
           {items.map((vr) => {
             const row = rows[order[vr.index]]
             const isSelected = row.id === selected
+            const buttons = inlineActions(actionsOf(row))
             return (
               <div
                 key={row.id}
@@ -188,10 +192,20 @@ export function ViewTable({ table, truncated, onCommand, onAction }: Props) {
                     </div>
                   )
                 })}
+                {buttons.length > 0 && (
+                  // On hover and on the row selected with the keyboard; the same entries are in the row's menu.
+                  <span className="ext-row-actions" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                    {buttons.map((a) => (
+                      <Button key={a.id} variant="ghost" size="sm" tabIndex={-1} className={`ext-inline-action${a.danger ? ' danger' : ''}`} onClick={() => onAction(row.id, a.id)}>
+                        {a.label}
+                      </Button>
+                    ))}
+                  </span>
+                )}
               </div>
             )
           })}
-          {order.length === 0 && <div className="grid-empty muted" style={{ top: ROW_HEIGHT * 2 }}>No rows.</div>}
+          {order.length === 0 && <div className="grid-empty muted" style={{ top: ROW_HEIGHT * 2 }}>{empty}</div>}
         </div>
       </div>
       <div className="ext-table-status muted">

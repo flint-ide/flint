@@ -1,9 +1,9 @@
 import { Button, Checkbox, FormActions, Input, Textarea } from '@flint-ide/ui'
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type MutableRefObject } from 'react'
 import type { Form, FormResult } from '../../../bindings/flint/internal/extensions/host/models'
 import { errorMessage } from '../../api/backend'
 import { Select } from '../../components/ui/Select'
-import { fieldError, fieldLabel, initialValues, parseNumber, submitValues, validateForm, type FormField } from './formModel'
+import { afterAccepted, differs, fieldError, fieldLabel, initialValues, parseNumber, submitValues, validateForm, type FormField } from './formModel'
 import { linesToList, type SchemaProperty } from './schema'
 
 interface Props {
@@ -12,6 +12,10 @@ interface Props {
   onSubmit: (values: Record<string, unknown>) => Promise<FormResult>
   /** After the extension accepted the values: the view is loaded again. */
   onAccepted: () => void
+  /** Whether a value differs from the one Flint last drew (or last sent with an accepted submit). */
+  onDirty?: (dirty: boolean) => void
+  /** Set to the form's submit, as its button would (a tab's ⌘S with `save`). */
+  submitRef?: MutableRefObject<(() => void) | null>
 }
 
 /**
@@ -20,11 +24,13 @@ interface Props {
  * value was refused, by Flint or by the extension, appear under the fields.
  * A secret field is a password input whose value Flint never gets back.
  */
-export function ViewForm({ form, onSubmit, onAccepted }: Props) {
+export function ViewForm({ form, onSubmit, onAccepted, onDirty, submitRef }: Props) {
   const fields = form.fields as unknown as FormField[]
   // The same form again (a refresh that changed nothing) keeps what was typed.
   const shape = useMemo(() => JSON.stringify(fields), [fields])
   const [values, setValues] = useState(() => initialValues(fields))
+  // What the values are compared with for the tab's unsaved dot.
+  const [base, setBase] = useState<Readonly<Record<string, unknown>>>(() => initialValues(fields))
   const [lists, setLists] = useState<Record<string, string>>({})
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set())
   const [refused, setRefused] = useState<Readonly<Record<string, string>>>({})
@@ -36,6 +42,7 @@ export function ViewForm({ form, onSubmit, onAccepted }: Props) {
 
   useEffect(() => {
     setValues(initialValues(fields))
+    setBase(initialValues(fields))
     setLists({})
     setTouched(new Set())
     setRefused({})
@@ -50,8 +57,11 @@ export function ViewForm({ form, onSubmit, onAccepted }: Props) {
   }
   const touch = (key: string) => setTouched((t) => (t.has(key) ? t : new Set(t).add(key)))
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
+  const dirty = differs(fields, values, base)
+  useEffect(() => onDirty?.(dirty), [dirty, onDirty])
+
+  const submit = async (e?: FormEvent) => {
+    e?.preventDefault()
     if (busy) return
     const invalid = validateForm(fields, values)
     setTouched(new Set(fields.map((f) => f.property.key)))
@@ -71,8 +81,9 @@ export function ViewForm({ form, onSubmit, onAccepted }: Props) {
       setProblem(res.error ?? '')
       if (Object.keys(errors).length === 0 && !res.error) {
         setNote(res.message || 'Done.')
-        // A secret that was sent is not kept in the page.
-        setValues((v) => ({ ...v, ...Object.fromEntries(fields.filter((f) => f.secret).map((f) => [f.property.key, ''])) }))
+        // A secret that was sent is not kept in the page; what was sent is no longer unsaved.
+        setValues((v) => afterAccepted(fields, v))
+        setBase(afterAccepted(fields, values))
         setTouched(new Set())
         onAccepted()
       }
@@ -82,6 +93,8 @@ export function ViewForm({ form, onSubmit, onAccepted }: Props) {
       setBusy(false)
     }
   }
+
+  if (submitRef) submitRef.current = () => void submit()
 
   return (
     <form className="ext-form" ref={root} noValidate onSubmit={(e) => void submit(e)}>

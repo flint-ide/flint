@@ -54,7 +54,8 @@ export interface ContributedTab {
   /** The TabKind that renders it. */
   view: string
   title: string
-  dirty: boolean // always false
+  /** An extension's form tab whose values differ from the ones Flint last drew. */
+  dirty: boolean
   data: unknown
 }
 

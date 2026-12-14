@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { fieldError, fieldLabel, initialValues, isDirty, parseNumber, submitValues, validateForm, type FormField } from './formModel'
+import { afterAccepted, differs, fieldError, fieldLabel, initialValues, isDirty, parseNumber, submitValues, validateForm, type FormField } from './formModel'
 
 const fields: FormField[] = [
   { property: { key: 'name', type: 'string', title: 'Name', default: '', maxLength: 10 }, value: 'Ada', required: true },
@@ -63,5 +63,24 @@ describe('form values', () => {
     assert.equal(isDirty(fields, { ...start, token: 'x' }), true)
     assert.equal(fieldLabel(fields[0]), 'Name')
     assert.equal(fieldLabel(fields[1]), 'token')
+  })
+
+  it('mark a form tab unsaved against what was drawn, then against what an accepted submit sent', () => {
+    const start = initialValues(fields)
+    const typed = { ...start, name: 'Grace', token: 'hunter2' }
+    assert.equal(differs(fields, typed, start), true)
+    const kept = afterAccepted(fields, typed)
+    assert.deepEqual([kept.name, kept.token], ['Grace', ''], 'the secret is not kept after the submit')
+    // The form came back unchanged: what the user typed stays, and the tab is no longer unsaved.
+    assert.equal(differs(fields, kept, kept), false)
+    assert.equal(differs(fields, { ...kept, notes: 'more' }, kept), true)
+  })
+
+  it('allow a multiline field up to the length Go gave it (256 Ki characters)', () => {
+    const long: FormField = { property: { key: 'body', type: 'string', default: '', maxLength: 262144 }, value: '', multiline: true }
+    assert.equal(fieldError(long, 'x'.repeat(262144)), '')
+    assert.equal(fieldError(long, 'x'.repeat(262145)), 'at most 262144 characters')
+    // A one-line field keeps the settings' 4,096.
+    assert.equal(fieldError({ ...long, property: { ...long.property, maxLength: undefined }, multiline: false }, 'x'.repeat(4097)), 'at most 4096 characters')
   })
 })

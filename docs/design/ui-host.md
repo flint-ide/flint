@@ -114,7 +114,7 @@ Like `nativeui/internal/shelldemo`: the project's folders as a file tree on the 
 - `WorkspaceAPI`: `InitialFolder`, `InitialFiles`, `OpenFolder`, `AddRoot`, `PickFolder`, `RecentFolders`, `ListDir`, `ReadFile`, `WriteFile`. Ctrl+S (⌘S) saves; a tab is dirty while its text differs from what was last read or written; closing a dirty tab asks first.
 - `TerminalAPI`: `Start`, `Write`, `Resize`, `Close`. One terminal, in the first folder; "New Terminal" starts another in its place.
 - `AppAPI`: `Quit`, `CancelQuit` (the quit handshake).
-- `extensions.API` (when the module is on): `List`, then `PendingInstall` and `Install` (as the frontend's extensions store does), and for the panels `ResolveView`, `Resolve` (a tree node's children), `ViewAction`, `Execute`, `SubmitForm`, `SetViewVisible`, through `extviews.Panel`. Declarative panels only; webview panels show extviews' placeholder. The API runs every call with Flint's own context, so a panel's cancelled call still runs to its end (its answer is dropped).
+- `extensions.API` (when the module is on): `List`, then `PendingInstall` and `Install` (as the frontend's extensions store does), and for the panels `ResolveView`, `Resolve` (a tree node's children), `ViewAction`, `ViewControl` (a toolbar control's new value), `Execute`, `SubmitForm`, `SetViewVisible`, through `extviews.Panel`. Contract 2 has no webviews: every panel is declarative, and a kind extviews doesn't draw (a contract-1 `webview` included) shows its unknown-kind message. The API runs every call with Flint's own context, so a panel's cancelled call still runs to its end (its answer is dropped).
 
 ### The seam
 

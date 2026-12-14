@@ -19,9 +19,9 @@ import { activeRoot } from '../../store/activeRoot'
 import { shellCommand } from '../../lib/shellArgs'
 import { useWorkspace } from '../../store/workspace'
 import type { PanelProps } from '../../panels/registry'
-import { contributes, contributionKey, extensionParts, isTreeView, type ExtensionInfo } from './model'
+import { contributes, contributionKey, extensionParts, isTreeView, staleTabs, type ExtensionInfo } from './model'
 import { ExtensionStatusItem } from './ExtensionStatusItem'
-import { deliverWebview, tabKeyOf } from './webviewEvents'
+import { tabKeyOf } from '../../store/editor'
 import type { ContributedTab } from '../../lib/features'
 import { loadFileTypes } from '../../store/lsp'
 import { setExtensionLanguages } from '../../lib/extensionLanguages'
@@ -60,7 +60,6 @@ export const refreshKey = (ext: string, view: string, key = '') => (key ? `${ext
 
 const ExtensionPanel = lazy(() => import('./ExtensionPanel').then((m) => ({ default: m.ExtensionPanel })))
 const DeclarativeView = lazy(() => import('./DeclarativeView').then((m) => ({ default: m.DeclarativeView })))
-const WebviewFrame = lazy(() => import('./WebviewFrame').then((m) => ({ default: m.WebviewFrame })))
 const ExtensionSettingsPage = lazy(() => import('./ExtensionSettingsPage').then((m) => ({ default: m.ExtensionSettingsPage })))
 
 // One component per contribution, made once per extension version: React keeps
@@ -68,7 +67,7 @@ const ExtensionSettingsPage = lazy(() => import('./ExtensionSettingsPage').then(
 function panelComponent(ext: ExtensionInfo, panel: ExtensionInfo['panels'][number]): ComponentType<PanelProps> {
   const Panel: ComponentType<PanelProps> = isTreeView(panel.view)
     ? () => createElement(ExtensionPanel, { ext: ext.id, view: panel.id, title: panel.title, kind: panel.view })
-    : () => createElement(DeclarativeView, { ext: ext.id, view: panel.id, title: panel.title, tabKey: '', data: null, active: true })
+    : () => createElement(DeclarativeView, { ext: ext.id, view: panel.id, title: panel.title, tabKey: '', tabId: '', data: null, active: true })
   Panel.displayName = `ExtensionPanel(${panel.id})`
   return Panel
 }
@@ -76,21 +75,8 @@ function panelComponent(ext: ExtensionInfo, panel: ExtensionInfo['panels'][numbe
 /** A table, form or chart tab view's component. */
 function viewTabComponent(ext: ExtensionInfo, view: string): ComponentType<{ tab: ContributedTab; active: boolean }> {
   const Tab = ({ tab, active }: { tab: ContributedTab; active: boolean }) =>
-    createElement(DeclarativeView, { ext: ext.id, view, title: tab.title, tabKey: tabKeyOf(tab), data: tab.data, active })
+    createElement(DeclarativeView, { ext: ext.id, view, title: tab.title, tabKey: tabKeyOf(tab), tabId: tab.id, data: tab.data, active })
   Tab.displayName = `ExtensionViewTab(${view})`
-  return Tab
-}
-
-function webviewPanelComponent(ext: ExtensionInfo, panel: ExtensionInfo['panels'][number]): ComponentType<PanelProps> {
-  const Panel = () => createElement(WebviewFrame, { ext: ext.id, view: panel.id, tabKey: '', data: null, active: true })
-  Panel.displayName = `ExtensionWebview(${panel.id})`
-  return Panel
-}
-
-function webviewTabComponent(ext: ExtensionInfo, view: string): ComponentType<{ tab: ContributedTab; active: boolean }> {
-  const Tab = ({ tab, active }: { tab: ContributedTab; active: boolean }) =>
-    createElement(WebviewFrame, { ext: ext.id, view, tabKey: tabKeyOf(tab), data: tab.data, active, tabId: tab.id })
-  Tab.displayName = `ExtensionTab(${view})`
   return Tab
 }
 
@@ -124,8 +110,6 @@ function syncContributions(list: readonly Info[]): void {
     if (installed.has(id)) continue
     const parts = extensionParts(info as ExtensionInfo, {
       panel: panelComponent,
-      webviewPanel: webviewPanelComponent,
-      webviewTab: webviewTabComponent,
       viewTab: viewTabComponent,
       statusItem: statusComponent,
       settingsPage: settingsComponent,
@@ -154,6 +138,13 @@ function syncContributions(list: readonly Info[]): void {
   useExtensions.setState({ conflicts })
 }
 
+/** Closes contributed tabs whose extension is installed but has no such tab view (any more). */
+function dropStaleTabs(): void {
+  const { list, loaded } = useExtensions.getState()
+  if (!loaded) return
+  for (const id of staleTabs(list as readonly ExtensionInfo[], useEditor.getState().tabs)) useEditor.getState().closeTab(id)
+}
+
 // ---------- loading and actions ----------
 
 function statusFrom(list: readonly Info[]): ExtensionsState['status'] {
@@ -180,6 +171,7 @@ export function loadExtensions(rescan = false): Promise<void> {
       syncContributions(list)
       setExtensionLanguages(list.filter((i) => i.enabled && i.state !== 'invalid').flatMap((i) => i.languages ?? []))
       setExtensionTools(list)
+      dropStaleTabs()
       void loadFileTypes() // an extension's language may have a server
       resyncDocuments() // an extension came, went or changed: who decorates which open file
     })
@@ -291,12 +283,15 @@ export function subscribeExtensions(): () => void {
     EventsOn('extensions:openFile', (e: { path: string; line?: number }) =>
       useEditor.getState().openFile(e.path, e.line ? { line: e.line, from: 0, to: 0 } : undefined),
     ),
-    EventsOn('extensions:webview', (e: { extension: string; view: string; key?: string; message: unknown }) => void deliverWebview(e)),
     EventsOn('extensions:openTab', (e: { extension: string; view: string; key: string; title: string; data?: unknown }) =>
       useEditor.getState().openContributed(e.view, e.key, e.title, e.data ?? null),
     ),
     EventsOn('extensions:openTerminal', (e: OpenTerminalEvent) => openExtensionTerminal(e)),
     subscribeDocuments(),
+    // A restored tab of a tab view its extension no longer has (a contract-1 webview tab) is closed.
+    useEditor.subscribe((s, prev) => {
+      if (s.tabs !== prev.tabs) dropStaleTabs()
+    }),
     // A decoration set turned off disappears at once; Go then tells the extension.
     useSettings.subscribe((s, prev) => {
       if (s.settings.extensions !== prev.settings.extensions) syncDecorationSets()

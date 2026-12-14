@@ -299,6 +299,14 @@ export const httpTabId = (path: string) => `http:${path}`
 export const pullRequestTabId = (root: string, number: number) => `pr:${root}#${number}`
 export const ciLogTabId = (root: string, runId: number, jobId: number) => `cilog:${root}#${runId}/${jobId}`
 export const pullRequestDiffTabId = (root: string, number: number, path: string) => `prdiff:${root}#${number}:${path}`
+/** A contributed tab of a tab view (an extension's or a feature's), by its key. */
+export const contributedTabId = (view: string, key: string) => `contrib:${view}:${key}`
+
+/** The key of a contributed tab, from its id (view ids never contain ':'). */
+export function tabKeyOf(tab: { id: string; view: string }): string {
+  const prefix = `contrib:${tab.view}:`
+  return tab.id.startsWith(prefix) ? tab.id.slice(prefix.length) : ''
+}
 const baseName = (path: string) => path.split('/').pop() ?? path
 
 let revealSeq = 0
@@ -516,7 +524,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
 
   openContributed: (view, key, title, data = null) =>
     set((s) => {
-      const id = `contrib:${view}:${key}`
+      const id = contributedTabId(view, key)
       const tab: ContributedTab = { id, kind: 'contrib', view, title, data, dirty: false }
       if (s.tabs.some((t) => t.id === id)) return { tabs: s.tabs.map((t) => (t.id === id ? tab : t)), ...activate(s, id) }
       return { tabs: insertAfterActive(s.tabs, s.activeId, tab), ...activate(s, id) }
@@ -644,6 +652,9 @@ export function registerSaver(tabId: string, save: () => Promise<void>): () => v
     if (savers.get(tabId) === save) savers.delete(tabId)
   }
 }
+
+/** Whether the tab has a saver (a file, a scratchpad, an extension's form with `save`). */
+export const hasSaver = (tabId: string) => savers.has(tabId)
 
 export async function saveTab(tabId: string): Promise<void> {
   await savers.get(tabId)?.()

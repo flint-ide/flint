@@ -3,12 +3,14 @@
 // set stays fixed; only the drawing is Lucide's. Pure data: Icon.tsx renders them.
 import {
   ArrowDownUp,
+  CircleSmall,
   Cloud,
   Database,
   Files,
   GitBranch,
   GitFork,
   Pencil,
+  Plus,
   Puzzle,
   Search,
   Ship,
@@ -18,6 +20,8 @@ import {
   SquareCheck,
   SquareKanban,
   SquareTerminal,
+  Star,
+  TriangleAlert,
   Workflow,
   type LucideIcon,
 } from '@flint-ide/ui/icons'
@@ -40,6 +44,12 @@ export const ICONS = {
   workflow: Workflow, // the Workflows panel and run tab
   agents: Sparkles, // ✦ the Agents panel
   puzzle: Puzzle, // extensions, and panels whose icon Flint doesn't know
+  // Since extension contract 2 (site/extensions/protocol.md): also for items, tab views and toolbar buttons.
+  dot: CircleSmall, // ● filled (Icon.tsx); an item with a severity and no icon
+  star: Star, // ★
+  plus: Plus, // +
+  alert: TriangleAlert, // ⚠
+  sparkles: Sparkles, // ✦
 } as const satisfies Record<string, LucideIcon>
 
 export type IconName = keyof typeof ICONS

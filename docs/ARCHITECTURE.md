@@ -197,14 +197,17 @@ internal/extensions/manifest   flint-extension.json: parsing, id and path rules,
 internal/egress                the allowlist CONNECT proxy of a confined agent (agentTasks.sandboxNetwork "allowlist")
 internal/jsonrpc               newline-delimited JSON-RPC 2.0, both directions, size caps, $/cancelRequest
 internal/extensions/host       discovery, lazy start, initialize, idle stop, crash policy, host methods + permissions, install/uninstall, log;
-                               view models checked and bounded before the web view sees them (views.go: tree, list; richviews.go: table, form, chart)
+                               view models checked and bounded before the web view sees them (views.go: tree, list; richviews.go: table, form, chart;
+                               toolbar.go: toolbar controls, banners, ViewControl). Contract 2: no webviews, Flint draws every view
 internal/extensions/index      the signed extension index: format, Ed25519 signature, bounded https download, safe tar.gz unpacking, building (cmd/flint-extindex)
 internal/extensions/sources    extra catalogs (extensions.sources): validation, identity, merging with the default ids, trust; pure, wired by features/extensions/sources.go
 internal/extensions/sandbox    the OS sandbox of extension processes: policy, Landlock rules + seccomp filter (Linux), sandbox-exec profile (macOS), the launcher
 internal/features/extensions   the level-1 module: "extensions" settings section, ExtensionsAPI, MCP tools, hooks
 frontend/src/features/extensions   contributions per extension (extension:<id>), ExtensionPanel (tree, list), DeclarativeView (table, form, chart;
-                               logic in lib/viewTable.ts, lib/chartScale.ts, formModel.ts), generated Settings page, Settings ▸ Extensions
-cmd/flint-webview              builds a webview page (TSX) with @flint-ide/ui (ui/) into one self-contained HTML file
+                               logic in lib/viewTable.ts, lib/chartScale.ts, formModel.ts), ViewChrome (toolbar, banners; viewModel.ts: filter,
+                               toolbar state, tree rows with inline children), generated Settings page, Settings ▸ Extensions
+cmd/flint-webview              left over from contract 1 (webview pages, which contract 2 removed): bundles a TSX page with @flint-ide/ui;
+                               whether it and ui/css/webview.css go is open (docs/design/extension-views-without-webviews.md)
 examples/extensions/stats      an example extension in Go (stdlib): tree and table panels, a chart tab; built and driven by host's conformance test
 examples/extensions/todos      an example of editor decorations and a quick fix, with its own conformance test
 examples/extensions/hello      the smallest extension (a list panel, a command): the guide's starting point, with a conformance test

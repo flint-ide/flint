@@ -13,7 +13,7 @@ import { requestCloseTab } from '../components/editor/EditorArea'
 import { useWorkspace } from '../store/workspace'
 import { PANELS } from '../panels'
 import { panelCommands } from '../panels/registry'
-import { saveTab, useEditor, viewFor, type Tab } from '../store/editor'
+import { hasSaver, saveTab, useEditor, viewFor, type Tab } from '../store/editor'
 import { toggleTerminal, useTerminal } from '../store/terminal'
 import { openBackgroundTerminals, useBackgroundTerminals } from '../store/backgroundTerminals'
 import { openMachinePicker } from '../store/machines'
@@ -192,7 +192,9 @@ function appCommands(): Command[] {
     { id: 'editor.find', title: 'Find in File…', category: 'Editor', hintKeys: 'Mod+F', keywords: 'search replace', when: hasEditor, run: () => pressInEditor('Mod+F') },
     {
       id: 'editor.save', title: 'Save', category: 'Editor', hintKeys: 'Mod+S',
-      when: () => ['file', 'scratch'].includes(activeTab()?.kind ?? ''), run: () => saveTab(useEditor.getState().activeId ?? ''),
+      // An extension's form tab with `save` registers a saver: Save submits it.
+      when: () => ['file', 'scratch'].includes(activeTab()?.kind ?? '') || (activeTab()?.kind === 'contrib' && hasSaver(activeTab()?.id ?? '')),
+      run: () => saveTab(useEditor.getState().activeId ?? ''),
     },
     {
       id: 'editor.closeTab', title: 'Close Tab', category: 'Editor', keys: 'Mod+W',

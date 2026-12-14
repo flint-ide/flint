@@ -60,8 +60,17 @@ export function parseNumber(draft: string): unknown {
 
 /** Whether the form differs from what it was loaded with. */
 export function isDirty(fields: readonly FormField[], values: FormValues): boolean {
-  const start = initialValues(fields)
-  return fields.some((f) => JSON.stringify(values[f.property.key]) !== JSON.stringify(start[f.property.key]))
+  return differs(fields, values, initialValues(fields))
+}
+
+/** Whether a field's value differs between a and b (a form tab's unsaved dot: against what Flint last drew or last sent). */
+export function differs(fields: readonly FormField[], a: FormValues, b: FormValues): boolean {
+  return fields.some((f) => JSON.stringify(a[f.property.key]) !== JSON.stringify(b[f.property.key]))
+}
+
+/** The values kept after an accepted submit: what was sent, secrets emptied (Flint keeps none). */
+export function afterAccepted(fields: readonly FormField[], values: FormValues): Record<string, unknown> {
+  return { ...values, ...Object.fromEntries(fields.filter((f) => f.secret).map((f) => [f.property.key, ''])) }
 }
 
 /** A field's label: its title, else its id. */

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { contributionKey, extensionParts, EXTENSION_ORDER, isTabView, isTreeView, themeContributions, type Deps, type ExtensionInfo } from './model'
+import { contributionKey, extensionParts, EXTENSION_ORDER, isTabView, isTreeView, staleTabs, themeContributions, type Deps, type ExtensionInfo } from './model'
 import type { Command } from '../../lib/commands'
 
 const info: ExtensionInfo = {
@@ -28,8 +28,6 @@ function deps(existing: readonly Command[] = []): Deps & { ran: string[]; shown:
     switched,
     existing,
     panel: () => () => null,
-    webviewPanel: () => () => null,
-    webviewTab: () => () => null,
     viewTab: () => () => null,
     statusItem: () => () => null,
     settingsPage: () => () => null,
@@ -117,40 +115,12 @@ describe('extension themes', () => {
   })
 })
 
-describe('webview contributions', () => {
-  it('draws webview panels with the frame and turns tab views into restorable tab kinds', () => {
-    const marks: string[] = []
-    const d = {
-      ...deps(),
-      webviewPanel: (_e: unknown, p: { id: string }) => (marks.push(`panel ${p.id}`), () => null),
-      webviewTab: (_e: unknown, v: string) => (marks.push(`tab ${v}`), () => null),
-    }
-    const parts = extensionParts(
-      {
-        ...info,
-        panels: [{ id: 'acme.jira.board', title: 'Board', icon: 'database', order: 1, view: 'webview' }],
-        tabViews: [
-          { id: 'acme.jira.issue', title: 'Issue', icon: 'database', view: 'webview', restore: true },
-          { id: 'acme.jira.future', title: 'Later', view: 'canvas' },
-        ],
-      },
-      d,
-    )
-    assert.deepEqual(marks, ['panel acme.jira.board', 'tab acme.jira.issue'])
-    assert.deepEqual(
-      parts.contributions.tabKinds?.map((k) => [k.id, k.icon, k.restore]),
-      [['acme.jira.issue', 'database', true]],
-    )
-  })
-})
-
 describe('declarative views', () => {
   it('draws table, form and chart panels like other panels and their tab views with the view component', () => {
     const marks: string[] = []
     const d = {
       ...deps(),
       panel: (_e: unknown, p: { id: string; view: string }) => (marks.push(`panel ${p.id} ${p.view}`), () => null),
-      webviewTab: (_e: unknown, v: string) => (marks.push(`webview ${v}`), () => null),
       viewTab: (_e: unknown, v: string) => (marks.push(`tab ${v}`), () => null),
     }
     const parts = extensionParts(
@@ -163,19 +133,35 @@ describe('declarative views', () => {
         tabViews: [
           { id: 'acme.jira.board', title: 'Board', view: 'table', restore: true },
           { id: 'acme.jira.comment', title: 'Comment', view: 'form' },
-          { id: 'acme.jira.page', title: 'Page', view: 'webview' },
+          { id: 'acme.jira.page', title: 'Page', view: 'webview' }, // contract 1: Go refuses the manifest; never a tab kind
           { id: 'acme.jira.cards', title: 'Cards', view: 'cards' },
           { id: 'acme.jira.tree', title: 'Tree', view: 'tree' },
         ],
       },
       d,
     )
-    assert.deepEqual(marks, ['panel acme.jira.table table', 'panel acme.jira.trend chart', 'tab acme.jira.board', 'tab acme.jira.comment', 'webview acme.jira.page'])
+    assert.deepEqual(marks, ['panel acme.jira.table table', 'panel acme.jira.trend chart', 'tab acme.jira.board', 'tab acme.jira.comment'])
     assert.deepEqual(
       parts.contributions.tabKinds?.map((k) => [k.id, k.restore]),
-      [['acme.jira.board', true], ['acme.jira.comment', false], ['acme.jira.page', false]],
+      [['acme.jira.board', true], ['acme.jira.comment', false]],
     )
     assert.deepEqual(parts.contributions.panels?.map((p) => p.id), ['acme.jira.table', 'acme.jira.trend'])
+  })
+
+  it('drops restored tabs of tab views the installed extension no longer declares (contract-1 webviews)', () => {
+    const list = [
+      { id: 'acme.jira', tabViews: [{ id: 'acme.jira.board', title: 'Board', view: 'table' }, { id: 'acme.jira.page', title: 'Page', view: 'webview' }] },
+      { id: 'acme.old' }, // refused manifest: no tab views
+    ]
+    const tabs = [
+      { id: 'contrib:acme.jira.board:1', kind: 'contrib', view: 'acme.jira.board' },
+      { id: 'contrib:acme.jira.page:1', kind: 'contrib', view: 'acme.jira.page' },
+      { id: 'contrib:acme.old.panel:k', kind: 'contrib', view: 'acme.old.panel' },
+      { id: 'contrib:other.ext.view:k', kind: 'contrib', view: 'other.ext.view' }, // not installed (yet): kept
+      { id: 'contrib:projects.board:/p', kind: 'contrib', view: 'projects.board' }, // a feature's
+      { id: 'file:/a.go', kind: 'file' },
+    ]
+    assert.deepEqual(staleTabs(list, tabs), ['contrib:acme.jira.page:1', 'contrib:acme.old.panel:k'])
   })
 
   it('knows which views are rows and which may be tabs', () => {

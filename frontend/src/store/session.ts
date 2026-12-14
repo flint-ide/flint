@@ -5,8 +5,7 @@ import { MAX_TAB_DATA, SESSION_BUDGET, SESSION_LIMIT, SNAPSHOT_VERSION, chatsNee
 import { sessionSaver } from '../lib/sessionSave'
 import * as Diagnostics from '../../bindings/flint/diagnosticsapi'
 import { tabKind } from '../lib/contributions'
-import { tabKeyOf, webviewTabId } from '../features/extensions/webviewEvents'
-import { diffTabId, fileTabId, historyTabId, remoteFileTabId, revisionDiffTabId, scratchTabId, useEditor, viewFor, type Tab } from './editor'
+import { contributedTabId, diffTabId, fileTabId, historyTabId, remoteFileTabId, revisionDiffTabId, scratchTabId, tabKeyOf, useEditor, viewFor, type Tab } from './editor'
 import { addressName, remoteUri } from '../lib/remoteUri'
 import { recentOutput, terminalTabId, TerminalBackend, useTerminal } from './terminal'
 import { chatTabId, useAgentChat } from './agentChat'
@@ -252,7 +251,7 @@ async function apply(root: string, snap: Snapshot, roots: string[]): Promise<voi
         break
       case 'contrib': {
         // Shown as soon as its extension's tab kind is contributed (after the extensions load).
-        const id = webviewTabId(t.view, t.key)
+        const id = contributedTabId(t.view, t.key)
         editor.addTab({ id, kind: 'contrib', view: t.view, title: t.title, data: t.data ?? null, dirty: false })
         ids.push(id)
         break

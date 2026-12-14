@@ -22,7 +22,7 @@ export interface ExtensionInfo {
   commands: readonly { id: string; title: string; category?: string; keys?: string }[]
   panels: readonly { id: string; title: string; icon: string; order: number; view: string }[]
   statusItems: readonly { id: string; order: number }[]
-  /** Tab views (webviews and declarative views); missing from an older backend. */
+  /** Tab views (declarative table, form and chart views); missing from an older backend. */
   tabViews?: readonly { id: string; title: string; icon?: string; view: string; restore?: boolean }[]
   settings: { title?: string; properties: readonly SchemaProperty[] } | null
   /** Editor decoration sets; missing from an older backend. */
@@ -36,10 +36,6 @@ export const EXTENSION_ORDER = 1000
 
 export interface Deps {
   panel: (ext: ExtensionInfo, panel: ExtensionInfo['panels'][number]) => ComponentType<PanelProps>
-  /** A "webview" panel's component. */
-  webviewPanel: (ext: ExtensionInfo, panel: ExtensionInfo['panels'][number]) => ComponentType<PanelProps>
-  /** A "webview" tab view's component. */
-  webviewTab: (ext: ExtensionInfo, view: string) => ComponentType<{ tab: ContributedTab; active: boolean }>
   /** A declarative (table, form, chart) tab view's component. */
   viewTab: (ext: ExtensionInfo, view: string) => ComponentType<{ tab: ContributedTab; active: boolean }>
   statusItem: (ext: ExtensionInfo, item: string) => ComponentType
@@ -120,7 +116,7 @@ export function extensionParts(info: ExtensionInfo, deps: Deps): Parts {
     title: p.title,
     icon: isIconName(p.icon) ? p.icon : 'puzzle',
     order: EXTENSION_ORDER + p.order,
-    component: p.view === 'webview' ? deps.webviewPanel(info, p) : deps.panel(info, p),
+    component: deps.panel(info, p),
     shortcutCommand: `view.${p.id}`,
     command: false, // its "Show …" command is below, under the extension's name
   }))
@@ -132,12 +128,12 @@ export function extensionParts(info: ExtensionInfo, deps: Deps): Parts {
     ? [{ id: `extension:${info.id}`, label: info.settings.title || info.name, order: EXTENSION_ORDER, component: deps.settingsPage(info) }]
     : []
   const tabKinds: TabKind[] = (info.tabViews ?? [])
-    .filter((t) => t.view === 'webview' || isTabView(t.view))
+    .filter((t) => isTabView(t.view))
     .map((t) => ({
       id: t.id,
       icon: t.icon && isIconName(t.icon) ? t.icon : undefined,
       restore: !!t.restore,
-      component: t.view === 'webview' ? deps.webviewTab(info, t.id) : deps.viewTab(info, t.id),
+      component: deps.viewTab(info, t.id),
     }))
   const decorationSets: DecorationSetContribution[] = (info.decorationSets ?? []).map((s) => ({
     id: s.id,
@@ -159,6 +155,22 @@ export function extensionParts(info: ExtensionInfo, deps: Deps): Parts {
     })
   }
   return { contributions: { panels, statusItems, settingsPages, tabKinds, themes: themeContributions(info), decorationSets }, commands, conflicts }
+}
+
+/**
+ * The ids of contributed tabs that belong to an installed extension (the view id
+ * starts with its id) which declares no table, form or chart tab view of that id:
+ * a tab saved by an older version, such as a contract-1 webview tab. They are
+ * dropped instead of showing "… is not available".
+ */
+export function staleTabs(list: readonly Pick<ExtensionInfo, 'id' | 'tabViews'>[], tabs: readonly { id: string; kind: string; view?: string }[]): string[] {
+  return tabs.flatMap((t) => {
+    if (t.kind !== 'contrib' || !t.view) return []
+    const view = t.view
+    const owner = list.find((i) => view.startsWith(`${i.id}.`))
+    if (!owner) return []
+    return (owner.tabViews ?? []).some((v) => v.id === view && isTabView(v.view)) ? [] : [t.id]
+  })
 }
 
 /** Why an extension's default shortcut can't be used ('' when it can). */

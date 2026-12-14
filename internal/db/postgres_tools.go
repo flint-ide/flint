@@ -187,8 +187,7 @@ func (s *pgSession) ApplyEdits(ctx context.Context, batch EditBatch) (*EditResul
 	}
 	res := &EditResult{Statements: len(stmts), SQL: PreviewSQL(stmts)}
 	for i, st := range stmts {
-		args := make([]any, 0, len(st.Args)+1)
-		args = append(args, pgx.QueryExecModeExec)
+		args := []any{pgx.QueryExecModeExec}
 		for _, a := range st.Args {
 			if a == nil {
 				args = append(args, nil)

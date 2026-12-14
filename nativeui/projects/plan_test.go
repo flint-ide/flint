@@ -71,9 +71,14 @@ func TestPlanWithAgent(t *testing.T) {
 		settingstest.Frame(s, &r) // the goal has the focus
 		r.Queue(key.EditEvent{Text: "Add rate limits"})
 		settingstest.Frame(s, &r)
+	})
+	// ⌘↵ until it is sent (the agents are read off the UI goroutine first).
+	h.Eventually(t, func() bool {
+		// cond runs on the UI goroutine.
 		r.Queue(key.Event{Name: key.NameReturn, Modifiers: key.ModShortcut, State: key.Press})
 		settingstest.Frame(s, &r)
 		settingstest.Frame(s, &r)
+		return len(asks) == 1
 	})
 	h.Eventually(t, func() bool { return len(asks) == 1 })
 	h.Eventually(t, func() bool { return a.Dialog() == "" })

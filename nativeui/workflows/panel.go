@@ -81,7 +81,7 @@ func (p *panel) moreMenu() []shell.MenuItem {
 	items := []shell.MenuItem{
 		{Label: "Run Workflow…", Run: func() { a.OpenRunDialog("", "") }},
 		{Label: "New Workflow…", Run: a.OpenNewDialog},
-		{Label: "Coordinate with Agent…", Run: func() { a.notYet("Coordinate with Agent") }},
+		{Label: "Coordinate with Agent…", Run: a.OpenCoordinateDialog},
 	}
 	if _, ok := a.s.Commands.Get("projects.board"); ok {
 		items = append(items, shell.MenuItem{Separator: true}, shell.MenuItem{Label: "Open project board", Run: func() { a.s.Commands.Run("projects.board") }})

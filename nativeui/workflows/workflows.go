@@ -1,8 +1,8 @@
 // Package workflows is the Workflows area of the native window
 // (frontend/src/features/workflows): the Workflows panel with the runs, the
 // workflows of the active folder and the schedules; the run tab that steers
-// one run; the diagram tab of a workflow; Run Workflow…, New Workflow… and
-// Send back…; the status bar item of the runs that wait for you.
+// one run; the diagram tab of a workflow; Run Workflow…, New Workflow…,
+// Send back… and Coordinate with Agent…; the status bar item of the runs that wait for you.
 package workflows
 
 import (
@@ -57,6 +57,11 @@ type Backend interface {
 	TaskWorktree(task string) (string, error)
 	// OpenURL opens a pull request in the browser.
 	OpenURL(url string) error
+	// AgentChoices are the agents Coordinate with Agent… and a schedule
+	// offer (AgentPicker.tsx).
+	AgentChoices() agents.AgentChoices
+	// CoordinatePrompt is the feature's CoordinatePrompt.
+	CoordinatePrompt(dir, goal string) (fw.CoordinatePrompt, error)
 }
 
 // The events this area takes from the bus (the host decodes them).
@@ -134,7 +139,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 		cmd("workflows.run", "Run Workflow…", "start new task", func() { a.OpenRunDialog("", "") }),
 		cmd("workflows.new", "New Workflow…", "create write file markdown", a.OpenNewDialog),
 		cmd("workflows.diagram", "Show Workflow Diagram…", "diagram graph visual flow canvas", func() { a.ShowDiagram("", "") }),
-		cmd("workflows.coordinate", "Coordinate with Agent…", "coordinator orchestrate manage runs agents main bot goal", func() { a.notYet("Coordinate with Agent") }),
+		cmd("workflows.coordinate", "Coordinate with Agent…", "coordinator orchestrate manage runs agents main bot goal", a.OpenCoordinateDialog),
 	)
 	s.AddStatusItem(shell.BarItem{ID: "workflows", Side: shell.Left, Order: 50, Icon: "workflow",
 		Text: func() string {
@@ -188,10 +193,6 @@ const keywords = "pipeline sop steps automation review gate approve run loop age
 func (a *Area) Start() {
 	a.LoadRuns()
 	a.LoadSchedules()
-}
-
-func (a *Area) notYet(what string) {
-	a.s.Toast("Not in the native window yet ("+what+")", shell.ToastInfo)
 }
 
 func (a *Area) toastErr(err error) { a.s.Toast(err.Error(), shell.ToastError) }
@@ -491,8 +492,9 @@ func (a *Area) CreateWorkflow(dir, name string, done func(string)) {
 	})
 }
 
-// TrustFolder trusts the folder (asked first), so its workflows are offered.
-func (a *Area) TrustFolder(dir string) {
+// TrustFolder trusts the folder (asked first), so its workflows are
+// offered; after, if given, runs once it is trusted.
+func (a *Area) TrustFolder(dir string, after ...func()) {
 	a.s.Confirm("Trust the folder "+dir+"?\n\nIts workflows can then be run, and the steps run in a worktree of it. Trust is for the whole folder from now on: its hooks, settings and language servers run too. Trust it only if you trust its authors.", "Trust Folder", func(ok bool) {
 		if !ok {
 			return
@@ -500,6 +502,11 @@ func (a *Area) TrustFolder(dir string) {
 		shell.Go(a.s, func() (struct{}, error) { return struct{}{}, a.b.TrustFolder(dir) }, func(_ struct{}, err error) {
 			a.toastIfErr(err)
 			a.LoadList(dir)
+			if err == nil {
+				for _, f := range after {
+					f()
+				}
+			}
 		})
 	})
 }

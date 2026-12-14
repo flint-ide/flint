@@ -29,6 +29,9 @@ type fake struct {
 	calls    []string
 	started  []fw.StartRequest
 	answered []string
+	// CoordinatePrompt's answer.
+	toolOff  bool
+	coordErr error
 }
 
 func (f *fake) Runs() []fw.RunView {

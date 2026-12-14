@@ -4,13 +4,15 @@ package main
 
 import (
 	fw "flint/internal/features/workflows"
+	nativeagents "flint/nativeui/agents"
 	nativeworkflows "flint/nativeui/workflows"
 )
 
 // The workflows area (nativeui/workflows): the Workflows panel, the run and
 // diagram tabs and the status item, on the workflows feature's API (no API:
 // the module is off, nothing is shown), AgentChatAPI's agents and answers,
-// AgentAPI's preferred agent, WorkspaceAPI's trust and TaskAPI's worktrees.
+// AgentAPI's preferred agent, AgentDefsAPI's definitions, WorkspaceAPI's trust
+// and TaskAPI's worktrees.
 
 func init() {
 	registerGioArea(gioArea{name: "workflows", order: 16, install: func(env *gioAreaEnv) func() {
@@ -22,7 +24,7 @@ func init() {
 		if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 {
 			return nil
 		}
-		a := nativeworkflows.Install(env.shell, gioWorkflows{API: api, chat: chat, agent: agent, ws: ws, tasks: tasks, app: env.host.app})
+		a := nativeworkflows.Install(env.shell, gioWorkflows{API: api, chat: chat, agent: agent, ws: ws, tasks: tasks, app: env.host.app, agents: gioAgentChoicesOf(env)})
 		return a.Start
 	}})
 	gioEvent(fw.EventChanged, func(id string) any { return nativeworkflows.Changed{RunID: id} })
@@ -37,7 +39,11 @@ type gioWorkflows struct {
 	ws    *WorkspaceAPI
 	tasks *TaskAPI
 	app   *App
+	// agents reads what an agent picker offers (gioAgentChoicesOf).
+	agents func() nativeagents.AgentChoices
 }
+
+func (g gioWorkflows) AgentChoices() nativeagents.AgentChoices { return g.agents() }
 
 // Agents: the default agent, else the preferred one, else the first
 // installed (AgentPicker.tsx useDefaultAgent).

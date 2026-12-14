@@ -7,6 +7,7 @@ import (
 
 	as "flint/internal/agentsession"
 	"flint/internal/usage"
+	"flint/nativeui/app"
 	sess "flint/nativeui/session"
 	"flint/nativeui/shell"
 )
@@ -38,6 +39,9 @@ type session struct {
 	// saved is the transcript as saved, for savedVersion of the chat.
 	saved        *sess.ChatState
 	savedVersion int
+	// inTurn: the chat is in a turn, for what its events mean to the user
+	// (lib/chatAnnouncer.ts).
+	inTurn bool
 }
 
 // Chat returns the transcript of a chat (tests, views); nil when unknown.
@@ -112,6 +116,7 @@ func (a *Area) agentEvent(e as.Event) {
 	if c == nil {
 		return // closed meanwhile, or not this window's
 	}
+	a.announce(id, c, e)
 	wasBusy, n, totals := c.chat.Busy, len(c.chat.Items), c.chat.Totals
 	if !c.chat.Apply(e) {
 		return
@@ -259,6 +264,7 @@ func (c *session) dispose() {
 	a.unsettle(id)
 	remote := a.rid(id)
 	a.unlink(id)
+	a.s.Bus.Publish(app.TabNeedsClosed{Tab: ChatTabID(id)})
 	if !c.dormant {
 		go func() { _ = a.b.Stop(remote) }()
 	}

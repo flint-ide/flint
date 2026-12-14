@@ -226,6 +226,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 	shell.Subscribe(s.Bus, func(UsageChanged) { a.usageChanged() })
 	shell.Subscribe(s.Bus, a.usageAlert)
 	shell.Subscribe(s.Bus, a.terminalAgent)
+	shell.Subscribe(s.Bus, a.noteInChat)
 	shell.Subscribe(s.Bus, func(e files.Changed) { a.tasks.filesChanged(a, e.Paths) })
 	a.subscribeRequests()
 	shell.Subscribe(s.Bus, func(e shell.WorkspaceChanged) {

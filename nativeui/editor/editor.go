@@ -242,12 +242,23 @@ func (e *Editor) SetHighlighter(h syntax.Highlighter) {
 	e.hl.Reset(e.doc.Buffer())
 }
 
-// SetTheme replaces the theme; the next frame is drawn with it. The editor
-// notices a new *Theme, not changes made to the old one in place.
+// SetTheme replaces the theme; the next frame is drawn with it. Changes made
+// to the theme in place (shell.SetTheme) are noticed too.
 func (e *Editor) SetTheme(th *theme.Theme) {
 	if th != nil {
 		e.th = th
 	}
+}
+
+// paletteStale reports whether a syntax colour of the theme changed in place
+// since the palette was made (Settings ▸ Appearance switching the theme).
+func (e *Editor) paletteStale() bool {
+	for k := syntax.Kind(0); k < syntax.NumKinds; k++ {
+		if e.palette[k] != e.th.Color(k.ThemeVar()) {
+			return true
+		}
+	}
+	return false
 }
 
 // Changed reports whether the text changed since the last call.
@@ -338,7 +349,7 @@ func (e *Editor) metrics(gtx layout.Context) {
 		}
 		e.ime.sentValid = false
 	}
-	if e.paletteFrom != e.th || e.palette == nil {
+	if e.paletteFrom != e.th || e.palette == nil || e.paletteStale() {
 		e.palette = make([]color.NRGBA, syntax.NumKinds)
 		for k := syntax.Kind(0); k < syntax.NumKinds; k++ {
 			e.palette[k] = e.th.Color(k.ThemeVar())

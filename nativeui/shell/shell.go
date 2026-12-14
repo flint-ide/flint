@@ -91,6 +91,7 @@ type Shell struct {
 
 	pointerTag int
 	pointer    image.Point // the last pointer position, window coordinates
+	keyCapture bool        // SetKeyCapture: no shortcuts are dispatched
 
 	mu   sync.Mutex
 	clip *string
@@ -106,14 +107,7 @@ func New(o Options) *Shell {
 	s.Glyphs = editor.NewGlyphCache(s.MonoFace, 0)
 	s.Mat = material.NewTheme()
 	s.Mat.Shaper = s.UIShaper
-	s.Mat.Palette = material.Palette{
-		Bg: s.Color("--bg-editor"), Fg: s.Color("--fg"),
-		ContrastBg: s.Color("--accent"), ContrastFg: s.Color("--accent-fg"),
-	}
-	s.Mat.TextSize = unit.Sp(13)
-	if o.Theme.UISize > 0 {
-		s.Mat.TextSize = unit.Sp(o.Theme.UISize)
-	}
+	s.matFromTheme()
 	s.Bus = NewBus(s.Post)
 	s.Commands = NewCommands(o.Mac)
 	s.Dialogs = o.Dialogs
@@ -125,6 +119,41 @@ func New(o Options) *Shell {
 	s.registerOwnCommands()
 	return s
 }
+
+// matFromTheme sets the material theme's palette and text size from Theme.
+func (s *Shell) matFromTheme() {
+	s.Mat.Palette = material.Palette{
+		Bg: s.Color("--bg-editor"), Fg: s.Color("--fg"),
+		ContrastBg: s.Color("--accent"), ContrastFg: s.Color("--accent-fg"),
+	}
+	s.Mat.TextSize = unit.Sp(13)
+	if s.Theme.UISize > 0 {
+		s.Mat.TextSize = unit.Sp(s.Theme.UISize)
+	}
+}
+
+// SetTheme makes t the window's palette (Settings ▸ Appearance). The
+// values are copied into the *theme.Theme the shell was made with, so every
+// widget holding s.Theme draws the next frame with them; Mat follows.
+func (s *Shell) SetTheme(t *theme.Theme) {
+	if t == nil {
+		return
+	}
+	*s.Theme = *t
+	s.matFromTheme()
+	s.Invalidate()
+}
+
+// SetKeyCapture turns the shortcut dispatcher off (on) or back on: while it
+// is off every key goes to the focused widget, as while the keymap editor
+// records a shortcut (lib/commands.ts setKeyCapture).
+func (s *Shell) SetKeyCapture(on bool) {
+	s.keyCapture = on
+	s.Invalidate()
+}
+
+// KeyCapture reports whether SetKeyCapture turned the dispatcher off.
+func (s *Shell) KeyCapture() bool { return s.keyCapture }
 
 // Post runs f on the UI goroutine before the next frame; safe from any
 // goroutine. Without a host (tests) f runs at once.
@@ -222,7 +251,7 @@ func (s *Shell) Layout(gtx C) D {
 	}
 	s.tip.begin()
 	dlg := s.Dialogs.current()
-	if dlg == nil && s.picker == nil && !s.menu.open {
+	if dlg == nil && s.picker == nil && !s.menu.open && !s.keyCapture {
 		s.dispatchKeys(gtx)
 	}
 	size := gtx.Constraints.Max

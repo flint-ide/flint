@@ -243,3 +243,38 @@ jobs:
 
       - name: Smoke test (a real daemon; the build with cgo stops at its guard)
         run: scripts/headless-smoke.sh
+
+  # The native (Gio) UI kit: its own module (nativeui/go.mod), so the jobs
+  # above don't build it. Packages from Gio's own CI (.builds/linux.yml in
+  # gioui.org), as in spikes/gio/phase0b/README.md.
+  nativeui:
+    name: Native UI kit (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: nativeui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: nativeui/go.mod
+
+      - name: Install Gio's headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libwayland-dev libx11-dev libx11-xcb-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libegl1-mesa-dev libgles2-mesa-dev libffi-dev libxcursor-dev \
+            libxfixes-dev libvulkan-dev
+
+      - name: gofmt
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: Tests (race)
+        run: go test -race ./...

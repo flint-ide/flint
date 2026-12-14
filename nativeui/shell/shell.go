@@ -259,7 +259,8 @@ func (s *Shell) Layout(gtx C) D {
 	s.tip.begin()
 	dlg := s.Dialogs.current()
 	s.overlays.frame(s)
-	if dlg == nil && s.picker == nil && !s.menu.open && !s.keyCapture && s.prompt == nil && len(s.modals) == 0 {
+	dispatched := !s.keysHeld()
+	if dispatched {
 		s.dispatchKeys(gtx)
 	}
 	size := gtx.Constraints.Max
@@ -304,7 +305,37 @@ func (s *Shell) Layout(gtx C) D {
 	if dlg != nil {
 		s.Dialogs.layout(gtx, s, dlg)
 	}
+	if !dispatched {
+		s.lateKeys(gtx)
+	}
 	return D{Size: size}
+}
+
+// keysHeld says an overlay or a key capture has the keyboard: no shortcut
+// runs.
+func (s *Shell) keysHeld() bool {
+	return s.Dialogs.current() != nil || s.picker != nil || s.menu.open || s.keyCapture || s.prompt != nil || len(s.modals) != 0
+}
+
+// lateKeys asks for the shortcuts after the overlays, in a frame that began
+// with one open, so that the router keeps a shortcut pressed right after the
+// overlay closes (it drops a key that no handler asked for in the last
+// frame). If the overlay closed in this frame the shortcuts run; if one is
+// still open, those the overlay did not take are dropped, as before.
+func (s *Shell) lateKeys(gtx C) {
+	if !s.keysHeld() {
+		s.dispatchKeys(gtx)
+		return
+	}
+	filters := s.Commands.KeyFilters(s.focusScope())
+	if len(filters) == 0 {
+		return
+	}
+	for {
+		if _, ok := gtx.Event(filters...); !ok {
+			return
+		}
+	}
 }
 
 // layoutWorkbench: the sidebar (when shown) and the editor area.
@@ -317,7 +348,8 @@ func (s *Shell) layoutWorkbench(gtx C) D {
 }
 
 // dispatchKeys runs the commands of the shortcuts pressed since the last
-// frame; asked for first, so no widget sees them.
+// frame; asked for first, so no widget sees them (after the overlays when
+// a frame began with one open: lateKeys).
 func (s *Shell) dispatchKeys(gtx C) {
 	scope := s.focusScope()
 	filters := s.Commands.KeyFilters(scope)

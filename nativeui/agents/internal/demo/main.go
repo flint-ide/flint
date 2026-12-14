@@ -19,7 +19,9 @@ import (
 	"gioui.org/unit"
 
 	as "flint/internal/agentsession"
+	"flint/internal/fuzzy"
 	"flint/internal/git"
+	"flint/internal/prompts"
 	"flint/internal/settings"
 	"flint/internal/usage"
 	"flint/nativeui/agents"
@@ -126,6 +128,20 @@ func (f *fake) Remove(string, agents.RemoveOptions) (agents.RemoveResult, error)
 	return agents.RemoveResult{}, nil
 }
 func (f *fake) ExportCSV(usage.Query) (string, error) { return "", nil }
+func (f *fake) ListPrompts(string) (agents.PromptLibrary, error) {
+	return agents.PromptLibrary{Prompts: []prompts.Prompt{{Name: "review", Description: "Review the uncommitted changes"}}}, nil
+}
+func (f *fake) ExpandPrompt(_, name string, _ agents.PromptInput) (string, error) {
+	return "Please " + name + " this.", nil
+}
+func (f *fake) CreatePrompt(string, bool, string) (string, error) { return "", nil }
+func (f *fake) FindFiles([]string, string, int) (fuzzy.Result, error) {
+	return fuzzy.Result{Matches: []fuzzy.Match{{Path: "main.go"}}}, nil
+}
+func (f *fake) AgentDefinitions() (agents.AgentDefinitions, error) {
+	return agents.AgentDefinitions{}, nil
+}
+func (f *fake) CreateAgentDef(string, bool, string) (string, error) { return "", nil }
 func (f *fake) Summary(q usage.Query) agents.UsageView {
 	days := q.Days
 	if days == 0 {

@@ -401,9 +401,9 @@ func (p *usagePanel) topChats(chats []usage.Chat) []layout.Widget {
 		}
 		cl := p.clicks.get("chat\x00" + c.ID)
 		out = append(out, func(gtx C) D {
-			open := a.chats[c.ID] != nil
+			open := a.chats[a.lid(c.ID)] != nil
 			if open && cl.Clicked(gtx) {
-				a.s.ActivateTab(ChatTabID(c.ID))
+				a.s.ActivateTab(ChatTabID(a.lid(c.ID)))
 			}
 			tip := label + "\n" + c.Agent
 			if c.Model != "" {

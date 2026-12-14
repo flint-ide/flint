@@ -8,6 +8,8 @@ import (
 	"flint/internal/settings"
 	"flint/internal/usage"
 	"flint/nativeui/agents"
+	"flint/nativeui/shell"
+	nativeworkflows "flint/nativeui/workflows"
 )
 
 // The agents area (nativeui/agents): agent chats in tabs, the Agents, Agent
@@ -26,6 +28,9 @@ func init() {
 			return nil
 		}
 		a := agents.Install(env.shell, gioAgents{chat, agent, tasks, use, gitAPI, set, env.host.app})
+		// chat:questions has one decoder, the workflows area's type: the
+		// chats follow it too (a restored chat shows its open question).
+		shell.Subscribe(env.shell.Bus, func(nativeworkflows.QuestionsChanged) { env.shell.Bus.Publish(agents.QuestionsChanged{}) })
 		return a.Start
 	}})
 	gioEvent(eventAgentEvent, func(e as.Event) any { return e })
@@ -53,6 +58,17 @@ type gioAgents struct {
 
 func (g gioAgents) Agents() []string                                { return g.chat.Agents() }
 func (g gioAgents) Start(agent, cwd string) (as.SessionInfo, error) { return g.chat.Start(agent, cwd) }
+func (g gioAgents) Resume(agent, cwd, id, engine string) (as.SessionInfo, error) {
+	return g.chat.Resume(agent, cwd, id, engine)
+}
+func (g gioAgents) Live() []agents.LiveChat {
+	var out []agents.LiveChat
+	for _, l := range g.chat.Live() {
+		out = append(out, agents.LiveChat{ID: l.ID, Busy: l.Busy})
+	}
+	return out
+}
+func (g gioAgents) Questions() []as.Question { return g.chat.Questions() }
 func (g gioAgents) Prompt(id, text string, atts []as.Attachment) error {
 	return g.chat.Prompt(id, text, atts)
 }
@@ -145,4 +161,7 @@ func (g gioAgents) Branches(dir string) ([]git.Branch, error) { return g.git.Bra
 func (g gioAgents) AgentTaskSettings() settings.AgentTasks    { return g.set.Get().AgentTasks }
 func (g gioAgents) OpenURL(url string) error                  { return g.app.openURL(url) }
 
-var _ agents.Backend = gioAgents{}
+var (
+	_ agents.Backend       = gioAgents{}
+	_ agents.ResumeBackend = gioAgents{}
+)

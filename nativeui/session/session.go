@@ -60,6 +60,10 @@ type Snapshot struct {
 	RunConfig string `json:"runConfig,omitempty"`
 	// Fitted says what fitting removed (Go logs it); absent when nothing.
 	Fitted *Fitted `json:"fitted,omitempty"`
+	// Dormant are the chats restored but not reconnected yet (not saved:
+	// their transcript is shortened before the others' when the session
+	// is fitted). The agents area sets it in its Part.
+	Dormant map[string]bool `json:"-"`
 }
 
 // Fitted is what fitting a session under Budget shortened.

@@ -359,10 +359,16 @@ func (v *chatView) rows() []transcriptRow {
 	ch := &c.chat
 	agent := c.info.Agent
 	var out []transcriptRow
-	if len(ch.Items) == 0 {
+	switch {
+	case len(ch.Items) == 0 && c.dormant:
+		out = append(out, transcriptRow{notice: "An earlier conversation with " + agent + " in " + ProjectName(v.root()) +
+			": its messages are not shown here, but " + agent + " remembers them and picks the conversation up with your next message."})
+	case len(ch.Items) == 0:
 		folder := ProjectName(v.root())
 		out = append(out, transcriptRow{notice: "Ask " + agent + " anything about " + folder +
 			". Edits are applied directly; review them in the Commit panel (" + v.a.s.FormatKeys("Mod+K") + ")."})
+	case c.shortened != "":
+		out = append(out, transcriptRow{notice: ShortenedNotice(c.shortened, agent)})
 	}
 	show := v.thinking.Checked
 	for _, it := range ch.Items {
@@ -373,6 +379,9 @@ func (v *chatView) rows() []transcriptRow {
 			continue
 		}
 		out = append(out, transcriptRow{item: it})
+	}
+	if c.dormant && len(ch.Items) > 0 {
+		out = append(out, transcriptRow{notice: "Restored after restart — " + agent + " picks the conversation up with your next message."})
 	}
 	if ch.Busy {
 		out = append(out, transcriptRow{work: true})
@@ -762,6 +771,7 @@ func (v *chatView) layoutComposer(gtx C) D {
 		}
 		if _, ok := ev.(widget.ChangeEvent); ok {
 			c.reportDraft()
+			a.chatChanged()
 		}
 	}
 	if v.focusReq {

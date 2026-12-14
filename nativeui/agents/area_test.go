@@ -31,6 +31,34 @@ type fakeBackend struct {
 	summary  UsageView
 	remove   RemoveInfo
 	redact   func(RedactContext) (RedactContext, error)
+	// ResumeBackend
+	resumeErr error
+	resumeID  string // the id Resume answers with ("": the one asked)
+	live      []LiveChat
+	questions []as.Question
+}
+
+func (f *fakeBackend) Resume(agent, cwd, id, engine string) (as.SessionInfo, error) {
+	f.record("Resume %s %s %s %s", agent, cwd, id, engine)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.resumeErr != nil {
+		return as.SessionInfo{}, f.resumeErr
+	}
+	if f.resumeID != "" {
+		id = f.resumeID
+	}
+	return as.SessionInfo{ID: id, Agent: agent, Engine: "claude", Cwd: cwd, Model: "sonnet"}, nil
+}
+func (f *fakeBackend) Live() []LiveChat {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.live)
+}
+func (f *fakeBackend) Questions() []as.Question {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.questions)
 }
 
 func (f *fakeBackend) record(format string, args ...any) {

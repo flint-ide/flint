@@ -7,6 +7,7 @@ import (
 
 	as "flint/internal/agentsession"
 	"flint/internal/usage"
+	sess "flint/nativeui/session"
 	"flint/nativeui/shell"
 )
 
@@ -28,11 +29,20 @@ type session struct {
 	dismissed string // the alerts whose warning was closed (alertsKey)
 	view      *chatView
 	closed    bool
+	// dormant: restored after a restart, the agent is reconnected on the
+	// next message (Resume).
+	dormant bool
+	// shortened says how the saved transcript was shortened to fit the
+	// session file (sess.Shortened…); the chat says so.
+	shortened string
+	// saved is the transcript as saved, for savedVersion of the chat.
+	saved        *sess.ChatState
+	savedVersion int
 }
 
 // Chat returns the transcript of a chat (tests, views); nil when unknown.
 func (a *Area) Chat(id string) *Chat {
-	if c := a.chats[id]; c != nil {
+	if c := a.chats[a.lid(id)]; c != nil {
 		return &c.chat
 	}
 	return nil
@@ -67,9 +77,21 @@ func (a *Area) StartChat(agent, cwd string, done ...func(id string)) {
 // Adopt adds a chat Go opened and its tab; ids it has are ignored. With
 // background the tab opens without taking focus (store/agentChat.ts adopt).
 func (a *Area) Adopt(info as.SessionInfo, parent string, background bool) {
-	if a.chats[info.ID] != nil {
+	if a.chats[a.lid(info.ID)] != nil {
 		return
 	}
+	if a.waking > 0 {
+		// A chat a reconnection started instead (Start after a failed
+		// Resume) is not linked to its chat yet: decided once it is.
+		a.held = append(a.held, ChatOpened{Info: info, Parent: parent, Background: background})
+		return
+	}
+	a.addChat(info, parent, background)
+	a.refreshBudget(info.ID)
+}
+
+// addChat adds a chat and its tab.
+func (a *Area) addChat(info as.SessionInfo, parent string, background bool) *session {
 	c := &session{a: a, info: info, parent: parent}
 	c.view = newChatView(a, c)
 	a.chats[info.ID] = c
@@ -80,21 +102,27 @@ func (a *Area) Adopt(info as.SessionInfo, parent string, background bool) {
 	} else {
 		a.s.OpenTab(tab)
 	}
-	a.refreshBudget(info.ID)
+	return c
 }
 
 // agentEvent applies an agent's event to its chat (agent:event).
 func (a *Area) agentEvent(e as.Event) {
-	c := a.chats[e.SessionID]
+	id := a.lid(e.SessionID)
+	c := a.chats[id]
 	if c == nil {
 		return // closed meanwhile, or not this window's
 	}
-	wasBusy := c.chat.Busy
+	wasBusy, n, totals := c.chat.Busy, len(c.chat.Items), c.chat.Totals
 	if !c.chat.Apply(e) {
 		return
 	}
 	if wasBusy && !c.chat.Busy {
-		a.turnEnded(e.SessionID)
+		a.turnEnded(id)
+	}
+	// Text streaming into the last item is saved with the turn's end
+	// (chatsNeedSave).
+	if wasBusy != c.chat.Busy || n != len(c.chat.Items) || totals != c.chat.Totals {
+		a.chatChanged()
 	}
 	if e.Kind == as.KindPermission || e.Kind == as.KindTurnEnd {
 		a.revealSettled()
@@ -112,6 +140,7 @@ func (a *Area) turnEnded(id string) {
 func (a *Area) SetDraft(id, text string) {
 	if c := a.chats[id]; c != nil {
 		c.view.setDraft(text)
+		a.chatChanged()
 	}
 }
 
@@ -131,19 +160,39 @@ func (a *Area) Send(id string) {
 	c.view.setDraft("")
 	c.chat.AddUserMessage(text, atts)
 	c.reportDraft()
-	shell.Go(a.s, func() (struct{}, error) { return struct{}{}, a.b.Prompt(id, text, atts) }, func(_ struct{}, err error) {
+	a.chatChanged()
+	failed := func(err error) {
 		if err == nil || c.closed {
 			return
 		}
 		c.chat.Apply(as.Event{SessionID: id, Kind: as.KindError, Text: err.Error()})
 		c.chat.Apply(as.Event{SessionID: id, Kind: as.KindTurnEnd, StopReason: "error"})
-	})
+		a.chatChanged()
+	}
+	prompt := func() {
+		remote := a.rid(id)
+		shell.Go(a.s, func() (struct{}, error) { return struct{}{}, a.b.Prompt(remote, text, atts) }, func(_ struct{}, err error) {
+			failed(err)
+		})
+	}
+	if c.dormant {
+		a.wake(c, func(err error) {
+			if err != nil {
+				failed(err)
+				return
+			}
+			prompt()
+		})
+		return
+	}
+	prompt()
 }
 
 // Cancel interrupts the running turn.
 func (a *Area) Cancel(id string) {
+	remote := a.rid(id)
 	go func() {
-		if err := a.b.Cancel(id); err != nil {
+		if err := a.b.Cancel(remote); err != nil {
 			a.s.Toast(err.Error(), shell.ToastError)
 		}
 	}()
@@ -156,8 +205,9 @@ func (a *Area) Respond(id, requestID, optionID, optionName string) {
 		return
 	}
 	c.chat.AnswerPermission(requestID, optionName)
+	remote := a.rid(id)
 	go func() {
-		if err := a.b.Respond(id, requestID, optionID); err != nil {
+		if err := a.b.Respond(remote, requestID, optionID); err != nil {
 			a.s.Toast(err.Error(), shell.ToastError)
 		}
 	}()
@@ -207,7 +257,11 @@ func (c *session) dispose() {
 	a.order = slices.DeleteFunc(a.order, func(x string) bool { return x == id })
 	a.unseen = slices.DeleteFunc(a.unseen, func(x string) bool { return x == id })
 	a.unsettle(id)
-	go func() { _ = a.b.Stop(id) }()
+	remote := a.rid(id)
+	a.unlink(id)
+	if !c.dormant {
+		go func() { _ = a.b.Stop(remote) }()
+	}
 }
 
 // reportDraft tells Go, once the flag has held for 300 ms, whether the chat
@@ -216,11 +270,12 @@ func (c *session) dispose() {
 func (c *session) reportDraft() {
 	c.draftWait.run(c.a.s, 300*time.Millisecond, func() {
 		open := strings.TrimSpace(c.view.draft()) != ""
-		if c.closed || open == c.draftOpen {
+		// A dormant chat is not known to Go yet (draftFlags).
+		if c.closed || c.dormant || open == c.draftOpen {
 			return
 		}
 		c.draftOpen = open
-		id := c.info.ID
+		id := c.a.rid(c.info.ID)
 		go func() { _ = c.a.b.DraftChanged(id, open) }()
 	})
 }
@@ -236,7 +291,8 @@ func alertsKey(alerts []usage.Alert) string {
 }
 
 func (a *Area) refreshBudget(id string) {
-	shell.Go(a.s, func() (BudgetStatus, error) { return a.b.Budget(id), nil }, func(b BudgetStatus, _ error) {
+	remote := a.rid(id)
+	shell.Go(a.s, func() (BudgetStatus, error) { return a.b.Budget(remote), nil }, func(b BudgetStatus, _ error) {
 		if c := a.chats[id]; c != nil {
 			c.budget = &b
 		}
@@ -245,7 +301,8 @@ func (a *Area) refreshBudget(id string) {
 
 // ContinueOverBudget lets new turns run although a budget is spent.
 func (a *Area) ContinueOverBudget(id string) {
-	shell.Go(a.s, func() (struct{}, error) { return struct{}{}, a.b.Override(id) }, func(_ struct{}, err error) {
+	remote := a.rid(id)
+	shell.Go(a.s, func() (struct{}, error) { return struct{}{}, a.b.Override(remote) }, func(_ struct{}, err error) {
 		if err != nil {
 			a.s.Toast(err.Error(), shell.ToastError)
 		}
@@ -269,6 +326,6 @@ func (a *Area) usageChanged() {
 // usageAlert: in front, a toast (store/usage.ts; the notification for a
 // window in the background is the alerts' part, not ported).
 func (a *Area) usageAlert(e UsageAlert) {
-	a.refreshBudget(e.SessionID)
+	a.refreshBudget(a.lid(e.SessionID))
 	a.s.Toast("Agent budget: "+AlertText(e.Alert, e.TaskTitle), shell.ToastInfo)
 }

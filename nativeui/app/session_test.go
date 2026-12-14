@@ -263,6 +263,35 @@ func TestSessionFit(t *testing.T) {
 	if data, _, _ := fit(&session.Snapshot{Version: 1, Tabs: []json.RawMessage{other}}); data != "" {
 		t.Error("over the limit was kept")
 	}
+	// Chats: the settled one is shortened first, then the dormant one; the
+	// active one last.
+	chat := func(id string, settled bool) json.RawMessage {
+		var items []session.ChatItem
+		for i := 0; i < 100; i++ {
+			items = append(items, session.ChatItem{Type: "assistant", Text: strings.Repeat("z", 15_000)})
+		}
+		raw, _ := json.Marshal(session.ChatTab{Kind: "chat", Title: id, Settled: settled,
+			Chat: session.SavedChat{ID: id, Agent: "claude", Cwd: "/p", Draft: "keep", Chat: session.ChatState{Items: items}}})
+		return raw
+	}
+	in := &session.Snapshot{Version: 1, Active: 2, Tabs: []json.RawMessage{chat("d", false), chat("s", true), chat("a", false)},
+		Dormant: map[string]bool{"d": true}}
+	data, size, fitted = fit(in)
+	if fitted == nil || fitted.Chats != 1 || fitted.Terminals != 0 || size != len(data) || size > session.Budget {
+		t.Fatalf("chats fitted %+v size %d/%d", fitted, size, len(data))
+	}
+	snap = session.Snapshot{}
+	_ = json.Unmarshal([]byte(data), &snap)
+	var tabs []session.ChatTab
+	for _, raw := range snap.Tabs {
+		var c session.ChatTab
+		_ = json.Unmarshal(raw, &c)
+		tabs = append(tabs, c)
+	}
+	if s := tabs[1].Chat; s.Shortened != session.ShortenedMessages || len(s.Chat.Items) != 50 || s.Draft != "keep" ||
+		tabs[0].Chat.Shortened != "" || tabs[2].Chat.Shortened != "" {
+		t.Errorf("shortened %q %d, others %q %q", s.Shortened, len(s.Chat.Items), tabs[0].Chat.Shortened, tabs[2].Chat.Shortened)
+	}
 	if megabytes(5<<20) != "5 MB" || megabytes(3<<19) != "1.5 MB" {
 		t.Error("megabytes")
 	}

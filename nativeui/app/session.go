@@ -24,7 +24,8 @@ import (
 // the window loses the focus, debounced by SaveDelay and at most
 // SaveMaxWait behind; at once when another folder becomes the project (the
 // previous one's) and when Flint quits. A saved tab of a kind no area
-// restores here (agent chats) is kept as it was in the next save.
+// restores here (an area that is not installed) is kept as it was in the
+// next save.
 
 // SaveDelay and SaveMaxWait are SAVE_DELAY_MS and SAVE_MAX_WAIT_MS.
 const (
@@ -409,45 +410,132 @@ func megabytes(n int) string {
 // terminalLines is TERMINAL_LINES: what fitting keeps of a terminal's output first.
 const terminalLines = 100
 
-// fit is fitSnapshot for the tabs saved here: under session.Budget the
-// snapshot is kept as it is; over it, terminal output is cut to its last
-// lines, then dropped. Chats are not shortened: none is saved here (a
-// carried one is kept as it was). It returns the JSON ("" when it is still
-// over session.Limit), its size, and what was shortened.
+// fit is fitSnapshot: under session.Budget the snapshot is kept as it is;
+// over it, only replay is shortened, in a fixed order that loses the least
+// first, until it fits: terminal output to its last lines, chats' older
+// items and long text (two levels), terminal output dropped, chats' items
+// dropped. Chats go from settled, to dormant (snap.Dormant), to the others,
+// the active tab's last. Tabs, drafts and everything else are never
+// changed. It returns the JSON ("" when it is still over session.Limit),
+// its size, and what was shortened.
 func fit(snap *session.Snapshot) (string, int, *session.Fitted) {
 	data, _ := json.Marshal(snap)
 	if len(data) <= session.Budget {
 		return string(data), len(data), nil
 	}
-	cut := map[int]bool{}
-	shorten := func(f func(string) string) bool {
-		for i, raw := range snap.Tabs {
-			if session.KindOf(raw) != "terminal" {
-				continue
-			}
+	orig := snap.Tabs
+	tabs := slices.Clone(orig)
+	sizes := make([]int, len(tabs))
+	total := 0
+	for i, t := range tabs {
+		sizes[i] = len(t)
+		total += len(t)
+	}
+	// Everything but the tabs (and the commas between them).
+	rest := *snap
+	rest.Tabs, rest.Fitted = []json.RawMessage{}, nil
+	restJSON, _ := json.Marshal(&rest)
+	total += len(restJSON) + max(0, len(tabs)-1)
+	terms, chats := map[int]bool{}, map[int]bool{}
+	fittedSize := func() int {
+		if len(terms) == 0 && len(chats) == 0 {
+			return 0
+		}
+		b, _ := json.Marshal(session.Fitted{Chats: len(chats), Terminals: len(terms)})
+		return len(`,"fitted":`) + len(b)
+	}
+	fits := func() bool { return total+fittedSize() <= session.Budget }
+	replace := func(i int, v any, changed map[int]bool) {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return
+		}
+		total += len(raw) - sizes[i]
+		sizes[i] = len(raw)
+		tabs[i] = raw
+		changed[i] = true
+	}
+	var termIdx []int
+	for i, t := range tabs {
+		if session.KindOf(t) == "terminal" {
+			termIdx = append(termIdx, i)
+		}
+	}
+	cutTerminals := func(cut func(string) string) bool {
+		for _, i := range termIdx {
 			var t session.TerminalTab
-			if json.Unmarshal(raw, &t) != nil {
-				continue
-			}
-			if out := f(t.Output); out != t.Output {
-				t.Output = out
-				snap.Tabs[i], _ = json.Marshal(t)
-				cut[i] = true
-				snap.Fitted = &session.Fitted{Terminals: len(cut)}
-				if data, _ = json.Marshal(snap); len(data) <= session.Budget {
-					return true // terminal by terminal, as the web UI
+			if json.Unmarshal(tabs[i], &t) == nil {
+				if out := cut(t.Output); out != t.Output {
+					t.Output = out
+					replace(i, t, terms)
 				}
+			}
+			if fits() {
+				return true
 			}
 		}
 		return false
 	}
-	if !shorten(lastLines) {
-		shorten(func(string) string { return "" })
+	chatIdx, saved := chatOrder(snap)
+	cutChats := func(level int) bool {
+		for _, i := range chatIdx {
+			o := saved[i]
+			c, changed := session.ChatAtLevel(o.Chat.Chat, level)
+			if changed {
+				t := o
+				t.Chat.Chat = c
+				// "messages" once items were left out (here or in an earlier
+				// save), "details" when only long text and diffs were cut.
+				t.Chat.Shortened = session.ShortenedDetails
+				if o.Chat.Shortened == session.ShortenedMessages || len(c.Items) < len(o.Chat.Chat.Items) {
+					t.Chat.Shortened = session.ShortenedMessages
+				}
+				replace(i, t, chats)
+			}
+			if fits() {
+				return true
+			}
+		}
+		return false
 	}
+	_ = cutTerminals(lastLines) || cutChats(0) || cutChats(1) || cutTerminals(func(string) string { return "" }) || cutChats(2)
+	if len(terms) > 0 || len(chats) > 0 {
+		snap.Tabs = tabs
+		snap.Fitted = &session.Fitted{Chats: len(chats), Terminals: len(terms)}
+	}
+	data, _ = json.Marshal(snap)
 	if len(data) > session.Limit {
 		return "", len(data), snap.Fitted
 	}
 	return string(data), len(data), snap.Fitted
+}
+
+// chatOrder are the indexes of the chat tabs, from the one whose replay
+// matters least to the active one, and the chats as saved.
+func chatOrder(snap *session.Snapshot) ([]int, map[int]session.ChatTab) {
+	saved := map[int]session.ChatTab{}
+	rank := map[int]int{}
+	var idx []int
+	for i, raw := range snap.Tabs {
+		var t session.ChatTab
+		if session.KindOf(raw) != "chat" || json.Unmarshal(raw, &t) != nil {
+			continue
+		}
+		saved[i] = t
+		switch {
+		case i == snap.Active:
+			rank[i] = 3
+		case t.Settled:
+			rank[i] = 0
+		case snap.Dormant[t.Chat.ID]:
+			rank[i] = 1
+		default:
+			rank[i] = 2
+		}
+		idx = append(idx, i)
+	}
+	slices.SortStableFunc(idx, func(a, b int) int { return rank[a] - rank[b] })
+	return idx, saved
 }
 
 // lastLines is the last terminalLines lines of output.

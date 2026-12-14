@@ -171,7 +171,20 @@ func (a *Area) OpenTask(t TaskView, done ...func(chat string)) {
 		}
 		return
 	}
+	a.showFolder(target.Worktree)
 	if id := a.chatOf(target); id != "" {
+		a.unsettle(id)
+		a.s.ActivateTab(ChatTabID(id))
+		for _, f := range done {
+			f(id)
+		}
+		return
+	}
+	// The task's earlier conversation (its tab is gone, e.g. after a
+	// restart): reopened dormant, the agent picks it up with the next
+	// message, rather than a new chat that knows nothing of it.
+	if saved, ok := ResumableChat(target); ok {
+		id := a.restoreChat(saved)
 		a.unsettle(id)
 		a.s.ActivateTab(ChatTabID(id))
 		for _, f := range done {
@@ -230,6 +243,7 @@ func (a *Area) StartQueuedNow(t TaskView) {
 // the start is over, whether the turn began or not (beginTask).
 func (a *Area) beginTask(t TaskView, text string) {
 	id := t.ID
+	a.showFolder(t.Worktree)
 	a.StartChat(t.Agent, t.Worktree, func(chat string) {
 		if chat != "" {
 			a.SetDraft(chat, text)

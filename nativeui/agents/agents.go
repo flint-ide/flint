@@ -156,9 +156,16 @@ type Area struct {
 	chats     map[string]*session
 	order     []string
 	unseen    []string
-	settled   []string          // chats whose tab this area hid
-	termState map[string]string // terminal id → the state its agent reported
-	offAgents func()
+	settled   []string // chats whose tab this area hid
+	// remote is the agent's session id of a chat whose reconnection got
+	// another one (local id → remote), local the reverse.
+	remote, local map[string]string
+	waking        int          // reconnections running
+	held          []ChatOpened // chats opened meanwhile (Adopt)
+	restored      []string     // settled chats restored, hidden once the session is
+	syncWait      debounce
+	termState     map[string]string // terminal id → the state its agent reported
+	offAgents     func()
 
 	tasks    taskStore
 	usage    usageStore
@@ -177,7 +184,7 @@ type Area struct {
 // bus subscriptions.
 func Install(s *shell.Shell, b Backend) *Area {
 	a := &Area{s: s, b: b, kit: controls.NewKit(s.Theme, s.UIShaper), chats: map[string]*session{},
-		termState: map[string]string{}, Now: time.Now}
+		termState: map[string]string{}, remote: map[string]string{}, local: map[string]string{}, Now: time.Now}
 	a.tasks.init()
 	a.usage.init()
 	if _, err := s.RegisterTabKind(shell.TabKind{ID: TabKind, Icon: "agents", Menu: a.tabMenu}); err != nil {
@@ -212,7 +219,9 @@ func Install(s *shell.Shell, b Backend) *Area {
 		}})
 
 	shell.Subscribe(s.Bus, a.agentEvent)
-	shell.Subscribe(s.Bus, func(e ChatOpened) { a.Adopt(e.Info, e.Parent, e.Background) })
+	shell.Subscribe(s.Bus, a.chatOpened)
+	shell.Subscribe(s.Bus, func(QuestionsChanged) { a.scheduleSync() })
+	a.publishSession()
 	shell.Subscribe(s.Bus, func(TasksChanged) { a.tasks.relist(a) })
 	shell.Subscribe(s.Bus, func(UsageChanged) { a.usageChanged() })
 	shell.Subscribe(s.Bus, a.usageAlert)
@@ -245,6 +254,7 @@ func (a *Area) Start() {
 	if len(a.s.Workspace().Roots) > 0 {
 		go a.b.StartQueued()
 	}
+	a.scheduleSync()
 	type loaded struct {
 		agents    []string
 		preferred string
@@ -282,7 +292,7 @@ func (a *Area) Rows() []Row {
 	in := ListInput{Tasks: a.tasks.list, Unseen: a.unseen, Settled: a.settled}
 	for _, id := range a.order {
 		if c := a.chats[id]; c != nil {
-			in.Chats = append(in.Chats, ChatInput{ID: id, Agent: c.info.Agent, Cwd: c.info.Cwd, Chat: &c.chat})
+			in.Chats = append(in.Chats, ChatInput{ID: id, Agent: c.info.Agent, Cwd: c.info.Cwd, Chat: &c.chat, Dormant: c.dormant})
 		}
 	}
 	in.Terminals = a.terminalInputs()

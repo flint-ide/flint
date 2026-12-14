@@ -4,12 +4,8 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net/url"
 	"os"
-	"os/exec"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -18,6 +14,7 @@ import (
 	"gioui.org/app"
 	"gioui.org/io/system"
 
+	"flint/nativeui/platform"
 	"flint/nativeui/shell"
 )
 
@@ -171,34 +168,17 @@ func (h *gioHost) CopyText(text string) {
 	h.window.Invalidate()
 }
 
-// errNoOpener: no command to open a link with on this system.
-var errNoOpener = errors.New("opening links is not available in the native (Gio) window on this system yet")
+// OpenURL opens an http(s) link in the default browser (platform.OpenURL:
+// `open` on macOS, `xdg-open` elsewhere, the shell's URL handler on
+// Windows, as Wails' browser package). Only http and https links are opened.
+func (h *gioHost) OpenURL(link string) error { return platform.OpenURL(link) }
 
-// OpenURL opens an http(s) link in the default browser with the system's
-// opener (`open` on macOS, `xdg-open` elsewhere), as Wails' browser package
-// and internal/desktop do. Only http and https links are opened.
-//
-// TODO(gio): Windows (Wails uses rundll32's FileProtocolHandler there).
-func (h *gioHost) OpenURL(link string) error {
-	u, err := url.Parse(link)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return fmt.Errorf("not an http(s) link: %q", link)
+// publish puts a fact about the window on the shell's bus (shell.WindowFocus,
+// shell.WindowFullscreen); before the shell exists it is dropped.
+func (h *gioHost) publish(v any) {
+	if s := h.ui.Load(); s != nil {
+		s.Bus.Publish(v)
 	}
-	var name string
-	switch runtime.GOOS {
-	case "darwin":
-		name = "open"
-	case "windows":
-		return errNoOpener
-	default:
-		name = "xdg-open"
-	}
-	cmd := exec.Command(name, u.String())
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	go func() { _ = cmd.Wait() }()
-	return nil
 }
 
 // SetMenu keeps the menu's items for the command palette.

@@ -8,10 +8,15 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 
+	giofont "gioui.org/font"
 	"gioui.org/io/clipboard"
 	"gioui.org/layout"
+	"gioui.org/text"
 
+	"flint/nativeui/editor"
+	"flint/nativeui/platform"
 	"flint/nativeui/shell"
 	"flint/nativeui/theme"
 )
@@ -105,7 +110,9 @@ type gioUI struct {
 	s      *shell.Shell
 	starts []func()
 
-	focused bool // the window has the focus (runGioWindow)
+	focused    bool        // the window has the focus (runGioWindow)
+	focusedNow atomic.Bool // the same, for the macOS activation callback (main thread)
+	fullscreen bool        // the window is in full screen (runGioWindow)
 
 	menuMu    sync.Mutex
 	menuUnreg func()
@@ -114,10 +121,10 @@ type gioUI struct {
 // newGioUI builds the shell and installs every area.
 func newGioUI(h *gioHost, services []any, dark bool) *gioUI {
 	th := theme.Default(dark)
-	// Font lookup by the theme's family names isn't done yet (nativeui
-	// README): the UI uses the embedded Go font, editors and terminals Go Mono.
-	th.UIFont = []string{"Go"}
+	fonts := platform.ResolveWindowFonts(th.UIFont, th.MonoFont)
+	th.UIFont, th.MonoFont = fonts.UIFamilies, fonts.MonoFamilies
 	s := shell.New(shell.Options{Host: gioShellHost{h}, Theme: th, Mac: runtime.GOOS == "darwin", Dialogs: h.dialogs})
+	gioUseFonts(s, fonts)
 	u := &gioUI{h: h, s: s}
 	env := &gioAreaEnv{host: h, shell: s, services: services}
 	for _, a := range sortedGioAreas() {
@@ -134,6 +141,20 @@ func newGioUI(h *gioHost, services []any, dark bool) *gioUI {
 	h.setOnMenu(u.setMenu)
 	h.ui.Store(s)
 	return u
+}
+
+// gioUseFonts gives the shell the theme's fonts (platform.ResolveWindowFonts)
+// before any area is installed: the UI shaper holds the UI list's installed
+// faces, the Go fonts, the mono list's faces and the symbol fallback, without
+// a scan of the system's other fonts (as before); the mono shaper has the
+// mono face first (text shaped without a typeface is monospace) and the
+// system's fonts for the rest (CJK, emoji in code and terminals).
+func gioUseFonts(s *shell.Shell, f platform.WindowFonts) {
+	s.UIShaper = text.NewShaper(text.NoSystemFonts(), text.WithCollection(f.Collection))
+	s.Mat.Shaper = s.UIShaper
+	s.MonoFace = f.Mono
+	s.MonoShaper = text.NewShaper(text.WithCollection(append([]giofont.FontFace{f.Mono}, f.Collection...)))
+	s.Glyphs = editor.NewGlyphCache(f.Mono, 0)
 }
 
 // setMenu makes the menu's items commands ("File › Open Folder…", category

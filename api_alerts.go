@@ -4,11 +4,8 @@ package main
 
 import (
 	"context"
-	"runtime"
 	"strconv"
 	"sync/atomic"
-
-	"flint/internal/redact"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/dock"
@@ -135,27 +132,6 @@ func (s *AlertsAPI) InFront() FrontEvent { return s.app.attn.Front() }
 func (s *AlertsAPI) Test() error {
 	return s.Notify("Flint", testNotificationBody, "")
 }
-
-// unavailableDetail says why notifications can't be shown at all.
-func unavailableDetail(err error) string {
-	if runtime.GOOS == "darwin" {
-		return "macOS shows notifications only for an installed app (a build from source run outside its app bundle has none): " + err.Error()
-	}
-	return "No notification service answered (Flint uses the desktop's org.freedesktop.Notifications over D-Bus): " + err.Error()
-}
-
-// deniedDetail says what to do about a denial.
-func deniedDetail() string {
-	if runtime.GOOS == "darwin" {
-		return "Flint is not allowed to show notifications. Allow Flint in System Settings ▸ Notifications, or choose Send Test Notification to be asked."
-	}
-	return "The desktop does not allow Flint's notifications: allow them in your desktop's notification settings."
-}
-
-// notificationText is what reaches the OS: notifications show on the lock
-// screen and in other apps' history, and some carry text an agent wrote (what
-// it asks to run), so secrets are masked here whatever the caller did.
-func notificationText(s string) string { return redact.Secrets(s) }
 
 // SetBadge shows count on the Dock icon (0 removes it); nothing on Linux.
 func (s *AlertsAPI) SetBadge(count int) error {

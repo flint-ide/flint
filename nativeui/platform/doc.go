@@ -33,57 +33,21 @@
 //
 // # Wiring
 //
-// Nothing in package main uses this yet. Each function replaces, in the Gio
-// build (-tags gio):
+// In package main's Gio build (-tags gio):
 //
-//   - ClaimInstance: the TODO in gio_main.go main (and single_instance.go's
-//     Wails options). After NewApp, before the window:
-//     ClaimInstance(InstanceOptions{ID: singleInstanceID(flint.configDir),
-//     OnLaunch: func(l Launch) { flint.secondLaunch(l.Args, l.WorkingDir) }});
-//     ErrAlreadyRunning → os.Exit(0) (Wails' ExitCode); another error →
-//     log it and run without the handshake; Instance.Close after
-//     flint.shutdown. singleInstanceID moves out of the !gio file; its
-//     "com.wails.flint.i…" form is a valid ID. secondLaunch emits and
-//     raises through gioHost (post/winOp), so OnLaunch's goroutine is fine.
-//   - NewNotifier, Notifier.*, SetBadge: api_alerts_gio.go. newAlertsAPI
-//     (or App.startup) calls NewNotifier(NotifierOptions{AppName: "Flint",
-//     OnClick: …}); its error is api_alerts.go's startErr. Notify →
-//     authorize (Authorized, then RequestAuthorization, as api_alerts.go)
-//     and Send(Notification{ID: "flint-<seq>", Title/Body through
-//     notificationText, Data: {"tab": tab}}); OnClick → app.raiseWindow()
-//     and emit(eventNotificationOpen, c.Data["tab"]) (AlertsAPI.opened);
-//     Status and Test as api_alerts.go; SetBadge → platform.SetBadge,
-//     with ErrUnsupported read as nil (Linux, Windows). Close at shutdown.
-//   - Pickers: gio_pickers.go. gioPickers.file → Pickers.PickFile (each
-//     fileFilter → FileFilter), gioPickers.saveFile → Pickers.PickSaveFile;
-//     gioPickers.listen also calls SetParent with app.AppKitViewEvent.View,
-//     app.Win32ViewEvent.HWND or app.X11ViewEvent.Window (0 for an invalid
-//     event and on Wayland). PickFolder stays on gioui.org/x/explorer.
-//   - OpenURL: gioHost.OpenURL in gio_host.go (the whole body, Windows
-//     included).
-//   - Faces, Regular: where the window makes its shapers and the editor's
-//     face (the window's code, being restructured; nativeui/shell's MonoFace, editor.Config.Face's
-//     TODO): face, ok := Regular(Faces(th.MonoFont)), Go Mono when !ok;
-//     text.WithCollection(append(Faces(th.UIFont), gofont…)).
-//   - SetAppearance, SystemPrefersDark, TitlebarMetrics: window_other.go's
-//     setNativeAppearance, systemPrefersDark and titlebarMetrics in the Gio
-//     build (on macOS the Gio build uses window_other.go today); the window
-//     keeps the AppKitViewEvent's View for TitlebarMetrics.
-//   - UnifiedTitlebar: runGioWindow in gio_main.go, on app.AppKitViewEvent
-//     (valid View), and again after every Window.Option (gioHost.SetTitle's
-//     winOp), since Gio resets the style mask then; the window's content
-//     must then leave TitlebarMetrics' height free for the traffic lights.
-//   - OnActivation: followForeground's Mac events (wails_app.go), in
-//     gio_main.go after the window exists: OnActivation(func(active bool) {
-//     a.attn.setActive(active || win.focused) }) — the callback runs on the
-//     main thread, so hand win.focused over safely or read attention's own
-//     focus; app.ConfigEvent.Focused stays the window's focus.
-//   - OpenedFile: main.go's ApplicationOpenedWithFile handler. gio_main.go
-//     replaces app.Main() with app.Events(func(e event.Event) bool {…}),
-//     which yields app.URLEvent; for a file, flint.openFiles([]string{p}).
-//     Unchecked: that AppKit sends Open With files to Gio's
-//     application:openURLs: (Apple's documented behaviour, not verified on
-//     a Mac here) and that Flint.app's Info.plist document types suffice.
-//   - File drops (main.go's WindowFilesDropped → eventFilesDropped): no
-//     replacement; needs Gio support (see above).
+//   - ClaimInstance: gioClaimInstance (gio_platform.go), after NewApp and
+//     before the window; ErrAlreadyRunning exits 0, another error runs
+//     without the handshake; Instance.Close after App.shutdown.
+//   - NewNotifier, SetBadge: api_alerts_gio.go (started on first use).
+//   - Pickers: gio_pickers.go (files to open and to save; SetParent from
+//     the view events). PickFolder stays on gioui.org/x/explorer.
+//   - OpenURL: gioHost.OpenURL (gio_host.go).
+//   - ResolveWindowFonts (Faces, Regular and the symbol fallback):
+//     gio_shell.go's gioUseFonts, before any area is installed.
+//   - SetAppearance, SystemPrefersDark: gio_platform_darwin.go on macOS;
+//     TitlebarMetrics and UnifiedTitlebar are not used (the shell keeps the
+//     system's title bar and doesn't leave room for the traffic lights).
+//   - OnActivation: gio_main.go, into attention.setActive.
+//   - OpenedFile: gio_main.go, from app.Events' app.URLEvent.
+//   - File drops: no replacement; needs Gio support (see above).
 package platform

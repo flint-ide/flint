@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"gioui.org/app"
+	"gioui.org/io/event"
 	"gioui.org/op"
 	"gioui.org/unit"
 
@@ -18,6 +19,8 @@ import (
 	"flint/internal/extensions/sandbox"
 	"flint/internal/settings"
 	"flint/internal/shellenv"
+	"flint/nativeui/platform"
+	"flint/nativeui/shell"
 )
 
 // main of the Gio build (`go build -tags gio .`, docs/design/ui-host.md,
@@ -33,13 +36,18 @@ import (
 //     lifecycle service does), the login-shell PATH once the window is up;
 //   - the window's close button asks beforeClose (Wails' WindowClosing hook
 //     and ShouldQuit), and at the end the context is cancelled and
-//     App.shutdown runs (stopCore's order).
+//     App.shutdown runs (stopCore's order);
+//   - the single-instance handshake (gioClaimInstance, Wails'
+//     SingleInstanceOptions) after NewApp, before the window: a second
+//     `flint <folder>` hands its command line to this Flint and exits;
+//   - app.Events instead of app.Main: Finder's Open With (app.URLEvent of a
+//     file, main.go's ApplicationOpenedWithFile) opens the file;
+//   - the window's focus and full screen go on the shell's bus
+//     (shell.WindowFocus, shell.WindowFullscreen); on macOS the app's
+//     activation is followed too (followForeground's Mac events).
 //
-// TODO(gio): the single-instance handshake (Wails' SingleInstanceOptions:
-// a second `flint <folder>` hands the folder to the running Flint), file
-// drops (files:dropped), Finder's Open With (openFiles while running), and
-// following the app's activation on macOS (followForeground) have no Gio
-// equivalent here yet; the window's focus is followed (attention).
+// TODO(gio): file drops onto the window (files:dropped from WindowFilesDropped):
+// gioui.org v0.10.3 has no OS drag and drop (nativeui/platform's doc).
 func main() {
 	sandbox.Main() // first: started as an extension's sandbox launcher, this never returns
 	clisock.Main()
@@ -50,6 +58,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("flint: %v", err)
 	}
+	instance := gioClaimInstance(flint) // may exit: another Flint took this launch
 	services := flint.services()
 
 	w := new(app.Window)
@@ -65,13 +74,33 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	flint.startup(ctx)
 
+	// The app's activation (macOS; elsewhere the window's focus is it). The
+	// callback runs on the main thread, which must not wait for a
+	// notification attention may send: on a goroutine, as Wails' listeners.
+	_ = platform.OnActivation(func(active bool) {
+		go flint.attn.setActive(active || win.focusedNow.Load())
+	})
+
 	go func() {
 		runGioWindow(flint, host, win)
 		cancel()
 		flint.shutdown()
+		if al, ok := flint.alerts.(*AlertsAPI); ok {
+			al.close()
+		}
+		if instance != nil {
+			_ = instance.Close()
+		}
 		os.Exit(0)
 	}()
-	app.Main()
+	app.Events(func(e event.Event) bool {
+		if u, ok := e.(app.URLEvent); ok {
+			if p, ok := platform.OpenedFile(u.URL); ok {
+				go flint.openFiles([]string{p})
+			}
+		}
+		return true
+	})
 }
 
 // runGioWindow runs the window's event loop until the window is gone.
@@ -96,10 +125,16 @@ func runGioWindow(a *App, h *gioHost, win *gioUI) {
 		case app.ConfigEvent:
 			if f := e.Config.Focused; f != win.focused {
 				win.focused = f
+				win.focusedNow.Store(f)
 				a.attn.setFocused(f)
+				h.publish(shell.WindowFocus{Focused: f})
 				if f {
 					go a.reloadSettings() // an edit made elsewhere, also where the file isn't watched
 				}
+			}
+			if fs := e.Config.Mode == app.Fullscreen; fs != win.fullscreen {
+				win.fullscreen = fs
+				h.publish(shell.WindowFullscreen{Fullscreen: fs})
 			}
 		case app.FrameEvent:
 			for _, f := range h.takePosts() {

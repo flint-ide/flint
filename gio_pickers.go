@@ -4,8 +4,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
-	"os"
 	"runtime"
 	"strings"
 	"sync"
@@ -13,23 +11,17 @@ import (
 	"gioui.org/app"
 	"gioui.org/io/event"
 	"gioui.org/x/explorer"
+
+	"flint/nativeui/platform"
 )
 
-// The Gio host's pickers, through gioui.org/x/explorer (v0.10.3), which
-// shows the system's own dialogs: the XDG desktop portal over D-Bus on Linux,
-// NSOpenPanel on macOS, the common dialogs on Windows.
-//
-//   - Folders: Explorer.ChooseFolder, which returns the path, on Linux, macOS
-//     and Windows.
-//   - Files: Explorer.ChooseFile returns an open file, not a path. On Linux
-//     and Windows it is an *os.File (os.Open of the path chosen), whose Name
-//     is the path; on macOS it is explorer's own type, so PickFile fails
-//     there for now.
-//   - Saving: Explorer.CreateFile creates (truncates) the file the user
-//     chose before returning, which the backend's PickSaveFile callers don't
-//     expect, so PickSaveFile isn't offered.
-//
-// The explorer has no title parameter: the system's dialog shows its own.
+// The Gio host's pickers: folders through gioui.org/x/explorer (v0.10.3),
+// whose ChooseFolder returns the path on Linux (the XDG desktop portal),
+// macOS and Windows; files to open and to save through nativeui/platform's
+// Pickers, which return paths (explorer's ChooseFile has none on macOS, and
+// its CreateFile creates the file before returning, which the backend's
+// PickSaveFile callers don't expect). The explorer has no title parameter:
+// the system's folder dialog shows its own.
 
 // errPickerUnavailable: this picker isn't available on this system in the Gio
 // window.
@@ -40,6 +32,7 @@ type gioPickers struct {
 
 	once sync.Once
 	exp  *explorer.Explorer
+	os   platform.Pickers
 }
 
 // explorer is made once, for the main window (explorer.NewExplorer: one per
@@ -50,8 +43,15 @@ func (p *gioPickers) explorer() *explorer.Explorer {
 }
 
 // listen passes the window's events to the explorer (it needs the native
-// window's handle: X11ViewEvent and the like).
-func (p *gioPickers) listen(e event.Event) { p.explorer().ListenEvents(e) }
+// window's handle: X11ViewEvent and the like), and the handle to the
+// platform pickers as their parent (a sheet on macOS, the portal's
+// "x11:<id>" on X11, the owner HWND on Windows).
+func (p *gioPickers) listen(e event.Event) {
+	p.explorer().ListenEvents(e)
+	if h, ok := gioViewHandle(e); ok {
+		p.os.SetParent(h)
+	}
+}
 
 // pickerSupported: explorer's ChooseFolder and ChooseFile are implemented on
 // these systems (explorer_linux.go, explorer_macos.go, explorer_windows.go).
@@ -70,32 +70,28 @@ func (p *gioPickers) folder(string) (string, error) {
 	return path, err
 }
 
-func (p *gioPickers) file(_ string, filters []fileFilter) (string, error) {
-	if runtime.GOOS != "linux" && runtime.GOOS != "windows" {
-		// TODO(gio): macOS returns explorer's own file type, without a path.
+func (p *gioPickers) file(title string, filters []fileFilter) (string, error) {
+	fs := make([]platform.FileFilter, 0, len(filters))
+	for _, f := range filters {
+		fs = append(fs, platform.FileFilter{DisplayName: f.DisplayName, Pattern: f.Pattern})
+	}
+	return gioPickerErr(p.os.PickFile(title, fs...))
+}
+
+func (p *gioPickers) saveFile(title, filename string) (string, error) {
+	return gioPickerErr(p.os.PickSaveFile(title, filename))
+}
+
+// gioPickerErr says what a system without the dialog lacks.
+func gioPickerErr(path string, err error) (string, error) {
+	if errors.Is(err, platform.ErrUnsupported) {
 		return "", errPickerUnavailable
 	}
-	rc, err := p.explorer().ChooseFile(filterExtensions(filters)...)
-	if errors.Is(err, explorer.ErrUserDecline) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	defer rc.Close()
-	f, ok := rc.(*os.File)
-	if !ok {
-		return "", fmt.Errorf("the file dialog returned no path (%T)", rc)
-	}
-	return f.Name(), nil
+	return path, err
 }
 
-// saveFile: see above. TODO(gio): a save dialog that only returns the path.
-func (p *gioPickers) saveFile(string, string) (string, error) {
-	return "", errPickerUnavailable
-}
-
-// filterExtensions turns the filters' patterns ("*.png;*.jpg") into the
+// filterExtensions (no longer used by the pickers: platform.Pickers takes
+// the patterns as they are; kept for gio_host_test.go) turns the filters' patterns ("*.png;*.jpg") into the
 // extensions explorer takes (".png", ".jpg"). A pattern that isn't "*.ext"
 // ("*", "Makefile") can't be expressed that way, so then no filter is used
 // at all rather than one that hides files the caller allows.

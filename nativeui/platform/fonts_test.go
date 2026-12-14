@@ -15,7 +15,7 @@ import (
 
 func resetFontCache() {
 	fontCache.Lock()
-	fontCache.byFamily, fontCache.files = nil, nil
+	fontCache.byFamily, fontCache.files, fontCache.fps, fontCache.fpsRead = nil, nil, nil, false
 	fontCache.Unlock()
 }
 

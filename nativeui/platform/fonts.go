@@ -47,6 +47,8 @@ var fontCache struct {
 	sync.Mutex
 	byFamily map[string][]giofont.FontFace // normalized family → faces
 	files    map[string][]giofont.FontFace // file → its parsed collection
+	fps      []fontscan.Footprint          // the system index, once read
+	fpsRead  bool
 }
 
 // systemFootprints is the system font index; tests replace it.
@@ -69,8 +71,6 @@ func (quietLogger) Printf(string, ...any) {}
 // and shared (opentype.Face is safe for concurrent use).
 func Faces(families []string) []giofont.FontFace {
 	var out []giofont.FontFace
-	var fps []fontscan.Footprint
-	loaded := false
 	for _, fam := range families {
 		norm := normalizeFamily(fam)
 		if norm == "" || genericFamilies[norm] {
@@ -80,11 +80,7 @@ func Faces(families []string) []giofont.FontFace {
 		faces, ok := fontCache.byFamily[norm]
 		fontCache.Unlock()
 		if !ok {
-			if !loaded {
-				fps, _ = systemFootprints()
-				loaded = true
-			}
-			faces = loadFamily(fps, norm)
+			faces = loadFamily(footprints(), norm)
 			fontCache.Lock()
 			if fontCache.byFamily == nil {
 				fontCache.byFamily = map[string][]giofont.FontFace{}
@@ -95,6 +91,17 @@ func Faces(families []string) []giofont.FontFace {
 		out = append(out, faces...)
 	}
 	return out
+}
+
+// footprints is the system index, read once per process.
+func footprints() []fontscan.Footprint {
+	fontCache.Lock()
+	defer fontCache.Unlock()
+	if !fontCache.fpsRead {
+		fontCache.fps, _ = systemFootprints()
+		fontCache.fpsRead = true
+	}
+	return fontCache.fps
 }
 
 // Regular is the first upright, normal-weight face of faces (the one to

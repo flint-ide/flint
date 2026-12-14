@@ -16,6 +16,12 @@ type Tab struct {
 	// Faint draws the title in the faint colour (an exited terminal's tab,
 	// the web UI's "exited" class).
 	Faint bool
+	// Icon names the icon drawn before the title (Strip.Icon draws it);
+	// "" for none.
+	Icon string
+	// Badge is short text drawn after the title (a terminal agent's
+	// "waiting"), in the theme colour BadgeColor ("--fg-muted" if empty).
+	Badge, BadgeColor string
 }
 
 // State is the list of tabs and the active one. It isn't safe for concurrent
@@ -125,6 +131,13 @@ func (s *State) SetDirty(id string, dirty bool) {
 func (s *State) SetFaint(id string, faint bool) {
 	if i := s.Index(id); i >= 0 {
 		s.tabs[i].Faint = faint
+	}
+}
+
+// SetBadge sets the badge of the tab with the given ID, if any.
+func (s *State) SetBadge(id, badge, color string) {
+	if i := s.Index(id); i >= 0 {
+		s.tabs[i].Badge, s.tabs[i].BadgeColor = badge, color
 	}
 }
 

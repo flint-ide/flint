@@ -47,6 +47,22 @@ func (s *Shell) OpenMenu(items []MenuItem) {
 	s.Invalidate()
 }
 
+// OpenMenuAt shows a menu with its top left corner at pt, in window
+// coordinates (a code action menu under the cursor: TabContentOrigin plus
+// the editor's PosRect).
+func (s *Shell) OpenMenuAt(items []MenuItem, pt image.Point) {
+	s.OpenMenu(items)
+	s.menu.placed, s.menu.at = true, pt
+}
+
+// MenuItems are the open menu's rows (tests).
+func (s *Shell) MenuItems() []MenuItem {
+	if !s.menu.open {
+		return nil
+	}
+	return s.menu.items
+}
+
 // CloseMenu closes the menu, if one is open.
 func (s *Shell) CloseMenu() { s.menu.open = false }
 

@@ -4,11 +4,15 @@ import (
 	"image"
 	"sync"
 
+	"image/color"
+
 	"gioui.org/layout"
+	"gioui.org/unit"
 	"gioui.org/widget"
-	"golang.org/x/exp/shiny/materialdesign/icons"
+	mdicons "golang.org/x/exp/shiny/materialdesign/icons"
 
 	"flint/nativeui/extviews"
+	"flint/nativeui/widgets/icons"
 )
 
 // Icon names are the web UI's (frontend/src/components/ui/icons.ts): panels,
@@ -28,11 +32,11 @@ func IconFor(name string) *widget.Icon {
 	var data []byte
 	switch name {
 	case "board":
-		data = icons.ActionDashboard
+		data = mdicons.ActionDashboard
 	case "workflow":
-		data = icons.HardwareDeviceHub
+		data = mdicons.HardwareDeviceHub
 	case "agents":
-		data = icons.ImageFlare
+		data = mdicons.ImageFlare
 	default:
 		if ic, _, ok := extviews.IconFor(name); ok && ic != nil {
 			return ic
@@ -53,13 +57,20 @@ func IconFor(name string) *widget.Icon {
 	return ic
 }
 
-// DrawIcon draws a named icon size dp wide in a theme colour.
+// DrawIcon draws a named icon size dp wide in a theme colour: the web UI's
+// Lucide icon of that name (widgets/icons) when there is one, else IconFor's.
 func (s *Shell) DrawIcon(gtx C, name string, size float32, colorVar string) D {
-	ic := IconFor(name)
-	px := gtx.Dp(dp(size))
+	return drawIcon(gtx, name, gtx.Dp(dp(size)), s.Color(colorVar))
+}
+
+func drawIcon(gtx C, name string, px int, c color.NRGBA) D {
 	gtx.Constraints = layout.Exact(image.Pt(px, px))
+	if lic, ok := icons.Get(name); ok {
+		return lic.Layout(gtx, icons.Style{Size: unit.Dp(float32(px) / gtx.Metric.PxPerDp), Color: c})
+	}
+	ic := IconFor(name)
 	if ic == nil {
 		return D{Size: gtx.Constraints.Min}
 	}
-	return ic.Layout(gtx, s.Color(colorVar))
+	return ic.Layout(gtx, c)
 }

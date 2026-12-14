@@ -3,6 +3,7 @@ package shell
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"slices"
 
 	"gioui.org/layout"
@@ -75,8 +76,8 @@ type TabKind struct {
 	// ID is unique ("file", "terminal", "chat", "diff", "settings"…; the
 	// web UI's Tab['kind'] values, or "<area>.<name>").
 	ID string
-	// Icon is an icon name (IconFor) for the kind. TODO: the strip doesn't
-	// draw icons yet.
+	// Icon is an icon name (IconFor) for the kind, drawn before the title
+	// of its tabs.
 	Icon string
 	// Menu, if set, is the tab's context menu (right click on it).
 	Menu func(tabID string) []MenuItem
@@ -96,6 +97,25 @@ type tabArea struct {
 	shown string // the tab whose content was told it is active
 	plus  widget.Clickable
 	extra []newTabItems
+
+	published string // the active tab ActiveTabChanged last told
+	banners   []banner
+	bannerSeq int
+	origin    image.Point // the active content's origin, in the window
+}
+
+// ActiveTabChanged is published on the bus whenever another tab becomes the
+// active one (ID "" when the last tab closed): areas that follow the active
+// tab (the git panel's repository, the language server's editor snapshot)
+// subscribe instead of checking each frame. Kind and Path are the tab's.
+type ActiveTabChanged struct {
+	ID, Kind, Path string
+}
+
+type banner struct {
+	id     int
+	order  int
+	layout func(gtx C) D
 }
 
 type newTabItems struct {
@@ -108,6 +128,7 @@ func (a *tabArea) init(s *Shell) {
 	a.kinds = map[string]TabKind{}
 	a.tabs = map[string]*Tab{}
 	a.strip.State = &a.state
+	a.strip.Icon = func(gtx C, name string, size int, c color.NRGBA) { drawIcon(gtx, name, size, c) }
 	a.strip.OnClose = func(i int) { s.RequestCloseTab(a.state.Tab(i).ID) }
 	a.strip.OnMenu = func(i int) {
 		t := a.tabs[a.state.Tab(i).ID]
@@ -220,6 +241,36 @@ func (s *Shell) SetTabDimmed(id string, dimmed bool) {
 	}
 }
 
+// SetTabBadge sets the short text drawn after a tab's title (a terminal
+// agent's "waiting") in a theme colour ("" for --fg-muted); "" removes it.
+func (s *Shell) SetTabBadge(id, badge, colorVar string) {
+	if t := s.tabs.tabs[id]; t != nil {
+		s.tabs.state.SetBadge(id, badge, colorVar)
+		s.Invalidate()
+	}
+}
+
+// AddBanner adds a strip drawn above the editor area's tabs, in order (the
+// web UI's TrustBanner over EditorArea); layout returns zero dimensions
+// while it has nothing to show. It returns the function that removes it.
+func (s *Shell) AddBanner(order int, layout func(gtx C) D) (remove func()) {
+	a := &s.tabs
+	a.bannerSeq++
+	id := a.bannerSeq
+	a.banners = append(a.banners, banner{id, order, layout})
+	slices.SortStableFunc(a.banners, func(x, y banner) int { return x.order - y.order })
+	s.Invalidate()
+	return func() {
+		a.banners = slices.DeleteFunc(a.banners, func(b banner) bool { return b.id == id })
+		s.Invalidate()
+	}
+}
+
+// TabContentOrigin is where the active tab's content was last drawn, in
+// window coordinates: add a position in the content's own coordinates
+// (editor.PosRect) to open a menu there (OpenMenuAt).
+func (s *Shell) TabContentOrigin() image.Point { return s.tabs.origin }
+
 // SetTabStatus sets the status bar text of a tab.
 func (s *Shell) SetTabStatus(id, status string) {
 	if t := s.tabs.tabs[id]; t != nil {
@@ -326,16 +377,37 @@ func (a *tabArea) sync() {
 		same = a.state.Tab(i).ID == drawn[i]
 	}
 	if !same {
+		prev := a.state
 		a.state = tabs.State{}
 		for _, id := range drawn {
 			t := a.tabs[id]
-			a.state.Open(tabs.Tab{ID: id, Title: t.Title, Dirty: t.Dirty, Faint: t.Dimmed})
+			old := tabs.Tab{}
+			if i := prev.Index(id); i >= 0 {
+				old = prev.Tab(i)
+			}
+			a.state.Open(tabs.Tab{ID: id, Title: t.Title, Dirty: t.Dirty, Faint: t.Dimmed, Icon: a.kinds[t.Kind].Icon,
+				Badge: old.Badge, BadgeColor: old.BadgeColor})
 		}
 	}
 	if i := a.state.Index(a.model.active); i >= 0 && i != a.state.Active() {
 		a.state.Activate(i)
 	}
+	a.notifyActive()
 	a.s.Invalidate()
+}
+
+// notifyActive publishes ActiveTabChanged when the active tab changed since
+// it was last published.
+func (a *tabArea) notifyActive() {
+	if a.model.active == a.published {
+		return
+	}
+	a.published = a.model.active
+	e := ActiveTabChanged{ID: a.model.active}
+	if t := a.tabs[e.ID]; t != nil {
+		e.Kind, e.Path = t.Kind, t.Path
+	}
+	a.s.Bus.Publish(e)
 }
 
 // show tells the contents which one is active and focuses a newly shown
@@ -362,12 +434,23 @@ func (a *tabArea) show() {
 
 func (a *tabArea) layout(gtx C) D {
 	s := a.s
+	areaX := gtx.Constraints.Max.X
+	top := 0
+	children := make([]layout.FlexChild, 0, len(a.banners)+2)
+	for _, b := range a.banners {
+		children = append(children, layout.Rigid(func(gtx C) D {
+			d := b.layout(gtx)
+			top += d.Size.Y
+			return d
+		}))
+	}
 	if len(a.model.order) == 0 {
 		a.shown = ""
-		return s.welcome.layout(gtx, s)
+		children = append(children, layout.Flexed(1, func(gtx C) D { return s.welcome.layout(gtx, s) }))
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 	}
 	a.show()
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+	children = append(children,
 		layout.Rigid(func(gtx C) D {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -376,6 +459,7 @@ func (a *tabArea) layout(gtx C) D {
 					d := a.strip.Layout(gtx, s.Theme, s.UIShaper)
 					if i := a.state.Active(); i != before && i >= 0 {
 						a.model.activate(a.state.Tab(i).ID) // a click on a tab
+						a.notifyActive()
 					}
 					return d
 				}),
@@ -383,6 +467,7 @@ func (a *tabArea) layout(gtx C) D {
 			)
 		}),
 		layout.Flexed(1, func(gtx C) D {
+			a.origin = image.Pt(s.workbenchX+s.workbenchW-areaX, s.titleH+top+gtx.Dp(32))
 			FillMax(gtx, s.Color("--bg-editor"))
 			t := a.tabs[a.model.active]
 			if t == nil {
@@ -392,6 +477,7 @@ func (a *tabArea) layout(gtx C) D {
 			return t.Content.Layout(gtx)
 		}),
 	)
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
 // layoutPlus is the "+" at the end of the strip: a menu of new tabs.

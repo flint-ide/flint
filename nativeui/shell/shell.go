@@ -87,7 +87,14 @@ type Shell struct {
 	palette paletteState
 	welcome Welcome
 	tip     tooltip
+	prompt  *promptState
+	modals  []*modalState
 	ws      Workspace
+
+	// Where the workbench was drawn last frame (TabContentOrigin).
+	titleH, workbenchX, workbenchW int
+
+	overlays overlayState
 
 	pointerTag int
 	pointer    image.Point // the last pointer position, window coordinates
@@ -251,30 +258,49 @@ func (s *Shell) Layout(gtx C) D {
 	}
 	s.tip.begin()
 	dlg := s.Dialogs.current()
-	if dlg == nil && s.picker == nil && !s.menu.open && !s.keyCapture {
+	s.overlays.frame(s)
+	if dlg == nil && s.picker == nil && !s.menu.open && !s.keyCapture && s.prompt == nil && len(s.modals) == 0 {
 		s.dispatchKeys(gtx)
 	}
 	size := gtx.Constraints.Max
 	FillMax(gtx, s.Color("--bg"))
 	layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(s.layoutTitleBar),
+		layout.Rigid(func(gtx C) D {
+			d := s.layoutTitleBar(gtx)
+			s.titleH = d.Size.Y
+			return d
+		}),
 		layout.Flexed(1, func(gtx C) D {
 			return layout.Flex{}.Layout(gtx,
-				layout.Rigid(s.panels.layoutActivityBar),
-				layout.Flexed(1, s.layoutWorkbench),
+				layout.Rigid(func(gtx C) D {
+					d := s.panels.layoutActivityBar(gtx)
+					s.workbenchX = d.Size.X
+					return d
+				}),
+				layout.Flexed(1, func(gtx C) D {
+					s.workbenchW = gtx.Constraints.Max.X
+					return s.layoutWorkbench(gtx)
+				}),
 			)
 		}),
 		layout.Rigid(s.layoutStatusBar),
 	)
 	s.trackPointer(gtx, size)
-	s.toasts.layout(gtx, s)
-	s.tip.layout(gtx, s)
-	if s.menu.open {
-		s.menu.layout(gtx, s)
-	}
+	// Overlays, bottom to top: an area's modals, a picker, a prompt, a
+	// context menu (opened from any of them), toasts, the tooltip, and the
+	// modal question.
+	s.layoutModals(gtx)
 	if s.picker != nil {
 		s.layoutPicker(gtx)
 	}
+	if s.prompt != nil {
+		s.layoutPrompt(gtx)
+	}
+	if s.menu.open {
+		s.menu.layout(gtx, s)
+	}
+	s.toasts.layout(gtx, s)
+	s.tip.layout(gtx, s)
 	if dlg != nil {
 		s.Dialogs.layout(gtx, s, dlg)
 	}

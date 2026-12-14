@@ -70,3 +70,69 @@ func TestKeyCaptureStopsTheDispatcher(t *testing.T) {
 		t.Fatalf("shortcut ran %d times after the capture ended, want 2", ran)
 	}
 }
+
+// focusContent is a tab content that holds the focus while focused says.
+type focusContent struct {
+	focused  bool
+	focusAsk int
+}
+
+func (f *focusContent) Layout(gtx C) D { return D{Size: gtx.Constraints.Max} }
+func (f *focusContent) Focus()         { f.focusAsk++ }
+func (f *focusContent) Focused() bool  { return f.focused }
+
+func TestOverlaysGiveTheFocusBackAndPromptKeys(t *testing.T) {
+	s := New(Options{Theme: theme.Default(true)})
+	if _, err := s.RegisterTabKind(TabKind{ID: "k"}); err != nil {
+		t.Fatal(err)
+	}
+	c := &focusContent{}
+	s.OpenTab(Tab{ID: "t", Kind: "k", Content: c})
+	var r input.Router
+	ops := new(op.Ops)
+	frame := func() {
+		ops.Reset()
+		gtx := layout.Context{Ops: ops, Source: r.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Exact(image.Pt(800, 600))}
+		s.Layout(gtx)
+		r.Frame(ops)
+	}
+	frame()
+	asked := c.focusAsk // activating the tab focused it
+	c.focused = true
+
+	var got string
+	s.Prompt(PromptOptions{Value: "main.go", SelectFrom: 0, SelectTo: 4, Done: func(v string, ok bool) {
+		if ok {
+			got = v
+		}
+	}})
+	frame()
+	c.focused = false // the prompt took it
+	frame()
+	if a, b := s.prompt.ed.Selection(); min(a, b) != 0 || max(a, b) != 4 {
+		t.Fatalf("selection %d..%d, want the stem 0..4", a, b)
+	}
+	r.Queue(key.EditEvent{Range: key.Range{Start: 0, End: 4}, Text: "util"})
+	frame()
+	r.Queue(key.Event{Name: key.NameReturn, State: key.Press})
+	frame()
+	if got != "util.go" || s.PromptOpen() {
+		t.Fatalf("answer %q, open %v", got, s.PromptOpen())
+	}
+	for range 3 {
+		frame()
+	}
+	if c.focusAsk != asked+1 {
+		t.Fatalf("focus asked %d times after the prompt, want once", c.focusAsk-asked)
+	}
+
+	closed := false
+	s.OpenModal(Modal{Title: "M", OnClose: func() { closed = true }})
+	frame()
+	r.Queue(key.Event{Name: key.NameEscape, State: key.Press})
+	frame()
+	if !closed || s.ModalOpen() {
+		t.Fatal("Escape didn't close the modal")
+	}
+}

@@ -2,6 +2,7 @@ package shell
 
 import (
 	"context"
+	"image"
 	"reflect"
 	"slices"
 	"sync"
@@ -635,3 +636,124 @@ func TestPaletteListsAvailableCommandsAndRemembersRecent(t *testing.T) {
 		t.Fatalf("recent first, then a separator: %+v", s.picker.items[:2])
 	}
 }
+
+func TestActiveTabChangedIsPublished(t *testing.T) {
+	s := newTestShell(t, false)
+	if _, err := s.RegisterTabKind(TabKind{ID: "k", Icon: "terminal"}); err != nil {
+		t.Fatal(err)
+	}
+	var got []ActiveTabChanged
+	Subscribe(s.Bus, func(e ActiveTabChanged) { got = append(got, e) })
+	s.OpenTab(Tab{ID: "a", Kind: "k", Path: "/p/a", Content: nopContent{}})
+	s.OpenTab(Tab{ID: "b", Kind: "k", Path: "/p/b", Content: nopContent{}})
+	s.ActivateTab("b") // already active: nothing
+	s.ActivateTab("a")
+	s.CloseTab("a")
+	s.CloseTab("b")
+	want := []ActiveTabChanged{{"a", "k", "/p/a"}, {"b", "k", "/p/b"}, {"a", "k", "/p/a"}, {"b", "k", "/p/b"}, {}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestTabIconAndBadgeReachTheStrip(t *testing.T) {
+	s := newTestShell(t, false)
+	if _, err := s.RegisterTabKind(TabKind{ID: "k", Icon: "terminal"}); err != nil {
+		t.Fatal(err)
+	}
+	s.OpenTab(Tab{ID: "a", Kind: "k", Content: nopContent{}})
+	s.SetTabBadge("a", "waiting", "--warn")
+	s.OpenTab(Tab{ID: "b", Kind: "k", Content: nopContent{}}) // rebuilds the strip: the badge stays
+	tab := s.tabs.state.Tab(s.tabs.state.Index("a"))
+	if tab.Icon != "terminal" || tab.Badge != "waiting" || tab.BadgeColor != "--warn" {
+		t.Fatalf("strip tab = %+v", tab)
+	}
+}
+
+func TestPickerPreselectsRefreshesAndRunsRowActions(t *testing.T) {
+	s := newTestShell(t, false)
+	rows := []string{"a", "b", "c"}
+	var ran []string
+	s.OpenPicker(Picker{Query: func(q string, reply func([]PickItem)) {
+		var items []PickItem
+		for _, r := range rows {
+			items = append(items, PickItem{Label: r, Selected: r == "b",
+				Run: func() { ran = append(ran, "run "+r) },
+				Actions: []PickAction{
+					{Icon: "trash", KeepOpen: true, Run: func() {
+						rows = slices.DeleteFunc(rows, func(x string) bool { return x == r })
+						s.RefreshPicker()
+					}},
+					{Icon: "terminal", Run: func() { ran = append(ran, "term "+r) }},
+				}})
+		}
+		reply(items)
+	}})
+	if s.PickerSelected() != 1 {
+		t.Fatalf("selected %d, want the preselected row 1", s.PickerSelected())
+	}
+	s.PickAction(2, 0) // delete c, the picker stays open
+	if !s.PickerOpen() || len(s.PickerItems()) != 2 || s.PickerSelected() != 1 {
+		t.Fatalf("after the delete: open %v, %d rows, selected %d", s.PickerOpen(), len(s.PickerItems()), s.PickerSelected())
+	}
+	s.PickAction(0, 1)
+	if s.PickerOpen() || !reflect.DeepEqual(ran, []string{"term a"}) {
+		t.Fatalf("the closing action: open %v, ran %v", s.PickerOpen(), ran)
+	}
+}
+
+func TestPromptValidatesAndAnswers(t *testing.T) {
+	s := newTestShell(t, false)
+	var answers []string
+	done := func(v string, ok bool) {
+		if !ok {
+			v = "<cancel>"
+		}
+		answers = append(answers, v)
+	}
+	s.Prompt(PromptOptions{Title: "Name", Value: "old", Done: done})
+	s.Prompt(PromptOptions{Title: "Name", Value: "x", Done: done,
+		Validate: func(v string) string {
+			if v == "x" {
+				return "taken"
+			}
+			return ""
+		}}) // replaces the first: it is cancelled
+	if s.AnswerPrompt(true) || !s.PromptOpen() {
+		t.Fatal("an invalid value was taken")
+	}
+	s.SetPromptValue("y")
+	if !s.AnswerPrompt(true) || s.PromptOpen() {
+		t.Fatal("a valid value was not taken")
+	}
+	if !reflect.DeepEqual(answers, []string{"<cancel>", "y"}) {
+		t.Fatalf("answers %v", answers)
+	}
+}
+
+func TestModalsStackAndClose(t *testing.T) {
+	s := newTestShell(t, false)
+	closed := 0
+	closeA := s.OpenModal(Modal{Title: "A", OnClose: func() { closed++ }})
+	s.OpenModal(Modal{Title: "B", OnClose: func() { closed += 10 }})
+	s.CloseTopModal() // B, as the user would
+	if closed != 10 || !s.ModalOpen() {
+		t.Fatalf("closed %d, open %v", closed, s.ModalOpen())
+	}
+	closeA() // by the area: OnClose isn't called
+	if closed != 10 || s.ModalOpen() {
+		t.Fatalf("closed %d, open %v", closed, s.ModalOpen())
+	}
+}
+
+func TestOpenMenuAt(t *testing.T) {
+	s := newTestShell(t, false)
+	s.OpenMenuAt([]MenuItem{{Label: "x", Run: func() {}}}, image.Pt(30, 40))
+	if !s.MenuOpen() || s.menu.at != image.Pt(30, 40) || !s.menu.placed || len(s.MenuItems()) != 1 {
+		t.Fatalf("menu %+v", s.menu)
+	}
+}
+
+type nopContent struct{}
+
+func (nopContent) Layout(gtx C) D { return D{} }

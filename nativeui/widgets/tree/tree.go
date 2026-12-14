@@ -28,6 +28,18 @@ type Tree struct {
 	// OnActivate, if set, is called from Layout when a file is activated
 	// (Enter, or a click on it).
 	OnActivate func(Node)
+	// OnMenu, if set, is called from Layout when the tree is pressed with
+	// the secondary button: row is the row under the pointer (selected
+	// first), -1 for the empty space below the rows.
+	OnMenu func(row int)
+	// OnKey, if set, gets F2, Delete, Escape and Backspace (with any
+	// modifiers) pressed while the tree has the focus: a file tree's
+	// rename and trash keys.
+	OnKey func(e key.Event)
+
+	menuTag  byte
+	focusReq bool
+	focused  bool
 
 	list     layout.List
 	click    gesture.Click
@@ -51,6 +63,14 @@ var navKeys = map[key.Name]Key{
 // on the tree does this too.
 func (t *Tree) Focus(gtx layout.Context) { gtx.Execute(key.FocusCmd{Tag: t}) }
 
+// RequestFocus asks for the keyboard focus at the next Layout (for callers
+// without a gtx).
+func (t *Tree) RequestFocus() { t.focusReq = true }
+
+// Focused reports whether the tree had the keyboard focus at its last
+// Layout.
+func (t *Tree) Focused() bool { return t.focused }
+
 // Layout lays the tree out filling the incoming maximum constraints, with the
 // theme's colours and UI font. The shaper must have the fonts loaded.
 func (t *Tree) Layout(gtx layout.Context, th *theme.Theme, shaper *text.Shaper) layout.Dimensions {
@@ -70,6 +90,10 @@ func (t *Tree) Layout(gtx layout.Context, th *theme.Theme, shaper *text.Shaper) 
 	size := gtx.Constraints.Max
 	t.rowPx, t.viewH = rowPx, size.Y
 
+	if t.focusReq {
+		t.focusReq = false
+		t.Focus(gtx)
+	}
 	t.handleKeys(gtx)
 	t.handlePointer(gtx)
 
@@ -77,9 +101,11 @@ func (t *Tree) Layout(gtx layout.Context, th *theme.Theme, shaper *text.Shaper) 
 	draw.Fill(gtx, th.Color("--bg-sidebar"), image.Rectangle{Max: size})
 	t.click.Add(gtx.Ops)
 	event.Op(gtx.Ops, &t.hoverTag)
+	event.Op(gtx.Ops, &t.menuTag)
 	event.Op(gtx.Ops, t)
 
 	focused := gtx.Source.Focused(t)
+	t.focused = focused
 	tf := draw.Typeface(th.UIFont)
 	fg, marker, hoverBg := th.Color("--fg-name"), th.Color("--fg-muted"), th.Color("--bg-hover")
 	selBg := th.Color("--bg-active")
@@ -122,6 +148,11 @@ func (t *Tree) handleKeys(gtx layout.Context) {
 	for name := range navKeys {
 		filters = append(filters, key.Filter{Focus: t, Name: name, Optional: key.ModShift})
 	}
+	if t.OnKey != nil {
+		for _, name := range []key.Name{key.NameF2, key.NameDeleteForward, key.NameDeleteBackward, key.NameEscape} {
+			filters = append(filters, key.Filter{Focus: t, Name: name, Optional: key.ModShortcut | key.ModShift | key.ModAlt | key.ModCtrl})
+		}
+	}
 	for {
 		ev, ok := gtx.Source.Event(filters...)
 		if !ok {
@@ -133,6 +164,9 @@ func (t *Tree) handleKeys(gtx layout.Context) {
 		}
 		k, ok := navKeys[ke.Name]
 		if !ok {
+			if t.OnKey != nil {
+				t.OnKey(ke)
+			}
 			continue
 		}
 		page := 1
@@ -152,6 +186,20 @@ func (t *Tree) handlePointer(gtx layout.Context) {
 		if ce.Kind == gesture.KindClick {
 			t.Focus(gtx)
 			t.apply(t.Model.Click(t.rowAt(ce.Position.Y)))
+		}
+	}
+	for {
+		ev, ok := gtx.Source.Event(pointer.Filter{Target: &t.menuTag, Kinds: pointer.Press})
+		if !ok {
+			break
+		}
+		if pe, ok := ev.(pointer.Event); ok && pe.Buttons == pointer.ButtonSecondary && t.OnMenu != nil {
+			t.Focus(gtx)
+			i := t.rowAt(int(pe.Position.Y))
+			if i >= 0 {
+				t.Model.Select(i)
+			}
+			t.OnMenu(i)
 		}
 	}
 	for {

@@ -36,6 +36,9 @@ type Strip struct {
 	// Height is the strip's height (default 32 dp); MaxTabWidth caps a tab
 	// (default 220 dp), longer titles are cut with an ellipsis.
 	Height, MaxTabWidth unit.Dp
+	// Icon, if set, draws a tab's Tab.Icon size px wide in colour c at the
+	// origin; nil (or a tab without an icon) draws none.
+	Icon func(gtx layout.Context, name string, size int, c color.NRGBA)
 
 	list    layout.List
 	tabs    map[string]*tabState
@@ -202,10 +205,33 @@ func (s *Strip) layoutTab(gtx layout.Context, th *theme.Theme, shaper *text.Shap
 	if tab.Faint {
 		fg = th.Color("--fg-faint")
 	}
-	st := op.Offset(image.Pt(padL, 0)).Push(gtx.Ops)
+	x := padL
+	if s.Icon != nil && tab.Icon != "" {
+		is := gtx.Dp(14)
+		st := op.Offset(image.Pt(x, (height-is)/2)).Push(gtx.Ops)
+		s.Icon(gtx, tab.Icon, is, fg)
+		st.Pop()
+		x += is + gtx.Dp(6)
+		tg.Constraints.Max.X = max(tg.Constraints.Max.X-is-gtx.Dp(6), 0)
+	}
+	st := op.Offset(image.Pt(x, 0)).Push(gtx.Ops)
 	td := draw.Text(tg, shaper, tf, unit.Sp(th.UISize), fg, tab.Title, height)
 	st.Pop()
-	boxRect := image.Rect(padL+td.Size.X+gap, (height-box)/2, padL+td.Size.X+gap+box, (height+box)/2)
+	x += td.Size.X
+	if tab.Badge != "" {
+		bc := tab.BadgeColor
+		if bc == "" {
+			bc = "--fg-muted"
+		}
+		bg := tg
+		bg.Constraints.Max.X = gtx.Dp(90)
+		x += gtx.Dp(6)
+		st := op.Offset(image.Pt(x, 0)).Push(gtx.Ops)
+		bd := draw.Text(bg, shaper, tf, unit.Sp(max(th.UISize-2, 9)), th.Color(bc), tab.Badge, height)
+		st.Pop()
+		x += bd.Size.X
+	}
+	boxRect := image.Rect(x+gap, (height-box)/2, x+gap+box, (height+box)/2)
 	hovered := ts.hover || ts.close.Hovered()
 	switch {
 	case hovered || (active && !tab.Dirty):

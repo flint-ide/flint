@@ -2,7 +2,7 @@
 
 The numbers in the README come from `cmd/bench`. This page says what they measure, how they were taken and how to repeat them.
 
-The results below were measured with Flint's earlier window, a system web view (Wails v3, WKWebView), before the cut-over to the native Gio window; the native window has not been measured yet. The WebKit processes counted for Flint (below) no longer exist.
+The results below were measured with Flint's earlier window, a system web view (Wails v3, WKWebView), before the cut-over to the native Gio window; the native window has not been measured yet (it needs a Mac: `cmd/bench` reads the window list and memory with macOS tools). For that run the program also counted the WebKit processes the web view started; the native window has none, and the program no longer looks for them.
 
 ## Results
 
@@ -20,10 +20,8 @@ Cursor wasn't installed on that machine; the program measures it too when it is.
 
 ## What is measured
 
-- **First window:** the time from starting the editor's binary until it has an on-screen window of a real size (at least 300 × 200 points). The program polls the window list through CoreGraphics, which needs no Screen Recording permission: the main process every 2 ms, its children every 100 ms (listing them runs `ps`). This is when a window appears, not when everything in it has finished loading: VS Code keeps loading its workbench after the window shows, and Flint's window shows only its title bar and background until its page has loaded.
-- **Memory:** the physical footprint, what Activity Monitor shows as Memory, read with `footprint` for each process 30 seconds after the window appeared, summed over all of the editor's processes (a helper that exits meanwhile is skipped):
-  - the process the program started and all its descendants (VS Code's helpers, language servers);
-  - for Flint, also WebKit's processes (web content, networking, GPU) that appeared during the run. A WKWebView renders in XPC services that launchd starts, so they are not Flint's children, but they are part of what Flint costs.
+- **First window:** the time from starting the editor's binary until it has an on-screen window of a real size (at least 300 × 200 points). The program polls the window list through CoreGraphics, which needs no Screen Recording permission: the main process every 2 ms, its children every 100 ms (listing them runs `ps`). This is when a window appears, not when everything in it has finished loading: VS Code keeps loading its workbench after the window shows.
+- **Memory:** the physical footprint, what Activity Monitor shows as Memory, read with `footprint` for each process 30 seconds after the window appeared, summed over the process the program started and all its descendants (VS Code's helpers, language servers; a helper that exits meanwhile is skipped).
 
 ## How
 
@@ -55,5 +53,4 @@ The table is printed on stdout and each run on stderr.
 ## Caveats
 
 - Numbers depend on the machine, the macOS version and what else is running. Compare editors measured in the same session, not numbers from different machines.
-- Another app that opens a web view during a Flint run would be counted towards Flint.
 - Fresh profiles show each editor's first-launch screens (welcome pages, Restricted Mode), which is part of what a new user sees.

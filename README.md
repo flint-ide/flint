@@ -32,7 +32,7 @@ Coding agents now write much of the code. The work that is left is deciding what
 - **Parallel agents you can review:** each agent task has its own branch and worktree, with IntelliJ-style Git and pull request review for the result.
 - **Bring your own agent:** Claude Code, Codex or any ACP agent, with your own subscriptions; Flint has no model or AI plan of its own.
 - **Agents see what the IDE sees:** language server problems, the selection, test results, through Flint's own read-only MCP server. Every failure (a test, a build, a crashing pod, a query, a merge conflict) is one step from the agent, with the context gathered and redacted for you to review.
-- **Everything to check it in one window, and light:** editor, search, databases, HTTP and debugging, in about 120 MB, with Docker, Kubernetes and AWS as extensions.
+- **Everything to check it in one window, and light:** editor, search, databases, HTTP and debugging in one native process, with Docker, Kubernetes and AWS as extensions.
 
 The full comparison with VS Code, Cursor, Zed, JetBrains and terminal agents, and when Flint is *not* the right choice yet, is in [Why Flint](site/why-flint.md).
 

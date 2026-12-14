@@ -144,7 +144,6 @@ func measure(e editor, project string, settle, timeout time.Duration) (result, e
 		return result{}, err
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	before := webKitProcesses()
 	start := time.Now()
 	if err := cmd.Start(); err != nil {
 		return result{}, err
@@ -156,16 +155,7 @@ func measure(e editor, project string, settle, timeout time.Duration) (result, e
 		return result{}, err
 	}
 	time.Sleep(settle)
-	// A WKWebView (Flint) renders in WebKit's XPC services, which launchd
-	// starts: they are not the editor's children, so count the ones that
-	// appeared with it. Nothing else may open a web view during a run.
-	pids := processTree(cmd.Process.Pid)
-	for p := range webKitProcesses() {
-		if !before[p] {
-			pids = append(pids, p)
-		}
-	}
-	memory, err := footprint(pids)
+	memory, err := footprint(processTree(cmd.Process.Pid))
 	if err != nil {
 		return result{}, err
 	}
@@ -213,26 +203,6 @@ func stop(cmd *exec.Cmd) {
 		<-done
 	}
 	time.Sleep(2 * time.Second) // let helpers exit before the next run
-}
-
-// webKitProcesses lists the running WebKit XPC services (web content,
-// networking, GPU) by pid.
-func webKitProcesses() map[int]bool {
-	out, err := exec.Command("ps", "-A", "-o", "pid=,comm=").Output()
-	if err != nil {
-		return nil
-	}
-	found := map[int]bool{}
-	sc := bufio.NewScanner(bytes.NewReader(out))
-	for sc.Scan() {
-		pid, comm, ok := strings.Cut(strings.TrimSpace(sc.Text()), " ")
-		if ok && strings.Contains(comm, "com.apple.WebKit.") {
-			if p, err := strconv.Atoi(pid); err == nil {
-				found[p] = true
-			}
-		}
-	}
-	return found
 }
 
 // processTree lists pid and all its descendants.

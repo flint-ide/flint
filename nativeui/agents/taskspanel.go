@@ -505,11 +505,11 @@ func (f *newTaskForm) layout(gtx C) D {
 					}
 					var opts []controls.Option
 					for _, ag := range a.agents {
-						o := controls.Option{Value: ag, Label: ag}
+						hint := ""
 						if ag == a.preferred {
-							o.Hint = "default"
+							hint = "default"
 						}
-						opts = append(opts, o)
+						opts = append(opts, AgentOption(ag, a.defined, hint))
 					}
 					return column(gtx, 4,
 						func(gtx C) D { return a.muted(gtx, "Agent") },
@@ -553,7 +553,9 @@ func (f *newTaskForm) layout(gtx C) D {
 							cb = &controls.Checkbox{}
 							f.extra[ag] = cb
 						}
-						ws = append(ws, func(gtx C) D { return cb.Layout(gtx, a.kit, controls.CheckboxProps{Label: "also " + ag}) })
+						ws = append(ws, func(gtx C) D {
+							return cb.Layout(gtx, a.kit, controls.CheckboxProps{Label: "also " + AgentLabel(ag, a.defined)})
+						})
 					}
 					if len(a.agents) < 2 {
 						ws = append(ws, func(gtx C) D { return a.muted(gtx, "Only one agent is installed: use several attempts.") })

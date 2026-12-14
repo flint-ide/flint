@@ -36,6 +36,9 @@ type fakeBackend struct {
 	resumeID  string // the id Resume answers with ("": the one asked)
 	live      []LiveChat
 	questions []as.Question
+	// AgentDefsAPI
+	defs      AgentDefinitions
+	createErr error
 }
 
 func (f *fakeBackend) Resume(agent, cwd, id, engine string) (as.SessionInfo, error) {
@@ -180,8 +183,16 @@ func (f *fakeBackend) AgentTaskSettings() settings.AgentTasks {
 func (f *fakeBackend) OpenURL(url string) error { f.record("OpenURL %s", url); return nil }
 
 func setup(t *testing.T) (*shell.Shell, *shelltest.Host, *Area, *fakeBackend) {
+	return setupWith(t, nil)
+}
+
+// setupWith is setup with the backend prepared by prep first.
+func setupWith(t *testing.T, prep func(*fakeBackend)) (*shell.Shell, *shelltest.Host, *Area, *fakeBackend) {
 	s, h := shelltest.New(t, false)
 	b := &fakeBackend{}
+	if prep != nil {
+		prep(b)
+	}
 	var a *Area
 	h.Do(func() {
 		s.SetWorkspace(shell.Workspace{Roots: []string{"/p"}, Trusted: map[string]bool{"/p": true}})

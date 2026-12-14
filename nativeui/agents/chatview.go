@@ -170,12 +170,16 @@ func (v *chatView) layoutHeader(gtx C) D {
 					return a.muted(gtx, c.info.Model)
 				},
 				func(gtx C) D {
-					sum := ProfileSummary(c.info.Profile)
+					p := a.chatProfile(c)
+					sum := ProfileSummary(p)
 					if sum == "" {
 						return D{}
 					}
 					var b controls.Badge
-					return b.Layout(gtx, a.kit, controls.BadgeProps{Text: sum, Style: controls.BadgeLightBorder})
+					return v.tips.get("profile").Layout(gtx, a.kit, controls.TooltipProps{Text: ProfileDetails(p), Below: true},
+						func(gtx C) D {
+							return b.Layout(gtx, a.kit, controls.BadgeProps{Text: sum, Style: controls.BadgeLightBorder})
+						})
 				},
 				func(gtx C) D {
 					if c.info.Sandbox == nil {

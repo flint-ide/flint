@@ -196,10 +196,7 @@ func (a *Area) Ask(r AskRequest) {
 func (a *Area) targetChat(root, only string, then func(id string)) {
 	cwds := map[string]string{}
 	for id, c := range a.chats {
-		engine := c.info.Engine
-		if engine == "" {
-			engine = c.info.Agent
-		}
+		engine := EngineOf(c.info.Agent, a.defined, c.info.Engine)
 		// A prompt limited to claude also fits a chat with a defined agent
 		// that runs on Claude Code.
 		if only == "" || c.info.Agent == only || engine == only {

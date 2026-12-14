@@ -3,6 +3,8 @@
 package main
 
 import (
+	"errors"
+
 	as "flint/internal/agentsession"
 	"flint/internal/git"
 	"flint/internal/settings"
@@ -27,7 +29,8 @@ func init() {
 		if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 {
 			return nil
 		}
-		a := agents.Install(env.shell, gioAgents{chat, agent, tasks, use, gitAPI, set, env.host.app})
+		defs, _ := gioService[*AgentDefsAPI](env)
+		a := agents.Install(env.shell, gioAgents{chat, agent, tasks, use, gitAPI, set, env.host.app, defs})
 		// chat:questions has one decoder, the workflows area's type: the
 		// chats follow it too (a restored chat shows its open question).
 		shell.Subscribe(env.shell.Bus, func(nativeworkflows.QuestionsChanged) { env.shell.Bus.Publish(agents.QuestionsChanged{}) })
@@ -54,6 +57,7 @@ type gioAgents struct {
 	git   *GitAPI
 	set   *SettingsAPI
 	app   *App
+	defs  *AgentDefsAPI // nil when the service is missing
 }
 
 func (g gioAgents) Agents() []string                                { return g.chat.Agents() }
@@ -160,6 +164,26 @@ func (g gioAgents) ExportCSV(q usage.Query) (string, error)   { return g.usage.E
 func (g gioAgents) Branches(dir string) ([]git.Branch, error) { return g.git.Branches(dir) }
 func (g gioAgents) AgentTaskSettings() settings.AgentTasks    { return g.set.Get().AgentTasks }
 func (g gioAgents) OpenURL(url string) error                  { return g.app.openURL(url) }
+
+func (g gioAgents) AgentDefinitions() (agents.AgentDefinitions, error) {
+	if g.defs == nil {
+		return agents.AgentDefinitions{}, nil
+	}
+	l := g.defs.List()
+	out := agents.AgentDefinitions{Problems: l.Problems}
+	for _, d := range l.Agents {
+		out.Agents = append(out.Agents, agents.DefinedAgent{Name: d.Name, Description: d.Description, Engine: d.Engine,
+			ResolvedEngine: d.ResolvedEngine, Model: d.Model, ResolvedModel: d.ResolvedModel, Profile: d.Profile})
+	}
+	return out, nil
+}
+
+func (g gioAgents) CreateAgentDef(root string, personal bool, name string) (string, error) {
+	if g.defs == nil {
+		return "", errors.New("agent definitions are not available")
+	}
+	return g.defs.Create(root, personal, name)
+}
 
 var (
 	_ agents.Backend       = gioAgents{}

@@ -77,6 +77,10 @@ type Backend interface {
 	AgentTaskSettings() settings.AgentTasks
 	// OpenURL opens a link (a pull request, a link in a chat).
 	OpenURL(url string) error
+
+	// AgentDefsAPI
+	AgentDefinitions() (AgentDefinitions, error)
+	CreateAgentDef(root string, personal bool, name string) (string, error)
 }
 
 // UsageView mirrors main's UsageView (UsageAPI.Summary).
@@ -166,6 +170,9 @@ type Area struct {
 	syncWait      debounce
 	termState     map[string]string // terminal id → the state its agent reported
 	offAgents     func()
+	defined       []DefinedAgent // the defined agents of the last read
+	dialog        string         // the open dialog (Dialog)
+	closeDlg      func()
 
 	tasks    taskStore
 	usage    usageStore
@@ -261,6 +268,7 @@ func (a *Area) Start() {
 		preferred string
 		policy    as.Policy
 	}
+	a.loadDefs(nil)
 	shell.Go(a.s, func() (loaded, error) {
 		return loaded{a.b.Agents(), a.b.PreferredAgent(), a.b.Policy()}, nil
 	}, func(l loaded, _ error) {
@@ -425,6 +433,9 @@ func (a *Area) registerCommands() {
 			Keywords: "worktree branch parallel claude codex background",
 			When:     func() bool { return s.ActiveRoot() != "" },
 			Run:      a.OpenNewTask},
+		shell.Command{ID: "agent.newDefinition", Title: "New Agent Definition…", Category: "Agent",
+			Keywords: "agent definition role persona instructions subagent markdown create claude codex",
+			Run:      a.OpenNewDefinition},
 	)
 }
 
@@ -436,7 +447,7 @@ func (a *Area) registerChatCommands() {
 	}
 	var cmds []shell.Command
 	for _, ag := range a.agents {
-		cmds = append(cmds, shell.Command{ID: "agent.newChat." + ag, Title: "New Chat with " + ag, Category: "Agent",
+		cmds = append(cmds, shell.Command{ID: "agent.newChat." + ag, Title: "New Chat with " + AgentLabel(ag, a.defined), Category: "Agent",
 			Keywords: "conversation", When: func() bool { return a.starting == "" },
 			Run: func() { a.StartChat(ag, a.s.ActiveRoot()) }})
 	}

@@ -12,11 +12,15 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
 
 	"gioui.org/layout"
 
 	"flint/internal/workspace"
 	"flint/nativeui/editor"
+	"flint/nativeui/editor/buffer"
 	"flint/nativeui/editor/syntax"
 	"flint/nativeui/shell"
 	"flint/nativeui/widgets/tree"
@@ -37,6 +41,15 @@ type Backend interface {
 	ListDir(path string) ([]workspace.Entry, error)
 	ReadFile(path string) (workspace.FileContent, error)
 	WriteFile(path, content string) error
+	// IndexFiles counts a workspace folder's files (the status bar's count).
+	IndexFiles(root string) (int, error)
+	RemoveRoot(path string) error
+	CreateFile(dir, name string) (string, error)
+	CreateFolder(dir, name string) (string, error)
+	RenamePath(path, newName string) (string, error)
+	TrashPaths(paths []string) ([]string, error)
+	RevealInFinder(path string) error
+	TrustFolder(path string) error
 }
 
 // The events this area takes from the bus (the host decodes them).
@@ -56,11 +69,18 @@ type (
 	// AddFolderRequest picks a folder to add (menu:add-project).
 	AddFolderRequest struct{}
 	// OpenFileRequest opens a file at a 1-based line, 0 for none
-	// (extensions:openFile and other areas' "open this file").
+	// (extensions:openFile and other areas' "open this file"). When To >
+	// From, the 0-based UTF-16 columns [From, To) of Line are selected (a
+	// search match, a definition's name: the web UI's openFile(path, {line,
+	// from, to})); with only From set the cursor goes to that column.
 	OpenFileRequest struct {
-		Path string
-		Line int
+		Path     string
+		Line     int
+		From, To int
 	}
+	// AddRootRequest adds a folder to the workspace (an agent task's
+	// worktree: workspace.addRoot).
+	AddRootRequest struct{ Path string }
 )
 
 // The events this area publishes about its file editors, on the UI
@@ -86,7 +106,21 @@ type (
 	}
 	// EditorClosed: the file's tab is gone; its editor is no longer used.
 	EditorClosed struct{ Path string }
+	// Saving is published before a file tab's text is written, for the
+	// areas that tidy it first (FileView.tsx tidyBeforeSave: organize
+	// imports and format on save). A subscriber that changes the text calls
+	// Hold in its handler and the release it returns when done, on the UI
+	// goroutine; the write waits for every release, or SaveHoldTimeout.
+	Saving struct {
+		Path   string
+		Editor *editor.Editor
+		Hold   func() (release func())
+	}
 )
+
+// SaveHoldTimeout is how long a save waits for Saving's holds
+// (TIDY_TIMEOUT_MS).
+const SaveHoldTimeout = 3 * time.Second
 
 // TabKind is the kind of the file editor tabs ("file:<path>").
 const TabKind = "file"
@@ -103,19 +137,27 @@ type Area struct {
 	tree   tree.Tree
 	listed map[string][]workspace.Entry // the listing each loaded folder showed
 	recent []string
+
+	pendingSelect     string // a path to select once its row is listed
+	fileCount         int
+	counting, recount bool
+	dismissed         map[string]bool // trust banners hidden this run
+	banner            trustBanner
 }
 
 // Install registers the area with the shell: the Files panel, the file tab
 // kind, the workspace commands and the bus subscriptions. Call Start once
 // the window is up.
 func Install(s *shell.Shell, b Backend) *Area {
-	a := &Area{s: s, b: b, listed: map[string][]workspace.Entry{}}
+	a := &Area{s: s, b: b, listed: map[string][]workspace.Entry{}, dismissed: map[string]bool{}}
 	a.tree.OnActivate = func(n tree.Node) {
 		if f, ok := n.(fileNode); ok && !f.e.IsDir {
 			a.Open(f.e.Path, 0)
 		}
 	}
-	must(s.RegisterTabKind(shell.TabKind{ID: TabKind, AskBeforeQuit: true}))
+	a.tree.OnMenu = a.treeMenuAt
+	a.tree.OnKey = a.treeKey
+	must(s.RegisterTabKind(shell.TabKind{ID: TabKind, Icon: "file", AskBeforeQuit: true}))
 	must(s.AddPanel(shell.SidePanel{ID: "files", Title: "Files", Icon: "files", Order: 10, Content: panel{a},
 		Command: &shell.PanelCommand{Keywords: "folder tree explorer"}}))
 	hasRoot := func() bool { return len(a.roots) > 0 }
@@ -125,8 +167,18 @@ func Install(s *shell.Shell, b Backend) *Area {
 		shell.Command{ID: "project.addToWorkspace", Title: "Add Folder to Workspace…", Category: "Workspace",
 			Keywords: "attach folder multi root", When: hasRoot, Run: a.PickAndAdd},
 		shell.Command{ID: "project.reloadTree", Title: "Reload File Tree", Category: "Workspace", Keywords: "refresh",
-			When: hasRoot, Run: func() { a.setRoots(a.roots, nil) }},
+			When: hasRoot, Run: a.reloadTree},
 	)
+	s.AddNewTabItems(10, func() []shell.MenuItem {
+		return []shell.MenuItem{{Label: "New File…", Disabled: len(a.roots) == 0, Run: func() { a.StartCreate(a.newFileDir(), NewFile) }}}
+	})
+	s.AddStatusItem(shell.BarItem{ID: "files.count", Side: shell.Right, Order: 10, Text: func() string {
+		if len(a.roots) == 0 {
+			return ""
+		}
+		return formatCount(a.fileCount) + " files"
+	}})
+	s.AddBanner(10, a.layoutTrustBanner)
 	w := s.Welcome()
 	w.HasFolder = hasRoot
 	w.OpenFolder = a.PickAndOpen
@@ -151,13 +203,17 @@ func Install(s *shell.Shell, b Backend) *Area {
 		},
 		OnClick: a.projectMenu})
 
-	shell.Subscribe(s.Bus, func(e Changed) { a.refreshListings(changedDirs(e.Paths, a.listed)) })
+	shell.Subscribe(s.Bus, func(e Changed) {
+		a.refreshListings(changedDirs(e.Paths, a.listed))
+		a.reloadOpen(e.Paths)
+	})
 	shell.Subscribe(s.Bus, func(e Rescan) { a.refreshListings([]string{e.Root}) })
 	shell.Subscribe(s.Bus, func(e Warning) { s.Toast(e.Message, shell.ToastError) })
 	shell.Subscribe(s.Bus, func(e OpenFolderRequest) { a.OpenFolder(e.Path) })
 	shell.Subscribe(s.Bus, func(RecentRequest) { a.ShowRecent() })
 	shell.Subscribe(s.Bus, func(AddFolderRequest) { a.PickAndAdd() })
-	shell.Subscribe(s.Bus, func(e OpenFileRequest) { a.Open(e.Path, e.Line) })
+	shell.Subscribe(s.Bus, func(e OpenFileRequest) { a.OpenAt(e) })
+	shell.Subscribe(s.Bus, func(e AddRootRequest) { a.AddRoot(e.Path) })
 	return a
 }
 
@@ -230,12 +286,25 @@ func (a *Area) PickAndOpen() {
 
 // PickAndAdd picks a folder and attaches it (AddRoot).
 func (a *Area) PickAndAdd() {
-	shell.Go(a.s, func() (opened, error) {
-		path, err := a.b.PickFolder()
-		if err != nil || path == "" {
-			return opened{}, err
+	shell.Go(a.s, a.b.PickFolder, func(path string, err error) {
+		switch {
+		case err != nil:
+			a.s.Toast(err.Error(), shell.ToastError)
+		case path != "":
+			a.AddRoot(path)
 		}
-		root, err := a.b.AddRoot(path)
+	})
+}
+
+// AddRoot attaches folder to the workspace (workspace.addRoot): a folder
+// already in it, inside one or holding one is refused (addRootError).
+func (a *Area) AddRoot(folder string) {
+	if msg := AddRootError(a.roots, folder); msg != "" {
+		a.s.Toast(msg, shell.ToastError)
+		return
+	}
+	shell.Go(a.s, func() (opened, error) {
+		root, err := a.b.AddRoot(folder)
 		if err != nil {
 			return opened{}, err
 		}
@@ -327,6 +396,16 @@ func (a *Area) setRoots(roots []string, trusted map[string]bool) {
 	for _, t := range a.s.TabsOfKind(TabKind) {
 		a.s.SetTabStatus(t.ID, shell.DisplayPath(a.roots, t.Path))
 	}
+	a.refreshFiles()
+}
+
+// newFileDir is where "+" ▸ New File… creates: the active file's folder,
+// else the active workspace folder (EditorArea.tsx newFileDir).
+func (a *Area) newFileDir() string {
+	if t, ok := a.s.Tab(a.s.ActiveTab()); ok && t.Kind == TabKind {
+		return filepath.Dir(t.Path)
+	}
+	return a.s.ActiveRoot()
 }
 
 // fileNode is a row of the tree: a folder's entry from ListDir.
@@ -347,6 +426,9 @@ func (n fileNode) Children() ([]tree.Node, error) {
 		return nil, err
 	}
 	n.a.listed[n.e.Path] = entries
+	if n.a.pendingSelect != "" {
+		n.a.s.Post(n.a.applyPendingSelect) // once the rows are in the model
+	}
 	out := make([]tree.Node, len(entries))
 	for i, e := range entries {
 		out[i] = fileNode{e, n.a}
@@ -411,19 +493,35 @@ func (p panel) Layout(gtx shell.C) shell.D {
 			return a.s.Label(gtx, "No folder open: "+a.s.KeyHint("project.recent")+" opens one", "--fg-faint")
 		})
 	}
-	return a.tree.Layout(gtx, a.s.Theme, a.s.UIShaper)
+	d := a.tree.Layout(gtx, a.s.Theme, a.s.UIShaper)
+	return d
 }
 
-func (p panel) Focus() {} // TODO: focus the tree (tree.Tree.Focus needs a gtx)
+// Focus focuses the tree at the next frame.
+func (p panel) Focus() { p.a.tree.RequestFocus() }
+
+// Focused: the tree has the focus (it comes back after a menu or prompt).
+func (p panel) Focused() bool { return p.a.tree.Focused() }
 
 // Open shows path in a tab, reading it the first time; line (1-based, 0 for
 // none) is scrolled to.
-func (a *Area) Open(path string, line int) {
+func (a *Area) Open(path string, line int) { a.OpenAt(OpenFileRequest{Path: path, Line: line}) }
+
+// OpenAt opens r.Path and goes to r.Line, selecting [From, To) on it.
+func (a *Area) OpenAt(r OpenFileRequest) { a.open(r, false) }
+
+// openBackground opens path in a tab without switching to it.
+func (a *Area) openBackground(path string) { a.open(OpenFileRequest{Path: path}, true) }
+
+func (a *Area) open(r OpenFileRequest, background bool) {
+	path := r.Path
 	id := TabID(path)
 	if t, ok := a.s.Tab(id); ok {
-		a.s.OpenTab(*t)
-		if ft, ok := t.Content.(*fileTab); ok && line > 0 {
-			ft.ed.ScrollToLine(line - 1)
+		if !background {
+			a.s.OpenTab(*t)
+		}
+		if ft, ok := t.Content.(*fileTab); ok {
+			ft.goTo(r)
 		}
 		return
 	}
@@ -445,14 +543,19 @@ func (a *Area) Open(path string, line int) {
 			ed.SetText(fc.Content)
 			ed.Changed() // loading isn't an edit
 			ft := &fileTab{a: a, path: path, ed: ed, saved: fc.Content}
-			a.s.OpenTab(shell.Tab{ID: id, Kind: TabKind, Title: name, Tip: path, Path: path,
-				Status: shell.DisplayPath(a.roots, path), Content: ft})
+			tab := shell.Tab{ID: id, Kind: TabKind, Title: name, Tip: path, Path: path,
+				Status: shell.DisplayPath(a.roots, path), Content: ft}
+			if background {
+				a.s.AddTab(tab)
+			} else {
+				a.s.OpenTab(tab)
+			}
 			a.s.Bus.Publish(EditorOpened{Path: path, Editor: ed})
-		} else {
+		} else if !background {
 			a.s.ActivateTab(id)
 		}
-		if t, ok := a.s.Tab(id); ok && line > 0 {
-			t.Content.(*fileTab).ed.ScrollToLine(line - 1)
+		if t, ok := a.s.Tab(id); ok {
+			t.Content.(*fileTab).goTo(r)
 		}
 	})
 }
@@ -464,6 +567,27 @@ type fileTab struct {
 	ed    *editor.Editor
 	saved string // the text on disk, as last read or written
 	dirty bool
+
+	saving  bool          // a save runs; saves asked meanwhile wait
+	waiting []func(error) // their done callbacks: one more save serves them
+}
+
+// goTo scrolls to r.Line and puts the cursor (or selection) there.
+func (t *fileTab) goTo(r OpenFileRequest) {
+	if r.Line <= 0 {
+		return
+	}
+	l := r.Line - 1
+	if r.From > 0 || r.To > r.From {
+		from := t.ed.PosFromUTF16(l, r.From)
+		to := from
+		if r.To > r.From {
+			to = t.ed.PosFromUTF16(l, r.To)
+		}
+		t.ed.Doc().SetCursors([]buffer.Cursor{{Anchor: from, Head: to, Goal: -1}}, 0)
+		t.ed.RevealCursor()
+	}
+	t.ed.ScrollToLine(l)
 }
 
 func (t *fileTab) Layout(gtx shell.C) shell.D {
@@ -488,9 +612,61 @@ func (t *fileTab) FocusScope() shell.Scope {
 	return 0
 }
 
-// Save writes the text with WriteFile.
+// Save tidies the text (Saving), then writes it with WriteFile, unless the
+// file changed on disk since it was read and the user doesn't want to
+// overwrite that (FileView.tsx save, confirmOverwriteIfChanged). Saves are
+// chained: one runs at a time.
 func (t *fileTab) Save(done func(error)) {
-	text := t.ed.Text()
+	if t.saving {
+		t.waiting = append(t.waiting, done)
+		return
+	}
+	t.saving = true
+	finish := func(err error) {
+		t.saving = false
+		if done != nil {
+			done(err)
+		}
+		if w := t.waiting; len(w) > 0 {
+			t.waiting = nil
+			t.Save(func(err error) {
+				for _, d := range w {
+					if d != nil {
+						d(err)
+					}
+				}
+			})
+		}
+	}
+	t.a.beforeSave(t, func() { t.write(finish) })
+}
+
+func (t *fileTab) write(done func(error)) {
+	text, saved := t.ed.Text(), t.saved
+	a := t.a
+	shell.Go(a.s, func() (bool, error) {
+		disk, err := a.b.ReadFile(t.path)
+		if err != nil {
+			return false, nil // deleted meanwhile: saving recreates it
+		}
+		return !disk.Binary && !disk.TooLarge && disk.Content != saved, nil
+	}, func(changed bool, _ error) {
+		if !changed {
+			t.writeNow(text, done)
+			return
+		}
+		a.s.Confirm(filepath.Base(t.path)+" was changed on disk (probably by the agent) after you started editing. Overwrite those changes with your version?", "Overwrite", func(ok bool) {
+			if !ok {
+				a.s.Toast("Not saved — your edits stay in the editor. Compare with the disk version in the Commit panel ("+a.s.FormatKeys("Mod+K")+").", shell.ToastInfo)
+				done(nil)
+				return
+			}
+			t.writeNow(text, done)
+		})
+	})
+}
+
+func (t *fileTab) writeNow(text string, done func(error)) {
 	shell.Go(t.a.s, func() (struct{}, error) { return struct{}{}, t.a.b.WriteFile(t.path, text) }, func(_ struct{}, err error) {
 		if err == nil {
 			t.saved = text
@@ -498,10 +674,113 @@ func (t *fileTab) Save(done func(error)) {
 			t.a.s.SetTabDirty(TabID(t.path), t.dirty)
 			t.a.s.Bus.Publish(Saved{Path: t.path, Text: text})
 		}
-		if done != nil {
-			done(err)
-		}
+		done(err)
 	})
+}
+
+// beforeSave publishes Saving and runs write once every hold was released
+// (or after SaveHoldTimeout). The bus runs a publish's handlers in one post,
+// so a post queued after it runs after them: holds taken there count.
+func (a *Area) beforeSave(t *fileTab, write func()) {
+	holds, published, fired := 0, false, false
+	fire := func() {
+		if !fired && published && holds == 0 {
+			fired = true
+			write()
+		}
+	}
+	hold := func() func() {
+		holds++
+		var once sync.Once
+		return func() {
+			once.Do(func() {
+				holds--
+				fire()
+			})
+		}
+	}
+	if !a.s.Bus.Publish(Saving{Path: t.path, Editor: t.ed, Hold: hold}) {
+		published = true
+		fire()
+		return
+	}
+	a.s.Post(func() {
+		published = true
+		fire()
+	})
+	time.AfterFunc(SaveHoldTimeout, func() {
+		a.s.Post(func() {
+			if !fired {
+				published, holds = true, 0
+				fire()
+			}
+		})
+	})
+}
+
+// reloadOpen reloads the open files among paths that changed on disk:
+// clean buffers in place, a warning for one with unsaved edits
+// (FileView.tsx reloadFromDisk).
+func (a *Area) reloadOpen(paths []string) {
+	for _, p := range paths {
+		t, ok := a.s.Tab(TabID(p))
+		if !ok {
+			continue
+		}
+		ft, ok := t.Content.(*fileTab)
+		if !ok || ft.saving {
+			continue // a save in flight: its own write is what changed
+		}
+		shell.Go(a.s, func() (workspace.FileContent, error) { return a.b.ReadFile(p) }, func(fc workspace.FileContent, err error) {
+			if err != nil || fc.Binary || fc.TooLarge || fc.Content == ft.saved || ft.saving {
+				return // deleted or unreadable: the buffer stays
+			}
+			if _, open := a.s.Tab(TabID(p)); !open {
+				return
+			}
+			if ft.ed.Text() != ft.saved {
+				a.s.Toast(filepath.Base(p)+" changed on disk — you have unsaved edits", shell.ToastError)
+				return
+			}
+			ft.saved = fc.Content
+			if e, ok := MinimalEdit(ft.ed.Text(), fc.Content); ok {
+				ft.ed.ApplyEdits([]buffer.Edit{e})
+			}
+		})
+	}
+}
+
+// MinimalEdit is the one edit that turns old into new, as small as their
+// common start and end allow (lib/textDiff.ts minimalChange), in "\n" space
+// with positions in old; false when they are the same.
+func MinimalEdit(old, new string) (buffer.Edit, bool) {
+	o := strings.ReplaceAll(old, "\r\n", "\n")
+	n := strings.ReplaceAll(new, "\r\n", "\n")
+	if o == n {
+		return buffer.Edit{}, false
+	}
+	p := 0
+	for p < len(o) && p < len(n) && o[p] == n[p] {
+		p++
+	}
+	for p > 0 && (p < len(o) && !utf8.RuneStart(o[p]) || p < len(n) && !utf8.RuneStart(n[p])) {
+		p--
+	}
+	q := 0
+	for q < len(o)-p && q < len(n)-p && o[len(o)-1-q] == n[len(n)-1-q] {
+		q++
+	}
+	for q > 0 && (!utf8.RuneStart(o[len(o)-q]) || !utf8.RuneStart(n[len(n)-q])) {
+		q--
+	}
+	return buffer.Edit{From: posAt(o, p), To: posAt(o, len(o)-q), Text: n[p : len(n)-q]}, true
+}
+
+// posAt is the buffer position of byte offset i of text.
+func posAt(text string, i int) buffer.Pos {
+	before := text[:i]
+	line := strings.Count(before, "\n")
+	return buffer.Pos{Line: line, Col: i - (strings.LastIndex(before, "\n") + 1)}
 }
 
 // RequestClose asks before unsaved edits are lost (requestCloseTab).

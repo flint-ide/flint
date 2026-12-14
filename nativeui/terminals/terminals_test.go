@@ -2,6 +2,7 @@ package terminals
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -18,13 +19,37 @@ type fakeBackend struct {
 	started []string // "id cwd"
 	closed  []string
 	input   strings.Builder
+	env     map[string]string
+	attach  []string
+	live    Live
 }
 
-func (f *fakeBackend) Start(id, cwd string, cols, rows int) error {
+func (f *fakeBackend) Start(id, cwd string, cols, rows int, env map[string]string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.started = append(f.started, id+" "+cwd)
+	f.env = env
 	return nil
+}
+func (f *fakeBackend) Attach(id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.attach = append(f.attach, id)
+	if id == "gone" {
+		return fmt.Errorf("no such terminal")
+	}
+	return nil
+}
+func (f *fakeBackend) ClaudeCommand(folder string) (string, error) {
+	if folder == "" {
+		return "", fmt.Errorf("open a trusted folder first")
+	}
+	return "claude --settings x", nil
+}
+func (f *fakeBackend) Live() Live {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.live
 }
 func (f *fakeBackend) Write(id, data string) error {
 	f.mu.Lock()
@@ -176,3 +201,116 @@ func TestToggleTerminal(t *testing.T) {
 type nopContent struct{}
 
 func (nopContent) Layout(gtx shell.C) shell.D { return shell.D{} }
+
+func TestTaggedTitleAndBadge(t *testing.T) {
+	if got := TaggedTitle("", "/p/api", "", "aws:prod"); got != "aws:prod · api" {
+		t.Fatalf("TaggedTitle = %q", got)
+	}
+	if l, c, _ := Badge("waiting"); l != "waiting" || c != "--warn" {
+		t.Fatalf("Badge(waiting) = %q %q", l, c)
+	}
+	if l, _, _ := Badge("idle"); l != "" {
+		t.Fatalf("Badge(idle) = %q", l)
+	}
+	if got := BackgroundLabel(LiveTerminal{ID: "0123456789", Running: true}, 1); got != "Terminal 2 (01234567) — running" {
+		t.Fatalf("BackgroundLabel = %q", got)
+	}
+}
+
+func TestNewRequestOptions(t *testing.T) {
+	s, h, _, b := setup(t)
+	s.Bus.Publish(NewRequest{Cwd: "/p/wt", Tag: "aws:prod", Env: map[string]string{"AWS_PROFILE": "prod"}, Input: "make", Restored: "old line"})
+	h.Eventually(t, func() bool { started, _ := b.snapshot(); return len(started) == 1 })
+	h.Eventually(t, func() bool {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return b.input.String() == "make\r"
+	})
+	h.Do(func() {
+		tab, ok := s.Tab(TabID("t1"))
+		if !ok || tab.Title != "aws:prod · wt" || s.ActiveTab() != tab.ID {
+			t.Errorf("tab %+v", tab)
+		}
+		sc := tab.Content.(*term).screen
+		var lines []string
+		for r := 0; r < sc.Rows(); r++ {
+			lines = append(lines, sc.LineText(r))
+		}
+		if got := strings.Join(lines, "\n"); !strings.Contains(got, "old line") || !strings.Contains(got, "── restored ──") {
+			t.Errorf("screen %q", got)
+		}
+		b.mu.Lock()
+		if b.env["AWS_PROFILE"] != "prod" {
+			t.Errorf("env %v", b.env)
+		}
+		b.mu.Unlock()
+	})
+	// A fixed title stays; a background tab doesn't take the focus.
+	s.Bus.Publish(NewRequest{Cwd: "/p", Title: "agent: conflicts", Background: true})
+	h.Eventually(t, func() bool { _, ok := s.Tab(TabID("t2")); return ok })
+	s.Bus.Publish(Title{ID: "t2", Info: terminal.Info{Command: "vim", Cwd: "/p"}})
+	h.Do(func() {
+		tab, _ := s.Tab(TabID("t2"))
+		if tab.Title != "agent: conflicts" || s.ActiveTab() != TabID("t1") {
+			t.Errorf("pinned background tab %+v, active %s", tab, s.ActiveTab())
+		}
+	})
+	// Attaching: a shell that is gone starts anew.
+	s.Bus.Publish(NewRequest{Cwd: "/p", AttachID: "live1"})
+	s.Bus.Publish(NewRequest{Cwd: "/p", AttachID: "gone"})
+	h.Eventually(t, func() bool { started, _ := b.snapshot(); return len(started) == 3 })
+	b.mu.Lock()
+	attach := slices.Clone(b.attach)
+	b.mu.Unlock()
+	started, _ := b.snapshot()
+	if !reflect.DeepEqual(attach, []string{"live1", "gone"}) || started[2] != "gone /p" {
+		t.Fatalf("attach %v started %v", attach, started)
+	}
+}
+
+func TestAgentBadgeClaudeAndBackground(t *testing.T) {
+	s, h, a, b := setup(t)
+	h.Do(func() { a.New("/p") })
+	s.Bus.Publish(AgentState{ID: "t1", State: "waiting"})
+	h.Do(func() {
+		if term := a.lookup("t1"); term.agent != "waiting" {
+			t.Errorf("agent state %q", term.agent)
+		}
+	})
+	s.Bus.Publish(Exited{ID: "t1", Code: 0})
+	h.Do(func() {
+		if a.lookup("t1").agent != "" {
+			t.Error("the badge stayed after the exit")
+		}
+	})
+
+	h.Do(func() { s.SetWorkspace(shell.Workspace{Roots: []string{"/p"}, Trusted: map[string]bool{"/p": true}}) })
+	h.Do(func() { s.Commands.Run("terminal.newClaude") })
+	h.Eventually(t, func() bool {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return strings.Contains(b.input.String(), "claude --settings x\r")
+	})
+
+	b.mu.Lock()
+	b.live = Live{Background: true, Terminals: []LiveTerminal{{ID: "t1", Running: true}, {ID: "bg", Running: true}}}
+	b.mu.Unlock()
+	h.Do(a.Start)
+	h.Eventually(t, func() bool { c, _ := s.Commands.Get("terminal.background"); return shell.Available(c) })
+	h.Do(a.ShowBackground)
+	h.Do(func() {
+		if !s.ModalOpen() {
+			t.Error("no list")
+		}
+		if got := Unclaimed(a.live.Terminals, a.openIDs()); len(got) != 1 || got[0].ID != "bg" {
+			t.Errorf("unclaimed %v", got)
+		}
+		a.AttachBackground("bg")
+		a.CloseBackground()
+	})
+	h.Eventually(t, func() bool {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return slices.Contains(b.attach, "bg")
+	})
+}

@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -23,10 +24,20 @@ import (
 	"flint/nativeui/terminal/vt"
 )
 
-// Backend is what the area calls: TerminalAPI's methods and the app's
-// link opener. Every call is made off the UI goroutine.
+// Backend is what the area calls: TerminalAPI's methods, SessionAPI.Live
+// and the app's link opener. Every call is made off the UI goroutine.
 type Backend interface {
-	Start(id, cwd string, cols, rows int) error
+	// Start starts a shell in cwd with extra environment variables (a
+	// tag's AWS_PROFILE…; nil for none).
+	Start(id, cwd string, cols, rows int, env map[string]string) error
+	// Attach shows a shell the background host kept running (its buffered
+	// output is replayed on Output).
+	Attach(id string) error
+	// ClaudeCommand is the line that starts Claude Code with Flint's hooks
+	// in folder (an error for an untrusted folder says why).
+	ClaudeCommand(folder string) (string, error)
+	// Live is what the background host holds (SessionAPI.Live).
+	Live() Live
 	Write(id, data string) error
 	Resize(id string, cols, rows int) error
 	Close(id string)
@@ -53,7 +64,53 @@ type (
 		ID   string
 		Info terminal.Info
 	}
+	// AgentState: what an agent CLI in a terminal reported (term:agent:
+	// working, waiting, done, idle). The agents area owns term:agent; the
+	// adapter hands its agents.TerminalAgent on as this.
+	AgentState struct {
+		ID, State string
+	}
+	// NewRequest opens a terminal (store/terminal.ts create with its
+	// CreateOptions): in Cwd ("" for the home folder), for other areas
+	// (git's "open terminal there", the file tree's "Open in Terminal", an
+	// extension's terminal, a session restore).
+	NewRequest struct {
+		Cwd string
+		// Title is a fixed tab name; "" names the tab after what runs.
+		Title string
+		// Input is typed into the shell once it started (a command line,
+		// Return included).
+		Input string
+		// Restored is output from before a restart, shown dimmed first.
+		Restored string
+		// Background opens the tab without switching to it.
+		Background bool
+		// Project is the workspace folder the terminal is for (Cwd if "").
+		Project string
+		// Env are extra environment variables of the shell.
+		Env map[string]string
+		// Tag is shown first in the tab name ("aws:prod").
+		Tag string
+		// AttachID shows the background host's terminal of this id instead
+		// of starting a shell (a new one starts should it be gone).
+		AttachID string
+	}
 )
+
+// Live is what the background host holds (main's LiveTerminals).
+type Live struct {
+	// Background: this run's terminals are in the background host.
+	Background bool
+	Terminals  []LiveTerminal
+	// Notice says, once, why background terminals are off although on.
+	Notice string
+}
+
+// LiveTerminal is a terminal the host holds.
+type LiveTerminal struct {
+	ID      string
+	Running bool
+}
 
 // TabKind is the kind of the terminal tabs ("term:<id>").
 const TabKind = "terminal"
@@ -68,6 +125,11 @@ const MaxTitle = 40
 // (OSC 0/2) while it runs, else its command line; at the prompt, the folder
 // the shell is in (lib/terminalTitle.ts terminalTitle).
 func TabTitle(command, cwd, programTitle string) string {
+	return TaggedTitle(command, cwd, programTitle, "")
+}
+
+// TaggedTitle is TabTitle with the terminal's tag first ("aws:prod · ~").
+func TaggedTitle(command, cwd, programTitle, tag string) string {
 	name := ""
 	if command != "" {
 		name = strings.TrimSpace(programTitle)
@@ -85,7 +147,49 @@ func TabTitle(command, cwd, programTitle string) string {
 		r := []rune(name)
 		name = string(r[:MaxTitle-1]) + "…"
 	}
+	if tag != "" {
+		return tag + " · " + name
+	}
 	return name
+}
+
+// Badge is what a terminal agent's state shows on its tab, with the theme
+// colour and the hint; "" for none (lib/agentList.ts terminalBadge).
+func Badge(state string) (label, colorVar, hint string) {
+	switch state {
+	case "working":
+		return "working", "--info", "The agent in this terminal is working"
+	case "waiting":
+		return "waiting", "--warn", "The agent in this terminal waits for you"
+	case "done":
+		return "done", "--ok", "The agent in this terminal finished its turn"
+	}
+	return "", "", ""
+}
+
+// BackgroundLabel is a background terminal's line in the list
+// (lib/backgroundTerminals.ts backgroundTerminalLabel).
+func BackgroundLabel(t LiveTerminal, index int) string {
+	id := t.ID
+	if len(id) > 8 {
+		id = id[:8]
+	}
+	state := "ended"
+	if t.Running {
+		state = "running"
+	}
+	return fmt.Sprintf("Terminal %d (%s) — %s", index+1, id, state)
+}
+
+// Unclaimed are the host's terminals no open tab shows, in its order.
+func Unclaimed(live []LiveTerminal, open []string) []LiveTerminal {
+	var out []LiveTerminal
+	for _, t := range live {
+		if !slices.Contains(open, t.ID) {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // Area is the terminal area.
@@ -97,6 +201,10 @@ type Area struct {
 
 	mu    sync.Mutex
 	terms map[string]*term // guarded by mu: Output looks terminals up off the UI goroutine
+
+	live      Live    // what the background host held, as last asked
+	listClose func()  // closes the Background Terminals list
+	list      *bgList // its state while open
 }
 
 // Install registers the area: the terminal tab kind, its commands, the "+"
@@ -111,8 +219,12 @@ func Install(s *shell.Shell, b Backend) *Area {
 	}
 	s.Commands.RegisterAll(
 		shell.Command{ID: "terminal.toggle", Title: "Toggle Terminal", Category: "Terminal", Run: a.Toggle},
+		shell.Command{ID: "terminal.newClaude", Title: "New Claude Terminal", Category: "Terminal", Keywords: "claude agent hooks status",
+			Run: a.NewClaude},
 		shell.Command{ID: "terminal.new", Title: "New Terminal", Category: "Terminal", Keywords: "shell",
 			Run: func() { a.New(s.ActiveRoot()) }},
+		shell.Command{ID: "terminal.background", Title: "Show Background Terminals…", Category: "Terminal", Keywords: "attach detach sessions host",
+			When: func() bool { return a.live.Background }, Run: a.ShowBackground},
 	)
 	s.AddNewTabItems(50, a.newTabItems)
 	s.AddStatusItem(shell.BarItem{ID: "terminals.count", Side: shell.Right, Order: 20, Text: func() string {
@@ -125,6 +237,8 @@ func Install(s *shell.Shell, b Backend) *Area {
 	shell.SubscribeDirect(s.Bus, a.output)
 	shell.Subscribe(s.Bus, a.exited)
 	shell.Subscribe(s.Bus, a.title)
+	shell.Subscribe(s.Bus, a.agentState)
+	shell.Subscribe(s.Bus, func(r NewRequest) { a.Create(r) })
 	shell.Subscribe(s.Bus, func(e shell.WorkspaceChanged) {
 		root := e.Workspace.Root()
 		if root != "" && e.Workspace.Trusted[root] && len(s.TabsOfKind(TabKind)) == 0 {
@@ -140,11 +254,49 @@ func randomID() string {
 	return hex.EncodeToString(b)
 }
 
+// Start asks the background host what it holds (for Show Background
+// Terminals) and shows, once, why it is off although switched on
+// (backgroundTerminals.ts refreshBackgroundTerminals).
+func (a *Area) Start() { a.fetchLive(nil) }
+
+func (a *Area) fetchLive(done func()) {
+	shell.Go(a.s, func() (Live, error) { return a.b.Live(), nil }, func(l Live, _ error) {
+		if l.Notice != "" {
+			a.s.Toast(l.Notice, shell.ToastError)
+		}
+		a.live = l
+		if done != nil {
+			done()
+		}
+		a.s.Invalidate()
+	})
+}
+
 // New opens a terminal in cwd ("" for the home folder) in a new tab and
 // starts its shell; it returns the terminal's id.
-func (a *Area) New(cwd string) string {
-	id := a.NewID()
-	t := &term{a: a, id: id, cwd: cwd}
+func (a *Area) New(cwd string) string { return a.Create(NewRequest{Cwd: cwd}) }
+
+// NewClaude opens a terminal in the active folder typing Claude Code's
+// command with Flint's hooks (store/terminalAgent.ts newClaudeTerminal).
+func (a *Area) NewClaude() {
+	root := a.s.ActiveRoot()
+	shell.Go(a.s, func() (string, error) { return a.b.ClaudeCommand(root) }, func(line string, err error) {
+		if err != nil {
+			a.s.Toast(err.Error(), shell.ToastError)
+			return
+		}
+		a.Create(NewRequest{Cwd: root, Input: line})
+	})
+}
+
+// Create opens a terminal as r says and returns its id.
+func (a *Area) Create(r NewRequest) string {
+	cwd := r.Cwd
+	id := r.AttachID
+	if id == "" {
+		id = a.NewID()
+	}
+	t := &term{a: a, id: id, cwd: cwd, tag: r.Tag, pinned: r.Title}
 	t.screen = vt.New(80, 24, termInput{a.b, id}, vt.Options{})
 	t.redraw = vt.Throttle(8*time.Millisecond, a.s.Invalidate)
 	t.calls.Lock() // held until the shell started: resizes wait for it
@@ -163,13 +315,44 @@ func (a *Area) New(cwd string) string {
 	a.mu.Lock()
 	a.terms[id] = t
 	a.mu.Unlock()
-	a.s.OpenTab(shell.Tab{ID: TabID(id), Kind: TabKind, Title: TabTitle("", cwd, ""), Tip: cwd, Path: cwd, Content: t})
+	if r.Restored != "" {
+		_, _ = t.screen.Write([]byte("\x1b[2m" + strings.ReplaceAll(r.Restored, "\n", "\r\n") + "\r\n── restored ──\x1b[0m\r\n"))
+	}
+	title := r.Title
+	if title == "" {
+		title = TaggedTitle("", cwd, "", r.Tag)
+	}
+	tab := shell.Tab{ID: TabID(id), Kind: TabKind, Title: title, Tip: cwd, Path: cwd, Content: t}
+	if r.Background {
+		a.s.AddTab(tab)
+	} else {
+		a.s.OpenTab(tab)
+	}
+	env, input, attach := r.Env, r.Input, r.AttachID != ""
 	go func() {
 		defer t.calls.Unlock()
 		cols, rows := t.screen.Size()
-		if err := a.b.Start(id, cwd, cols, rows); err != nil {
+		start := func() error { return a.b.Start(id, cwd, cols, rows, env) }
+		var err error
+		if attach {
+			// Attaching replays what the host kept; the resize then fits
+			// the program to this window. Should the shell be gone, a new
+			// one starts (TerminalView.tsx startSession).
+			if err = a.b.Attach(id); err == nil {
+				err = a.b.Resize(id, cols, rows)
+			} else {
+				err = start()
+			}
+		} else {
+			err = start()
+		}
+		if err != nil {
 			_, _ = t.screen.Write([]byte(notice("the terminal could not start: " + err.Error())))
 			t.redraw()
+			return
+		}
+		if input != "" {
+			_ = a.b.Write(id, input+"\r")
 		}
 	}()
 	return id
@@ -252,6 +435,8 @@ func (a *Area) exited(e Exited) {
 	t.exitCode = &code
 	_, _ = t.screen.Write([]byte(notice(fmt.Sprintf("the shell exited with code %d: %s starts another", code, a.newHint()))))
 	a.s.SetTabDimmed(TabID(t.id), true)
+	t.agent = ""
+	a.s.SetTabBadge(TabID(t.id), "", "")
 	t.redraw()
 }
 
@@ -275,6 +460,16 @@ func (a *Area) title(e Title) {
 		t.cwd = e.Info.Cwd
 	}
 	t.retitle()
+}
+
+func (a *Area) agentState(e AgentState) {
+	t := a.lookup(e.ID)
+	if t == nil || t.exitCode != nil {
+		return
+	}
+	label, col, _ := Badge(e.State)
+	t.agent = e.State
+	a.s.SetTabBadge(TabID(t.id), label, col)
 }
 
 // notice is a dimmed line shown in a terminal (store/terminal.ts
@@ -302,6 +497,8 @@ type term struct {
 
 	// UI goroutine only.
 	cwd, command, programTitle string
+	tag, pinned                string // pinned: a fixed title
+	agent                      string // the agent CLI's state
 	exitCode                   *int
 	disposed                   bool
 }
@@ -333,7 +530,10 @@ func (t *term) setProgramTitle(title string) {
 }
 
 func (t *term) retitle() {
-	t.a.s.SetTabTitle(TabID(t.id), TabTitle(t.command, t.cwd, t.programTitle))
+	if t.pinned != "" {
+		return
+	}
+	t.a.s.SetTabTitle(TabID(t.id), TaggedTitle(t.command, t.cwd, t.programTitle, t.tag))
 }
 
 // Layout draws the terminal.

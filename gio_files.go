@@ -6,6 +6,8 @@ import (
 	"flint/internal/extensions/host"
 	"flint/internal/workspace"
 	"flint/nativeui/files"
+	nativesearch "flint/nativeui/search"
+	"flint/nativeui/shell"
 )
 
 // The files area (nativeui/files): the Files panel, file tabs, opening and
@@ -18,6 +20,11 @@ func init() {
 			return nil
 		}
 		a := files.Install(env.shell, gioFiles{ws})
+		// The tree menu's Find in Folder… is the search area's request; the
+		// search area imports files, so files publishes its own type.
+		shell.Subscribe(env.shell.Bus, func(e files.FindInFolder) {
+			env.shell.Bus.Publish(nativesearch.FindInFolderRequest{Folder: e.Folder})
+		})
 		return a.Start
 	}})
 	gioEvent(eventFSChanged, func(paths []string) any { return files.Changed{Paths: paths} })
@@ -54,5 +61,15 @@ func (g gioFiles) IsTrusted(root string) bool                          { return 
 func (g gioFiles) ListDir(path string) ([]workspace.Entry, error)      { return g.ws.ListDir(path) }
 func (g gioFiles) ReadFile(path string) (workspace.FileContent, error) { return g.ws.ReadFile(path) }
 func (g gioFiles) WriteFile(path, content string) error                { return g.ws.WriteFile(path, content) }
+func (g gioFiles) IndexFiles(root string) (int, error)                 { return g.ws.IndexFiles(root) }
+func (g gioFiles) RemoveRoot(path string) error                        { return g.ws.RemoveRoot(path) }
+func (g gioFiles) CreateFile(dir, name string) (string, error)         { return g.ws.CreateFile(dir, name) }
+func (g gioFiles) CreateFolder(dir, name string) (string, error)       { return g.ws.CreateFolder(dir, name) }
+func (g gioFiles) RenamePath(path, newName string) (string, error) {
+	return g.ws.RenamePath(path, newName)
+}
+func (g gioFiles) TrashPaths(paths []string) ([]string, error) { return g.ws.TrashPaths(paths) }
+func (g gioFiles) RevealInFinder(path string) error            { return g.ws.RevealInFinder(path) }
+func (g gioFiles) TrustFolder(path string) error               { return g.ws.TrustFolder(path) }
 
 var _ files.Backend = gioFiles{}

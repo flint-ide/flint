@@ -33,7 +33,9 @@ type tableView struct {
 	loc *time.Location
 
 	sort     *TableSort
-	order    []int
+	base     []int // the rows in the sort's order, before the toolbar filter
+	order    []int // what is shown: base without the rows the filter hides
+	query    string
 	widths   []float32
 	selected string
 
@@ -66,9 +68,25 @@ func newTable(v View, cb callbacks, loc *time.Location) *tableView {
 		loc = time.Local
 	}
 	t := &tableView{cb: cb, t: d, loc: loc, sort: d.Sort, menuRow: -1, heads: make([]widget.Clickable, len(d.Columns)), cells: map[[2]int]*widget.Clickable{}}
-	t.order = sortRows(d.Columns, d.Rows, t.sort)
+	t.base = sortRows(d.Columns, d.Rows, t.sort)
+	t.order = t.base
 	t.widths = columnWidths(d.Columns, d.Rows, 200)
 	return t
+}
+
+// applyFilter shows the rows of base with a cell that matches the toolbar
+// filter's text.
+func (t *tableView) applyFilter() {
+	t.order = filterTableRows(t.t.Columns, t.t.Rows, t.base, t.query, t.loc)
+	t.cells = map[[2]int]*widget.Clickable{}
+}
+
+// setFilter is the toolbar filter's text (filterable).
+func (t *tableView) setFilter(typed string) {
+	if q := filterQuery(typed); q != t.query {
+		t.query = q
+		t.applyFilter()
+	}
 }
 
 func (t *tableView) cell(row, col int) *widget.Clickable {
@@ -96,8 +114,8 @@ func (t *tableView) Layout(gtx C, l *Look) D {
 	for i := range t.heads {
 		for t.heads[i].Clicked(gtx) {
 			t.sort = toggleSort(t.sort, t.t.Columns[i].ID)
-			t.order = sortRows(t.t.Columns, t.t.Rows, t.sort)
-			t.cells = map[[2]int]*widget.Clickable{}
+			t.base = sortRows(t.t.Columns, t.t.Rows, t.sort)
+			t.applyFilter()
 		}
 	}
 	for t.copyBtn.Clicked(gtx) {
@@ -110,7 +128,7 @@ func (t *tableView) Layout(gtx C, l *Look) D {
 				return layout.Stack{}.Layout(gtx,
 					layout.Stacked(func(gtx C) D { return t.gridLayout(gtx, l) }),
 					layout.Stacked(func(gtx C) D {
-						return layout.Inset{Top: dp(rowHeight + 8), Left: 12}.Layout(gtx, l.label("No rows.", "--fg-muted").Layout)
+						return layout.Inset{Top: dp(rowHeight + 8), Left: 12}.Layout(gtx, l.label(t.emptyText(), "--fg-muted").Layout)
 					}),
 				)
 			}
@@ -121,6 +139,14 @@ func (t *tableView) Layout(gtx C, l *Look) D {
 		}),
 		layout.Rigid(func(gtx C) D { return t.status(gtx, l) }),
 	)
+}
+
+// emptyText says why no row is shown.
+func (t *tableView) emptyText() string {
+	if t.query != "" && len(t.base) > 0 {
+		return "Nothing matches."
+	}
+	return "No rows."
 }
 
 func (t *tableView) status(gtx C, l *Look) D {
@@ -243,29 +269,8 @@ func (t *tableView) body(gtx C, l *Look, ri, ci int) D {
 	)
 }
 
-// badge draws a pill in the severity's colour. The web UI uses variables such
-// as --ok-bg that are not theme variables; the tint here is the severity's
-// own colour at low alpha (neutral: --bg-active with muted text).
-func (t *tableView) badge(gtx C, l *Look, txt, severity string) D {
-	fg := l.Severity(severity)
-	bg := withAlpha(fg, 60)
-	if severity == "" {
-		bg = l.C("--bg-active")
-	}
-	return layout.Stack{Alignment: layout.Center}.Layout(gtx,
-		layout.Expanded(func(gtx C) D {
-			fillRR(gtx, bg, image.Rectangle{Max: gtx.Constraints.Min}, gtx.Dp(8))
-			return D{Size: gtx.Constraints.Min}
-		}),
-		layout.Stacked(func(gtx C) D {
-			return layout.Inset{Left: 6, Right: 6, Top: 1, Bottom: 1}.Layout(gtx, func(gtx C) D {
-				lb := l.caption(txt, "--fg-muted")
-				lb.Color = fg
-				return lb.Layout(gtx)
-			})
-		}),
-	)
-}
+// badge draws a pill in the severity's colour (Look.pill).
+func (t *tableView) badge(gtx C, l *Look, txt, severity string) D { return l.pill(gtx, txt, severity) }
 
 // rowActions are the row's own actions, else the table's.
 func (t *tableView) rowActions(i int) []Action {
@@ -305,7 +310,7 @@ func (t *tableView) overlay(gtx C, l *Look) D {
 		event.Op(gtx.Ops, t)
 	}()
 	acts := t.rowActions(t.menuRow)
-	return t.menu.layout(gtx, l, actionLabels(acts), func(i int) {
+	return t.menu.layout(gtx, l, actionEntries(acts), func(i int) {
 		if t.menuRow >= 0 && t.menuRow < len(t.order) {
 			t.cb.action(t.t.Rows[t.order[t.menuRow]].ID, acts[i].ID)
 		}

@@ -145,10 +145,12 @@ var (
 
 // IconFor maps the icon names of protocol.md (contributes.panels: files,
 // search, branch, fork, updown, database, pencil, checkbox, ship, cloud, helm,
-// terminal, sum, puzzle) to Material Design icons
+// terminal, sum, puzzle and, since contract 2, dot, star, plus, alert,
+// sparkles) to Material Design icons
 // (golang.org/x/exp/shiny/materialdesign/icons). exact says whether the glyph
-// is a faithful match: branch, fork, helm and terminal have none in that set
-// (phase-0 report, spikes/gio/platform/REPORT.md, "What is not faithful"). ok
+// is a faithful match: branch, fork, helm, terminal and sparkles have none in
+// that set (phase-0 report, spikes/gio/platform/REPORT.md, "What is not
+// faithful"). ok
 // is false for a name that is not in the set: a panel then shows "puzzle" and
 // an item no icon (protocol.md, "icon").
 //
@@ -179,6 +181,16 @@ func IconFor(name string) (ic *widget.Icon, exact, ok bool) {
 		data = icons.EditorFunctions
 	case "puzzle":
 		data = icons.ActionExtension
+	case "dot":
+		data = icons.AVFiberManualRecord
+	case "star":
+		data = icons.ToggleStar
+	case "plus":
+		data = icons.ContentAdd
+	case "alert":
+		data = icons.AlertWarning
+	case "sparkles":
+		data, exact = icons.ImageFlare, false
 	case "terminal":
 		data, exact = icons.ActionCode, false
 	case "helm":
@@ -197,4 +209,31 @@ func IconFor(name string) (ic *widget.Icon, exact, ok bool) {
 		iconCache[name] = ic
 	}
 	return ic, exact, ok
+}
+
+// pill draws text as a rounded badge in a severity's colour ("" is neutral:
+// --bg-active with muted text). The web UI uses variables such as --ok-bg
+// that are not theme variables; the tint here is the severity's own colour at
+// low alpha. Table badge cells and tree badges both use it.
+func (l *Look) pill(gtx C, txt, severity string) D {
+	fg := l.Severity(severity)
+	bg := withAlpha(fg, 60)
+	if severity == "" {
+		bg = l.C("--bg-active")
+	}
+	return layout.Stack{Alignment: layout.Center}.Layout(gtx,
+		layout.Expanded(func(gtx C) D {
+			fillRR(gtx, bg, image.Rectangle{Max: gtx.Constraints.Min}, gtx.Dp(8))
+			return D{Size: gtx.Constraints.Min}
+		}),
+		layout.Stacked(func(gtx C) D {
+			return layout.Inset{Left: 6, Right: 6, Top: 1, Bottom: 1}.Layout(gtx, func(gtx C) D {
+				lb := l.caption(txt, "--fg-muted")
+				lb.Color = fg
+				lb.MaxLines = 1
+				lb.Truncator = "…"
+				return lb.Layout(gtx)
+			})
+		}),
+	)
 }

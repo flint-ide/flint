@@ -9,7 +9,7 @@ This is its own Go module (`flint/nativeui`), so Flint's build, tests and depend
 | `theme` | done: dark/light palettes and terminal colours read from `frontend/src/style.css` and `lib/terminalTheme.ts`; `FromCustom` validates with `settings.ValidateCustomTheme` |
 | `widgets/tree`, `split`, `tabs` | done, logic tested headless; looked at under Xvfb (`widgets/internal/demo`) |
 | `terminal`, `terminal/vt` | done: cvt screen model, selection, links (ported with tests from `terminalLinks.ts`), keys (from `terminalKeys.ts`); fed by `internal/terminal`'s Manager in a test; looked at under Xvfb (`terminal/internal/demo`) |
-| `extviews` | done: tree, list, table, form, chart and message views over `internal/extensions/host` types; webviews are a placeholder. `extviews/internal/demo <ext folder> [project]` installs an extension into a temporary folder through Flint's real host and draws its views; checked with `examples/extensions/stats` (tree with lazy children, sortable table, bar chart) |
+| `extviews` | done: tree, list, table, form, chart and message views over `internal/extensions/host` types, with extension contract 2's toolbar (filter run locally), banners, inline tree children, severity, badges, inline/danger actions and form save. `extviews/internal/demo <ext folder> [project]` installs an extension into a temporary folder through Flint's real host and draws its views; checked with `examples/extensions/stats` (tree with lazy children, sortable table, bar chart) and the contract-2 `notes` example (toolbar, filter, form tab saved with Ctrl+S) |
 | `internal/shelldemo` | demo window: tree, tabs of editors and a shell, put together on the dark palette (`go run ./internal/shelldemo [dir]`, Linux/macOS); files are never saved |
 | `editor`, `editor/buffer`, `editor/syntax` | done: chunked line buffer with undo groups and multi-cursor (fuzz-tested), pluggable highlighting mapped to `--syn-*`, shared bounded glyph cache, IME ported from the spike; widget tested headless |
 
@@ -25,7 +25,8 @@ Checks, in this folder: `gofmt -l . && go vet ./... && go test -race ./...`. GUI
 
 Things found while building this that need a decision or a real machine; nothing here was guessed.
 
-- **Webviews.** Extensions' webview panels can't be drawn: Gio has no webview on Linux. Either a platform webview per OS (outside Gio) or a contract change for extensions.
+- **Webviews:** decided: removed from extension contract 2 (`docs/design/extension-views-without-webviews.md`).
+- **extviews, contract 2:** the native window doesn't yet open extension tab views (so tab titles and the form's unsaved dot aren't shown there) and its global Ctrl+S isn't routed to a focused form's `Panel.Save`; the select menu has no keyboard navigation; its chevron glyph is missing from the Go font (shows a box); a 255,000-character multiline field costs about 200 ms a frame (Gio's editor shapes the whole text).
 - **Terminal reflow.** cvt v1.0.0 keeps no soft-wrap flag, so lines aren't rewrapped on resize, copying joins wrapped rows with a newline and links can't span rows. Needs an upstream change in cvt or our own wrap tracking.
 - **Terminal scrollback.** Once the scrollback is full, a scrolled-up view and the selection drift (cvt doesn't count dropped lines).
 - **Theme.** CSS `rgba()` alphas are rounded to 8 bits as browsers do; CSS px are taken as Gio dp (not checked against Gio docs). Variables outside `ThemeVariables` (`--flash`, `--badge-*`, `--run`, …) aren't in the palette; widgets that need them need theme additions.

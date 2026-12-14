@@ -23,9 +23,10 @@ import (
 )
 
 // The model types are Flint's own (internal/extensions/host: views.go,
-// richviews.go), aliased so call sites read naturally.
+// richviews.go, toolbar.go), aliased so call sites read naturally.
 type (
-	// View is a panel's or a tab's content: tree or list items, a table, a form, a chart or a message.
+	// View is a panel's or a tab's content: tree or list items, a table, a form,
+	// a chart or a message, with an optional toolbar, banners and tab title.
 	View = host.View
 	// Item is a row of a tree or list.
 	Item = host.Item
@@ -57,6 +58,12 @@ type (
 	Series = host.Series
 	// Point is a chart value.
 	Point = host.Point
+	// Control is a toolbar control: select, choice, text, button or filter.
+	Control = host.Control
+	// Option is an entry of a select or a choice.
+	Option = host.Option
+	// Banner is a notice between the toolbar and the content.
+	Banner = host.Banner
 )
 
 // Decode reads a host.View that was marshalled to JSON.

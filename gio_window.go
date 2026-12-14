@@ -87,7 +87,7 @@ type gioWindow struct {
 	termLabel string
 	redraw    func() // a throttled Invalidate for terminal output
 
-	// Extension panels (declarative views; webviews show extviews' placeholder).
+	// Extension panels (declarative views, contract 2: no webviews).
 	panels []*extviews.Panel
 	specs  []extviews.Spec
 	stacks []*split.Split
@@ -712,6 +712,10 @@ func (e extHost) ResolveView(_ context.Context, view, key string, data json.RawM
 
 func (e extHost) ViewAction(_ context.Context, view, key, item, action string) error {
 	return e.api.ViewAction(e.id, view, key, item, action)
+}
+
+func (e extHost) ViewControl(_ context.Context, view, key, control, value string) error {
+	return e.api.ViewControl(e.id, view, key, control, value)
 }
 
 func (e extHost) Execute(_ context.Context, command string, args json.RawMessage) error {

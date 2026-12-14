@@ -24,8 +24,12 @@ type draft struct {
 	On   bool
 }
 
-// maxFieldLength is the longest text a field holds (protocol.md, "Form views").
-const maxFieldLength = 4096
+// The longest text a field holds (protocol.md, "Form views"): 4,096 characters,
+// and up to 262,144 (256 Ki) for a multiline field whose maxLength says so.
+const (
+	maxFieldLength     = 4096
+	maxMultilineLength = 256 << 10
+)
 
 // patterns caches the compiled `^(?:pattern)$` of a property. manifest.
 // Property.Check does not check a pattern on a property that was decoded from

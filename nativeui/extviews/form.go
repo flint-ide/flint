@@ -2,8 +2,12 @@ package extviews
 
 import (
 	"image"
+	"reflect"
+	"slices"
 	"sync"
 
+	"gioui.org/io/event"
+	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/widget"
@@ -38,12 +42,48 @@ func (s *fieldState) draft() draft {
 	return draft{Text: s.ed.Text()}
 }
 
-func (s *fieldState) snapshot() string {
-	d := s.draft()
+func (s *fieldState) snapshot() string { return draftSnap(s.draft()) }
+
+// draftSnap is a draft as a comparable string.
+func draftSnap(d draft) string {
 	if d.On {
 		return "\x00on"
 	}
 	return d.Text
+}
+
+// setDraft shows a draft in the field's widget (UI goroutine). An editor
+// already holding the text is left alone, so that the caret stays.
+func (s *fieldState) setDraft(d draft) {
+	switch {
+	case s.f.Property.Type == "boolean":
+		s.chk.Value = d.On
+	case s.isEnum():
+		s.choice = d.Text
+		if s.choice == "" && len(s.f.Property.Enum) > 0 {
+			s.choice = s.f.Property.Enum[0]
+		}
+	case s.f.Secret:
+		// never shown
+	default:
+		if s.ed.Text() != d.Text {
+			s.ed.SetText(d.Text)
+		}
+	}
+}
+
+// editorLimit is the most characters a field's editor takes: a one-line
+// field holds 4,096, a multiline one up to 262,144 when its maxLength says so
+// (protocol.md, "Form views").
+func editorLimit(fd FormField) int {
+	limit, most := maxFieldLength, maxFieldLength
+	if fd.Multiline {
+		most = maxMultilineLength
+	}
+	if n := fd.Property.MaxLength; n > 0 {
+		limit = min(n, most) // without a maxLength the host's check holds it to 4,096
+	}
+	return limit
 }
 
 // formView draws a form view (ViewForm.tsx): one control per property type,
@@ -61,7 +101,14 @@ type formView struct {
 
 	touched bool // the button was pressed: fields are checked while typing
 
+	// baseline is each field's snapshot as the extension last drew it: the
+	// form is dirty while a field differs from it.
+	baseline []string
+
 	mu           sync.Mutex
+	next         *Form    // an answer for the same fields, waiting for the UI goroutine
+	sent         []string // the snapshots of the submit under way
+	acceptedSnap []string // an accepted submit's snapshots, waiting for the UI goroutine
 	busy         bool
 	problem      string
 	note         string
@@ -91,10 +138,7 @@ func newForm(v View, cb callbacks) *formView {
 			s.menu.area.AbsolutePosition = true
 		default:
 			s.ed.SingleLine = !fd.Multiline && fd.Property.Type != "array"
-			s.ed.MaxLen = maxFieldLength
-			if n := fd.Property.MaxLength; n > 0 {
-				s.ed.MaxLen = min(n, maxFieldLength)
-			}
+			s.ed.MaxLen = editorLimit(fd)
 			switch fd.Property.Type {
 			case "integer":
 				s.ed.Filter = "0123456789+-"
@@ -108,8 +152,96 @@ func newForm(v View, cb callbacks) *formView {
 			}
 		}
 		f.fields = append(f.fields, s)
+		f.baseline = append(f.baseline, draftSnap(d))
 	}
 	return f
+}
+
+// compatible says whether the form v has the same fields as this one, so
+// that it can take v's values and keep the widgets (the caret, the focus and
+// what the user typed).
+func (f *formView) compatible(v *Form) bool {
+	if f.form == nil || v == nil || len(v.Fields) != len(f.fields) {
+		return false
+	}
+	for i, s := range f.fields {
+		a, b := s.f, v.Fields[i]
+		if a.Property.Key != b.Property.Key || a.Property.Type != b.Property.Type || !slices.Equal(a.Property.Enum, b.Property.Enum) ||
+			a.Multiline != b.Multiline || a.Secret != b.Secret {
+			return false
+		}
+	}
+	return true
+}
+
+// queue takes an answer with the same fields (compatible): its values are the
+// new baseline, shown in the fields the user hasn't changed. The widgets are
+// the UI goroutine's, so the change is made by the next Layout or Dirty.
+func (f *formView) queue(v *Form) {
+	f.mu.Lock()
+	f.next = v
+	f.mu.Unlock()
+}
+
+// sync makes what other goroutines left for the UI goroutine: a newer answer
+// and an accepted submit.
+func (f *formView) sync() {
+	f.mu.Lock()
+	next, acc := f.next, f.acceptedSnap
+	f.next, f.acceptedSnap = nil, nil
+	f.mu.Unlock()
+	if acc != nil && len(acc) == len(f.baseline) {
+		copy(f.baseline, acc) // what was accepted is what the extension has now
+	}
+	if next == nil || reflect.DeepEqual(f.form, next) {
+		return // nothing new: what was typed stays, dirty or not
+	}
+	drafts := initialDrafts(next.Fields)
+	for i, s := range f.fields {
+		clean := s.snapshot() == f.baseline[i]
+		s.f = next.Fields[i]
+		if !s.isEnum() && s.f.Property.Type != "boolean" {
+			s.ed.MaxLen = editorLimit(s.f)
+		}
+		if clean {
+			s.setDraft(drafts[i])
+		}
+		f.baseline[i] = draftSnap(drafts[i])
+	}
+	f.form = next
+}
+
+// Dirty says whether a field differs from what the extension last drew
+// (protocol.md, "Form views": a tab shows a dot while it does; it is cleared
+// after an accepted submit). UI goroutine only.
+func (f *formView) Dirty() bool {
+	f.sync()
+	for i, s := range f.fields {
+		if s.snapshot() != f.baseline[i] {
+			return true
+		}
+	}
+	return false
+}
+
+// save is the Save shortcut: a form with "save": true is submitted as if its
+// button was pressed. It reports whether this form takes the shortcut.
+func (f *formView) save() bool {
+	if f.form == nil || !f.form.Save {
+		return false
+	}
+	f.press()
+	return true
+}
+
+// saveTags are what can have the keyboard focus inside the form: the Save
+// shortcut counts while one of them has it (its tab is focused).
+func (f *formView) saveTags() []any {
+	tags := []any{&f.submit}
+	for _, s := range f.fields {
+		tags = append(tags, &s.ed, &s.chk, &s.sel)
+	}
+	return tags
 }
 
 // drafts are what the user has typed in every field.
@@ -144,6 +276,11 @@ func (f *formView) press() map[string]string {
 		return nil
 	}
 	f.busy, f.problem, f.note = true, "", ""
+	f.sent = make([]string, len(drafts))
+	for i, d := range drafts {
+		f.sent[i] = draftSnap(d)
+	}
+	sent := f.sent
 	f.mu.Unlock()
 	values := submitValues(fields, drafts)
 	go func() { // form/submit takes up to 30 s: never block the UI
@@ -159,6 +296,7 @@ func (f *formView) press() map[string]string {
 			f.problem = res.Error
 			if len(res.Errors) == 0 && res.Error == "" {
 				accepted = true
+				f.acceptedSnap = sent
 				f.note = res.Message
 				if f.note == "" {
 					f.note = "Done."
@@ -177,8 +315,24 @@ func (f *formView) press() map[string]string {
 
 // Layout draws the form.
 func (f *formView) Layout(gtx C, l *Look) D {
+	f.sync()
 	for f.submit.Clicked(gtx) {
 		f.press()
+	}
+	if f.form != nil && f.form.Save {
+		filters := []event.Filter{}
+		for _, tag := range f.saveTags() {
+			filters = append(filters, key.Filter{Focus: tag, Name: "S", Required: key.ModShortcut})
+		}
+		for {
+			ev, ok := gtx.Event(filters...)
+			if !ok {
+				break
+			}
+			if ke, ok := ev.(key.Event); ok && ke.State == key.Press {
+				f.save()
+			}
+		}
 	}
 	f.mu.Lock()
 	busy, problem, note, res, clear := f.busy, f.problem, f.note, f.result, f.clearSecrets
@@ -353,7 +507,7 @@ func (f *formView) dropdown(gtx C, l *Look, s *fieldState) D {
 			})
 		}),
 		layout.Expanded(func(gtx C) D {
-			return s.menu.layout(gtx, l, s.f.Property.Enum, func(i int) { s.choice = s.f.Property.Enum[i] })
+			return s.menu.layout(gtx, l, labelEntries(s.f.Property.Enum), func(i int) { s.choice = s.f.Property.Enum[i] })
 		}),
 	)
 }

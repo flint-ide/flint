@@ -39,6 +39,36 @@ const docTree = `{ "kind": "tree", "items": [{
   "command": { "id": "acme.jira.open", "args": { "key": "ABC-1" } }
 }] }`
 
+// docTreeRich is the tree of "view/resolve" in contract 2: severity, badge,
+// expanded, tooltip with a line break, inline children and styled actions.
+const docTreeRich = `{ "kind": "tree", "items": [{
+  "id": "payments", "label": "payments", "description": "3 workloads", "tooltip": "payments\nCrashLoopBackOff: api-7d9f",
+  "severity": "error", "badge": "1 problem", "expanded": true,
+  "actions": [{ "id": "logs", "label": "Logs", "inline": true }, { "id": "restart", "label": "Restart", "separator": true, "danger": true }],
+  "children": [
+    { "id": "payments/api", "label": "api", "icon": "ship", "severity": "warning", "badge": "1/2", "hasChildren": true },
+    { "id": "payments/worker", "label": "worker", "icon": "ship", "severity": "ok", "badge": "2/2",
+      "command": { "id": "acme.kube.describe", "args": { "name": "worker" } } }
+  ]
+}] }`
+
+// docToolbar is the toolbar example of "Toolbar" with its tree's items.
+const docToolbar = `{ "kind": "tree",
+  "toolbar": [
+    { "id": "context", "type": "select", "label": "Context", "value": "prod",
+      "options": [{ "value": "prod", "label": "prod (1234)", "description": "current · aws:prod" }, { "value": "kind-dev", "label": "kind-dev" }] },
+    { "id": "view", "type": "choice", "label": "View", "value": "apps",
+      "options": [{ "value": "apps", "label": "Apps" }, { "value": "resources", "label": "Resources" }] },
+    { "id": "namespace", "type": "text", "label": "Namespace", "value": "default", "maxLength": 63 },
+    { "id": "terminal", "type": "button", "label": "Terminal in this context", "icon": "terminal" },
+    { "id": "filter", "type": "filter", "label": "Filter" }
+  ],
+  "banners": [
+    { "severity": "error", "text": "You must be logged in to the server (Unauthorized)", "actions": [{ "id": "aws-refresh", "label": "Refresh AWS credentials" }] },
+    { "severity": "info", "text": "Loading pods…", "busy": true }
+  ],
+  "items": [{ "id": "api", "label": "api" }, { "id": "worker", "label": "worker" }, { "id": "db", "label": "database" }] }`
+
 // docMessage is the message of "view/resolve".
 const docMessage = `{ "kind": "message", "text": "Sign in to Jira first.", "actions": [{ "id": "signin", "label": "Sign In" }] }`
 
@@ -113,6 +143,8 @@ type fakeHost struct {
 	err      error           // the root's error, when set
 	resolves []string
 	actions  [][2]string
+	controls [][3]string // control, value (view, key are the panel's)
+	ctlErr   error
 	commands []string
 	submits  []map[string]any
 	result   FormResult
@@ -134,6 +166,13 @@ func (h *fakeHost) ViewAction(ctx context.Context, view, key, item, action strin
 	defer h.mu.Unlock()
 	h.actions = append(h.actions, [2]string{item, action})
 	return nil
+}
+
+func (h *fakeHost) ViewControl(ctx context.Context, view, key, control, value string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.controls = append(h.controls, [3]string{control, value, key})
+	return h.ctlErr
 }
 
 func (h *fakeHost) Execute(ctx context.Context, command string, args json.RawMessage) error {

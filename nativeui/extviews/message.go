@@ -12,7 +12,7 @@ import (
 type notice struct {
 	text    string
 	col     string // theme variable of the text; "--fg" when empty
-	muted   string // a second, smaller line (the placeholder's TODO)
+	muted   string // a second, smaller line
 	buttons []noticeButton
 }
 
@@ -62,23 +62,10 @@ func newMessage(v View, cb callbacks) body {
 	return n
 }
 
-// newUnknown is what an unknown view kind shows (DeclarativeView.tsx).
+// newUnknown is what an unknown view kind shows (DeclarativeView.tsx): that
+// includes "webview", which contract 2 removed.
 func newUnknown(kind string) body {
 	return &notice{text: fmt.Sprintf("This Flint can't draw a “%s” view.", kind), col: "--fg-muted"}
-}
-
-// newWebviewPlaceholder stands in for a webview panel or tab. Gio has no
-// webview on Linux (spikes/gio/platform/REPORT.md, "Webview"), and
-// protocol.md's webviews are HTML pages in a sandboxed frame.
-//
-// TODO: decide how webview extensions work in the native UI (a contract
-// change to declarative views, or a platform webview where one exists).
-func newWebviewPlaceholder(ext, view string) body {
-	return &notice{
-		text:  fmt.Sprintf("%s: the view %q is a webview.", ext, view),
-		muted: "TODO: the native UI can't draw webviews yet (Gio has no webview on Linux).",
-		col:   "--fg",
-	}
 }
 
 // newErrorBody shows why a view couldn't be loaded, with a retry button.

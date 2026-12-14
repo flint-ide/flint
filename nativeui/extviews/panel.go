@@ -3,7 +3,7 @@ package extviews
 import (
 	"context"
 	"encoding/json"
-	"reflect"
+	"slices"
 	"sync"
 	"time"
 
@@ -27,8 +27,9 @@ type Spec struct {
 	View string
 	// Title is shown in the header.
 	Title string
-	// Kind is the declared view: "tree", "list", "table", "form", "chart" or
-	// "webview" (manifest.Panel.View).
+	// Kind is the declared view: "tree", "list", "table", "form" or "chart"
+	// (manifest.Panel.View). Contract 2 has no webviews: any other kind, a
+	// "webview" included, is drawn as the unknown-kind message.
 	Kind string
 	// Key is the tab's key; "" for a sidebar panel.
 	Key string
@@ -47,11 +48,16 @@ type Options struct {
 }
 
 // Panel is one declarative panel or tab view of an extension: a header with
-// a Refresh button and, below it, the view the extension answers view/resolve
-// with. It follows DeclarativeView.tsx and ExtensionPanel.tsx: it loads when
-// first shown, shows "Loading…", an error with "Try again", or the view; a
-// view/refresh from the extension (Refresh) loads it again, keeping what the
-// user expanded in a tree and what they typed in an unchanged form.
+// a Refresh button and, below it, the view's toolbar, its banners and the
+// view the extension answers view/resolve with. It follows DeclarativeView.tsx
+// and ExtensionPanel.tsx: it loads when first shown, shows "Loading…", an
+// error with "Try again", or the view; a view/refresh from the extension
+// (Refresh) loads it again, keeping what the user expanded in a tree, what
+// they typed in a form and the toolbar filter's text.
+//
+// For a host that draws tabs: Title is the title the view model gave the tab,
+// Dirty says whether a form has unsaved changes (the dot on the tab) and Save
+// is the Save shortcut (⌘S / Ctrl+S) for the focused tab.
 //
 // A Panel is used from the UI goroutine (Layout, Refresh, SetActive, Close);
 // the Host is called from goroutines the Panel starts.
@@ -77,6 +83,12 @@ type Panel struct {
 	err     string
 	errBody body   // the error shown, with its button (its state must outlive frames)
 	flash   string // an action that failed (the web UI shows a toast)
+	title   string // a tab's title from its view model
+
+	tb      *toolbar
+	banners *bannerStrip
+	tbNew   bool      // controls waiting for the UI goroutine (the toolbar's widgets are its)
+	tbList  []Control // those controls
 
 	// view/visible goes out from one goroutine at a time, newest state last:
 	// separate goroutines could deliver "hidden" before "visible".
@@ -88,6 +100,7 @@ type Panel struct {
 func NewPanel(host Host, spec Spec, opts Options) *Panel {
 	p := &Panel{host: host, spec: spec, opts: opts, active: true}
 	p.ctx, p.cancel = context.WithCancel(context.Background())
+	p.tb = newToolbar(toolbarCallbacks{choose: p.chooseControl, press: p.pressControl})
 	return p
 }
 
@@ -97,7 +110,75 @@ func (p *Panel) redraw() {
 	}
 }
 
-func (p *Panel) isWebview() bool { return p.spec.Kind == "webview" }
+// Spec is what the panel shows.
+func (p *Panel) Spec() Spec { return p.spec }
+
+// knownKinds are the views a panel or tab view can declare in contract 2.
+var knownKinds = []string{"tree", "list", "table", "form", "chart"}
+
+// known says whether the declared kind is one this package draws. Any other
+// (a "webview" of contract 1 included) shows the unknown-kind message and
+// never calls the extension.
+func (p *Panel) known() bool { return slices.Contains(knownKinds, p.spec.Kind) }
+
+// Title is the title the extension's last answer gave this tab (protocol.md,
+// "Tab titles"); "" when it gave none, and always for a panel. A host sets the
+// tab's title to it, without focusing the tab.
+func (p *Panel) Title() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.title
+}
+
+// Dirty says whether the tab's form has a value that differs from the one the
+// extension last drew (protocol.md, "Form views"): the host marks the tab with
+// a dot. It is cleared after an accepted submit. Call it from the UI goroutine.
+func (p *Panel) Dirty() bool {
+	p.mu.Lock()
+	b := p.body
+	p.mu.Unlock()
+	f, ok := b.(*formView)
+	return ok && f.Dirty()
+}
+
+// Save is Flint's Save shortcut (⌘S / Ctrl+S) while this tab is focused: a form
+// with "save": true is submitted as if its button was pressed. It reports
+// whether the panel took the shortcut. Call it from the UI goroutine. The form
+// also takes the shortcut by itself while one of its fields has the keyboard
+// focus.
+func (p *Panel) Save() bool {
+	p.mu.Lock()
+	b := p.body
+	p.mu.Unlock()
+	f, ok := b.(*formView)
+	return ok && f.save()
+}
+
+// chooseControl sends a toolbar control's value: view/action with a value.
+// Flint shows the new value at once; the view is resolved again when the
+// extension answered without an error (which is a toast, and the control
+// shows the extension's value again).
+func (p *Panel) chooseControl(control, value string) {
+	go func() {
+		err := p.host.ViewControl(p.ctx, p.spec.View, p.spec.Key, control, value)
+		if p.ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			p.tb.failed(control)
+			p.report(err)
+			return
+		}
+		p.load()
+	}()
+}
+
+// pressControl sends a toolbar button's click: view/action with item "". Nothing
+// is resolved after it; the extension sends view/refresh when it changed what
+// is shown.
+func (p *Panel) pressControl(control string) {
+	go p.report(p.host.ViewAction(p.ctx, p.spec.View, p.spec.Key, "", control))
+}
 
 // Close cancels what is in flight and tells the extension the view is hidden.
 func (p *Panel) Close() {
@@ -106,7 +187,7 @@ func (p *Panel) Close() {
 	started, active := p.started, p.active
 	p.active = false
 	p.mu.Unlock()
-	if started && active && !p.isWebview() {
+	if started && active && p.known() {
 		p.setVisible(false)
 	}
 }
@@ -119,7 +200,7 @@ func (p *Panel) SetActive(active bool) {
 	p.active = active
 	started := p.started
 	p.mu.Unlock()
-	if changed && started && !p.isWebview() {
+	if changed && started && p.known() {
 		p.setVisible(active)
 	}
 }
@@ -157,14 +238,14 @@ func (p *Panel) sendVisible() {
 // Refresh loads the view again: the Refresh button, or the extension's
 // view/refresh notification (protocol.md).
 func (p *Panel) Refresh() {
-	if p.isWebview() {
-		return
-	}
 	p.load()
 }
 
 // load asks for the root view. Only the latest answer is applied.
 func (p *Panel) load() {
+	if !p.known() {
+		return
+	}
 	p.mu.Lock()
 	p.seq++
 	seq := p.seq
@@ -233,6 +314,15 @@ func (p *Panel) setView(v View) {
 	compact := p.spec.Key == ""
 	prev := p.body
 	p.view = &v
+	p.title = ""
+	if p.spec.Key != "" { // ignored in a panel
+		p.title = v.Title
+	}
+	// A message has no toolbar or banners (the host drops them).
+	p.tbNew, p.tbList, p.banners = true, nil, nil
+	if v.Kind != "message" {
+		p.tbList, p.banners = v.Toolbar, newBanners(v.Banners, cb)
+	}
 	switch {
 	case v.Kind == "message":
 		p.body = newMessage(v, cb)
@@ -248,8 +338,11 @@ func (p *Panel) setView(v View) {
 	case v.Kind == "table" && v.Table != nil:
 		p.body = newTable(v, cb, loc)
 	case v.Kind == "form" && v.Form != nil:
-		// The same form again (a refresh that changed nothing) keeps what was typed.
-		if old, ok := prev.(*formView); ok && old.form != nil && reflect.DeepEqual(old.form, v.Form) {
+		// The same fields again (a refresh, or the answer to a Save) keep the
+		// widgets and what was typed; only fields the user hasn't changed
+		// take the new values.
+		if old, ok := prev.(*formView); ok && old.compatible(v.Form) {
+			old.queue(v.Form)
 			return
 		}
 		p.body = newForm(v, cb)
@@ -267,7 +360,7 @@ func (p *Panel) Layout(gtx C, l *Look) D {
 	p.started = true
 	active := p.active
 	p.mu.Unlock()
-	if first && !p.isWebview() {
+	if first && p.known() {
 		if active {
 			p.setVisible(true)
 		}
@@ -288,10 +381,17 @@ func (p *Panel) Layout(gtx C, l *Look) D {
 	}
 	p.mu.Lock()
 	b, errText, errBody, loading, flash := p.body, p.err, p.errBody, p.loading, p.flash
+	banners, title := p.banners, p.title
+	tbNew, tbList := p.tbNew, p.tbList
+	p.tbNew, p.tbList = false, nil
 	p.mu.Unlock()
+	if tbNew {
+		p.tb.update(tbList)
+	}
+	chrome := errText == "" // an error replaces the whole view
 	switch {
-	case p.isWebview():
-		b = newWebviewPlaceholder(p.spec.Ext, p.spec.View)
+	case !p.known():
+		b, chrome = newUnknown(p.spec.Kind), false
 	case errText != "":
 		b = errBody
 	case b == nil && loading:
@@ -299,8 +399,23 @@ func (p *Panel) Layout(gtx C, l *Look) D {
 	case b == nil:
 		b = &notice{}
 	}
+	if f, ok := b.(filterable); ok && chrome {
+		f.setFilter(p.tb.filterText())
+	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx C) D { return p.header(gtx, l, loading) }),
+		layout.Rigid(func(gtx C) D { return p.header(gtx, l, loading, title) }),
+		layout.Rigid(func(gtx C) D {
+			if !chrome {
+				return D{}
+			}
+			return p.tb.Layout(gtx, l)
+		}),
+		layout.Rigid(func(gtx C) D {
+			if !chrome {
+				return D{}
+			}
+			return banners.Layout(gtx, l)
+		}),
 		layout.Flexed(1, func(gtx C) D { return b.Layout(gtx, l) }),
 		layout.Rigid(func(gtx C) D {
 			if flash == "" {
@@ -312,20 +427,20 @@ func (p *Panel) Layout(gtx C, l *Look) D {
 	)
 }
 
-func (p *Panel) header(gtx C, l *Look, loading bool) D {
+func (p *Panel) header(gtx C, l *Look, loading bool, title string) D {
 	ic := refreshIcon()
+	if title == "" {
+		title = p.spec.Title
+	}
 	return layout.Inset{Left: 12, Right: 4, Top: 4, Bottom: 4}.Layout(gtx, func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Flexed(1, func(gtx C) D {
-				lb := l.label(p.spec.Title, "--fg-muted")
+				lb := l.label(title, "--fg-muted")
 				lb.Font.Weight = 700
 				lb.MaxLines = 1
 				return lb.Layout(gtx)
 			}),
 			layout.Rigid(func(gtx C) D {
-				if p.isWebview() {
-					return D{}
-				}
 				b := material.IconButton(l.Mat, &p.refresh, ic, "Refresh")
 				b.Size, b.Inset = 16, layout.UniformInset(6)
 				b.Background = l.C("--bg-raised")

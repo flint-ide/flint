@@ -103,7 +103,9 @@ func TestPanelErrorAndTryAgain(t *testing.T) {
 	})
 }
 
-func TestWebviewPlaceholderNeverCallsTheHost(t *testing.T) {
+// Contract 2 has no webviews: a "webview" kind is the unknown-kind message and
+// the extension is never asked.
+func TestWebviewKindIsTheUnknownKindMessage(t *testing.T) {
 	h := &fakeHost{}
 	p := NewPanel(h, Spec{Ext: "acme.kube", View: "acme.kube.pods", Title: "Pods", Kind: "webview"}, Options{})
 	d := layoutOnce(t, p)
@@ -111,15 +113,15 @@ func TestWebviewPlaceholderNeverCallsTheHost(t *testing.T) {
 	p.SetActive(false)
 	p.Close()
 	if d.Size.X == 0 {
-		t.Error("the placeholder is drawn")
+		t.Error("the message is drawn")
 	}
 	time.Sleep(20 * time.Millisecond)
 	if n := h.count(func() int { return len(h.resolves) + len(h.visible) }); n != 0 {
 		t.Errorf("host calls: %d", n)
 	}
-	n := newWebviewPlaceholder("acme.kube", "acme.kube.pods").(*notice)
-	if !strings.Contains(n.text, "acme.kube") || !strings.Contains(n.muted, "TODO") {
-		t.Errorf("placeholder = %+v", n)
+	n := newUnknown("webview").(*notice)
+	if !strings.Contains(n.text, "webview") || !strings.Contains(n.text, "can't draw") {
+		t.Errorf("message = %+v", n)
 	}
 }
 

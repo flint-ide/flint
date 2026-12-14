@@ -5,9 +5,9 @@
 [![CI](https://github.com/flint-ide/flint/actions/workflows/ci.yml/badge.svg)](https://github.com/flint-ide/flint/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Flint is a fast, minimal workspace for AI-native work on macOS and Linux (a preview for Windows), with a headless build for servers and CI. Coding agents (Claude Code, Codex) do the work: in a built-in chat, in parallel agent tasks, and in workflows whose steps (plan, implement, test, review) are written down and end in a gate that only you can pass. A project board holds the work you plan to hand to them. A full editor, Git, run and debug, databases and an HTTP client sit around it, so you can understand, review and correct what the agents did without leaving the window. It is a single Go process with the system web view (WKWebView on macOS, WebKitGTK on Linux; Wails v3), not Electron, so it starts quickly and stays light on CPU and memory.
+Flint is a fast, minimal workspace for AI-native work on macOS and Linux (a preview for Windows), with a headless build for servers and CI. Coding agents (Claude Code, Codex) do the work: in a built-in chat, in parallel agent tasks, and in workflows whose steps (plan, implement, test, review) are written down and end in a gate that only you can pass. A project board holds the work you plan to hand to them. A full editor, Git, run and debug, databases and an HTTP client sit around it, so you can understand, review and correct what the agents did without leaving the window. It is a single Go process whose window is drawn natively with [Gio](https://gioui.org), with no web view and no Electron.
 
-**Stack:** Go + [Wails v3](https://v3.wails.io) (system WebView, no Electron) · React 19 + TypeScript · CodeMirror 6 · xterm.js (WebGL)
+**Stack:** Go · [Gio](https://gioui.org) for the window (GPU-drawn, immediate mode) · Flint's own editor, terminal and widgets in Go ([nativeui](nativeui/README.md))
 
 ![A tour of Flint: go to a file, search the code, review a change in the Commit panel, and hand a failing Kubernetes deploy to the agent](site/images/tour.gif)
 
@@ -21,7 +21,7 @@ Opening the Go standard library source (12,000 files) with a fresh profile on an
 | Visual Studio Code 1.115 | 0.48 s | 592 MB |
 | Zed 1.27 | 0.32 s | 134 MB |
 
-Memory is the physical footprint of all of the editor's processes, including the WebKit processes that render Flint's window. How it was measured, and how to repeat it on your machine with `go run ./cmd/bench`, is in [docs/BENCHMARK.md](docs/BENCHMARK.md).
+Memory is the physical footprint of all of the editor's processes. These figures were measured with Flint's earlier window, a system web view (WebKit's processes included); the native window that replaced it is not measured yet. How it was measured, and how to repeat it on your machine with `go run ./cmd/bench`, is in [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
 ## Why another IDE?
 
@@ -44,7 +44,7 @@ The full reference, with every detail and all keyboard shortcuts, is in [docs/FE
 - Workflows: a Markdown file of steps (agent, script, independent review, your approval) that a run takes in order, with failures sent back to the step that fixes them; checks and reviews that run at the same time (`parallel:`), files a step must produce (`artifacts:`) and steps that run only when needed (`if: changed …`); usage-limit holds with a fallback agent, schedules, a sandbox for script steps (private temp folder, loopback-only network, own terminals), and a run view that shows every step; see the [guide](site/guides/workflows.md)
 - Project board: work items as files in a project folder, for one or more repositories; Delegate starts agent tasks or workflow runs, an item's status follows the work, and agents can propose items for you to review; items can be imported from GitHub Issues, refreshed, and reported back to the issue
 - Agents can coordinate: with your yes to each call, an agent starts and steers workflow runs. It can never approve a gate or continue past a failed step
-- The `flint` command does what the panels do (`flint workflow run`, `flint run wait`, `flint task new`, `flint project add`), for scripts, with exit statuses; on a server, in CI or over SSH, the headless build's `flint daemon <folder>` serves it with no window, GTK or WebKit ([Run Flint headless](site/how-to/run-flint-headless.md))
+- The `flint` command does what the panels do (`flint workflow run`, `flint run wait`, `flint task new`, `flint project add`), for scripts, with exit statuses; on a server, in CI or over SSH, the headless build's `flint daemon <folder>` serves it with no window ([Run Flint headless](site/how-to/run-flint-headless.md))
 - Native Claude Code and Codex chat drivers, no npm: streamed responses, tool calls with mini diffs, plan, changed files, token usage and cost
 - Any other agent with an Agent Client Protocol mode (Gemini CLI, OpenCode, …), added in Settings with no code
 - *Fix with agent* on any LSP problem, a failed run, SQL statement or HTTP request, or a debugger stopped on a panic, with secrets redacted; `⌘L` to send a selection or terminal output to the chat
@@ -110,33 +110,31 @@ See [Requirements](#requirements), then:
 ```bash
 git clone https://github.com/flint-ide/flint.git
 cd flint
-cd frontend && npm ci --ignore-scripts && cd ..
 make install    # macOS: builds build/bin/flint.app, copies it to /Applications, installs `flint` in ~/.local/bin
 ```
 
-On Linux, download `Flint-vX.Y.Z-linux-amd64.tar.gz` (or `-arm64`) from the releases page and unpack it into `~/.local`, or build it with `wails3 task package:linux` ([Building on Linux](docs/DEVELOPMENT.md#building-on-linux), [Installation](site/installation.md#linux)).
+On Linux, download `Flint-vX.Y.Z-linux-amd64.tar.gz` (or `-arm64`) from the releases page and unpack it into `~/.local`, or build it with `task package:linux` ([Building on Linux](docs/DEVELOPMENT.md#building-on-linux), [Installation](site/installation.md#linux)).
 
-On Windows (preview), `go install github.com/wailsapp/wails/v3/cmd/wails3` in the checkout (the version of `go.mod`), then `wails3 task package:windows` builds `build\bin\flint.exe`, unsigned; CI uploads one from every run. Terminals, agents and workflows are not there yet ([design](docs/design/windows.md), [Installation](site/installation.md#windows-preview)).
+On Windows (preview), `task package:windows` builds `build\bin\flint.exe`, unsigned; CI uploads one from every run. Terminals, agents and workflows are not there yet ([design](docs/design/windows.md), [Installation](site/installation.md#windows-preview)).
 
 ### Headless (servers, CI, containers)
 
-`Flint-headless-vX.Y.Z-linux-amd64.tar.gz` (or `-arm64`) is one static binary with no window, GTK or WebKit: run `flint daemon <folder>` and use the `flint` command against it. Build it with Go alone: `make headless`. See [Installation](site/installation.md#headless-servers-ci-containers) and [Run Flint headless](site/how-to/run-flint-headless.md).
+`Flint-headless-vX.Y.Z-linux-amd64.tar.gz` (or `-arm64`) is one static binary with no window: run `flint daemon <folder>` and use the `flint` command against it. Build it with Go alone: `make headless`. See [Installation](site/installation.md#headless-servers-ci-containers) and [Run Flint headless](site/how-to/run-flint-headless.md).
 
 ## Requirements
 
 To run Flint:
 
 - macOS 12 or later, or
-- Linux on x86_64 or arm64 with GTK 4 and WebKitGTK 6.0 (Ubuntu 24.04+, Debian 13+, Fedora 39+), and a Secret Service (GNOME Keyring or KWallet) for stored passwords, or
+- Linux on x86_64 or arm64 with X11 or Wayland and an OpenGL ES (EGL) driver, the libraries Gio needs (libEGL, libwayland-client/-cursor/-egl, libX11, libX11-xcb, libxkbcommon(-x11), libXcursor, libXfixes; [Installation](site/installation.md#linux)), and a Secret Service (GNOME Keyring or KWallet) for stored passwords, or
 - Windows 10 (1809+) or 11 on x86_64 or arm64, as a preview built from source: no terminals, agents or workflows yet ([Installation](site/installation.md#windows-preview)), or
-- for the headless build: Linux on x86_64 or arm64, nothing else (no GTK, WebKit or display)
+- for the headless build: Linux on x86_64 or arm64, nothing else (no display or window libraries)
 
 To build Flint:
 
 - Go 1.27.4+
-- Node 22+
-- macOS: Xcode Command Line Tools; Linux: `libgtk-4-dev`, `libwebkitgtk-6.0-dev`, `libx11-dev` and a C compiler (see [Building on Linux](docs/DEVELOPMENT.md#building-on-linux)); Windows: nothing more (no C compiler; see [Building on Windows](docs/DEVELOPMENT.md#building-on-windows))
-- `wails3` v3.0.0 on macOS and Linux: `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0`; on Windows (preview) the version in `go.mod` (v3.1.0): `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`
+- macOS: Xcode Command Line Tools; Linux: a C compiler, `pkg-config` and Gio's headers (see [Building on Linux](docs/DEVELOPMENT.md#building-on-linux)); Windows: nothing more (no C compiler; see [Building on Windows](docs/DEVELOPMENT.md#building-on-windows))
+- [Task](https://taskfile.dev) for the packages (`Taskfile.yml`): `go install github.com/go-task/task/v3/cmd/task@v3.40.1`
 
 Optional tools, used by the features that need them:
 
@@ -149,7 +147,7 @@ Flint uses the tools already installed on your machine and launches them with yo
 ## Quick start
 
 ```bash
-make dev        # run with live reload (Go rebuilds on change, the page reloads)
+go run . .      # run Flint from the checkout on the current directory
 make build      # build build/bin/flint.app
 make install    # copy to /Applications and add the `flint` command to ~/.local/bin
 flint .         # open the current directory
@@ -157,11 +155,11 @@ flint .         # open the current directory
 
 Useful first shortcuts: `⇧⌘P` command palette, `⌘P` go to file, `⇧⌘F` search, `⌘K` commit, `⌘J` terminal, `⌘,` settings (on Linux, Ctrl instead of ⌘: `Ctrl+Shift+P`, `Ctrl+P`…). See [docs/FEATURES.md](docs/FEATURES.md#keyboard-shortcuts) for the full list.
 
-Development details (tests, bindings, server mode, releases) are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Development details (tests, the native UI, releases) are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Reporting bugs
 
-Use **Help ▸ Report an Issue…** in Flint. It opens a prefilled GitHub issue in your browser with the versions of Flint, macOS, Go and Wails, the versions of installed tools, and the last 150 lines of Flint's log, all with secrets and your home path redacted. It also copies the full report to the clipboard. Review the issue before you submit it; nothing is sent automatically.
+Use **Help ▸ Report an Issue…** in Flint. It opens a prefilled GitHub issue in your browser with the versions of Flint, macOS, Go and Gio, the versions of installed tools, and the last 150 lines of Flint's log, all with secrets and your home path redacted. It also copies the full report to the clipboard. Review the issue before you submit it; nothing is sent automatically.
 
 You can also open an issue directly on [GitHub](https://github.com/flint-ide/flint/issues). **Help ▸ Copy Diagnostics** copies the same redacted report, and **Help ▸ Show Logs in Finder** shows the log file (`~/Library/Logs/Flint/flint.log`).
 
@@ -174,7 +172,7 @@ Report security vulnerabilities privately, as described in [SECURITY.md](SECURIT
 - [docs/PRINCIPLES.md](docs/PRINCIPLES.md): the five architectural principles every change is held to
 - [docs/FEATURES.md](docs/FEATURES.md): full feature reference and keyboard shortcuts
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): process model, Go/UI communication, security model, where data is stored, project layout
-- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): building, testing, bindings, releases
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): building, testing, the native UI, releases
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to propose changes
 - [SECURITY.md](SECURITY.md): reporting vulnerabilities
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)

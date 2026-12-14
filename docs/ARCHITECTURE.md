@@ -1,12 +1,14 @@
 # Flint architecture
 
-Flint is a single Go process with the system WebView (Wails v3; WKWebView on macOS, WebKitGTK 6 with GTK 4 on Linux). All the logic (files, git, databases, terminals, agents, LSP) runs in Go. The frontend (React + TypeScript) only renders and sends commands.
+Flint is a single Go process whose window is drawn with [Gio](https://gioui.org) (GPU-drawn, immediate mode; Metal on macOS, OpenGL ES through EGL on Linux, Direct3D 11 on Windows). All the logic (files, git, databases, terminals, agents, LSP) runs in Go, and so does the UI: `nativeui/` (widgets, the editor, the terminal, one package per area) calls the backend's APIs in-process.
+
+Until the cut-over to the native window, the UI was a React + TypeScript web UI in a system web view (Wails v3). Sections below that still name a file under `frontend/src/` describe the web UI's behaviour, which the native window ported area by area; the port of each area is listed in [design/native-ui.md](design/native-ui.md#the-areas).
 
 Contents:
 
 - [Overview](#overview)
 - [UI and Go communication](#ui-and-go-communication)
-- [Frontend without an npm toolchain](#frontend-without-an-npm-toolchain)
+- [The native window](#the-native-window)
 - [Platforms](#platforms)
 - [Design principles](#design-principles)
 - [Security model](#security-model)
@@ -18,11 +20,11 @@ Contents:
 
 ```mermaid
 flowchart LR
-  subgraph UI["WebView · React + TypeScript"]
+  subgraph UI["Window · Gio (nativeui)"]
     direction TB
-    tabs["Tabs: CodeMirror 6 · xterm.js · agent chat · SQL console · diff"]
+    tabs["Tabs: editor · terminal · agent chat · SQL console · diff"]
     side["Panels: files · search · Commit · databases · scratchpads · extensions"]
-    stores["stores: createStore + event bus"]
+    stores["shell: registries · commands · bus (events decoded once)"]
   end
 
   subgraph GO["Go process · api_*.go → internal/*"]
@@ -51,7 +53,7 @@ flowchart LR
     apis[("Your APIs (HTTP)")]
   end
 
-  UI -- "method calls (Wails bindings)" --> GO
+  UI -- "method calls (in-process, off the frame loop)" --> GO
   GO -- "events: term:data · agent:event · run:event · debug:event · search:batch<br/>fs:changed · git:changed · lsp:diagnostics · tasks:changed · chat:opened · term:agent" --> UI
   srch & git & lsp --> bins
   gh & acct --> ghapi
@@ -65,10 +67,10 @@ flowchart LR
 
 ### Calls
 
-- The frontend calls methods on `WorkspaceAPI`, `GitAPI`, `GitHubAPI`, `DatabaseAPI`, `LSPAPI`, `AgentChatAPI`, `HTTPAPI` and the other services through generated TypeScript bindings in `frontend/bindings` (`wails3 generate bindings`). `frontend/src/wails/` is a compatibility layer that gives them the older model namespace and runtime function names.
-- The APIs are plain structs listed by `App.services()` (`services.go`), Flint's own and then the feature modules' (`feature.Instance.Services`, `[]any`). The Wails host binds each as a Wails v3 service (`wailsService` in `wails_services.go`: one `application.NewService` call per type, because the bindings generator finds services only through that call with a concrete type). The `App` lifecycle is the `lifecycle` service, registered first because the others use its context.
-- **UI host.** The backend reaches the window only through `App.ui`, a `uiHost` (`uihost.go`): emit an event, native questions, file pickers, window title, background and raise, clipboard, open a link, the menu (as data: `buildMenu` returns `menuItem`s), About and quit. `wailsHost` (`wails_app.go`) implements it with Wails; `App.ui` is nil where there is no window (headless, tests). No package under `internal/` imports Wails (a test checks), so another host could drive the same backend in-process ([design/ui-host.md](design/ui-host.md)).
-- Wails runs each call on its own goroutine, so file writes and terminal input are queued on the UI side.
+- The window calls methods on `WorkspaceAPI`, `GitAPI`, `GitHubAPI`, `DatabaseAPI`, `LSPAPI`, `AgentChatAPI`, `HTTPAPI` and the other services in-process. Each area of the window (`nativeui/<area>`) declares the methods it calls as a `Backend` interface, and a thin adapter in package main (`gio_<area>.go`) implements it on the APIs, found by type (`gioService`), converting types where they live only in main ([design/native-ui.md](design/native-ui.md)).
+- The APIs are plain structs listed by `App.services()` (`services.go`), Flint's own and then the feature modules' (`feature.Instance.Services`, `[]any`). `gio_main.go` calls `App.startup` before the window runs and `App.shutdown` after it is gone.
+- **UI host.** The backend reaches the window only through `App.ui`, a `uiHost` (`uihost.go`): emit an event, native questions, file pickers, window title, background and raise, clipboard, open a link, the menu (as data: `buildMenu` returns `menuItem`s, which the window offers as commands), About and quit. `gioHost` (`gio_host.go`) implements it; `App.ui` is nil where there is no window (headless, tests). No package under `internal/` imports Gio or `nativeui` (a test checks), and the headless build links neither ([design/ui-host.md](design/ui-host.md)).
+- Nothing blocks the window's frame loop: a backend call runs on its own goroutine (`shell.Go`) and its result comes back on the UI goroutine.
 
 ### Settings
 
@@ -79,8 +81,8 @@ flowchart LR
 ### Events
 
 - Streams flow as events: terminal output, agent responses, search results, file and git changes, LSP diagnostics.
-- They leave Go through `App.emit` (`uihost.go`), which hands them to the UI host (`uiHost.Emit`, Wails' event bus) once the app runs; payloads are JSON-serialisable Go values.
-- **Ordering**: terminal, agent and run events (output, test results and exit code share one `run:event` stream) carry sequence numbers, and the UI puts them back in order, because the transport does not guarantee ordering (for example the Wails dev server).
+- They leave Go through `App.emit` (`uihost.go`), which hands them to the UI host (`uiHost.Emit`) once the app runs. The window decodes each event once by name into a typed value and publishes it on its bus (`gio_events.go`, the areas' adapters); payloads stay JSON-serialisable Go values (the remote workspace protocol and the session files carry them too).
+- **Ordering**: terminal, agent and run events (output, test results and exit code share one `run:event` stream) carry sequence numbers. `Emit` publishes synchronously, so the window gets them in order; the numbers stay for the transports that don't guarantee it.
 
 ### Multi-project workspace
 
@@ -99,7 +101,7 @@ flowchart LR
 - One Go function reopens a chat: `App.resumeChat` (`chat_open.go`), for `AgentChatAPI.Resume` and for a workflow step continued after a restart (`featureHost.ContinueStepChat`, `features_steps.go`). It resumes the engine's session with the definitions read now, binds the chat to its task and usage record and registers it, like a chat the user reopens. A workflow run's record keeps `restarts` (how many times the step's current attempt was continued, at most 3) next to its `chat`.
 - Worktree tasks start from Go. The core of `TaskAPI.CreateGroup` is `App.createTasks` (`api_tasks.go`: validation, branch and worktree, the queue decision); `CreateGroup` adds the views. When a slot frees, `startQueuedTasks` (`tasks_queue.go`) takes the oldest eligible queued task off the queue, and a goroutine (`startTaskChat`) opens its chat with `App.openChat` (`TaskID` set, the description as the first prompt, shown as "from Flint (task)") and releases the slot; the window only adopts the chat from `chat:opened`. `tasks:start` is no longer emitted (the frontend keeps a no-op listener for one release). A task is started once: dequeuing is under the queue lock, and a folder that already has a chat is not started again. Tasks the user creates or starts with *Start now* are still started by the UI, except a joint group's and a task with an `origin` (`TaskView.flintStarts`): Go starts those, because their first message is Flint's (`jointPrompt`, a feature's `TaskContext`). `start_agent {worktree: true, base}` calls `createTasks` for one task of the caller's repository (refused, not queued, at the `agentTasks.maxParallel` limit; trusted projects only) and opens the child in that worktree; the orchestration tools accept chats in the project folder or in a worktree of a task of the same repository, read from the task state (`orchestrator.scopeOf`).
 - Joint agent task groups (`tasks_joint.go`, `internal/agenttask/joint.go`; [design/projects.md](design/projects.md#one-agent-across-repositories)): one agent across 2 to 10 repositories. `createJointTasks` makes one task per repository with `createTasksWith` (all or nothing, held from the queue) and marks them with the same `Joint` id, the first one `Lead`; the group holds one slot and is queued and dequeued as a unit (`agenttask.NextQueued`, `dequeue`). Its one chat runs in the lead's worktree; `openChat` (and a defined agent's start, `agents_defined.go`) asks `withJointFolders`, which derives the other worktrees from the task store whenever a chat starts or resumes in a lead's worktree, checks that each exists and is trusted, and puts them on the context (`agentsession.WithFolders`). Only Claude Code takes them (`--add-dir`, one pair per folder; `agentsession.CheckFolders`); every other engine refuses (`jointEngine`, `agentsession.RefuseFolders`). The approval policy treats those folders like the chat's own (`Policy.autoApproves`). The tracker binds the chat to every task of the group, so they share its state. The first message is `jointPrompt` (the lead's description once, then which folder is which repository and branch). Removing a task whose chat is shared stops that chat for the whole group (`RemoveCheck.StopsJointChat`), and `NormalizeJoint` picks a new lead or dissolves a group of one.
-- Every prompt, from the UI or from Go, goes through `App.promptChat`: usage gate, then task tracking. A prompt that did not come from the web view is redacted and first announced as a `user_message` event with an `origin` (`{sessionId, agent, role}`); the chat shows it as "from <agent>". Origin-less `user_message` events are ignored by the reducer: the UI's own messages are already in the transcript.
+- Every prompt, from the UI or from Go, goes through `App.promptChat`: usage gate, then task tracking. A prompt that did not come from the UI is redacted and first announced as a `user_message` event with an `origin` (`{sessionId, agent, role}`); the chat shows it as "from <agent>". Origin-less `user_message` events are ignored by the reducer: the UI's own messages are already in the transcript.
 - Draft guard: the UI reports, debounced (`lib/draftReport.ts`), when a chat's draft goes between empty and non-empty (`AgentChatAPI.DraftChanged`, which only flips `Registry.SetDraft` for a known chat). `App.sendToChat`, which the orchestration tools use to message a chat for another agent, calls `Registry.CheckSendable` first and refuses with `orchestrate.ErrWaitingApproval`, `ErrDraftOpen` or `ErrBusy` (in that order), leaving the target unprompted; Flint refuses rather than queues. If the web view never reports, orchestration is blocked, the safe direction.
 - Orchestration tools (`internal/mcptools/orchestrate.go`, `api_orchestrate.go`): the tools only check argument shapes and call an `mcptools.Orchestrator` (implemented by `orchestrator` in package main), which re-checks on every call that the caller is a known chat with a grant for the token's project, that the target's folder is inside that project (symlinks resolved), and that the target is a descendant (`Registry.Descendant`): for `send_prompt` and `stop_agent`, and, with the caller itself also allowed, for `read_agent_output` and `wait_for_agent`; `list_agents` returns the caller and its descendants only, and no terminal tabs (they have no parent link to attribute). `start_agent` reserves its child slot under a short lock (`orchestrator.reserveChild`: count plus placeholder, turned into the registered child in the same critical section), so parallel calls cannot pass `min(grant, setting)` for children and a slow agent start blocks no other chat; it then calls `openChat` with `Parent` and `Origin`. `Registry.Register` refuses a node whose parent is not registered, and a `start_agent` that finds its caller closed meanwhile stops the new child (`keepOrStop`). `wait_for_agent` blocks on `Registry.Wait` (no polling) under a deadline below the MCP server's own call cap. 
 - Telling the parent (`chat_notify.go`, rules in `internal/orchestrate/notice.go`): the session manager's event callback calls `App.observeChat`, which uses `Registry.ObserveChange` to learn the state before and after and, for a change into waiting, failed or finished (`orchestrate.ShouldNotify`), queues a notice in `App.notices` (merged per child, at most 8, dropped when the parent stops). Delivery happens on a separate goroutine, because the callback runs under the manager's sequence lock and a prompt announces an event through the same lock. It goes through `promptChat` when `Registry.CheckSendable(parent)` allows (idle, no draft), is retried briefly while the manager has not yet cleared its busy flag, and otherwise waits for the parent's turn to end or `DraftChanged(false)`. The turn a notice starts is marked, and its end does not produce a notice for the parent's own parent.
@@ -146,45 +148,22 @@ flowchart LR
 - Responses are cached in Go (list and PR for about 30 s, repository for 10 minutes), and every write invalidates the PR.
 - Frontend: `store/pullRequests.ts` and lazily loaded `components/github/*`. Threads in the diff are CodeMirror block widgets (`lib/prThreadWidgets.ts`) rendered through React portals; their positions and the spacers on the other side are computed by `lib/prReview.ts`.
 
-## Frontend without an npm toolchain
+## The native window
 
-### Build
+The window is Gio (`gioui.org` v0.10.3) with Flint's own widgets: [design/native-ui.md](design/native-ui.md) is the contract (architecture, rules, events, registries, keys, the areas) and [nativeui/README.md](../nativeui/README.md) lists the widgets.
 
-- `cmd/webbuild` (Go, `github.com/evanw/esbuild/pkg/api`) bundles TSX and CSS into `frontend/dist` in about 0.1 s, with code splitting. About 350 KB of JS loads at startup; the editor (CodeMirror), terminal (xterm.js), languages, chat and panels are not parsed at startup.
-- Sidebar panels (Commit, Databases, TODO, Pull Requests), dialogs and the heavier tab views are `lazyPreload` components (`lib/lazyPreload.ts`): `React.lazy` whose code is not parsed at startup but fetched in the background, one chunk per idle period, starting 1.5 s after launch. The first click on a panel or dialog then renders in the same frame instead of waiting for its code (about 300 ms for the branch popup before); idle memory grows by about 2 MB. Languages still load when a file of that language is first opened.
-- `wails3 task build` (`Taskfile.yml`) runs it with `--typecheck` (first `tsc --noEmit`, because esbuild only strips types).
-- `wails3 task dev` runs `webbuild --watch`: a rebuild after every change and a page reload through esbuild's SSE stream (`/esbuild`), with no HMR. The dev server listens on `localhost:5173` (`FRONTEND_DEVSERVER_URL`), and Go rebuilds on change (`build/config.yml`).
-- `cmd/webbuild` also writes the Content Security Policy into `index.html` (see [Security model](#security-model)).
-
-### Startup
-
-What is on screen during the first half second:
-
-1. Wails creates the window hidden (`Hidden: true`) and, left alone, would show it only once the page has loaded, after WebKit has started its processes. Flint shows it as soon as it exists instead (`showWindowEarly`, on `ApplicationDidFinishLaunching`): the title bar and the theme's background (set in Go before the window exists) appear about 120 ms sooner (0.56 → 0.44 s in `cmd/bench`).
-2. The web view stays hidden until its page has loaded (`onPageLoaded`, on `WebViewDidFinishNavigation`), so it never flashes white; then the window is shown again, which is what Wails does for a window that isn't created hidden.
-3. `index.html` holds a skeleton of the shell (title bar, activity bar, sidebar, editor, status bar) styled inline in `style.css`'s palette, and `src/boot.ts`, a 1 KB classic script in `<head>` (built to `assets/boot.js`), sets the cached theme and sidebar width before the first paint. React replaces the skeleton when it renders. A change to the shell's layout or palette should be mirrored there.
-4. The login shell that imports the `PATH` (`internal/shellenv`) starts only after the window is shown, on `ApplicationDidFinishLaunching`, not when Flint starts. It runs the user's startup files (`.zshrc`, often half a second and many processes), and while it ran during launch the main thread's own launch work (Wails running `sysctl`, AppKit opening the Metal driver bundle for the window, TCC requests, WebKit starting its processes) took much longer: the window appeared about 85 ms later (median of 11 interleaved runs; 0.39 → 0.29 s in `cmd/bench`). Lowering the shell's priority (`nice`, `taskpolicy -c utility`) did not help, so it is not CPU time. Starting it after the page has loaded instead would show the page about 25 ms sooner but the first git result about 150 ms later. Anything that needs the `PATH` earlier starts the import itself (`shellenv.Wait`).
-
-Measured with `cmd/bench` (see [BENCHMARK.md](BENCHMARK.md)). What did not help, and was left out: a lighter menu at startup, fewer bound services, and the logger. Each changed nothing measurable. From `main` to `ApplicationDidFinishLaunching` Flint now takes as long as a Wails app with one empty window (about 225 ms on the same machine). That time is Wails, AppKit and WebKit: `application.New` runs `sysctl` twice as child processes (`logPlatformInfo`, about 30 ms), and the window, its web view and the start of its page load are created on the main thread before AppKit reports that launching has finished (about 100 ms, mostly waiting for WebKit's processes and `tccd`).
-
-### Tests
-
-`webbuild --test` compiles `src/**/*.test.ts(x)` into a temporary directory and runs `node --test`. Tests use `node:test` and `node:assert`. Types are checked by `tsc --noEmit`, and the `node:test` types are declared locally in `src/testing/node.d.ts` (no `@types/node`).
-
-### State
-
-`src/lib/store.ts` (`createStore`) is a small container built on `useSyncExternalStore`. `setState` emits a `change` event on the event bus (`src/lib/bus.ts`). The API is `useX(selector)`, `useX.getState()`, `useX.setState()`, `useX.subscribe()`. The selector result is memoized and compared with `Object.is`, so a selector that builds a new array does not cause a render loop.
-
-### Commands
-
-The registry in `src/lib/commands.ts` (`registerCommand({ id, title, category, keys, when, run })`) feeds the `⇧⌘P` palette and the only global `keydown` listener (capture phase, ahead of CodeMirror and xterm). Shortcuts owned by the editor (for example `⌘B`, `⌘S`) are only displayed by the palette, which runs them through the active editor's keymap.
+- **Package main (`gio_*.go`).** `gio_main.go` is `main`: `sandbox.Main`, `clisock.Main`, `hostmode.Main`, logging, `NewApp`, the single-instance handshake, the host as `App.ui`, the menu, `watchSettings`, `App.startup`, then the window's event loop; at the end the context is cancelled and `App.shutdown` runs. `gio_host.go` is the `uiHost`; `gio_events.go` the decoder registry; `gio_shell.go` builds the shell and installs the areas; `gio_<area>.go` is one adapter per area; `gio_platform*.go` the platform code (single instance, notifications and the Dock badge, appearance).
+- **`nativeui/`** (its own module): `shell` (the frame, side panels, tabs, status and title bars, commands and the keymap, palette and pickers, toasts and dialogs, the bus), `editor` (with syntax, find, Vim, folding, diagnostics, completion), `terminal` (`terminal/vt`), `diff`, `markdown`, `widgets/*` (controls, icons, grid, tree, split, tabs), `extviews` (declarative extension views), `platform`, `theme`, `session`, and one package per area (`files`, `terminals`, `git`, `agents`, `search`, `settings`, …).
+- **Startup.** The window is created with the theme's background from its first frame; the login shell that imports the `PATH` (`internal/shellenv`) starts once the first frame is drawn, and anything that needs the `PATH` earlier starts the import itself (`shellenv.Wait`).
+- **Tests** need no window: `nativeui/shell/shelltest` gives a shell without a window, areas are tested with a fake `Backend` and events on the bus, and `gio_*_test.go` check the adapters (`go test -race -run TestGio .`).
+- **Commands and keys.** The shell's command registry feeds the palette (`⇧⌘P`) and the dispatcher, which asks Gio for exactly the chords of the commands available now; shortcuts owned by the focused widget (`DefaultHintKeys`) are only shown ([design/native-ui.md](design/native-ui.md#keys)).
 
 ### Feature modules
 
-A feature that is more than a panel (a backend service, settings, a tool, a Settings page, a status item) is a **feature module**: one Go package in `internal/features/<id>` and one directory in `frontend/src/features/<id>`, listed once in `features.go` and once in `frontend/src/features/index.ts`. The module declares everything it adds, and the registries take it from there:
+A feature that is more than a panel (a backend service, settings, a tool, a Settings page, a status item) is a **feature module**: one Go package in `internal/features/<id>`, listed once in `features.go`, and its area of the window (`nativeui/<area>` with `gio_<area>.go`). The module declares everything it adds, and the registries take it from there:
 
 - Go (`internal/feature`): a `Module` with its settings sections (`settings.Section[T]`, keys in the same flat `settings.json`), external tools (`tools.Register`), `state.json` keys, and a `New(Host)` that returns its services (plain values, bound by the UI host), MCP tools for agents and `Start` / `Close` hooks. `Host` is the module's only view of `App`.
-- Frontend (`lib/features.ts`): a `FeatureModule` with settings sections (typed by augmenting `FeatureSettings` in `lib/settingsSections.ts`), panels, commands, Settings pages, status items, tab kinds, file-tree menu entries, color themes and editor decoration sets (`lib/editorDecorations.ts` draws what a set publishes for an open document and reports documents opening, changing and closing). `features/install.ts` registers the data before the first render and the commands and `activate` hooks after Flint's own commands. `lib/contributions.ts` holds what was contributed, by source, so a source can be withdrawn later (external extensions).
+- The window: the area registers the module's panels, commands, Settings pages (`settings.AddPage`), status items, tab kinds and file-tree menu entries with the shell's registries in its `Install` ([design/native-ui.md](design/native-ui.md#contributing-ui-the-shells-registries)); the window installs the areas of the modules that are on.
 
 The database tools, the TODO list, the release check and the extension host are modules (Docker, Kubernetes and AWS Profiles moved out to extensions in flint-ide/extensions); the design and the list of features still to migrate are in [design/extensions.md](design/extensions.md). How to add one: [Add a feature](DEVELOPMENT.md#add-a-feature). Besides its services, `Instance` has `SettingsChanged`, `RootsChanged` and `TasksChanged` hooks (the last runs with every `tasks:changed`: `App.tasksChanged`), and `Host` offers `Trusted`, `ConfigDir` and the native `Confirm` / `Choose` dialogs. For the Projects feature (`internal/features/projects`, [design/projects.md](design/projects.md)) `Host` also has a narrow agent-tasks part (`features_tasks.go`): `CreateAgentTasks` (one task per folder through `createTasks`, all or nothing across folders, chats started by Go with `startTaskChat` like queued tasks), `CreateJointAgentTasks` (one joint group, below, through `createJointTasks` and `startJointTasks`; its refusals are `feature.DetachedHeadError`, `feature.ErrJointEngine` and `feature.ErrJointUntrusted`, keeping the app's text), `AgentTasks` (states as `TaskAPI.view` computes them), `Repository` (a checkout's remotes), `Agents` (available and default) and `TaskOrigin` (the origin of the task a chat works for, from the tracker's binding; a joint chat's lead's). A `NewAgentTask` may carry an `Origin`, the feature's opaque note of what the task is for, stored as `agenttask.Task.Origin` (never taken from the UI); when Go starts that task's chat (`startTaskChat`: the queue, Start now, a feature's create, a joint group's lead) it asks `feature.Set.TaskContext` and puts the answer before the description in the first message. The Projects feature answers with the project context (`internal/features/projects/context.go`): `PROJECT.md`, the item, its dependencies, the items in progress and the repositories, read at that moment and bounded to 24 KiB; tasks without an origin are not asked about. `Host.GitHubIssues` gives the Projects feature the app's GitHub client narrowed to issues (`feature.GitHubIssues`: host, site, search, read, comment, close; implemented by `*github.Client`), for importing, refreshing and reporting to issues ([design/project-issues.md](design/project-issues.md)) behind its `Tracker` interface; the token never leaves the client. The feature's settings key `projectIssues` (`writeBack`, off by default; `maxResults`) is a `settings.Section` of the module. The Projects feature also has dependencies (an item's `after` key; `Dependencies` works out readiness, unknown ids, self and cycles) with waiting starts: a second goroutine of the module (`starter`, woken where statuses change: after the watcher's reconcile, on `SetStatus`, on a `Load` of a project with waiting starts, on `RootsChanged`) delegates a waiting item through the same function as a click; one delegate per item runs at a time (`API.starting`), and a start that failed is tried again only when a fingerprint of what Delegate's checks read changed. **Clone…** runs `git.Clone` (`internal/git/clone.go`): only the URL's transport (`protocol.allow=never` plus `protocol.https|ssh.allow=always`, `ext` and `fd` never), the URL after `--` and checked by `projects.CloneSource` first (https, ssh or scp-like with a plain host and user, no option-like part, no `..`), `--no-recurse-submodules`, `core.hooksPath=/dev/null`, `GIT_TERMINAL_PROMPT=0`; into a temporary folder next to the destination that is renamed into place at the end and removed on failure, cancel or quit; one clone per project, at most 30 minutes.
 
@@ -197,64 +176,52 @@ internal/extensions/manifest   flint-extension.json: parsing, id and path rules,
 internal/egress                the allowlist CONNECT proxy of a confined agent (agentTasks.sandboxNetwork "allowlist")
 internal/jsonrpc               newline-delimited JSON-RPC 2.0, both directions, size caps, $/cancelRequest
 internal/extensions/host       discovery, lazy start, initialize, idle stop, crash policy, host methods + permissions, install/uninstall, log;
-                               view models checked and bounded before the web view sees them (views.go: tree, list; richviews.go: table, form, chart;
+                               view models checked and bounded before the window sees them (views.go: tree, list; richviews.go: table, form, chart;
                                toolbar.go: toolbar controls, banners, ViewControl). Contract 2: no webviews, Flint draws every view
 internal/extensions/index      the signed extension index: format, Ed25519 signature, bounded https download, safe tar.gz unpacking, building (cmd/flint-extindex)
 internal/extensions/sources    extra catalogs (extensions.sources): validation, identity, merging with the default ids, trust; pure, wired by features/extensions/sources.go
 internal/extensions/sandbox    the OS sandbox of extension processes: policy, Landlock rules + seccomp filter (Linux), sandbox-exec profile (macOS), the launcher
 internal/features/extensions   the level-1 module: "extensions" settings section, ExtensionsAPI, MCP tools, hooks
-frontend/src/features/extensions   contributions per extension (extension:<id>), ExtensionPanel (tree, list), DeclarativeView (table, form, chart;
-                               logic in lib/viewTable.ts, lib/chartScale.ts, formModel.ts), ViewChrome (toolbar, banners; viewModel.ts: filter,
-                               toolbar state, tree rows with inline children), generated Settings page, Settings ▸ Extensions
-cmd/flint-webview              left over from contract 1 (webview pages, which contract 2 removed): bundles a TSX page with @flint-ide/ui;
-                               whether it and ui/css/webview.css go is open (docs/design/extension-views-without-webviews.md)
+nativeui/extensions, extviews   contributions per extension, panels and tab views drawn from data (tree, list, table, form, chart), toolbars and
+                               banners, decorations in editors, the generated Settings pages, Settings ▸ Extensions
 examples/extensions/stats      an example extension in Go (stdlib): tree and table panels, a chart tab; built and driven by host's conformance test
 examples/extensions/todos      an example of editor decorations and a quick fix, with its own conformance test
 examples/extensions/hello      the smallest extension (a list panel, a command): the guide's starting point, with a conformance test
 ```
 
-Nothing happens at startup: the host reads manifests on the frontend's first `ExtensionsAPI.List` (after the first render) or the first MCP tool listing, and starts a process on the first use of a contribution (or after that first `List` for `onStartup`). Each process runs in its own process group with a minimal environment; its stdout is the protocol and its stderr goes to an in-memory log. One goroutine reads each direction while the process runs; timers (idle stop, restart backoff) exist only while needed, so no extension in use means no goroutines.
+Nothing happens at startup: the host reads manifests on the window's first `ExtensionsAPI.List` (after the first frame) or the first MCP tool listing, and starts a process on the first use of a contribution (or after that first `List` for `onStartup`). Each process runs in its own process group with a minimal environment; its stdout is the protocol and its stderr goes to an in-memory log. One goroutine reads each direction while the process runs; timers (idle stop, restart backoff) exist only while needed, so no extension in use means no goroutines.
 
-Color themes are data: a manifest's `contributes.themes` is checked with `settings.ValidateCustomTheme`, an extension with only themes needs no program, and the frontend contributes them through the level-1 `themes` point. Choosing one copies it into `customTheme`, so it passes the same Go check on save as any custom theme.
+Color themes are data: a manifest's `contributes.themes` is checked with `settings.ValidateCustomTheme`, an extension with only themes needs no program, and the window offers them with the built-in themes. Choosing one copies it into `customTheme`, so it passes the same Go check on save as any custom theme.
 
 ### Sidebar panels
 
-`src/panels/index.ts` lists Flint's own sidebar panels, and feature modules contribute theirs (`panels` in `lib/features.ts`). The activity bar, the sidebar and one palette command per panel are derived from both lists, merged by `order` (`usePanels`, `src/panels/registry.ts`). To add a panel without a module:
-
-1. Write the component (for example `components/sidebar/GcpPanel.tsx`). It receives `focusToken`, which `focusPanel(id)` bumps when a command asks the panel to focus its input.
-2. Add one entry to `PANELS`: `{ id: 'gcp', title: 'Google Cloud', icon: '◇', order: 95, component: GcpPanel }`. Wrap the component in `lazyPreload` unless it is small, so its code is fetched after startup rather than during it.
-
-That entry also registers "Show Google Cloud" (`view.gcp`) in the palette. Optional fields: `command` (another id, title, keywords or a default shortcut, or `false` for no command), `shortcutCommand` (a command whose shortcut the tooltip shows, read on hover so it follows rebinding) and `when` (hides the button and the command). Panel ids are not persisted today; an unknown id still falls back to the Files panel. Keep the command id of an existing panel when you edit it, since keymap overrides are stored by command id.
-
-### Own code instead of libraries
-
-Virtualization of fixed-row-height lists (`src/lib/virtualList.ts`), fitting the terminal to its container (`terminalFit.ts`), and clickable URLs in the terminal, including ones wrapped across several rows (`terminalLinks.ts`).
+Side panels are registered with the shell (`s.AddPanel(shell.SidePanel{ID, Title, Icon, Order, Content, …})`) by Flint's areas and the feature modules' areas, merged by `order` (files 10, agents 12, tasks 14, search 20, git 30, usage 37, pulls 40, scratch 60, extensions 1000+). Each panel also registers "Show <Title>" (`view.<id>`) in the palette. Keep the id of an existing panel when you edit it, since keymap overrides are stored by command id ([design/native-ui.md](design/native-ui.md#contributing-ui-the-shells-registries)).
 
 ### Computation in Go
 
 - Diffs are computed by `internal/textdiff` (Myers in linear memory, with a time limit after which the whole region is replaced; changed words within a line are reported as UTF-16 offsets). Through `DiffAPI` they feed the editor gutter markers (`Marks`), the +/− stats and mini diffs in the agent chat (`Hunks`), and the diff tab (`Compare`).
-- The diff tab is drawn by two plain CodeMirror editors with custom decorations: changed-line backgrounds, changed words, spacers that align both sides, and collapsed unchanged regions.
-- The merge editor (`MergeView`) is one CodeMirror editor on the conflicted working file; conflict blocks are parsed from its markers on every change (`lib/mergeConflicts.ts`, same rules as `internal/git/markers.go`). `GitAPI.Conflict` adds the index stages, a `git merge-file --diff3` of them (where a block's base comes from) and what current and incoming are for the operation; `GitAPI.MarkResolved` writes and runs `git add`.
-- The `⌘P` file list lives in `fuzzy.Index` on the Go side (`WorkspaceAPI.IndexFiles` / `FindFiles`), so the WebView never receives the full list.
+- The diff tab (`nativeui/diff`) draws both sides with changed-line backgrounds, changed words, spacers that align both sides, and collapsed unchanged regions.
+- The merge editor (`nativeui/diff`'s `MergeView`) is one editor on the conflicted working file; conflict blocks are parsed from its markers on every change (the same rules as `internal/git/markers.go`). `GitAPI.Conflict` adds the index stages, a `git merge-file --diff3` of them (where a block's base comes from) and what current and incoming are for the operation; `GitAPI.MarkResolved` writes and runs `git add`.
+- The `⌘P` file list lives in `fuzzy.Index` on the Go side (`WorkspaceAPI.IndexFiles` / `FindFiles`), so the window never holds the full list.
 
 ## Platforms
 
 Flint runs on macOS and Linux (x86_64 and arm64), and builds for Windows as a preview ([design/windows.md](design/windows.md)). Almost everything is portable Go driving portable CLIs; what differs per system lives in a few small files, so a port adds files rather than branches:
 
 - **Build tags, one file per system.** `foo_darwin.go` and `foo_linux.go` implement the same functions, and `foo_other.go` (`!darwin && !linux`) is the honest fallback for the rest: a no-op, a default or a "not supported on this system yet" error. `foo_windows.go` is added only where the Windows version is short, correct and testable (`internal/proctree`, `internal/osfile`, `sandbox.Unconfined`); a feature that belongs to a later stage of the Windows port fails with a message that says "Windows" instead. Path comparisons that decide trust or containment go through `internal/pathcmp` (case-insensitive with both separators on Windows, `filepath.Rel`'s `..\x` caught by `Escapes`; a byte comparison elsewhere), and agent CLIs are found and started through `internal/execpath` (`PATHEXT`, npm shims unwrapped to `node.exe`, exact `cmd.exe` command lines). Feature code never reaches for `syscall` directly: file identity (`internal/osfile`: open a regular file without following links, count hard links) and process trees (`internal/proctree`: start in a group, signal the group; `taskkill /T` on Windows) have one API each. `scripts/windows-packages.sh check` makes every package say whether its tests run on Windows. Tests of system-specific code carry the same tag. Small differences that need no cgo or system package (a log directory, an install command, the default shell) are a `runtime.GOOS` switch in a pure function with a test for each system.
-- **Frontend.** `lib/platform.ts` tells the conventions apart by the web view's user agent (so server mode follows the browser's system): `Mod` is ⌘ on macOS and Ctrl elsewhere, `formatKeys` shows `⇧⌘P` or `Ctrl+Shift+P`, and `modKey(e)` replaces `e.metaKey` for ⌘-click style gestures. UI text never hard-codes a glyph: it formats a shortcut (`formatKeys('Mod+K')`, or `keyHint(id)` for a command's current keys). Where Ctrl is the modifier, a focused terminal keeps plain Ctrl+letter (and Ctrl+Shift+C / V) for the shell, a Vim editor keeps only Vim's essential Ctrl keys, and Run / Debug default to Shift+F10 / Shift+F9.
+- **The window.** The shell takes the platform as a parameter (`shell.New`, `shelltest.New(t, mac)`): `Mod` is ⌘ on macOS and Ctrl elsewhere, and shortcuts are shown as `⇧⌘P` or `Ctrl+Shift+P`. UI text never hard-codes a glyph: it shows a command's current keys (`s.KeyHint(id)`). Where Ctrl is the modifier, a focused terminal keeps plain Ctrl+letter (and Ctrl+Shift+C / V) for the shell, a Vim editor keeps only Vim's essential Ctrl keys, and Run / Debug default to Shift+F10 / Shift+F9.
 
 On the Go side:
 
 | Piece | macOS | Linux | Windows (preview) |
 |---|---|---|---|
-| Window (`window_darwin.go` / `window_other.go`) | cgo/AppKit: native appearance, title bar metrics for the traffic lights, window shown before the page loads | GTK's own frame and a header bar with the menu button, window icon, shown on `ApplicationStarted`; appearance from `gsettings` | WebView2, no cgo; as Linux, without the GTK header bar |
-| Menu (`menu.go`) | app menu, Edit and Window menus, accelerators | File and Help only, no accelerators (GTK would take Ctrl keys from terminals; the frontend keymap runs them) | as Linux |
+| Window (Gio; `gio_platform_darwin.go` / `window_other.go`) | Metal, cgo; the app's chrome follows the theme through AppKit (`nativeui/platform`), the system title bar | X11 or Wayland, OpenGL ES through EGL (Vulkan as a fallback on Wayland), cgo; appearance from `gsettings` | Direct3D 11, no cgo |
+| Menu (`menu.go`) | the menu as data, offered as commands in the palette ("File › Open Folder…") | as macOS | as macOS |
 | File watching (`internal/watcher`) | FSEvents, one recursive stream | inotify, one watch per directory, new directories followed | not yet (the tree refreshes on demand) |
 | Trash (`internal/workspace`) | `NSFileManager` | freedesktop.org Trash specification, `gio trash` across file systems | not yet |
 | Reveal, colour scheme (`internal/desktop`) | `open -R` | FileManager1 over D-Bus, else `xdg-open`; `gsettings` | not yet |
 | Secrets (`go-keyring`) | Keychain | Secret Service (GNOME Keyring, KWallet) | Credential Manager |
-| Notifications (`AlertsAPI`) | notifications (permission asked once, checked every time) and Dock badge; foreground from the window's focus and the app's activation | D-Bus notifications; no badge (the Agents button counts agents that need you, a different number); foreground from the window's focus |
+| Notifications (`AlertsAPI`, `nativeui/platform`) | notifications (permission asked once, checked every time) and Dock badge; foreground from the window's focus and the app's activation | D-Bus notifications; no badge (the Agents button counts agents that need you, a different number); foreground from the window's focus | not yet |
 | Logs (`internal/diag`) | `~/Library/Logs/Flint` | `$XDG_STATE_HOME/flint` | `%LocalAppData%\Flint\Logs` |
 | Config (`internal/config`) | `~/Library/Application Support/flint` | `$XDG_CONFIG_HOME/flint` | `%AppData%\flint` |
 | Process trees (`internal/proctree`) | process groups, `SIGKILL` to the group | process groups, `SIGKILL` to the group | `taskkill /T /F` (by absolute path); no console window for children |
@@ -267,11 +234,11 @@ Single instance, dialogs and confirmations, git, LSP, agents and run/debug are t
 
 ### Headless build
 
-`CGO_ENABLED=0 go build -tags server,headless` (`make headless`) is Flint without a window, for Linux servers, CI and containers ([design/headless.md](design/headless.md), [site/how-to/run-flint-headless.md](../site/how-to/run-flint-headless.md)). Wails' own `server` tag leaves out its GTK and WebKit files, and its remaining cgo packages build only with cgo, so the result is a static binary with no GTK, WebKit or cgo, for amd64 and arm64 alike. `headless_guard.go` stops any other combination (cgo on, or no `server` tag) at an undefined name. Wails is not linked at all: the files that import it are the Wails host's, and they are `!headless` ([design/ui-host.md](design/ui-host.md); `TestHeadlessLinksNoWails`). `main_headless.go` replaces `main.go`, so the daemon serves no HTTP and no bindings.
+`CGO_ENABLED=0 go build -tags headless` (`make headless`) is Flint without a window, for Linux servers, CI and containers ([design/headless.md](design/headless.md), [site/how-to/run-flint-headless.md](../site/how-to/run-flint-headless.md)). The window's files are `!headless`, so the result is a static binary with no Gio, no `nativeui` and no cgo, for amd64 and arm64 alike (`TestHeadlessLinksNoGUI`, `scripts/headless-smoke.sh`). `headless_guard.go` stops a headless build with cgo, or for Windows, at an undefined name. `main_headless.go` replaces `gio_main.go`. The `server` tag the headless build needed while the window was Wails' is still accepted next to `headless` and changes nothing; alone it stops at `server_guard.go` (the server build, the web UI served to a browser, was removed).
 
-In this build the `server` tag only selects Flint's own files: Flint's development-server files are `server && !headless` (the auto-yes `confirm_server.go`, the single-instance warning, the fake GitHub and import home), and the command-line socket is `!server || headless`. The desktop and server builds compile the files they did before plus `headless_off.go`, which holds the no-op side of the three seams the headless build fills: `cliClassifier` (wraps the caller check, `--allow-detached`), `headlessEvent` (the agent manager's events: open permission requests go to the console) and `headlessBuild` (`openURL` without a browser fails instead of doing nothing). The headless build has no UI host: `App.ui` is nil, so events are dropped and the window's methods do nothing, and the dialogs are the two functions per build (`askNative` / `chooseNative`): the host's question in `confirm.go`, auto-yes in `confirm_server.go`, the console in `confirm_headless.go`.
+The window's build compiles `headless_off.go`, which holds the no-op side of the three seams the headless build fills: `cliClassifier` (wraps the caller check, `--allow-detached`), `headlessEvent` (the agent manager's events: open permission requests go to the console) and `headlessBuild` (`openURL` without a browser fails instead of doing nothing). The headless build has no UI host: `App.ui` is nil, so events are dropped and the window's methods do nothing, and the dialogs are the two functions per build (`askNative` / `chooseNative`): the host's question in `confirm.go`, the console in `confirm_headless.go`.
 
-`flint daemon <folder>…` (`daemon_headless.go`, arguments in `internal/daemon`) is two processes of the binary. The supervisor, which the user started, checks the arguments and the command line's lock, then starts the core (`--daemon-core`) with `Setsid`, a lifeline pipe as fd 3 and, when its standard input and output are a terminal, `/dev/tty` as fd 4; it forwards Ctrl-C, `SIGTERM` and `SIGHUP` as `SIGTERM` and exits as the core did. The core marks fds 3 and 4 close-on-exec, probes the lock again, builds `NewApp`, the server build's `AlertsAPI` (no notifications) and calls `App.startup`, as the Wails lifecycle service does, which starts the features and the socket. A socket that did not start stops it. It then trusts the folders when asked (`WorkspaceAPI.TrustFolder`), opens them (`OpenFolder`, `AddRoot`), and on a signal or the lifeline's end cancels the context and calls `App.shutdown`, in Wails' order.
+`flint daemon <folder>…` (`daemon_headless.go`, arguments in `internal/daemon`) is two processes of the binary. The supervisor, which the user started, checks the arguments and the command line's lock, then starts the core (`--daemon-core`) with `Setsid`, a lifeline pipe as fd 3 and, when its standard input and output are a terminal, `/dev/tty` as fd 4; it forwards Ctrl-C, `SIGTERM` and `SIGHUP` as `SIGTERM` and exits as the core did. The core marks fds 3 and 4 close-on-exec, probes the lock again, builds `NewApp`, the headless `AlertsAPI` (no notifications) and calls `App.startup`, which starts the features and the socket. A socket that did not start stops it. It then trusts the folders when asked (`WorkspaceAPI.TrustFolder`), opens them (`OpenFolder`, `AddRoot`), and on a signal or the lifeline's end cancels the context and calls `App.shutdown`.
 
 ### Windows: a preview, by stages
 
@@ -287,17 +254,15 @@ Flint compiles and vets for `windows/amd64` and `windows/arm64` on every CI run,
 - **Speed above all**:
   - no up-front indexing: search runs `rg` live, and the `⌘P` file list comes from `rg --files` (matching in Go; 200k paths in about 25 ms);
   - LSP servers and agents start lazily, in the background;
-  - CodeMirror and the agent chat load only on first use;
-  - long lists (tree, results, SQL tables) are virtualized.
+  - long lists (tree, results, SQL tables) draw only their visible rows.
 - **Native tools instead of reimplementations**: git, ripgrep, LSP servers and agents are your installed binaries, launched with the login shell's `PATH` (`internal/shellenv`), so hooks, configuration and authentication behave exactly as in your terminal.
 - **AI-first without blocking**:
   - agents edit files without "Accept/Reject" dialogs (within the project);
   - Flint shows changes through the watcher, git gutter markers and the Commit panel;
   - agent commands and access outside the project require approval.
-- **No npm at runtime**:
+- **No npm at runtime, no npm at build time**:
   - LSP/ACP clients and agent drivers are written in Go on the standard library;
-  - frontend dependencies are pinned and installed with `--ignore-scripts`;
-  - the bundler and test runner are Go (`cmd/webbuild`), not npm packages.
+  - the window is Go (Gio and `nativeui`): there is no frontend toolchain.
 
 ## Security model
 
@@ -307,7 +272,7 @@ Flint is a local desktop app that opens arbitrary folders, runs CLIs on your beh
 
 A cloned repository can contain configuration that executes code: git filters and hooks, language-server settings, agent settings and hooks.
 
-- A folder opened for the first time is in **Restricted Mode** until the user trusts it. Trust is enforced in Go, not only in the UI: the LSP manager refuses code-running servers (rust-analyzer, Python: a `Trust` reason in their `serverSpec`), custom language servers from settings.json and extension servers for untrusted roots, agent runs get `--setting-sources user`, custom ACP agents refuse to start (`acpdriver.ErrRestricted`: Flint can't make them ignore the project's configuration), Python and Node debugging and extensions' debuggers refuse to start (`debug_adapters.go`, `api_extension_tools.go`), and git calls in untrusted folders run with `core.hooksPath=/dev/null`; the frontend only adds the banner and holds back the automatic terminal. Trusted folders are stored in `state.json` and can be revoked from the command palette. See [FEATURES.md](FEATURES.md#restricted-mode-workspace-trust).
+- A folder opened for the first time is in **Restricted Mode** until the user trusts it. Trust is enforced in Go, not only in the UI: the LSP manager refuses code-running servers (rust-analyzer, Python: a `Trust` reason in their `serverSpec`), custom language servers from settings.json and extension servers for untrusted roots, agent runs get `--setting-sources user`, custom ACP agents refuse to start (`acpdriver.ErrRestricted`: Flint can't make them ignore the project's configuration), Python and Node debugging and extensions' debuggers refuse to start (`debug_adapters.go`, `api_extension_tools.go`), and git calls in untrusted folders run with `core.hooksPath=/dev/null`; the window only adds the banner and holds back the automatic terminal. Trusted folders are stored in `state.json` and can be revoked from the command palette. See [FEATURES.md](FEATURES.md#restricted-mode-workspace-trust).
 - Regardless of trust, every git call Flint makes switches off the clean/smudge filters and textconv drivers defined in the repository's own config (including included files) with `-c key=` overrides, and disables fsmonitor (`internal/git`). typescript-language-server fails closed unless it can be pinned to its own TypeScript.
 
 ### Agents over ACP
@@ -334,7 +299,7 @@ Any local process can reach a loopback port, and a web page can try through DNS 
 
 ### External extensions
 
-An installed extension is a native program, so its install is the trust decision: it happens only through a native confirmation (shown by Go, which the web view can't answer) listing the program, permissions and agent tools, and Flint never installs, updates or enables one by itself. On top of that Flint limits what it does on the extension's behalf (`internal/extensions/host`):
+An installed extension is a native program, so its install is the trust decision: it happens only through a native confirmation (shown by Go, which the extension can't answer) listing the program, permissions and agent tools, and Flint never installs, updates or enables one by itself. On top of that Flint limits what it does on the extension's behalf (`internal/extensions/host`):
 
 - Only trusted roots are ever sent (`initialize`, `workspace/rootsChanged`); every path an extension passes must resolve inside one. `workspace/readFile` (4 MiB, UTF-8) never returns `.git` internals or credential files.
 - `workspace.read`, `secrets` and `agent.ask` are checked on every request (`-32001`); `network:` hosts are only shown. Secrets go to the keyring under `flint-extensions` / `<id>:<key>`.
@@ -373,15 +338,15 @@ The `flint` command line ([site/reference/cli.md](../site/reference/cli.md)) is 
 
 ### Untrusted rendered content
 
-Markdown files, PR descriptions and comments, HTTP responses and terminal output are untrusted. With Wails, any script running in the page can call every bound Go method, so injected markup must never execute.
+Markdown files, PR descriptions and comments, HTTP responses, terminal output and extension views are untrusted. The window draws them itself: there is no web view, no HTML and no script, so rendered content cannot call Flint's APIs.
 
-- `cmd/webbuild` writes a Content Security Policy into `index.html`: only the app's own scripts run (no inline scripts, no `eval`), nothing is framed, forms post nowhere, `object-src` and `base-uri` are disabled. Inline styles are allowed (CodeMirror and xterm set them), and images may come from `https:`, `data:` and `blob:` URLs (avatars, Markdown). In dev mode the policy additionally allows the live-reload script by hash and its event stream.
-- Markdown is rendered in Go without raw HTML, and `javascript:` links are dropped. Relative images load only from open folders.
+- Markdown is parsed in Go (goldmark: raw HTML and dangerous link schemes dropped) and drawn by `nativeui/markdown`. Images load from relative paths inside the open folders; remote images stay blocked until the user asks.
 - HTTP response bodies are shown in a read-only editor, never as HTML.
+- Links open in the browser only when clicked, and only `http` and `https` ones (`gioHost.OpenURL`).
 
 ### CLI argument validation
 
-Flint drives many CLIs (git, rg, dlv, claude, codex). Names and identifiers that come from the UI or from external output (branches, refs, paths) are validated before they are passed to a command, and user strings are never passed in a position where they could be read as a flag. Text for GitHub (comments, reviews) goes in JSON request bodies; owners, repositories, numbers, run, job and thread ids from the web view are validated (and thread ids must belong to the pull request) before a URL is built, and every path segment is escaped.
+Flint drives many CLIs (git, rg, dlv, claude, codex). Names and identifiers that come from the UI or from external output (branches, refs, paths) are validated before they are passed to a command, and user strings are never passed in a position where they could be read as a flag. Text for GitHub (comments, reviews) goes in JSON request bodies; owners, repositories, numbers, run, job and thread ids from the UI are validated (and thread ids must belong to the pull request) before a URL is built, and every path segment is escaped.
 
 ### Remote workspaces
 
@@ -408,7 +373,7 @@ Scope: remote terminals in tabs (agent chats on a machine are [Remote workspaces
 - **Where the token stays.** The remote host's `host.token` never leaves the remote machine. `flint --agent-host --stdio` is a relay running as the same user as the host: it connects to the host's Unix socket (starting the host first when none runs, so sessions outlive the ssh connection) and answers the host's token check itself. The first line the far client sends must be `hello`; the relay forwards it with `params.token` replaced by the local token and passes bytes after that. The token is written only to the host's socket, the relay prints nothing to stdout before the host's own bytes (diagnostics go to stderr) and the client cannot make it reveal the token. Whoever can run the relay already runs as that user.
 - **Scope of this step: terminals only** (remote files, search and git are in [Remote workspaces](#remote-workspaces), not here). The GUI uses `remote.Conn`'s terminal side; its agent side stays unused (the remote host's agent manager has no approvals, MCP or per-agent settings), and `cmd/flint-host` hosts no agent drivers (`hostmode.Options.NoAgents`: `agent.*` fails with "agents are not available on this host").
 - **Addressing and routing.** A remote terminal's id is `<machineId>:<session>`. Machine ids cannot contain `:` (`settings.ValidMachineID`) and every local id is a UUID, a hex string or a task id, so the first `:` decides (`remote.SplitID`, tested against the id generators). `terminals_router.go` sends an id with a `:` to the `remote.Hub` and never to a local manager: an unknown or malformed prefix is an error, not a fall-through (a registered Docker/extension stream id is looked up first, so it keeps working). The `Hub` (`internal/remote/hub.go`) makes one `Conn` per machine lazily, strips the prefix, puts it back on output, title, agent-state and exit events, and closes a machine's `Conn` when the machine is removed or its target, port or command change (its tabs are told; the sessions keep running there). Settings are applied on every save (`updateSettings`).
-- **What the web view can ask.** `TerminalAPI.StartRemote(id, cols, rows)` takes an id and a size: no cwd, environment or shell (the host starts the login shell in the remote user's home); the generic `Start` refuses a machine id, so local-path handling is untouched. `TerminalAPI.Attach` re-attaches a restored remote tab (`Conn.AttachTerminal`: only a session the machine holds; never a new shell). `MachinesAPI.Check(id)` takes only a machine id. Remote terminals are not registered with the MCP terminal sources, so agents cannot read or write them.
+- **What the UI can ask.** `TerminalAPI.StartRemote(id, cols, rows)` takes an id and a size: no cwd, environment or shell (the host starts the login shell in the remote user's home); the generic `Start` refuses a machine id, so local-path handling is untouched. `TerminalAPI.Attach` re-attaches a restored remote tab (`Conn.AttachTerminal`: only a session the machine holds; never a new shell). `MachinesAPI.Check(id)` takes only a machine id. Remote terminals are not registered with the MCP terminal sources, so agents cannot read or write them.
 - **First-use dialog.** Before ssh runs for a machine for the first time in a run, for the connection and again for a Check (they are different command lines), `App.confirmRemoteCommand` shows the exact argument vector in a native dialog (`a.ask`, not answerable by the web view). A "yes" is kept until the machine's details change; a decline means no connection and the tab shows why.
 - **Check.** `remote.Check` runs `CheckArgv` (`<command> --version`) with a 20 s limit, standard output capped at 4 KiB (more kills the process group and is an error), stderr redacted and capped, and parses `flint <version> host-protocol <n>` (`agenthost.ParseVersionLine`) as ready, incompatible or not found (status 127 or a shell's "not found"); an ssh failure (255) is reported as ssh's error. `flint --version` is answered by `hostmode.Main`, so the window's binary and `cmd/flint-host` print the same line. The install steps (`remote.Install`) come from constants in `install.go` and name the releases page only, never a file URL.
 - **Restricted Mode.** A remote terminal may be opened from an untrusted folder: it runs nothing from the project, sends no folder or environment, and the local New Terminal command is available there too. Only the automatic first terminal waits for trust.
@@ -440,10 +405,6 @@ Every other connection is the result of a user action or of a CLI the user runs,
 
 - **`--allow-desktop`** lets Flint's desktop app on another computer drive the daemon over ssh: workflow runs, agent tasks and chats, with human decisions asked in the desktop's native dialog. See [Remote workspaces](#remote-workspaces) for who may connect and the limit of that check.
 
-### Dev-only server mode
-
-`make server` / `wails3 task server` builds Flint with the `server` tag and serves the UI to a browser over HTTP. It exposes every binding on localhost **with no authentication**. It is a development tool only and must never run on a shared machine. It has no native dialogs, so confirmations that guard a binding against the web view (the custom agent Check) are skipped there: anyone who can reach it can already open a terminal. The headless build (`-tags server,headless`) uses the `server` tag but none of this: it excludes the auto-yes and serves no HTTP (see [Headless daemon](#headless-daemon)). See [DEVELOPMENT.md](DEVELOPMENT.md#server-mode-dev-only).
-
 ## Where Flint stores data
 
 Paths are the macOS ones. On Linux, `~/Library/Application Support/flint` is `$XDG_CONFIG_HOME/flint` (`~/.config/flint`) and the log is in `$XDG_STATE_HOME/flint` (`~/.local/state/flint`); see [Platforms](#platforms).
@@ -463,7 +424,7 @@ Paths are the macOS ones. On Linux, `~/Library/Application Support/flint` is `$X
 | Agent usage | `~/Library/Application Support/flint/usage.json`: daily rows per project, agent, model, agent task and chat (tokens, cache tokens, reported cost, unpriced tokens incl. cache writes and their one-hour part, turns and turns cut short), chat names from their first message (redacted), fired budget alerts and overrides (per day, agent task and defined agent: scope `agent`, key `<day>/<agent>`) | `0600`, written atomically about 2 s after changes and on quit (`internal/usage`); per-call usage goes into it as it arrives, so a crash loses at most that delay, and a turn's in-memory ledger is never stored; kept `usage.retentionDays` days (default 90), at most 20,000 rows and 500 chats; an undecodable file is moved to `usage.json.bad-<time>`, an unreadable or newer one is never overwritten |
 | Projects bookkeeping (`internal/features/projects`) | `state.json`: `projects` (folders opened or created with Open / New Project, most recent first, at most 20), `projectCheckouts` (the folder chosen with Locate… per repository URL, normalized; at most 200), `projectTasks` (per project folder and item id, the item's agent tasks: id, repository name, last state seen, pull request URL, merged, removed; at most 100 per item), `projectWaiting` (per project folder and item id, the starts the user asked for with Start When Ready: when, the active folder for an item without repositories, and the reason and fingerprint of the last failed automatic start; at most 100 per project), `projectReported` (per project folder and item id, the pull requests and merges reported to the item's issue with Report to Issue…, and when; at most 500 items per project) | local only: the project folder itself holds `flint-project.json`, `PROJECT.md` and `items/*.md` (statuses are written there). Close Project drops the folder, its links, its waiting starts and its reports, and cancels its clone; links of item files that are gone are dropped when the project is read |
 | Installed extensions | `~/Library/Application Support/flint/extensions/<id>/` (manifest and program, copied on install) | their settings in `settings.json` (`extensions`), their secrets in the OS keyring (service `flint-extensions`, account `<id>:<key>`); uninstall deletes the folder only |
-| Sidebar width | WebView `localStorage` | appearance settings only |
+| Sidebar width | not stored: the window starts at 280 dp | |
 | Open tabs, terminals, agent conversations and attached projects (project session) | `~/Library/Application Support/flint/sessions/<hash of the main project path>.json`, one file per project | written after changes (debounced) and on exit, `0600`, max 4 MB; a larger session is shortened to fit (scrollback and older chat items first, never a tab), and one that still cannot fit keeps the last saved file ([design](design/session-size.md)) |
 | Agent conversation history | the agent CLI itself: `~/.claude/projects/…`, `~/.codex/sessions/…` | Flint resumes them after a restart (`claude --resume`, codex `thread/resume`) |
 | "Always allow" for Claude commands | `.claude/settings.local.json` in the project | written by Claude Code, as in the terminal |
@@ -501,17 +462,17 @@ The `~/Library/Application Support/flint` directory can be changed with the `FLI
 ## Project layout
 
 ```
-main.go, app.go, api_*.go   bound services (thin layer over internal/*); services.go lists them
+app.go, api_*.go            the services the window calls (thin layer over internal/*); services.go lists them
 features.go                 the feature modules list and the Host they get from App
 uihost.go                   the UI host interface and the App methods that use it (emit, dialogs, window)
 menu.go                     the native menu as data (buildMenu)
-wails_app.go                the Wails host: window, dialogs, menu, events (main.go starts it)
-wails_services.go           binds App.services to Wails (one case per type, for the bindings generator)
+gio_main.go, gio_host.go    the window: main, the UI host (events, dialogs, pickers, menu), the decoder registry (gio_events.go)
+gio_<area>.go               one adapter per area of the window: its Backend on the services, its event decoders
+nativeui/                   the window's widgets and areas (its own module): docs/design/native-ui.md, nativeui/README.md
 internal/feature            the feature-module contract: Module, Instance, Host; featuretest: a fake Host
 internal/features/<id>      feature modules: database, todo, update, extensions, projects (service, settings sections, tools, hooks)
 internal/extensions         external extensions: manifest (flint-extension.json, themes included), host (over internal/jsonrpc)
-cmd/webbuild                frontend bundler (esbuild Go API), --watch, --test, CSP
-build/                      Wails config (config.yml), Info.plist, app icon
+build/                      Info.plist, the app icon, the Linux .desktop file, the Linux build container
 scripts/flint               the `flint [folder]` / `flint --install-extension <folder>` command installed by `make install` (and bundled for
                             the Homebrew cask); `flint <command> …` execs the app's binary, which is the command line
 internal/cli                the command line: commands (declared by features in Instance.CLI), parsing, help, dispatch;
@@ -553,7 +514,7 @@ internal/git                status, commit, rollback, branches, worktrees, log, 
 internal/accounts           signed-in accounts: provider registry, OAuth device flow (RFC 8628), tokens in the keyring, account metadata
 internal/github             GitHub REST/GraphQL client: repository from remotes, pull requests, details, review threads, file diff, replies,
                             resolve, review, checkout, create, a branch's checks (conditional requests), runs, failed-step logs (tail-bounded),
-                            rerunning failed jobs, Identify and the GitHub CLI token import; githubtest is a fake GitHub for tests and cmd/fakegithub
+                            rerunning failed jobs, Identify and the GitHub CLI token import; githubtest is a fake GitHub for tests
 internal/cilog              CI logs for the agent: parse --log-failed output, excerpt the failing step, map file:line references to the workspace
 internal/prfeedback         review feedback for the agent: the chat draft for one review thread or a pull request's unresolved threads and
                             change requests (quoted, cleaned, redacted, bounded; suggestions, working-tree code or the diff hunk)
@@ -574,10 +535,6 @@ internal/agentsession       shared agent event model, approval policy, session m
   claude/ codex/            native agent drivers
   acpdriver/                ACP agents from settings: chat sessions, one-shot runs, the Check handshake
 internal/usage              agent usage per day × project × agent × model × task (usage.json), budgets, CSV
-frontend/bindings           generated TypeScript bindings of the Go services (do not edit)
-frontend/src/wails          compatibility layer over the bindings and the Wails runtime
-frontend/src                React: store (createStore + event bus), components, lib, commands, panels (sidebar registry),
-                            features (feature modules: database, todo, update, extensions; install.ts hands them to the registries)
 ```
 
 For data storage details see [Where Flint stores data](#where-flint-stores-data).
@@ -588,5 +545,4 @@ For data storage details see [Where Flint stores data](#where-flint-stores-data)
 - GitHub is called with the standard library (`net/http`, `encoding/json`), no GitHub client library and no `gh`. Tests use `internal/github/githubtest`, a fake GitHub on a loopback port, so they never connect to GitHub.
 - ClickHouse has no driver module: `internal/clickhouse` speaks its HTTP interface on `net/http` (the native-protocol driver pulled in 14 more modules: a production build now lists 14 dependencies, down from 28). The only Go database module left is `pgx`.
 - pprof profiles are read with `github.com/google/pprof/profile` (a Go module that uses only the standard library). The flame graph and its layout are Flint's own code, with no npm dependency.
-- Frontend: `frontend/.npmrc` disables install scripts (`ignore-scripts=true`) and enforces exact versions, and the build uses `npm ci --ignore-scripts`.
-- Frontend dependencies are limited to React, CodeMirror (single author, no `@codemirror/merge`), xterm.js (core + WebGL renderer), the Wails runtime, and TypeScript plus React types for type checking: 43 packages in `node_modules` in total (down from 145). The bundler (esbuild through its Go API) and the test runner (`node --test`) do not come from npm. State management, list virtualization, terminal fitting, terminal links, diffs and fuzzy matching are Flint's own code.
+- The window: Gio (`gioui.org`, `gioui.org/x` for the pickers) and a few Go modules for text and terminals (`go-text/typesetting` through Gio, `charmbracelet/x/ansi` and `ultraviolet` for the terminal's parser); the editor, the terminal's screen, Markdown, diffs and the widgets are Flint's own code (`nativeui/`). There is no npm dependency at all; the icons are Lucide's drawing data, generated once into Go (`nativeui/widgets/icons`).

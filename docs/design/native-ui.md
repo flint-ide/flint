@@ -1,13 +1,13 @@
 # Native UI: Flint's window in Gio, one area at a time
 
-Status: wave 0 built (the shell, and the files, terminals and extension-panel areas moved onto it). The maintainer's decision is to reach feature parity with the web UI and then delete Wails and React in the same pull request. This document is the contract the areas are ported against. Where the code and this text disagree, fix one of them in the same change.
+Status: built, and the cut-over is done: the native window is Flint's only window. Every build but `-tags headless` is the Gio build (no `gio` tag any more), and Wails, the React web UI (`frontend/`), its bindings and the server build were deleted. The areas were ported against this document from the web UI's code, which the areas table names; that code is in the repository's history before the cut-over. This document stays the contract for the window. Where the code and this text disagree, fix one of them in the same change.
 
 Background: [ui-host.md](ui-host.md) (the `uiHost` seam and the Gio host it introduced) and [nativeui/README.md](../../nativeui/README.md) (the widgets).
 
 ## The architecture
 
 ```
-package main (gio && !headless)                 module flint/nativeui
+package main (!headless)                        module flint/nativeui
 ───────────────────────────────                 ─────────────────────
 gio_main.go     window loop                     shell/        the frame, registries, bus, keymap
 gio_host.go     uiHost: Emit → decode → Bus     shell/shelltest  a shell without a window, for tests
@@ -20,12 +20,12 @@ gio_<area>.go   one adapter per area ─────────► <area>/     
 ### Rules
 
 1. **An area is a package `nativeui/<area>`** that knows nothing of package `main`. It declares a narrow `Backend` interface (the methods of the bound APIs it calls, with the same names and signatures where the types allow) and the event types it takes from the bus. It uses Flint's `internal/...` types directly. It exports `Install(s *shell.Shell, b Backend) *Area` and, if it has first work to do, `(*Area).Start()`.
-2. **A thin adapter `gio_<area>.go` in package main** (build tag `gio && !headless`). It implements the area's `Backend` on the bound APIs (`App.services`, found with `gioService[T]`), registers the area with `registerGioArea`, and registers the decoders of the events the area takes (`gioEvent`, `gioEventNoData`). It does all of this in its `init`. It holds no UI logic. Converting types is its only work.
-3. **Types that live only in main are mirrored, not moved.** The area declares the struct it needs (`terminals.Output{ID, Data}` for main's `TermData`), and the adapter converts. Moving a type out of main would change the path of its generated binding (`frontend/bindings/flint/...`), and with it the frontend's imports, which may not change before the cut-over. Whether wails3's binding generator follows type aliases was not checked. Types already in `internal/...` (`terminal.Info`, `host.RefreshEvent`, `extensions.InstallRequest`, `workspace.Entry`) are used as they are; an area may alias them (`extensions.Refresh = host.RefreshEvent`). After Wails is gone, mirrored types can be replaced by moved ones.
+2. **A thin adapter `gio_<area>.go` in package main** (build tag `!headless`). It implements the area's `Backend` on the bound APIs (`App.services`, found with `gioService[T]`), registers the area with `registerGioArea`, and registers the decoders of the events the area takes (`gioEvent`, `gioEventNoData`). It does all of this in its `init`. It holds no UI logic. Converting types is its only work.
+3. **Types that live only in main are mirrored, not moved.** The area declares the struct it needs (`terminals.Output{ID, Data}` for main's `TermData`), and the adapter converts. Moving a type out of main would change the path of its generated binding (`frontend/bindings/flint/...`), and with it the frontend's imports, which could not change before the cut-over. Types already in `internal/...` (`terminal.Info`, `host.RefreshEvent`, `extensions.InstallRequest`, `workspace.Entry`) are used as they are; an area may alias them (`extensions.Refresh = host.RefreshEvent`). With Wails gone there are no bindings, and mirrored types can be replaced by moved ones.
 4. **One file per area in main, one package per area in nativeui.** Two areas never edit the same file. The shared files (`gio_shell.go`, `gio_events.go`, `gio_host.go`, `nativeui/shell`) change only for something every area needs: say so in the pull request.
 5. **Nothing blocks the frame loop.** Every backend call goes through `shell.Go(s, work, done)`: `work` runs on its own goroutine, and `done` runs on the UI goroutine. Alternatively, use a goroutine that ends in `s.Post`. The only exception is a call that is one cheap local read, such as `ListDir` when a folder is expanded, as before.
-6. **Behaviour comes from the web UI's code**, named in the area's doc comment. If it is not clear, or the native window does it differently, write it in [Open points](#open-points), not in code.
-7. **The default, server, headless and production builds don't change.** Every Gio file is `gio && !headless`, and `frontend/` is not touched before the cut-over.
+6. **Behaviour came from the web UI's code** (in the history before the cut-over), named in the area's doc comment. If it is not clear, or the native window does it differently, write it in [Open points](#open-points), not in code.
+7. **The headless build links no window.** Every file of the window is `!headless` (`TestHeadlessLinksNoGUI`). Until the cut-over this rule was: the default, server, headless and production builds don't change, every Gio file is `gio && !headless`, and `frontend/` is not touched.
 
 ### Events
 
@@ -109,14 +109,13 @@ The dispatcher asks Gio for exactly the chords of the commands available now, fi
    - In main, a test file `gio_<area>_test.go` whose `init` appends the area's decoder cases to `gioEventCases` (`TestGioDecodesTheEventsTheWindowShows` fails for a decoder without a case) and its name to `gioWantAreas` (`TestGioAreasRegistered`). `gio_host_test.go` itself is not edited.
 5. **Checks:**
    - in `nativeui/`: `gofmt -l . && go vet ./... && go test -race ./...`
-   - at the root: `go vet -tags gio . && go test -race -tags gio -run TestGio . && go build -tags gio .`
-   - and `go vet ./...` with the default build, which is unchanged.
+   - at the root: `go vet ./... && go test -race -run TestGio . && go build .`
 6. **Look at it under Xvfb**, with throwaway directories, and stop only what you started:
 
    ```bash
    S=/tmp/flint-gio; mkdir -p $S/{home,cfg,data,cache,run} && chmod 700 $S/run
    Xvfb :81 -screen 0 1400x900x24 & XPID=$!
-   go build -tags gio -o $S/flint-gio .
+   go build -o $S/flint-gio .
    env -i PATH=$PATH HOME=$S/home XDG_CONFIG_HOME=$S/cfg XDG_DATA_HOME=$S/data XDG_CACHE_HOME=$S/cache \
      XDG_RUNTIME_DIR=$S/run DISPLAY=:81 SHELL=/bin/bash FLINT_GIO_DEBUG=1 $S/flint-gio ~/some/project & FPID=$!
    DISPLAY=:81 xdotool key ctrl+shift+p; DISPLAY=:81 import -window root $S/shot.png
@@ -128,7 +127,7 @@ The dispatcher asks Gio for exactly the chords of the commands available now, fi
 
 ## The areas
 
-The frontend files are under `frontend/src/`. "Events" are the names the area's decoders take. The feature reference is [docs/FEATURES.md](../FEATURES.md).
+The frontend files were under `frontend/src/` (deleted in the cut-over; see the repository's history). "Events" are the names the area's decoders take. The feature reference is [docs/FEATURES.md](../FEATURES.md).
 
 | Area (package) | Frontend files | Bound APIs | Events | Status |
 |---|---|---|---|---|

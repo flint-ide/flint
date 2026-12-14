@@ -29,7 +29,7 @@ The log is at `~/Library/Logs/Flint/flint.log`. It records Flint's own messages,
 
 ## What is included
 
-- The versions of Flint, macOS, Go and Wails.
+- The versions of Flint, macOS, Go and Gio.
 - The versions of installed tools: git, rg, dlv, gopls, node, claude and codex.
 - The last 150 lines of the log.
 

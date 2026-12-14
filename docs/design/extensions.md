@@ -51,7 +51,7 @@ type Module struct {
 }
 
 type Instance struct {
-	Services   []any                      // &API{…}: bound by the UI host (wailsService in package main)
+	Services   []any                      // &API{…}: called by the window's areas (gio_<area>.go in package main)
 	AgentTools func() []mcpserver.Tool    // tools on Flint's MCP server, read on every request
 	Start      func(ctx context.Context)  // after launch; must return quickly
 	Close      func()                     // at quit, in parallel with everything else
@@ -138,7 +138,7 @@ A key can move between `Settings` and a section without a migration. The tests i
 
 #### Bindings
 
-The Wails bindings generator finds services by their `application.NewService(&T{})` call with a concrete type (a generic helper would hide the type). Modules import no Wails ([ui-host.md](ui-host.md)): a module returns `&API{…}` in `Instance.Services`, and package main's `wailsService` (`wails_services.go`) has the call, one `case` per module's API type. Bindings land in `frontend/bindings/flint/internal/features/<id>/api.ts`, and models in the same directory (`docker.Overview`). Regenerate with `wails3 task bindings` as usual.
+Superseded: since the cut-over to the native window there are no bindings; a module's API is found by type in `App.services()` by its area's adapter (`gio_<area>.go`, [native-ui.md](native-ui.md)). Before it, the Wails bindings generator finds services by their `application.NewService(&T{})` call with a concrete type (a generic helper would hide the type). Modules import no Wails ([ui-host.md](ui-host.md)): a module returns `&API{…}` in `Instance.Services`, and package main's `wailsService` (`wails_services.go`) has the call, one `case` per module's API type. Bindings land in `frontend/bindings/flint/internal/features/<id>/api.ts`, and models in the same directory (`docker.Overview`). Regenerate with `wails3 task bindings` as usual.
 
 ### Frontend contract
 
@@ -1033,5 +1033,5 @@ Points not yet in the contract, to add when a migration needs them:
 3. **Distribution. Decided:** a signed index of prebuilt archives, fetched only when the user asks, with Ed25519 signatures in a small format of Flint's own instead of minisign (see [Distribution](#distribution-the-signed-index)). Still open: key rotation and protection against replaying an older signed index.
 4. **Agent tools that act. Done.** A tool on Flint's MCP server can be marked as acting (`mcpserver.Tool.Acts`; in a manifest `"acts": true` on a `contributes.agentTools` entry). The server runs such a call only after the user said yes to it: the answer to the agent's own permission request in the chat when there is one (kept out of `agentsession.Policy`'s auto-approvals and of "always allow"), otherwise a native dialog. Flint's own acting tools (`run_tests`, `run_configuration`, `send_http_request`, `run_sql_query`) are off by default (`mcpServer.actions`); an extension's acting tools follow its "Offer to agents" switch and are marked in the install confirmation and Settings ▸ Extensions. An extension tool has no plan step: the user sees its name and arguments, not what it will do.
 5. **Shared views between extensions.** A tab kind from one extension used by another is out of scope; ids are namespaced per extension.
-6. **The Wails `Settings` type is `any` in TypeScript.** If typed bindings for settings are wanted back, `SettingsAPI` could return a wrapper type, at the cost of a second representation. Today the frontend's own `AppSettings` is the typed view and nothing was lost.
+6. **The Wails `Settings` type is `any` in TypeScript** (moot since the cut-over: no bindings). If typed bindings for settings are wanted back, `SettingsAPI` could return a wrapper type, at the cost of a second representation. Today the frontend's own `AppSettings` is the typed view and nothing was lost.
 7. **Contract checks in CI.** Level 1 is checked by tests (Go and frontend keys, documentation partials, duplicate ids). Level 2 has `host/testdata/testext` and the conformance test of `examples/extensions/stats`, which build with `go` and are skipped without it; they run wherever `go test ./...` runs, which includes CI's macOS and Linux jobs.

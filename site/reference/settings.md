@@ -499,7 +499,7 @@ Some preferences are not in `settings.json`:
 
 - Recent folders, the agent approval policy, trusted folders, agent tasks, the signed-in accounts (login, avatar, host, scopes; no token) and the update check's last result (including a skipped version) are in `state.json`.
 - Account tokens are in the system keyring (service `flint-accounts`).
-- The sidebar width is kept by the app's web view.
+- The sidebar width is not kept: the window starts with its default width.
 - The selected HTTP environment is remembered only until Flint quits.
 
 See [Files and data](files-and-data.md).

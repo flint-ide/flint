@@ -4,7 +4,7 @@ Flint is a fast, AI-first IDE for macOS. Coding agents such as Claude Code and C
 
 ![A tour of Flint: go to a file, search the code, review a change in the Commit panel, and hand a failing Kubernetes deploy to the agent](images/tour.gif)
 
-Flint is a single native process that uses the macOS system WebView (WKWebView) instead of Electron. It starts quickly and stays light on CPU and memory, and it uses the tools you already have installed (git, ripgrep, your agent CLIs) with the same `PATH` and logins as your terminal.
+Flint is a single native process whose window is drawn with [Gio](https://gioui.org), with no web view and no Electron. It starts quickly and stays light on CPU and memory, and it uses the tools you already have installed (git, ripgrep, your agent CLIs) with the same `PATH` and logins as your terminal.
 
 ## Start here
 

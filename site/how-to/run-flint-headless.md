@@ -13,7 +13,7 @@ flint run wait 3f2a9c0d && flint run approve 3f2a9c0d   # the question appears i
 
 ## Install
 
-The headless build is a single static binary for Linux (x86_64 and arm64). It needs no GTK, no WebKit and no display. Download `Flint-headless-vX.Y.Z-linux-amd64.tar.gz` (or `-arm64`) from the [releases page](https://github.com/flint-ide/flint/releases) and unpack it; see [Installation](../installation.md#headless-servers-ci-containers). Or build it from source with Go alone: `make headless` writes `build/bin/flint-headless`.
+The headless build is a single static binary for Linux (x86_64 and arm64). It needs no display and no graphics libraries. Download `Flint-headless-vX.Y.Z-linux-amd64.tar.gz` (or `-arm64`) from the [releases page](https://github.com/flint-ide/flint/releases) and unpack it; see [Installation](../installation.md#headless-servers-ci-containers). Or build it from source with Go alone: `make headless` writes `build/bin/flint-headless`.
 
 Flint still runs the tools you installed: `git`, and the agent CLIs (`claude`, `codex`) signed in as the user the daemon runs as.
 

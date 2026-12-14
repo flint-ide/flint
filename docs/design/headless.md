@@ -1,6 +1,6 @@
 # Headless: Flint without a window, for servers, CI and containers
 
-Status: version 1 built. This document is the contract for the implementation; where the code and this text disagree, fix one of them in the same pull request.
+Status: version 1 built. Since the cut-over to the native window ([native-ui.md](native-ui.md)) there is no Wails and no server build: the build is `CGO_ENABLED=0 go build -tags headless` (`server` next to it is still accepted and changes nothing), every file of the window is `!headless`, and `TestHeadlessLinksNoGUI` checks that no Gio or `nativeui` package is linked. [How it is built](#how-it-is-built) and [tests](#tests) say what changed; the rest of the text is from version 1, when the window was Wails' and a server build existed. This document is the contract for the implementation; where the code and this text disagree, fix one of them in the same pull request.
 
 ## Problem
 
@@ -92,12 +92,16 @@ Flint's own frame and the cleaning make a spoofed question visibly different onl
 
 ## How it is built
 
-**The build.** `CGO_ENABLED=0 go build -tags server,headless`. Wails v3's own `server` tag compiles `pkg/application` without its GTK and WebKit files (they are `!server`). Its remaining cgo files (`internal/assetserver/webview`, `internal/operatingsystem`, `pkg/events` on Linux, which pull in `gtk4` and `webkitgtk-6.0` through pkg-config) build only with cgo. So `CGO_ENABLED=0` plus `server` gives a static binary with no GTK, no WebKit and no cgo, for `linux/amd64` and `linux/arm64` alike. This was verified by building `-tags server` with `CGO_ENABLED=0` for both architectures. Since the UI host change ([ui-host.md](ui-host.md)) Wails is not linked at all: `feature.Instance.Services` and `App` no longer hold Wails types, and the files that import Wails (the Wails host's) are `!headless`. `TestHeadlessLinksNoWails` checks `go list -deps`; before that change the `application` package was linked but inert, because the headless build never calls `application.New` (a source test still checks that `main_headless.go` and `daemon_headless.go` don't).
+**The build.** Since the cut-over: `CGO_ENABLED=0 go build -tags headless`. The window's files (Gio, `nativeui`, cgo on macOS and Linux) are `!headless`, so the result is a static binary for `linux/amd64` and `linux/arm64` alike; `TestHeadlessLinksNoGUI` (`go list -deps -tags headless .`) and the smoke test check that no `gioui.org` or `flint/nativeui` package is linked. `headless_guard.go` is `//go:build headless && (cgo || windows)` (`headless_needs_CGO_ENABLED_0_and_tags_headless`), and `server_guard.go` stops `-tags server` without `headless` (the server build was removed). The rest of this section is version 1's.
+
+Version 1: `CGO_ENABLED=0 go build -tags server,headless`. Wails v3's own `server` tag compiles `pkg/application` without its GTK and WebKit files (they are `!server`). Its remaining cgo files (`internal/assetserver/webview`, `internal/operatingsystem`, `pkg/events` on Linux, which pull in `gtk4` and `webkitgtk-6.0` through pkg-config) build only with cgo. So `CGO_ENABLED=0` plus `server` gives a static binary with no GTK, no WebKit and no cgo, for `linux/amd64` and `linux/arm64` alike. This was verified by building `-tags server` with `CGO_ENABLED=0` for both architectures. Since the UI host change ([ui-host.md](ui-host.md)) Wails is not linked at all: `feature.Instance.Services` and `App` no longer hold Wails types, and the files that import Wails (the Wails host's) are `!headless`. `TestHeadlessLinksNoWails` checks `go list -deps`; before that change the `application` package was linked but inert, because the headless build never calls `application.New` (a source test still checks that `main_headless.go` and `daemon_headless.go` don't).
 
 - **`headless_guard.go`** (`//go:build headless && (cgo || !server)`) refers to an undefined identifier `headless_needs_CGO_ENABLED_0_and_tags_server_headless`. A headless build with cgo (which would link WebKit again) or without the `server` tag (which would compile the desktop's `!server` files, Wails included, and fail later with Wails' less helpful guard) stops at once with that name.
 - **Flint's own build lines.** In the headless build the `server` tag only selects Flint's own files (it was set for Wails before Wails left this build). Flint's development-server files are excluded with `&& !headless`, and the files the headless build needs from the desktop side get `|| headless`. These are one-line changes, and no file is moved or renamed:
 
-| File | Today | Headless build | New line |
+Version 1's table (every `server` file in it but `api_alerts_server.go`, now `api_alerts_headless.go` with `headless`, was deleted in the cut-over, and the others lost their `server` lines):
+
+| File | Before | Headless build | New line |
 |---|---|---|---|
 | `main.go` | none | excluded (window, embedded frontend) | `!headless` |
 | `cli_server.go`, `cli_test.go` | `!server` | included (the socket) | `!server \|\| headless` |
@@ -131,8 +135,8 @@ Flint's own frame and the cleaning make a spoofed question visibly different onl
 **No new settings and no new stored files.** Trust uses `state.json`'s `trustedFolders`, the socket, token and lock live in the run directory as today, and logs go to the usual rotating log. The daemon reads `settings.json` like the app (edit it by hand on a server; it is validated at load, with defaults for anything missing).
 
 **Make, Task, CI, release.**
-- `make headless` and `task headless`: `CGO_ENABLED=0 go build -tags server,headless -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o build/bin/flint-headless .`. This needs neither the frontend nor GTK.
-- CI gets a job "Headless (Linux)" on `ubuntu-latest` **without** installing GTK, WebKit or Node: `go vet` and a build with the headless tags for amd64 and arm64, the whole package `main` and the daemon's packages built for headless (`make test-headless`: `CGO_ENABLED=0 go test -tags server,headless . ./internal/console/ ./internal/daemon/ ./internal/cli/...`, no `-race`, which needs cgo), and `scripts/headless-smoke.sh`. The macOS and Linux jobs keep their builds and run the new packages' tests through `go test ./...`.
+- `make headless` and `task headless`: `CGO_ENABLED=0 go build -tags headless -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o build/bin/flint-headless .`. This needs no window system's headers.
+- CI gets a job "Headless (Linux)" on `ubuntu-latest` **without** installing GTK, WebKit or Node: `go vet` and a build with the headless tags for amd64 and arm64, the whole package `main` and the daemon's packages built for headless (`make test-headless`: `CGO_ENABLED=0 go test -tags headless . ./internal/console/ ./internal/daemon/ ./internal/cli/...`, no `-race`, which needs cgo), and `scripts/headless-smoke.sh`. The macOS and Linux jobs keep their builds and run the new packages' tests through `go test ./...`.
 - The release gets a job `headless` on `ubuntu-latest` that cross-compiles both architectures (pure Go, no runner per architecture) into `Flint-headless-vX.Y.Z-linux-amd64.tar.gz` and `…-linux-arm64.tar.gz`. Each holds `flint-headless-vX.Y.Z-linux-<arch>/bin/flint` and `LICENSE`, and is uploaded as `release-headless`. `publish` adds it to `needs`, and its existing `Flint-*` checksum and provenance globs cover the new archives.
 
 ## Security
@@ -155,11 +159,10 @@ Flint's own frame and the cleaning make a spoofed question visibly different onl
   - `cliClassifier` with `--allow-detached` turns only `Detached` into a human caller, leaves agent and unknown callers alone, and is the plain classifier without the flag; a human decision from an allowed detached caller with no console is refused through `cli.DispatchWith`.
   - `headlessEvent` with the fake agent driver the session tests use: an open permission request with no console is answered with its `reject_once` option (`reject_always` when it is the only one), one with no reject option cancels the turn, and on the console a button's number answers with that option. One already answered by the policy is never emitted by the manager (`route`; covered by agentsession's tests), so `headlessEvent` never sees it.
   - `openURL` returns the headless error.
-  - A source test: `main_headless.go` and `daemon_headless.go` never mention `application.`.
-  - `TestHeadlessLinksNoWails`: `go list -deps -tags server,headless .` names no `github.com/wailsapp` package.
-- **Build matrix**: CI builds the desktop (`production`), server and headless variants; the guard is checked by the smoke test. `CGO_ENABLED=1 go build -tags server,headless` fails with the guard's identifier where the GTK headers are installed.
+  - `TestHeadlessLinksNoGUI`: `go list -deps -tags headless .` names no `gioui.org` or `flint/nativeui` package (version 1: `TestHeadlessLinksNoWails`, no `github.com/wailsapp`, and a source test that `main_headless.go` and `daemon_headless.go` never mention `application.`).
+- **Build matrix**: CI builds the desktop and headless variants (version 1 also the server build); the guards are checked by the smoke test. `CGO_ENABLED=1 go build -tags headless` fails with the guard's identifier.
 - **`scripts/headless-smoke.sh`** (runs in the headless CI job and the release; temporary `FLINT_CONFIG_DIR` and folders, no network):
-  - Build: the build succeeds with `CGO_ENABLED=0`; `go list -deps -tags server,headless .` names no `gtk`/`webkit` package and no package with cgo files; the binary is static (`file`); `go list` selects the guard with cgo on or without the `server` tag (a cgo build on a runner without GTK would fail in Wails before reaching the guard).
+  - Build: the build succeeds with `CGO_ENABLED=0`; `go list -deps -tags headless .` names no `gioui.org` or `flint/nativeui` package and no package with cgo files; the binary is static (`file`); `go list` selects `headless_guard.go` with cgo on, and `server_guard.go` for `-tags server` alone.
   - Arguments: `flint` alone and `flint <folder>` print the hint and exit 2; `flint daemon` with no folder exits 2; a command with no daemon prints the daemon's not-running sentence.
   - A running daemon (`--trust`, standard input not a terminal):
     - `state.json` lists the folder as trusted.

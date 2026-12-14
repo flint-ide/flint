@@ -1,8 +1,8 @@
-# nativeui: Flint's native UI kit (Gio), work in progress
+# nativeui: Flint's window (Gio)
 
-Widgets for a possible native Flint UI built with [Gio](https://gioui.org) (`gioui.org` v0.10.3). Background: the phase-0 spikes ([../spikes/gio/VERDICT.md](../spikes/gio/VERDICT.md)) left Gio as a conditional candidate, and phase 1 separated the backend from Wails ([../docs/design/ui-host.md](../docs/design/ui-host.md)).
+Flint's window, built with [Gio](https://gioui.org) (`gioui.org` v0.10.3): the widgets, the shell and one package per area ([../docs/design/native-ui.md](../docs/design/native-ui.md) is the contract). Since the cut-over it is Flint's only window; the React web UI it replaced is in the repository's history, and the `frontend/…` files named below and in the packages' comments are that web UI's. Background: the phase-0 spikes ([../spikes/gio/VERDICT.md](../spikes/gio/VERDICT.md)) left Gio as a conditional candidate, and phase 1 separated the backend from Wails ([../docs/design/ui-host.md](../docs/design/ui-host.md)).
 
-This is its own Go module (`flint/nativeui`), so Flint's build, tests and dependencies don't change: `go build ./...` in the repository root doesn't see it. It may import Flint's `internal/…` packages (through `replace flint => ../`), never package `main`.
+This is its own Go module (`flint/nativeui`); Flint's `go.mod` requires it with `replace flint/nativeui => ./nativeui`, and `go test ./...` in the repository root doesn't run its tests (`make test-ui` or `go test -race ./...` here does). It may import Flint's `internal/…` packages (through `replace flint => ../`), never package `main`.
 
 | Package | Status |
 |---|---|
@@ -37,4 +37,4 @@ Things found while building this that need a decision or a real machine; nothing
 - **Badges** in extension tables: the web UI uses `--ok-bg`/`--info-bg`/`--danger-bg`, which aren't theme variables; here the severity colour at alpha 60.
 - **Not checked anywhere but Xvfb on Linux:** IME, macOS, Windows, Wayland, a real GPU. Phase 0b ([../spikes/gio/phase0b](../spikes/gio/phase0b/README.md)) covers this.
 - **From the code review** (three bugs found and fixed in extviews; two minor points left, since the right behaviour isn't clear to me): `editor/buffer` `Apply` accepts an insert at a deletion's start or not depending on the order the edits are given; in extviews tables, rows without an `id` all show as selected when one is (does the protocol allow rows without an id?).
-- From phase 1 (see `docs/design/ui-host.md`): keep one `wailsService` line per new service? drop `-tags server` for headless? typed events instead of `Emit(name, data ...any)`? move `App` and `api_*.go` out of `main`? where does the Gio host live?
+- From phase 1 (see `docs/design/ui-host.md`): move `App` and `api_*.go` out of `main`? (Answered since: the Gio host lives in package `main`, events are typed on the bus, Wails and `-tags server` are gone.)

@@ -8,11 +8,11 @@ Flint is open source under the MIT license. The agent CLIs you use with it (Clau
 
 ### Does Flint run on Windows or Linux?
 
-Flint runs on macOS and Linux. Windows is a preview you build from source (unsigned, no installer): the editor, Git, run and debug, terminals (PowerShell, `cmd.exe` or a shell you choose), agents and workflows work, but there is no sandbox there yet, so agents and workflows run only after you allow it in Settings ▸ Windows, with all your rights; see [Installation](../installation.md#windows-preview). On macOS it needs macOS 12 or later, and release builds run on both Apple silicon and Intel Macs. On Linux it needs x86_64 or arm64 with GTK 4 and WebKitGTK 6.0 (Ubuntu 24.04+, Debian 13+, Fedora 39+) and a Secret Service (GNOME Keyring or KWallet) for stored passwords. See [Installation](../installation.md#linux).
+Flint runs on macOS and Linux. Windows is a preview you build from source (unsigned, no installer): the editor, Git, run and debug, terminals (PowerShell, `cmd.exe` or a shell you choose), agents and workflows work, but there is no sandbox there yet, so agents and workflows run only after you allow it in Settings ▸ Windows, with all your rights; see [Installation](../installation.md#windows-preview). On macOS it needs macOS 12 or later, and release builds run on both Apple silicon and Intel Macs. On Linux it needs x86_64 or arm64 with X11 or Wayland and an OpenGL ES (EGL) driver, and a Secret Service (GNOME Keyring or KWallet) for stored passwords. See [Installation](../installation.md#linux).
 
 ### Is Flint built on Electron?
 
-No. Flint is a single native process that uses the system WebView (WKWebView on macOS, WebKitGTK on Linux), which keeps it fast to start and light on memory.
+No. Flint is a single native process whose window is drawn with [Gio](https://gioui.org) (no web view), which keeps it fast to start and light on memory.
 
 ### Does Flint collect telemetry?
 

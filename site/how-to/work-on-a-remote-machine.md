@@ -75,7 +75,7 @@ Everything that is a decision stays on the machine:
 
 - **Trust.** A folder in Restricted Mode there stays restricted: the desktop cannot trust it, and **Run Workflow…** is refused with the machine's own message. A trust you gave the same path on your computer means nothing there.
 - **Permission policy.** Requests the machine's approval policy already answered never reach your window. You answer only the questions still open, and only **once**: never "always".
-- **Your yes.** **Approve…** and **Allow once…** are asked in a native dialog that the window's web view cannot answer: "On <machine>: Approve this step?", with the machine's own question. Cancel is the default.
+- **Your yes.** **Approve…** and **Allow once…** are asked in a dialog of Flint's own window, which only your click answers: "On <machine>: Approve this step?", with the machine's own question. Cancel is the default.
 - **Who did it.** A run you start from the tab records "Run started from Flint's desktop app over ssh".
 
 ## When the connection drops

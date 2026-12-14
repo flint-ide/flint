@@ -2,6 +2,8 @@
 
 The numbers in the README come from `cmd/bench`. This page says what they measure, how they were taken and how to repeat them.
 
+The results below were measured with Flint's earlier window, a system web view (Wails v3, WKWebView), before the cut-over to the native Gio window; the native window has not been measured yet. The WebKit processes counted for Flint (below) no longer exist.
+
 ## Results
 
 Measured on 2026-11-01 on an Apple M4 Pro with 24 GB of memory, macOS 27.0.1. The project is the Go standard library source (`$(go env GOROOT)/src`, 12,053 files). Each editor ran once to warm up and then seven times (`-runs 7`); the table shows the medians.
@@ -12,7 +14,7 @@ Measured on 2026-11-01 on an Apple M4 Pro with 24 GB of memory, macOS 27.0.1. Th
 | Visual Studio Code | 1.115.0 | 0.48 s | 592 MB |
 | Zed | 1.27.0 (Preview) | 0.32 s | 134 MB |
 
-Flint before it started the login shell only after showing its window (see [Startup](ARCHITECTURE.md#startup)), measured in the same session: 0.39 s and 118 MB. An earlier session, before Flint showed its window early, measured 0.56 s for Flint (0.44 s once it did), 0.56 s for VS Code and 0.34 s for Zed: the numbers move between sessions, so compare editors within one.
+Flint before it started the login shell only after showing its window (see [The native window](ARCHITECTURE.md#the-native-window), "Startup"), measured in the same session: 0.39 s and 118 MB. An earlier session, before Flint showed its window early, measured 0.56 s for Flint (0.44 s once it did), 0.56 s for VS Code and 0.34 s for Zed: the numbers move between sessions, so compare editors within one.
 
 Cursor wasn't installed on that machine; the program measures it too when it is.
 

@@ -46,26 +46,29 @@ Every release has Linux archives for x86_64 (`Flint-vX.Y.Z-linux-amd64.tar.gz`) 
 tar -xzf Flint-vX.Y.Z-linux-amd64.tar.gz -C ~/.local
 ```
 
-The system still needs GTK 4 and WebKitGTK 6 (see below; the development packages are only for building). You can also build Flint yourself, which takes a few minutes.
+The system needs the graphics and windowing libraries Flint's window uses (see below; the development packages are only for building). You can also build Flint yourself, which takes a few minutes.
 
 ### What you need
 
-- x86_64 or arm64, with GTK 4 and WebKitGTK 6.0: Ubuntu 24.04 or later, Debian 13 or later, Fedora 39 or later, Arch, or another distribution that ships them. Older ones (Ubuntu 22.04) only have WebKitGTK 4.1 and aren't supported.
+- x86_64 or arm64, with X11 or Wayland and an OpenGL ES driver (EGL; Mesa's or your GPU vendor's). The window links libEGL, libwayland-client, libwayland-cursor, libwayland-egl, libX11, libX11-xcb, libxkbcommon, libxkbcommon-x11, libXcursor and libXfixes, and loads libGLESv2 (and, on Wayland when EGL fails, libvulkan). A desktop installation usually has them; on Debian and Ubuntu they are `libegl1 libgles2 libwayland-client0 libwayland-cursor0 libwayland-egl1 libx11-6 libx11-xcb1 libxkbcommon0 libxkbcommon-x11-0 libxcursor1 libxfixes3`. CI builds and tests on Ubuntu 24.04.
 - To store database passwords and API keys: a Secret Service, which GNOME and KDE run already (GNOME Keyring, KWallet). Without one, saving a password fails with an error; nothing is written to disk instead.
-- To build: Go 1.27.4 or later, Node 22 or later, a C compiler, and the development packages. On Debian and Ubuntu:
+- To build: Go 1.27.4 or later, [Task](https://taskfile.dev), a C compiler, `pkg-config` and the development packages. On Debian and Ubuntu:
 
   ```bash
-  sudo apt install build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev
-  go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+  sudo apt install build-essential pkg-config libwayland-dev libx11-dev libx11-xcb-dev \
+    libxkbcommon-dev libxkbcommon-x11-dev libegl1-mesa-dev libgles2-mesa-dev libffi-dev \
+    libxcursor-dev libxfixes-dev libvulkan-dev
+  go install github.com/go-task/task/v3/cmd/task@v3.40.1
   ```
+
+  On other distributions, install the same headers under their names ([Gio's install documentation](https://gioui.org/doc/install) lists them).
 
 ### Build and install
 
 ```bash
 git clone https://github.com/flint-ide/flint.git
 cd flint
-cd frontend && npm ci --ignore-scripts && cd ..
-wails3 task package:linux
+task package:linux
 tar -xzf build/bin/flint-dev-linux-*.tar.gz -C ~/.local
 ```
 
@@ -74,7 +77,7 @@ This installs the `flint` command in `~/.local/bin`, a Flint launcher in your de
 ### Differences from macOS
 
 - **Shortcuts** use Ctrl where macOS uses ⌘ (`Ctrl+Shift+P` for the command palette, `Ctrl+P` to go to a file), and the app shows them that way. Run, Run Test at Cursor and Debug are `Shift+F10`, `Ctrl+Shift+F10` and `Shift+F9`. In a terminal, `Ctrl` with a letter goes to the shell (`Ctrl+C`, `Ctrl+R`, `Ctrl+W`…), copy and paste are `Ctrl+Shift+C` and `Ctrl+Shift+V`, and `Ctrl+J` still switches back to the editor.
-- **The menu** is the button in the window's header bar.
+- **The menu's items** are commands in the command palette (`Ctrl+Shift+P`), for example "File › Open Folder…".
 - **Files** live in `~/.config/flint` (settings, sessions, connections) and `~/.local/state/flint` (the log). Deleted files go to the desktop's Trash and can be restored from the file manager.
 - **Notifications** use the desktop's notifications; there is no badge count.
 
@@ -86,19 +89,18 @@ Delete `~/.local/bin/flint`, `~/.local/share/applications/io.github.flint_ide.fl
 
 Windows is a preview: you build it from source, it is not signed, and parts of Flint are missing. There is no installer and no release download yet.
 
-**Requirements:** Windows 10 (1809 or later) or Windows 11 on x86_64 or arm64, the WebView2 runtime (Windows ships it), [Git for Windows](https://git-scm.com/download/win), and to build: Go, Node (for the frontend build only) and the Wails v3 CLI. No C compiler is needed.
+**Requirements:** Windows 10 (1809 or later) or Windows 11 on x86_64 or arm64, [Git for Windows](https://git-scm.com/download/win), and to build: Go and [Task](https://taskfile.dev). No C compiler is needed.
 
 **Build it** in a Git Bash or PowerShell window:
 
 ```bash
 git clone https://github.com/flint-ide/flint.git
 cd flint
-cd frontend && npm ci --ignore-scripts && cd ..
-go install github.com/wailsapp/wails/v3/cmd/wails3
-wails3 task package:windows
+go install github.com/go-task/task/v3/cmd/task@v3.40.1
+task package:windows
 ```
 
-This writes `build\bin\flint.exe` and `build\bin\flint.com`, the command for terminals. Every CI run also uploads an unsigned `flint-windows-amd64-unsigned` build as an artifact of the run on GitHub (kept for 14 days); it is for testers, and you should trust it only as far as you trust a source build. Windows SmartScreen warns on the first launch because the file is not signed: choose **More info ▸ Run anyway** if you built it yourself or got it from your own CI run.
+This writes `build\bin\flint.exe` and `build\bin\flint.com`, the command for terminals. `flint.exe` has no icon of its own yet. Every CI run also uploads an unsigned `flint-windows-amd64-unsigned` build as an artifact of the run on GitHub (kept for 14 days); it is for testers, and you should trust it only as far as you trust a source build. Windows SmartScreen warns on the first launch because the file is not signed: choose **More info ▸ Run anyway** if you built it yourself or got it from your own CI run.
 
 **What works:** the window, opening folders, the editor, search, Git (through Git for Windows), language servers, **terminals**, run configurations, tests and the debugger (their output is plain text without colours and takes no input), databases, the HTTP client, the project board and settings. Stored passwords are kept in the Windows Credential Manager, settings in `%AppData%\flint` and the log in `%LocalAppData%\Flint\Logs`. Most of this is the code that runs on macOS and Linux and is tested there; on Windows only the build and part of the tests run in CI, so expect rough edges.
 
@@ -117,14 +119,14 @@ This writes `build\bin\flint.exe` and `build\bin\flint.com`, the command for ter
 
 ## Headless (servers, CI, containers)
 
-The headless build runs Flint without a window, for the [command line](reference/cli.md) only: `flint daemon <folder>…` opens the folders and the `flint` commands talk to it (see [Run Flint headless](how-to/run-flint-headless.md)). It is one static binary for Linux, x86_64 or arm64, and needs no GTK, WebKit or display. Every release has `Flint-headless-vX.Y.Z-linux-amd64.tar.gz` and `Flint-headless-vX.Y.Z-linux-arm64.tar.gz`, checked by the same `SHA256SUMS.txt`:
+The headless build runs Flint without a window, for the [command line](reference/cli.md) only: `flint daemon <folder>…` opens the folders and the `flint` commands talk to it (see [Run Flint headless](how-to/run-flint-headless.md)). It is one static binary for Linux, x86_64 or arm64, and needs no display or graphics libraries. Every release has `Flint-headless-vX.Y.Z-linux-amd64.tar.gz` and `Flint-headless-vX.Y.Z-linux-arm64.tar.gz`, checked by the same `SHA256SUMS.txt`:
 
 ```bash
 tar -xzf Flint-headless-vX.Y.Z-linux-amd64.tar.gz
 install -m 755 flint-headless-vX.Y.Z-linux-amd64/bin/flint ~/.local/bin/flint
 ```
 
-To build it yourself you need Go only (no C compiler, Node or GTK headers): `make headless` (or `wails3 task headless`) writes `build/bin/flint-headless`.
+To build it yourself you need Go only (no C compiler or headers): `make headless` (or `task headless`) writes `build/bin/flint-headless`.
 
 What it needs on the machine: `git`, and the agent CLIs you use (`claude`, `codex`) installed and signed in as the user that runs the daemon.
 
@@ -203,12 +205,11 @@ Files such as `.flint/run.json` and `.http` environment files stay in your repos
 
 ## Building from source
 
-On Windows, see [Windows (preview)](#windows-preview). On macOS you need Go, Node, the Xcode Command Line Tools and the Wails v3 CLI. Then:
+On Windows, see [Windows (preview)](#windows-preview). On Linux, see [Build and install](#build-and-install). On macOS you need Go, the Xcode Command Line Tools and [Task](https://taskfile.dev) (`go install github.com/go-task/task/v3/cmd/task@v3.40.1`). Then:
 
 ```bash
 git clone https://github.com/flint-ide/flint.git
 cd flint
-cd frontend && npm ci --ignore-scripts && cd ..
 make install
 ```
 

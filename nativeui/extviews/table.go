@@ -177,9 +177,16 @@ func (t *tableView) status(gtx C, l *Look) D {
 func (t *tableView) gridLayout(gtx C, l *Look) D {
 	rowH := gtx.Dp(rowHeight)
 	t.rowPx = rowH
+	if len(t.t.Columns) == 0 {
+		// outlay asks for column 0's width even when there is none.
+		return D{Size: gtx.Constraints.Min}
+	}
 	dim := func(axis layout.Axis, index, constraint int) int {
 		if axis == layout.Vertical {
 			return rowH
+		}
+		if index >= len(t.widths) {
+			return gtx.Dp(dp(minColWidth))
 		}
 		return gtx.Dp(dp(t.widths[index]))
 	}

@@ -387,3 +387,10 @@ func TestLookColorsComeFromTheTheme(t *testing.T) {
 		t.Error("series colours")
 	}
 }
+
+// A table with no columns (a view answering an empty table) draws without
+// asking for a column width that isn't there.
+func TestTableWithoutColumnsLaysOut(t *testing.T) {
+	tb := newTable(View{Table: &Table{}}, callbacks{}, time.UTC)
+	layoutOnce(t, tb)
+}

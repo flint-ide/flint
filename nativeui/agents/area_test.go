@@ -10,7 +10,9 @@ import (
 	"time"
 
 	as "flint/internal/agentsession"
+	"flint/internal/fuzzy"
 	"flint/internal/git"
+	"flint/internal/prompts"
 	"flint/internal/settings"
 	"flint/internal/usage"
 	"flint/nativeui/files"
@@ -39,6 +41,10 @@ type fakeBackend struct {
 	// AgentDefsAPI
 	defs      AgentDefinitions
 	createErr error
+	// PromptsAPI, FindFiles
+	prompts []prompts.Prompt
+	expand  func(root, name string, in PromptInput) (string, error)
+	found   []fuzzy.Match
 }
 
 func (f *fakeBackend) Resume(agent, cwd, id, engine string) (as.SessionInfo, error) {

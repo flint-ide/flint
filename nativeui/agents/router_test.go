@@ -71,3 +71,32 @@ func TestComposerKeys(t *testing.T) {
 	})
 	h.Eventually(t, func() bool { return b.has("Cancel s1") })
 }
+
+// The "/" picker takes Down and Enter from the input; the editor keeps the
+// caret keys while no picker shows.
+func TestComposerSlashKeys(t *testing.T) {
+	_, h, a, b := setupWith(t, func(b *fakeBackend) { b.prompts = testPrompts })
+	id := startChat(t, h, a)
+	var r routed
+	h.Do(func() {
+		r.v = a.chats[id].view
+		r.v.Focus()
+		r.frame()
+		r.frame()
+		r.typ("/")
+		r.frame()
+	})
+	h.Eventually(t, func() bool { return r.v.slashShown() })
+	h.Do(func() {
+		r.frame() // the list keys are asked for from the next frame
+		r.key(key.NameDownArrow, 0)
+		if r.v.slash.cursor != 1 {
+			t.Errorf("cursor %d", r.v.slash.cursor)
+		}
+		r.key(key.NameReturn, 0)
+	})
+	h.Eventually(t, func() bool { return r.v.draft() == "expanded test" || a.Dialog() == "args" })
+	if b.has("Prompt ") {
+		t.Error("Enter sent the draft")
+	}
+}

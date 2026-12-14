@@ -23,9 +23,11 @@ import (
 	"time"
 
 	as "flint/internal/agentsession"
+	"flint/internal/fuzzy"
 	"flint/internal/git"
 	"flint/internal/settings"
 	"flint/internal/usage"
+	"flint/nativeui/editor"
 	"flint/nativeui/files"
 	"flint/nativeui/shell"
 	"flint/nativeui/widgets/controls"
@@ -77,6 +79,14 @@ type Backend interface {
 	AgentTaskSettings() settings.AgentTasks
 	// OpenURL opens a link (a pull request, a link in a chat).
 	OpenURL(url string) error
+
+	// PromptsAPI
+	ListPrompts(root string) (PromptLibrary, error)
+	ExpandPrompt(root, name string, in PromptInput) (string, error)
+	CreatePrompt(root string, personal bool, name string) (string, error)
+
+	// WorkspaceAPI.FindFiles, for the chat input's @ mentions.
+	FindFiles(roots []string, query string, limit int) (fuzzy.Result, error)
 
 	// AgentDefsAPI
 	AgentDefinitions() (AgentDefinitions, error)
@@ -173,6 +183,7 @@ type Area struct {
 	defined       []DefinedAgent // the defined agents of the last read
 	dialog        string         // the open dialog (Dialog)
 	closeDlg      func()
+	editors       map[string]*editor.Editor // the file editors open, by path
 
 	tasks    taskStore
 	usage    usageStore
@@ -191,7 +202,7 @@ type Area struct {
 // bus subscriptions.
 func Install(s *shell.Shell, b Backend) *Area {
 	a := &Area{s: s, b: b, kit: controls.NewKit(s.Theme, s.UIShaper), chats: map[string]*session{},
-		termState: map[string]string{}, remote: map[string]string{}, local: map[string]string{}, Now: time.Now}
+		termState: map[string]string{}, editors: map[string]*editor.Editor{}, remote: map[string]string{}, local: map[string]string{}, Now: time.Now}
 	a.tasks.init()
 	a.usage.init()
 	if _, err := s.RegisterTabKind(shell.TabKind{ID: TabKind, Icon: "agents", Menu: a.tabMenu}); err != nil {
@@ -211,6 +222,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 		Command: &shell.PanelCommand{ID: "view.agentUsage", Title: "Show Agent Usage", Category: "Agent",
 			Keywords: "cost tokens budget spend dollars claude codex csv"}}))
 	a.registerCommands()
+	a.registerPromptCommands()
 	s.AddTitleItem(shell.BarItem{ID: "agents.newChat", Side: shell.Right, Order: 20, Icon: "agents",
 		Text: func() string {
 			if a.quickAgent() == "" {

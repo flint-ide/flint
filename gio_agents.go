@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	as "flint/internal/agentsession"
+	"flint/internal/fuzzy"
 	"flint/internal/git"
 	"flint/internal/settings"
 	"flint/internal/usage"
@@ -30,7 +31,9 @@ func init() {
 			return nil
 		}
 		defs, _ := gioService[*AgentDefsAPI](env)
-		a := agents.Install(env.shell, gioAgents{chat, agent, tasks, use, gitAPI, set, env.host.app, defs})
+		prompts, _ := gioService[*PromptsAPI](env)
+		ws, _ := gioService[*WorkspaceAPI](env)
+		a := agents.Install(env.shell, gioAgents{chat, agent, tasks, use, gitAPI, set, env.host.app, defs, prompts, ws})
 		// chat:questions has one decoder, the workflows area's type: the
 		// chats follow it too (a restored chat shows its open question).
 		shell.Subscribe(env.shell.Bus, func(nativeworkflows.QuestionsChanged) { env.shell.Bus.Publish(agents.QuestionsChanged{}) })
@@ -57,7 +60,10 @@ type gioAgents struct {
 	git   *GitAPI
 	set   *SettingsAPI
 	app   *App
-	defs  *AgentDefsAPI // nil when the service is missing
+	// nil when the service is missing
+	defs    *AgentDefsAPI
+	prompts *PromptsAPI
+	ws      *WorkspaceAPI
 }
 
 func (g gioAgents) Agents() []string                                { return g.chat.Agents() }
@@ -183,6 +189,35 @@ func (g gioAgents) CreateAgentDef(root string, personal bool, name string) (stri
 		return "", errors.New("agent definitions are not available")
 	}
 	return g.defs.Create(root, personal, name)
+}
+
+func (g gioAgents) ListPrompts(root string) (agents.PromptLibrary, error) {
+	if g.prompts == nil {
+		return agents.PromptLibrary{}, errors.New("the prompt library is not available")
+	}
+	l, err := g.prompts.List(root)
+	return agents.PromptLibrary{Prompts: l.Prompts, Problems: l.Problems}, err
+}
+
+func (g gioAgents) ExpandPrompt(root, name string, in agents.PromptInput) (string, error) {
+	if g.prompts == nil {
+		return "", errors.New("the prompt library is not available")
+	}
+	return g.prompts.Expand(root, name, PromptInput{Selection: in.Selection, File: in.File, Problems: in.Problems, Args: in.Args})
+}
+
+func (g gioAgents) CreatePrompt(root string, personal bool, name string) (string, error) {
+	if g.prompts == nil {
+		return "", errors.New("the prompt library is not available")
+	}
+	return g.prompts.Create(root, personal, name)
+}
+
+func (g gioAgents) FindFiles(roots []string, query string, limit int) (fuzzy.Result, error) {
+	if g.ws == nil {
+		return fuzzy.Result{}, nil
+	}
+	return g.ws.FindFiles(roots, query, limit)
 }
 
 var (

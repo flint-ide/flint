@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"gioui.org/font"
+	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/unit"
@@ -41,6 +42,8 @@ type chatView struct {
 	clicks     clicks
 	tips       tips
 	attach     []controls.Badge
+	slash      slashState
+	mention    mentionState
 }
 
 // itemView is what a transcript item keeps between frames.
@@ -140,6 +143,8 @@ func (v *chatView) Layout(gtx C) D {
 	a := v.a
 	shell.FillMax(gtx, a.kit.C("--bg-editor"))
 	ch := &v.c.chat
+	// The pickers of the input follow the draft and the caret.
+	v.refreshPopups(gtx.Focused(&v.editor))
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(v.layoutHeader),
 		layout.Rigid(v.layoutBudget),
@@ -151,6 +156,7 @@ func (v *chatView) Layout(gtx C) D {
 			}
 			return v.layoutChanged(gtx)
 		}),
+		layout.Rigid(v.layoutPopups),
 		layout.Rigid(v.layoutComposer),
 	)
 }
@@ -748,11 +754,18 @@ func (v *chatView) layoutComposer(gtx C) D {
 	a, c := v.a, v.c
 	ch := &c.chat
 	id := c.info.ID
+	// While a picker shows, it takes the list keys first.
 	// Enter sends, Shift+Enter is a newline (the editor's own), Escape stops
 	// a running turn.
+	filters := []event.Filter{key.Filter{Focus: &v.editor, Name: key.NameReturn}, key.Filter{Focus: &v.editor, Name: key.NameEnter},
+		key.Filter{Focus: &v.editor, Name: key.NameEscape}}
+	if v.popupTakesKeys() {
+		for _, f := range v.popupKeyFilters() {
+			filters = append(filters, f)
+		}
+	}
 	for {
-		ev, ok := gtx.Event(key.Filter{Focus: &v.editor, Name: key.NameReturn}, key.Filter{Focus: &v.editor, Name: key.NameEnter},
-			key.Filter{Focus: &v.editor, Name: key.NameEscape})
+		ev, ok := gtx.Event(filters...)
 		if !ok {
 			break
 		}
@@ -760,13 +773,17 @@ func (v *chatView) layoutComposer(gtx C) D {
 		if !ok || e.State != key.Press {
 			continue
 		}
-		if e.Name == key.NameEscape {
+		if v.onPopupKey(popupKeyOf(e)) {
+			continue
+		}
+		switch e.Name {
+		case key.NameEscape:
 			if ch.Busy {
 				a.Cancel(id)
 			}
-			continue
+		case key.NameReturn, key.NameEnter:
+			a.Send(id)
 		}
-		a.Send(id)
 	}
 	for {
 		ev, ok := v.editor.Update(gtx)
@@ -783,9 +800,9 @@ func (v *chatView) layoutComposer(gtx C) D {
 		gtx.Execute(key.FocusCmd{Tag: &v.editor})
 	}
 	agent := c.info.Agent
-	hint := "Message " + agent + " (Enter to send, Shift+Enter newline)"
+	hint := "Message " + agent + " (Enter to send, Shift+Enter newline, / for prompts, @ for files)"
 	if a.s.Mac {
-		hint = "Message " + agent + " (Enter to send, ⇧Enter newline)"
+		hint = "Message " + agent + " (Enter to send, ⇧Enter newline, / for prompts, @ for files)"
 	}
 	if ch.Busy {
 		hint = agent + " is working… (Esc to stop)"

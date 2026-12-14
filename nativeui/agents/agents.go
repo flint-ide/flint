@@ -183,6 +183,7 @@ type Area struct {
 	defined       []DefinedAgent // the defined agents of the last read
 	dialog        string         // the open dialog (Dialog)
 	closeDlg      func()
+	peek          *peekState
 	editors       map[string]*editor.Editor // the file editors open, by path
 
 	tasks    taskStore
@@ -307,8 +308,9 @@ func (a *Area) quickAgent() string {
 func (a *Area) Rows() []Row {
 	active := a.s.ActiveTab()
 	// What is shown is seen (store/agents.ts refresh).
+	peeked := a.Peeked()
 	a.unseen = slices.DeleteFunc(a.unseen, func(id string) bool {
-		return id == chatOfTab(active) || id == active
+		return id == chatOfTab(active) || id == active || id == peeked
 	})
 	in := ListInput{Tasks: a.tasks.list, Unseen: a.unseen, Settled: a.settled}
 	for _, id := range a.order {
@@ -445,6 +447,13 @@ func (a *Area) registerCommands() {
 			Keywords: "worktree branch parallel claude codex background",
 			When:     func() bool { return s.ActiveRoot() != "" },
 			Run:      a.OpenNewTask},
+		shell.Command{ID: "agent.peekAttention", Title: "Peek at Agent Needing Attention", Category: "Agent",
+			Keywords: "waiting approval permission failed finished chat overlay",
+			Run: func() {
+				if !a.PeekAttention() {
+					s.Toast("No agent needs you", shell.ToastInfo)
+				}
+			}},
 		shell.Command{ID: "agent.newDefinition", Title: "New Agent Definition…", Category: "Agent",
 			Keywords: "agent definition role persona instructions subagent markdown create claude codex",
 			Run:      a.OpenNewDefinition},

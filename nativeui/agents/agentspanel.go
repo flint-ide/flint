@@ -3,6 +3,7 @@ package agents
 import (
 	"image"
 
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -58,8 +59,17 @@ func (p *agentsPanel) Layout(gtx C) D {
 func (p *agentsPanel) layoutRow(gtx C, r Row) D {
 	a := p.a
 	cl := p.clicks.get(r.Key)
-	if cl.Clicked(gtx) {
-		a.FocusRow(r)
+	for {
+		click, ok := cl.Update(gtx)
+		if !ok {
+			break
+		}
+		// Mod-click peeks without leaving the tab.
+		if r.SessionID != "" && click.Modifiers.Contain(key.ModShortcut) {
+			a.Peek(r.SessionID)
+		} else {
+			a.FocusRow(r)
+		}
 	}
 	look := string(r.State)
 	if r.State == StateFinishedUnseen {
@@ -105,22 +115,34 @@ func (p *agentsPanel) layoutRow(gtx C, r Row) D {
 					return D{}
 				}
 				return layout.Inset{Left: 4}.Layout(gtx, func(gtx C) D {
-					if r.Hidden {
-						d, ok := a.btn(gtx, p.btns.get("show:"+id), "Show tab", controls.Ghost, false)
+					return row(gtx, 4, func(gtx C) D {
+						d, ok := a.btn(gtx, p.btns.get("peek:"+id), "Peek", controls.Ghost, false)
 						if ok {
-							a.Unsettle(id)
+							a.Peek(id)
 						}
 						return d
-					}
-					d, ok := a.btn(gtx, p.btns.get("hide:"+id), "Hide until needed", controls.Ghost, false)
-					if ok {
-						a.Settle(id)
-					}
-					return d
+					}, func(gtx C) D { return p.tabButton(gtx, r) })
 				})
 			})
 	})
 	shell.Fill(gtx, a.kit.C("--border"), image.Rect(0, d.Size.Y-1, d.Size.X, d.Size.Y))
+	return d
+}
+
+// tabButton is Show tab or Hide until needed.
+func (p *agentsPanel) tabButton(gtx C, r Row) D {
+	a, id := p.a, r.SessionID
+	if r.Hidden {
+		d, ok := a.btn(gtx, p.btns.get("show:"+id), "Show tab", controls.Ghost, false)
+		if ok {
+			a.Unsettle(id)
+		}
+		return d
+	}
+	d, ok := a.btn(gtx, p.btns.get("hide:"+id), "Hide until needed", controls.Ghost, false)
+	if ok {
+		a.Settle(id)
+	}
 	return d
 }
 

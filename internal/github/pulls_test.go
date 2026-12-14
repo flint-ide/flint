@@ -109,6 +109,9 @@ func TestDetails(t *testing.T) {
 	if strings.Contains(d.BodyHTML, "<script") || !strings.Contains(d.BodyHTML, "token bucket") {
 		t.Errorf("body not sanitized: %q", d.BodyHTML)
 	}
+	if !strings.Contains(d.Body, "token bucket") { // the Markdown source, for the native window
+		t.Errorf("body source = %q", d.Body)
+	}
 	if len(d.Files) != 2 || d.Files[0].Path != "main.go" || d.Files[1].Status != "added" {
 		t.Errorf("files = %+v", d.Files)
 	}

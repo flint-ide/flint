@@ -387,12 +387,15 @@ type Details struct {
 	Additions       int      `json:"additions"`
 	Deletions       int      `json:"deletions"`
 	Labels          []string `json:"labels"`
-	BodyHTML        string   `json:"bodyHtml"`
-	Files           []File   `json:"files"`
-	Commits         []Commit `json:"commits"`
-	Checks          []Check  `json:"checks"`
-	Reviews         []Review `json:"reviews"`
-	Threads         []Thread `json:"threads"`
+	// Body is the description's Markdown source; it stays in Go (the web UI
+	// shows BodyHTML, the native window draws the Markdown itself).
+	Body     string   `json:"-"`
+	BodyHTML string   `json:"bodyHtml"`
+	Files    []File   `json:"files"`
+	Commits  []Commit `json:"commits"`
+	Checks   []Check  `json:"checks"`
+	Reviews  []Review `json:"reviews"`
+	Threads  []Thread `json:"threads"`
 	// PendingReviewID is my unsubmitted review ("" when none); comments added "to the
 	// review" collect there until it is submitted.
 	PendingReviewID       string `json:"pendingReviewId"`
@@ -587,7 +590,7 @@ func buildDetails(repo Repo, v prView, files []restFile, tp threadPage) *prData 
 		BaseOID: v.BaseRefOid, HeadOID: v.HeadRefOid, CrossRepository: v.IsCrossRepository,
 		HeadOwner: v.HeadRepositoryOwner.Login, ReviewDecision: v.ReviewDecision,
 		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, Additions: v.Additions, Deletions: v.Deletions,
-		BodyHTML: markdown(v.Body), PendingReviewID: tp.PendingReviewID, PendingReviewComments: tp.PendingComments,
+		Body: v.Body, BodyHTML: markdown(v.Body), PendingReviewID: tp.PendingReviewID, PendingReviewComments: tp.PendingComments,
 		Labels: []string{}, Files: []File{}, Commits: []Commit{}, Checks: []Check{}, Reviews: []Review{},
 		Threads: tp.Threads, Repo: repo,
 	}

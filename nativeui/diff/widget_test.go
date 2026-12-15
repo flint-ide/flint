@@ -3,6 +3,7 @@ package diff
 import (
 	"image"
 	"image/color"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -180,9 +181,17 @@ func TestDiffViewFoldClickAndScroll(t *testing.T) {
 	if got := len(v.Model().Rows(SideBySide)); got <= n {
 		t.Fatalf("clicking the fold didn't expand it: %d rows", got)
 	}
-	h.scroll(300, 300, 5) // a wheel notch: three lines
-	if v.ScrollY() != 3*v.lineH() {
-		t.Errorf("scrolled to %v, want %v", v.ScrollY(), 3*v.lineH())
+	h.scroll(300, 300, 10) // an X11 wheel notch: three lines (package wheel)
+	want := float32(10)
+	if runtime.GOOS == "linux" {
+		want = 3 * v.lineH()
+	}
+	if v.ScrollY() != want {
+		t.Errorf("scrolled to %v, want %v", v.ScrollY(), want)
+	}
+	h.scroll(300, 300, 4) // a touchpad step: its own distance
+	if v.ScrollY() != want+4 {
+		t.Errorf("a touchpad step scrolled to %v, want %v", v.ScrollY(), want+4)
 	}
 	h.key(key.NameEnd, 0)
 	end := v.ScrollY()

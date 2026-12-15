@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"io"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -334,8 +335,18 @@ func TestScroll(t *testing.T) {
 	h := newHarness(t, strings.Repeat("line\n", 1000))
 	h.r.Queue(pointer.Event{Kind: pointer.Scroll, Source: pointer.Mouse, Position: f32.Pt(100, 100), Scroll: f32.Pt(0, 10)})
 	h.frame()
-	if h.ed.scrollY != 3*h.ed.lineH {
-		t.Fatalf("wheel notch scrolled %v, want 3 lines (%v)", h.ed.scrollY, 3*h.ed.lineH)
+	want := float32(10) // macOS, Windows: the step's own distance
+	if runtime.GOOS == "linux" {
+		want = 3 * h.ed.lineH // an X11 notch (package wheel)
+	}
+	if h.ed.scrollY != want {
+		t.Fatalf("wheel notch scrolled %v, want %v", h.ed.scrollY, want)
+	}
+	// A touchpad's small step scrolls by its own distance, not by lines.
+	h.r.Queue(pointer.Event{Kind: pointer.Scroll, Source: pointer.Mouse, Position: f32.Pt(100, 100), Scroll: f32.Pt(0, 3)})
+	h.frame()
+	if h.ed.scrollY != want+3 {
+		t.Fatalf("touchpad step scrolled to %v, want %v", h.ed.scrollY, want+3)
 	}
 	h.key(key.NameEnd, key.ModShortcut) // reveal the end
 	if want := 1000*h.ed.lineH + h.ed.lineH - float32(h.size.Y); h.ed.scrollY != want {

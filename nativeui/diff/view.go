@@ -1,6 +1,8 @@
 package diff
 
 import (
+	"flint/nativeui/wheel"
+
 	"image"
 	"image/color"
 	"math"
@@ -342,12 +344,10 @@ func (v *DiffView) pointer(gtx layout.Context, e pointer.Event) {
 		if e.Modifiers.Contain(key.ModShift) && dx == 0 {
 			dx, dy = dy, 0
 		}
-		// As the editor does: X11 reports a wheel notch as a small step.
-		if dy != 0 && abs32(dy) < v.lineH() {
-			dy = sign32(dy) * 3 * v.lineH()
-		}
-		if dx != 0 && v.mono != nil && abs32(dx) < v.mono.cellW {
-			dx = sign32(dx) * 6 * v.mono.cellW
+		// As the editor does (package wheel).
+		dy = wheel.Step(dy, v.lineH(), 3)
+		if v.mono != nil {
+			dx = wheel.Step(dx, v.mono.cellW, 6)
 		}
 		v.scrollY += dy
 		v.scrollX += dx
@@ -363,15 +363,6 @@ func (v *DiffView) pointer(gtx layout.Context, e pointer.Event) {
 	case pointer.Leave:
 		v.hover = -1
 	}
-}
-
-func abs32(f float32) float32 { return float32(math.Abs(float64(f))) }
-
-func sign32(f float32) float32 {
-	if f < 0 {
-		return -1
-	}
-	return 1
 }
 
 func (v *DiffView) toolbar(gtx layout.Context) {

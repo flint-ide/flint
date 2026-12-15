@@ -1,6 +1,8 @@
 package diff
 
 import (
+	"flint/nativeui/wheel"
+
 	"image"
 	"path/filepath"
 
@@ -38,10 +40,13 @@ type HistoryView struct {
 	selected int
 	shown    int // selection the diff shows; -1 none
 	scroll   int // first visible row
-	reveal   bool
-	focused  bool
-	rows     []widget.Clickable
-	list     image.Rectangle
+	// scrollAcc is the part of a row the wheel scrolled and the list
+	// didn't yet.
+	scrollAcc float32
+	reveal    bool
+	focused   bool
+	rows      []widget.Clickable
+	list      image.Rectangle
 
 	diff         *DiffView
 	openTab, cmp widget.Clickable
@@ -218,10 +223,12 @@ func (v *HistoryView) handle(gtx layout.Context) {
 		case pointer.Event:
 			switch e.Kind {
 			case pointer.Scroll:
-				d := int(e.Scroll.Y / float32(max(1, gtx.Dp(22))))
-				if d == 0 && e.Scroll.Y != 0 {
-					d = int(sign32(e.Scroll.Y)) * 3
-				}
+				// Rows of 22 dp: an X11 notch 3 rows, any other step its
+				// own distance, the remainder kept for the next one.
+				rowH := float32(max(1, gtx.Dp(22)))
+				v.scrollAcc += wheel.Step(e.Scroll.Y, rowH, 3) / rowH
+				d := int(v.scrollAcc)
+				v.scrollAcc -= float32(d)
 				v.scroll += d
 			case pointer.Press:
 				gtx.Execute(key.FocusCmd{Tag: v})

@@ -16,6 +16,8 @@
 package terminal
 
 import (
+	"flint/nativeui/wheel"
+
 	"image"
 	"io"
 	"runtime"
@@ -481,12 +483,10 @@ func (t *Terminal) setHover(l *vt.Link) {
 // alternate screen when the program doesn't take the mouse (as xterm.js
 // does), else the scrollback. Gio's scroll distance is in pixels; it is
 // turned into lines of the cell height, keeping the remainder so touchpads
-// scroll smoothly.
-//
-// TODO(wheel): the spike saw one X11 wheel click scroll about two lines;
-// xterm.js scrolls by its own per-platform amount. Not tuned.
+// scroll smoothly; an X11 wheel notch is 3 lines (package wheel).
 func (t *Terminal) scroll(ev pointer.Event, col, row int, modes vt.Modes, report bool) {
-	t.scrollAcc += ev.Scroll.Y / float32(t.rend.cellH)
+	cellH := float32(t.rend.cellH)
+	t.scrollAcc += wheel.Step(ev.Scroll.Y, cellH, 3) / cellH
 	n := int(t.scrollAcc)
 	t.scrollAcc -= float32(n)
 	if n == 0 {

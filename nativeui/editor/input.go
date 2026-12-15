@@ -1,6 +1,8 @@
 package editor
 
 import (
+	"flint/nativeui/wheel"
+
 	"image"
 	"io"
 	"strings"
@@ -107,22 +109,15 @@ func (e *Editor) handlePointer(gtx layout.Context) {
 	}
 }
 
-// wheel scrolls. Gio reports the wheel in pixels; X11 sends 10 px a notch
-// (app/os_x11.go), so a step smaller than a line is taken as one notch of a
-// wheel and scrolls 3 lines, as the spike did.
-// TODO: this makes touchpad scrolling coarse; tell wheel and touchpad apart
-// where the platform reports it.
+// wheel scrolls: an X11 wheel notch 3 lines (6 columns), any other step
+// its own distance (package wheel).
 func (e *Editor) wheel(pe pointer.Event) {
 	dx, dy := pe.Scroll.X, pe.Scroll.Y
 	if pe.Modifiers.Contain(key.ModShift) && dx == 0 {
 		dx, dy = dy, 0
 	}
-	if dy != 0 && abs32(dy) < e.lineH {
-		dy = sign32(dy) * 3 * e.lineH
-	}
-	if dx != 0 && abs32(dx) < e.ls.cellW {
-		dx = sign32(dx) * 6 * e.ls.cellW
-	}
+	dy = wheel.Step(dy, e.lineH, 3)
+	dx = wheel.Step(dx, e.ls.cellW, 6)
 	e.ScrollBy(dy)
 	e.scrollX = min(max(0, e.scrollX+dx), e.maxScrollX())
 }
@@ -783,13 +778,6 @@ func (e *Editor) history(fn func() ([]buffer.Change, bool)) {
 	e.ime.version++
 	e.reveal = true
 	e.resetBlink = true
-}
-
-func abs32(f float32) float32 {
-	if f < 0 {
-		return -f
-	}
-	return f
 }
 
 func sign32(f float32) float32 {

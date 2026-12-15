@@ -1,6 +1,8 @@
 package markdown
 
 import (
+	"flint/nativeui/wheel"
+
 	"image"
 	"io"
 	"strings"
@@ -229,20 +231,15 @@ func (v *View) keyEvent(gtx layout.Context, e key.Event) {
 	}
 }
 
-// wheel scrolls. Gio reports the wheel in pixels; X11 sends 10 px a notch,
-// so a step smaller than a line is taken as one notch and scrolls 3 lines
-// (the editor does the same).
+// wheel scrolls: an X11 wheel notch 3 lines, any other step its own
+// distance (package wheel), as the editor does.
 func (v *View) wheel(e pointer.Event) {
 	dx, dy := e.Scroll.X, e.Scroll.Y
 	if e.Modifiers.Contain(key.ModShift) && dx == 0 {
 		dx, dy = dy, 0
 	}
-	if dy != 0 && abs32(dy) < v.lineH {
-		dy = sign32(dy) * 3 * v.lineH
-	}
-	if dx != 0 && abs32(dx) < v.lineH {
-		dx = sign32(dx) * 3 * v.lineH
-	}
+	dy = wheel.Step(dy, v.lineH, 3)
+	dx = wheel.Step(dx, v.lineH, 3)
 	if dx != 0 {
 		x, y := v.docPoint(e.Position)
 		for _, tb := range v.sc.texts {

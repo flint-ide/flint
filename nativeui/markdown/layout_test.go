@@ -2,6 +2,7 @@ package markdown
 
 import (
 	"image"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -433,8 +434,8 @@ func TestScrollingAndAnchors(t *testing.T) {
 		sb.WriteString("\n\ntext text text\n\n")
 	}
 	h := newHarness(t, Options{}, sb.String())
-	h.scroll(10, f32pt(100, 100), 0) // one wheel notch: three lines
-	if got := h.v.ScrollY(); got < 60 || got > 90 {
+	h.scroll(10, f32pt(100, 100), 0) // one X11 wheel notch: three lines
+	if got := h.v.ScrollY(); runtime.GOOS == "linux" && (got < 60 || got > 90) || runtime.GOOS != "linux" && got != 10 {
 		t.Errorf("one notch scrolled %v", got)
 	}
 	h.scroll(1e6, f32pt(100, 100), 0)

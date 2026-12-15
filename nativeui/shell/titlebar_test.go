@@ -155,3 +155,21 @@ func TestPulse(t *testing.T) {
 		}
 	}
 }
+
+// A picker action without an icon is an empty slot: it keeps the columns
+// and does nothing, the picker stays open.
+func TestPickerEmptyActionSlot(t *testing.T) {
+	s := New(Options{Theme: theme.Default(true)})
+	ran := 0
+	s.OpenPicker(Picker{Query: func(q string, reply func([]PickItem)) {
+		reply([]PickItem{{Label: "main", Actions: []PickAction{{Icon: "terminal", KeepOpen: true, Run: func() { ran++ }}, {}}}})
+	}})
+	s.PickAction(0, 1)
+	if !s.PickerOpen() || ran != 0 {
+		t.Fatalf("the empty slot ran (%d) or closed the picker (open %v)", ran, s.PickerOpen())
+	}
+	s.PickAction(0, 0)
+	if ran != 1 {
+		t.Fatalf("the action ran %d times", ran)
+	}
+}

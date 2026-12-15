@@ -47,7 +47,9 @@ type PickItem struct {
 	Run func()
 }
 
-// PickAction is a button of a picker row.
+// PickAction is a button of a picker row. One without Icon is an empty
+// slot: it keeps the row's other buttons in the same columns as the rows
+// around it (a worktree that can't be removed has no ×).
 type PickAction struct {
 	// Icon is an icon name (IconFor); Tooltip says what it does.
 	Icon, Tooltip string
@@ -166,6 +168,9 @@ func (s *Shell) runAction(st *pickerState, i, j int) {
 		return
 	}
 	act := st.items[i].Actions[j]
+	if act.Icon == "" {
+		return
+	}
 	st.sel = i
 	if !act.KeepOpen {
 		s.picker = nil
@@ -460,6 +465,9 @@ func (s *Shell) pickActions(gtx C, st *pickerState, i int) D {
 	for j, act := range it.Actions {
 		c := &st.acts[i][j]
 		children = append(children, layout.Rigid(func(gtx C) D {
+			if act.Icon == "" {
+				return D{Size: image.Pt(gtx.Dp(24), gtx.Dp(20))}
+			}
 			if c.Hovered() && act.Tooltip != "" {
 				s.Tooltip(act.Tooltip)
 			}

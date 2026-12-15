@@ -101,6 +101,8 @@ func (a *Area) branchItems(root string, l branchList, q string) []shell.PickItem
 				w := w
 				actions = append(actions, shell.PickAction{Icon: "close", Tooltip: "Remove worktree", KeepOpen: true,
 					Run: func() { a.removeWorktree(root, w) }})
+			} else {
+				actions = append(actions, shell.PickAction{}) // × of the rows below
 			}
 			items = append(items, shell.PickItem{Label: label, Detail: "worktree · " + path, Separated: sep, Selected: w.Current, Actions: actions,
 				Run: func() { a.s.Bus.Publish(files.OpenFolderRequest{Path: path}) }})

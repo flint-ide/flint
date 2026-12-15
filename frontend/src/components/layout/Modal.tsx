@@ -2,6 +2,7 @@ import { Dialog, DialogContent, DialogTitle } from '@flint-ide/ui'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { modalDismiss } from '../../lib/modalDismiss'
 import { focusOrigin, returnFocusIfLost } from '../../lib/returnFocus'
+import { ErrorBoundary } from './ErrorBoundary'
 
 interface Props {
   title?: string
@@ -50,7 +51,8 @@ export function Modal({ title, onClose, children, className = '' }: Props) {
         aria-label={title ? undefined : 'Dialog'}
       >
         {title && <DialogTitle className="modal-title">{title}</DialogTitle>}
-        {children}
+        {/* A crash in the content stays in the dialog, which can still be closed. */}
+        <ErrorBoundary label={title}>{children}</ErrorBoundary>
       </DialogContent>
     </Dialog>
   )

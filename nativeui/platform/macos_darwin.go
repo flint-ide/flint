@@ -59,28 +59,31 @@ static void flintTitlebarMetrics(uintptr_t view, double *height, double *x, doub
 	*height = hh; *x = bx; *y = by; *w = bw; *h = bh;
 }
 
-// flintUnifiedTitlebar gives the window of view the title bar Flint's
-// main.go asked Wails for (MacTitleBar: AppearsTransparent, HideTitle,
-// FullSizeContent, UseToolbar, HideToolbarSeparator, ToolbarStyle
-// UnifiedCompact), as Wails v3.1.0's webview_window_darwin.go applies
-// them (windowSetTitleBarAppearsTransparent, windowSetHideTitle,
-// windowSetFullSizeContent, windowSetUseToolbar, windowSetToolbarStyle,
-// windowSetHideToolbarSeparator). Returns 0 when view has no window.
+// flintUnifiedTitlebar puts the content of view's window under a
+// transparent title bar with the window buttons still shown: what Gio's
+// own Configure does for an undecorated window (gioui.org v0.10.3
+// app/os_macos.go: NSWindowStyleMaskFullSizeContentView, a transparent
+// title bar, the title hidden, then the layer's frame reset because "when
+// toggling the titlebar, the layer doesn't update its frame until the next
+// resize"), but without hiding the close, minimize and zoom buttons. No
+// NSToolbar: on recent macOS a toolbar draws its own background and the
+// title over the content. Returns 0 when view has no window.
 static int flintUnifiedTitlebar(uintptr_t view) {
 	__block int ok = 0;
 	flintOnMain(^{
-		NSWindow *win = view != 0 ? ((__bridge NSView *)(void *)view).window : nil;
+		NSView *v = (__bridge NSView *)(void *)view;
+		NSWindow *win = view != 0 ? v.window : nil;
 		if (!win) return;
+		if (win.toolbar != nil) {
+			win.toolbar = nil;
+		}
 		win.titlebarAppearsTransparent = YES;
 		win.titleVisibility = NSWindowTitleHidden;
 		win.styleMask = win.styleMask | NSWindowStyleMaskFullSizeContentView;
-		if (win.toolbar == nil) {
-			win.toolbar = [[NSToolbar alloc] initWithIdentifier:@"flint.toolbar"];
-		}
-		if (@available(macOS 11.0, *)) {
-			win.toolbarStyle = NSWindowToolbarStyleUnifiedCompact;
-		}
-		win.toolbar.showsBaselineSeparator = NO;
+		[[win standardWindowButton:NSWindowCloseButton] setHidden:NO];
+		[[win standardWindowButton:NSWindowMiniaturizeButton] setHidden:NO];
+		[[win standardWindowButton:NSWindowZoomButton] setHidden:NO];
+		v.layer.frame = v.frame;
 		ok = 1;
 	});
 	return ok;
@@ -139,8 +142,8 @@ func TitlebarMetrics(view uintptr) Titlebar {
 	return Titlebar{Height: float64(h), ButtonsLeft: float64(x), ButtonsTop: float64(y), ButtonWidth: float64(w), ButtonHeight: float64(bh)}
 }
 
-// UnifiedTitlebar puts the window's content under a transparent, compact
-// unified title bar with the traffic lights, as the Wails window had.
+// UnifiedTitlebar puts the window's content under a transparent title bar
+// with the traffic lights (flintUnifiedTitlebar).
 //
 // Gio re-applies its own style mask, title visibility and transparency
 // whenever an option is set (app.Window.Option, e.g. app.Title, in

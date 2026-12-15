@@ -13,8 +13,7 @@ import (
 	"flint/nativeui/shell"
 )
 
-// macTitlebar gives the window the title bar the Wails window had: the
-// content runs under a transparent, compact unified title bar, the
+// macTitlebar puts the content under a transparent title bar: the
 // traffic lights sit on Flint's own bar (TitleBar.tsx), whose empty parts
 // move the window.
 //
@@ -55,9 +54,10 @@ func (t *macTitlebar) apply(w *app.Window, s *shell.Shell, again bool) {
 		return
 	}
 	// TitleBar.tsx's useTitlebarMetrics: three buttons 6 pt apart, then
-	// 14 pt of room; 40 and 80 when AppKit reports nothing.
+	// 14 pt of room; 80 when AppKit reports nothing. The bar stays 40 pt
+	// (the web UI's default) unless AppKit's own title bar is taller.
 	tb := shell.Titlebar{Height: 40, Inset: 80, Drag: true}
-	if m.Height > 0 {
+	if m.Height > 40 {
 		tb.Height = unit.Dp(math.Round(m.Height))
 	}
 	if m.ButtonWidth > 0 {

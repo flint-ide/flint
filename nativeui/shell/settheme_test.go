@@ -293,3 +293,42 @@ func TestPickerRowFollowsPointerMovesOnly(t *testing.T) {
 		t.Fatal("rows changing under a pointer at rest selected the row under it")
 	}
 }
+
+// The wheel scrolls a picker's list away from the selection, and it stays
+// there; a key that moves the selection brings it back into view, whole.
+func TestPickerWheelScrollsAwayFromTheSelection(t *testing.T) {
+	s := New(Options{Theme: theme.Default(true)})
+	var r input.Router
+	ops := new(op.Ops)
+	frame := func() {
+		ops.Reset()
+		gtx := layout.Context{Ops: ops, Source: r.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Exact(image.Pt(800, 600))}
+		s.Layout(gtx)
+		r.Frame(ops)
+	}
+	rows := make([]PickItem, 200)
+	for i := range rows {
+		rows[i].Label = "row"
+	}
+	s.OpenPicker(Picker{Query: func(_ string, reply func([]PickItem)) { reply(rows) }})
+	frame()
+	frame()
+	r.Queue(pointer.Event{Kind: pointer.Scroll, Source: pointer.Mouse, Position: f32.Pt(400, 250), Scroll: f32.Pt(0, 400)})
+	frame()
+	frame()
+	first := s.picker.list.Position.First
+	if first == 0 {
+		t.Fatal("the wheel didn't scroll the list")
+	}
+	frame()
+	if got := s.picker.list.Position.First; got != first || s.PickerSelected() != 0 {
+		t.Fatalf("the list went back: first %d → %d, selected %d", first, got, s.PickerSelected())
+	}
+	r.Queue(key.Event{Name: key.NameDownArrow, State: key.Press})
+	frame()
+	frame()
+	if p := s.picker.list.Position; p.First != 1 || p.Offset != 0 {
+		t.Fatalf("Down didn't bring the selection back into view: %+v", p)
+	}
+}

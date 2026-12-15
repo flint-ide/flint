@@ -86,6 +86,10 @@ type pickerState struct {
 	// web's onMouseMove), not rows changing under a pointer at rest.
 	moveTag bool
 	moved   bool
+	// reveal scrolls the selected row into view in the next frame: set
+	// when the keys or new rows change the selection, so that the wheel
+	// can scroll away from it.
+	reveal bool
 }
 
 // OpenPicker shows a picker (replacing one that is open).
@@ -196,7 +200,7 @@ func (s *Shell) ask(st *pickerState, q string) {
 		if st.keepSel {
 			sel = min(st.sel, max(len(items)-1, 0))
 		}
-		st.items, st.sel = items, sel
+		st.items, st.sel, st.reveal = items, sel, true
 		s.Invalidate()
 	})
 }
@@ -207,6 +211,31 @@ func (st *pickerState) move(d int) {
 		return
 	}
 	st.sel = min(max(st.sel+d, 0), len(st.items)-1)
+	st.reveal = true
+}
+
+// revealSel scrolls the list so that the selected row is whole in view,
+// as the first row when it is above, as the last when it is below.
+func (st *pickerState) revealSel() {
+	p := &st.list.Position
+	whole := p.Count
+	if p.Offset > 0 {
+		whole--
+	}
+	if p.OffsetLast < 0 {
+		whole--
+	}
+	whole = max(whole, 1)
+	firstWhole := p.First
+	if p.Offset > 0 {
+		firstWhole++
+	}
+	switch {
+	case st.sel < firstWhole:
+		st.list.ScrollTo(st.sel)
+	case p.Count > 0 && st.sel >= firstWhole+whole:
+		st.list.ScrollTo(st.sel - whole + 1)
+	}
 }
 
 func (s *Shell) pick(st *pickerState, i int) {
@@ -331,8 +360,9 @@ func (s *Shell) layoutPicker(gtx C) {
 									}
 									return layout.UniformInset(dp(6)).Layout(gtx, func(gtx C) D { return s.Label(gtx, empty, "--fg-muted") })
 								}
-								if st.list.Position.First > st.sel || st.list.Position.First+st.list.Position.Count <= st.sel {
-									st.list.ScrollTo(st.sel)
+								if st.reveal {
+									st.reveal = false
+									st.revealSel()
 								}
 								return material.List(s.Mat, &st.list).Layout(gtx, len(st.items), func(gtx C, i int) D {
 									return s.pickRow(gtx, st, i)

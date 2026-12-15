@@ -47,7 +47,7 @@ var errSandboxedAction = errors.New("Flint runs this tool outside the sandbox, s
 // Events telling the frontend about what an agent started.
 const (
 	// eventRunAdopt: a run Flint started by itself; the frontend shows it in
-	// a run tab like one it started (store/run.ts adoptRun).
+	// the run panel like one it started (store/run.ts adoptRun).
 	eventRunAdopt = "run:adopt"
 	// eventHTTPAgent: a response an agent's request got; the file's response
 	// tab shows it (store/httpClient.ts).
@@ -260,7 +260,7 @@ func (m mcpActor) RunConfigs(root string) ([]runconfig.Config, error) {
 	return configs, nil
 }
 
-// StartConfig starts cfg in its run tab; a run of the same configuration
+// StartConfig starts cfg in the run panel; a run of the same configuration
 // that is still going (the user's or an agent's) is stopped first, as the
 // toolbar's ▶ restarts it.
 func (m mcpActor) StartConfig(root string, cfg runconfig.Config) (string, error) {

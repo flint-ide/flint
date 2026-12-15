@@ -183,7 +183,7 @@ func scriptTempDirs() []string {
 // confine rewrites each command of the launch to start through the sandbox
 // launcher, keeping its label, with TMPDIR, TMP and TEMP the step's own
 // temporary folder (after the configuration's own, so they win), and
-// returns the line the run tab shows first.
+// returns the line the run panel shows first.
 func (sb *stepSandbox) confine(l runconfig.Launch) (runconfig.Launch, string, error) {
 	steps := make([]runconfig.Command, len(l.Steps))
 	for i, c := range l.Steps {

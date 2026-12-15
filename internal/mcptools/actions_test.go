@@ -305,7 +305,7 @@ func TestRunOutputTool(t *testing.T) {
 	call := func(args string) (string, error) {
 		return toolNamed(t, s, actionsOn, ToolRunOutput).Call(context.Background(), root, json.RawMessage(args))
 	}
-	if text, err := call(`{}`); err != nil || text != "No runs for this folder in Flint's run tabs." {
+	if text, err := call(`{}`); err != nil || text != "No runs for this folder in Flint's run panel." {
 		t.Fatalf("empty: %q %v", text, err)
 	}
 	s.Terminals.Open("term-1", KindTerminal, "zsh", root)

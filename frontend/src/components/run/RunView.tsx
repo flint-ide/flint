@@ -24,7 +24,7 @@ interface Props {
   active: boolean
 }
 
-/** A run tab: toolbar, test results (for test runs) and the console. */
+/** A session of the run panel: toolbar, test results (for test runs) and the console. */
 export function RunView({ runKey, active }: Props) {
   const session = useRun((s) => s.sessions[runKey])
   const [hidePassed, setHidePassed] = useState(false)
@@ -348,10 +348,10 @@ function RunConsole({ runKey, active, interactive }: { runKey: string; active: b
     if (!active) return
     return focusSoon(() => {
       if (!term.current) return
+      // No focus(): a run starts beside the editor, which keeps the keyboard; a click in the console takes it.
       fitTerminal(term.current)
-      if (interactive) term.current.focus()
     })
-  }, [active, interactive])
+  }, [active])
 
   return <div className="run-console" ref={host} />
 }

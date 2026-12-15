@@ -9,6 +9,7 @@ import { EventsOn } from '../wails/runtime'
 import { createStore } from '../lib/store'
 import { useSettings } from './settings'
 import { useEditor } from './editor'
+import { runKeyOfAlert, showRun } from './run'
 import { showToast } from './dialog'
 import {
   badgeCount,
@@ -222,6 +223,8 @@ export function subscribeAlerts(): void {
   EventsOn('attention:question', questionChanged)
   EventsOn('attention:alert', alertReceived)
   EventsOn('notification:open', (tab: string) => {
-    if (tab && useEditor.getState().tabs.some((t) => t.id === tab)) useEditor.getState().setActive(tab)
+    const run = runKeyOfAlert(tab)
+    if (run) showRun(run)
+    else if (tab && useEditor.getState().tabs.some((t) => t.id === tab)) useEditor.getState().setActive(tab)
   })
 }

@@ -1,14 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
+import * as RunAPI from '../../../bindings/flint/runapi'
 import { runconfig } from '../../wails/models'
 import { errorMessage } from '../../api/backend'
 import { confirmAction } from '../../store/dialog'
 import {
-  closeRunConfigDialog, deleteRunConfig, runConfiguration, saveRunConfig, useRun, type RunConfig, type RunType,
+  closeRunConfigDialog, deleteRunConfig, runConfiguration, runUnsaved, saveRunConfig, useRun, type RunConfig, type RunType,
 } from '../../store/run'
-import { formatEnv, joinArgs, parseEnv, splitArgs } from '../../lib/shellArgs'
+import { formatEnv, joinArgs, parseEnv, setEnvVar, splitArgs } from '../../lib/shellArgs'
 import { Modal } from '../layout/Modal'
 import { Select } from '../ui/Select'
-import { Alert, Button, Field, FieldDescription, FieldLabel, Form, FormActions, Input, Segment, Textarea } from '@flint-ide/ui'
+import { Alert, Button, Field, FieldLabel, Form, FormActions, Input, Segment, Textarea } from '@flint-ide/ui'
 import { debuggerNote, formDebugger } from '../../lib/debugFiles'
 
 interface Props {
@@ -34,7 +35,14 @@ export function RunConfigDialog({ editing }: Props) {
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
   const savedDebugger = useRun((s) => s.capabilities[editing.config.id]?.debugger)
   const type = config.type as RunType
+  // The Environment text is the only source of truth: the picker reads and edits its AWS_PROFILE line.
+  const awsProfile = parseEnv(env).AWS_PROFILE?.trim() ?? ''
   const [pythonModule, setPythonModule] = useState(!!editing.config.module)
+  const [awsProfiles, setAwsProfiles] = useState<string[]>([])
+  useEffect(() => {
+    // Names only; a failure just hides the picker.
+    RunAPI.AWSProfiles().then((names) => setAwsProfiles(names ?? []), () => undefined)
+  }, [])
   const update = (patch: Partial<RunConfig>) => setConfig((c) => runconfig.Config.createFrom({ ...c, ...patch }))
 
   /** The configuration as saved: only the fields its type uses. */
@@ -70,6 +78,14 @@ export function RunConfigDialog({ editing }: Props) {
     } catch (err) {
       setStatus({ kind: 'error', message: errorMessage(err) })
     }
+  }
+
+  /** The buttons outside the submit path must honour `required` too. */
+  const valid = (e: MouseEvent<HTMLButtonElement>) => e.currentTarget.form?.reportValidity() ?? true
+
+  const runWithoutSaving = () => {
+    closeRunConfigDialog()
+    void runUnsaved(build())
   }
 
   const remove = async () => {
@@ -140,7 +156,7 @@ export function RunConfigDialog({ editing }: Props) {
               )}
               <Input label="Arguments" wrapperClassName="grow" value={args} placeholder={pythonModule ? 'tests/test_api.py::test_login -x' : '--port 8000'} onChange={(e) => setArgs(e.target.value)} />
             </div>
-            <FieldDescription>Runs with the interpreter from Settings ▸ Debugger, else the folder’s .venv or venv, else python3.</FieldDescription>
+            <p className="muted hint">Runs with the interpreter from Settings ▸ Debugger, else the folder’s .venv or venv, else python3.</p>
           </>
         )}
         {type === 'make' && (
@@ -152,8 +168,20 @@ export function RunConfigDialog({ editing }: Props) {
           <Input label="Before launch" wrapperClassName="grow" value={config.before ?? ''} placeholder="e.g. make generate" onChange={(e) => update({ before: e.target.value })} />
         </div>
         <Textarea label="Environment" className="run-env" rows={3} value={env} placeholder={'KEY=value\nDEBUG=1'} spellCheck={false} onChange={(e) => setEnv(e.target.value)} />
+        {(awsProfiles.length > 0 || awsProfile) && (
+          <Field>
+            <FieldLabel>AWS profile</FieldLabel>
+            <Select
+              block
+              value={awsProfile}
+              options={(awsProfiles.includes(awsProfile) || !awsProfile ? awsProfiles : [awsProfile, ...awsProfiles]).map((p) => ({ value: p, label: p }))}
+              allowEmpty="— none —"
+              onChange={(p) => setEnv((t) => setEnvVar(t, 'AWS_PROFILE', p || null))}
+            />
+          </Field>
+        )}
         <Input label="Profile URL" value={config.profileURL ?? ''} placeholder="http://localhost:6060/debug/pprof/profile?seconds=10 (optional, net/http/pprof)" onChange={(e) => update({ profileURL: e.target.value })} />
-        <FieldDescription>{debuggerNote(formDebugger(type, editing.config.type, savedDebugger))}</FieldDescription>
+        <p className="muted hint">{debuggerNote(formDebugger(type, editing.config.type, savedDebugger))}</p>
 
         {status.kind === 'error' && <Alert size="inline" variant="negative">{status.message}</Alert>}
         <FormActions align="start">
@@ -162,9 +190,10 @@ export function RunConfigDialog({ editing }: Props) {
               Delete
             </Button>
           )}
-          <FieldDescription className="fui-grow">.flint/run.json</FieldDescription>
+          <span className="muted hint fui-grow">.flint/run.json</span>
           <Button variant="plain" type="button" onClick={closeRunConfigDialog}>Cancel</Button>
-          <Button variant="plain" type="button" onClick={() => void save(true)} disabled={status.kind === 'busy'}>Save &amp; Run</Button>
+          <Button variant="plain" type="button" onClick={(e) => valid(e) && void save(true)} disabled={status.kind === 'busy'}>Save &amp; Run</Button>
+          <Button variant="plain" type="button" onClick={(e) => valid(e) && runWithoutSaving()} disabled={status.kind === 'busy'}>Run without Saving</Button>
           <Button variant="primary" type="submit" disabled={status.kind === 'busy'}>Save</Button>
         </FormActions>
       </Form>

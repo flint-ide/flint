@@ -229,7 +229,7 @@ Open chats are part of the window's session. After a restart you see the transcr
 | **Fix with agent** on a language server problem | Path, line and column, severity, source, message and the surrounding lines |
 | **Fix all N in file** (`⌥⇧⌘L`) | Every problem in the file |
 | **Fix with agent** in the Tests tab, or "Fix Failed Tests with Agent" | The failed tests and their output |
-| **Fix with agent** in a run tab that failed, or "Fix Failed Run with Agent" | The command, how it ended and the last 80 lines of output (environment variable names, never their values) |
+| **Fix with agent** in the run panel when a run failed, or "Fix Failed Run with Agent" | The command, how it ended and the last 80 lines of output (environment variable names, never their values) |
 | **Ask agent** under a SQL error, or "Ask Agent about Query Error" | The statement, the error, the database type and name and its table names; never the host, user or password |
 | **Ask agent** on a failed HTTP response, or "Ask Agent about HTTP Failure" | The request as written (variables not filled in, credential headers redacted), the status, headers and the start of the body, or the error |
 | **Fix with agent** / **Ask agent** in the paused debugger, or "Ask Agent about Debugger Stop" | Why it stopped, the panic message, the top stack frames and the frame's variables (values cut short) |
@@ -330,7 +330,7 @@ You can also let an agent do a few things the way you do them in Flint, so the r
 | Tool | What it does | Where you see it |
 |---|---|---|
 | `run_tests` | Runs a Go package, a `_test.go` file or a JS/TS test file (optionally single tests) in Flint's test runner, like the ▶ in the gutter, and waits for the results (two minutes by default; a longer run answers with the results so far). | The **Tests** tab |
-| `run_configuration` | Starts or restarts one of the folder's [run configurations](run-debug-test.md) by name and returns once it started. | The configuration's run tab |
+| `run_configuration` | Starts or restarts one of the folder's [run configurations](run-debug-test.md) by name and returns once it started. | The configuration's tab in the run panel |
 | `get_run_output` | Reads the last lines of a run and whether it exited. Offered with `run_configuration`; it only reads. | |
 | `send_http_request` | Sends one named request (`### name`) of a `.http` or `.rest` file in the folder, as saved on disk, optionally with an environment. Returns the status, the headers and the start of the body. | The file's response tab and history |
 | `run_sql_query` | Runs one reading statement (`SELECT`, `WITH`, `SHOW`, …) on a saved database connection, **only if that connection is read-only**, and returns up to 500 rows. | The connection's query history |

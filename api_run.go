@@ -334,6 +334,10 @@ func (a *App) startTestPlan(id string, plan testrun.Plan) error {
 // Stop interrupts a run and returns once it ended.
 func (r *RunAPI) Stop(id string) { r.app.runs.Stop(id) }
 
+// AWSProfiles lists the names of the AWS CLI profiles, for the run
+// configuration dialog's AWS_PROFILE picker. Names only, never the values.
+func (r *RunAPI) AWSProfiles() []string { return runconfig.AWSProfiles() }
+
 // Write sends input to a running configuration's PTY.
 func (r *RunAPI) Write(id, data string) error { return r.app.runs.Write(id, []byte(data)) }
 

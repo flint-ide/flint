@@ -13,7 +13,7 @@ const TOOLS: { key: McpToolKey; label: string; hint: string }[] = [
 
 const ACTIONS: { key: McpActionKey; label: string; hint: string; feature?: string }[] = [
   { key: 'tests', label: 'Run tests', hint: 'run_tests: a Go package, a test file or single tests, in the Tests tab, like the ▶ in the gutter.' },
-  { key: 'run', label: 'Run configurations', hint: 'run_configuration starts one of the folder\'s run configurations in its run tab; get_run_output reads its output.' },
+  { key: 'run', label: 'Run configurations', hint: 'run_configuration starts one of the folder\'s run configurations in the run panel; get_run_output reads its output.' },
   { key: 'http', label: 'Send HTTP requests', hint: 'send_http_request: a named request of a .http file in the chat\'s folder; the response is kept in the file\'s history.' },
   { key: 'sql', label: 'Run SQL queries', hint: 'run_sql_query: one reading statement on a saved connection, only when that connection is read-only.' },
   { key: 'projects', label: 'Add project items', hint: 'add_project_item: writes a new item into the backlog of a project whose folder is trusted, after you approve each one' },

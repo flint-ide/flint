@@ -22,11 +22,21 @@ import * as testrun$0 from "./internal/testrun/models.js";
 import * as $models from "./models.js";
 
 /**
+ * AWSProfiles lists the names of the AWS CLI profiles, for the run
+ * configuration dialog's AWS_PROFILE picker. Names only, never the values.
+ */
+export function AWSProfiles(): $CancellablePromise<string[]> {
+    return $Call.ByID(3220445712).then(($result: any) => {
+        return $$createType0($result);
+    });
+}
+
+/**
  * Configs loads the saved and detected configurations of root.
  */
 export function Configs(root: string): $CancellablePromise<$models.RunConfigs> {
     return $Call.ByID(546804308, root).then(($result: any) => {
-        return $$createType0($result);
+        return $$createType1($result);
     });
 }
 
@@ -42,7 +52,7 @@ export function Resize(id: string, cols: number, rows: number): $CancellableProm
  */
 export function SaveConfigs(root: string, configs: runconfig$0.Config[]): $CancellablePromise<runconfig$0.Config[]> {
     return $Call.ByID(3315804199, root, configs).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType3($result);
     });
 }
 
@@ -74,7 +84,7 @@ export function Stop(id: string): $CancellablePromise<void> {
  */
 export function TestMarks(path: string, content: string): $CancellablePromise<testrun$0.Mark[]> {
     return $Call.ByID(2360766705, path, content).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
@@ -86,8 +96,9 @@ export function Write(id: string, data: string): $CancellablePromise<void> {
 }
 
 // Private type creation functions
-const $$createType0 = $models.RunConfigs.createFrom;
-const $$createType1 = runconfig$0.Config.createFrom;
-const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = testrun$0.Mark.createFrom;
-const $$createType4 = $Create.Array($$createType3);
+const $$createType0 = $Create.Array($Create.Any);
+const $$createType1 = $models.RunConfigs.createFrom;
+const $$createType2 = runconfig$0.Config.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = testrun$0.Mark.createFrom;
+const $$createType5 = $Create.Array($$createType4);

@@ -11,7 +11,7 @@ This document is the design. The reference is [FEATURES.md](../FEATURES.md#workf
 - **The run view** is one row of cards, one per step, with its state. It is the only place a run is steered from: **Approve**, **Send back…**, **Check again**, **Retry**, **Continue anyway**, **Pause**, **Stop**.
 - **The Workflows panel** lists the runs, the ones that wait for you first, and the workflows. Its badge counts the runs that need you.
 
-Nothing about a run is hidden: every agent step is an ordinary chat tab in the task's worktree, every script step is an ordinary run tab, and the result is an ordinary agent task with Show diff, Merge and Create PR.
+Nothing about a run is hidden: every agent step is an ordinary chat tab in the task's worktree, every script step is an ordinary run in the run panel, and the result is an ordinary agent task with Show diff, Merge and Create PR.
 
 ## The file
 
@@ -63,7 +63,7 @@ A step starts at a `## Title` line. The lines right after it, up to the first em
 | Type | What happens | Passes when |
 |---|---|---|
 | `agent` | A new chat in the task's worktree gets the step's text. | The agent ends with `RESULT: DONE`. |
-| `script` | The run configuration runs in the worktree, in a run tab. | It exits with 0. |
+| `script` | The run configuration runs in the worktree, in the run panel. | It exits with 0. |
 | `review` | A fresh chat reviews the change (set `agent:` to use a different agent). | The reviewer ends with `RESULT: PASS`. |
 | `gate` | The run waits for you. | You click Approve. |
 | `workflow` | The named workflow's steps take this step's place. | They pass. |

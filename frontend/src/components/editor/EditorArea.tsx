@@ -16,7 +16,6 @@ import { chatState, terminalBadge } from '../../lib/agentList'
 import { openContextMenu } from '../../store/contextMenu'
 import { createScratchFile, openScratchFilePicker, useScratch } from '../../store/scratch'
 import { isFeatureActive } from '../../lib/activeFeatures'
-import { closeRunSession, useRun } from '../../store/run'
 import { isDebugging, stopDebug, useDebug } from '../../store/debug'
 import { closeProfile } from '../../store/profile'
 import { useHttpClient } from '../../store/httpClient'
@@ -43,7 +42,6 @@ const DiffView = lazyPreload(() => import('./DiffView').then((m) => ({ default: 
 const MergeView = lazyPreload(() => import('./MergeView').then((m) => ({ default: m.MergeView })))
 const HistoryView = lazyPreload(() => import('./HistoryView').then((m) => ({ default: m.HistoryView })))
 const AgentChat = lazyPreload(() => import('../agent/AgentChat').then((m) => ({ default: m.AgentChat })))
-const RunView = lazyPreload(() => import('../run/RunView').then((m) => ({ default: m.RunView })))
 const DebugView = lazyPreload(() => import('../debug/DebugView').then((m) => ({ default: m.DebugView })))
 const ProfileView = lazyPreload(() => import('../profile/ProfileView').then((m) => ({ default: m.ProfileView })))
 const SettingsView = lazyPreload(() => import('../settings/SettingsView').then((m) => ({ default: m.SettingsView })))
@@ -81,12 +79,6 @@ export async function requestCloseTab(tab: Tab): Promise<void> {
       if (isDebugging() && !(await confirmAction('The debugged program is still running. Stop it and close the tab?', 'Stop'))) return
       void stopDebug()
       useEditor.getState().closeTab(tab.id)
-      return
-    case 'run':
-      if (useRun.getState().sessions[tab.runKey]?.running && !(await confirmAction(`${tab.title} is still running. Stop it and close the tab?`, 'Stop'))) {
-        return
-      }
-      void closeRunSession(tab.runKey) // also removes the editor tab
       return
     case 'profile':
       closeProfile(tab.profileId) // also removes the editor tab and the temporary files
@@ -189,7 +181,6 @@ const TabPanel = memo(function TabPanel({ tab, active }: { tab: Tab; active: boo
           {tab.kind === 'history' && <HistoryView tab={tab} active={active} />}
           {tab.kind === 'terminal' && <TerminalTabView termId={tab.termId} active={active} />}
           {tab.kind === 'chat' && <ChatTabView sessionId={tab.sessionId} active={active} />}
-          {tab.kind === 'run' && <RunView runKey={tab.runKey} active={active} />}
           {tab.kind === 'debug' && <DebugView />}
           {tab.kind === 'profile' && <ProfileView profileId={tab.profileId} />}
           {tab.kind === 'http' && <HttpResponseView tab={tab} active={active} />}
@@ -260,8 +251,6 @@ function TabIcon({ tab, debugActive }: { tab: Tab; debugActive: boolean }) {
       return <TabKindIcon kind={tab.scratchKind} />
     case 'chat':
       return <ChatTabIcon sessionId={tab.sessionId} />
-    case 'run':
-      return <RunTabIcon runKey={tab.runKey} />
     case 'debug':
       return <TabKindIcon kind="debug" busy={debugActive} />
     case 'http':
@@ -340,11 +329,6 @@ function ChatWaitingBadge({ sessionId }: { sessionId: string }) {
 function ChatTabIcon({ sessionId }: { sessionId: string }) {
   const busy = useAgentChat((s) => !!s.sessions[sessionId]?.chat.busy)
   return <TabKindIcon kind="chat" busy={busy} />
-}
-
-function RunTabIcon({ runKey }: { runKey: string }) {
-  const running = useRun((s) => !!s.sessions[runKey]?.running)
-  return <TabKindIcon kind="run" busy={running} />
 }
 
 function HttpTabIcon({ path }: { path: string }) {

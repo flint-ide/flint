@@ -12,7 +12,7 @@ import { useEditor } from '../../store/editor'
 import { useWorkspace } from '../../store/workspace'
 import { useAgentChat, chatTabId, chatLocalId } from '../../store/agentChat'
 import * as Chat from '../../../bindings/flint/agentchatapi'
-import { runTabId } from '../../store/run'
+import { showRun, useRun } from '../../store/run'
 import { activeContextPath, activeRoot, rootFor } from '../../store/activeRoot'
 import { trustFolder } from '../../store/trust'
 import { loadTasks, openTask as openAgentTask, showFolder, toggleChanges, useTasks } from '../../store/agentTasks'
@@ -462,12 +462,11 @@ export async function openRunChat(run: Pick<RunInfo, 'task' | 'steps' | 'queued'
   showToast(button.hint, 'info')
 }
 
-/** Shows the run tab of a script step. */
+/** Shows the output of a script step in the run panel. */
 export function openStepRun(step: Pick<StepInfo, 'runTab'>): void {
   if (!step.runTab) return showToast('This step has not run yet', 'info')
-  const id = runTabId(step.runTab)
-  if (!useEditor.getState().tabs.some((t) => t.id === id)) return showToast('This run tab is closed. Run the script step again to see it.', 'info')
-  useEditor.getState().setActive(id)
+  if (!useRun.getState().sessions[step.runTab]) return showToast('This output is closed. Run the script step again to see it.', 'info')
+  showRun(step.runTab)
 }
 
 /** Open task: the run's agent task, its folder and chat, as in the Agent Tasks panel. */

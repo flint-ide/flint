@@ -1,9 +1,10 @@
+import { ChevronDown } from '@flint-ide/ui/icons'
 import { useEditor } from '../../store/editor'
 import { useWorkspace } from '../../store/workspace'
 import { labelOf } from '../../lib/workspaceRoots'
 import {
   TESTS_KEY, configKey, currentKey, editRunConfig, extensionTestFile, loadRunConfigs, newRunConfig, rerunFailedTests, runSelected, runTestsInFile,
-  runTestsInPackage, selectRunConfig, selectedRunConfig, stopRun, useRun, type RunConfig,
+  runTestsInPackage, selectRunConfig, selectedRunConfig, stopRun, toggleRunPanel, useRun, type RunConfig,
 } from '../../store/run'
 import { failedNodes } from '../../lib/runTree'
 import { testLang } from '../../lib/testFiles'
@@ -22,6 +23,8 @@ export function RunWidget() {
   const saved = useRun((s) => s.saved)
   const detected = useRun((s) => s.detected)
   const loadError = useRun((s) => s.loadError)
+  const hasSessions = useRun((s) => Object.keys(s.sessions).length > 0)
+  const panelOpen = useRun((s) => s.panelOpen)
   const selected = useRun(selectedRunConfig)
   // With several workspace folders the widget shows the active tab's folder's configurations.
   const runRoot = useRun((s) => s.root)
@@ -95,6 +98,7 @@ export function RunWidget() {
         ]
       : []),
     { label: 'Add Configuration…', onSelect: () => newRunConfig() },
+    ...(hasSessions ? [{ label: `${panelOpen ? 'Hide' : 'Show'} Run Panel`, onSelect: toggleRunPanel }] : []),
     ...(testFile
       ? [
           { type: 'section', label: 'Tests' } as DropdownItem,
@@ -123,6 +127,7 @@ export function RunWidget() {
         run: () => void runSelected(),
         debug: () => void debugSelected(),
         stop: () => void stopRun(stopKey),
+        environment: () => editRunConfig(),
         edit: () => editRunConfig(),
         add: () => newRunConfig(),
       },
@@ -142,7 +147,7 @@ export function RunWidget() {
             <TabKindIcon kind="run" busy={running} />
             <span className="tb-label">{selected?.name ?? 'Add Configuration…'}</span>
             {project && <span className="tb-extra">{project}</span>}
-            <span className="tb-chevron">⌄</span>
+            <ChevronDown data-icon="inline-end" className="tb-caret" />
           </button>
         )}
       />

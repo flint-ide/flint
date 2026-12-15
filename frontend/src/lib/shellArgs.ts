@@ -54,6 +54,30 @@ export function formatEnv(env: Record<string, string | undefined> | undefined): 
     .join('\n')
 }
 
+/**
+ * Sets (or, with null, removes) one KEY=VALUE line of an env text, keeping the other lines and
+ * comments. The first line of KEY is replaced and later ones dropped: parseEnv lets the last win.
+ */
+export function setEnvVar(text: string, key: string, value: string | null): string {
+  const out: string[] = []
+  let placed = false
+  for (const raw of text.split('\n')) {
+    const line = raw.trim()
+    const eq = line.indexOf('=')
+    if (line.startsWith('#') || eq <= 0 || line.slice(0, eq).trim() !== key) {
+      out.push(raw)
+    } else if (value !== null && !placed) {
+      out.push(`${key}=${value}`)
+      placed = true
+    }
+  }
+  if (value === null || placed) return out.join('\n')
+  if (!text.trim()) return `${key}=${value}`
+  // Before the final newline, if the text has one.
+  out.splice(out[out.length - 1] === '' ? out.length - 1 : out.length, 0, `${key}=${value}`)
+  return out.join('\n')
+}
+
 /** A command line for a shell, single-quoting what needs it. */
 export function shellCommand(argv: readonly string[]): string {
   return argv.map((a) => (/^[A-Za-z0-9_./:=@+,-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`)).join(' ')

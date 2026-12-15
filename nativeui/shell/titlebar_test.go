@@ -2,10 +2,12 @@ package shell
 
 import (
 	"image"
+	"strings"
 	"testing"
 
 	"gioui.org/f32"
 	"gioui.org/io/input"
+	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/io/system"
 	"gioui.org/layout"
@@ -76,5 +78,65 @@ func TestTitleBarIconItemsAndDragAreas(t *testing.T) {
 	}
 	if _, ok := r.ActionAt(f32.Pt(400, 100)); ok {
 		t.Fatal("below the title bar moves the window")
+	}
+}
+
+// A dropdown (Dropdown.tsx's Menu): filterItems keeps the matching rows
+// under their sections, drops separators; it starts on the checked item;
+// typing in the filter box narrows it and Enter picks.
+func TestDropdownFiltersAndPicks(t *testing.T) {
+	items := []MenuItem{
+		{Label: "Saved", Section: true},
+		{Label: "server", Hint: "go ./cmd/server", Run: func() {}},
+		{Label: "Detected", Section: true},
+		{Label: "make up", Hint: "make up", Keywords: "make", Run: func() {}},
+		{Label: "flint", Hint: "go .", Checked: true, Run: func() {}},
+		{Separator: true},
+		{Label: "Edit Configuration…", Run: func() {}},
+	}
+	var got []string
+	for _, it := range filterMenu(items, " GO ") {
+		got = append(got, it.Label)
+	}
+	if strings.Join(got, "|") != "Saved|server|Detected|flint" {
+		t.Fatalf("filter go: %q", got)
+	}
+	if n := len(filterMenu(items, "")); n != len(items) {
+		t.Fatalf("no query kept %d of %d", n, len(items))
+	}
+
+	s := New(Options{Theme: theme.Default(true)})
+	picked := ""
+	for i := range items {
+		if items[i].Run != nil {
+			l := items[i].Label
+			items[i].Run = func() { picked = l }
+		}
+	}
+	s.OpenDropdown(items, MenuOptions{Anchor: image.Rect(500, 6, 600, 34), MinWidth: 320, Filter: true})
+	if s.menu.sel != 4 {
+		t.Fatalf("starts on row %d, want the checked one (4)", s.menu.sel)
+	}
+	var r input.Router
+	ops := new(op.Ops)
+	frame := func() {
+		ops.Reset()
+		gtx := layout.Context{Ops: ops, Source: r.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Exact(image.Pt(800, 600))}
+		s.Layout(gtx)
+		r.Frame(ops)
+	}
+	frame()
+	frame()
+	r.Queue(key.EditEvent{Range: key.Range{Start: 0, End: 0}, Text: "make"})
+	frame()
+	if got := s.MenuItems(); len(got) != 2 || got[1].Label != "make up" {
+		t.Fatalf("filtered to %+v", got)
+	}
+	r.Queue(key.Event{Name: key.NameReturn, State: key.Press})
+	frame()
+	frame()
+	if picked != "make up" || s.MenuOpen() {
+		t.Fatalf("picked %q, open %v", picked, s.MenuOpen())
 	}
 }

@@ -432,7 +432,7 @@ func (a *Area) projectMenu() {
 		items = append(items, shell.MenuItem{Section: true, Label: "Recent"})
 		items = append(items, recent...)
 	}
-	s.OpenMenu(items)
+	s.OpenDropdown(items, shell.MenuOptions{Anchor: s.BarAnchor(), MinWidth: 320})
 }
 
 // setRoots shows the folders in the tree, each expanded, and tells the

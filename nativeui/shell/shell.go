@@ -105,7 +105,8 @@ type Shell struct {
 	kickTag    int
 	keyCapture bool // SetKeyCapture: no shortcuts are dispatched
 	titlebar   Titlebar
-	fullscreen bool // WindowFullscreen
+	barAnchor  image.Rectangle // BarAnchor
+	fullscreen bool            // WindowFullscreen
 
 	mu   sync.Mutex
 	clip *string

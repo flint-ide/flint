@@ -81,6 +81,7 @@ type barEntry struct {
 	BarItem
 	seq   int
 	click widget.Clickable
+	width int // the title bar item's last width
 }
 
 type bar struct {
@@ -107,6 +108,10 @@ func (b *bar) add(s *Shell, it BarItem) func() {
 
 // AddStatusItem adds an item to the status bar; remove takes it away.
 func (s *Shell) AddStatusItem(it BarItem) (remove func()) { return s.status.add(s, it) }
+
+// BarAnchor is where the title bar item last clicked is, in window
+// coordinates: a dropdown it opens goes under it (MenuOptions.Anchor).
+func (s *Shell) BarAnchor() image.Rectangle { return s.barAnchor }
 
 // AddTitleItem adds an item to the title bar; remove takes it away.
 func (s *Shell) AddTitleItem(it BarItem) (remove func()) { return s.title.add(s, it) }
@@ -206,7 +211,16 @@ func (s *Shell) barIcon(gtx C, e *barEntry, size float32, col string) D {
 // centred in the bar.
 func (s *Shell) layoutTitleItem(gtx C, e *barEntry, text, defaultColor string, height int) D {
 	disabled := e.Disabled != nil && e.Disabled()
+	h := gtx.Dp(28)
 	if e.OnClick != nil && e.click.Clicked(gtx) && !disabled {
+		// Where the item is, in the window: the pointer less where it
+		// pressed in the item (a dropdown opens under it, BarAnchor).
+		x := s.pointer.X
+		if hist := e.click.History(); len(hist) > 0 {
+			x -= hist[len(hist)-1].Position.X
+		}
+		top := (height - h) / 2
+		s.barAnchor = image.Rect(x, top, x+e.width, top+h)
 		e.OnClick()
 	}
 	if e.Tooltip != nil && e.click.Hovered() {
@@ -222,7 +236,6 @@ func (s *Shell) layoutTitleItem(gtx C, e *barEntry, text, defaultColor string, h
 	if size == 0 {
 		size = 14
 	}
-	h := gtx.Dp(28)
 	label := func(gtx C, txt, colVar string, scale float32, bold bool) D {
 		l := material.Body2(s.Mat, txt)
 		l.TextSize = s.Mat.TextSize * unit.Sp(scale)
@@ -297,6 +310,7 @@ func (s *Shell) layoutTitleItem(gtx C, e *barEntry, text, defaultColor string, h
 			})
 			w = m.Dims.Size.X + gtx.Dp(16)
 		}
+		e.width = w
 		top := (height - h) / 2
 		box := image.Rect(0, top, w, top+h)
 		if e.Field {

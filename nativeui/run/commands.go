@@ -207,7 +207,11 @@ func rootLabel(roots []string, root string) string {
 // items): the configurations, editing, profiling, the active test file's
 // actions and Rerun Failed Tests.
 func (a *Area) OpenConfigMenu() {
-	a.loadConfigs(a.root, func() { a.s.OpenMenu(a.configMenu()) })
+	anchor := a.s.BarAnchor()
+	a.loadConfigs(a.root, func() {
+		a.s.OpenDropdown(a.configMenu(), shell.MenuOptions{Anchor: anchor, MinWidth: 320, Filter: true,
+			Placeholder: "Filter configurations…"})
+	})
 }
 
 func (a *Area) configMenu() []shell.MenuItem {
@@ -220,12 +224,9 @@ func (a *Area) configMenu() []shell.MenuItem {
 		items = append(items, shell.MenuItem{Label: ".flint/run.json: " + a.cur.loadError, Section: true})
 	}
 	item := func(c runconfig.Config) shell.MenuItem {
-		label := c.Name
-		if hasSel && c.ID == sel.ID {
-			label = "• " + label // ✓ is not in the Go fonts
-		}
 		root := a.root
-		return shell.MenuItem{Label: label, Hint: Describe(c), Run: func() { a.Select(c.ID, root) }}
+		return shell.MenuItem{Label: c.Name, Hint: Describe(c), Checked: hasSel && c.ID == sel.ID, Keywords: string(c.Type),
+			Run: func() { a.Select(c.ID, root) }}
 	}
 	for _, c := range a.cur.saved {
 		items = append(items, item(c))

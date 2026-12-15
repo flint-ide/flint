@@ -232,10 +232,13 @@ func TestConfigurationsLoadAndSelect(t *testing.T) {
 		menu := a.configMenu()
 		var labels []string
 		for _, m := range menu {
+			if m.Checked {
+				m.Label = "✓ " + m.Label
+			}
 			labels = append(labels, m.Label)
 		}
 		got := strings.Join(labels, "|")
-		if !strings.Contains(got, "Server|Detected|• make all||Edit Configuration…|Profile 'make all'|Add Configuration…") {
+		if !strings.Contains(got, "Server|Detected|✓ make all||Edit Configuration…|Profile 'make all'|Add Configuration…") {
 			t.Errorf("menu %q", got)
 		}
 	})

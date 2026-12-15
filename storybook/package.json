@@ -10,18 +10,18 @@
   },
   "dependencies": {
     "@wunderui/react": "file:../third_party/wunderui/wunderui-react-0.3.0-git.7f15310.tgz",
-    "lucide-react": "1.87.0",
+    "lucide-react": "1.89.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@storybook/addon-a11y": "11.0.1",
-    "@storybook/addon-docs": "11.0.1",
-    "@storybook/react-vite": "11.0.1",
+    "@storybook/addon-a11y": "11.0.3",
+    "@storybook/addon-docs": "11.0.3",
+    "@storybook/react-vite": "11.0.3",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "storybook": "11.0.2",
+    "storybook": "11.0.3",
     "typescript": "7.0.2",
-    "vite": "8.4.1"
+    "vite": "8.4.2"
   }
 }

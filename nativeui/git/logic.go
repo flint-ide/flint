@@ -302,7 +302,16 @@ func branchLine(st igit.Status) string {
 // branchWidget is the title bar's branch button text (TitleBar.tsx
 // BranchWidget): name, ↑ahead, ↓behind, the operation and what is running.
 func branchWidget(st igit.Status, busy string) string {
-	s := branchName(st)
+	if x := branchExtra(st, busy); x != "" {
+		return branchName(st) + " " + x
+	}
+	return branchName(st)
+}
+
+// branchExtra is what follows the branch's name: ↑ahead ↓behind, the
+// operation in progress and what Flint is doing.
+func branchExtra(st igit.Status, busy string) string {
+	s := ""
 	if st.Ahead > 0 {
 		s += " ↑" + strconv.Itoa(st.Ahead)
 	}
@@ -315,7 +324,7 @@ func branchWidget(st igit.Status, busy string) string {
 	if busy != "" {
 		s += " " + busy + "…"
 	}
-	return s
+	return strings.TrimPrefix(s, " ")
 }
 
 func short(hash string) string {

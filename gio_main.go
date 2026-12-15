@@ -106,10 +106,12 @@ func main() {
 // runGioWindow runs the window's event loop until the window is gone.
 func runGioWindow(a *App, h *gioHost, win *gioUI) {
 	var ops op.Ops
+	var titlebar macTitlebar
 	started := false
 	for {
 		e := h.window.Event()
 		h.pickers.listen(e)
+		titlebar.event(e)
 		switch e := e.(type) {
 		case app.DestroyEvent:
 			if e.Err != nil {
@@ -149,8 +151,10 @@ func runGioWindow(a *App, h *gioHost, win *gioUI) {
 				go shellenv.Load() // the login-shell PATH, once the window is up (main.go)
 			}
 		}
-		for _, f := range h.takeWinOps() {
+		winOps := h.takeWinOps()
+		for _, f := range winOps {
 			f()
 		}
+		titlebar.apply(h.window, win.s, len(winOps) > 0)
 	}
 }

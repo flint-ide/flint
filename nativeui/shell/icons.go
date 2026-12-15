@@ -96,3 +96,27 @@ func (s *Shell) FileIcon(gtx C, name string, isDir, open bool) D {
 func (s *Shell) KindIcon(gtx C, kind string) D {
 	return fileicons.Kind(gtx, s.fileIconStyle(16), kind)
 }
+
+// ToolDraw is a BarItem.Draw of the run toolbar's icons (fileicons.Tool:
+// play, rerun, stop, debug, caret).
+func (s *Shell) ToolDraw(name string) func(gtx C, px int, col color.NRGBA) D {
+	return func(gtx C, px int, col color.NRGBA) D {
+		return fileicons.Tool(gtx, s.fileIconStyle(float32(px)/gtx.Metric.PxPerDp), name, col)
+	}
+}
+
+// KindDraw is a BarItem.Draw of a tab kind's icon (fileicons.Kind:
+// terminal, chat, run, …).
+func (s *Shell) KindDraw(kind string) func(gtx C, px int, col color.NRGBA) D {
+	return func(gtx C, px int, col color.NRGBA) D {
+		return fileicons.Kind(gtx, s.fileIconStyle(float32(px)/gtx.Metric.PxPerDp), kind)
+	}
+}
+
+// FolderDraw is a BarItem.Draw of the folder icon of name() (the title
+// bar's project widget).
+func (s *Shell) FolderDraw(name func() string) func(gtx C, px int, col color.NRGBA) D {
+	return func(gtx C, px int, col color.NRGBA) D {
+		return fileicons.Folder(gtx, s.fileIconStyle(float32(px)/gtx.Metric.PxPerDp), name(), false)
+	}
+}

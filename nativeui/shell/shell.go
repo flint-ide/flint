@@ -104,6 +104,8 @@ type Shell struct {
 	cursorKick bool
 	kickTag    int
 	keyCapture bool // SetKeyCapture: no shortcuts are dispatched
+	titlebar   Titlebar
+	fullscreen bool // WindowFullscreen
 
 	mu   sync.Mutex
 	clip *string
@@ -129,6 +131,10 @@ func New(o Options) *Shell {
 	s.tabs.init(s)
 	s.panels.init(s)
 	s.registerOwnCommands()
+	Subscribe(s.Bus, func(e WindowFullscreen) {
+		s.fullscreen = e.Fullscreen
+		s.Invalidate()
+	})
 	if o.Mac {
 		Subscribe(s.Bus, func(e WindowFocus) {
 			if e.Focused {

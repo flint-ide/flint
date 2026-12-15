@@ -44,9 +44,11 @@
 //   - OpenURL: gioHost.OpenURL (gio_host.go).
 //   - ResolveWindowFonts (Faces, Regular and the symbol fallback):
 //     gio_shell.go's gioUseFonts, before any area is installed.
-//   - SetAppearance, SystemPrefersDark: gio_platform_darwin.go on macOS;
-//     TitlebarMetrics and UnifiedTitlebar are not used (the shell keeps the
-//     system's title bar and doesn't leave room for the traffic lights).
+//   - SetAppearance, SystemPrefersDark: gio_platform_darwin.go on macOS.
+//   - UnifiedTitlebar, TitlebarMetrics: gio_titlebar_darwin.go, after the
+//     window's view exists and again after every Window.Option; the
+//     metrics give the shell's title bar its height and the room for the
+//     traffic lights (shell.SetTitlebar).
 //   - OnActivation: gio_main.go, into attention.setActive.
 //   - OpenedFile: gio_main.go, from app.Events' app.URLEvent.
 //   - File drops: no replacement; needs Gio support (see above).

@@ -234,14 +234,10 @@ func Install(s *shell.Shell, b Backend) *Area {
 	a.registerPromptCommands()
 	a.addSettingsSections()
 	a.installTaskCI()
-	s.AddTitleItem(shell.BarItem{ID: "agents.newChat", Side: shell.Right, Order: 20, Icon: "agents",
-		Text: func() string {
-			if a.quickAgent() == "" {
-				return ""
-			}
-			return " "
-		},
-		Tooltip: func() string { return "New " + a.quickAgent() + " chat" },
+	s.AddTitleItem(shell.BarItem{ID: "agents.newChat", Side: shell.Right, Order: 32, Draw: s.KindDraw("chat"), IconSize: 16,
+		Hidden:   func() bool { return a.quickAgent() == "" },
+		Disabled: func() bool { return a.starting != "" },
+		Tooltip:  func() string { return "New " + a.quickAgent() + " chat" },
 		OnClick: func() {
 			if ag := a.quickAgent(); ag != "" && a.starting == "" {
 				a.StartChat(ag, s.ActiveRoot())

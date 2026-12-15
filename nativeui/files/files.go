@@ -230,16 +230,20 @@ func Install(s *shell.Shell, b Backend) *Area {
 	w.OpenFolder = a.PickAndOpen
 	w.Recent = func() []string { return a.recent }
 	w.OpenRecent = a.OpenFolder
-	s.AddTitleItem(shell.BarItem{ID: "files.project", Side: shell.Left, Order: 10, Icon: "files",
-		Text: func() string {
-			if len(a.roots) == 0 {
-				return "Open folder"
-			}
-			name := filepath.Base(a.roots[0])
+	projectName := func() string {
+		if len(a.roots) == 0 {
+			return "Open folder"
+		}
+		return filepath.Base(a.roots[0])
+	}
+	s.AddTitleItem(shell.BarItem{ID: "files.project", Side: shell.Left, Order: 10,
+		Draw: s.FolderDraw(projectName), IconSize: 16, Bold: true, Caret: true,
+		Text: projectName,
+		Extra: func() string {
 			if len(a.roots) > 1 {
-				name += " +" + strconv.Itoa(len(a.roots)-1)
+				return "+" + strconv.Itoa(len(a.roots)-1)
 			}
-			return name
+			return ""
 		},
 		Tooltip: func() string {
 			if len(a.roots) == 0 {

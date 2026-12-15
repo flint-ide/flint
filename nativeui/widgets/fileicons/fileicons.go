@@ -255,6 +255,38 @@ func Kind(gtx layout.Context, st Style, kind string) layout.Dimensions {
 	})
 }
 
+// Tools are the title bar's run toolbar icons (RunWidget.tsx's PlayIcon,
+// RerunIcon, StopIcon and DebugIcon) and the widgets' caret (Lucide's
+// chevron-down, the kit's ChevronDown, from its 24 grid to this one).
+var Tools = []string{"play", "rerun", "stop", "debug", "caret"}
+
+// Tool draws one of Tools. col is the stop square's and the caret's colour
+// (currentColor on the web); play and rerun take --run of the web palette
+// (#5fbf7f dark, #2f9e55 light), debug its fixed orange.
+func Tool(gtx layout.Context, st Style, name string, col color.NRGBA) layout.Dimensions {
+	run := rgb(0x2f9e55)
+	if st.Dark {
+		run = rgb(0x5fbf7f)
+	}
+	return draw(gtx, st, func(c *canvas) {
+		switch name {
+		case "play":
+			c.fill("M4.5 2.8v10.4l8.6-5.2z", run)
+		case "rerun":
+			c.stroke("M13 8a5 5 0 1 1-1.5-3.6", run, 1.6)
+			c.stroke("M12.6 1.8v3.3H9.3", run, 1.6)
+		case "stop":
+			c.fill(rrect(3.5, 3.5, 9, 9, 1.5), col)
+		case "debug":
+			o := rgb(0xf0a35e)
+			c.stroke(ellipse(8, 9.2, 3.6, 4.3), o, 1.4)
+			c.stroke("M8 5.5v7.6M4.4 9.2H2.3M13.7 9.2h-2.1M5 6.4L3.2 4.9M11 6.4l1.8-1.5M5 12l-1.8 1.4M11 12l1.8 1.4", o, 1.2)
+		case "caret":
+			c.stroke("M4 6l4 4 4-4", col, 1.33)
+		}
+	})
+}
+
 // canvas draws on the 16 x 16 grid scaled to the icon's size.
 type canvas struct {
 	gtx   layout.Context

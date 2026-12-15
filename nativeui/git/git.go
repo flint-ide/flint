@@ -139,12 +139,19 @@ func Install(s *shell.Shell, b Backend) *Area {
 	must(s.RegisterTabKind(shell.TabKind{ID: HistoryKind, Icon: "history"}))
 	must(s.RegisterTabKind(shell.TabKind{ID: MergeKind, Icon: "diff", AskBeforeQuit: true}))
 
-	s.AddTitleItem(shell.BarItem{ID: "git.branch", Side: shell.Left, Order: 20, Icon: "branch",
+	s.AddTitleItem(shell.BarItem{ID: "git.branch", Side: shell.Left, Order: 20, Icon: "branch", Caret: true,
+		Color: func() string { return "--fg-muted" },
 		Text: func() string {
 			if !a.isRepo || a.status == nil {
 				return ""
 			}
-			return branchWidget(*a.status, a.busy)
+			return branchName(*a.status)
+		},
+		Extra: func() string {
+			if !a.isRepo || a.status == nil {
+				return ""
+			}
+			return branchExtra(*a.status, a.busy)
 		},
 		Tooltip: func() string { return "Branches & worktrees" },
 		OnClick: a.ShowBranches})

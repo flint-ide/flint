@@ -264,6 +264,11 @@ func Install(s *shell.Shell, b Backend) *Area {
 			When: func() bool { return a.live.Background }, Run: a.ShowBackground},
 	)
 	s.AddNewTabItems(50, a.newTabItems)
+	s.AddTitleItem(shell.BarItem{ID: "terminals.toggle", Side: shell.Right, Order: 31, Draw: s.KindDraw("terminal"), IconSize: 16,
+		Tooltip: func() string {
+			return "Terminal (" + s.KeyHint("terminal.toggle") + ") · new terminal " + s.KeyHint("terminal.new")
+		},
+		OnClick: a.Toggle})
 	s.AddStatusItem(shell.BarItem{ID: "terminals.count", Side: shell.Right, Order: 20, Text: func() string {
 		n := len(s.TabsOfKind(TabKind))
 		if n == 1 {

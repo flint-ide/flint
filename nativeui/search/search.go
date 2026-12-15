@@ -154,8 +154,9 @@ func Install(s *shell.Shell, b Backend) *Area {
 		shell.Command{ID: "nav.undoReplace", Title: "Undo Last Replace in Files", Category: "Navigate", Keywords: "revert",
 			When: func() bool { return a.last != nil && a.last.Undoable }, Run: a.UndoReplace},
 	)
-	s.AddTitleItem(shell.BarItem{ID: "search.goToFile", Side: shell.Right, Order: 10, Icon: "search",
+	s.AddTitleItem(shell.BarItem{ID: "search.goToFile", Side: shell.Right, Order: 30, Icon: "search", Field: true, Gap: 6,
 		Text:    func() string { return "Go to file" },
+		Kbd:     func() string { return s.KeyHint("nav.goToFile") },
 		Tooltip: func() string { return withKeys("Go to file", s.KeyHint("nav.goToFile")) },
 		OnClick: a.QuickOpen})
 

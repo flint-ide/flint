@@ -2,6 +2,7 @@ package fileicons
 
 import (
 	"image"
+	"image/color"
 	"testing"
 
 	"gioui.org/font/gofont"
@@ -65,6 +66,9 @@ func TestEveryIconDraws(t *testing.T) {
 		check(ext, File(gtx, st, "x."+ext))
 	}
 	check("page", File(gtx, st, "x.zzz"))
+	for _, name := range Tools {
+		check(name, Tool(gtx, st, name, color.NRGBA{A: 255}))
+	}
 	for _, open := range []bool{false, true} {
 		for name := range folderTints {
 			check(name, Folder(gtx, st, name, open))

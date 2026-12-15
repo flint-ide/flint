@@ -1,6 +1,7 @@
 package run
 
 import (
+	"image/color"
 	"path"
 
 	"flint/internal/runconfig"
@@ -101,9 +102,16 @@ func (a *Area) addTitleItems() {
 				return ""
 			}
 			if c, ok := a.Selected(); ok {
-				return c.Name + " ▼" // ▾ is not in the Go fonts
+				return c.Name
 			}
 			return "Add Configuration…"
+		},
+		Draw: s.KindDraw("run"), IconSize: 16, Caret: true, Color: func() string { return "--fg" },
+		Extra: func() string {
+			if ws := s.Workspace(); len(ws.Roots) > 1 {
+				return rootLabel(ws.Roots, a.root)
+			}
+			return ""
 		},
 		Tooltip: func() string {
 			if ws := s.Workspace(); len(ws.Roots) > 1 {
@@ -114,16 +122,13 @@ func (a *Area) addTitleItems() {
 		OnClick: a.OpenConfigMenu,
 	})
 	s.AddTitleItem(shell.BarItem{ID: "run.start", Side: shell.Right, Order: 11,
-		Text: func() string {
-			if !open() {
-				return ""
-			}
+		Hidden: func() bool { return !open() },
+		Draw: func(gtx shell.C, px int, col color.NRGBA) shell.D {
 			if running() {
-				return "Rerun"
+				return s.ToolDraw("rerun")(gtx, px, col)
 			}
-			return "Run"
+			return s.ToolDraw("play")(gtx, px, col)
 		},
-		Color: func() string { return "--ok" },
 		Tooltip: func() string {
 			verb := "Run"
 			if running() {
@@ -134,44 +139,28 @@ func (a *Area) addTitleItems() {
 		OnClick: a.RunSelected,
 	})
 	s.AddTitleItem(shell.BarItem{ID: "run.debug", Side: shell.Right, Order: 12,
-		Text: func() string {
-			if !open() {
-				return ""
-			}
-			return "Debug"
-		},
-		Color: func() string {
-			if !a.selectedDebuggable() {
-				return "--fg-faint"
-			}
-			return "--warn"
-		},
+		Hidden:   func() bool { return !open() },
+		Draw:     s.ToolDraw("debug"),
+		Disabled: func() bool { return !a.selectedDebuggable() },
 		Tooltip: func() string {
 			if a.selectedDebuggable() {
 				return "Debug '" + name() + "' (" + s.KeyHint("debug.selected") + ")"
 			}
 			return NotDebuggableHint
 		},
-		OnClick: func() {
-			if a.selectedDebuggable() {
-				a.DebugSelected()
-			}
-		},
+		OnClick: a.DebugSelected,
 	})
-	s.AddTitleItem(shell.BarItem{ID: "run.stopAll", Side: shell.Right, Order: 13,
-		Text: func() string {
-			if !open() {
-				return ""
-			}
-			return "Stop"
-		},
+	s.AddTitleItem(shell.BarItem{ID: "run.stopAll", Side: shell.Right, Order: 13, Gap: 8,
+		Hidden: func() bool { return !open() },
+		Draw:   s.ToolDraw("stop"),
 		Color: func() string {
 			if a.stopKey(selectedKey()) == "" {
-				return "--fg-faint"
+				return ""
 			}
 			return "--danger"
 		},
-		Tooltip: func() string { return "Stop (" + s.KeyHint("run.stop") + ")" },
+		Disabled: func() bool { return a.stopKey(selectedKey()) == "" },
+		Tooltip:  func() string { return "Stop (" + s.KeyHint("run.stop") + ")" },
 		OnClick: func() {
 			if k := a.stopKey(selectedKey()); k != "" {
 				a.Stop(k)

@@ -16,7 +16,7 @@ jobs:
     # Code scanning is free for public repositories; on a private one it
     # needs GitHub Advanced Security, so the job waits for the repo to go public.
     if: ${{ !github.event.repository.private }}
-    runs-on: macos-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     permissions:
       actions: read # the action reads its own workflow run
@@ -27,8 +27,10 @@ jobs:
       matrix:
         include:
           - language: go
+            runner: macos-latest
             build-mode: manual
           - language: javascript-typescript
+            runner: ubuntu-latest
             build-mode: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

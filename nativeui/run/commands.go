@@ -107,6 +107,7 @@ func (a *Area) addTitleItems() {
 			return "Add Configuration…"
 		},
 		Draw: s.KindDraw("run"), IconSize: 16, Caret: true, Color: func() string { return "--fg" },
+		Busy: running,
 		Extra: func() string {
 			if ws := s.Workspace(); len(ws.Roots) > 1 {
 				return rootLabel(ws.Roots, a.root)

@@ -3,7 +3,9 @@ package shell
 import (
 	"image"
 	"image/color"
+	"math"
 	"slices"
+	"time"
 
 	"gioui.org/font"
 	"gioui.org/io/system"
@@ -73,6 +75,9 @@ type BarItem struct {
 	// at 35 % and ignores clicks.
 	Hidden   func() bool
 	Disabled func() bool
+	// Busy pulses the icon (style.css .file-icon.pulse: opacity down to
+	// 0.3 and back each second), as the chat button while an agent starts.
+	Busy func() bool
 	// Gap is extra room after the item, in dp.
 	Gap float32
 }
@@ -246,10 +251,18 @@ func (s *Shell) layoutTitleItem(gtx C, e *barEntry, text, defaultColor string, h
 		}
 		return l.Layout(gtx)
 	}
+	busy := e.Busy != nil && e.Busy()
+	icon := func(gtx C) D {
+		if busy {
+			defer paint.PushOpacity(gtx.Ops, pulse(gtx.Now)).Pop()
+			gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(time.Second / 30)})
+		}
+		return s.barIcon(gtx, e, size, col)
+	}
 	row := func(gtx C) D {
 		var kids []layout.FlexChild
 		if e.Icon != "" || e.Draw != nil {
-			kids = append(kids, layout.Rigid(func(gtx C) D { return s.barIcon(gtx, e, size, col) }))
+			kids = append(kids, layout.Rigid(icon))
 		}
 		if text != "" {
 			kids = append(kids, layout.Rigid(func(gtx C) D {
@@ -301,7 +314,7 @@ func (s *Shell) layoutTitleItem(gtx C, e *barEntry, text, defaultColor string, h
 			w = h
 			m = Record(gtx, func(gtx C) D {
 				gtx.Constraints.Min = image.Point{}
-				return s.barIcon(gtx, e, size, col)
+				return icon(gtx)
 			})
 		default:
 			m = Record(gtx, func(gtx C) D {
@@ -334,6 +347,13 @@ func (s *Shell) layoutTitleItem(gtx C, e *barEntry, text, defaultColor string, h
 		return hand.Layout(gtx, &e.click, content)
 	}
 	return e.click.Layout(gtx, content)
+}
+
+// pulse is the opacity of a pulsing icon at now: @keyframes pulse (0.3
+// halfway through each second), eased in and out.
+func pulse(now time.Time) float32 {
+	t := float64(now.UnixNano()%int64(time.Second)) / float64(time.Second)
+	return float32(0.65 + 0.35*math.Cos(2*math.Pi*t))
 }
 
 // kbd is the kit's key hint: small faint text in a thin rounded frame.

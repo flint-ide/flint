@@ -4,6 +4,7 @@ import (
 	"image"
 	"strings"
 	"testing"
+	"time"
 
 	"gioui.org/f32"
 	"gioui.org/io/input"
@@ -138,5 +139,19 @@ func TestDropdownFiltersAndPicks(t *testing.T) {
 	frame()
 	if picked != "make up" || s.MenuOpen() {
 		t.Fatalf("picked %q, open %v", picked, s.MenuOpen())
+	}
+}
+
+// pulse follows @keyframes pulse: full at the start of each second, 0.3
+// halfway through.
+func TestPulse(t *testing.T) {
+	base := time.Unix(100, 0)
+	for _, c := range []struct {
+		at   time.Duration
+		want float32
+	}{{0, 1}, {time.Second / 2, 0.3}, {time.Second, 1}} {
+		if got := pulse(base.Add(c.at)); got < c.want-0.01 || got > c.want+0.01 {
+			t.Errorf("pulse at %v = %v, want %v", c.at, got, c.want)
+		}
 	}
 }

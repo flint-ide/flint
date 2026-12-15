@@ -237,6 +237,7 @@ func Install(s *shell.Shell, b Backend) *Area {
 	s.AddTitleItem(shell.BarItem{ID: "agents.newChat", Side: shell.Right, Order: 32, Draw: s.KindDraw("chat"), IconSize: 16,
 		Hidden:   func() bool { return a.quickAgent() == "" },
 		Disabled: func() bool { return a.starting != "" },
+		Busy:     func() bool { return a.starting != "" },
 		Tooltip:  func() string { return "New " + a.quickAgent() + " chat" },
 		OnClick: func() {
 			if ag := a.quickAgent(); ag != "" && a.starting == "" {

@@ -36,6 +36,10 @@ type Tree struct {
 	// modifiers) pressed while the tree has the focus: a file tree's
 	// rename and trash keys.
 	OnKey func(e key.Event)
+	// Icon, if set, draws a row's 16 dp icon between the twisty and the
+	// name (a file tree's file and folder icons; open says a folder is
+	// expanded).
+	Icon func(gtx layout.Context, n Node, open bool) layout.Dimensions
 
 	menuTag  byte
 	focusReq bool
@@ -99,6 +103,7 @@ func (t *Tree) Layout(gtx layout.Context, th *theme.Theme, shaper *text.Shaper) 
 
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	draw.Fill(gtx, th.Color("--bg-sidebar"), image.Rectangle{Max: size})
+	pointer.CursorPointer.Add(gtx.Ops) // the kit's .fui-tree-row: cursor: pointer
 	t.click.Add(gtx.Ops)
 	event.Op(gtx.Ops, &t.hoverTag)
 	event.Op(gtx.Ops, &t.menuTag)
@@ -107,13 +112,20 @@ func (t *Tree) Layout(gtx layout.Context, th *theme.Theme, shaper *text.Shaper) 
 	focused := gtx.Source.Focused(t)
 	t.focused = focused
 	tf := draw.Typeface(th.UIFont)
-	fg, marker, hoverBg := th.Color("--fg-name"), th.Color("--fg-muted"), th.Color("--bg-hover")
+	// The kit's TreeRow (ui/css/components.css): a file's name in
+	// --fg-name, a folder's in --fg, the twisty in --fg-faint.
+	fileFg, dirFg, marker, hoverBg := th.Color("--fg-name"), th.Color("--fg"), th.Color("--fg-faint"), th.Color("--bg-hover")
 	selBg := th.Color("--bg-active")
 	if focused {
 		selBg = th.Color("--selection") // style.css .tree:focus .tree-row.selected
 	}
 	sel := t.Model.Selected()
-	box, pad := gtx.Dp(16), gtx.Dp(4)
+	// The row: 8 dp, the depth's indent, a 12 dp twisty, then the icon
+	// (16 dp and 2 dp after it) and the name, 4 dp apart.
+	twisty, gap, iconW, start := gtx.Dp(12), gtx.Dp(4), 0, gtx.Dp(8)
+	if t.Icon != nil {
+		iconW = gtx.Dp(16) + gtx.Dp(2) + gap
+	}
 	dims := t.list.Layout(gtx, t.Model.Len(), func(gtx layout.Context, i int) layout.Dimensions {
 		row := t.Model.Row(i)
 		rowSize := image.Pt(size.X, rowPx)
@@ -123,15 +135,27 @@ func (t *Tree) Layout(gtx layout.Context, th *theme.Theme, shaper *text.Shaper) 
 		case t.hover:
 			draw.Fill(gtx, hoverBg, image.Rectangle{Max: rowSize})
 		}
-		left := pad + row.Depth*gtx.Dp(indent)
+		left := start + row.Depth*gtx.Dp(indent)
 		if row.Dir {
-			st := op.Offset(image.Pt(left, (rowPx-box)/2)).Push(gtx.Ops)
-			draw.Triangle(gtx, marker, box, row.Open)
+			st := op.Offset(image.Pt(left, (rowPx-twisty)/2)).Push(gtx.Ops)
+			draw.Triangle(gtx, marker, twisty, row.Open)
 			st.Pop()
 		}
-		tx := left + box + pad
+		tx := left + twisty + gap
+		if t.Icon != nil {
+			st := op.Offset(image.Pt(tx, (rowPx-gtx.Dp(16))/2)).Push(gtx.Ops)
+			ig := gtx
+			ig.Constraints = layout.Exact(image.Pt(gtx.Dp(16), gtx.Dp(16)))
+			t.Icon(ig, row.Node, row.Open)
+			st.Pop()
+			tx += iconW
+		}
+		fg := fileFg
+		if row.Dir {
+			fg = dirFg
+		}
 		st := op.Offset(image.Pt(tx, 0)).Push(gtx.Ops)
-		gtx.Constraints = layout.Constraints{Max: image.Pt(max(size.X-tx-pad, 0), rowPx)}
+		gtx.Constraints = layout.Constraints{Max: image.Pt(max(size.X-tx-gtx.Dp(8), 0), rowPx)}
 		draw.Text(gtx, shaper, tf, unit.Sp(th.UISize), fg, row.Node.Name(), rowPx)
 		st.Pop()
 		return layout.Dimensions{Size: rowSize}

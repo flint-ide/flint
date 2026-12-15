@@ -1,16 +1,18 @@
 package shell
 
 import (
-	"flint/nativeui/hand"
 	"fmt"
 	"image"
 	"image/color"
 	"slices"
+	"strings"
 
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/widget"
 
+	"flint/nativeui/hand"
+	"flint/nativeui/widgets/fileicons"
 	"flint/nativeui/widgets/tabs"
 )
 
@@ -134,7 +136,18 @@ func (a *tabArea) init(s *Shell) {
 	a.kinds = map[string]TabKind{}
 	a.tabs = map[string]*Tab{}
 	a.strip.State = &a.state
-	a.strip.Icon = func(gtx C, name string, size int, c color.NRGBA) { drawIcon(gtx, name, size, c) }
+	a.strip.Icon = func(gtx C, name string, size int, c color.NRGBA) {
+		gtx.Constraints = layout.Exact(image.Pt(size, size))
+		st := s.fileIconStyle(float32(size) / gtx.Metric.PxPerDp)
+		switch {
+		case strings.HasPrefix(name, "file:"):
+			fileicons.File(gtx, st, strings.TrimPrefix(name, "file:"))
+		case strings.HasPrefix(name, "kind:"):
+			fileicons.Kind(gtx, st, strings.TrimPrefix(name, "kind:"))
+		default:
+			drawIcon(gtx, name, size, c)
+		}
+	}
 	a.strip.OnClose = func(i int) { s.RequestCloseTab(a.state.Tab(i).ID) }
 	a.strip.OnMenu = func(i int) {
 		t := a.tabs[a.state.Tab(i).ID]
@@ -391,7 +404,7 @@ func (a *tabArea) sync() {
 			if i := prev.Index(id); i >= 0 {
 				old = prev.Tab(i)
 			}
-			a.state.Open(tabs.Tab{ID: id, Title: t.Title, Dirty: t.Dirty, Faint: t.Dimmed, Icon: a.kinds[t.Kind].Icon,
+			a.state.Open(tabs.Tab{ID: id, Title: t.Title, Dirty: t.Dirty, Faint: t.Dimmed, Icon: tabIcon(a.kinds[t.Kind].Icon, t.Title),
 				Badge: old.Badge, BadgeColor: old.BadgeColor})
 		}
 		a.s.Bus.Publish(TabsChanged{})
@@ -519,4 +532,24 @@ func (a *tabArea) layoutPlus(gtx C) D {
 		s.DrawIcon(gtx, "plus", 16, "--fg-muted")
 		return D{Size: sz}
 	})
+}
+
+// tabIcon is the icon a tab of a kind with icon name icon shows, as the web
+// UI's TabIcon (EditorArea.tsx): a file's tab its FileIcon ("file:" and the
+// title), the kinds it drew with TabKindIcon that icon ("kind:"), any
+// other kind its named icon.
+func tabIcon(icon, title string) string {
+	switch icon {
+	case "file":
+		return "file:" + title
+	case "terminal", "diff", "history", "settings", "debug", "profile":
+		return "kind:" + icon
+	case "agents":
+		return "kind:chat"
+	case "database":
+		return "kind:sql"
+	case "play":
+		return "kind:run"
+	}
+	return icon
 }

@@ -200,6 +200,9 @@ func Install(s *shell.Shell, b Backend) *Area {
 	}
 	a.tree.OnMenu = a.treeMenuAt
 	a.tree.OnKey = a.treeKey
+	a.tree.Icon = func(gtx layout.Context, n tree.Node, open bool) layout.Dimensions {
+		return s.FileIcon(gtx, n.Name(), n.IsDir(), open)
+	}
 	must(s.RegisterTabKind(shell.TabKind{ID: TabKind, Icon: "file", AskBeforeQuit: true}))
 	must(s.AddPanel(shell.SidePanel{ID: "files", Title: "Files", Icon: "files", Order: 10, Content: panel{a},
 		Command: &shell.PanelCommand{Keywords: "folder tree explorer"}}))

@@ -12,6 +12,7 @@ import (
 	mdicons "golang.org/x/exp/shiny/materialdesign/icons"
 
 	"flint/nativeui/extviews"
+	"flint/nativeui/widgets/fileicons"
 	"flint/nativeui/widgets/icons"
 )
 
@@ -73,4 +74,25 @@ func drawIcon(gtx C, name string, px int, c color.NRGBA) D {
 		return D{Size: gtx.Constraints.Min}
 	}
 	return ic.Layout(gtx, c)
+}
+
+// fileIconStyle is the theme's style for package fileicons.
+func (s *Shell) fileIconStyle(size float32) fileicons.Style {
+	return fileicons.Style{Size: dp(size), Dark: s.Theme.Dark, Muted: s.Color("--fg-muted"), Shaper: s.UIShaper}
+}
+
+// FileIcon draws the web UI's 16 dp icon of a file or folder name
+// (FileIcon.tsx: a language badge on a page, a tinted folder, open or
+// closed).
+func (s *Shell) FileIcon(gtx C, name string, isDir, open bool) D {
+	if isDir {
+		return fileicons.Folder(gtx, s.fileIconStyle(16), name, open)
+	}
+	return fileicons.File(gtx, s.fileIconStyle(16), name)
+}
+
+// KindIcon draws the web UI's 16 dp icon of a tab that isn't a file
+// (TabKindIcon: terminal, chat, run, debug, diff, history, settings, …).
+func (s *Shell) KindIcon(gtx C, kind string) D {
+	return fileicons.Kind(gtx, s.fileIconStyle(16), kind)
 }

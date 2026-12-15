@@ -665,7 +665,7 @@ func TestTabIconAndBadgeReachTheStrip(t *testing.T) {
 	s.SetTabBadge("a", "waiting", "--warn")
 	s.OpenTab(Tab{ID: "b", Kind: "k", Content: nopContent{}}) // rebuilds the strip: the badge stays
 	tab := s.tabs.state.Tab(s.tabs.state.Index("a"))
-	if tab.Icon != "terminal" || tab.Badge != "waiting" || tab.BadgeColor != "--warn" {
+	if tab.Icon != "kind:terminal" || tab.Badge != "waiting" || tab.BadgeColor != "--warn" {
 		t.Fatalf("strip tab = %+v", tab)
 	}
 }

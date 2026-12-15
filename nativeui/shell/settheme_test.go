@@ -6,11 +6,13 @@ import (
 	"testing"
 
 	"gioui.org/f32"
+	"gioui.org/io/event"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
 	"gioui.org/unit"
 
 	"flint/nativeui/theme"
@@ -330,5 +332,42 @@ func TestPickerWheelScrollsAwayFromTheSelection(t *testing.T) {
 	frame()
 	if p := s.picker.list.Position; p.First != 1 || p.Offset != 0 {
 		t.Fatalf("Down didn't bring the selection back into view: %+v", p)
+	}
+}
+
+// On macOS the window asks for its cursor again after it got the focus
+// back: one frame computes the arrow (CursorAllScroll), the next the
+// cursor under the pointer.
+func TestCursorIsAskedForAgainOnMac(t *testing.T) {
+	s := New(Options{Theme: theme.Default(true), Mac: true})
+	var r input.Router
+	ops := new(op.Ops)
+	var tag int
+	frame := func() {
+		ops.Reset()
+		gtx := layout.Context{Ops: ops, Source: r.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Exact(image.Pt(800, 600))}
+		// An area under the shell with the I-beam, as an editor's.
+		area := clip.Rect{Max: image.Pt(800, 600)}.Push(ops)
+		pointer.CursorText.Add(ops)
+		event.Op(ops, &tag)
+		area.Pop()
+		s.Layout(gtx)
+		r.Frame(ops)
+	}
+	frame()
+	r.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: f32.Pt(400, 300)})
+	frame()
+	if c := r.Cursor(); c != pointer.CursorText {
+		t.Fatalf("cursor %v, want the I-beam", c)
+	}
+	s.Bus.Publish(WindowFocus{Focused: true})
+	frame()
+	if c := r.Cursor(); c != pointer.CursorAllScroll {
+		t.Fatalf("after the focus came back: cursor %v, want the one-frame arrow", c)
+	}
+	frame()
+	if c := r.Cursor(); c != pointer.CursorText {
+		t.Fatalf("a frame later: cursor %v, want the I-beam again", c)
 	}
 }

@@ -98,7 +98,12 @@ type Shell struct {
 
 	pointerTag int
 	pointer    image.Point // the last pointer position, window coordinates
-	keyCapture bool        // SetKeyCapture: no shortcuts are dispatched
+	// pointerOut: the pointer left the window. cursorKick: draw one frame
+	// with the arrow over the window (macOS, kickCursor).
+	pointerOut bool
+	cursorKick bool
+	kickTag    int
+	keyCapture bool // SetKeyCapture: no shortcuts are dispatched
 
 	mu   sync.Mutex
 	clip *string
@@ -124,6 +129,14 @@ func New(o Options) *Shell {
 	s.tabs.init(s)
 	s.panels.init(s)
 	s.registerOwnCommands()
+	if o.Mac {
+		Subscribe(s.Bus, func(e WindowFocus) {
+			if e.Focused {
+				s.cursorKick = true
+				s.Invalidate()
+			}
+		})
+	}
 	return s
 }
 
@@ -308,7 +321,32 @@ func (s *Shell) Layout(gtx C) D {
 	if !dispatched {
 		s.lateKeys(gtx)
 	}
+	s.kickCursor(gtx, size)
 	return D{Size: size}
+}
+
+// kickCursor makes macOS show the cursor the window asks for again, after
+// the window got the focus back or the pointer came back into it. AppKit
+// shows the arrow over other windows and the title bar, and Gio sets the
+// cursor only when the one it computes changes (gioui.org/app window.go
+// and os_darwin.go windowSetCursor; its gio_onFocus re-set is skipped for
+// that reason), so the editor's I-beam or a button's hand didn't come
+// back. One frame over the whole window with CursorAllScroll, which Gio
+// draws as the arrow on macOS (os_macos.m gio_setCursor), changes the
+// computed cursor and back, and Gio sets it again; pointer events pass
+// through.
+func (s *Shell) kickCursor(gtx C, size image.Point) {
+	if !s.cursorKick {
+		return
+	}
+	s.cursorKick = false
+	area := clip.Rect{Max: size}.Push(gtx.Ops)
+	pass := pointer.PassOp{}.Push(gtx.Ops)
+	pointer.CursorAllScroll.Add(gtx.Ops)
+	event.Op(gtx.Ops, &s.kickTag)
+	pass.Pop()
+	area.Pop()
+	gtx.Execute(op.InvalidateCmd{})
 }
 
 // keysHeld says an overlay or a key capture has the keyboard: no shortcut
@@ -385,11 +423,22 @@ func (s *Shell) focusScope() Scope {
 // where it is.
 func (s *Shell) trackPointer(gtx C, size image.Point) {
 	for {
-		ev, ok := gtx.Event(pointer.Filter{Target: &s.pointerTag, Kinds: pointer.Move | pointer.Press | pointer.Drag | pointer.Release})
+		ev, ok := gtx.Event(pointer.Filter{Target: &s.pointerTag, Kinds: pointer.Move | pointer.Press | pointer.Drag | pointer.Release | pointer.Enter | pointer.Leave})
 		if !ok {
 			break
 		}
 		if pe, ok := ev.(pointer.Event); ok {
+			switch pe.Kind {
+			case pointer.Leave:
+				s.pointerOut = true
+				continue
+			case pointer.Enter:
+				if s.pointerOut && s.Mac {
+					s.cursorKick = true
+					s.Invalidate()
+				}
+				s.pointerOut = false
+			}
 			s.pointer = pe.Position.Round()
 		}
 	}

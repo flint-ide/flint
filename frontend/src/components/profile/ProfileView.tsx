@@ -3,6 +3,7 @@ import { ClipboardSetText } from '../../wails/runtime'
 import { showToast } from '../../store/dialog'
 import { useEditor } from '../../store/editor'
 import { revealProfile, selectProfileFile, selectSampleType, useProfile } from '../../store/profile'
+import { ChevronDown } from '@flint-ide/ui/icons'
 import { Dropdown } from '../ui/Dropdown'
 import { Select } from '../ui/Select'
 import { TopTable } from './TopTable'
@@ -111,7 +112,8 @@ export function ProfileView({ profileId }: Props) {
             ]}
             trigger={(t) => (
               <Button {...t} variant="ghost" size="sm" title={`Raw profile: ${file.path} (go tool pprof)`}>
-                Raw .pprof ⌄
+                Raw .pprof
+                <ChevronDown data-icon="inline-end" aria-hidden />
               </Button>
             )}
           />

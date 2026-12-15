@@ -794,3 +794,11 @@ button.fui-ctx-ring:hover { background: var(--bg-hover); }
 .fui-mention-status svg { flex: none; width: 12px; height: 12px; }
 /* An older query's rows while the search for the current one runs: shown, but dimmed and not pickable. */
 .fui-mention-popup [data-stale] { opacity: 0.5; }
+
+/* Menu arrow: down while closed, up while open. Any trigger carrying a ChevronDown as its trailing
+   icon (aria-expanded from Dropdown/Popover, data-popup-open from Base UI) or the kit Select's arrow.
+   Collapsibles rotate their own indicator and have no data-icon, so they are not matched. */
+:is([aria-expanded='true'], [data-popup-open]) > svg[data-icon='inline-end']:last-child,
+[data-slot='select-trigger']:is([aria-expanded='true'], [data-popup-open]) > :last-child svg {
+  transform: rotate(180deg);
+}

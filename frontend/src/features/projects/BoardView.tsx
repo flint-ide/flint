@@ -23,7 +23,7 @@ import { followProjects, loadProject, openImportIssues, openProject, openNewItem
 import { Dropdown } from '../../components/ui/Dropdown'
 import { Button, IconButton, ViewToolbar } from '@flint-ide/ui'
 import { CountBadge, MarkerBadge } from '../../components/tasks/badges'
-import { Plus, RefreshCw } from '@flint-ide/ui/icons'
+import { ChevronDown, Plus, RefreshCw } from '@flint-ide/ui/icons'
 
 /** The Board tab: one column per status; a card can be dragged to another column or moved with its Status menu. */
 export function BoardView({ tab, active }: { tab: ContributedTab; active: boolean }) {
@@ -88,7 +88,10 @@ export function BoardView({ tab, active }: { tab: ContributedTab; active: boolea
             { label: 'Refresh from Issues', disabled: project.oldFormat, onSelect: () => void refreshIssues(folder) },
           ]}
           trigger={(t) => (
-            <Button variant="ghost" size="sm" {...t} title="Import issues from GitHub, or update the linked items from them">Issues ⌄</Button>
+            <Button variant="ghost" size="sm" {...t} title="Import issues from GitHub, or update the linked items from them">
+              Issues
+              <ChevronDown data-icon="inline-end" aria-hidden />
+            </Button>
           )}
         />
         <IconButton variant="ghost" size="sm" aria-label="Refresh" title="Refresh" onClick={() => void loadProject(folder)}>

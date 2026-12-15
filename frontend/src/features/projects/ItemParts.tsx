@@ -3,6 +3,7 @@ import { agentLabel } from '../../lib/agentDefs'
 import { useAgentDefs } from '../../store/agentDefs'
 import { activeRoot } from '../../store/activeRoot'
 import { BrowserOpenURL } from '../../wails/runtime'
+import { ChevronDown } from '@flint-ide/ui/icons'
 import { Dropdown } from '../../components/ui/Dropdown'
 import {
   agentText,
@@ -206,7 +207,10 @@ function ItemActions({ project, item }: { project: ProjectData; item: ItemInfo }
           onSelect: () => item.status !== s && void setStatus(project.path, item.id, s),
         }))}
         trigger={(t) => (
-          <Button variant="ghost" size="sm" {...t} title="Set the item's status">Status ⌄</Button>
+          <Button variant="ghost" size="sm" {...t} title="Set the item's status">
+            Status
+            <ChevronDown data-icon="inline-end" aria-hidden />
+          </Button>
         )}
       />
     </>

@@ -1,7 +1,6 @@
 package extviews
 
 import (
-	"flint/nativeui/hand"
 	"image"
 	"strings"
 	"sync"
@@ -16,6 +15,8 @@ import (
 	"gioui.org/widget/material"
 	"gioui.org/x/component"
 	"golang.org/x/exp/shiny/materialdesign/icons"
+
+	"flint/nativeui/hand"
 )
 
 // The toolbar (protocol.md, "Toolbar"): controls between a view's header and

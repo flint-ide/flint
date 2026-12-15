@@ -9,7 +9,6 @@ package files
 // and the name's stem selected (stemRange).
 
 import (
-	"flint/nativeui/hand"
 	"fmt"
 	"image"
 	"path/filepath"
@@ -25,6 +24,7 @@ import (
 	"flint/internal/agentsession"
 	"flint/internal/workspace"
 	"flint/nativeui/agents/agentreq"
+	"flint/nativeui/hand"
 	"flint/nativeui/shell"
 	"flint/nativeui/terminals"
 	"flint/nativeui/widgets/tree"

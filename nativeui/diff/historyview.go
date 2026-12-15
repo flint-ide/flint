@@ -1,8 +1,6 @@
 package diff
 
 import (
-	"flint/nativeui/wheel"
-
 	"image"
 	"path/filepath"
 
@@ -16,6 +14,7 @@ import (
 	"gioui.org/widget"
 
 	"flint/internal/git"
+	"flint/nativeui/wheel"
 )
 
 // HistoryView is a file's history (HistoryView.tsx): the commits touching

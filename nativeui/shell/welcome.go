@@ -1,7 +1,6 @@
 package shell
 
 import (
-	"flint/nativeui/hand"
 	"image"
 	"path/filepath"
 	"slices"
@@ -10,6 +9,8 @@ import (
 	"gioui.org/text"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
+
+	"flint/nativeui/hand"
 )
 
 // Welcome is what the editor area shows with no tab open

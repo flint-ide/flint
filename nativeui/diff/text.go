@@ -1,7 +1,6 @@
 package diff
 
 import (
-	"flint/nativeui/hand"
 	"image"
 	"image/color"
 	"math"
@@ -21,6 +20,7 @@ import (
 	"golang.org/x/image/math/fixed"
 
 	"flint/nativeui/editor/syntax"
+	"flint/nativeui/hand"
 	"flint/nativeui/theme"
 )
 

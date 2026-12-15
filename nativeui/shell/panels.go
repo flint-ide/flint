@@ -1,7 +1,6 @@
 package shell
 
 import (
-	"flint/nativeui/hand"
 	"fmt"
 	"image"
 	"slices"
@@ -14,6 +13,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"flint/nativeui/hand"
 	"flint/nativeui/widgets/split"
 )
 

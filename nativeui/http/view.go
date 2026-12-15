@@ -1,7 +1,6 @@
 package httpclient
 
 import (
-	"flint/nativeui/hand"
 	"gioui.org/io/key"
 	"image"
 	"image/color"
@@ -19,6 +18,7 @@ import (
 	"flint/internal/httpfile"
 	"flint/nativeui/editor"
 	"flint/nativeui/editor/syntax"
+	"flint/nativeui/hand"
 	"flint/nativeui/shell"
 	"flint/nativeui/widgets/controls"
 )

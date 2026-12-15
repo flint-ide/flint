@@ -3,7 +3,6 @@ package extviews
 import (
 	"context"
 	"encoding/json"
-	"flint/nativeui/hand"
 	"slices"
 	"sync"
 	"time"
@@ -12,6 +11,8 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"golang.org/x/exp/shiny/materialdesign/icons"
+
+	"flint/nativeui/hand"
 )
 
 var refreshIcon = sync.OnceValue(func() *widget.Icon {

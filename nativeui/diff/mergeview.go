@@ -1,7 +1,6 @@
 package diff
 
 import (
-	"flint/nativeui/hand"
 	"image"
 	"image/color"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"flint/internal/git"
 	"flint/nativeui/editor"
 	"flint/nativeui/editor/buffer"
+	"flint/nativeui/hand"
 )
 
 // MergeView is the merge editor (MergeView.tsx): the conflicted file as git

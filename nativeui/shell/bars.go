@@ -1,7 +1,6 @@
 package shell
 
 import (
-	"flint/nativeui/hand"
 	"image"
 	"slices"
 
@@ -9,6 +8,8 @@ import (
 	"gioui.org/op"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
+
+	"flint/nativeui/hand"
 )
 
 // The status bar (StatusBar.tsx) and the title bar (TitleBar.tsx) hold

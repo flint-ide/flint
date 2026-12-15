@@ -21,7 +21,6 @@ package editor
 // skipped.
 
 import (
-	"flint/nativeui/hand"
 	"image"
 	"image/color"
 	"regexp"
@@ -38,6 +37,7 @@ import (
 	"gioui.org/widget"
 
 	"flint/nativeui/editor/buffer"
+	"flint/nativeui/hand"
 )
 
 // SearchQuery is the find panel's query (CodeMirror's SearchQuery spec).

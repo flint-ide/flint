@@ -1,8 +1,6 @@
 package markdown
 
 import (
-	"flint/nativeui/wheel"
-
 	"image"
 	"io"
 	"strings"
@@ -14,6 +12,8 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
+
+	"flint/nativeui/wheel"
 )
 
 const (

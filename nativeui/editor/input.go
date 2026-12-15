@@ -1,8 +1,6 @@
 package editor
 
 import (
-	"flint/nativeui/wheel"
-
 	"image"
 	"io"
 	"strings"
@@ -19,6 +17,7 @@ import (
 	"gioui.org/op/clip"
 
 	"flint/nativeui/editor/buffer"
+	"flint/nativeui/wheel"
 )
 
 // doubleClickDuration is the longest pause between the clicks of a double or

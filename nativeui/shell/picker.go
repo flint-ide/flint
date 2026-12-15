@@ -1,7 +1,6 @@
 package shell
 
 import (
-	"flint/nativeui/hand"
 	"image"
 	"slices"
 
@@ -14,6 +13,8 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
+
+	"flint/nativeui/hand"
 )
 
 // A picker is the palette-shaped list over the window (the web UI's Modal

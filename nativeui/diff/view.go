@@ -1,8 +1,6 @@
 package diff
 
 import (
-	"flint/nativeui/wheel"
-
 	"image"
 	"image/color"
 	"math"
@@ -19,6 +17,7 @@ import (
 
 	"flint/nativeui/editor"
 	"flint/nativeui/theme"
+	"flint/nativeui/wheel"
 )
 
 // DiffView shows the diff of two versions of a file (DiffView.tsx): HEAD

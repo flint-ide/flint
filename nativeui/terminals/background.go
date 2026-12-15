@@ -6,11 +6,11 @@ package terminals
 // the ones no tab shows; Attach opens one in a tab, End stops its shell.
 
 import (
-	"flint/nativeui/hand"
 	"gioui.org/layout"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"flint/nativeui/hand"
 	"flint/nativeui/shell"
 )
 

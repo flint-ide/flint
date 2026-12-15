@@ -16,8 +16,6 @@
 package terminal
 
 import (
-	"flint/nativeui/wheel"
-
 	"image"
 	"io"
 	"runtime"
@@ -41,6 +39,7 @@ import (
 
 	"flint/nativeui/terminal/vt"
 	"flint/nativeui/theme"
+	"flint/nativeui/wheel"
 )
 
 // DefaultLineHeight is the cell height as a multiple of the font height:

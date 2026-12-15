@@ -1,7 +1,6 @@
 package search
 
 import (
-	"flint/nativeui/hand"
 	"image"
 	"image/color"
 	"path/filepath"
@@ -14,6 +13,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"flint/nativeui/hand"
 	"flint/nativeui/shell"
 	"flint/nativeui/theme"
 	"flint/nativeui/widgets/controls"

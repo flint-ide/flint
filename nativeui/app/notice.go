@@ -1,12 +1,12 @@
 package app
 
 import (
-	"flint/nativeui/hand"
 	"image"
 
 	"gioui.org/layout"
 	"gioui.org/widget/material"
 
+	"flint/nativeui/hand"
 	"flint/nativeui/shell"
 )
 

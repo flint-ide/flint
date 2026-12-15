@@ -1,7 +1,6 @@
 package extviews
 
 import (
-	"flint/nativeui/hand"
 	"image"
 	"image/color"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"gioui.org/widget/material"
 	"golang.org/x/exp/shiny/materialdesign/icons"
 
+	"flint/nativeui/hand"
 	"flint/nativeui/theme"
 )
 

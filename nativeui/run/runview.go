@@ -1,7 +1,6 @@
 package run
 
 import (
-	"flint/nativeui/hand"
 	"fmt"
 	"gioui.org/io/key"
 	"image"
@@ -22,6 +21,8 @@ import (
 	"flint/nativeui/terminal/vt"
 	"flint/nativeui/widgets/controls"
 	"flint/nativeui/widgets/split"
+
+	"flint/nativeui/hand"
 )
 
 // runScrollback is the console's scrollback (RunView.tsx: scrollback 5000).

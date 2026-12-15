@@ -1,7 +1,6 @@
 package github
 
 import (
-	"flint/nativeui/hand"
 	"image"
 	"strconv"
 	"strings"
@@ -11,6 +10,7 @@ import (
 	"gioui.org/widget/material"
 
 	"flint/nativeui/files"
+	"flint/nativeui/hand"
 	"flint/nativeui/shell"
 	"flint/nativeui/widgets/controls"
 )

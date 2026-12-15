@@ -2,7 +2,6 @@ package shell
 
 import (
 	"context"
-	"flint/nativeui/hand"
 	"image"
 	"regexp"
 	"slices"
@@ -15,6 +14,8 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
+
+	"flint/nativeui/hand"
 )
 
 // Modal dialogs: one at a time over the window, the oldest question first;

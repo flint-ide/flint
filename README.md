@@ -133,7 +133,7 @@ To run Flint:
 
 To build Flint:
 
-- Go 1.27.4+
+- Go 1.27.5+
 - Node 22+
 - macOS: Xcode Command Line Tools; Linux: `libgtk-4-dev`, `libwebkitgtk-6.0-dev`, `libx11-dev` and a C compiler (see [Building on Linux](docs/DEVELOPMENT.md#building-on-linux)); Windows: nothing more (no C compiler; see [Building on Windows](docs/DEVELOPMENT.md#building-on-windows))
 - `wails3` v3.0.0 on macOS and Linux: `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0`; on Windows (preview) the version in `go.mod` (v3.1.0): `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`

@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"flint/nativeui/hand"
 	"image"
 	"path/filepath"
 	"slices"
@@ -90,7 +91,7 @@ func (w *Welcome) layout(gtx C, s *Shell) D {
 		rows = append(rows, layout.Rigid(func(gtx C) D {
 			b := material.Button(s.Mat, &w.open, "Open folder…")
 			b.Background, b.Color = s.Color("--accent"), s.Color("--accent-fg")
-			return b.Layout(gtx)
+			return hand.Over(gtx, b.Layout)
 		}))
 		if w.Recent != nil {
 			if w.recent == nil {
@@ -106,7 +107,7 @@ func (w *Welcome) layout(gtx C, s *Shell) D {
 					w.OpenRecent(p)
 				}
 				rows = append(rows, gap(6), layout.Rigid(func(gtx C) D {
-					return c.Layout(gtx, func(gtx C) D {
+					return hand.Layout(gtx, c, func(gtx C) D {
 						return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
 							layout.Rigid(func(gtx C) D { return s.Label(gtx, filepath.Base(p), "--fg") }),
 							layout.Rigid(func(gtx C) D {
@@ -131,7 +132,7 @@ func (w *Welcome) layout(gtx C, s *Shell) D {
 					a.Run()
 				}
 				rows = append(rows, layout.Rigid(func(gtx C) D {
-					return a.click.Layout(gtx, func(gtx C) D {
+					return hand.Layout(gtx, &a.click, func(gtx C) D {
 						return layout.Inset{Top: dp(4), Bottom: dp(4)}.Layout(gtx, func(gtx C) D {
 							return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 								layout.Rigid(func(gtx C) D { return s.Label(gtx, a.Label, "--fg") }),
@@ -163,7 +164,7 @@ func (w *Welcome) layout(gtx C, s *Shell) D {
 	}
 	if w.CheckTools != nil {
 		rows = append(rows, gap(20), layout.Rigid(func(gtx C) D {
-			return w.tools.Layout(gtx, func(gtx C) D { return s.Label(gtx, "Check installed tools…", "--accent") })
+			return hand.Layout(gtx, &w.tools, func(gtx C) D { return s.Label(gtx, "Check installed tools…", "--accent") })
 		}))
 	}
 	return layout.Center.Layout(gtx, func(gtx C) D {

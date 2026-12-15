@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"flint/nativeui/hand"
 	"image"
 	"slices"
 
@@ -138,6 +139,9 @@ func (s *Shell) layoutBarItem(gtx C, e *barEntry, text, defaultColor string, hei
 	}
 	if e.OnClick == nil && e.Tooltip == nil {
 		return content(gtx)
+	}
+	if e.OnClick != nil {
+		return hand.Layout(gtx, &e.click, content)
 	}
 	return e.click.Layout(gtx, content)
 }

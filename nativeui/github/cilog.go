@@ -1,6 +1,7 @@
 package github
 
 import (
+	"flint/nativeui/hand"
 	"image"
 	"strconv"
 	"strings"
@@ -186,7 +187,7 @@ func (t *logTab) line(gtx C, n int) D {
 			if c.Clicked(gtx) {
 				t.open(link)
 			}
-			d := c.Layout(gtx, func(gtx C) D { return a.text(gtx, seg, txt{size: 12, mono: true, color: "--accent"}) })
+			d := hand.Layout(gtx, c, func(gtx C) D { return a.text(gtx, seg, txt{size: 12, mono: true, color: "--accent"}) })
 			if c.Hovered() {
 				a.s.Tooltip(t.log.Files[link.Path])
 			}

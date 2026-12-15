@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"flint/nativeui/hand"
 	"fmt"
 	"image"
 	"slices"
@@ -289,7 +290,7 @@ func (p *panels) layoutActivityBar(gtx C) D {
 		st := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
 		bg := gtx
 		bg.Constraints = layout.Exact(image.Pt(btn, btn))
-		e.click.Layout(bg, func(gtx C) D {
+		hand.Layout(bg, &e.click, func(gtx C) D {
 			r := image.Rectangle{Max: image.Pt(btn, btn)}
 			if active || e.click.Hovered() {
 				rr := gtx.Dp(6)

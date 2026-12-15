@@ -1,6 +1,7 @@
 package httpclient
 
 import (
+	"flint/nativeui/hand"
 	"gioui.org/io/key"
 	"image"
 	"image/color"
@@ -375,7 +376,7 @@ func (t *responseTab) headers(gtx C, r *httpfile.Response) D {
 				if t.headersToggle.Clicked(gtx) {
 					t.headersOpen = !t.headersOpen
 				}
-				return t.headersToggle.Layout(gtx, func(gtx C) D {
+				return hand.Layout(gtx, &t.headersToggle, func(gtx C) D {
 					gtx.Constraints.Min.X = gtx.Constraints.Max.X
 					return layout.Inset{Top: 5, Bottom: 5, Left: 12, Right: 12}.Layout(gtx, func(gtx C) D {
 						icon := "chevronRight"

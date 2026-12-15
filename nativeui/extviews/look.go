@@ -1,6 +1,7 @@
 package extviews
 
 import (
+	"flint/nativeui/hand"
 	"image"
 	"image/color"
 	"strings"
@@ -134,18 +135,24 @@ func (l *Look) caption(s string, col string) material.LabelStyle {
 	return lb
 }
 
+// button is a material button with the hand cursor over it.
+type button struct{ material.ButtonStyle }
+
+// Layout lays out the button (hand.Over).
+func (b button) Layout(gtx C) D { return hand.Over(gtx, b.ButtonStyle.Layout) }
+
 // button is a quiet button (the web UI's "ghost" variant).
-func (l *Look) button(c *widget.Clickable, s string) material.ButtonStyle {
+func (l *Look) button(c *widget.Clickable, s string) button {
 	b := material.Button(l.Mat, c, s)
 	b.Background = l.C("--bg-raised")
 	b.Color = l.C("--fg")
 	b.TextSize = l.Mat.TextSize
 	b.Inset = layout.Inset{Top: 5, Bottom: 5, Left: 10, Right: 10}
-	return b
+	return button{b}
 }
 
 // primary is the form's submit button.
-func (l *Look) primary(c *widget.Clickable, s string) material.ButtonStyle {
+func (l *Look) primary(c *widget.Clickable, s string) button {
 	b := l.button(c, s)
 	b.Background = l.C("--accent")
 	b.Color = l.C("--accent-fg")

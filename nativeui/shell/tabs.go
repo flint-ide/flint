@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"flint/nativeui/hand"
 	"fmt"
 	"image"
 	"image/color"
@@ -508,7 +509,7 @@ func (a *tabArea) layoutPlus(gtx C) D {
 		s.Tooltip("New file, scratch or terminal")
 	}
 	h := gtx.Dp(32)
-	return a.plus.Layout(gtx, func(gtx C) D {
+	return hand.Layout(gtx, &a.plus, func(gtx C) D {
 		sz := image.Pt(h, h)
 		if a.plus.Hovered() {
 			Fill(gtx, s.Color("--bg-hover"), image.Rectangle{Max: sz})

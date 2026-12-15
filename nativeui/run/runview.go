@@ -1,6 +1,7 @@
 package run
 
 import (
+	"flint/nativeui/hand"
 	"fmt"
 	"gioui.org/io/key"
 	"image"
@@ -506,7 +507,7 @@ func (dv *detailsView) layoutLine(gtx C, a *Area, key string, n testrun.Node, i 
 			if c.Clicked(gtx) {
 				a.OpenLink(key, link.Path, link.Line, n.Dir)
 			}
-			return c.Layout(gtx, func(gtx C) D { return a.mono(gtx, text, "--accent", smallSize) })
+			return hand.Layout(gtx, c, func(gtx C) D { return a.mono(gtx, text, "--accent", smallSize) })
 		}))
 		pos = l.End
 	}

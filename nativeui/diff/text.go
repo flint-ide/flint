@@ -1,6 +1,7 @@
 package diff
 
 import (
+	"flint/nativeui/hand"
 	"image"
 	"image/color"
 	"math"
@@ -357,7 +358,11 @@ func (u ui) button(gtx layout.Context, c *widget.Clickable, s string, enabled bo
 	if !enabled {
 		gtx = gtx.Disabled()
 	}
-	return c.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	lay := c.Layout
+	if enabled {
+		lay = func(gtx layout.Context, w layout.Widget) layout.Dimensions { return hand.Layout(gtx, c, w) }
+	}
+	return lay(gtx, func(gtx layout.Context) layout.Dimensions {
 		pad := gtx.Dp(8)
 		rec := op.Record(gtx.Ops)
 		g := gtx

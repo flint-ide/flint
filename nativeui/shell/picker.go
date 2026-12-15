@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"flint/nativeui/hand"
 	"image"
 	"slices"
 
@@ -462,7 +463,7 @@ func (s *Shell) pickActions(gtx C, st *pickerState, i int) D {
 				s.Tooltip(act.Tooltip)
 			}
 			return layout.Inset{Left: dp(4)}.Layout(gtx, func(gtx C) D {
-				return c.Layout(gtx, func(gtx C) D {
+				return hand.Layout(gtx, c, func(gtx C) D {
 					sz := image.Pt(gtx.Dp(20), gtx.Dp(20))
 					if c.Hovered() {
 						FillRRect(gtx, s.Color("--bg-hover"), image.Rectangle{Max: sz}, gtx.Dp(4))

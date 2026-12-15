@@ -1,6 +1,7 @@
 package search
 
 import (
+	"flint/nativeui/hand"
 	"image"
 	"image/color"
 	"path/filepath"
@@ -331,7 +332,7 @@ func (p *panel) toggle(gtx C, c *widget.Clickable, on bool, label, icon, tip str
 	if c.Hovered() {
 		s.Tooltip(tip)
 	}
-	return c.Layout(gtx, func(gtx C) D {
+	return hand.Layout(gtx, c, func(gtx C) D {
 		fg := s.Color("--fg-faint")
 		if on {
 			fg = s.Color("--accent")

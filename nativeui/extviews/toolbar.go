@@ -1,6 +1,7 @@
 package extviews
 
 import (
+	"flint/nativeui/hand"
 	"image"
 	"strings"
 	"sync"
@@ -327,7 +328,7 @@ func (tb *toolbar) buttonLayout(gtx C, l *Look, c *controlW) D {
 	if c.c.Disabled {
 		b.Color = l.C("--fg-faint")
 	}
-	return c.tip.Layout(gtx, component.DesktopTooltip(l.Mat, c.c.Label), b.Layout)
+	return c.tip.Layout(gtx, component.DesktopTooltip(l.Mat, c.c.Label), func(gtx C) D { return hand.Over(gtx, b.Layout) })
 }
 
 func (tb *toolbar) choiceLayout(gtx C, l *Look, c *controlW) D {
@@ -489,7 +490,7 @@ func (tb *toolbar) selectLayout(gtx C, l *Look, c *controlW) D {
 	}
 	opener := func(gtx C) D {
 		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(280))
-		return c.click.Layout(gtx, func(gtx C) D {
+		return hand.Layout(gtx, &c.click, func(gtx C) D {
 			return box(gtx, l, "--border", "--bg-raised", func(gtx C) D {
 				return layout.Inset{Left: 8, Right: 8, Top: 4, Bottom: 4}.Layout(gtx, func(gtx C) D {
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,

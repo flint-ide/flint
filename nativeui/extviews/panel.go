@@ -3,6 +3,7 @@ package extviews
 import (
 	"context"
 	"encoding/json"
+	"flint/nativeui/hand"
 	"slices"
 	"sync"
 	"time"
@@ -448,7 +449,7 @@ func (p *Panel) header(gtx C, l *Look, loading bool, title string) D {
 				if loading {
 					b.Color = l.C("--fg-faint")
 				}
-				return b.Layout(gtx)
+				return hand.Over(gtx, b.Layout)
 			}),
 		)
 	})

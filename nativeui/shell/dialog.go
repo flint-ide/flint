@@ -2,6 +2,7 @@ package shell
 
 import (
 	"context"
+	"flint/nativeui/hand"
 	"image"
 	"regexp"
 	"slices"
@@ -263,7 +264,7 @@ func dialogButtons(gtx C, s *Shell, d *Dialog) D {
 					b.Background = s.Color("--danger")
 				}
 			}
-			return layout.Inset{Left: dp(8)}.Layout(gtx, b.Layout)
+			return layout.Inset{Left: dp(8)}.Layout(gtx, func(gtx C) D { return hand.Over(gtx, b.Layout) })
 		})
 	}
 	children := []layout.FlexChild{layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} })}
@@ -495,12 +496,12 @@ func promptButtons(gtx C, s *Shell, cancel, ok *widget.Clickable, label string) 
 		layout.Rigid(func(gtx C) D {
 			b := material.Button(s.Mat, cancel, "Cancel")
 			b.Background, b.Color = s.Color("--bg-hover"), s.Color("--fg")
-			return b.Layout(gtx)
+			return hand.Over(gtx, b.Layout)
 		}),
 		layout.Rigid(func(gtx C) D {
 			b := material.Button(s.Mat, ok, label)
 			b.Background, b.Color = s.Color("--accent"), s.Color("--accent-fg")
-			return layout.Inset{Left: dp(8)}.Layout(gtx, b.Layout)
+			return layout.Inset{Left: dp(8)}.Layout(gtx, func(gtx C) D { return hand.Over(gtx, b.Layout) })
 		}),
 	)
 }

@@ -9,6 +9,7 @@ package files
 // and the name's stem selected (stemRange).
 
 import (
+	"flint/nativeui/hand"
 	"fmt"
 	"image"
 	"path/filepath"
@@ -694,7 +695,7 @@ func (a *Area) layoutTrustBanner(gtx shell.C) shell.D {
 					btn := material.Button(s.Mat, &b.trust, "Trust Folder")
 					btn.Background, btn.Color = s.Color("--accent"), s.Color("--accent-fg")
 					btn.Inset = layout.Inset{Top: 4, Bottom: 4, Left: 10, Right: 10}
-					return layout.Inset{Left: 10}.Layout(gtx, btn.Layout)
+					return layout.Inset{Left: 10}.Layout(gtx, func(gtx shell.C) shell.D { return hand.Over(gtx, btn.Layout) })
 				}),
 				layout.Rigid(func(gtx shell.C) shell.D {
 					if b.hide.Hovered() {

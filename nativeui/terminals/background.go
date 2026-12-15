@@ -6,6 +6,7 @@ package terminals
 // the ones no tab shows; Attach opens one in a tab, End stops its shell.
 
 import (
+	"flint/nativeui/hand"
 	"gioui.org/layout"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -96,7 +97,7 @@ func (a *Area) layoutList(gtx shell.C) shell.D {
 				b.Background, b.Color = s.Color("--accent"), s.Color("--accent-fg")
 			}
 			b.Inset = layout.Inset{Top: 4, Bottom: 4, Left: 10, Right: 10}
-			return b.Layout(gtx)
+			return hand.Over(gtx, b.Layout)
 		}
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,

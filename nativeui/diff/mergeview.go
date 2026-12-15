@@ -1,6 +1,7 @@
 package diff
 
 import (
+	"flint/nativeui/hand"
 	"image"
 	"image/color"
 	"strings"
@@ -669,7 +670,7 @@ func (v *MergeView) actionBar(gtx layout.Context, i int, c Conflict, right float
 // linkButton is the action bar's text button (--accent, the web UI's
 // button.link).
 func (v *MergeView) linkButton(gtx layout.Context, c *widget.Clickable, s string, h int) layout.Dimensions {
-	return c.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	return hand.Layout(gtx, c, func(gtx layout.Context) layout.Dimensions {
 		col := v.cfg.Theme.Color("--accent")
 		if c.Hovered() {
 			col = v.cfg.Theme.Color("--fg")

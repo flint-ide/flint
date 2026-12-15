@@ -21,6 +21,7 @@ package editor
 // skipped.
 
 import (
+	"flint/nativeui/hand"
 	"image"
 	"image/color"
 	"regexp"
@@ -955,7 +956,7 @@ func (e *Editor) button(gtx layout.Context, cl *widget.Clickable, x, y int, s st
 	h := e.panelRow()
 	defer op.Offset(image.Pt(x, y)).Push(gtx.Ops).Pop()
 	gtx.Constraints = layout.Exact(image.Pt(w, h))
-	cl.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	hand.Layout(gtx, cl, func(gtx layout.Context) layout.Dimensions {
 		bg := e.th.Color("--bg-editor")
 		if cl.Hovered() {
 			bg = e.th.Color("--bg-hover")
@@ -977,7 +978,7 @@ func (e *Editor) checkbox(gtx layout.Context, cl *widget.Clickable, x, y int, s 
 	h := e.panelRow()
 	defer op.Offset(image.Pt(x, y)).Push(gtx.Ops).Pop()
 	gtx.Constraints = layout.Exact(image.Pt(w, h))
-	cl.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	hand.Layout(gtx, cl, func(gtx layout.Context) layout.Dimensions {
 		by := (h - box) / 2
 		r := image.Rect(0, by, box, by+box)
 		fillRect(gtx.Ops, r, e.th.Color("--fg-muted"))

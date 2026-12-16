@@ -1,6 +1,15 @@
 /* Flint's composite components (ui/src). Plain CSS on Flint's variables, class
    prefix fui-; no Tailwind classes (see wunderui.input.css). */
 
+/* Everything that can be clicked gets the pointer. wunderui.css (generated, in @layer utilities)
+   sets cursor: default on menu items and list options; this rule is unlayered, so it wins, and
+   :where() keeps it weaker than any component rule that sets its own cursor. */
+:where(
+  button, a[href], summary, select, label:has(input[type='checkbox'], input[type='radio'], [role='checkbox'], [role='radio'], [role='switch']),
+  [role='button'], [role='link'], [role='tab'], [role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio'],
+  [role='option'], [role='switch'], [role='checkbox'], [role='radio'], [role='treeitem'], [data-slot='select-trigger']
+):where(:not(:disabled, [aria-disabled='true'], [data-disabled], :has(input:disabled))) { cursor: pointer; }
+
 .fui-grow { flex: 1; min-width: 0; }
 .fui-muted { color: var(--fg-muted); }
 .fui-mono { font-family: var(--font-mono); font-size: 12px; }

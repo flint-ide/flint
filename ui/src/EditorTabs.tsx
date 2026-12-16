@@ -14,6 +14,8 @@ export type EditorTab = {
   extra?: ReactNode
   /** Extra class on the tab, for a state of the app's own (e.g. a dimmed, exited terminal). */
   className?: string
+  /** Extra class on the title only, e.g. a status colour. */
+  titleClassName?: string
 }
 
 export type EditorTabsProps = {
@@ -52,7 +54,7 @@ export function EditorTabs({ tabs, active, onSelect, onClose, onContextMenu, cla
             }}
           >
             {t.icon}
-            <span className="fui-tab-title">{t.title}</span>
+            <span className={t.titleClassName ? `fui-tab-title ${t.titleClassName}` : 'fui-tab-title'}>{t.title}</span>
             {t.extra}
             {onClose && (
               <IconButton

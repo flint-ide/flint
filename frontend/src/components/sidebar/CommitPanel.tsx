@@ -20,12 +20,8 @@ import { modKey } from '../../lib/platform'
 import { Icon } from '../ui/Icon'
 import { Button, Checkbox, IconButton, PanelHeader, Textarea, TreeRow, TreeSection } from '@flint-ide/ui'
 import { Archive, ArrowDownToLine, Download, ExternalLink, RefreshCw, Sparkles, Undo2, Upload } from '@flint-ide/ui/icons'
+import { KIND_LETTER } from '../../lib/changeStatus'
 import { openMergeEditor } from '../../store/mergeEditor'
-
-const KIND_LETTER: Record<string, string> = {
-  modified: 'M', added: 'A', deleted: 'D', renamed: 'R', copied: 'C',
-  typechange: 'T', untracked: '?', conflicted: '!',
-}
 
 interface Group {
   key: string

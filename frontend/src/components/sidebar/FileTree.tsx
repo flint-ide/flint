@@ -7,6 +7,8 @@ import {
 import { rootLabels, rootOf } from '../../lib/workspaceRoots'
 import { useWorkspace } from '../../store/workspace'
 import { useEditor } from '../../store/editor'
+import { useChangeMap } from '../../store/git'
+import { KIND_LABEL, KIND_LETTER } from '../../lib/changeStatus'
 import { clearNewEntryRequest, createEntry, renameEntry, trashEntries, useNewEntryRequest, type NewKind } from '../../store/fileOps'
 import { FileIcon } from '../icons/FileIcon'
 import { openContextMenu } from '../../store/contextMenu'
@@ -28,6 +30,7 @@ export function FileTree() {
   const reloadTree = useWorkspace((s) => s.reloadTree)
   const openFile = useEditor((s) => s.openFile)
   const activeId = useEditor((s) => s.activeId)
+  const changes = useChangeMap()
 
   const [selection, setSelection] = useState<string[]>([])
   // ⇧-selection spans anchor → lead; arrows move the lead.
@@ -216,6 +219,8 @@ export function FileTree() {
             const { entry, expanded: isOpen, isRoot } = d.row
             const renaming = edit?.kind === 'rename' && edit.path === entry.path
             const active = activeId === `file:${entry.path}`
+            const change = changes.get(entry.path)
+            const changeLabel = change && (entry.isDir ? 'Contains changes' : (KIND_LABEL[change] ?? change))
             return (
               <TreeRow
                 key={entry.path}
@@ -229,9 +234,11 @@ export function FileTree() {
                 file={!entry.isDir}
                 twisty={entry.isDir ? (isOpen ? 'open' : 'closed') : 'none'}
                 icon={<FileIcon name={entry.name} isDir={entry.isDir} open={isOpen} />}
+                className={change ? `change-${change}` : undefined}
+                badge={change && !entry.isDir && !renaming ? <span className={`change-kind ${change}`} aria-label={changeLabel}>{KIND_LETTER[change] ?? '?'}</span> : undefined}
                 onClick={(e) => !renaming && onRowClick(e, entry)}
                 onContextMenu={(e) => onContextMenu(e, entry)}
-                title={entry.path}
+                title={changeLabel ? `${entry.path}\n${changeLabel}` : entry.path}
                 label={
                   renaming ? (
                     <InlineName

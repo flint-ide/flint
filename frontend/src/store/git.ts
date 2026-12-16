@@ -9,6 +9,7 @@ import { useWorkspace } from './workspace'
 import { isWithin } from '../lib/fileTree'
 import { followedRoot } from './activeRoot'
 import { useEditor } from './editor'
+import { changeMap, type ChangeMap } from '../lib/changeStatus'
 import { pullSummary, pullTargets, type PullFailure } from '../lib/pullTargets'
 
 export type FileChange = git.FileChange
@@ -289,6 +290,19 @@ function repoStatuses(s: Pick<GitState, 'root' | 'status' | 'repos'>): { root: s
   if (s.repos.length > 1) return s.repos.map((r) => ({ root: r.root, status: r.root === s.root ? (s.status ?? r.status) : r.status }))
   return s.root && s.status ? [{ root: s.root, status: s.status }] : []
 }
+
+let changeCache: { root: string | null; status: GitStatus | null; repos: RepoView[]; map: ChangeMap } | null = null
+
+/** Changed paths of every repository (file tree, tabs); rebuilt only when the status objects change. */
+export function selectChangeMap(s: Pick<GitState, 'root' | 'status' | 'repos'>): ChangeMap {
+  const c = changeCache
+  if (c && c.root === s.root && c.status === s.status && c.repos === s.repos) return c.map
+  const map = changeMap(repoStatuses(s).map((v) => ({ root: v.root, files: v.status.files ?? [] })))
+  changeCache = { root: s.root, status: s.status, repos: s.repos, map }
+  return map
+}
+
+export const useChangeMap = (): ChangeMap => useGit(selectChangeMap)
 
 /** What Commit commits: the ticked files of each repository (one commit per repository). */
 export function commitTargets(s: Pick<GitState, 'root' | 'status' | 'repos' | 'amend' | 'isIncluded'>): RepoChanges[] {

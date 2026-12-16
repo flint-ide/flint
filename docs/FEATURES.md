@@ -100,6 +100,7 @@ Stage (a) of remote development ([design](design/remote-workspaces.md)): drive F
 - Right-click opens a context menu: New File / New Folder and Rename, edited in place (`F2` / `↵`); Move to Trash (`⌘⌫` / Delete, with confirmation, also for multiple selected items); Copy Path / Copy Relative Path; Reveal in Finder; Open in Terminal; Find in Folder; Add to Agent Chat. On test files it adds Run Tests and Debug Tests (and Profile Tests for Go); on Python, JavaScript and TypeScript files, Debug File; inside a repository, Show History; on changed files, Show Diff and Rollback.
 - This is the same context menu used by the terminal and the editor gutter (`openContextMenu`).
 - Open tabs (including file history tabs) and breakpoints follow a rename. Tabs of deleted files are closed.
+- Changed files show their git status like in VS Code: coloured name and a letter (M, A, U, …) in the tree, coloured title on the editor tab; folders with changes inside are coloured too (conflict, then modified, then new).
 
 ### Multiple folders in one window
 
@@ -358,6 +359,7 @@ An agent chat can start other agent chats in the same folder, send them messages
 - Commit panel (`⌘K`) with checkboxes, Amend, Commit and Push, and Rollback. Side-by-side diff in a tab.
 - The ↶ button on the "Changes" and "Unversioned Files" group headers rolls back all ticked files of that group at once. For unversioned files this deletes them from disk, after a confirmation ("Delete N unversioned files?").
 - Changed-line markers in the gutter, which also show what the agent touched.
+  - Click a marker to see the line's version at HEAD and **Revert Change** it; the revert is an ordinary edit (⌘Z undoes it, the file stays unsaved, not offered in read-only editors).
 - Branch widget in the status bar: checkout, new branch, fetch, pull, push (`⇧⌘K`).
 - **Update Repository (pull)**: from the palette, the ⤓ button in the Commit panel, or the Branches popup. With one repository the pull starts at once. With several repositories in the workspace (like "Attach project" in IntelliJ) a chooser lists each one by folder name, with its branch and the number of commits to pull. The repository shown in the Commit panel is preselected, and an **All Projects** entry updates every repository in turn. Arrow keys and Enter work in the chooser.
 - A commit during a merge includes the whole index.

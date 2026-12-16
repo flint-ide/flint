@@ -31,6 +31,8 @@ import { formatKeys } from '../../lib/commands'
 import { machineBadge, machineLabel, tabBanner } from '../../lib/machines'
 import { newTerminalOnMachine, useMachines } from '../../store/machines'
 import { useSettings } from '../../store/settings'
+import { useChangeMap } from '../../store/git'
+import { KIND_LABEL } from '../../lib/changeStatus'
 
 // CodeMirror, the SQL console and the agent chat load on first use, keeping startup
 // to the layout plus the terminal.
@@ -115,6 +117,7 @@ export function EditorArea() {
   const tabs = useEditor((s) => s.tabs)
   const activeId = useEditor((s) => s.activeId)
   const hidden = useEditor((s) => s.hidden)
+  const changes = useChangeMap()
   const setActive = useEditor((s) => s.setActive)
   // Only which terminals exited (a string, so retitles and cwd changes don't re-render the tabs).
   const exited = useTerminal((s) => exitedTerminals(s.tabs))
@@ -144,7 +147,8 @@ export function EditorArea() {
             title: tab.title,
             icon: <TabIcon tab={tab} debugActive={debugActive} />,
             dirty: tab.dirty,
-            tip: tab.kind === 'file' ? tab.path : tab.kind === 'remote-file' ? remoteTip(tab) : tab.title,
+            tip: tab.kind === 'file' ? (changes.has(tab.path) ? `${tab.path}\n${KIND_LABEL[changes.get(tab.path)!]}` : tab.path) : tab.kind === 'remote-file' ? remoteTip(tab) : tab.title,
+            titleClassName: tab.kind === 'file' && changes.has(tab.path) ? `change-${changes.get(tab.path)}` : undefined,
             extra: <TabBadges tab={tab} />,
             className: tab.kind === 'terminal' && exited.split('\n').includes(tab.termId) ? 'exited' : undefined,
           }))}

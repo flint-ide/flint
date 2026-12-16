@@ -1156,6 +1156,9 @@ button.small {
   white-space: nowrap;
   cursor: default;
 }
+.plan-item > .plan-row {
+  cursor: pointer;
+}
 .plan-item > .plan-row:hover {
   background: var(--bg-hover);
 }
@@ -1775,6 +1778,10 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   color: var(--fg-faint);
   text-decoration: line-through;
 }
+/* A status colour on a file row beats the list's file colour. */
+.fui-tree-row[data-file][class*='change-'] .fui-tree-label {
+  color: inherit;
+}
 .change-kind.untracked,
 .change-untracked {
   color: var(--untracked);
@@ -2047,10 +2054,23 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
 }
 
 .cm-git-gutter {
-  width: 4px;
+  /* 8px to click on, 4px painted; the negative margins keep the text where it was. */
+  width: 8px;
+  margin: 0 -2px;
 }
 .cm-git-gutter .cm-gutterElement {
-  padding: 0 !important;
+  padding: 0 2px !important;
+  background-clip: content-box;
+}
+.cm-git-gutter .cm-git-added,
+.cm-git-gutter .cm-git-modified,
+.cm-git-gutter .cm-git-deleted {
+  cursor: pointer;
+}
+.cm-git-gutter .cm-git-added:hover,
+.cm-git-gutter .cm-git-modified:hover,
+.cm-git-gutter .cm-git-deleted:hover {
+  filter: brightness(1.35);
 }
 .cm-git-added {
   background: var(--git-added);
@@ -2060,6 +2080,25 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
 }
 .cm-git-deleted {
   background: linear-gradient(to bottom, var(--git-deleted) 0 3px, transparent 3px);
+}
+.cm-git-change {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 480px;
+  padding: 6px;
+  font: 12px/1.45 var(--font-mono);
+}
+.cm-git-change-old {
+  margin: 0;
+  max-height: 160px;
+  overflow: auto;
+  color: var(--fg-muted);
+  white-space: pre;
+}
+.cm-git-change button {
+  align-self: flex-start;
+  cursor: pointer;
 }
 
 /* Annotate (git blame): IntelliJ-style column left of the line numbers. */
@@ -2452,7 +2491,7 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   gap: 8px;
   padding: 4px 8px 4px 4px;
   border-radius: 8px;
-  cursor: default;
+  cursor: pointer;
   white-space: nowrap;
   min-height: 28px;
   font-weight: 500;
@@ -2461,6 +2500,7 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   background: var(--bg-page);
 }
 .dd-item.disabled {
+  cursor: default;
   opacity: 0.45;
 }
 .dd-item.danger .dd-label {
@@ -2711,6 +2751,7 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   background: var(--bg-active);
 }
 .test-twisty {
+  cursor: pointer;
   width: 12px;
   flex: none;
   color: var(--fg-faint);
@@ -4965,6 +5006,7 @@ button.wf-node:focus-visible {
 .cm-pr-gutter .cm-gutterElement {
   width: 14px;
   text-align: center;
+  cursor: pointer;
 }
 .cm-pr-plus {
   display: inline-block;

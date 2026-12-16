@@ -300,6 +300,11 @@
 }
 .fui-tree-hint b { color: var(--accent); font-weight: 600; }
 .fui-tree-actions { margin-left: auto; display: none; align-items: center; gap: 2px; }
+/* Smaller than the 22 px row, so a button's hover background stays inside it. */
+.fui-tree-actions :is([data-slot='button'], [data-slot='icon-button']) { height: 20px; min-height: 20px; }
+.fui-tree-actions [data-slot='button'] { padding: 0 6px; }
+.fui-tree-actions [data-slot='icon-button'] { width: 20px; }
+.fui-tree-actions [data-slot='icon-button'] svg { width: 14px; height: 14px; }
 .fui-tree-badge { margin-left: auto; flex: none; display: inline-flex; }
 /* Count: a section's, a column's or a row's number, small and muted, not a pill, so the heads stay quiet. */
 .fui-count { padding: 0 2px; font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--fg-muted); }
@@ -402,6 +407,9 @@
   width: 14px;
   height: 14px;
 }
+/* The kit's IconButton has fixed sizes (size-8, size-9) instead of --control-*. :where() lets a component's own size win. */
+:where([data-density='ide'] [data-slot='icon-button'].size-8) { width: var(--control-sm); height: var(--control-sm); }
+:where([data-density='ide'] [data-slot='icon-button'].size-9) { width: var(--control-md); height: var(--control-md); }
 
 /* IDE density for WunderUI's form, empty state, table and settings parts (their
    Tailwind sizes are layered, so these unlayered rules win). Forms: 12 px muted

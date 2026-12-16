@@ -406,6 +406,8 @@ kbd:where(:not([data-slot], [data-slot] *), .modal :not([data-slot], .modal [dat
 /* Panel buttons: the kit's ghost IconButton; the open panel's stays lit. */
 .activity {
   position: relative;
+  width: 32px;
+  height: 32px;
   font-size: 16px;
   color: var(--fg-faint);
 }

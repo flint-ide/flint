@@ -23,6 +23,7 @@ import { describeRunCommand, describeTestRequest, failedExit, runExitPrompt } fr
 import { runSummary } from '../lib/alerts'
 import { alertDone } from './alerts'
 import { parseRunAdoption } from '../lib/runAdopt'
+import { afterClose, shownRunKey } from '../lib/runPanel'
 
 // Run configurations (.flint/run.json + detected ones) and test runs. Every
 // action is a plain exported function so the toolbar, shortcuts, the editor
@@ -61,7 +62,7 @@ export interface RunSession {
   exit: RunExit | null
   tests: TestTree
   startedAt: number
-  /** Rerun of a custom test launch (profiling); plain runs rerun `request`. */
+  /** Rerun of a custom launch (profiling, a run without saving); plain runs rerun `request` or the saved configuration. */
   again?: () => Promise<void>
 }
 
@@ -97,12 +98,17 @@ interface RunState {
   sessions: Record<string, RunSession>
   /** Session that Stop / Rerun act on when none is given. */
   lastKey: string | null
+  /** The panel under the editor; its sessions are `sessions` and `shownKey` is the one in front. */
+  panelOpen: boolean
+  shownKey: string | null
   /** Open configuration dialog: the draft and the id it replaces (null: new). */
   editing: { config: RunConfig; replaces: string | null } | null
 }
 
 export const TESTS_KEY = 'tests'
-export const runTabId = (key: string) => `run:${key}`
+/** What a "run finished" notification carries back (notification:open), to show that session. */
+export const runAlertId = (key: string) => `run:${key}`
+export const runKeyOfAlert = (id: string) => (id.startsWith('run:') ? id.slice(4) : null)
 /** Session key of a configuration; ids are only unique within one folder. */
 export const configKey = (root: string, id: string) => `cfg:${id}@${root}`
 
@@ -115,8 +121,27 @@ export const useRun = createStore<RunState>(() => ({
   selected: {},
   sessions: {},
   lastKey: null,
+  panelOpen: false,
+  shownKey: null,
   editing: null,
 }))
+
+/** Opens the panel on a session; the editor's active tab stays. */
+export function showRun(key: string): void {
+  if (useRun.getState().sessions[key]) useRun.setState({ panelOpen: true, shownKey: key })
+}
+
+export function hideRunPanel(): void {
+  useRun.setState({ panelOpen: false })
+}
+
+/** Hides the panel, or shows it again on the session in front (its output is kept while hidden). */
+export function toggleRunPanel(): void {
+  const s = useRun.getState()
+  if (s.panelOpen) return hideRunPanel()
+  const key = shownRunKey(Object.keys(s.sessions), s.shownKey)
+  if (key) showRun(key)
+}
 
 // ---------- configurations ----------
 
@@ -226,9 +251,27 @@ export async function runSelected(): Promise<void> {
 export async function runConfiguration(config: RunConfig, root: string | null = useRun.getState().root): Promise<void> {
   if (!root) return
   selectRunConfig(config.id, root)
-  await startSession(
+  await launchConfig(config, root)
+}
+
+/** Stands in for the id of a configuration that was never saved (Go requires one). */
+export const UNSAVED_RUN_ID = 'unsaved'
+
+/**
+ * Runs config as it is in the dialog without writing it to .flint/run.json (the file is
+ * committed: one-off variables stay out of it). The selection is left alone, and `again`
+ * keeps Rerun on these values instead of the saved configuration's.
+ */
+export async function runUnsaved(config: RunConfig, root: string | null = useRun.getState().root): Promise<void> {
+  if (!root) return
+  const once = runconfig.Config.createFrom({ ...config, id: config.id || UNSAVED_RUN_ID })
+  await launchConfig(once, root, () => runUnsaved(once, root))
+}
+
+function launchConfig(config: RunConfig, root: string, again?: () => Promise<void>): Promise<void> {
+  return startSession(
     configKey(root, config.id),
-    { kind: 'config', title: config.name, config, root, bases: [resolvePath(root, config.cwd || '.')] },
+    { kind: 'config', title: config.name, config, root, bases: [resolvePath(root, config.cwd || '.')], again },
     async (runId, cols, rows) => {
       await RunAPI.Start(runId, root, runconfig.Config.createFrom(config), cols, rows)
       return config.name
@@ -320,7 +363,7 @@ export function canFixRunExit(session: RunSession | undefined | null): session i
   return session.kind === 'config' || failedNodes(session.tests).length === 0
 }
 
-/** The session "Fix Failed Run with Agent" acts on: the active run tab, else the last run. */
+/** The session "Fix Failed Run with Agent" acts on: the one in the open panel, else the last run. */
 export function fixableRunKey(): string | null {
   const key = currentKey()
   return key && canFixRunExit(useRun.getState().sessions[key]) ? key : null
@@ -380,7 +423,7 @@ export async function rerun(key: string | null = currentKey()): Promise<void> {
   }
 }
 
-/** Closes a run tab, stopping its process. */
+/** Closes a session's tab in the panel, stopping its process. */
 export async function closeRunSession(key: string): Promise<void> {
   const session = useRun.getState().sessions[key]
   if (session?.running) await RunAPI.Stop(session.runId).catch(() => undefined)
@@ -391,17 +434,15 @@ export async function closeRunSession(key: string): Promise<void> {
   sizes.delete(key)
   useRun.setState((s) => {
     const { [key]: _, ...sessions } = s.sessions
-    return { sessions, lastKey: s.lastKey === key ? null : s.lastKey }
+    const shownKey = afterClose(Object.keys(s.sessions), key, s.shownKey)
+    return { sessions, shownKey, panelOpen: s.panelOpen && shownKey !== null, lastKey: s.lastKey === key ? null : s.lastKey }
   })
-  useEditor.getState().closeTab(runTabId(key))
 }
 
-/** The session Stop / Rerun target: the active run tab, else the last started one. */
+/** The session Stop / Rerun target: the one in the open panel, else the last started one. */
 export function currentKey(): string | null {
-  const { activeId } = useEditor.getState()
-  const { sessions, lastKey } = useRun.getState()
-  const active = activeId?.startsWith('run:') ? activeId.slice(4) : null
-  return active && sessions[active] ? active : lastKey
+  const { sessions, lastKey, panelOpen, shownKey } = useRun.getState()
+  return panelOpen && shownKey && sessions[shownKey] ? shownKey : lastKey
 }
 
 /** Process ids → the session (key) they belong to. */
@@ -440,12 +481,11 @@ async function startSession(
   const session: RunSession = { key, runId, running: true, exit: null, tests: emptyTree, startedAt: Date.now(), ...base }
   useRun.setState((s) => ({ sessions: { ...s.sessions, [key]: session }, lastKey: key }))
   notifyResults()
-  useEditor.getState().openRun(key, base.title)
+  showRun(key)
   const size = sizes.get(key) ?? { cols: 120, rows: 30 }
   try {
     const title = await start(runId, size.cols, size.rows)
     if (title && title !== base.title) updateSession(key, runId, () => ({ title }))
-    if (title) useEditor.getState().openRun(key, title, true)
   } catch (err) {
     const message = errorMessage(err)
     writeConsole(key, new TextEncoder().encode(`\x1b[31m${message}\x1b[0m\r\n`))
@@ -457,7 +497,7 @@ async function startSession(
 
 /**
  * Shows a run the backend started by itself (an agent's run_tests or
- * run_configuration tool) in its tab, like one started here. It runs
+ * run_configuration tool) in the run panel, like one started here. It runs
  * synchronously in the event handler: the run's first output follows at once.
  */
 function adoptRun(payload: unknown): void {
@@ -472,11 +512,10 @@ function adoptRun(payload: unknown): void {
   if (prev) dropRun(prev.runId)
   runKeys.set(a.id, key)
   resetConsole(key)
-  const session: RunSession = { key, runId: a.id, running: true, exit: null, tests: emptyTree, startedAt: Date.now(), ...base }
+  const session: RunSession = { key, runId: a.id, running: true, exit: null, tests: emptyTree, startedAt: Date.now(), ...base, title: a.title || base.title }
   useRun.setState((s) => ({ sessions: { ...s.sessions, [key]: session }, lastKey: key }))
   notifyResults()
-  // In the background: the user is in the chat, and the tab is there to look at.
-  useEditor.getState().openRun(key, a.title || base.title, true)
+  // The panel stays as it is: the user is in the chat, and the session is there to look at.
 }
 
 /** Updates a session only while runId is still its current process. */
@@ -676,7 +715,7 @@ function applyRunEvent(runId: string, ev: RunEventMsg): void {
   if (key) updateSession(key, runId, () => ({ running: false, exit: ev.exit! }))
   const session = key ? useRun.getState().sessions[key] : undefined
   const summary = session && runSummary({ kind: session.kind, exit: ev.exit, tests: countTests(session.tests) })
-  if (session && summary) alertDone(session.title, summary, runTabId(session.key))
+  if (session && summary) alertDone(session.title, summary, runAlertId(session.key))
   settleExit(runId, ev.exit)
   inputs.delete(runId)
   deliver.forget(runId)

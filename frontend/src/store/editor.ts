@@ -115,15 +115,6 @@ export interface ChatTab {
   dirty: boolean // always false
 }
 
-/** Output (and test results) of a run configuration or test run; see store/run.ts. */
-export interface RunTab {
-  id: string
-  kind: 'run'
-  runKey: string
-  title: string
-  dirty: boolean // always false
-}
-
 /** The debug session (store/debug.ts); there is at most one. */
 export interface DebugTab {
   id: 'debug'
@@ -213,7 +204,6 @@ export type Tab =
   | HistoryTab
   | TerminalTab
   | ChatTab
-  | RunTab
   | DebugTab
   | ProfileTab
   | HttpTab
@@ -237,7 +227,6 @@ interface EditorState {
   openTerminal: (termId: string, title: string, background?: boolean) => void
   openChat: (sessionId: string, title: string, background?: boolean) => void
   /** Opens (or retitles and shows) a run tab; background: only retitle / add. */
-  openRun: (runKey: string, title: string, background?: boolean) => void
   openDebug: (title: string) => void
   openProfile: (profileId: string, title: string) => void
   /** page: a Settings section id to show (e.g. 'extensions'). */
@@ -332,18 +321,6 @@ export const useEditor = createStore<EditorState>((set, get) => ({
       const id = `chat:${sessionId}`
       if (s.tabs.some((t) => t.id === id)) return activate(s, id)
       const tab: ChatTab = { id, kind: 'chat', sessionId, title, dirty: false }
-      if (background) return { tabs: [...s.tabs, tab] }
-      return { tabs: insertAfterActive(s.tabs, s.activeId, tab), ...activate(s, id) }
-    }),
-
-  openRun: (runKey, title, background) =>
-    set((s) => {
-      const id = `run:${runKey}`
-      if (s.tabs.some((t) => t.id === id)) {
-        const tabs = s.tabs.map((t) => (t.id === id && t.title !== title ? { ...t, title } : t))
-        return background ? { tabs } : { tabs, ...activate(s, id) }
-      }
-      const tab: RunTab = { id, kind: 'run', runKey, title, dirty: false }
       if (background) return { tabs: [...s.tabs, tab] }
       return { tabs: insertAfterActive(s.tabs, s.activeId, tab), ...activate(s, id) }
     }),

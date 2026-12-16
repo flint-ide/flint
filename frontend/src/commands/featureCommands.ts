@@ -64,6 +64,7 @@ import {
   runTestsInPackage,
   selectedRunConfig,
   stopRun,
+  toggleRunPanel,
   useRun,
 } from '../store/run'
 
@@ -240,6 +241,10 @@ function runCommands(): Command[] {
     { id: 'run.rerun', title: 'Rerun', category: 'Run', keywords: 'restart again', when: () => !!useRun.getState().lastKey, run: () => rerun() },
     { id: 'run.stop', title: 'Stop', category: 'Run', keys: 'Mod+F2', keywords: 'kill terminate', when: running, run: () => stopRun() },
     { id: 'run.edit', title: 'Edit Configurations…', category: 'Run', keywords: 'run.json settings', when: () => !!selectedRunConfig(), run: () => editRunConfig() },
+    {
+      id: 'run.togglePanel', title: 'Toggle Run Panel', category: 'Run', keywords: 'show hide output console',
+      when: () => Object.keys(useRun.getState().sessions).length > 0, run: () => toggleRunPanel(),
+    },
     { id: 'run.new', title: 'Add Configuration…', category: 'Run', keywords: 'new run.json', run: () => newRunConfig() },
     { id: 'test.file', title: 'Run Tests in File', category: 'Run', when: () => testFile() || extensionTestFile(filePath()), run: () => runTestsInFile(filePath()!) },
     { id: 'test.package', title: 'Run Package Tests', category: 'Run', keywords: 'directory folder', when: testFile, run: () => runTestsInPackage(filePath()!) },

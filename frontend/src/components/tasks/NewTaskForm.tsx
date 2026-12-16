@@ -141,10 +141,10 @@ export function NewTaskForm() {
             </Field>
           </div>
         )}
-        <FieldDescription>
+        <p className="muted hint">
           Flint creates a branch {prefix || ''}… and a worktree for it, opens the folder here and sends the task to the agent in a new chat.{' '}
           {planNote(plan, maxParallel)}
-        </FieldDescription>
+        </p>
         {problem && <Alert size="inline" variant="negative">{problem}</Alert>}
         {error && <Alert size="inline" variant="negative">{error}</Alert>}
         <FormActions align="end">

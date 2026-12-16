@@ -66,6 +66,7 @@ export function mainItems(path: string): DropdownItem[] {
     { label: `Debug '${config.name}'`, onSelect: () => void debugMain(path) },
     ...(editable
       ? ([
+          { label: `Run '${config.name}' with Environment…`, onSelect: () => editRunConfig(config) },
           { type: 'separator' },
           { label: `${config.id.startsWith('detected:') ? 'Save' : 'Edit'} Run Configuration '${config.name}'…`, onSelect: () => editRunConfig(config) },
         ] satisfies DropdownItem[])

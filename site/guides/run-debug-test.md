@@ -62,7 +62,9 @@ The selector in the title bar shows the configurations of the active tab's folde
 - **↻ Rerun** starts it again;
 - **■ Stop** (`⌘F2`) stops it.
 
-Output appears in a tab, and `path:line` locations in it are clickable. The process runs in its own process group, so Stop also ends child processes (for example the program started by `go run` or `npm run`): Flint sends SIGINT, then SIGKILL after 3 seconds.
+Output appears in the run panel under the editor (the editor keeps its focus; click the console to type to the program), and `path:line` locations in it are clickable. The process runs in its own process group, so Stop also ends child processes (for example the program started by `go run` or `npm run`): Flint sends SIGINT, then SIGKILL after 3 seconds.
+
+Hide the panel with its ✕ button, or with "Toggle Run Panel" (palette) or **Show Run Panel** in the ▶ menu; hiding does not stop the program or lose its output. Closing a tab in the panel stops its program, and dragging the divider above the panel changes its height.
 
 With several folders in the window, each folder remembers its own selected configuration.
 
@@ -85,7 +87,7 @@ After a run, each test shows ✓ (passed), ✗ (failed) or ↷ (skipped) next to
 
 ### The Tests tab
 
-Results open in the **Tests** tab: a tree of packages and tests with status and duration, failure output with clickable locations, **Rerun failed tests**, rerun of a single test, and **Fix with agent**, which sends the failures to the agent chat. When the run fails without a failing test (the package doesn't compile, `TestMain` panics), **Fix with agent** sends the test run, how it ended and the end of its output instead.
+Results open in the **Tests** tab of the run panel: a tree of packages and tests with status and duration, failure output with clickable locations, **Rerun failed tests**, rerun of a single test, and **Fix with agent**, which sends the failures to the agent chat. When the run fails without a failing test (the package doesn't compile, `TestMain` panics), **Fix with agent** sends the test run, how it ended and the end of its output instead.
 
 Command palette entries: "Run Tests in File", "Run Package Tests", "Rerun Failed Tests", "Fix Failed Tests with Agent" and "Fix Failed Run with Agent".
 

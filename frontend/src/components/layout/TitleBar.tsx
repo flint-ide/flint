@@ -162,7 +162,7 @@ function BranchWidget() {
   const name = status.branch || `detached ${status.head.slice(0, 7)}`
   return (
     <>
-      <Button variant="ghost" className="tb-branch" onClick={() => setPopup('list')} title="Branches & worktrees">
+      <Button variant="ghost" className="tb-branch" onClick={() => setPopup('list')} aria-haspopup="dialog" aria-expanded={!!popup} title="Branches & worktrees">
         <GitBranch data-icon="inline-start" aria-hidden />
         <span className="tb-label">{name}</span>
         {status.ahead > 0 && <span className="tb-count ahead">↑{status.ahead}</span>}

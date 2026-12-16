@@ -7,6 +7,7 @@ function actions(calls: string[]): RunMenuActions {
     run: () => calls.push('run'),
     debug: () => calls.push('debug'),
     stop: () => calls.push('stop'),
+    environment: () => calls.push('environment'),
     edit: () => calls.push('edit'),
     add: () => calls.push('add'),
   }
@@ -18,7 +19,7 @@ describe('runWidgetMenu', () => {
   it('offers editing the selected configuration', () => {
     const calls: string[] = []
     const items = runWidgetMenu({ name: 'flint', running: false, debuggable: true, stoppable: false }, actions(calls))
-    assert.deepEqual(labels(items), ["Run 'flint'", "Debug 'flint'", 'Stop', '—', "Edit 'flint'…", 'Add Configuration…'])
+    assert.deepEqual(labels(items), ["Run 'flint'", "Debug 'flint'", "Run 'flint' with Environment…", 'Stop', '—', "Edit 'flint'…", 'Add Configuration…'])
     const edit = items.find((i) => 'label' in i && i.label === "Edit 'flint'…")
     assert.ok(edit && 'onSelect' in edit && edit.onSelect)
     edit.onSelect!({ altKey: false, metaKey: false })
@@ -31,7 +32,7 @@ describe('runWidgetMenu', () => {
     const debug = items[1]
     assert.ok('disabled' in debug && debug.disabled)
     assert.equal('hint' in debug && debug.hint, 'Go, Python, npm and node only')
-    const stop = items[2]
+    const stop = items[3]
     assert.ok(!('disabled' in stop && stop.disabled))
   })
 

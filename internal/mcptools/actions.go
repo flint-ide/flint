@@ -82,7 +82,7 @@ type Actor interface {
 	StartTests(root string, req testrun.Request, plan testrun.Plan) (id string, done <-chan struct{}, err error)
 	// RunConfigs lists root's saved and detected run configurations.
 	RunConfigs(root string) ([]runconfig.Config, error)
-	// StartConfig starts (or restarts) a configuration in its run tab and
+	// StartConfig starts (or restarts) a configuration in the run panel and
 	// returns the run's id.
 	StartConfig(root string, cfg runconfig.Config) (id string, err error)
 	// SendHTTP sends a prepared request of file and keeps the response in the
@@ -123,7 +123,7 @@ func (s *Sources) actionTools(cfg Config) []mcpserver.Tool {
 			Name:  ToolRunConfig,
 			Title: "Run a configuration",
 			Description: "Starts (or restarts) one of the folder's run configurations (.flint/run.json and the detected ones: Go main packages, package.json scripts, make targets) " +
-				"in Flint's run tab, by its name. It returns once the process started, with the run's id; read its output and state with " + ToolRunOutput + ". The user is asked before each start.",
+				"in Flint's run panel, by its name. It returns once the process started, with the run's id; read its output and state with " + ToolRunOutput + ". The user is asked before each start.",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 				`"name":{"type":"string","description":"Name (or id) of the run configuration, as Flint's Run toolbar shows it."}` +
 				`},"required":["name"],"additionalProperties":false}`),
@@ -132,7 +132,7 @@ func (s *Sources) actionTools(cfg Config) []mcpserver.Tool {
 		}, mcpserver.Tool{
 			Name:  ToolRunOutput,
 			Title: "Run output",
-			Description: "Recent output and state (running, or the exit code) of the runs in Flint's run tabs for this folder: run configurations and test runs. " +
+			Description: "Recent output and state (running, or the exit code) of the runs in Flint's run panel for this folder: run configurations and test runs. " +
 				"Without a run id it lists them with their last lines; pass an id for a longer tail of one.",
 			InputSchema: json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{`+
 				`"run":{"type":"string","description":"Id of one run, as %s returned it or a call without it lists."},`+
@@ -499,7 +499,7 @@ func (s *Sources) planRunConfig(_ context.Context, root string, args json.RawMes
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("Started %q in Flint's run tab (run id %s). It keeps running; read its output and whether it exited with %s {\"run\": %q}.",
+		return fmt.Sprintf("Started %q in Flint's run panel (run id %s). It keeps running; read its output and whether it exited with %s {\"run\": %q}.",
 			cfg.Name, id, ToolRunOutput, id), nil
 	}}, nil
 }
@@ -517,7 +517,7 @@ func (s *Sources) runOutput(root string, args json.RawMessage, maxLines int) (st
 	}
 	list := slices.DeleteFunc(s.Terminals.List(root), func(t TerminalInfo) bool { return t.Kind != KindRun })
 	if len(list) == 0 {
-		return "No runs for this folder in Flint's run tabs.", nil
+		return "No runs for this folder in Flint's run panel.", nil
 	}
 	return s.consoleTails(root, list, "run", in.Run, in.Lines, maxLines)
 }

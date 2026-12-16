@@ -120,7 +120,6 @@ async function captureTab(t: Tab, roots: string[]): Promise<SavedTab | null> {
         ...(useEditor.getState().hidden.includes(t.id) ? { settled: true } : {}),
       }
     }
-    case 'run':
     case 'debug':
       return null // processes are not restored; only the selected configuration is
     case 'profile':

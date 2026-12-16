@@ -67,7 +67,7 @@ function Run({ run, active }: { run: RunInfo; active: boolean }) {
                 {step.kind !== 'script' && step.kind !== 'gate' && <ChatButton run={run} index={selected} />}
                 {step.kind === 'script' && (
                   <span title={step.runTab ? 'Show the output of this step' : 'This step has not run yet'}>
-                    <Button variant="plain" size="sm" disabled={!step.runTab} onClick={() => openStepRun(step)}>Open run tab</Button>
+                    <Button variant="plain" size="sm" disabled={!step.runTab} onClick={() => openStepRun(step)}>Show output</Button>
                   </span>
                 )}
               </>

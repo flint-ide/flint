@@ -341,11 +341,6 @@ kbd:where(:not([data-slot], [data-slot] *), .modal :not([data-slot], .modal [dat
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tb-chevron {
-  color: var(--fg-faint);
-  font-size: 11px;
-  margin-top: -4px;
-}
 .tb-count {
   font-size: 11px;
 }
@@ -2608,6 +2603,24 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   opacity: 0.35;
 }
 
+.run-panel {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-editor);
+}
+.run-panel-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.run-panel-session {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
 .run-view {
   flex: 1;
   min-height: 0;

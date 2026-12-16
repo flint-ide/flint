@@ -17,6 +17,8 @@ export interface RunMenuActions {
   run: () => void
   debug: () => void
   stop: () => void
+  /** Opens the configuration dialog to run with other variables, without saving. */
+  environment: () => void
   edit: () => void
   add: () => void
 }
@@ -32,6 +34,7 @@ export function runWidgetMenu(s: RunMenuState, a: RunMenuActions, keys: RunMenuK
   return [
     { label: `${s.running ? 'Rerun' : 'Run'} '${s.name}'`, kbd: keys.run, onSelect: a.run },
     { label: `Debug '${s.name}'`, kbd: keys.debug, disabled: !s.debuggable, hint: s.debuggable ? undefined : 'Go, Python, npm and node only', onSelect: a.debug },
+    { label: `Run '${s.name}' with Environment…`, onSelect: a.environment },
     { label: 'Stop', kbd: keys.stop, disabled: !s.stoppable, onSelect: a.stop },
     { type: 'separator' },
     { label: `Edit '${s.name}'…`, onSelect: a.edit },

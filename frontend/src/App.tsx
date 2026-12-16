@@ -48,6 +48,7 @@ import { ErrorBoundary } from './components/layout/ErrorBoundary'
 import { StatusBar } from './components/layout/StatusBar'
 import { TitleBar } from './components/layout/TitleBar'
 import { EditorArea } from './components/editor/EditorArea'
+import { RunPanel } from './components/run/RunPanel'
 import { usePanels } from './panels'
 import { activateFeatures } from './features/install'
 import { resolvePanel } from './panels/registry'
@@ -170,6 +171,7 @@ subscribeUsageEvents()
         <main className="main">
           <TrustBanner />
           <EditorArea />
+          <RunPanel />
         </main>
       </div>
       <StatusBar />

@@ -46,7 +46,7 @@ The result in `.flint/run.json` looks like this:
 ## 2. Run the service
 
 1. Select **API** in the title bar and press `⌃R`.
-2. The output opens in a tab. `path:line` locations in it are clickable.
+2. The output opens in the run panel under the editor. `path:line` locations in it are clickable.
 
 `⌃R` while it runs restarts it; `⌘F2` stops it, together with any child processes.
 

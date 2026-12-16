@@ -1,6 +1,5 @@
-import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { Component, type ReactNode } from 'react'
 import { Button } from '@flint-ide/ui'
-import { logFrontendError } from '../../store/diagnostics'
 
 interface Props {
   children: ReactNode
@@ -12,16 +11,16 @@ interface State {
   error: Error | null
 }
 
-/** Contains a crash (or a failed lazy chunk) to one pane instead of blanking the app. */
+/**
+ * Contains a crash (or a failed lazy chunk) to one pane instead of blanking the app.
+ * Stays free of Wails imports because Storybook renders it; the crash is logged by
+ * `onCaughtError` in main.tsx.
+ */
 export class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null }
 
   static getDerivedStateFromError(error: Error): State {
     return { error }
-  }
-
-  componentDidCatch(error: Error, info: ErrorInfo) {
-    logFrontendError(`render ${this.props.label ?? 'app'}`, error, info.componentStack ?? '')
   }
 
   render() {

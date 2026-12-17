@@ -2,7 +2,8 @@ import { BadgeProcessing, Card } from '@wunderui/react'
 import type { ComponentProps, MouseEvent, ReactNode } from 'react'
 import { ListItem } from './ListItem'
 import { type CheckState, processingState, visibleParts } from './listParts'
-import { classNames, type TwistyState, twistyGlyph } from './treeIndent'
+import { classNames, type TwistyState } from './treeIndent'
+import { TreeTwisty } from './TreeTwisty'
 
 export type TaskCardNote = {
   text: ReactNode
@@ -78,11 +79,7 @@ export function TaskCard({
         leading={
           twisty || status ? (
             <>
-              {twisty && (
-                <span className="fui-twisty" aria-hidden>
-                  {twistyGlyph(twisty)}
-                </span>
-              )}
+              {twisty && <TreeTwisty state={twisty} />}
               {status}
             </>
           ) : undefined

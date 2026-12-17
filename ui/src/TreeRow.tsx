@@ -1,6 +1,7 @@
 import type { ComponentProps, MouseEvent, ReactNode } from 'react'
 import { Count } from './Count'
-import { classNames, treeIndent, type TwistyState, twistyGlyph } from './treeIndent'
+import { classNames, treeIndent, type TwistyState } from './treeIndent'
+import { TreeTwisty } from './TreeTwisty'
 
 export type TreeRowProps = Omit<ComponentProps<'div'>, 'children'> & {
   /** The name. A string is cut with an ellipsis; pass an inline editor while renaming. */
@@ -9,9 +10,9 @@ export type TreeRowProps = Omit<ComponentProps<'div'>, 'children'> & {
   depth?: number
   /** Left padding in px instead of `depth`, for a layout that isn't on the 14 px step. */
   indent?: number
-  /** Open/closed triangle; 'none' keeps its space so leaves line up with folders. Omit for flat lists. */
+  /** Open/closed chevron; 'none' keeps its space so leaves line up with folders. Omit for flat lists. */
   twisty?: TwistyState
-  /** Makes the triangle its own button (with aria-expanded) when it does something else than the row click. */
+  /** Gives the chevron its own button with aria-expanded. */
   onTwistyClick?: (e: MouseEvent<HTMLButtonElement>) => void
   /** Accessible name of that button; default "Expand"/"Collapse". */
   twistyLabel?: string
@@ -71,7 +72,7 @@ export function TreeRow({
       data-editing={editing || undefined}
       style={{ paddingLeft: treeIndent(depth, indent), ...style }}
     >
-      {twisty && <Twisty state={twisty} label={twistyLabel} onClick={onTwistyClick} />}
+      {twisty && <TreeTwisty state={twisty} label={twistyLabel} onClick={onTwistyClick} />}
       {leading && (
         <span className="fui-tree-leading" onClick={stop} onDoubleClick={stop}>
           {leading}
@@ -91,32 +92,5 @@ export function TreeRow({
         <span className="fui-tree-badge">{typeof badge === 'number' ? <Count>{badge}</Count> : badge}</span>
       )}
     </div>
-  )
-}
-
-function Twisty({ state, label, onClick }: { state: TwistyState; label?: string; onClick?: (e: MouseEvent<HTMLButtonElement>) => void }) {
-  const glyph = twistyGlyph(state)
-  if (!onClick || state === 'none') {
-    return (
-      <span className="fui-twisty" aria-hidden>
-        {glyph}
-      </span>
-    )
-  }
-  const open = state === 'open'
-  return (
-    <button
-      type="button"
-      className="fui-twisty"
-      aria-expanded={open}
-      aria-label={label ?? (open ? 'Collapse' : 'Expand')}
-      onClick={(e) => {
-        e.stopPropagation() // the row's own click does something else
-        onClick(e)
-      }}
-      onDoubleClick={stop}
-    >
-      {glyph}
-    </button>
   )
 }

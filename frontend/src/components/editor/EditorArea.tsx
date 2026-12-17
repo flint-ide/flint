@@ -7,7 +7,7 @@ import { useContributions } from '../../lib/contributions'
 import { Icon } from '../ui/Icon'
 import { usePreview } from '../../store/preview'
 import { isImage } from '../../lib/previewFiles'
-import { confirmAction } from '../../store/dialog'
+import { confirmAction, useDialog } from '../../store/dialog'
 import { useTerminal } from '../../store/terminal'
 import { requestNewEntry } from '../../store/fileOps'
 import { useAgentChat } from '../../store/agentChat'
@@ -54,57 +54,81 @@ const CILogView = lazyPreload(() => import('../github/CILogView').then((m) => ({
 // xterm.js is the biggest dependency; output that arrives first waits in store/terminal.
 const TerminalView = lazyPreload(() => import('../terminal/TerminalView').then((m) => ({ default: m.TerminalView })))
 
-/** Closes a tab, asking first when work could be lost. */
-export async function requestCloseTab(tab: Tab): Promise<void> {
+/** Closes a tab, returning false when the user cancels or another confirmation is open. */
+export async function requestCloseTab(tab: Tab): Promise<boolean> {
+  if (useDialog.getState().confirm) return false
   switch (tab.kind) {
     case 'file':
     case 'remote-file':
     case 'merge':
       // Scratchpads autosave, so only file and merge tabs can lose unsaved edits.
-      if (tab.dirty && !(await confirmAction(`Discard unsaved changes in ${tab.title}?`, 'Discard'))) return
+      if (tab.dirty && !(await confirmAction(`Discard unsaved changes in ${tab.title}?`, 'Discard'))) return false
       break
     case 'terminal': {
       const term = useTerminal.getState().tabs.find((t) => t.id === tab.termId)
       if (term && term.exitCode === null && !(await confirmAction(`Close ${tab.title}? Programs running in it (e.g. an agent) are stopped.`, 'Close'))) {
-        return
+        return false
       }
       useTerminal.getState().close(tab.termId) // also removes the editor tab
-      return
+      return true
     }
     case 'chat':
       if (useAgentChat.getState().sessions[tab.sessionId]?.chat.busy && !(await confirmAction('The agent is still working. Stop it and close the chat?', 'Stop'))) {
-        return
+        return false
       }
       void useAgentChat.getState().stop(tab.sessionId) // also removes the editor tab
-      return
+      return true
     case 'debug':
-      if (isDebugging() && !(await confirmAction('The debugged program is still running. Stop it and close the tab?', 'Stop'))) return
+      if (isDebugging() && !(await confirmAction('The debugged program is still running. Stop it and close the tab?', 'Stop'))) return false
       void stopDebug()
       useEditor.getState().closeTab(tab.id)
-      return
+      return true
     case 'profile':
       closeProfile(tab.profileId) // also removes the editor tab and the temporary files
-      return
+      return true
     case 'pr':
     case 'prdiff':
       useEditor.getState().closeTab(tab.id)
       dropDetails(tab.root, tab.number) // kept while another tab of the pull request is open
-      return
+      return true
   }
   useEditor.getState().closeTab(tab.id)
+  return true
 }
 
-/** A chat tab's menu: hide it until the agent needs the user (it stays in the Agents panel). */
-function openChatTabMenu(e: MouseEvent, sessionId: string): void {
+async function closeTabs(tabs: readonly Tab[]): Promise<void> {
+  // Look up each tab again after any previous confirmation.
+  for (const { id } of tabs) {
+    const tab = useEditor.getState().tabs.find((t) => t.id === id)
+    if (tab && !(await requestCloseTab(tab))) break
+  }
+}
+
+function openTabMenu(e: MouseEvent, id: string, tabs: readonly Tab[]): void {
+  const index = tabs.findIndex((tab) => tab.id === id)
+  if (index === -1) return
   e.preventDefault()
-  openContextMenu(e.clientX, e.clientY, [
-    { key: 'settle', label: 'Hide Until Agent Needs Me', onSelect: () => settleChat(sessionId) },
-  ])
+  const tab = tabs[index]
+  const close = (label: string, targets: readonly Tab[]): DropdownItem => ({
+    label, disabled: targets.length === 0, onSelect: () => void closeTabs(targets),
+  })
+  const items = [
+    close('Close', [tab]),
+    close('Close Others', tabs.filter((t) => t.id !== id)),
+    close('Close Tabs to the Left', tabs.slice(0, index)),
+    close('Close Tabs to the Right', tabs.slice(index + 1)),
+    close('Close All Tabs', tabs),
+  ]
+  if (tab.kind === 'chat') items.push(
+    { type: 'separator' },
+    { key: 'settle', label: 'Hide Until Agent Needs Me', onSelect: () => settleChat(tab.sessionId) },
+  )
+  openContextMenu(e.clientX, e.clientY, items)
 }
 
 /** The tab strip's close (button or middle click) for the tab with this id. */
-function closeById(tabs: readonly Tab[], id: string): void {
-  const tab = tabs.find((t) => t.id === id)
+function closeById(id: string): void {
+  const tab = useEditor.getState().tabs.find((t) => t.id === id)
   if (tab) void requestCloseTab(tab)
 }
 
@@ -138,11 +162,12 @@ export function EditorArea() {
 
   if (tabs.length === 0) return <Welcome />
 
+  const visibleTabs = tabs.filter((t) => !hidden.includes(t.id))
   return (
     <div className="editor-area">
       <div className="tab-strip">
         <EditorTabs
-          tabs={tabs.filter((t) => !hidden.includes(t.id)).map((tab) => ({
+          tabs={visibleTabs.map((tab) => ({
             id: tab.id,
             title: tab.title,
             icon: <TabIcon tab={tab} debugActive={debugActive} />,
@@ -154,11 +179,8 @@ export function EditorArea() {
           }))}
           active={activeId ?? ''}
           onSelect={setActive}
-          onClose={(id) => closeById(tabs, id)}
-          onContextMenu={(id, e) => {
-            const tab = tabs.find((t) => t.id === id)
-            if (tab?.kind === 'chat') openChatTabMenu(e, tab.sessionId)
-          }}
+          onClose={closeById}
+          onContextMenu={(id, e) => openTabMenu(e, id, visibleTabs)}
         />
         <NewTabMenu />
       </div>

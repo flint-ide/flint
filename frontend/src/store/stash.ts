@@ -17,11 +17,11 @@ interface StashState {
   /** Files of stashes expanded in the panel, by stash hash. */
   files: Record<string, FileChange[]>
   busy: boolean
-  /** Whether the "Stash Changes" dialog is open. */
-  dialogOpen: boolean
+  /** Work tree targeted by the open "Stash Changes" dialog. */
+  dialogRoot: string | null
 }
 
-export const useStash = createStore<StashState>(() => ({ stashes: [], files: {}, busy: false, dialogOpen: false }))
+export const useStash = createStore<StashState>(() => ({ stashes: [], files: {}, busy: false, dialogRoot: null }))
 
 const repoRoot = () => useGit.getState().root
 
@@ -43,18 +43,18 @@ export async function loadStashes(): Promise<void> {
 }
 
 /** Opens the "Stash Changes" dialog (message, include untracked) in the Commit panel. */
-export function openStashDialog(): void {
+export function openStashDialog(root = repoRoot()): void {
+  if (!root) return
   useWorkspace.getState().setSidebar('git')
-  useStash.setState({ dialogOpen: true })
+  useStash.setState({ dialogRoot: root })
 }
 
 export function closeStashDialog(): void {
-  useStash.setState({ dialogOpen: false })
+  useStash.setState({ dialogRoot: null })
 }
 
 /** Runs a stash command, then refreshes the stash list and the Commit panel. */
-async function run(op: (root: string) => Promise<void>, done: string): Promise<boolean> {
-  const root = repoRoot()
+async function run(op: (root: string) => Promise<void>, done: string, root = repoRoot()): Promise<boolean> {
   if (!root || useStash.getState().busy) return false
   useStash.setState({ busy: true })
   try {
@@ -67,13 +67,17 @@ async function run(op: (root: string) => Promise<void>, done: string): Promise<b
   } finally {
     useStash.setState({ busy: false })
     void loadStashes()
-    void useGit.getState().refresh()
+    void useGit.getState().refreshAll()
   }
 }
 
 /** Stashes local changes (git stash push), optionally with untracked files. */
 export async function stashChanges(message: string, includeUntracked: boolean): Promise<boolean> {
-  const ok = await run((root) => Git.StashPush(root, message.trim(), includeUntracked), 'Changes stashed')
+  const ok = await run(
+    (root) => Git.StashPush(root, message.trim(), includeUntracked),
+    'Changes stashed',
+    useStash.getState().dialogRoot,
+  )
   if (ok) closeStashDialog()
   return ok
 }

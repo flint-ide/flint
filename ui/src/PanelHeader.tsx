@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { MouseEventHandler, ReactNode } from 'react'
 import { classNames } from './treeIndent'
 
 export type PanelHeaderProps = {
@@ -11,19 +11,20 @@ export type PanelHeaderProps = {
   /** A muted line under the header (the branch of the Commit panel). */
   children?: ReactNode
   className?: string
+  onContextMenu?: MouseEventHandler<HTMLDivElement>
 }
 
 /** The 32 px header of a sidebar panel: title on the left, small ghost buttons on the right. */
-export function PanelHeader({ title, tooltip, actions, children, className }: PanelHeaderProps) {
+export function PanelHeader({ title, tooltip, actions, children, className, onContextMenu }: PanelHeaderProps) {
   return (
     <>
-      <div className={classNames('fui-panel-header', className)}>
+      <div className={classNames('fui-panel-header', className)} onContextMenu={onContextMenu}>
         <span className="fui-panel-title" data-custom={typeof title === 'string' ? undefined : true} title={tooltip}>
           {title}
         </span>
         {actions}
       </div>
-      {children && <div className="fui-panel-sub">{children}</div>}
+      {children && <div className="fui-panel-sub" onContextMenu={onContextMenu}>{children}</div>}
     </>
   )
 }

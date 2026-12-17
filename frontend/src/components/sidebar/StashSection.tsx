@@ -24,7 +24,7 @@ const KIND_LETTER: Record<string, string> = {
 export function StashSection() {
   const root = useGit((s) => s.root)
   const refsVersion = useGit((s) => s.refsVersion)
-  const { stashes, files, busy, dialogOpen } = useStash()
+  const { stashes, files, busy, dialogRoot } = useStash()
 
   // Stashing moves refs/stash, which bumps refsVersion (git:changed).
   useEffect(() => void loadStashes(), [root, refsVersion])
@@ -38,6 +38,8 @@ export function StashSection() {
               <TreeRow
                 depth={1}
                 twisty={files[s.hash] ? 'open' : 'closed'}
+                twistyLabel={`${files[s.hash] ? 'Collapse' : 'Expand'} stash ${stashLabel(s.message)}`}
+                onTwistyClick={() => void toggleStashFiles(s.hash)}
                 title={`stash@{${s.index}} · ${s.hash.slice(0, 7)} · ${formatDateTime(s.time)}${s.untracked ? '\nincludes untracked files' : ''}`}
                 onClick={() => void toggleStashFiles(s.hash)}
                 file
@@ -70,7 +72,7 @@ export function StashSection() {
           ))}
         </TreeSection>
       )}
-      {dialogOpen && <StashDialog busy={busy} />}
+      {dialogRoot && <StashDialog key={dialogRoot} root={dialogRoot} busy={busy} />}
     </>
   )
 }
@@ -81,12 +83,12 @@ function stashLabel(message: string): string {
   return m ? `${m[2]} (${m[1]})` : message
 }
 
-function StashDialog({ busy }: { busy: boolean }) {
+function StashDialog({ root, busy }: { root: string; busy: boolean }) {
   const [message, setMessage] = useState('')
   const [untracked, setUntracked] = useState(false)
   const submit = () => void stashChanges(message, untracked)
   return (
-    <Modal title="Stash Changes" onClose={closeStashDialog}>
+    <Modal title={`Stash Changes in ${root.split('/').pop()}`} onClose={closeStashDialog}>
       <Form
         onSubmit={(e) => {
           e.preventDefault()

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { classNames, treeIndent, twistyGlyph } from './treeIndent'
+import { classNames, treeIndent } from './treeIndent'
 
 describe('treeIndent', () => {
   it('matches the file tree: 8 px plus 14 per level', () => {
@@ -18,14 +18,6 @@ describe('treeIndent', () => {
     assert.equal(treeIndent(1.7), 22)
     assert.equal(treeIndent(Number.NaN), 8)
     assert.equal(treeIndent(2, Number.NaN), 36)
-  })
-})
-
-describe('twistyGlyph', () => {
-  it('draws the open and closed triangles and nothing for a leaf', () => {
-    assert.equal(twistyGlyph('open'), '▾')
-    assert.equal(twistyGlyph('closed'), '▸')
-    assert.equal(twistyGlyph('none'), '')
   })
 })
 

@@ -79,7 +79,7 @@ interface GitState {
   /** Commits the ticked files of every repository (one commit each, same message). */
   commit: (push: boolean) => Promise<void>
   rollback: (files: FileChange[], root?: string) => Promise<void>
-  remote: (op: 'fetch' | 'pull' | 'push') => Promise<void>
+  remote: (op: 'fetch' | 'pull' | 'push', root?: string) => Promise<void>
   /** Pulls the given repositories (work-tree roots) one after another and says what happened. */
   pull: (roots: string[]) => Promise<void>
 }
@@ -218,8 +218,7 @@ export const useGit = createStore<GitState>((set, get) => ({
     }
   },
 
-  remote: async (op) => {
-    const root = get().root
+  remote: async (op, root = get().root ?? undefined) => {
     if (!root || get().busy) return
     set({ busy: op })
     try {
@@ -231,7 +230,7 @@ export const useGit = createStore<GitState>((set, get) => ({
       showToast(errorMessage(err), 'error')
     } finally {
       set({ busy: null })
-      void get().refresh()
+      void get().refreshAll()
     }
   },
 

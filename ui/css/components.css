@@ -270,19 +270,18 @@
 }
 .fui-tree-row[data-editing] { z-index: 1; cursor: default; }
 .fui-twisty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 12px;
+  height: 16px;
   flex: none;
   padding: 0;
   border: 0;
   background: none;
-  color: var(--fg-faint);
-  font: inherit;
-  font-size: 10px;
-  font-weight: 400;
-  line-height: 1;
-  text-align: center;
-  cursor: pointer;
+  color: var(--fg-muted);
 }
+button.fui-twisty { cursor: pointer; }
 .fui-twisty:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; border-radius: 2px; }
 .fui-tree-leading, .fui-tree-status, .fui-tree-icon { display: inline-flex; align-items: center; flex: none; }
 .fui-tree-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

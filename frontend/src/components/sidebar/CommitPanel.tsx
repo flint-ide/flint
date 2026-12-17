@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useEventCallback } from '../../lib/useEventCallback'
 import { confirmRollback, tickedOf, updateProject, useGit, type FileChange, type GitStatus } from '../../store/git'
 import { useEditor } from '../../store/editor'
@@ -11,7 +11,9 @@ import { conflictHint } from '../../lib/customAgents'
 import { agentOption, engineOf } from '../../lib/agentDefs'
 import { useAgentDefs } from '../../store/agentDefs'
 import { Select } from '../ui/Select'
-import { openStashDialog } from '../../store/stash'
+import { openStashDialog, useStash } from '../../store/stash'
+import { openContextMenu } from '../../store/contextMenu'
+import type { DropdownItem } from '../ui/Dropdown'
 import { StashSection } from './StashSection'
 import { ReviewSection } from '../review/ReviewSection'
 import { reviewChanges, useAgentReview } from '../../store/agentReview'
@@ -19,7 +21,7 @@ import { formatKeys } from '../../lib/commands'
 import { modKey } from '../../lib/platform'
 import { Icon } from '../ui/Icon'
 import { Button, Checkbox, IconButton, PanelHeader, Textarea, TreeRow, TreeSection } from '@flint-ide/ui'
-import { Archive, ArrowDownToLine, Download, ExternalLink, RefreshCw, Sparkles, Undo2, Upload } from '@flint-ide/ui/icons'
+import { Archive, ArrowDownToLine, Download, ExternalLink, FileSearch, RefreshCw, Sparkles, Undo2, Upload } from '@flint-ide/ui/icons'
 import { KIND_LETTER } from '../../lib/changeStatus'
 import { openMergeEditor } from '../../store/mergeEditor'
 
@@ -43,6 +45,27 @@ function groupsOf(status: GitStatus | null): Group[] {
     { key: 'changes', title: 'Changes', files: files.filter((f) => f.kind !== 'conflicted' && f.kind !== 'untracked') },
     { key: 'untracked', title: 'Unversioned Files', files: files.filter((f) => f.kind === 'untracked') },
   ].filter((g) => g.files.length > 0)
+}
+
+function showGitMenu(e: MouseEvent, items: DropdownItem[]): void {
+  e.preventDefault()
+  openContextMenu(e.clientX, e.clientY, items)
+}
+
+function openRepoMenu(e: MouseEvent, root: string, status: GitStatus | null): void {
+  const { busy, remote, refreshAll } = useGit.getState()
+  const files = status?.files ?? []
+  const tracked = files.filter((f) => f.kind !== 'conflicted' && f.kind !== 'untracked')
+  const changing = !!busy || useStash.getState().busy
+  showGitMenu(e, [
+    { label: 'Stash Changes…', disabled: changing || files.length === 0 || files.some((f) => f.kind === 'conflicted'), onSelect: () => openStashDialog(root) },
+    { label: 'Rollback Tracked Changes…', danger: true, disabled: changing || tracked.length === 0, onSelect: () => void confirmRollback(tracked, root) },
+    { type: 'separator' },
+    { label: 'Fetch', disabled: changing, onSelect: () => void remote('fetch', root) },
+    { label: 'Pull', disabled: changing, onSelect: () => void remote('pull', root) },
+    { label: 'Push', disabled: changing, onSelect: () => void remote('push', root) },
+    { label: 'Refresh', onSelect: () => void refreshAll() },
+  ])
 }
 
 /** IntelliJ-style Commit tool window: tick changes, write a message, commit (and push). */
@@ -128,13 +151,14 @@ export function CommitPanel({ focusToken }: { focusToken: number }) {
     <div className="panel commit-panel">
       <PanelHeader
         title={repoTitle}
+        onContextMenu={root && isRepo ? (e) => openRepoMenu(e, root, status) : undefined}
         actions={
           <>
             <IconButton size="sm" variant="ghost" aria-label="Refresh" title="Refresh" onClick={() => void refreshAll()}><RefreshCw /></IconButton>
             <IconButton size="sm" variant="ghost" aria-label="Fetch" title="Fetch" disabled={!!busy || !isRepo} onClick={() => void remote('fetch')}><ArrowDownToLine /></IconButton>
             <IconButton size="sm" variant="ghost" aria-label="Update repository (pull)" title="Update repository (pull)" disabled={!!busy || !isRepo} onClick={updateProject}><Download /></IconButton>
             <IconButton size="sm" variant="ghost" aria-label="Push" title={`Push (${formatKeys('Mod+Shift+K')})`} disabled={!!busy || !isRepo} onClick={() => void remote('push')}><Upload /></IconButton>
-            <IconButton size="sm" variant="ghost" aria-label="Stash changes" title="Stash changes…" disabled={!!busy || !isRepo} onClick={openStashDialog}><Archive /></IconButton>
+            <IconButton size="sm" variant="ghost" aria-label="Stash changes" title="Stash changes…" disabled={!!busy || !isRepo} onClick={() => openStashDialog()}><Archive /></IconButton>
           </>
         }
       >
@@ -201,7 +225,8 @@ export function CommitPanel({ focusToken }: { focusToken: number }) {
             onClick={() => void reviewChanges()}
             title="Let the agent review the ticked changes (or all of them: Settings ▸ Agents ▸ Review) before you commit"
           >
-            {reviewing ? 'Reviewing…' : '✦ Review'}
+            <FileSearch data-icon="inline-start" aria-hidden />
+            {reviewing ? 'Reviewing…' : 'Review'}
           </Button>
           <Button
             size="sm"
@@ -210,7 +235,8 @@ export function CommitPanel({ focusToken }: { focusToken: number }) {
             onClick={() => void generateMessage()}
             title="Let the agent write a message for the ticked changes"
           >
-            {generating ? 'Generating…' : '✦ Generate message'}
+            <Sparkles data-icon="inline-start" aria-hidden />
+            {generating ? 'Generating…' : 'Generate message'}
           </Button>
         </div>
         <Textarea
@@ -292,6 +318,7 @@ function RepoSection({
         label={label}
         hint={<BranchLine status={section.status} />}
         badge={files.length > 0 ? files.length : undefined}
+        onContextMenu={(e) => openRepoMenu(e, section.root, section.status)}
         onClick={() => {
           if (!current) void load(section.folder)
           else toggle(key)
@@ -321,6 +348,12 @@ function ChangeGroups({
   const groups = groupsOf(status)
   const abs = (f: FileChange) => `${root}/${f.path}`
   const resolve = (paths: string[]) => void resolveConflictsWithAgent(root, status.operation ?? '', paths)
+  const openChange = (f: FileChange) => f.kind === 'conflicted'
+    ? openMergeEditor(root, abs(f))
+    : openDiff(root, abs(f), f.origPath ? `${root}/${f.origPath}` : abs(f))
+  const resolveWithAgent = (paths: string[]): DropdownItem[] => agents.conflictAgent
+    ? [{ label: `Resolve with ${agents.conflictAgent}`, onSelect: () => resolve(paths) }]
+    : []
   return (
     <>
       {groups.map((g) => {
@@ -334,6 +367,19 @@ function ChangeGroups({
             count={g.files.length}
             open={!collapsed[key]}
             onOpenChange={() => toggle(key)}
+            onContextMenu={(e) => {
+              if (g.key === 'conflicts') {
+                const items = resolveWithAgent(g.files.map((f) => f.path))
+                if (items.length) showGitMenu(e, items)
+                return
+              }
+              const ticked = tickedOf(g.files, root)
+              showGitMenu(e, [
+                { label: 'Include All in Commit', disabled: included === g.files.length, onSelect: () => setGroup(g.files, true, root) },
+                { label: 'Exclude All from Commit', disabled: included === 0, onSelect: () => setGroup(g.files, false, root) },
+                { label: g.key === 'untracked' ? 'Delete Included Files…' : 'Rollback Included Changes…', danger: true, disabled: !!busy || ticked.length === 0, onSelect: () => void confirmRollback(ticked, root) },
+              ])
+            }}
             leading={
               g.key !== 'conflicts' && (
                 <Checkbox
@@ -369,8 +415,17 @@ function ChangeGroups({
                 key={g.key + f.path}
                 depth={depth + 1}
                 title={f.origPath ? `${f.origPath} → ${f.path}` : f.path}
-                onClick={() => (f.kind === 'conflicted' ? openMergeEditor(root, abs(f)) : openDiff(root, abs(f), f.origPath ? `${root}/${f.origPath}` : abs(f)))}
+                onClick={() => openChange(f)}
                 onDoubleClick={() => openFile(abs(f))}
+                onContextMenu={(e) => showGitMenu(e, [
+                  { label: f.kind === 'conflicted' ? 'Open Merge Editor' : 'Show Diff', onSelect: () => openChange(f) },
+                  { label: 'Open File', onSelect: () => openFile(abs(f)) },
+                  ...(f.kind === 'conflicted' ? resolveWithAgent([f.path]) : [
+                    { type: 'separator' } as const,
+                    { label: isIncluded(f, root) ? 'Exclude from Commit' : 'Include in Commit', onSelect: () => toggleFile(f, root) },
+                    { label: f.kind === 'untracked' ? 'Delete File…' : 'Rollback Changes…', danger: true, disabled: !!busy, onSelect: () => void confirmRollback([f], root) },
+                  ]),
+                ])}
                 leading={
                   g.key !== 'conflicts' && (
                     <Checkbox

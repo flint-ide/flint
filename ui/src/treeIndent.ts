@@ -13,13 +13,6 @@ export function treeIndent(depth = 0, indent?: number): number {
   return TREE_INDENT_BASE + level * TREE_INDENT_STEP
 }
 
-/** The glyph the app's trees have always drawn: ▾ open, ▸ closed, nothing (but the space) for a leaf. */
-export function twistyGlyph(state: TwistyState): string {
-  if (state === 'open') return '▾'
-  if (state === 'closed') return '▸'
-  return ''
-}
-
 /** The space-separated class list of the parts that are set. */
 export function classNames(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(' ')

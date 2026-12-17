@@ -128,6 +128,7 @@ export class Release {
      * zero when GitHub didn't say
      */
     "publishedAt": string;
+    "signedMacZip"?: boolean;
 
     /** Creates a new Release instance. */
     constructor($$source: Partial<Release> = {}) {
@@ -181,6 +182,11 @@ export class Result {
      */
     "skipped": boolean;
 
+    /**
+     * this installation can use the signed macOS ZIP
+     */
+    "inApp": boolean;
+
     /** Creates a new Result instance. */
     constructor($$source: Partial<Result> = {}) {
         if (!("current" in $$source)) {
@@ -197,6 +203,9 @@ export class Result {
         }
         if (!("skipped" in $$source)) {
             this["skipped"] = false;
+        }
+        if (!("inApp" in $$source)) {
+            this["inApp"] = false;
         }
 
         Object.assign(this, $$source);

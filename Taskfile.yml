@@ -64,8 +64,8 @@ tasks:
     deps: [frontend]
     cmds:
       - mkdir -p {{.BIN_DIR}}
-      - GOARCH=arm64 go build -tags production -trimpath -ldflags="{{.LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}}-arm64
-      - GOARCH=amd64 go build -tags production -trimpath -ldflags="{{.LDFLAGS}}" -o {{.BIN_DIR}}/{{.APP_NAME}}-amd64
+      - GOARCH=arm64 go build -tags production -trimpath -ldflags="{{.LDFLAGS}} -X flint/internal/features/update.macosUpdatePublicKey=$FLINT_MACOS_UPDATE_PUBLIC_KEY" -o {{.BIN_DIR}}/{{.APP_NAME}}-arm64
+      - GOARCH=amd64 go build -tags production -trimpath -ldflags="{{.LDFLAGS}} -X flint/internal/features/update.macosUpdatePublicKey=$FLINT_MACOS_UPDATE_PUBLIC_KEY" -o {{.BIN_DIR}}/{{.APP_NAME}}-amd64
       - lipo -create -output {{.BIN_DIR}}/{{.APP_NAME}} {{.BIN_DIR}}/{{.APP_NAME}}-arm64 {{.BIN_DIR}}/{{.APP_NAME}}-amd64
       - rm {{.BIN_DIR}}/{{.APP_NAME}}-arm64 {{.BIN_DIR}}/{{.APP_NAME}}-amd64
 

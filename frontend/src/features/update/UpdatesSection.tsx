@@ -19,7 +19,7 @@ export function UpdatesSection() {
       </div>
       <p className="muted settings-note">
         The check is one anonymous request to api.github.com for the latest release of flint-ide/flint, with Flint's version in the User-Agent and no
-        account, token, cookie or identifier. Flint never downloads or installs anything itself: Download opens the release page in your browser.
+        account, token, cookie or identifier. On supported macOS installs, Flint downloads signed updates from GitHub and asks you to restart to install them.
         With the check off, GitHub is asked only when you choose Check Now or Help ▸ Check for Updates….
       </p>
     </section>

@@ -9,7 +9,9 @@ import { coerceUpdate, offerable, offerText, upToDateText, type UpdateResult } f
 import { errorMessage } from '../../api/backend'
 import { showToast } from '../../store/dialog'
 import { useEditor } from '../../store/editor'
+import { useSettings } from '../../store/settings'
 import { useWorkspace } from '../../store/workspace'
+import { prepareToQuit } from '../../store/quit'
 import { coerceNotes, notesTitle, RELEASE_NOTES_VIEW, type ReleaseNotes } from './notes'
 
 interface UpdateState {
@@ -17,13 +19,18 @@ interface UpdateState {
   offer: UpdateResult | null
   /** A manual check is running. */
   checking: boolean
+  install: { tag: string; phase: 'downloading' | 'ready' | 'failed' | 'restarting' } | null
 }
 
-export const useUpdate = createStore<UpdateState>(() => ({ offer: null, checking: false }))
+export const useUpdate = createStore<UpdateState>(() => ({ offer: null, checking: false, install: null }))
 
 const offer = (v: unknown) => {
   const r = coerceUpdate(v)
-  if (r && offerable(r)) useUpdate.setState({ offer: r })
+  if (!r || !offerable(r)) return
+  useUpdate.setState({ offer: r })
+  if (r.inApp && !r.skipped && useSettings.getState().settings.checkForUpdates && useUpdate.getState().install?.tag !== r.latest.tag) {
+    void stageUpdate(r.latest.tag, false)
+  }
 }
 
 let subscribed = false
@@ -56,9 +63,42 @@ export async function checkForUpdates(): Promise<void> {
 }
 
 /** Opens the release page (Go picks and checks the link) and hides the notice. */
-export function downloadUpdate(): void {
+export function openReleasePage(): void {
   UpdateAPI.OpenRelease().catch((err) => showToast(errorMessage(err), 'error'))
   dismissUpdate()
+}
+
+async function stageUpdate(tag: string, showError: boolean): Promise<void> {
+  useUpdate.setState({ install: { tag, phase: 'downloading' } })
+  try {
+    await UpdateAPI.Stage(tag)
+    if (useUpdate.getState().install?.tag === tag) useUpdate.setState({ install: { tag, phase: 'ready' } })
+  } catch (err) {
+    if (useUpdate.getState().install?.tag === tag) useUpdate.setState({ install: { tag, phase: 'failed' } })
+    if (showError) showToast(`Update download failed: ${errorMessage(err)}`, 'error')
+  }
+}
+
+export async function installUpdate(): Promise<void> {
+  const { offer, install } = useUpdate.getState()
+  if (!offer?.inApp) return
+  const tag = offer.latest.tag
+  const phase = install?.tag === tag ? install.phase : null
+  if (phase === 'downloading' || phase === 'restarting') return
+  if (phase !== 'ready') {
+    await stageUpdate(tag, true)
+    return
+  }
+  useUpdate.setState({ install: { tag, phase: 'restarting' } })
+  try {
+    if (await prepareToQuit('Restart')) {
+      await UpdateAPI.Restart(tag)
+      return
+    }
+  } catch (err) {
+    showToast(`Update restart failed: ${errorMessage(err)}`, 'error')
+  }
+  if (useUpdate.getState().install?.tag === tag) useUpdate.setState({ install: { tag, phase: 'ready' } })
 }
 
 /** No notice for this release again; a newer one is offered as usual. */

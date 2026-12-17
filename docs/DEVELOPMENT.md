@@ -365,6 +365,14 @@ The version is embedded with `-ldflags -X main.version=…` and written into `In
 
 Signing and notarization are optional. They run only when the Apple secrets are configured in the repository (`MACOS_CERTIFICATE`, `MACOS_CERTIFICATE_PASSWORD`, `MACOS_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`). Without them the app is ad-hoc signed, and users have to right-click it and choose Open on first launch.
 
+### In-app updates on macOS
+
+Enable Apple signing and notarization, then generate a dedicated Ed25519 pair with `go run ./cmd/flint-extindex keygen`. Set the base64 public key as the Actions repository variable `FLINT_MACOS_UPDATE_PUBLIC_KEY` and the base64 private key as the Actions secret `FLINT_MACOS_UPDATE_PRIVATE_KEY`. Use a different pair from the extension index. Keep the public key stable across releases so installed builds can verify future updates.
+
+The release embeds the public key in both architectures. After notarization and packaging, CI signs the SHA-256 digest of the universal ZIP and publishes the `.zip.sig` alongside it. Flint requires that signature and checks the extracted bundle's code signature and version. With the public key unset, releases keep the browser download flow. With the public key set, signing failures stop the release.
+
+Users install the first updater-enabled release once from the DMG or ZIP. The app bundle and its parent folder must allow replacement by the running user. Test the rollout by installing that release in a writable location and using **Install and Restart** to move to the next signed release. Check that the new version opens and restores the previous workspace.
+
 ## Logs while developing
 
 Flint writes its log to `~/Library/Logs/Flint/flint.log` on macOS and `~/.local/state/flint/flint.log` on Linux (Help ▸ Show Logs in Finder / File Manager). Frontend errors and Go panics are logged there too. Use `internal/redact` for anything that might contain secrets or personal paths before it reaches the log.

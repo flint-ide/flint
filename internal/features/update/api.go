@@ -26,12 +26,12 @@ const (
 	stateKey = "update"
 )
 
-// API tells the user about new Flint releases. Flint only links to the
-// release page; it never downloads or installs anything itself.
+// API tells the user about new Flint releases and stages signed macOS updates.
 type API struct {
-	host    feature.Host
-	updates *update.Client // GitHub's latest-release endpoint
-	mu      sync.Mutex     // one manual check at a time
+	host      feature.Host
+	updates   *update.Client // GitHub's latest-release endpoint
+	mu        sync.Mutex     // one manual check at a time
+	installer *macInstaller
 
 	stateMu sync.Mutex // read-modify-write of the state key
 
@@ -45,7 +45,13 @@ type API struct {
 }
 
 func newAPI(h feature.Host) *API {
-	return &API{host: h, updates: update.New(h.Version())}
+	return &API{host: h, updates: update.New(h.Version()), installer: newMacInstaller(h)}
+}
+
+func (u *API) evaluate(current string, rel update.Release, skipped string) update.Result {
+	r := update.Evaluate(current, rel, skipped)
+	r.InApp = r.Available && !r.Dev && rel.SignedMacZIP && u.installer != nil
+	return r
 }
 
 // Check asks GitHub now, ignoring the daily limit and the checkForUpdates
@@ -67,7 +73,7 @@ func (u *API) Check() (update.Result, error) {
 			return update.Result{}, err
 		}
 	}
-	r := update.Evaluate(u.host.Version(), rel, u.state().Skipped)
+	r := u.evaluate(u.host.Version(), rel, u.state().Skipped)
 	if r.Available && !r.Dev {
 		u.setPending(&r)
 	}
@@ -242,7 +248,7 @@ func (u *API) checkForUpdate(ctx context.Context, current string, now time.Time)
 	if latest == nil {
 		return
 	}
-	if r := update.Evaluate(current, *latest, st.Skipped); r.Notify() {
+	if r := u.evaluate(current, *latest, st.Skipped); r.Notify() {
 		u.setPending(&r)
 		u.host.Emit(eventUpdateAvailable, r)
 	}

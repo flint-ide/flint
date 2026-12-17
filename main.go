@@ -10,6 +10,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/updater"
 
 	"flint/internal/agenthost/hostmode"
 	"flint/internal/cli/clisock"
@@ -25,7 +26,8 @@ var assets embed.FS
 const linuxAppID = "io.github.flint_ide.flint"
 
 func main() {
-	sandbox.Main() // first: started as an extension's sandbox launcher, this never returns
+	updater.HandleHelperMode() // update swaps run before the CLI or application initialization
+	sandbox.Main()             // started as an extension's sandbox launcher, this never returns
 	// `flint workflow …`, `flint task …` and the rest: the command line talks to
 	// the running Flint and exits, before anything of Wails exists (no window,
 	// no Dock icon). Anything else (a folder, no argument) goes on.

@@ -129,10 +129,8 @@ The command palette uses your shortcuts too.
 
 ## Updates
 
-- **Check for new releases**: once a day Flint asks GitHub which release is the latest and shows a notice in the status bar when there is a newer one, with **Download** (opens the release page in your browser), **Skip This Version** and **✕**. On by default. When it is off, Flint makes no request on its own.
+- **Check for new releases** asks GitHub once a day and shows a notice in the status bar when there is a newer release. On supported macOS installs, Flint also downloads the signed update and offers **Install and Restart**. Turning this off disables automatic checks and downloads. [Update check](../reference/privacy-and-security.md#update-check)
 - **Check Now**: checks right away, even when the daily check is off, and tells you if you are up to date. **Help ▸ Check for Updates…** does the same.
-
-Flint never downloads or installs updates itself. See [Update check](../reference/privacy-and-security.md#update-check) for exactly what is sent.
 
 ## Extensions
 

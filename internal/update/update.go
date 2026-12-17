@@ -1,8 +1,7 @@
 // Package update tells whether a newer Flint release exists. It asks GitHub's
 // public API for the latest release of flint-ide/flint (one anonymous GET: no
 // token, no cookies, no identifiers beyond the User-Agent "Flint/<version>")
-// and compares its tag with the running version. It never downloads or
-// installs anything: the user gets a link to the release page.
+// and compares its tag with the running version.
 package update
 
 import (
@@ -40,11 +39,15 @@ const (
 
 // Release is what Flint keeps of GitHub's latest release.
 type Release struct {
-	Tag         string    `json:"tag"`         // "v1.2.3"
-	Name        string    `json:"name"`        // release title, may be empty
-	URL         string    `json:"url"`         // release page, always under https://github.com/flint-ide/flint/
-	PublishedAt time.Time `json:"publishedAt"` // zero when GitHub didn't say
+	Tag          string    `json:"tag"`         // "v1.2.3"
+	Name         string    `json:"name"`        // release title, may be empty
+	URL          string    `json:"url"`         // release page, always under https://github.com/flint-ide/flint/
+	PublishedAt  time.Time `json:"publishedAt"` // zero when GitHub didn't say
+	SignedMacZIP bool      `json:"signedMacZip,omitempty"`
 }
+
+// MacZIP is the universal app bundle used for in-app updates.
+func MacZIP(tag string) string { return "Flint-" + tag + "-macos-universal.zip" }
 
 // State is remembered between launches (in state.json): when GitHub was last
 // asked, what it answered, the release the user chose to skip, and the version
@@ -68,6 +71,7 @@ type Result struct {
 	Dev bool `json:"dev"`
 	// Skipped: the user chose "Skip this version" for Latest.
 	Skipped bool `json:"skipped"`
+	InApp   bool `json:"inApp"` // this installation can use the signed macOS ZIP
 }
 
 // Evaluate compares the running version with rel.
@@ -141,12 +145,13 @@ func newHTTPClient() *http.Client {
 
 // apiRelease is the part of GitHub's release document Flint reads.
 type apiRelease struct {
-	TagName     string    `json:"tag_name"`
-	Name        string    `json:"name"`
-	HTMLURL     string    `json:"html_url"`
-	PublishedAt time.Time `json:"published_at"`
-	Draft       bool      `json:"draft"`
-	Prerelease  bool      `json:"prerelease"`
+	TagName     string                  `json:"tag_name"`
+	Name        string                  `json:"name"`
+	HTMLURL     string                  `json:"html_url"`
+	PublishedAt time.Time               `json:"published_at"`
+	Draft       bool                    `json:"draft"`
+	Prerelease  bool                    `json:"prerelease"`
+	Assets      []struct{ Name string } `json:"assets"`
 }
 
 // Latest fetches the latest published release. GitHub's "latest" already
@@ -202,11 +207,21 @@ func decodeRelease(r io.Reader) (Release, error) {
 	if !IsRelease(api.TagName) {
 		return Release{}, fmt.Errorf("unexpected tag %q", cleanText(api.TagName, 40))
 	}
+	var zip, signature bool
+	for _, asset := range api.Assets {
+		switch asset.Name {
+		case MacZIP(api.TagName):
+			zip = true
+		case MacZIP(api.TagName) + ".sig":
+			signature = true
+		}
+	}
 	return Release{
-		Tag:         api.TagName,
-		Name:        cleanText(api.Name, maxNameLen),
-		URL:         SafeURL(api.HTMLURL),
-		PublishedAt: api.PublishedAt,
+		Tag:          api.TagName,
+		Name:         cleanText(api.Name, maxNameLen),
+		URL:          SafeURL(api.HTMLURL),
+		PublishedAt:  api.PublishedAt,
+		SignedMacZIP: zip && signature,
 	}, nil
 }
 

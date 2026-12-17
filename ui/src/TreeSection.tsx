@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { type MouseEventHandler, type ReactNode, useState } from 'react'
 import { TreeRow } from './TreeRow'
 
 export type TreeSectionProps = {
@@ -17,6 +17,7 @@ export type TreeSectionProps = {
   open?: boolean
   defaultOpen?: boolean
   onOpenChange?: (open: boolean) => void
+  onContextMenu?: MouseEventHandler<HTMLDivElement>
   /** Nesting level of the header; give the rows inside depth + 1. */
   depth?: number
   className?: string
@@ -30,7 +31,7 @@ export type TreeSectionProps = {
  * is a button, so the header couldn't hold a checkbox or action buttons, and it is not 22 px.
  */
 export function TreeSection({
-  title, count, hint, leading, actions, actionsVisible, open, defaultOpen = true, onOpenChange, depth, className, children,
+  title, count, hint, leading, actions, actionsVisible, open, defaultOpen = true, onOpenChange, onContextMenu, depth, className, children,
 }: TreeSectionProps) {
   const [ownOpen, setOwnOpen] = useState(defaultOpen)
   const isOpen = open ?? ownOpen
@@ -55,6 +56,7 @@ export function TreeSection({
         actionsVisible={actionsVisible}
         badge={count}
         onClick={toggle}
+        onContextMenu={onContextMenu}
       />
       {isOpen && children}
     </div>

@@ -207,13 +207,21 @@ jobs:
           go test ./...
 
       - name: Build universal app
+        id: build
         env:
+          HAS_MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE != '' }}
           FLINT_MACOS_UPDATE_PUBLIC_KEY: ${{ vars.FLINT_MACOS_UPDATE_PUBLIC_KEY }}
         shell: bash
         run: |
+          if [[ "$HAS_MACOS_CERTIFICATE" != 'true' ]]; then
+            FLINT_MACOS_UPDATE_PUBLIC_KEY=''
+          fi
           if [[ -n "$FLINT_MACOS_UPDATE_PUBLIC_KEY" && ! "$FLINT_MACOS_UPDATE_PUBLIC_KEY" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
             echo '::error::FLINT_MACOS_UPDATE_PUBLIC_KEY must be a base64 Ed25519 public key.'
             exit 1
+          fi
+          if [[ -n "$FLINT_MACOS_UPDATE_PUBLIC_KEY" ]]; then
+            echo 'updater=true' >> "$GITHUB_OUTPUT"
           fi
           wails3 task package:universal VERSION="$VERSION"
 
@@ -252,7 +260,7 @@ jobs:
           hdiutil create -volname Flint -srcfolder build/bin/flint.app -ov -format UDZO "dist/Flint-$VERSION-macos-universal.dmg"
 
       - name: Sign the macOS update ZIP
-        if: vars.FLINT_MACOS_UPDATE_PUBLIC_KEY != ''
+        if: steps.build.outputs.updater == 'true'
         env:
           FLINT_MACOS_UPDATE_PUBLIC_KEY: ${{ vars.FLINT_MACOS_UPDATE_PUBLIC_KEY }}
           FLINT_MACOS_UPDATE_PRIVATE_KEY: ${{ secrets.FLINT_MACOS_UPDATE_PRIVATE_KEY }}

@@ -94,6 +94,7 @@ export const useWorkspace = createStore<WorkspaceState>((set, get) => ({
     try {
       const initial = await Workspace.InitialFolder()
       if (initial) await get().openFolder(initial)
+      else await restoreSession('')
     } finally {
       set({ ready: true })
     }
@@ -103,7 +104,7 @@ export const useWorkspace = createStore<WorkspaceState>((set, get) => ({
     try {
       const previous = get().root
       const root = await Workspace.OpenFolder(path)
-      if (previous && previous !== root) await saveSession(previous)
+      if (previous !== root && (previous || get().ready)) await saveSession(previous ?? '')
       const entries = await Workspace.ListDir(root)
       // Re-opening the open project keeps its attached folders (the backend reset them).
       const keep = previous === root ? get().roots.slice(1) : []

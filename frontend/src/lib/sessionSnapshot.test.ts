@@ -5,6 +5,7 @@ import {
   SESSION_LIMIT,
   chatAtLevel,
   chatsNeedSave,
+  fileInSession,
   fitSnapshot,
   inside,
   parseSnapshot,
@@ -24,6 +25,19 @@ describe('inside', () => {
     assert.equal(inside('/p/app/x', '/p/app/'), true)
     assert.equal(inside('/p/application/x', '/p/app'), false)
     assert.equal(inside('/elsewhere', '/p/app'), false)
+  })
+})
+
+describe('fileInSession', () => {
+  it('keeps an external file in the session that opened it', () => {
+    assert.equal(fileInSession('/notes/a.md', '/p/app', ['/p/app']), true)
+    assert.equal(fileInSession('/notes/a.md', '/p/app', ['/p/other']), false)
+    assert.equal(fileInSession('/p/shared/a.go', '/p/other', ['/p/app', '/p/shared']), true)
+  })
+
+  it('keeps standalone files in the session without a project', () => {
+    assert.equal(fileInSession('/notes/a.md', '', []), true)
+    assert.equal(fileInSession('/notes/a.md', '/p/app', []), false)
   })
 })
 

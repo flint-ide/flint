@@ -87,6 +87,11 @@ export function inside(path: string, root: string): boolean {
   return path === root || path.startsWith(root.endsWith('/') ? root : `${root}/`)
 }
 
+/** Keep files under attached folders and files first opened in this session. */
+export function fileInSession(path: string, openedIn: string | undefined, roots: string[]): boolean {
+  return openedIn === (roots[0] ?? '') || roots.some((root) => inside(path, root))
+}
+
 /** Parses a saved snapshot; null for anything Flint did not write (or an older format). */
 export function parseSnapshot(raw: string): Snapshot | null {
   if (!raw) return null

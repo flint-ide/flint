@@ -52,8 +52,9 @@ func (s *Store) Load(root string) (string, error) {
 }
 
 // Save replaces the saved session of root with data (a JSON document).
+// The empty root is the session for files opened without a project.
 func (s *Store) Save(root, data string) error {
-	if root == "" || !filepath.IsAbs(root) {
+	if root != "" && !filepath.IsAbs(root) {
 		return fmt.Errorf("restore: root %q is not absolute", root)
 	}
 	if len(data) > MaxSize {

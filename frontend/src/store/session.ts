@@ -1,7 +1,7 @@
 import * as SessionAPI from '../../bindings/flint/sessionapi'
 import { Scratch, errorMessage } from '../api/backend'
 import { showToast } from './dialog'
-import { MAX_TAB_DATA, SESSION_BUDGET, SESSION_LIMIT, SNAPSHOT_VERSION, chatsNeedSave, fitSnapshot, inside, parseSnapshot, trimChat, type Fit, type SavedTab, type Snapshot } from '../lib/sessionSnapshot'
+import { MAX_TAB_DATA, SESSION_BUDGET, SESSION_LIMIT, SNAPSHOT_VERSION, chatsNeedSave, fileInSession, fitSnapshot, inside, parseSnapshot, trimChat, type Fit, type SavedTab, type Snapshot } from '../lib/sessionSnapshot'
 import { sessionSaver } from '../lib/sessionSave'
 import * as Diagnostics from '../../bindings/flint/diagnosticsapi'
 import { tabKind } from '../lib/contributions'
@@ -57,7 +57,7 @@ async function capture(root: string): Promise<Fit> {
 }
 
 async function captureAll(root: string): Promise<Snapshot> {
-  const roots = workspaceRoots[0] === root ? workspaceRoots : [root]
+  const roots = root ? (workspaceRoots[0] === root ? workspaceRoots : [root]) : []
   const { tabs, activeId } = useEditor.getState()
   const saved: (SavedTab | null)[] = await Promise.all(tabs.map((t) => captureTab(t, roots)))
   const kept = tabs.flatMap((t, i) => (saved[i] ? [{ id: t.id, tab: saved[i]! }] : []))
@@ -75,10 +75,11 @@ async function captureAll(root: string): Promise<Snapshot> {
 }
 
 async function captureTab(t: Tab, roots: string[]): Promise<SavedTab | null> {
+  if (roots.length === 0 && t.kind !== 'file') return null
   const inWorkspace = (path: string) => roots.some((r) => inside(path, r))
   switch (t.kind) {
     case 'file': {
-      if (!inWorkspace(t.path)) return null
+      if (!fileInSession(t.path, t.openedIn, roots)) return null
       const view = viewFor(t.id)
       if (!view) return { kind: 'file', path: t.path }
       const head = view.state.selection.main.head
@@ -176,6 +177,7 @@ async function apply(root: string, snap: Snapshot, roots: string[]): Promise<voi
           id: fileTabId(t.path),
           kind: 'file',
           path: t.path,
+          openedIn: root,
           title: t.path.split('/').pop() ?? t.path,
           dirty: false,
           reveal: t.line ? { line: t.line, from: t.col ?? 0, to: t.col ?? 0, nonce: 0, quiet: true } : undefined,
@@ -284,7 +286,7 @@ export async function saveSession(root = currentRoot): Promise<void> {
   clearTimeout(timer)
   timer = undefined
   firstPending = 0
-  if (!root || restoring) return
+  if (root === null || restoring) return
   await save(root, () => capture(root))
 }
 
@@ -303,7 +305,7 @@ export function restoreSession(root: string, attach?: (roots: string[]) => Promi
       const snap = parseSnapshot(await SessionAPI.Load(root))
       if (!snap) return
       const attached = snap.roots?.length && attach ? await attach(snap.roots) : []
-      workspaceRoots = [root, ...attached]
+      workspaceRoots = root ? [root, ...attached] : []
       await apply(root, snap, workspaceRoots)
     } catch (err) {
       showToast(`Could not restore open tabs: ${errorMessage(err)}`, 'error')
@@ -318,7 +320,7 @@ export function restoreSession(root: string, attach?: (roots: string[]) => Promi
 
 /** Debounced save, at most SAVE_MAX_WAIT_MS behind while agents stream. */
 function scheduleSave(): void {
-  if (restoring || !currentRoot) return
+  if (restoring || currentRoot === null) return
   const now = Date.now()
   firstPending ||= now
   clearTimeout(timer)

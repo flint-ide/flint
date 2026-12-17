@@ -1,10 +1,26 @@
 import { beforeEach, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { useEditor } from './editor'
+import { useWorkspace } from './workspace'
 
 const st = () => useEditor.getState()
 
 beforeEach(() => useEditor.setState({ tabs: [], activeId: null, backStack: [], forwardStack: [], hidden: [] }))
+
+describe('external file tabs', () => {
+  it('records the workspace that opened the file', () => {
+    const { root } = useWorkspace.getState()
+    try {
+      useWorkspace.setState({ root: '/p/app' })
+      st().openFile('/notes/a.md')
+      useWorkspace.setState({ root: '/p/other' })
+      const tab = st().tabs[0]
+      assert.equal(tab.kind === 'file' && tab.openedIn, '/p/app')
+    } finally {
+      useWorkspace.setState({ root })
+    }
+  })
+})
 
 describe('editor tabs history', () => {
   it('goes back from a file opened in the terminal to the terminal', () => {

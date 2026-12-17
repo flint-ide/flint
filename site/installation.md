@@ -34,7 +34,7 @@ The file you downloaded should be reported as `OK`. A line for the file you did 
 brew install --cask flint-ide/tap/flint
 ```
 
-Homebrew downloads the same universal `.zip` from the releases page and checks its SHA-256. To update, run `brew upgrade --cask flint`. Flint's own update check still tells you about new releases, but Flint never updates itself.
+Homebrew downloads the same universal `.zip` from the releases page and checks its SHA-256. To update through Homebrew, run `brew upgrade --cask flint`.
 
 Homebrew only gets notarized releases, so the [first launch](#first-launch) warning below doesn't apply to a Homebrew install.
 
@@ -186,7 +186,9 @@ Installing an extension written in Go from Settings ▸ Extensions needs `go` (`
 
 ## Updating
 
-Flint doesn't update itself. Once a day it checks whether a newer release exists and, if so, shows a notice in the status bar; **Help ▸ Check for Updates…** checks right away (see [Update check](reference/privacy-and-security.md#update-check)). To update, download the latest release, quit Flint and replace the app in Applications. Your settings, sessions and connections are kept, because they live outside the app (see [Files and data](reference/files-and-data.md)).
+On supported macOS installs, Flint downloads new versions in the background. Choose **Install and Restart** when the update is ready. **Help ▸ Check for Updates…** checks immediately and offers **Download Update** if a signed update is available. [Update check](reference/privacy-and-security.md#update-check)
+
+If the notice offers **Download**, open the release page, download the latest release and replace the app after quitting Flint. Your settings, sessions and connections live outside the app. [Files and data](reference/files-and-data.md)
 
 ## Uninstalling
 

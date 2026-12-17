@@ -8,6 +8,7 @@ const result = (over: Partial<UpdateResult> = {}): UpdateResult => ({
   available: true,
   dev: false,
   skipped: false,
+  inApp: false,
   ...over,
 })
 
@@ -20,6 +21,7 @@ describe('update notice', () => {
       available: false,
       dev: false,
       skipped: false,
+      inApp: false,
     })
   })
 

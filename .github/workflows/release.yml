@@ -207,7 +207,23 @@ jobs:
           go test ./...
 
       - name: Build universal app
-        run: wails3 task package:universal VERSION="$VERSION"
+        id: build
+        env:
+          HAS_MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE != '' }}
+          FLINT_MACOS_UPDATE_PUBLIC_KEY: ${{ vars.FLINT_MACOS_UPDATE_PUBLIC_KEY }}
+        shell: bash
+        run: |
+          if [[ "$HAS_MACOS_CERTIFICATE" != 'true' ]]; then
+            FLINT_MACOS_UPDATE_PUBLIC_KEY=''
+          fi
+          if [[ -n "$FLINT_MACOS_UPDATE_PUBLIC_KEY" && ! "$FLINT_MACOS_UPDATE_PUBLIC_KEY" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
+            echo '::error::FLINT_MACOS_UPDATE_PUBLIC_KEY must be a base64 Ed25519 public key.'
+            exit 1
+          fi
+          if [[ -n "$FLINT_MACOS_UPDATE_PUBLIC_KEY" ]]; then
+            echo 'updater=true' >> "$GITHUB_OUTPUT"
+          fi
+          wails3 task package:universal VERSION="$VERSION"
 
       - name: Sign and notarize
         if: env.MACOS_CERTIFICATE != ''
@@ -238,8 +254,23 @@ jobs:
       - name: Package
         run: |
           mkdir -p dist
-          ditto -c -k --keepParent build/bin/flint.app "dist/Flint-$VERSION-macos-universal.zip"
+          # Wails extracts ZIP entries as files, including any AppleDouble
+          # metadata. Those extra files would break the bundle's signature.
+          ditto -c -k --norsrc --keepParent build/bin/flint.app "dist/Flint-$VERSION-macos-universal.zip"
           hdiutil create -volname Flint -srcfolder build/bin/flint.app -ov -format UDZO "dist/Flint-$VERSION-macos-universal.dmg"
+
+      - name: Sign the macOS update ZIP
+        if: steps.build.outputs.updater == 'true'
+        env:
+          FLINT_MACOS_UPDATE_PUBLIC_KEY: ${{ vars.FLINT_MACOS_UPDATE_PUBLIC_KEY }}
+          FLINT_MACOS_UPDATE_PRIVATE_KEY: ${{ secrets.FLINT_MACOS_UPDATE_PRIVATE_KEY }}
+        run: |
+          archive="dist/Flint-$VERSION-macos-universal.zip"
+          check_dir="$(mktemp -d "$RUNNER_TEMP/macos-update.XXXXXX")"
+          unzip -q "$archive" -d "$check_dir"
+          codesign --verify --deep --strict "$check_dir/flint.app"
+          xcrun stapler validate "$check_dir/flint.app"
+          go run ./cmd/flint-update-sign "$archive"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -467,7 +498,7 @@ jobs:
           zip="Flint-$TAG-macos-universal.zip"
           mkdir -p "$RUNNER_TEMP/release" "$RUNNER_TEMP/app"
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release" --pattern "$zip" --pattern SHA256SUMS.txt
-          (cd "$RUNNER_TEMP/release" && grep -F "./$zip" SHA256SUMS.txt | shasum -a 256 -c -)
+          (cd "$RUNNER_TEMP/release" && awk -v zip="./$zip" '$2 == zip' SHA256SUMS.txt | shasum -a 256 -c -)
           ditto -x -k "$RUNNER_TEMP/release/$zip" "$RUNNER_TEMP/app"
           app="$RUNNER_TEMP/app/flint.app"
           if ! codesign --verify --deep --strict "$app" || ! xcrun stapler validate "$app"; then

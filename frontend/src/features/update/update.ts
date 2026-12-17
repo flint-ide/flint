@@ -8,6 +8,7 @@ export interface UpdateResult {
   available: boolean
   dev: boolean
   skipped: boolean
+  inApp: boolean
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -22,6 +23,7 @@ export function coerceUpdate(v: unknown): UpdateResult | null {
     available: v.available === true,
     dev: v.dev === true,
     skipped: v.skipped === true,
+    inApp: v.inApp === true,
   }
 }
 

@@ -1,5 +1,6 @@
 import { createStore } from '../lib/store'
 import { neighbourTab } from '../lib/settledTabs'
+import { useWorkspace } from './workspace'
 import type { EditorView } from '@codemirror/view'
 import type { ScratchKind, ScratchPad } from '../api/backend'
 import { isWithin, remapPath } from '../lib/fileTree'
@@ -18,6 +19,8 @@ export interface Reveal {
 export interface FileTab {
   id: string
   kind: 'file'
+  // Session that opened this tab, including files outside its workspace folders.
+  openedIn?: string
   path: string
   title: string
   dirty: boolean
@@ -378,7 +381,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
         const tabs = s.tabs.map((t) => (t.id === id && nextReveal ? { ...t, reveal: nextReveal } : t))
         return { tabs, ...activate(s, id) }
       }
-      const tab: FileTab = { id, kind: 'file', path, title: baseName(path), dirty: false, reveal: nextReveal }
+      const tab: FileTab = { id, kind: 'file', path, openedIn: useWorkspace.getState().root ?? '', title: baseName(path), dirty: false, reveal: nextReveal }
       return { tabs: insertAfterActive(s.tabs, s.activeId, tab), ...activate(s, id) }
     }),
 

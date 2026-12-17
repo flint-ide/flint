@@ -25,7 +25,7 @@ Apart from the update check, data leaves your Mac only when you do something tha
 | A [source](../guides/extensions.md#from-another-source) you added in Settings ▸ Extensions (only **Fetch Extensions**, **Refresh**, **Refresh Extension Sources** and **Install…** on it) | For a repository source, a `git` clone or fetch of `https://github.com/<owner>/<repo>.git` with your own git credentials; for an index source, anonymous requests for its index, its signature and the archive you chose | GitHub, or the `https` address you gave |
 | [Clone…](../guides/projects.md#clone-a-repository) on a project's repository, after you confirm the URL and the folder | A `git clone` of an https or ssh URL from the project, with your own git credentials | The git host in that URL |
 | Markdown preview | Requests for remote images, only after you click **Load remote images** | The image hosts |
-| Update check (on its own once a day, or Help ▸ Check for Updates…) | One anonymous request for the latest release, described below | GitHub's API (`api.github.com`) |
+| Application updates | One anonymous request for the latest release. Supported macOS builds also request the signed update when a newer version is available. | GitHub's API (`api.github.com`) and GitHub release downloads |
 
 Agents decide what they read and send to their provider. The [approval policy](../guides/ai-agents.md#what-the-agent-may-do-without-asking) controls what they may do without asking.
 
@@ -33,12 +33,13 @@ Flint's own tools for agents only read, unless you turn on [tools that act](../g
 
 ## Update check
 
-Flint looks for a newer release so it can tell you about it. It never downloads or installs anything itself.
+Flint looks for a newer release and can download signed updates on supported macOS installs.
 
 - **What is requested**: `GET https://api.github.com/repos/flint-ide/flint/releases/latest`, GitHub's public endpoint for the latest published release (drafts and pre-releases are left out).
 - **What is sent**: only the request itself, with the headers `Accept: application/vnd.github+json`, `X-GitHub-Api-Version` and `User-Agent: Flint/<version>` (for example `Flint/v1.3.0`). No account, token, cookie, machine identifier or information about your code. Like any web request, it shows your IP address to GitHub.
 - **When**: a few seconds after Flint starts and then once a day while it runs, at most once every 24 hours. The time of the last check, the release it found and a version you skipped are kept in `state.json`. Development builds (version `dev`) never check on their own.
-- **What you see**: when a newer release exists, a notice in the status bar with **Download**, which opens the release page on `github.com/flint-ide/flint` in your browser, **Skip This Version** and **✕** (hide until the next launch). If the check fails, for example when you are offline, Flint only writes a line to its log.
+- Flint downloads the macOS ZIP and its Ed25519 signature from the public GitHub release, following GitHub's release asset redirect. These requests send `User-Agent: Flint/<version>` with no account, token, cookie, machine identifier or project data. Flint verifies the signature using the key built into the app. Choose **Install and Restart** to apply the verified update.
+- The status bar shows the available version, **Skip This Version** and **✕** (hide until the next launch). When in-app updates are unavailable, **Download** opens the release page. Background check failures go to the log.
 - **Turning it off**: untick **Settings ▸ Updates ▸ Check for new releases**, or set `"checkForUpdates": false` in [`settings.json`](settings.md). Flint then makes no request on its own; **Help ▸ Check for Updates…** (also in the command palette) still checks when you ask.
 
 ## Secrets
@@ -68,7 +69,7 @@ Flint has no sandbox for Windows. Agents, workflow script steps and extension pr
 
 The signed [extension index](../extensions/index-format.md):
 
-- **When**: only when you click **Browse Extensions** or **Check for Updates** in Settings ▸ Extensions, run the palette commands of the same names, or click **Install…** / **Update to x.y.z…** on an extension of the index. Never at startup, never on a timer. The update check above remains the only request Flint makes on its own.
+- Flint contacts the index when you click **Browse Extensions** or **Check for Updates** in Settings ▸ Extensions, run the palette commands of the same names, or click **Install…** / **Update to x.y.z…** on an extension of the index.
 - **What is requested**: `GET` of the index (`https://github.com/flint-ide/extensions/releases/latest/download/index.json`, or `extensions.indexUrl`) and of its signature (the same address plus `.sig`); for an install, `GET` of that extension's archive at the address the signed index gives. GitHub redirects release files to its download hosts; Flint follows redirects to `https` addresses only.
 - **What is sent**: only the requests, with `User-Agent: Flint/<version>`. No account, token, cookie or machine identifier, and nothing about your code or the extensions you have installed. The server sees your IP address and which archive you downloaded.
 - **What is trusted**: nothing before the index's Ed25519 signature verified against the public key built into Flint (or `extensions.indexPublicKey`). A download must have the size and SHA-256 the signed index gives, is unpacked with limits (no links, no paths outside its folder, bounded size and file count), must hold the extension and version the index lists, and is installed only after the same native confirmation as a folder. For an update, the confirmation lists the permissions and agent tools it adds.

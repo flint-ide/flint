@@ -16,11 +16,11 @@ No. Flint is a single native process that uses the system WebView (WKWebView on 
 
 ### Does Flint collect telemetry?
 
-No. The only request Flint makes on its own is a daily check for a newer release on GitHub, which sends no identifiers and can be turned off in Settings ▸ Updates. See [Privacy and security](privacy-and-security.md#update-check).
+No. Flint checks GitHub for releases and downloads signed archives on supported macOS installs. These requests carry no account or machine identifier and can be turned off in Settings ▸ Updates. [Privacy and security](privacy-and-security.md#update-check)
 
 ### Does Flint update itself?
 
-No. Flint tells you when a newer release exists (a notice in the status bar, or **Help ▸ Check for Updates…**), but you download it from the [releases page](https://github.com/flint-ide/flint/releases) and replace the app yourself. See [Updating](../installation.md#updating).
+Yes, on supported macOS installs. Flint downloads the update, then you choose **Install and Restart**. Other builds offer a link to the GitHub release. [Updating](../installation.md#updating)
 
 ## Agents
 

@@ -69,6 +69,20 @@ func (h featureHost) Version() string                   { return diag.Version(ve
 func (h featureHost) LoadState(key string, v any) error { return h.a.loadFeatureState(key, v) }
 func (h featureHost) SaveState(key string, v any) error { return h.a.saveFeatureState(key, v) }
 
+// RestartForUpdate is called after the frontend completes the quit handshake.
+func (h featureHost) RestartForUpdate(restart func() error) error {
+	h.a.closeMu.Lock()
+	h.a.quitting = true
+	h.a.closeMu.Unlock()
+	if err := restart(); err != nil {
+		h.a.closeMu.Lock()
+		h.a.quitting = false
+		h.a.closeMu.Unlock()
+		return err
+	}
+	return nil
+}
+
 // TasksChanged is what every change of an agent task does: the UI hears
 // tasks:changed and the features' TasksChanged hooks run.
 func (h featureHost) TasksChanged() { h.a.tasksChanged() }

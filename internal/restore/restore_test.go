@@ -40,11 +40,24 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	}
 }
 
+func TestSaveLoadWithoutProject(t *testing.T) {
+	s := New(t.TempDir())
+	const session = `{"tabs":[{"kind":"file","path":"/notes/a.md"}]}`
+	if err := s.Save("", session); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Load(""); err != nil || got != session {
+		t.Fatalf("files without a project: %q, %v", got, err)
+	}
+	if got, err := s.Load("/project"); err != nil || got != "" {
+		t.Fatalf("project session: %q, %v", got, err)
+	}
+}
+
 func TestSaveRejectsBadInput(t *testing.T) {
 	s := New(t.TempDir())
 	for name, tc := range map[string][2]string{
 		"relative root": {"p", `{}`},
-		"empty root":    {"", `{}`},
 		"invalid json":  {"/p", `{`},
 		"too large":     {"/p", `"` + strings.Repeat("x", MaxSize) + `"`},
 	} {

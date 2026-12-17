@@ -174,6 +174,30 @@ func TestLatest(t *testing.T) {
 	}
 }
 
+func TestDecodeReleaseSignedMacZIP(t *testing.T) {
+	const zip = `{"name":"Flint-v1.3.0-macos-universal.zip"}`
+	const signature = `{"name":"Flint-v1.3.0-macos-universal.zip.sig"}`
+	for _, tt := range []struct {
+		name, assets string
+		want         bool
+	}{
+		{"archive and signature", zip + "," + signature, true},
+		{"archive only", zip, false},
+		{"signature only", signature, false},
+		{"signature from an older release", zip + "," + strings.Replace(signature, "v1.3.0", "v1.2.0", 1), false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			rel, err := decodeRelease(strings.NewReader(`{"tag_name":"v1.3.0","assets":[` + tt.assets + `]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if rel.SignedMacZIP != tt.want {
+				t.Errorf("SignedMacZIP = %t, want %t", rel.SignedMacZIP, tt.want)
+			}
+		})
+	}
+}
+
 func TestLatestSendsOnlyWhatIsDocumented(t *testing.T) {
 	c, seen := serve(t, 200, `{"tag_name": "v1.3.0"}`)
 	if _, err := c.Latest(context.Background()); err != nil {

@@ -13,6 +13,7 @@ test flint/cmd/flint-console
 skip flint/cmd/flint-extcheck - tests not yet run on Windows (candidates for a later widening)
 skip flint/cmd/flint-extindex - tests not yet run on Windows (candidates for a later widening)
 skip flint/cmd/flint-host b the headless host stays Linux only
+test flint/cmd/flint-update-sign
 skip flint/cmd/flint-webview - tests not yet run on Windows (candidates for a later widening)
 test flint/cmd/nextversion
 skip flint/cmd/releasenotes - tests not yet run on Windows (candidates for a later widening)

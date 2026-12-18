@@ -756,6 +756,10 @@ type ChangedFiles struct {
 	Files, Added, Deleted int
 	// Truncated: only the first files were listed, so Outside may miss some.
 	Truncated bool
+	// Reviewed counts the files the user marked reviewed whose content is
+	// still the one they marked (of Files; a file not listed is never
+	// reviewed). Information only, like the rest.
+	Reviewed int
 	// Scoped: the task declares a scope; Outside are the listed files
 	// outside it, in the panel's order.
 	Scoped  bool

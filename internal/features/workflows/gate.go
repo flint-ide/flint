@@ -74,6 +74,10 @@ type GateRepo struct {
 	// Truncated: only the first files were listed, so OutsideCount may be
 	// low.
 	Truncated bool `json:"truncated"`
+	// Reviewed counts the files (of Files) the user marked reviewed in the
+	// Agent Tasks panel whose content has not changed since. It is what the
+	// user said they read, shown to them: it never affects the approval.
+	Reviewed int `json:"reviewed"`
 	// Scoped: the task declares a scope. Outside names the first files
 	// outside it, OutsideCount counts them all.
 	Scoped       bool     `json:"scoped"`
@@ -147,6 +151,7 @@ func gateRepo(name, task string, c feature.ChangedFiles, err error) GateRepo {
 		return g
 	}
 	g.Files, g.Added, g.Deleted, g.Truncated, g.Scoped = c.Files, c.Added, c.Deleted, c.Truncated, c.Scoped
+	g.Reviewed = min(c.Reviewed, c.Files)
 	g.OutsideCount = len(c.Outside)
 	for _, p := range c.Outside[:min(len(c.Outside), gateNames)] {
 		g.Outside = append(g.Outside, cli.Cut(p, gateName))

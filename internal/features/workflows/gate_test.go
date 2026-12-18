@@ -75,8 +75,8 @@ func TestGateRepoBounds(t *testing.T) {
 		outside = append(outside, fmt.Sprintf("dir/f%d.go", i))
 		overlaps = append(overlaps, feature.FileOverlap{Task: fmt.Sprint("o", i), Title: strings.Repeat("x", 500), Files: []string{"a", "b"}, More: 3})
 	}
-	g := gateRepo("web", "t1", feature.ChangedFiles{Files: 12, Added: 340, Deleted: 25, Scoped: true, Outside: outside, Overlaps: overlaps}, nil)
-	if g.Files != 12 || g.Added != 340 || g.OutsideCount != 7 || len(g.Outside) != gateNames || g.OverlapCount != 7 || len(g.Overlaps) != gateNames {
+	g := gateRepo("web", "t1", feature.ChangedFiles{Files: 12, Added: 340, Deleted: 25, Reviewed: 4, Scoped: true, Outside: outside, Overlaps: overlaps}, nil)
+	if g.Files != 12 || g.Added != 340 || g.Reviewed != 4 || g.OutsideCount != 7 || len(g.Outside) != gateNames || g.OverlapCount != 7 || len(g.Overlaps) != gateNames {
 		t.Fatalf("repo %+v", g)
 	}
 	if g.Overlaps[0].Files != 5 || len([]rune(g.Overlaps[0].Title)) != gateName {
@@ -95,14 +95,14 @@ func TestGateRepoBounds(t *testing.T) {
 func TestGateCLIText(t *testing.T) {
 	r := gateRun()
 	repo := GateRepo{
-		Repo: "web", Task: "t1", Files: 12, Added: 340, Deleted: 25, Scoped: true, Truncated: true,
+		Repo: "web", Task: "t1", Files: 12, Added: 340, Deleted: 25, Reviewed: 2, Scoped: true, Truncated: true,
 		Outside: []string{"a.go", "b.go", "c.go"}, OutsideCount: 5,
 		Overlaps: []GateOverlap{{Task: "t2", Title: "Fix login", Files: 3}}, OverlapCount: 1,
 	}
 	text := gateCLIText(gateSummary(r, []GateRepo{repo}, RunCost{Total: totals(412000, 38000, 3.1, 0)}))
 	for _, want := range []string{
 		"\nAt this gate:\n",
-		"Changes in web: 12 files, +340 −25",
+		"Changes in web: 12 files, +340 −25\n  Reviewed by you in web: 2 of 12 files\n",
 		`Outside the requested scope in web: 5 files: "a.go", "b.go", "c.go" and 2 more`,
 		"Scope in web: only the first files were checked",
 		`Also changed by other tasks in web: 1 task: "Fix login" (3 files)`,
@@ -119,7 +119,7 @@ func TestGateCLIText(t *testing.T) {
 	}
 	// Lines with nothing to say are left out.
 	quiet := gateCLIText(GateSummary{Repos: []GateRepo{{Task: "t1", Files: 1, Added: 2}}})
-	if quiet != "\nAt this gate:\n  Changes: 1 file, +2 −0\n" {
+	if quiet != "\nAt this gate:\n  Changes: 1 file, +2 −0\n  Reviewed by you: 0 of 1 file\n" {
 		t.Errorf("quiet summary %q", quiet)
 	}
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { changedText, gateLines, gateTargetLabel, namedList, plural, type GateRepoInfo, type GateSummaryInfo } from './gate'
 
 const repo = (over: Partial<GateRepoInfo> = {}): GateRepoInfo => ({
-  repo: '', task: 't1', note: '', files: 0, added: 0, deleted: 0, truncated: false, scoped: false,
+  repo: '', task: 't1', note: '', files: 0, added: 0, deleted: 0, truncated: false, reviewed: 0, scoped: false,
   outside: [], outsideCount: 0, overlaps: [], overlapCount: 0, overlapNote: '', ...over,
 })
 
@@ -25,10 +25,11 @@ describe('gate summary', () => {
 
   it('leaves out lines with nothing to say', () => {
     const lines = gateLines(summary({ repos: [repo({ files: 1, added: 2 })] }))
-    assert.deepEqual(lines.map((l) => [l.label, l.text]), [['Changes', '1 file, +2 −0']])
+    assert.deepEqual(lines.map((l) => [l.label, l.text]), [['Changes', '1 file, +2 −0'], ['Reviewed by you', '0 of 1 file']])
     assert.deepEqual(lines[0].target, { kind: 'changes', task: 't1' })
-    // Nothing changed: said, with nothing to open.
+    // Nothing changed: said, with nothing to open and nothing to review.
     assert.equal(gateLines(summary())[0].target, undefined)
+    assert.equal(gateLines(summary()).length, 1)
   })
 
   it('says what could not be read instead of zero', () => {
@@ -42,7 +43,7 @@ describe('gate summary', () => {
   it('puts every fact in the order of flint run show, each leading where it can', () => {
     const s = summary({
       repos: [repo({
-        repo: 'web', files: 12, added: 340, deleted: 25, scoped: true, truncated: true, outside: ['a.go', 'b.go', 'c.go'], outsideCount: 5,
+        repo: 'web', files: 12, added: 340, deleted: 25, reviewed: 2, scoped: true, truncated: true, outside: ['a.go', 'b.go', 'c.go'], outsideCount: 5,
         overlaps: [{ task: 't2', title: 'Fix login', files: 3 }], overlapCount: 1, overlapNote: '',
       })],
       reviews: [{ index: 2, step: 'review', title: 'Review', verdict: 'pass' }, { index: 3, step: 'sec', title: 'Security', verdict: 'fail' }],
@@ -55,6 +56,7 @@ describe('gate summary', () => {
     const lines = gateLines(s)
     assert.deepEqual(lines.map((l) => `${l.label}: ${l.text}`), [
       'Changes in web: 12 files, +340 −25',
+      'Reviewed by you in web: 2 of 12 files',
       'Outside the requested scope in web: 5 files: a.go, b.go, c.go and 2 more',
       'Scope in web: only the first files were checked; open the changes for the rest',
       'Also changed by other tasks in web: 1 task: Fix login (3 files)',

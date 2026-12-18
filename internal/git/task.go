@@ -379,3 +379,152 @@ func (r *Repo) IgnoredFiles(ctx context.Context) (int, error) {
 	}
 	return len(splitNUL(out)), nil
 }
+
+// CommittedPaths returns those of paths whose content in HEAD differs from
+// their content at rev (renames not followed: each path on its own), that is
+// the paths a branch changed in its commits since rev, as opposed to only in
+// the index or the work tree.
+func (r *Repo) CommittedPaths(ctx context.Context, rev string, paths []string) ([]string, error) {
+	if rev == "" || strings.HasPrefix(rev, "-") {
+		return nil, errors.New("invalid revision " + rev)
+	}
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	args := append([]string{"diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", rev, "HEAD", "--"}, literals(paths)...)
+	out, err := r.git(ctx, args...)
+	if err != nil {
+		return nil, err
+	}
+	return splitNUL(out), nil
+}
+
+// RestoreFrom brings paths back to their content at rev in both the index and
+// the work tree: a path rev has is checked out from it; a path rev lacks is
+// removed from the index and deleted from disk. The deletion goes through
+// os.Root, so a path whose folder an agent swapped for a link never deletes
+// anything outside the work tree. Nothing is committed.
+func (r *Repo) RestoreFrom(ctx context.Context, rev string, paths []string) error {
+	if rev == "" || strings.HasPrefix(rev, "-") {
+		return errors.New("invalid revision " + rev)
+	}
+	for _, p := range paths {
+		if !filepath.IsLocal(filepath.FromSlash(p)) {
+			return fmt.Errorf("restore: %q is not a path inside the repository", p)
+		}
+	}
+	at, err := r.pathsAt(ctx, rev, paths)
+	if err != nil {
+		return err
+	}
+	var restore, remove []string
+	for _, p := range paths {
+		if at[p] {
+			restore = append(restore, p)
+		} else {
+			remove = append(remove, p)
+		}
+	}
+	if len(restore) > 0 {
+		args := append([]string{"restore", "--source=" + rev, "--staged", "--worktree", "--"}, literals(restore)...)
+		if _, err := r.git(ctx, args...); err != nil {
+			return err
+		}
+	}
+	if len(remove) == 0 {
+		return nil
+	}
+	args := append([]string{"rm", "--cached", "--ignore-unmatch", "-q", "--"}, literals(remove)...)
+	if _, err := r.git(ctx, args...); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(r.Root)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	for _, p := range remove {
+		if err := root.Remove(filepath.FromSlash(p)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("delete %s: %w", p, err)
+		}
+	}
+	return nil
+}
+
+// pathsAt reports which of paths are files at rev.
+func (r *Repo) pathsAt(ctx context.Context, rev string, paths []string) (map[string]bool, error) {
+	found := map[string]bool{}
+	out, err := r.git(ctx, append([]string{"ls-tree", "-r", "-z", "--name-only", rev, "--"}, literals(paths)...)...)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range splitNUL(out) {
+		found[p] = true
+	}
+	return found, nil
+}
+
+// Content identities (ContentIDs): what a "reviewed" mark records of a file.
+const (
+	// DeletedID is the identity of a file that is not in the work tree.
+	DeletedID = "deleted"
+	// maxLinkTarget bounds the link target kept in a link's identity.
+	maxLinkTarget = 4096
+)
+
+// ContentIDs returns an identity of each path's current content in the work
+// tree, one that changes when the content does: "blob:<hash>" (git's object
+// id of the bytes, hashed with --no-filters so no driver runs) for a regular
+// file, "link:<target>" for a symbolic link (never followed), DeletedID for a
+// path that does not exist. Every regular file is hashed by one git process.
+// A path that is something else (a folder, a FIFO), leads through a link out
+// of the work tree, or that git's --stdin-paths cannot carry (a newline in
+// it) gets "", which no mark matches.
+func (r *Repo) ContentIDs(ctx context.Context, paths []string) (map[string]string, error) {
+	out := make(map[string]string, len(paths))
+	if len(paths) == 0 {
+		return out, nil
+	}
+	root, err := os.OpenRoot(r.Root)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	var regular []string
+	for _, p := range paths {
+		out[p] = ""
+		rel := filepath.FromSlash(p)
+		if !filepath.IsLocal(rel) {
+			continue
+		}
+		info, err := root.Lstat(rel)
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			out[p] = DeletedID
+		case err != nil:
+		case info.Mode()&os.ModeSymlink != 0:
+			if target, err := root.Readlink(rel); err == nil && len(target) <= maxLinkTarget {
+				out[p] = "link:" + target
+			}
+		case info.Mode().IsRegular() && !strings.ContainsAny(p, "\n\r") && !strings.HasPrefix(p, `"`):
+			regular = append(regular, p)
+		}
+	}
+	if len(regular) == 0 {
+		return out, nil
+	}
+	// The paths were checked above, through os.Root, to be regular files of
+	// the work tree; git opens them by name, relative to the work tree.
+	hashes, err := r.gitInput(ctx, []byte(strings.Join(regular, "\n")+"\n"), "hash-object", "--no-filters", "--stdin-paths")
+	if err != nil {
+		return nil, err
+	}
+	lines := strings.Fields(string(hashes))
+	if len(lines) != len(regular) {
+		return nil, fmt.Errorf("git hash-object returned %d hashes for %d files", len(lines), len(regular))
+	}
+	for i, p := range regular {
+		out[p] = "blob:" + lines[i]
+	}
+	return out, nil
+}

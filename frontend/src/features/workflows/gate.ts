@@ -33,6 +33,8 @@ export interface GateRepoInfo {
   added: number
   deleted: number
   truncated: boolean
+  /** Files (of `files`) the user marked reviewed whose content has not changed since. Information only. */
+  reviewed: number
   scoped: boolean
   outside: string[]
   outsideCount: number
@@ -90,6 +92,10 @@ export function gateLines(s: GateSummaryInfo): GateLine[] {
       continue
     }
     lines.push({ key: `${key}:changes`, label: `Changes${inRepo}`, text: changedText(r), attention: false, target: r.files > 0 ? changes : undefined })
+    if (r.files > 0) {
+      // What the user said they read in the Agent Tasks panel: information for them, never a condition of Approve.
+      lines.push({ key: `${key}:reviewed`, label: `Reviewed by you${inRepo}`, text: `${r.reviewed} of ${plural(r.files, 'file')}`, attention: false, target: changes })
+    }
     if (r.outsideCount > 0) {
       lines.push({ key: `${key}:outside`, label: `Outside the requested scope${inRepo}`, text: namedList(r.outside, r.outsideCount, 'file'), attention: true, target: changes })
     }

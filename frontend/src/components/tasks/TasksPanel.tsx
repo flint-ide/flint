@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { attemptLabels, formatChanges, formatTaskUsage, groupRows, groupSummary, stateInfo, taskActions, type TaskView } from '../../lib/agentTasks'
 import {
+  askAgentAboutFile,
   askAgentAboutTask,
   createTaskPullRequest,
   followTasks,
@@ -13,6 +14,8 @@ import {
   openTaskFileDiff,
   removeTask,
   revealTask,
+  revertTaskFile,
+  setFileReviewed,
   startQueuedNow,
   toggleChanges,
   useTasks,
@@ -26,8 +29,29 @@ import { MarkerBadge, TaskStateBadge } from './badges'
 import { TaskCIFix, TaskReviewComments, useTaskCIBadge } from './TaskCI'
 import { CompareView } from './CompareView'
 import { groupByScope, scopeWording } from '../../lib/taskScope'
-import { BadgeProcessing, Button, IconButton, ListGroup, PanelHeader, Popover, PopoverContent, PopoverTrigger, processingState, TaskCard, TreeRow, TreeSection } from '@flint-ide/ui'
-import { Plus } from '@flint-ide/ui/icons'
+import {
+  BadgeProcessing,
+  Button,
+  Checkbox,
+  ContextMenuProvider,
+  IconButton,
+  ListGroup,
+  PanelHeader,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  processingState,
+  TaskCard,
+  TreeRow,
+  TreeSection,
+  useContextMenu,
+  type ContextMenuItems,
+} from '@flint-ide/ui'
+import { Ellipsis, Plus } from '@flint-ide/ui/icons'
+import { fileLabel } from '../../lib/taskFiles'
+import { markLabel, reviewLabel, reviewTooltip } from '../../lib/taskReview'
+
+type TaskFile = TaskChanges['files'][number]
 
 const basename = (p: string) => p.slice(p.lastIndexOf('/') + 1)
 
@@ -117,6 +141,7 @@ function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
   const ci = useTaskCIBadge(t)
   const status = t.stale ? 'worktree gone' : t.merged ? 'merged' : t.state === 'queued' ? '' : formatChanges(changes)
   const usage = formatTaskUsage(t)
+  const review = t.stale ? '' : reviewLabel(changes, open)
   return (
     <TaskCard
       data-task-id={t.id}
@@ -134,6 +159,7 @@ function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
         status,
         t.ahead > 0 && !t.merged && <span title={`Commits not in ${t.base}`}>↑{t.ahead}</span>,
         usage && <span title="Tokens (input and output) and cost of the task's chats so far">{usage}</span>,
+        review && <span title={reviewTooltip}>{review}</span>,
       ]}
       notes={[
         // The markers sit under the title, not beside it, so the title keeps the row's width.
@@ -155,7 +181,7 @@ function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
       ]}
       actions={<TaskActions t={t} open={open} busy={busy} keep={!!label} />}
     >
-      {open && changes && <TaskFiles t={t} changes={changes} />}
+      {open && changes && <TaskFiles t={t} changes={changes} busy={busy} />}
       {open && changes?.truncated && <TreeRow depth={2} label={<span className="fui-muted">…and {changes.count - changes.files.length} more files</span>} />}
     </TaskCard>
   )
@@ -177,7 +203,16 @@ const rowButton = (open: () => void) => ({
  * The task's changed files. With files outside its expected paths (or, without them, its defined
  * agent's scope), those come first and the rest fold under a second section; otherwise one flat list.
  */
-function TaskFiles({ t, changes }: { t: TaskView; changes: TaskChanges }) {
+function TaskFiles(props: { t: TaskView; changes: TaskChanges; busy: boolean }) {
+  // One menu for the rows of this change list: right-click, Shift+F10, the menu key or a row's ⋯ button.
+  return (
+    <ContextMenuProvider>
+      <TaskFileRows {...props} />
+    </ContextMenuProvider>
+  )
+}
+
+function TaskFileRows({ t, changes, busy }: { t: TaskView; changes: TaskChanges; busy: boolean }) {
   const g = groupByScope(changes.files, changes.outside)
   const overlap = useTasks((s) => s.overlaps[t.id])
   const tasks = useTasks((s) => s.tasks)
@@ -186,17 +221,43 @@ function TaskFiles({ t, changes }: { t: TaskView; changes: TaskChanges }) {
     () => (t.stale || t.merged ? new Map() : fileMarkers(overlap, (id) => tasks.find((x) => x.id === id)?.title)),
     [t.stale, t.merged, overlap, tasks],
   )
+  const menu = useContextMenu()
+  // The same entries for the right-click menu and the row's ⋯ button, so the menu is reachable without a mouse.
+  const reviewed = new Set(changes.reviewed ?? [])
+  const fileMenu = (f: TaskFile): ContextMenuItems => [
+    { label: 'Show diff', onSelect: () => openTaskFileDiff(t, f) },
+    { label: markLabel(f.path, reviewed.has(f.path)).menu, onSelect: () => void setFileReviewed(t, f.path, !reviewed.has(f.path)) },
+    { label: '✦ Ask agent why', onSelect: () => void askAgentAboutFile(t, f) },
+    'separator',
+    { label: 'Revert file in worktree…', danger: true, disabled: busy, onSelect: () => void revertTaskFile(t, f) },
+  ]
   const rows = (files: TaskChanges['files'], depth: number) =>
     files.map((f) => (
       <TreeRow
         key={f.path}
         depth={depth}
-        title={f.origPath ? `${f.origPath} → ${f.path}` : f.path}
+        title={fileLabel(f)}
         {...rowButton(() => openTaskFileDiff(t, f))}
+        onContextMenu={menu.onContextMenu(fileMenu(f))}
+        // Named by the file alone: the mark and the ⋯ button inside the row have names of their own.
+        aria-label={`${fileLabel(f)}, ${f.binary ? 'binary' : `+${f.added} −${f.deleted}`}: show diff`}
+        leading={
+          <Checkbox
+            aria-label={markLabel(f.path, reviewed.has(f.path)).control}
+            title={reviewed.has(f.path) ? 'Reviewed by you (clears when the file changes again)' : 'Mark reviewed by you'}
+            checked={reviewed.has(f.path)}
+            onCheckedChange={(on) => void setFileReviewed(t, f.path, on)}
+          />
+        }
         label={<span className={f.untracked ? 'change-untracked' : undefined}>{basename(f.path)}</span>}
         file
         hint={f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : ''}
         badge={<span className="fui-mono fui-muted">{f.binary ? 'bin' : `+${f.added} −${f.deleted}`}</span>}
+        actions={
+          <IconButton variant="ghost" size="sm" aria-label={`More actions for ${f.path}`} title="More actions" aria-haspopup="menu" onClick={menu.onOpenUnder(fileMenu(f))}>
+            <Ellipsis />
+          </IconButton>
+        }
       >
         {markers.has(f.path) && (
           <span className="file-also" title={markers.get(f.path)!.tooltip} aria-label={markers.get(f.path)!.tooltip}>

@@ -2345,6 +2345,48 @@ export class RepoInfo {
 }
 
 /**
+ * RevertResult says what RevertFile did.
+ */
+export class RevertResult {
+    /**
+     * Paths are the files brought back to their content at the task's base
+     * (two for a rename: the new path and the one it was renamed from).
+     */
+    "paths": string[];
+
+    /**
+     * Commit is the short hash of the commit Flint made on the task's
+     * branch to undo a change that was already committed there; "" when the
+     * change was only in the worktree (then nothing is committed).
+     */
+    "commit": string;
+
+    /** Creates a new RevertResult instance. */
+    constructor($$source: Partial<RevertResult> = {}) {
+        if (!("paths" in $$source)) {
+            this["paths"] = [];
+        }
+        if (!("commit" in $$source)) {
+            this["commit"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RevertResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): RevertResult {
+        const $$createField0_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("paths" in $$parsedSource) {
+            $$parsedSource["paths"] = $$createField0_0($$parsedSource["paths"]);
+        }
+        return new RevertResult($$parsedSource as Partial<RevertResult>);
+    }
+}
+
+/**
  * ReviewFile is one change to review, as the Commit panel lists it. Go takes
  * only the path from it: the kind and a rename's source come from git status.
  */
@@ -2789,6 +2831,13 @@ export class TaskChanges {
      */
     "outside": string[];
 
+    /**
+     * Reviewed lists the listed files (their Path) the user marked reviewed
+     * whose content is still the one they marked, in the order of Files
+     * (tasks_reviewed.go).
+     */
+    "reviewed": string[];
+
     /** Creates a new TaskChanges instance. */
     constructor($$source: Partial<TaskChanges> = {}) {
         if (!("mergeBase" in $$source)) {
@@ -2818,6 +2867,9 @@ export class TaskChanges {
         if (!("outside" in $$source)) {
             this["outside"] = [];
         }
+        if (!("reviewed" in $$source)) {
+            this["reviewed"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -2829,6 +2881,7 @@ export class TaskChanges {
         const $$createField1_0 = $$createType50;
         const $$createField6_0 = $$createType2;
         const $$createField8_0 = $$createType2;
+        const $$createField9_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField1_0($$parsedSource["files"]);
@@ -2838,6 +2891,9 @@ export class TaskChanges {
         }
         if ("outside" in $$parsedSource) {
             $$parsedSource["outside"] = $$createField8_0($$parsedSource["outside"]);
+        }
+        if ("reviewed" in $$parsedSource) {
+            $$parsedSource["reviewed"] = $$createField9_0($$parsedSource["reviewed"]);
         }
         return new TaskChanges($$parsedSource as Partial<TaskChanges>);
     }

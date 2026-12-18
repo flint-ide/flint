@@ -23,8 +23,10 @@ import * as $models from "./models.js";
 
 /**
  * Changes lists what a task changed since it left its base (committed or
- * not, new files included) with line counts, and which files lie outside
- * the task's expected paths, else its defined agent's scope (tasks_scope.go).
+ * not, new files included) with line counts, which files lie outside the
+ * task's expected paths, else its defined agent's scope (tasks_scope.go),
+ * and which the user marked reviewed with their content unchanged since
+ * (tasks_reviewed.go; stale marks are dropped here).
  */
 export function Changes(id: string): $CancellablePromise<$models.TaskChanges> {
     return $Call.ByID(3369939350, id).then(($result: any) => {
@@ -164,6 +166,43 @@ export function RemoveCheck(id: string): $CancellablePromise<$models.RemoveInfo>
 }
 
 /**
+ * RevertFile undoes task id's change to one file of its change list: the
+ * file goes back to its content where the task's branch left its base (a
+ * file the task added is deleted, one it deleted is restored; for a rename
+ * both paths go back). Uncommitted edits to it are lost.
+ * 
+ * A change the task already committed is undone by a commit on the task's
+ * branch (only these paths, other staged changes stay staged). Restoring the
+ * work tree alone would leave an uncommitted reversal: the panel would show
+ * the file as unchanged while the branch still carries the change, and Merge
+ * refuses a worktree with uncommitted changes, so the reversal would wait for
+ * someone to commit it (or be lost with the worktree). A change that is only
+ * in the worktree needs no commit: restored, the file matches the branch.
+ * 
+ * It refuses while the task's agent is mid-turn, and while a merge or rebase
+ * is in progress in the worktree.
+ */
+export function RevertFile(id: string, path: string): $CancellablePromise<$models.RevertResult> {
+    return $Call.ByID(3517854017, id, path).then(($result: any) => {
+        return $$createType11($result);
+    });
+}
+
+/**
+ * SetReviewed marks (reviewed true) or unmarks the given files of task id's
+ * change list as reviewed by the user, and returns the task's changes as
+ * Changes does. A mark records the file's content now. Only files the list
+ * shows can be marked, at most taskChangesLimit per task. It is the user's
+ * own statement: the window calls it on the user's click, and the command
+ * line only after the user's yes in Flint's dialog (task reviewed).
+ */
+export function SetReviewed(id: string, paths: string[], reviewed: boolean): $CancellablePromise<$models.TaskChanges> {
+    return $Call.ByID(927820926, id, paths, reviewed).then(($result: any) => {
+        return $$createType0($result);
+    });
+}
+
+/**
  * StartDone is the UI's report that it finished starting a task's chat,
  * whether the turn began or not: the slot held for the start is released (a
  * running turn holds it from here on), and the queue moves on.
@@ -204,7 +243,7 @@ export function StartQueued(): $CancellablePromise<void> {
  */
 export function UpdateFromBase(id: string): $CancellablePromise<string[]> {
     return $Call.ByID(1406706837, id).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType12($result);
     });
 }
 
@@ -220,4 +259,5 @@ const $$createType7 = agenttask$0.TaskOverlaps.createFrom;
 const $$createType8 = $Create.Array($$createType7);
 const $$createType9 = $models.RemoveResult.createFrom;
 const $$createType10 = $models.RemoveInfo.createFrom;
-const $$createType11 = $Create.Array($Create.Any);
+const $$createType11 = $models.RevertResult.createFrom;
+const $$createType12 = $Create.Array($Create.Any);

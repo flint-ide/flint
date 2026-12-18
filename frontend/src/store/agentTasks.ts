@@ -27,6 +27,7 @@ import {
 import type { TaskOverlap } from '../lib/taskOverlap'
 import { isWithin } from '../lib/fileTree'
 import { askAgent } from '../lib/askAgent'
+import { askWhyPrompt, outsideWhat, revertDone, revertQuestion } from '../lib/taskFiles'
 import { confirmAction, showToast } from './dialog'
 import { requestGitHubSignIn } from './accounts'
 import { isSignInError } from '../lib/githubSettings'
@@ -406,6 +407,43 @@ export async function askAgentAboutTask(t: TaskView): Promise<void> {
   // joint group's one chat runs in its lead's worktree, which openTask shows.
   await openTask(t)
   await askAgent({ prompt: failurePrompt(t), root: jointLead(t, useTasks.getState().tasks).worktree })
+}
+
+/**
+ * Asks the task's agent why it changed one file: a question in the task's chat draft (the one ask-agent path:
+ * redacted, nothing sent until the user sends it), saying when the file lies outside the expected paths or scope.
+ */
+export async function askAgentAboutFile(t: TaskView, f: git.FileStat): Promise<void> {
+  const changes = useTasks.getState().changes[t.id]
+  const outside = changes?.outside?.includes(f.path) ? outsideWhat(changes.scope ?? [], changes.scopeFrom) : null
+  if (!(await showFolder(t.worktree))) return
+  await openTask(t)
+  await askAgent({ prompt: askWhyPrompt(t, f, outside), root: jointLead(t, useTasks.getState().tasks).worktree })
+}
+
+/**
+ * Reverts the task's change to one file after the user confirmed what is lost (Go: TaskAPI.RevertFile, which
+ * commits the undo of a committed change on the task's branch and refuses while the agent works).
+ */
+export async function revertTaskFile(t: TaskView, f: git.FileStat): Promise<void> {
+  if (!(await confirmAction(revertQuestion(t, f), 'Revert file'))) return
+  const res = await withBusy(t, () => TaskAPI.RevertFile(t.id, f.path))
+  if (!res) return
+  showToast(revertDone(res.paths, res.commit))
+  void loadChanges([t.id])
+}
+
+/**
+ * Marks (or unmarks) one file of a task's changes as reviewed by the user: their direct action, never automatic
+ * (opening a diff does not mark it). Go records the file's content now; the mark clears when the file changes again.
+ */
+export async function setFileReviewed(t: TaskView, path: string, reviewed: boolean): Promise<void> {
+  try {
+    const stat = await TaskAPI.SetReviewed(t.id, [path], reviewed)
+    useTasks.setState((s) => ({ changes: { ...s.changes, [t.id]: stat } }))
+  } catch (err) {
+    showToast(errorMessage(err), 'error')
+  }
 }
 
 /**

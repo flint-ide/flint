@@ -114,6 +114,7 @@ export {
     RemoveOptions,
     RemoveResult,
     RepoInfo,
+    RevertResult,
     ReviewFile,
     ReviewRequest,
     ReviewResult,

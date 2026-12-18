@@ -10,6 +10,7 @@ import (
 
 	"flint/internal/agenttask"
 	"flint/internal/cli"
+	"flint/internal/git"
 )
 
 // The agent tasks' commands of the flint command line (`flint task …`):
@@ -125,6 +126,28 @@ func (t *TaskAPI) cliCommands() []cli.Command {
 				}
 				return cli.Result{Text: url, JSON: map[string]string{"url": url}}, nil
 			},
+		},
+		{
+			Path: "task reviewed", Summary: "Mark a file of the task's changes as reviewed by you (or --unmark it)", Kind: cli.Acts,
+			Args:  []cli.Arg{{Name: "task", Max: 128}, {Name: "path", Max: compareMaxPath}},
+			Flags: []cli.Flag{{Name: "unmark", Usage: "remove your mark instead"}},
+			Human: true,
+			Help: "PATH is relative to the task's worktree, as task diff lists it. A mark says that you read the file's\n" +
+				"change as it is now: it clears by itself when the file changes again. Only you can mark: Flint asks you\n" +
+				"first in its own dialog, and agents, and processes that did not come from a terminal, are refused.",
+			Ask: t.cliReviewedQuestion,
+			Run: t.cliReviewed,
+		},
+		{
+			Path: "task revert", Summary: "Undo the task's change to one file it changed", Kind: cli.Acts,
+			Args:   []cli.Arg{{Name: "task", Max: 128}, {Name: "path", Max: compareMaxPath}},
+			Agents: cli.AgentAsks, AgentCheck: t.agentTaskCheck,
+			Help: "PATH is relative to the task's worktree, as task diff lists it. The file goes back to its content where\n" +
+				"the task's branch left its base: a file the task added is deleted, one it deleted is restored, a rename\n" +
+				"is undone. A change already committed on the task's branch is undone by a new commit there, so a merge\n" +
+				"carries it. Flint shows what will be lost in its own dialog first; the command waits for your answer.\n" +
+				"Refused while the task's agent is working.",
+			Run: t.cliRevert,
 		},
 		{
 			Path: "task remove", Summary: "Stop the task's chats, delete its worktree and forget it", Kind: cli.Acts, Args: idArg,
@@ -353,6 +376,10 @@ func taskDiffText(st TaskChanges) string {
 	for _, p := range st.Outside {
 		outside[p] = true
 	}
+	reviewed := make(map[string]bool, len(st.Reviewed))
+	for _, p := range st.Reviewed {
+		reviewed[p] = true
+	}
 	rows := make([][]string, len(st.Files))
 	for i, f := range st.Files {
 		path := f.Path
@@ -369,11 +396,17 @@ func taskDiffText(st TaskChanges) string {
 		if f.Untracked {
 			path += " (new)"
 		}
+		if reviewed[f.Path] {
+			path += " (reviewed)"
+		}
 		rows[i] = []string{add, del, path}
 	}
 	text := cli.Table(nil, rows) + fmt.Sprintf("%d file(s) changed, +%d -%d\n", st.Count, st.Added, st.Deleted)
 	if len(st.Outside) > 0 {
 		text += fmt.Sprintf("%d file(s) outside %s (%s): a review aid, not enforced\n", len(st.Outside), what, strings.Join(st.Scope, ", "))
+	}
+	if len(st.Reviewed) > 0 {
+		text += fmt.Sprintf("%d of %d file(s) reviewed by you\n", len(st.Reviewed), st.Count)
 	}
 	if st.Count == 0 {
 		text = "No changes.\n"
@@ -449,6 +482,81 @@ func (t *TaskAPI) cliRemove(_ context.Context, c *cli.Call) (cli.Result, error) 
 	text := "Removed task " + id
 	if res.BranchKept {
 		text += "; the branch " + task.Branch + " was kept"
+	}
+	return cli.Result{Text: text, JSON: res}, nil
+}
+
+// cliReviewedQuestion is the dialog of task reviewed. Its key holds the
+// file's content identity: if the file changes while the dialog is open,
+// the yes is for content that is gone and nothing is marked.
+func (t *TaskAPI) cliReviewedQuestion(_ context.Context, c *cli.Call) (cli.Question, error) {
+	id, path, unmark := c.Arg(0), c.Arg(1), c.Bool("unmark")
+	task, err := t.liveTask(id)
+	if err != nil {
+		return cli.Question{}, err
+	}
+	if unmark {
+		if err := checkComparePath(path); err != nil {
+			return cli.Question{}, err
+		}
+		return cli.Question{
+			Title: "Remove your reviewed mark?", OK: "Unmark",
+			Message: fmt.Sprintf("Task: %s\nFile: %s", task.Title, path),
+			Key:     id + "/unmark/" + path,
+		}, nil
+	}
+	ids, err := with(t.git, task.Worktree, gitTimeout, func(ctx context.Context, r *git.Repo) (map[string]string, error) {
+		return t.reviewableIDs(ctx, r, task, []string{path})
+	})
+	if err != nil {
+		return cli.Question{}, err
+	}
+	return cli.Question{
+		Title: "Mark as reviewed by you?", OK: "Mark Reviewed",
+		Message: fmt.Sprintf("Task: %s\nFile: %s\n\nThis records that you read this file's change as it is now. The mark clears by itself when the file changes again.", task.Title, path),
+		Key:     id + "/mark/" + path + "/" + ids[path],
+	}, nil
+}
+
+func (t *TaskAPI) cliReviewed(_ context.Context, c *cli.Call) (cli.Result, error) {
+	path, mark := c.Arg(1), !c.Bool("unmark")
+	st, err := t.SetReviewed(c.Arg(0), []string{path}, mark)
+	if err != nil {
+		return cli.Result{}, err
+	}
+	text := "Unmarked " + path
+	if mark {
+		text = "Marked " + path + " reviewed"
+	}
+	text += fmt.Sprintf(" (%d of %d file(s) reviewed by you)", len(st.Reviewed), st.Count)
+	return cli.Result{Text: text, JSON: st}, nil
+}
+
+// cliRevert reverts one file of a task. It always loses work (the task's
+// change, and any uncommitted edit of the file), so Flint asks first in its
+// own dialog, which no program can answer, as task remove does for the work
+// it would delete.
+func (t *TaskAPI) cliRevert(_ context.Context, c *cli.Call) (cli.Result, error) {
+	id, path := c.Arg(0), c.Arg(1)
+	task, err := t.liveTask(id)
+	if err != nil {
+		return cli.Result{}, err
+	}
+	if err := checkComparePath(path); err != nil {
+		return cli.Result{}, err
+	}
+	msg := fmt.Sprintf("%q (%s): %s goes back to how it was where the branch left %s. The task's change to it, and any uncommitted edit, is lost; a committed change is undone by a new commit on the branch.",
+		task.Title, task.Branch, path, task.Base)
+	if !t.app.askUser("Revert the file?", msg, "Revert") {
+		return cli.Result{}, errors.New("not reverted: cancelled")
+	}
+	res, err := t.RevertFile(id, path)
+	if err != nil {
+		return cli.Result{}, err
+	}
+	text := "Reverted " + strings.Join(res.Paths, ", ") + " in the worktree"
+	if res.Commit != "" {
+		text += "; committed the undo as " + res.Commit
 	}
 	return cli.Result{Text: text, JSON: res}, nil
 }

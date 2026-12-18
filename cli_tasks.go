@@ -127,6 +127,17 @@ func (t *TaskAPI) cliCommands() []cli.Command {
 			},
 		},
 		{
+			Path: "task revert", Summary: "Undo the task's change to one file it changed", Kind: cli.Acts,
+			Args:   []cli.Arg{{Name: "task", Max: 128}, {Name: "path", Max: compareMaxPath}},
+			Agents: cli.AgentAsks, AgentCheck: t.agentTaskCheck,
+			Help: "PATH is relative to the task's worktree, as task diff lists it. The file goes back to its content where\n" +
+				"the task's branch left its base: a file the task added is deleted, one it deleted is restored, a rename\n" +
+				"is undone. A change already committed on the task's branch is undone by a new commit there, so a merge\n" +
+				"carries it. Flint shows what will be lost in its own dialog first; the command waits for your answer.\n" +
+				"Refused while the task's agent is working.",
+			Run: t.cliRevert,
+		},
+		{
 			Path: "task remove", Summary: "Stop the task's chats, delete its worktree and forget it", Kind: cli.Acts, Args: idArg,
 			Agents: cli.AgentAsks, AgentCheck: t.agentTaskCheck,
 			Help: "When the worktree has uncommitted or ignored files, or the branch has commits its base lacks,\n" +
@@ -449,6 +460,35 @@ func (t *TaskAPI) cliRemove(_ context.Context, c *cli.Call) (cli.Result, error) 
 	text := "Removed task " + id
 	if res.BranchKept {
 		text += "; the branch " + task.Branch + " was kept"
+	}
+	return cli.Result{Text: text, JSON: res}, nil
+}
+
+// cliRevert reverts one file of a task. It always loses work (the task's
+// change, and any uncommitted edit of the file), so Flint asks first in its
+// own dialog, which no program can answer, as task remove does for the work
+// it would delete.
+func (t *TaskAPI) cliRevert(_ context.Context, c *cli.Call) (cli.Result, error) {
+	id, path := c.Arg(0), c.Arg(1)
+	task, err := t.liveTask(id)
+	if err != nil {
+		return cli.Result{}, err
+	}
+	if err := checkComparePath(path); err != nil {
+		return cli.Result{}, err
+	}
+	msg := fmt.Sprintf("%q (%s): %s goes back to how it was where the branch left %s. The task's change to it, and any uncommitted edit, is lost; a committed change is undone by a new commit on the branch.",
+		task.Title, task.Branch, path, task.Base)
+	if !t.app.askUser("Revert the file?", msg, "Revert") {
+		return cli.Result{}, errors.New("not reverted: cancelled")
+	}
+	res, err := t.RevertFile(id, path)
+	if err != nil {
+		return cli.Result{}, err
+	}
+	text := "Reverted " + strings.Join(res.Paths, ", ") + " in the worktree"
+	if res.Commit != "" {
+		text += "; committed the undo as " + res.Commit
 	}
 	return cli.Result{Text: text, JSON: res}, nil
 }

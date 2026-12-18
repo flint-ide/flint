@@ -51,7 +51,7 @@ func TestCLICommandKinds(t *testing.T) {
 		"project start-when-ready", "project cancel-start", "project context", "project locate", "project clone",
 		"project cancel-clone", "project rename-config",
 		"project import-issues", "project refresh-issues", "project use-issue-title", "project report",
-		"task new", "task start", "task update", "task merge", "task pr", "task remove", "task stop",
+		"task new", "task start", "task update", "task merge", "task pr", "task remove", "task revert", "task stop",
 		"chat questions", "chat allow", "chat deny", "chat list", "chat show", "chat send", "chat stop",
 	}
 	reads := []string{
@@ -73,7 +73,7 @@ func TestCLICommandKinds(t *testing.T) {
 		"project open", "project new", "project close", "project add", "project status", "project delegate",
 		"project cancel-start", "project context", "project locate", "project cancel-clone", "project rename-config",
 		"project import-issues", "project refresh-issues", "project use-issue-title",
-		"task new", "task start", "task update", "task merge", "task pr", "task remove",
+		"task new", "task start", "task update", "task merge", "task pr", "task remove", "task revert",
 	}
 	var got []string
 	for _, c := range reg.Commands() {

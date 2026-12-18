@@ -2345,6 +2345,48 @@ export class RepoInfo {
 }
 
 /**
+ * RevertResult says what RevertFile did.
+ */
+export class RevertResult {
+    /**
+     * Paths are the files brought back to their content at the task's base
+     * (two for a rename: the new path and the one it was renamed from).
+     */
+    "paths": string[];
+
+    /**
+     * Commit is the short hash of the commit Flint made on the task's
+     * branch to undo a change that was already committed there; "" when the
+     * change was only in the worktree (then nothing is committed).
+     */
+    "commit": string;
+
+    /** Creates a new RevertResult instance. */
+    constructor($$source: Partial<RevertResult> = {}) {
+        if (!("paths" in $$source)) {
+            this["paths"] = [];
+        }
+        if (!("commit" in $$source)) {
+            this["commit"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RevertResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): RevertResult {
+        const $$createField0_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("paths" in $$parsedSource) {
+            $$parsedSource["paths"] = $$createField0_0($$parsedSource["paths"]);
+        }
+        return new RevertResult($$parsedSource as Partial<RevertResult>);
+    }
+}
+
+/**
  * ReviewFile is one change to review, as the Commit panel lists it. Go takes
  * only the path from it: the kind and a rename's source come from git status.
  */

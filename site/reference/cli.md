@@ -27,7 +27,7 @@ A folder whose name is a command word (`workflow`, `run`, `project`, `task`, `he
 - **Projects.** Project commands take `--project <folder|name>` (or a `[<project>]` argument); without it, the project the current directory is in, or the only project Flint knows.
 - **Output.** Plain, aligned text by default. `--json` prints JSON instead: the same objects the panels show (a run as the run view has it, a task as the Agent Tasks panel has it, a project as the board has it). Errors go to standard error as `flint: <reason>`, also with `--json`. Text from files and agents is printed without control characters.
 - **Long text from a file.** Every option marked *file* also takes `--<option>-file <path>`, or `-` for standard input: `flint task new --description-file spec.md`, `git log -1 --format=%B | flint workflow run fix --task-file -`. The `flint` command reads the file (a regular file, at most 64 KiB) and sends its text; Flint never opens a path given there.
-- **Questions.** Where the window asks you in a native dialog (creating a pull request, deleting a task's uncommitted work, delegating an item of an untrusted project, cloning, the first script steps without a sandbox in a repository), Flint shows the same dialog and the command waits for your answer. There is no option that skips it.
+- **Questions.** Where the window asks you in a native dialog (creating a pull request, deleting a task's uncommitted work, reverting a file of a task, delegating an item of an untrusted project, cloning, the first script steps without a sandbox in a repository), Flint shows the same dialog and the command waits for your answer. There is no option that skips it.
 - **Help.** `flint help` lists the commands of the running Flint (a feature switched off in **Settings ▸ Extensions ▸ Built-in** has none); `flint <group> --help` and `flint <command> --help` say more.
 
 ## Exit status
@@ -181,6 +181,7 @@ flint project delegate rate-limit --project Acme --folder ~/src/api
 | `flint task merge <task>` | | Merges the task's branch into its base; lists conflicts (status 1). |
 | `flint task pr <task>` | | Pushes the branch and opens a pull request, after Flint's own dialog. |
 | `flint task stop <task>` | | Stops the task's running chats and keeps its worktree and the task (the Stop button of the panel). |
+| `flint task revert <task> <path>` | | Undoes the task's change to one file it changed (`path` relative to the worktree, as `task diff` lists it): the file goes back to how it was where the branch left its base; a file the task added is deleted, one it deleted is restored, a rename is undone on both paths. A change already committed on the task's branch is undone by a new commit there (so a merge carries it); an uncommitted one is only discarded. Flint shows what will be lost in its own dialog first. Refused while the task's agent is working (`--json`: `paths`, `commit`). |
 | `flint task remove <task>` | | Stops the task's chats, deletes its worktree and forgets it. Uncommitted or ignored files, and a branch with commits its base lacks, are asked about in Flint first. |
 
 ```sh

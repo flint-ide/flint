@@ -101,4 +101,4 @@ WantedBy=default.target
 - Only Linux. macOS and Windows have the app.
 - No window-only tools: language servers, the debugger, HTTP files, databases, terminals and remote machines stay in the app.
 - Settings are read from `settings.json` at start (edit it by hand; see [Settings file](../reference/settings.md)). The approval policy, trust and the folders can't be changed while the daemon runs: restart it.
-- No notifications: watch runs with `flint run wait`.
+- No desktop notifications: watch runs with `flint run wait`, or set [`workflows.waitingCommand`](../reference/settings.md#the-waiting-command) to a program of yours that sends a text to your phone when a run starts waiting for you. It only tells you: you still approve at this computer with `flint run approve`.

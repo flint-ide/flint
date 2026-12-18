@@ -9,6 +9,9 @@ export type Day = (typeof DAYS)[number]
 export const MAX_SCHEDULES = 20
 export const MAX_WRITABLE = 10
 export const MAX_SCHEDULE_TASK_BYTES = 8000
+/** The waiting command: at most this many entries (the program and its arguments), each at most this many bytes. */
+export const MAX_WAITING_COMMAND = 17
+export const MAX_WAITING_ARG_BYTES = 1024
 
 /** A workflow run Flint starts at a time of day (Go: workflows settings, schedules). */
 export interface Schedule {
@@ -70,6 +73,11 @@ export interface WorkflowSettings {
   codexReview: '' | 'allow'
   /** A step's model: key chooses the model of its chat (on by default); off, every step runs on the run's agent and its model. */
   useStepModels: boolean
+  /**
+   * A program and its arguments that Flint runs when a run starts waiting for you (a gate, a failed step, a usage limit);
+   * empty = nothing runs. No shell reads it; the run is described as JSON on its standard input.
+   */
+  waitingCommand: string[]
 }
 
 declare module '../../lib/settingsSections' {
@@ -95,6 +103,7 @@ export const DEFAULT_WORKFLOW_SETTINGS: WorkflowSettings = Object.freeze({
   reviewerAsks: false,
   codexReview: '',
   useStepModels: true,
+  waitingCommand: Object.freeze([]) as unknown as string[],
 })
 
 const AGENT_NAME = /^[a-z][a-z0-9-]{0,31}$/
@@ -165,6 +174,37 @@ export function writableProblem(lines: readonly string[]): string {
   return dup !== undefined ? `${dup} is listed twice.` : ''
 }
 
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/
+const isAbsoluteProgram = (v: string): boolean => v.startsWith('/') || /^[A-Za-z]:[\\/]/.test(v) || v.startsWith('\\\\')
+
+/**
+ * Why a waiting command (the program, then one argument per entry) cannot be saved; '' when it can, and for none.
+ * The rules are Go's (checkWaitingCommand), which stays the authority.
+ */
+export function waitingCommandProblem(argv: readonly string[]): string {
+  if (argv.length === 0) return ''
+  if (argv.length > MAX_WAITING_COMMAND) return `At most ${MAX_WAITING_COMMAND} lines (the program and ${MAX_WAITING_COMMAND - 1} arguments).`
+  const program = argv[0] ?? ''
+  if (program.startsWith('-')) return 'The first line is the program: it cannot start with -.'
+  if (program !== program.trim()) return 'The program cannot start or end with a space.'
+  if (/[\\/]/.test(program) && !isAbsoluteProgram(program)) return 'The program must be a command name or an absolute path.'
+  for (const a of argv) {
+    if (a === '') return 'An entry is empty.'
+    if (CONTROL.test(a)) return 'An entry has a control character.'
+    if (byteLength(a) > MAX_WAITING_ARG_BYTES) return `An entry is longer than ${MAX_WAITING_ARG_BYTES} bytes.`
+  }
+  return ''
+}
+
+/** The waiting command from untrusted JSON: the list as it is when every rule holds, else none (a part of a command is another command). */
+export function coerceWaitingCommand(v: unknown): string[] {
+  if (!Array.isArray(v) || v.length === 0 || !v.every((a) => typeof a === 'string')) return []
+  return waitingCommandProblem(v as string[]) === '' ? [...(v as string[])] : []
+}
+
+/** The waiting command of a text field: the program on the first line, then one argument per line; blank lines dropped. */
+export const parseCommandLines = (draft: string): string[] => draft.split('\n').map((l) => l.trim()).filter(Boolean)
+
 /** The folders of a text field: one per line, blanks dropped. */
 export const parseFolders = (draft: string): string[] => draft.split('\n').map((l) => l.trim()).filter(Boolean)
 
@@ -216,6 +256,7 @@ export function coerceWorkflowSettings(v: unknown): WorkflowSettings {
     codexReview: o.codexReview === 'allow' ? 'allow' : '',
     // On unless the file says a literal false (Go: the section is decoded over its default).
     useStepModels: o.useStepModels !== false,
+    waitingCommand: coerceWaitingCommand(o.waitingCommand),
   }
 }
 

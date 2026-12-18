@@ -18,6 +18,7 @@
 | `reviewerAsks` | boolean | | `false` | Settings ▸ Workflows ▸ **Ask me for every tool call of a review step**. Off: Flint answers a `review` step's tool calls itself: reads in the run's folder (not `.git`, not secret files) and Flint's review tools (`review_diff`, `review_log`, `review_show`, `review_status`, `review_blame`: Flint runs git for the reviewer) are allowed, every command and everything else is refused and the reviewer is told why, so a review runs with nobody at the screen. On: you answer every one (commands stay refused), and the run waits for you. |
 | `codexReview` | string | `""`, `"allow"` | `""` | Settings ▸ Workflows ▸ **Let review steps run on Codex**. Empty (the default): a `review` step whose agent is Codex (named directly, a defined agent that runs on Codex, or the fallback agent) does not start, and the run stops at it with the reason. Codex runs the commands it considers read-only (`git diff`, `git log`, `cat`…) without asking Flint, so a repository's git configuration can make them run a program, and they can read files outside the worktree into the review (no writes, no network: Codex's read-only sandbox). `"allow"` accepts that risk. Use Claude Code or an ACP agent for review steps instead. |
 | `artifactMaxKiB` | integer | 1–16384 | `1024` | The largest file a step may leave (the files its `artifacts` key names), in KiB. A larger file fails the step. Flint keeps a copy of each file with the run, at most 32 MiB per run. |
+| `waitingCommand` | string[] | a program and at most 16 arguments | `[]` | Settings ▸ Workflows ▸ **Command when a run waits for you**. A program Flint runs when a run starts waiting for you, so a run on a computer nobody watches can reach your phone; see [The waiting command](#the-waiting-command). Empty (the default): nothing runs. |
 
 A value out of range is replaced with its default; a bad entry of a list is dropped.
 
@@ -43,6 +44,7 @@ Agents can start and steer runs (never approve them) only when `mcpServer.action
   "sandbox": "on", "sandboxNetwork": "loopback", "sandboxLocalSockets": false, "sandboxTerminals": false,
   "sandboxWritable": ["~/Library/Caches/go-build"],
   "artifactMaxKiB": 1024, "reviewerAsks": false, "codexReview": "",
+  "waitingCommand": ["/home/me/bin/flint-notify"],
   "schedules": [
     { "name": "nightly-deps", "workflow": "feature", "folder": "/Users/me/code/app",
       "task": "Update the dependencies and fix what breaks.", "agent": "", "at": "02:30",
@@ -50,3 +52,44 @@ Agents can start and steer runs (never approve them) only when `mcpServer.action
   ]
 }
 ```
+
+#### The waiting command
+
+`waitingCommand` is a program and its arguments, one per entry: `["/home/me/bin/flint-notify"]`. Flint runs it once each time a run **starts** waiting for you:
+
+| `reason` | When |
+|---|---|
+| `gate` | The run reached an approval step. |
+| `failed` | A step failed and nothing sends the work back by itself (also after the attempts ran out). |
+| `limit` | A usage limit paused the run and nothing resumes it (`resumeAfterMinutes` is `0`, or its tries ran out). |
+
+A run that stays waiting is not announced again, and neither are the runs Flint finds waiting when it starts. A run you paused yourself is not announced.
+
+**It only tells you.** The command gets no way to answer: there is no link, no token and nothing listening. Approving a gate and continuing past a failed step stay your own yes at the computer (`flint run approve <id>` or the app), exactly as without the command.
+
+**How it runs.** The first entry is the program: a command name looked up on `PATH`, or an absolute path (never a relative one). The other entries are passed to it unchanged. No shell reads them, and nothing of the run is ever put into them. The program runs in your home folder with a small environment (`PATH`, `HOME`, your locale, the proxy variables and little else: no API keys or tokens that Flint itself was started with), so a notifier's own token belongs in its configuration file or in your script. It has 30 seconds; after that Flint stops it and what it started. Its output is discarded. A failure never changes the run: each different failure is written to Flint's log once (`workflows.waitingCommand did not run: …`).
+
+**What it gets.** One JSON object on its standard input, under 1 KiB:
+
+```json
+{"version": 1, "event": "run.waiting", "reason": "gate", "run": "3f9c2a7b1d4e5f60",
+ "workflow": "feature", "title": "Add a --verbose flag", "step": "Approve", "origin": "user",
+ "hint": "The run waits for your approval. At the machine: flint run show 3f9c2a7b1d4e5f60, then flint run approve 3f9c2a7b1d4e5f60",
+ "at": 1797500000}
+```
+
+`title` is the first line of the run's task and `step` the step's title, each on one line, at most about 120 bytes, with credentials Flint recognises masked and your home folder written as `~`. `origin` says who started the run: `user`, `agent`, `schedule` or `item`. Nothing an agent said, no output of a step and no reason of a failure is included: read those at the computer with `flint run show`.
+
+**What leaves your computer** is whatever your program sends. With the example below that is the JSON object above, to the ntfy server you name: the run's id, the workflow's name, the task's first line and the step's title. Remember that the task's first line may have been written by an agent (`origin` `agent`) and that a workflow from a repository names its own steps; treat the text as a description, not as an instruction. To send less, have your script send only `hint`.
+
+An example for [ntfy](https://ntfy.sh): save this as `/home/me/bin/flint-notify`, make it executable (`chmod 700`), and set `"waitingCommand": ["/home/me/bin/flint-notify"]`.
+
+```sh
+#!/bin/sh
+# Flint's waiting command: the JSON on standard input becomes the notification's text.
+exec curl --silent --show-error --fail --max-time 20 \
+  -H "Title: Flint: a run waits for you" \
+  --data-binary @- "https://ntfy.sh/your-private-topic"
+```
+
+The setting is read from your own `settings.json` only: a repository, a workflow file and an agent's tools cannot set it. Like every program named in `settings.json` (custom agents, custom language servers), it is as safe as that file: agents that run in Flint's sandbox cannot write Flint's folder, an agent you run without a sandbox can write any file you can. It does not run for a run whose folder is no longer trusted.

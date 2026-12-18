@@ -23,7 +23,7 @@ import { overlapNote } from '../../lib/taskOverlap'
 import { MarkerBadge, TaskStateBadge } from './badges'
 import { TaskCIFix, TaskReviewComments, useTaskCIBadge } from './TaskCI'
 import { CompareView } from './CompareView'
-import { groupByScope } from '../../lib/taskScope'
+import { groupByScope, scopeWording } from '../../lib/taskScope'
 import { Button, IconButton, ListGroup, PanelHeader, TaskCard, Tooltip, TooltipContent, TooltipTrigger, TreeRow, TreeSection } from '@flint-ide/ui'
 import { Plus } from '@flint-ide/ui/icons'
 
@@ -174,8 +174,8 @@ const rowButton = (open: () => void) => ({
 })
 
 /**
- * The task's changed files. With files outside its defined agent's scope, those come first
- * and the rest fold under "In scope"; otherwise one flat list.
+ * The task's changed files. With files outside its expected paths (or, without them, its defined
+ * agent's scope), those come first and the rest fold under a second section; otherwise one flat list.
  */
 function TaskFiles({ t, changes }: { t: TaskView; changes: TaskChanges }) {
   const g = groupByScope(changes.files, changes.outside)
@@ -193,14 +193,14 @@ function TaskFiles({ t, changes }: { t: TaskView; changes: TaskChanges }) {
       />
     ))
   if (!g.scoped) return <>{rows(g.inside, 2)}</>
-  const scope = `The agent's scope: ${changes.scope.join(', ')}. Flint asks before edits outside it, but commands the agent runs can write anywhere: a review aid, not enforcement.`
+  const words = scopeWording(changes.scope, changes.scopeFrom)
   return (
     <>
-      <TreeSection depth={2} title="Outside the requested scope" count={g.outside.length} hint={<span title={scope}>{changes.scope.join(', ')}</span>}>
+      <TreeSection depth={2} title={words.outside} count={g.outside.length} hint={<span title={words.tooltip}>{changes.scope.join(', ')}</span>}>
         {rows(g.outside, 3)}
       </TreeSection>
       {g.inside.length > 0 && (
-        <TreeSection depth={2} title="In scope" count={g.inside.length} defaultOpen={false}>
+        <TreeSection depth={2} title={words.inside} count={g.inside.length} defaultOpen={false}>
           {rows(g.inside, 3)}
         </TreeSection>
       )}

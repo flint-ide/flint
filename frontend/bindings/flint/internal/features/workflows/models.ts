@@ -1000,6 +1000,12 @@ export class StartRequest {
      */
     "agent": string;
 
+    /**
+     * ExpectedPaths are globs of where the run's work is expected (the
+     * agent task's expected paths): a review aid, not enforced.
+     */
+    "expectedPaths": string[];
+
     /** Creates a new StartRequest instance. */
     constructor($$source: Partial<StartRequest> = {}) {
         if (!("dir" in $$source)) {
@@ -1017,6 +1023,9 @@ export class StartRequest {
         if (!("agent" in $$source)) {
             this["agent"] = "";
         }
+        if (!("expectedPaths" in $$source)) {
+            this["expectedPaths"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -1026,9 +1035,13 @@ export class StartRequest {
      */
     static createFrom($$source: any = {}): StartRequest {
         const $$createField1_0 = $$createType2;
+        const $$createField5_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("repos" in $$parsedSource) {
             $$parsedSource["repos"] = $$createField1_0($$parsedSource["repos"]);
+        }
+        if ("expectedPaths" in $$parsedSource) {
+            $$parsedSource["expectedPaths"] = $$createField5_0($$parsedSource["expectedPaths"]);
         }
         return new StartRequest($$parsedSource as Partial<StartRequest>);
     }

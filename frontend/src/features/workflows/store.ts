@@ -304,9 +304,9 @@ export async function forgetUnsandboxed(dir: string): Promise<string> {
 export const openWorkflowSettings = (): void => useEditor.getState().openSettings('workflows')
 
 /** Starts a run. Returns the error to show in the dialog, '' on success (the run tab opens). */
-export async function startRun(req: { dir: string; repos?: string[]; workflow: string; description: string; agent: string }): Promise<string> {
+export async function startRun(req: { dir: string; repos?: string[]; workflow: string; description: string; agent: string; expectedPaths?: string[] }): Promise<string> {
   try {
-    const run = await API.Start({ repos: [], ...req, description: req.description.trim() } as Parameters<typeof API.Start>[0])
+    const run = await API.Start({ repos: [], expectedPaths: [], ...req, description: req.description.trim() } as Parameters<typeof API.Start>[0])
     await loadRuns()
     closeDialog()
     void loadTasks()

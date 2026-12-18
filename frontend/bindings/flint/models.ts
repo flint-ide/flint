@@ -1197,6 +1197,11 @@ export class NewTask {
      */
     "base": string;
 
+    /**
+     * ExpectedPaths: see NewTaskGroup.
+     */
+    "expectedPaths": string[];
+
     /** Creates a new NewTask instance. */
     constructor($$source: Partial<NewTask> = {}) {
         if (!("dir" in $$source)) {
@@ -1211,6 +1216,9 @@ export class NewTask {
         if (!("base" in $$source)) {
             this["base"] = "";
         }
+        if (!("expectedPaths" in $$source)) {
+            this["expectedPaths"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -1219,7 +1227,11 @@ export class NewTask {
      * Creates a new NewTask instance from a string or object.
      */
     static createFrom($$source: any = {}): NewTask {
+        const $$createField4_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("expectedPaths" in $$parsedSource) {
+            $$parsedSource["expectedPaths"] = $$createField4_0($$parsedSource["expectedPaths"]);
+        }
         return new NewTask($$parsedSource as Partial<NewTask>);
     }
 }
@@ -1241,6 +1253,14 @@ export class NewTaskGroup {
     "base": string;
     "agents": string[];
 
+    /**
+     * ExpectedPaths are globs of where the user expects the work (every
+     * task of the group gets the same; agenttask.Task.ExpectedPaths): a
+     * review aid, not enforced. Empty: the defined agent's scope, if any,
+     * marks the changes as before.
+     */
+    "expectedPaths": string[];
+
     /** Creates a new NewTaskGroup instance. */
     constructor($$source: Partial<NewTaskGroup> = {}) {
         if (!("dir" in $$source)) {
@@ -1255,6 +1275,9 @@ export class NewTaskGroup {
         if (!("agents" in $$source)) {
             this["agents"] = [];
         }
+        if (!("expectedPaths" in $$source)) {
+            this["expectedPaths"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -1264,9 +1287,13 @@ export class NewTaskGroup {
      */
     static createFrom($$source: any = {}): NewTaskGroup {
         const $$createField3_0 = $$createType2;
+        const $$createField4_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("agents" in $$parsedSource) {
             $$parsedSource["agents"] = $$createField3_0($$parsedSource["agents"]);
+        }
+        if ("expectedPaths" in $$parsedSource) {
+            $$parsedSource["expectedPaths"] = $$createField4_0($$parsedSource["expectedPaths"]);
         }
         return new NewTaskGroup($$parsedSource as Partial<NewTaskGroup>);
     }
@@ -2680,11 +2707,12 @@ export class SignInCode {
 
 /**
  * TaskChanges is what a task changed (git.DiffStat, its fields at the top
- * level of the JSON as before) and, when the task's agent is a defined agent
- * whose profile declares a scope, which changed files lie outside it. The
- * scope is enforced only on the agent's edit-tool requests; a shell command
- * can write anywhere, so this marks for the reviewer what landed outside. A
- * review aid, not enforcement.
+ * level of the JSON as before) and which changed files lie outside the
+ * task's expected paths or, without them, outside the scope of the task's
+ * defined agent. Neither is enforced by this: expected paths are never
+ * checked against the agent's edits, and a profile's scope only gates the
+ * agent's edit-tool requests (a shell command can write anywhere). It marks
+ * for the reviewer what landed outside: a review aid.
  */
 export class TaskChanges {
     /**
@@ -2704,11 +2732,18 @@ export class TaskChanges {
     "truncated": boolean;
 
     /**
-     * Scope is the profile's scope the files were checked against (globs
-     * relative to the worktree); empty when the agent declares none, and then
-     * nothing is marked.
+     * Scope are the globs (relative to the worktree) the files were checked
+     * against; empty when the task has no expected paths and its agent
+     * declares no scope, and then nothing is marked.
      */
     "scope": string[];
+
+    /**
+     * ScopeFrom says where Scope came from, for the wording: "task" (the
+     * task's expected paths), "agent" (its defined agent's profile) or ""
+     * (none).
+     */
+    "scopeFrom": string;
 
     /**
      * Outside lists the listed files (their Path) outside Scope, in the order
@@ -2739,6 +2774,9 @@ export class TaskChanges {
         if (!("scope" in $$source)) {
             this["scope"] = [];
         }
+        if (!("scopeFrom" in $$source)) {
+            this["scopeFrom"] = "";
+        }
         if (!("outside" in $$source)) {
             this["outside"] = [];
         }
@@ -2752,7 +2790,7 @@ export class TaskChanges {
     static createFrom($$source: any = {}): TaskChanges {
         const $$createField1_0 = $$createType50;
         const $$createField6_0 = $$createType2;
-        const $$createField7_0 = $$createType2;
+        const $$createField8_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField1_0($$parsedSource["files"]);
@@ -2761,7 +2799,7 @@ export class TaskChanges {
             $$parsedSource["scope"] = $$createField6_0($$parsedSource["scope"]);
         }
         if ("outside" in $$parsedSource) {
-            $$parsedSource["outside"] = $$createField7_0($$parsedSource["outside"]);
+            $$parsedSource["outside"] = $$createField8_0($$parsedSource["outside"]);
         }
         return new TaskChanges($$parsedSource as Partial<TaskChanges>);
     }

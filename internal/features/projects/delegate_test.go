@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -54,7 +55,7 @@ func TestDelegateOneRepository(t *testing.T) {
 	f.open()
 	res := f.delegate("rl")
 	reqs := f.h.Requested()
-	if len(reqs) != 1 || len(reqs[0]) != 1 || reqs[0][0] != (feature.NewAgentTask{Dir: f.root, Description: "Rate limit\n\nLimit it.", Agent: "backend",
+	if len(reqs) != 1 || len(reqs[0]) != 1 || !reflect.DeepEqual(reqs[0][0], feature.NewAgentTask{Dir: f.root, Description: "Rate limit\n\nLimit it.", Agent: "backend",
 		Origin: origin{Project: f.plan, Item: "rl", Repo: "api"}.String(), Repo: "api"}) {
 		t.Fatalf("requests %+v", reqs)
 	}

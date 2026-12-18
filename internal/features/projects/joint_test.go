@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -96,7 +97,7 @@ func TestDelegateTogether(t *testing.T) {
 		{Dir: web, Description: "Joint\n\nDo Joint.", Agent: "backend", Origin: origin{Project: f.plan, Item: "j", Repo: "web"}.String(), Repo: "web"},
 	}
 	for i, r := range calls[0].Reqs {
-		if r != want[i] {
+		if !reflect.DeepEqual(r, want[i]) {
 			t.Errorf("request %d = %+v, want %+v", i, r, want[i])
 		}
 	}

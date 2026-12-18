@@ -41,9 +41,13 @@ func (t *TaskAPI) cliCommands() []cli.Command {
 				{Name: "description", Value: "<text>", Usage: "what the agent should do", Required: true, File: true, Max: agenttask.MaxPrompt},
 				{Name: "agent", Value: "<agent>", Usage: "who works on it (default: the default agent)", Max: 200},
 				{Name: "base", Value: "<branch>", Usage: "the local branch to start from (default: the folder's current one)", Max: 256},
+				{Name: "expect", Value: "<glob>,<glob>", Usage: "where you expect the agent to work (src/**, *.go): task diff marks the files outside", Max: agenttask.MaxExpectedText},
 			},
 			Help: "Like New Agent Task…: the folder must be open in Flint. Flint starts the chat, or queues the task\n" +
-				"when agentTasks.maxParallel tasks work already.",
+				"when agentTasks.maxParallel tasks work already.\n" +
+				"--expect takes globs relative to the worktree, as a defined agent's scope: a folder (src), a folder's\n" +
+				"files (src/**) or a name at any depth (*.go). A review aid only: the agent is not stopped from editing\n" +
+				"elsewhere. Without it, a defined agent's scope marks the changes, if it declares one.",
 			Agents: cli.AgentAsks,
 			Run:    t.cliNew,
 		},
@@ -285,7 +289,10 @@ func (t *TaskAPI) cliNew(_ context.Context, c *cli.Call) (cli.Result, error) {
 	if err := t.cliFolder(c.Folder); err != nil {
 		return cli.Result{}, err
 	}
-	views, err := t.CreateGroup(NewTaskGroup{Dir: c.Folder, Description: c.String("description"), Base: c.String("base"), Agents: []string{c.String("agent")}})
+	views, err := t.CreateGroup(NewTaskGroup{
+		Dir: c.Folder, Description: c.String("description"), Base: c.String("base"), Agents: []string{c.String("agent")},
+		ExpectedPaths: agenttask.SplitExpected(c.String("expect")),
+	})
 	if err != nil {
 		return cli.Result{}, err
 	}
@@ -336,8 +343,12 @@ func (t *TaskAPI) cliDiff(_ context.Context, c *cli.Call) (cli.Result, error) {
 }
 
 // taskDiffText is task diff's table: one row per file, those outside the
-// agent's scope marked as in the panel.
+// task's expected paths (or its agent's scope) marked as in the panel.
 func taskDiffText(st TaskChanges) string {
+	marker, what := " (outside scope)", "the agent's scope"
+	if st.ScopeFrom == scopeFromTask {
+		marker, what = " (outside expected paths)", "the task's expected paths"
+	}
 	outside := make(map[string]bool, len(st.Outside))
 	for _, p := range st.Outside {
 		outside[p] = true
@@ -349,7 +360,7 @@ func taskDiffText(st TaskChanges) string {
 			path = f.OrigPath + " → " + f.Path
 		}
 		if outside[f.Path] {
-			path += " (outside scope)"
+			path += marker
 		}
 		add, del := fmt.Sprintf("+%d", f.Added), fmt.Sprintf("-%d", f.Deleted)
 		if f.Binary {
@@ -362,7 +373,7 @@ func taskDiffText(st TaskChanges) string {
 	}
 	text := cli.Table(nil, rows) + fmt.Sprintf("%d file(s) changed, +%d -%d\n", st.Count, st.Added, st.Deleted)
 	if len(st.Outside) > 0 {
-		text += fmt.Sprintf("%d file(s) outside the agent's scope (%s)\n", len(st.Outside), strings.Join(st.Scope, ", "))
+		text += fmt.Sprintf("%d file(s) outside %s (%s): a review aid, not enforced\n", len(st.Outside), what, strings.Join(st.Scope, ", "))
 	}
 	if st.Count == 0 {
 		text = "No changes.\n"

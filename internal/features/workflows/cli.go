@@ -71,16 +71,19 @@ func (a *API) cliCommands() []cli.Command {
 				{Name: "task", Value: "<text>", Usage: "what the run should deliver", Required: true, File: true, Max: agenttask.MaxPrompt},
 				{Name: "agent", Value: "<agent>", Usage: "the agent for the steps that name none (default: the default agent)", Max: maxArg},
 				{Name: "repos", Value: "<folder>,<folder>", Usage: "the folders of other repositories the run works in too (the folder is the first)", Max: maxArg * MaxRepos},
+				{Name: "expect", Value: "<glob>,<glob>", Usage: "where you expect the work (src/**, *.go): the task's changes outside are marked for review", Max: agenttask.MaxExpectedText},
 			},
 			Help: "Like Run Workflow…: one agent task (a branch and a worktree) takes the steps in order.\n" +
 				"With --repos the run works in several repositories at once, each with its own branch and worktree (a joint group:\n" +
 				"the agent must be Claude Code); a folder whose path holds a comma cannot be given here, use Run Workflow….\n" +
+				"--expect takes globs relative to each worktree, as flint task new does: a review aid, not enforced.\n" +
 				"The folder must be trusted and in a git repository. Follow it with flint run wait <run>.\n" +
 				"The first time script steps would run without a sandbox in a checkout, Flint asks you in its own dialog.",
 			Agents:     cli.AgentAsks,
 			AgentCheck: func(context.Context, *cli.Call) error { return a.agentWorkflowsOn() },
 			Run: func(ctx context.Context, c *cli.Call) (cli.Result, error) {
-				req := runRequest{dir: c.Folder, workflow: c.Arg(0), description: c.String("task"), agent: c.String("agent")}
+				req := runRequest{dir: c.Folder, workflow: c.Arg(0), description: c.String("task"), agent: c.String("agent"),
+					expected: agenttask.SplitExpected(c.String("expect"))}
 				for _, f := range c.List("repos") {
 					req.repos = append(req.repos, c.Path(f))
 				}

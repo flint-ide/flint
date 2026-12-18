@@ -2,21 +2,33 @@ package main
 
 import (
 	as "flint/internal/agentsession"
+	"flint/internal/agenttask"
 	"flint/internal/git"
 )
 
+// Where TaskChanges.Scope came from.
+const (
+	scopeFromTask  = "task"  // the task's expected paths
+	scopeFromAgent = "agent" // the defined agent's profile scope
+)
+
 // TaskChanges is what a task changed (git.DiffStat, its fields at the top
-// level of the JSON as before) and, when the task's agent is a defined agent
-// whose profile declares a scope, which changed files lie outside it. The
-// scope is enforced only on the agent's edit-tool requests; a shell command
-// can write anywhere, so this marks for the reviewer what landed outside. A
-// review aid, not enforcement.
+// level of the JSON as before) and which changed files lie outside the
+// task's expected paths or, without them, outside the scope of the task's
+// defined agent. Neither is enforced by this: expected paths are never
+// checked against the agent's edits, and a profile's scope only gates the
+// agent's edit-tool requests (a shell command can write anywhere). It marks
+// for the reviewer what landed outside: a review aid.
 type TaskChanges struct {
 	git.DiffStat
-	// Scope is the profile's scope the files were checked against (globs
-	// relative to the worktree); empty when the agent declares none, and then
-	// nothing is marked.
+	// Scope are the globs (relative to the worktree) the files were checked
+	// against; empty when the task has no expected paths and its agent
+	// declares no scope, and then nothing is marked.
 	Scope []string `json:"scope"`
+	// ScopeFrom says where Scope came from, for the wording: "task" (the
+	// task's expected paths), "agent" (its defined agent's profile) or ""
+	// (none).
+	ScopeFrom string `json:"scopeFrom"`
 	// Outside lists the listed files (their Path) outside Scope, in the order
 	// of Files.
 	Outside []string `json:"outside"`
@@ -39,14 +51,19 @@ func outsideScope(scope []string, files []git.FileStat) []string {
 	return out
 }
 
-// scopeChanges marks st against the scope of agent's profile, if it has one.
-func (a *App) scopeChanges(agent string, st git.DiffStat) TaskChanges {
+// scopeChanges marks st, task's changes, against the task's expected paths
+// when it has some (the user said where this task should work, which says
+// more than the agent's general scope), else against the scope of its
+// agent's profile, if it has one.
+func (a *App) scopeChanges(task agenttask.Task, st git.DiffStat) TaskChanges {
 	if st.Files == nil {
 		st.Files = []git.FileStat{}
 	}
 	c := TaskChanges{DiffStat: st, Scope: []string{}}
-	if p := a.definedProfile(agent); p != nil && p.Scope != nil {
-		c.Scope = p.Scope
+	if len(task.ExpectedPaths) > 0 {
+		c.Scope, c.ScopeFrom = task.ExpectedPaths, scopeFromTask
+	} else if p := a.definedProfile(task.Agent); p != nil && len(p.Scope) > 0 {
+		c.Scope, c.ScopeFrom = p.Scope, scopeFromAgent
 	}
 	c.Outside = outsideScope(c.Scope, st.Files)
 	return c

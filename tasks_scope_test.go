@@ -1,12 +1,14 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"flint/internal/agenttask"
 	"flint/internal/git"
 )
 
@@ -61,9 +63,66 @@ func TestTaskChangesScope(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "scoped.md"), []byte("---\nscope: src/**\n---\nWork in src.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	st = f.app.scopeChanges("scoped", st.DiffStat)
-	if !slices.Equal(st.Scope, []string{"src/**"}) || !slices.Equal(st.Outside, []string{"c.txt"}) {
-		t.Errorf("scoped: scope %q, outside %q", st.Scope, st.Outside)
+	st = f.app.scopeChanges(agenttask.Task{Agent: "scoped"}, st.DiffStat)
+	if !slices.Equal(st.Scope, []string{"src/**"}) || !slices.Equal(st.Outside, []string{"c.txt"}) || st.ScopeFrom != scopeFromAgent {
+		t.Errorf("scoped: scope %q from %q, outside %q", st.Scope, st.ScopeFrom, st.Outside)
+	}
+	// The task's expected paths win over the agent's scope.
+	st = f.app.scopeChanges(agenttask.Task{Agent: "scoped", ExpectedPaths: []string{"*.txt"}}, st.DiffStat)
+	if !slices.Equal(st.Scope, []string{"*.txt"}) || len(st.Outside) != 0 || st.ScopeFrom != scopeFromTask {
+		t.Errorf("task over agent: scope %q from %q, outside %q", st.Scope, st.ScopeFrom, st.Outside)
+	}
+}
+
+// A task made with expected paths keeps them in state.json and its changes
+// are marked against them, whatever its agent; a task of a compare group
+// gets them for every attempt; bad globs create nothing.
+func TestTaskExpectedPaths(t *testing.T) {
+	f := newTaskFixture(t)
+	views, err := f.api.CreateGroup(NewTaskGroup{Dir: f.repo, Description: "work in src", Agents: []string{"fake", "fake"},
+		ExpectedPaths: []string{" src ", "", "src", "docs/**"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range views {
+		if got := f.savedTask(v.ID).ExpectedPaths; !slices.Equal(got, []string{"src", "docs/**"}) {
+			t.Errorf("saved expected paths of %s = %q", v.ID, got)
+		}
+	}
+	v := views[0]
+	commitT(t, v.Worktree, "src/b.txt", "1\n", "add b")
+	writeT(t, filepath.Join(v.Worktree, "c.txt"), "new\n")
+	st, err := f.api.Changes(v.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.ScopeFrom != scopeFromTask || !slices.Equal(st.Scope, []string{"src", "docs/**"}) || !slices.Equal(st.Outside, []string{"c.txt"}) {
+		t.Errorf("changes: %+v", st)
+	}
+	if text := taskDiffText(st); !strings.Contains(text, "c.txt (outside expected paths) (new)") ||
+		!strings.Contains(text, "1 file(s) outside the task's expected paths (src, docs/**)") {
+		t.Errorf("task diff:\n%s", text)
+	}
+
+	count := func() int {
+		list, err := f.api.List(f.repo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(list)
+	}
+	before := count()
+	tooMany := make([]string, agenttask.MaxExpected+1)
+	for i := range tooMany {
+		tooMany[i] = fmt.Sprintf("d%d", i)
+	}
+	for _, bad := range [][]string{{"/etc"}, {"../x"}, {"src/[ab]"}, tooMany} {
+		if _, err := f.api.Create(NewTask{Dir: f.repo, Description: "bad", Agent: "fake", ExpectedPaths: bad}); err == nil || !strings.Contains(err.Error(), "expected paths") {
+			t.Errorf("%q: err = %v", bad, err)
+		}
+	}
+	if after := count(); after != before {
+		t.Errorf("refused tasks were kept: %d → %d", before, after)
 	}
 }
 

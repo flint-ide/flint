@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { groupByScope } from './taskScope'
+import { groupByScope, scopeWording } from './taskScope'
 
 describe('groupByScope', () => {
   const files = [{ path: 'src/a.go' }, { path: 'go.mod' }, { path: 'src/b.go' }, { path: 'Makefile' }]
@@ -23,5 +23,23 @@ describe('groupByScope', () => {
 
   it('takes no files', () => {
     assert.deepEqual(groupByScope(null, ['x']), { scoped: false, outside: [], inside: [] })
+  })
+})
+
+describe('scopeWording', () => {
+  it("names the task's expected paths and says they are not enforced", () => {
+    const w = scopeWording(['src/**', 'docs'], 'task')
+    assert.equal(w.outside, 'Outside the expected paths')
+    assert.equal(w.inside, 'In the expected paths')
+    assert.match(w.tooltip, /expected paths: src\/\*\*, docs\. A review aid only/)
+  })
+
+  it("names the agent's scope otherwise", () => {
+    for (const from of ['agent', '']) {
+      const w = scopeWording(['src/**'], from)
+      assert.equal(w.outside, 'Outside the requested scope')
+      assert.equal(w.inside, 'In scope')
+      assert.match(w.tooltip, /^The agent's scope: src\/\*\*\./)
+    }
   })
 })

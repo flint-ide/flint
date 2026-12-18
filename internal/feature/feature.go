@@ -686,6 +686,11 @@ type NewAgentTask struct {
 	// Repo is the repository's name for a workflow's steps (a project's
 	// name for it); "" when it has none.
 	Repo string
+	// ExpectedPaths are globs (relative to the task's worktree) of where
+	// the work is expected, the task's agenttask.Task.ExpectedPaths: its
+	// changes outside them are marked for review, nothing is enforced.
+	// Checked by the host (agenttask.CheckExpected); nil for none.
+	ExpectedPaths []string
 }
 
 // DetachedHeadError is CreateAgentTasks' error for a request whose Dir is a

@@ -307,6 +307,28 @@ func TestCLITaskCommands(t *testing.T) {
 	if _, errs, code := flint("", "task", "list", "--folder", outside); code != 1 || !strings.Contains(errs, "is not in a folder open in Flint") {
 		t.Fatalf("outside = %d %q", code, errs)
 	}
+
+	// --expect: checked as a profile's scope, kept with the task, and task
+	// diff words the marks after them.
+	if _, errs, code := flint("", "task", "new", "--description", "x", "--agent", "fake", "--expect", "src, /abs"); code != 1 || !strings.Contains(errs, "expected paths") {
+		t.Fatalf("task new --expect /abs = %d %q", code, errs)
+	}
+	out, errs, code = flint("", "task", "new", "--description", "Docs only", "--agent", "fake", "--expect", "docs/**, README.md", "--json")
+	var e TaskView
+	if code != 0 || json.Unmarshal([]byte(out), &e) != nil {
+		t.Fatalf("task new --expect = %d %s\n%s", code, errs, out)
+	}
+	f.waitStarts()
+	if got := f.savedTask(e.ID).ExpectedPaths; !slices.Equal(got, []string{"docs/**", "README.md"}) {
+		t.Errorf("saved expected paths %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(e.Worktree, "b.txt"), []byte("new\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, _, code := flint("", "task", "diff", e.ID); code != 0 || !strings.Contains(out, "b.txt (outside expected paths) (new)") ||
+		!strings.Contains(out, "1 file(s) outside the task's expected paths (docs/**, README.md)") {
+		t.Fatalf("task diff with expected paths = %d\n%s", code, out)
+	}
 }
 
 // scripts/flint hands the same first words to the app's binary as the

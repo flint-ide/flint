@@ -5,6 +5,7 @@ import { useWorkspace } from '../../store/workspace'
 import { AgentPicker, useDefaultAgent } from './AgentPicker'
 import { ScriptNotice } from './ScriptNotice'
 import { StepFlow } from './StepFlow'
+import { EXPECTED_HINT, parseExpectedPaths } from '../../lib/expectedPaths'
 import {
   COORDINATE_EXPLAIN, COORDINATE_TOOL_OFF, goalProblem, isRestrictedError, MAX_GOAL,
   defaultSendBack, nameProblem, noteProblem, pickWorkflow, sendBackChoices, sendBackLabel, sourceLabel, stepCount, taskProblem, usable,
@@ -128,6 +129,7 @@ function RunDialog({ dir, initial }: { dir: string; initial: string }) {
   const [choice, setChoice] = useState(initial)
   const [description, setDescription] = useState('')
   const [agent, setAgent] = useState('')
+  const [expectedText, setExpectedText] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   // The other open folders the run may also work in (one joint group of agent tasks; Go checks each folder).
@@ -157,12 +159,13 @@ function RunDialog({ dir, initial }: { dir: string; initial: string }) {
   )
   const modelsOff = models.some((m) => m.off)
   const problem = taskProblem(description)
-  const ready = !busy && !!workflow && !problem && !!chosen
+  const expected = parseExpectedPaths(expectedText)
+  const ready = !busy && !!workflow && !problem && !!chosen && !expected.error
   const submit = async () => {
     if (!ready || !workflow) return
     setBusy(true)
     setError('')
-    const err = await startRun({ dir, repos: repos.filter((r) => others.includes(r)), workflow: workflow.name, description, agent: chosen })
+    const err = await startRun({ dir, repos: repos.filter((r) => others.includes(r)), workflow: workflow.name, description, agent: chosen, expectedPaths: expected.globs })
     setBusy(false)
     if (err) setError(err)
   }
@@ -232,6 +235,20 @@ function RunDialog({ dir, initial }: { dir: string; initial: string }) {
             )}
             <FieldDescription>It takes every step that names no agent of its own.</FieldDescription>
           </Field>
+          <Textarea
+            label="Expected paths"
+            optional
+            rows={2}
+            value={expectedText}
+            placeholder="src/**, docs"
+            spellCheck={false}
+            onChange={(e) => {
+              setExpectedText(e.target.value)
+              setError('')
+            }}
+            helper={`${EXPECTED_HINT} The run's changes outside them are listed first for review (in every repository of the run); no step's agent is stopped from editing elsewhere.`}
+            error={expected.error || undefined}
+          />
           {others.length > 0 && (
             <Field>
               <FieldLabel>Repositories</FieldLabel>

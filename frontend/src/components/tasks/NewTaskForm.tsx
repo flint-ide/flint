@@ -3,7 +3,8 @@ import { Git } from '../../store/git'
 import { useAgentChat } from '../../store/agentChat'
 import { useAgent } from '../../store/agent'
 import { useAgentDefs } from '../../store/agentDefs'
-import { agentLabel, agentOption } from '../../lib/agentDefs'
+import { agentLabel, agentOption, definitionOf } from '../../lib/agentDefs'
+import { EXPECTED_HINT, formatExpectedPaths, parseExpectedPaths } from '../../lib/expectedPaths'
 import { useSettings } from '../../store/settings'
 import { activeRoot } from '../../store/activeRoot'
 import { closeNewTask, startTask } from '../../store/agentTasks'
@@ -18,6 +19,8 @@ import { Alert, Button, Checkbox, Field, FieldDescription, FieldLabel, Form, For
  * branch and worktree, opens it and sends the description as the first message.
  * With "Compare agents" the same task goes to several agents (or several attempts
  * of one), each on its own branch from the same commit, linked as a group.
+ * Expected paths (optional) mark the task's changes outside them for review; they start as the
+ * chosen defined agent's scope, if it has one, until the user edits them.
  */
 export function NewTaskForm() {
   const agents = useAgentChat((s) => s.agents)
@@ -32,6 +35,8 @@ export function NewTaskForm() {
   const [agent, setAgent] = useState('')
   const [branches, setBranches] = useState<Branch[]>([])
   const [base, setBase] = useState('')
+  // null: not edited, so the field follows the chosen agent's scope.
+  const [expectedText, setExpectedText] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const root = useMemo(() => activeRoot(), [])
@@ -57,12 +62,15 @@ export function NewTaskForm() {
   // The agent of the select is always in; "Compare agents" adds others and attempts.
   const plan = compare ? planAgents([chosen, ...extra.filter((a) => agents.includes(a))], attempts) : planAgents([chosen], 1)
   const problem = chosen ? planProblem(plan) : null
-  const ready = !busy && !!description.trim() && !!chosen && !!base && !problem
+  const agentScope = definitionOf(chosen, defined)?.profile?.scope
+  const expectedValue = expectedText ?? formatExpectedPaths(agentScope)
+  const expected = parseExpectedPaths(expectedValue)
+  const ready = !busy && !!description.trim() && !!chosen && !!base && !problem && !expected.error
 
   const submit = async () => {
     setBusy(true)
     setError(null)
-    const err = await startTask({ description, agents: plan, base })
+    const err = await startTask({ description, agents: plan, base, expectedPaths: expected.globs })
     setBusy(false)
     if (err) setError(err)
   }
@@ -110,6 +118,19 @@ export function NewTaskForm() {
             />
           </Field>
         </div>
+        <Textarea
+          label="Expected paths"
+          optional
+          rows={2}
+          value={expectedValue}
+          placeholder="src/**, docs"
+          spellCheck={false}
+          onChange={(e) => setExpectedText(e.target.value)}
+          helper={`${EXPECTED_HINT} The task's changes outside them are listed first for review; the agent is not stopped from editing elsewhere.${
+            agentScope?.length && expectedText === null ? ` Filled in from ${chosen}'s scope.` : ''
+          }`}
+          error={expected.error || undefined}
+        />
         {agents.length > 0 && (
           <Checkbox
             label="Compare agents: give the same task to several agents or attempts"

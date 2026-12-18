@@ -201,6 +201,8 @@ export interface NewTaskInput {
   /** One task per entry; an agent named twice gets two attempts (lib planAgents). */
   agents: string[]
   base: string
+  /** Globs of where the work is expected (lib/expectedPaths): a review aid on the changes, not enforced. */
+  expectedPaths?: string[]
 }
 
 /**
@@ -212,7 +214,9 @@ export interface NewTaskInput {
 export async function startTask(input: NewTaskInput): Promise<string | null> {
   let tasks: TaskView[]
   try {
-    const req = main.NewTaskGroup.createFrom({ dir: activeRoot(), description: input.description, base: input.base, agents: input.agents })
+    const req = main.NewTaskGroup.createFrom({
+      dir: activeRoot(), description: input.description, base: input.base, agents: input.agents, expectedPaths: input.expectedPaths ?? [],
+    })
     tasks = ((await TaskAPI.CreateGroup(req)) ?? []) as TaskView[]
   } catch (err) {
     return errorMessage(err)

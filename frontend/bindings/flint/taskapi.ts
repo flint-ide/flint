@@ -24,7 +24,7 @@ import * as $models from "./models.js";
 /**
  * Changes lists what a task changed since it left its base (committed or
  * not, new files included) with line counts, and which files lie outside
- * the scope of the task's defined agent (tasks_scope.go).
+ * the task's expected paths, else its defined agent's scope (tasks_scope.go).
  */
 export function Changes(id: string): $CancellablePromise<$models.TaskChanges> {
     return $Call.ByID(3369939350, id).then(($result: any) => {

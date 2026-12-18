@@ -9,7 +9,8 @@ import (
 	"flint/internal/usage"
 )
 
-// runShow is run show: the run, and what it cost.
+// runShow is run show: the run, what it cost, and at a gate what the user
+// is asked to approve (GateSummary, the run tab's summary).
 func (a *API) runShow(_ context.Context, c *cli.Call) (cli.Result, error) {
 	id := c.Arg(0)
 	v, err := a.viewOf(id)
@@ -20,14 +21,23 @@ func (a *API) runShow(_ context.Context, c *cli.Call) (cli.Result, error) {
 	if err != nil {
 		return cli.Result{}, err
 	}
-	return cli.Result{Text: runCLIText(v) + costText(v, cost), JSON: runShowJSON{RunView: v, Cost: cost}}, nil
+	out := runShowJSON{RunView: v, Cost: cost}
+	text := runCLIText(v)
+	// errNotAtGate is the only error after the run was found: no summary.
+	if g, err := a.GateSummary(id); err == nil {
+		out.Gate = &g
+		text += gateCLIText(g)
+	}
+	return cli.Result{Text: text + costText(v, cost), JSON: out}, nil
 }
 
 // runShowJSON is run show's JSON: the run view and its cost (the other
-// commands leave the cost out: it reads the usage rows).
+// commands leave the cost out: it reads the usage rows), and the gate
+// summary while the run waits at a gate (git in the worktrees, likewise).
 type runShowJSON struct {
 	RunView
-	Cost RunCost `json:"cost"`
+	Cost RunCost      `json:"cost"`
+	Gate *GateSummary `json:"gate,omitempty"`
 }
 
 // costText is the "Cost:" part of run show; "" when nothing was spent.

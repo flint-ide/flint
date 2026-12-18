@@ -104,6 +104,9 @@ type Host struct {
 	// (SetTaskUsage).
 	chatModel func(agent, stepAgent, model string) (feature.ModelChoice, error)
 	taskUsage map[string]usage.TaskUsage
+	// changed answers TaskChangedFiles (SetChangedFiles), with its error.
+	changed    map[string]feature.ChangedFiles
+	changedErr map[string]error
 	// budget is BudgetPause's answer.
 	budget error
 	// issues is GitHubIssues' answer (SetGitHubIssues).
@@ -1257,4 +1260,32 @@ func (h *Host) TaskUsage(taskID string) usage.TaskUsage {
 		return u
 	}
 	return usage.TaskUsage{Chats: map[string]usage.Totals{}, ChatModels: map[string][]string{}}
+}
+
+// SetChangedFiles sets what TaskChangedFiles answers for the task: c, or err
+// when err is not nil.
+func (h *Host) SetChangedFiles(taskID string, c feature.ChangedFiles, err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.changed == nil {
+		h.changed, h.changedErr = map[string]feature.ChangedFiles{}, map[string]error{}
+	}
+	h.changed[taskID], h.changedErr[taskID] = c, err
+}
+
+// TaskChangedFiles returns what SetChangedFiles set; a task without one has
+// changed nothing, and a task the host does not know is an error.
+func (h *Host) TaskChangedFiles(_ context.Context, taskID string) (feature.ChangedFiles, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err := h.changedErr[taskID]; err != nil {
+		return feature.ChangedFiles{}, err
+	}
+	if c, ok := h.changed[taskID]; ok {
+		return c, nil
+	}
+	if _, ok := h.tasks[taskID]; !ok {
+		return feature.ChangedFiles{}, fmt.Errorf("no agent task %q", taskID)
+	}
+	return feature.ChangedFiles{}, nil
 }

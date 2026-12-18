@@ -86,13 +86,24 @@ export function ForgetUnsandboxed(dir: string): $CancellablePromise<void> {
 }
 
 /**
+ * GateSummary is what the user is asked to approve at the gate run id waits
+ * at. It runs git in the run's worktrees (through the host), so the run tab
+ * asks when the gate is shown, not with every list. Read-only.
+ */
+export function GateSummary(id: string): $CancellablePromise<$models.GateSummary> {
+    return $Call.ByID(3585211654, id).then(($result: any) => {
+        return $$createType4($result);
+    });
+}
+
+/**
  * List offers the workflows for the workspace folder dir: the built-in
  * ones, the user's own and, only when the workspace folder that holds dir
  * is trusted, its repository's (.flint/workflows, read without leaving it).
  */
 export function List(dir: string): $CancellablePromise<$models.Listing> {
     return $Call.ByID(2746286025, dir).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
@@ -102,7 +113,7 @@ export function List(dir: string): $CancellablePromise<$models.Listing> {
  */
 export function Metrics(): $CancellablePromise<$models.Metrics> {
     return $Call.ByID(1066736974).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType6($result);
     });
 }
 
@@ -160,7 +171,7 @@ export function Retry(id: string): $CancellablePromise<void> {
  */
 export function RunChanges(id: string): $CancellablePromise<$models.RepoChange[]> {
     return $Call.ByID(1608407151, id).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType8($result);
     });
 }
 
@@ -170,7 +181,7 @@ export function RunChanges(id: string): $CancellablePromise<$models.RepoChange[]
  */
 export function RunCost(id: string): $CancellablePromise<$models.RunCost> {
     return $Call.ByID(4243346515, id).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
     });
 }
 
@@ -182,7 +193,7 @@ export function RunCost(id: string): $CancellablePromise<$models.RunCost> {
  */
 export function Runs(): $CancellablePromise<$models.RunView[]> {
     return $Call.ByID(2908292947).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType11($result);
     });
 }
 
@@ -192,7 +203,7 @@ export function Runs(): $CancellablePromise<$models.RunView[]> {
  */
 export function Schedules(): $CancellablePromise<$models.ScheduleView[]> {
     return $Call.ByID(2795378117).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType13($result);
     });
 }
 
@@ -217,7 +228,7 @@ export function Skip(id: string): $CancellablePromise<void> {
  */
 export function Start(req: $models.StartRequest): $CancellablePromise<$models.RunView> {
     return $Call.ByID(3483592183, req).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType10($result);
     });
 }
 
@@ -228,7 +239,7 @@ export function Start(req: $models.StartRequest): $CancellablePromise<$models.Ru
  */
 export function StepModels(dir: string, workflow: string, runAgent: string): $CancellablePromise<$models.StepModelView[]> {
     return $Call.ByID(717221, dir, workflow, runAgent).then(($result: any) => {
-        return $$createType14($result);
+        return $$createType15($result);
     });
 }
 
@@ -239,7 +250,7 @@ export function StepModels(dir: string, workflow: string, runAgent: string): $Ca
  */
 export function StepOutput(id: string, step: string, n: number): $CancellablePromise<$models.OutputContent> {
     return $Call.ByID(1975332410, id, step, n).then(($result: any) => {
-        return $$createType15($result);
+        return $$createType16($result);
     });
 }
 
@@ -256,15 +267,16 @@ const $$createType0 = $models.ArtifactContent.createFrom;
 const $$createType1 = $models.CoordinatePrompt.createFrom;
 const $$createType2 = $models.PullRequestResult.createFrom;
 const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = $models.Listing.createFrom;
-const $$createType5 = $models.Metrics.createFrom;
-const $$createType6 = $models.RepoChange.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = $models.RunCost.createFrom;
-const $$createType9 = $models.RunView.createFrom;
-const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = $models.ScheduleView.createFrom;
-const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = $models.StepModelView.createFrom;
-const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = $models.OutputContent.createFrom;
+const $$createType4 = $models.GateSummary.createFrom;
+const $$createType5 = $models.Listing.createFrom;
+const $$createType6 = $models.Metrics.createFrom;
+const $$createType7 = $models.RepoChange.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = $models.RunCost.createFrom;
+const $$createType10 = $models.RunView.createFrom;
+const $$createType11 = $Create.Array($$createType10);
+const $$createType12 = $models.ScheduleView.createFrom;
+const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = $models.StepModelView.createFrom;
+const $$createType15 = $Create.Array($$createType14);
+const $$createType16 = $models.OutputContent.createFrom;

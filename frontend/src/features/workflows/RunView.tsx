@@ -4,6 +4,7 @@ import { useEditor } from '../../store/editor'
 import { BrowserOpenURL } from '../../wails/runtime'
 import { ChatSandboxChip } from '../../components/agent/SandboxChip'
 import { WorkflowDialogs } from './Dialogs'
+import { GateSummary } from './GateSummary'
 import { StepDetail } from './StepDetail'
 import { StepFlow } from './StepFlow'
 import { LogMark, StateBadge } from './StepParts'
@@ -49,6 +50,7 @@ function Run({ run, active }: { run: RunInfo; active: boolean }) {
       <RunHeader run={run} />
       <div className="wf-run-body scroll">
         <RunNotice run={run} />
+        {run.state === 'waiting' && run.steps[run.current]?.kind === 'gate' && <GateSummary run={run} active={active} onStep={setPicked} />}
         <StepFlow steps={run.steps} defaultAgent={run.agent} run={run} selected={selected} onSelect={setPicked} label="Steps of this run" notes={notes} />
         {step && (
           <StepDetail

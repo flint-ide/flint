@@ -4270,6 +4270,37 @@ button.wf-node:focus-visible {
   border: 1px solid var(--border);
   border-radius: 10px;
 }
+/* What you are approving (GateSummary): label, text and its way there wrap onto lines of their own when narrow. */
+.wf-gate-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wf-gate-lines li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.wf-gate-label {
+  color: var(--fg-muted);
+}
+.wf-gate-lines li[data-attention] .wf-gate-label {
+  color: var(--warn);
+  font-weight: 600;
+}
+.wf-gate-text {
+  flex: 1 1 12em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wf-gate-go {
+  flex: none;
+}
 .wf-detail-head {
   display: flex;
   flex-wrap: wrap;

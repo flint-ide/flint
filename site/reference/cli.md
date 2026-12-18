@@ -112,7 +112,7 @@ flint workflow run feature --task-file issue.md --agent codex
 | Command | | What it does |
 |---|---|---|
 | `flint run list` | reads | Every run, newest first: id, state (and "needs you"), workflow, current step, title. |
-| `flint run show <run>` | reads | A run: its state, error or limit, task, folder, its repositories (branch, commits, task state, pull request) when it works in several, what you can do now, the steps and the end of its log. |
+| `flint run show <run>` | reads | A run: its state, error or limit, task, folder, its repositories (branch, commits, task state, pull request) when it works in several, what you can do now, the steps and the end of its log. At a gate, an "At this gate:" block says what you are approving: files changed with +/− totals, files outside the requested scope, other tasks that changed the same files, review verdicts, send-backs, steps continued past a failure or not run, files kept and the cost so far (`--json`: `gate`). It is information only. |
 | `flint run pr <run>` | | Creates one pull request per repository of a run across several that has commits and none yet, each linking the others. Flint asks in its own dialog first; refused to agents. |
 | `flint run artifact <run> --step <step> --path <path>` | reads | Prints the copy Flint keeps of a file the step left (its `artifacts`); a file that is not text is refused. |
 | `flint run log <run> [step] [--attempt <n>]` | reads | Prints the whole output Flint keeps of a script step (up to 1 MiB of each of its last 5 attempts, redacted; its beginning and end when longer). Without a step: the script step that failed last. Without `--attempt`: the latest kept. `--json` gives `run`, `step`, `attempt`, `size`, `cut` and `text`. |

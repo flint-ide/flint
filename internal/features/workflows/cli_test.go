@@ -15,6 +15,7 @@ import (
 
 	"flint/internal/cli"
 	"flint/internal/cli/clisock"
+	"flint/internal/feature"
 	"flint/internal/usage"
 )
 
@@ -425,5 +426,42 @@ func TestCLIRunShowCostAndWorkflowShowModels(t *testing.T) {
 	f.agent.Store(true)
 	if _, _, code := f.flint("", "run", "show", v.ID); code != 0 {
 		t.Errorf("an agent's run show = %d", code)
+	}
+}
+
+// At a gate run show prints what the user is asked to approve, and --json
+// has it under "gate"; before the gate there is none.
+func TestCLIRunShowGateSummary(t *testing.T) {
+	f := newCLIFixture(t)
+	v := f.start("feature")
+	out, _, _ := f.flint("", "run", "show", v.ID, "--json")
+	var before map[string]json.RawMessage
+	if json.Unmarshal([]byte(out), &before) != nil || before["gate"] != nil {
+		t.Fatalf("a running run has a gate summary:\n%s", out)
+	}
+	f.finishFirst(v.ID, "RESULT: DONE")
+	f.finishChat(v.ID, 1, "RESULT: DONE")
+	f.finishChat(v.ID, 2, "RESULT: PASS")
+	f.waitFor(v.ID, "the gate", func(r Run) bool { return r.State == StateWaiting })
+	f.h.SetChangedFiles(v.Task, feature.ChangedFiles{Files: 3, Added: 7, Deleted: 1, Scoped: true, Outside: []string{"go.mod"}}, nil)
+	out, _, code := f.flint("", "run", "show", v.ID)
+	if code != 0 || !strings.Contains(out, "At this gate:\n  Changes: 3 files, +7 −1\n") ||
+		!strings.Contains(out, `Outside the requested scope: 1 file: "go.mod"`) || !strings.Contains(out, `"Review": review passed`) {
+		t.Fatalf("run show at the gate = %d\n%s", code, out)
+	}
+	out, _, code = f.flint("", "run", "show", v.ID, "--json")
+	var shown struct {
+		Gate *GateSummary `json:"gate"`
+	}
+	if code != 0 || json.Unmarshal([]byte(out), &shown) != nil || shown.Gate == nil || shown.Gate.Repos[0].Files != 3 || shown.Gate.Gate != "approve" {
+		t.Fatalf("run show --json = %d\n%s", code, out)
+	}
+	// Reading is open to agents and moves nothing.
+	f.agent.Store(true)
+	if _, _, code := f.flint("", "run", "show", v.ID); code != 0 {
+		t.Errorf("an agent's run show = %d", code)
+	}
+	if r, _ := f.e.get(v.ID); r.State != StateWaiting {
+		t.Errorf("the run moved to %s", r.State)
 	}
 }

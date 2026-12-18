@@ -55,7 +55,7 @@ func TestCLICommandKinds(t *testing.T) {
 		"chat questions", "chat allow", "chat deny", "chat list", "chat show", "chat send", "chat stop",
 	}
 	reads := []string{
-		"workflow list", "workflow show", "workflow coordinate",
+		"workflow list", "workflow show", "workflow coordinate", "workflow metrics",
 		"run list", "run show", "run wait", "run artifact", "run log",
 		"project list", "project show", "project items", "project plan", "project issues",
 		"task list", "task show", "task diff", "task compare", "task overlaps",

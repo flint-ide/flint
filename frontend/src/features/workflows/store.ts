@@ -18,6 +18,7 @@ import { trustFolder } from '../../store/trust'
 import { loadTasks, openTask as openAgentTask, showFolder, toggleChanges, useTasks } from '../../store/agentTasks'
 import { useAgentDefs, loadAgentDefs } from '../../store/agentDefs'
 import type { ScheduleView } from '../../../bindings/flint/internal/features/workflows/models'
+import type { GateSummaryInfo } from './gate'
 import { chatButton, pullRequestsSummary, sizeText, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, needsYou, workflowForPath, workflowViewKey, workflowViewTitle, type OutputContent, type QuestionInfo, type RepoChangeInfo, type RepoInfo, type MetricsInfo, type RunCostInfo, type RunInfo, type StepInfo, type StepModelInfo, type WorkflowInfo } from './workflows'
 
 export interface Listing {
@@ -515,6 +516,41 @@ export async function readRunChanges(runId: string): Promise<RepoChangeInfo[]> {
     return (await API.RunChanges(runId)) as RepoChangeInfo[]
   } catch {
     return []
+  }
+}
+
+/** The shortest time between two reads of a gate's summary (git in every worktree of the repository). */
+const GATE_EVERY_MS = 3000
+
+/**
+ * Keeps the summary of what the user approves at a run's gate read while it is shown (API.GateSummary): now, and on
+ * "workflows:changed" and "tasks:changed" (a task's files or another task's overlap moved), at most every
+ * GATE_EVERY_MS. onRead gets the summary, or null and why it could not be read. Returns the unsubscribe.
+ */
+export function followGateSummary(runId: string, onRead: (summary: GateSummaryInfo | null, error: string) => void): () => void {
+  let last = 0
+  let pending: ReturnType<typeof setTimeout> | undefined
+  let seq = 0
+  let done = false
+  const read = () => {
+    pending = undefined
+    last = Date.now()
+    const mine = ++seq
+    API.GateSummary(runId).then(
+      (s) => !done && mine === seq && onRead(s as GateSummaryInfo, ''),
+      (e) => !done && mine === seq && onRead(null, errorMessage(e)),
+    )
+  }
+  const ask = () => {
+    if (pending) return
+    pending = setTimeout(read, Math.max(0, last + GATE_EVERY_MS - Date.now()))
+  }
+  const offs = [EventsOn('workflows:changed', ask), EventsOn('tasks:changed', ask)]
+  ask()
+  return () => {
+    done = true
+    clearTimeout(pending)
+    offs.forEach((off) => off())
   }
 }
 

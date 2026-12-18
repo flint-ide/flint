@@ -432,6 +432,45 @@ func TestTaskWhoseChatCannotStartFails(t *testing.T) {
 	}
 }
 
+// A task whose first chat the window starts (Start) and whose agent exits at
+// launch is failed with the first line of the reason, redacted, not idle;
+// the window gets the error redacted too.
+func TestTaskWhoseWindowChatCannotStartFails(t *testing.T) {
+	f := newTaskFixture(t)
+	task := f.create("first")
+	f.driver.mu.Lock()
+	f.driver.startErr = errors.New("claude: process exited: exit status 1; stderr: Error: bad key sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAA\n  at main (cli.js:20:3)")
+	f.driver.mu.Unlock()
+	_, err := (&AgentChatAPI{app: f.app}).Start("fake", task.Worktree)
+	if err == nil || strings.Contains(err.Error(), "sk-ant-api03") || !strings.Contains(err.Error(), "at main") {
+		t.Fatalf("Start = %v", err)
+	}
+	v := f.view(task.ID)
+	want := "the agent did not start: claude: process exited: exit status 1; stderr: Error: bad key [api key]…"
+	if v.State != agenttask.Failed || v.Error != want {
+		t.Fatalf("view %+v, want error %q", v, want)
+	}
+	// A chat in a folder of no task fails as before.
+	if _, err := (&AgentChatAPI{app: f.app}).Start("fake", f.repo); err == nil {
+		t.Fatal("Start in the repository succeeded")
+	}
+}
+
+func TestStartFailure(t *testing.T) {
+	long := strings.Repeat("x", maxStartFailure)
+	for name, tc := range map[string]struct{ err, want string }{
+		"one line":   {"claude: not found", "the agent did not start: claude: not found"},
+		"stderr":     {"exit status 1; stderr: Error: boom\n  at main (cli.js:1:1)\n", "the agent did not start: exit status 1; stderr: Error: boom…"},
+		"secret":     {"bad key sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAA", "the agent did not start: bad key [api key]"},
+		"blank head": {"\n\n  only line  \n", "the agent did not start: only line"},
+		"long":       {long, "the agent did not start: " + long[:maxStartFailure-len("the agent did not start: ")] + "…"},
+	} {
+		if got := startFailure(errors.New(tc.err)); got != tc.want {
+			t.Errorf("%s: startFailure = %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
 // alertRecorder records the alerts Go sends ("attention:alert").
 func alertRecorder(a *App) func() []AlertEvent {
 	var mu sync.Mutex

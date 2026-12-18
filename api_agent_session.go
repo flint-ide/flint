@@ -63,13 +63,23 @@ func (c *AgentChatAPI) Agents() []string {
 	return c.app.availableAgents()
 }
 
-// Start opens a conversation with agent in cwd.
+// Start opens a conversation with agent in cwd. When the agent itself does
+// not start, an agent task working in cwd is marked failed with the reason
+// (the window starts a new task's first chat here, and Open retries it), and
+// the error comes back redacted: an agent that exits at launch quotes its
+// stderr, and this error is shown and logged.
 func (c *AgentChatAPI) Start(agent, cwd string) (as.SessionInfo, error) {
 	ctx, cancel := context.WithTimeout(c.app.ctx, agentStartTimeout)
 	defer cancel()
 	// The UI adds the tab itself when this returns; the "chat:opened" event
 	// openChat emits is then a no-op for it (store/agentChat.ts adopt).
-	return c.app.openChat(ctx, ChatRequest{Agent: agent, Cwd: cwd})
+	info, err := c.app.openChat(ctx, ChatRequest{Agent: agent, Cwd: cwd})
+	var down *agentStartError
+	if !errors.As(err, &down) {
+		return info, err
+	}
+	c.app.markStartFailed(c.app.tasksByFolder(cwd), startFailure(err))
+	return info, errors.New(redact.Secrets(err.Error()))
 }
 
 // Resume reopens a conversation from an earlier run (after a restart). The

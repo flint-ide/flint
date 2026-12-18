@@ -613,6 +613,14 @@ func TestStartFailureReportsStderr(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "Invalid API key") {
 		t.Fatalf("Start = %v", err)
 	}
+	// Once: the exit error that ended the handshake already quotes it.
+	if n := strings.Count(err.Error(), "Invalid API key"); n != 1 {
+		t.Errorf("stderr quoted %d times: %v", n, err)
+	}
+	var exitErr *ExitError
+	if !errors.As(err, &exitErr) {
+		t.Errorf("not an *ExitError: %#v", err)
+	}
 }
 
 func TestStartValidation(t *testing.T) {

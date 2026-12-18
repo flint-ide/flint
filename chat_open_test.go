@@ -34,6 +34,8 @@ type chatDriver struct {
 	// reviewers records, per Start, whether its context marked a reviewer
 	// chat (as.WithReviewer).
 	reviewers []bool
+	// startErr, when set, makes Start fail (an agent that exits at launch).
+	startErr error
 }
 
 // holdNextStart makes the next Start block until gate is closed.
@@ -63,6 +65,9 @@ func (d *chatDriver) Start(ctx context.Context, cwd string, _ as.Sink) (as.Sessi
 		d.startHeld = false
 	}
 	defer d.mu.Unlock()
+	if d.startErr != nil {
+		return as.SessionInfo{}, d.startErr
+	}
 	d.next++
 	return as.SessionInfo{ID: fmt.Sprintf("c%d", d.next), Cwd: cwd, Model: "m"}, nil
 }

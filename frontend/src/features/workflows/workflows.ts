@@ -994,6 +994,80 @@ export function costNotes(c: Pick<RunCostInfo, 'estimated' | 'unpriced' | 'parti
   return notes
 }
 
+// ---- per-step metrics (Go: metrics.go)
+
+/** One row of API.Metrics: a step of a workflow taken by one agent. */
+export interface MetricsRowInfo {
+  workflow: string
+  step: string
+  title: string
+  agent: string
+  runs: number
+  attempts: number
+  sentBack: number
+  sentBackRuns: number
+  sentBackRate: number
+  /** The average seconds over durationRuns runs; runs stored before durations existed are not among them. */
+  avgSeconds: number
+  durationRuns: number
+  usage: CostTotals
+  estimated: boolean
+  unpriced: boolean
+  partial: boolean
+}
+
+export interface MetricsInfo {
+  /** How many stored runs the rows come from. */
+  runs: number
+  rows: MetricsRowInfo[]
+}
+
+/** "45s", "12m 05s", "2h 03m" from seconds. */
+export function secondsLabel(s: number): string {
+  const n = Math.max(0, Math.round(s))
+  if (n >= 3600) return `${Math.floor(n / 3600)}h ${String(Math.floor((n % 3600) / 60)).padStart(2, '0')}m`
+  if (n >= 60) return `${Math.floor(n / 60)}m ${String(n % 60).padStart(2, '0')}s`
+  return `${n}s`
+}
+
+/** A table line of the metrics card, every cell already worded. */
+export interface MetricsLine {
+  key: string
+  step: string
+  agent: string
+  runs: string
+  attempts: string
+  /** "2 (50%)": the times work was sent back to the step, and the share of runs where it happened. */
+  sentBack: string
+  /** '–' when no run recorded a time. */
+  avg: string
+  cost: string
+}
+
+/** The lines for one workflow, in the order Go sent them (the order of its steps). */
+export function metricsLines(m: MetricsInfo | null | undefined, workflow: string): MetricsLine[] {
+  return (m?.rows ?? [])
+    .filter((r) => r.workflow === workflow)
+    .map((r) => ({
+      key: `${r.step}\u0000${r.agent}`,
+      step: r.title || r.step,
+      agent: r.agent || '–',
+      runs: String(r.runs),
+      attempts: String(r.attempts),
+      sentBack: `${r.sentBack} (${Math.round(r.sentBackRate * 100)}%)`,
+      avg: r.durationRuns > 0 ? secondsLabel(r.avgSeconds) : '–',
+      cost: costLabel(r.usage, r.estimated) || '–',
+    }))
+}
+
+/** What the figures are based on, said plainly: the stored runs only, and the notes on cost quality. */
+export function metricsNotes(m: MetricsInfo, workflow: string): string[] {
+  const rows = m.rows.filter((r) => r.workflow === workflow)
+  const notes = [`Based on the ${m.runs} stored ${m.runs === 1 ? 'run' : 'runs'} Flint keeps and the usage it still has: older runs are not counted.`]
+  if (rows.some((r) => r.durationRuns < r.runs)) notes.push('Time is averaged over the runs that recorded it; runs from before Flint recorded times are left out.')
+  return [...notes, ...costNotes({ estimated: rows.some((r) => r.estimated), unpriced: rows.some((r) => r.unpriced), partial: rows.some((r) => r.partial) })]
+}
+
 // ---- runs across several repositories
 
 /** The other workspace folders a run may also work in: every open folder but the one it starts in. Go checks each one (trusted, a git repository, another repository). */

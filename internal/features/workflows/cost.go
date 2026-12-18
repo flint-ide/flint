@@ -108,8 +108,12 @@ func combine(a, b usage.Totals, sign int64) usage.Totals {
 		UnpricedInputTokens:     a.UnpricedInputTokens + sign*b.UnpricedInputTokens,
 		UnpricedOutputTokens:    a.UnpricedOutputTokens + sign*b.UnpricedOutputTokens,
 		UnpricedCacheReadTokens: a.UnpricedCacheReadTokens + sign*b.UnpricedCacheReadTokens,
-		Turns:                   a.Turns + int(sign)*b.Turns,
-		EstimatedUSD:            a.EstimatedUSD + f*b.EstimatedUSD,
+		// Every field of usage.Totals: the sums feed metrics.go as well.
+		UnpricedCacheWriteTokens:   a.UnpricedCacheWriteTokens + sign*b.UnpricedCacheWriteTokens,
+		UnpricedCacheWrite1hTokens: a.UnpricedCacheWrite1hTokens + sign*b.UnpricedCacheWrite1hTokens,
+		CutTurns:                   a.CutTurns + int(sign)*b.CutTurns,
+		Turns:                      a.Turns + int(sign)*b.Turns,
+		EstimatedUSD:               a.EstimatedUSD + f*b.EstimatedUSD,
 	}
 }
 
@@ -120,11 +124,17 @@ func (a *API) RunCost(id string) (RunCost, error) {
 	if err != nil {
 		return RunCost{}, err
 	}
+	return runCost(r, a.runUsage(r)), nil
+}
+
+// runUsage is the usage rows of the run's task, and of every other
+// repository's task for a run across several.
+func (a *API) runUsage(r Run) usage.TaskUsage {
 	u := a.host.TaskUsage(r.Task)
-	for _, t := range r.tasks()[1:] { // a run across several: every repository's task
+	for _, t := range r.tasks()[1:] {
 		u = mergeUsage(u, a.host.TaskUsage(t))
 	}
-	return runCost(r, u), nil
+	return u
 }
 
 // mergeUsage adds the chats of more that base does not have to base: a chat

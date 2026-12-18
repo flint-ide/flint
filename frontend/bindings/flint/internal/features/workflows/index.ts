@@ -13,6 +13,7 @@ export {
     Hold,
     Listing,
     LogEntry,
+    Metrics,
     OutputContent,
     OutputFile,
     PullRequestResult,
@@ -24,6 +25,7 @@ export {
     ScheduleView,
     StartRequest,
     StepCost,
+    StepMetrics,
     StepModelView,
     StepView,
     WorkflowView

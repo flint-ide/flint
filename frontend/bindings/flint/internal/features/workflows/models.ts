@@ -287,6 +287,41 @@ export class LogEntry {
 }
 
 /**
+ * Metrics is the answer of API.Metrics.
+ */
+export class Metrics {
+    /**
+     * Runs is how many stored runs the rows come from.
+     */
+    "runs": number;
+    "rows": StepMetrics[];
+
+    /** Creates a new Metrics instance. */
+    constructor($$source: Partial<Metrics> = {}) {
+        if (!("runs" in $$source)) {
+            this["runs"] = 0;
+        }
+        if (!("rows" in $$source)) {
+            this["rows"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Metrics instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Metrics {
+        const $$createField1_0 = $$createType4;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("rows" in $$parsedSource) {
+            $$parsedSource["rows"] = $$createField1_0($$parsedSource["rows"]);
+        }
+        return new Metrics($$parsedSource as Partial<Metrics>);
+    }
+}
+
+/**
  * OutputContent is the kept output of one attempt of a script step.
  */
 export class OutputContent {
@@ -453,7 +488,7 @@ export class QuestionView {
      * Creates a new QuestionView instance from a string or object.
      */
     static createFrom($$source: any = {}): QuestionView {
-        const $$createField6_0 = $$createType4;
+        const $$createField6_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("options" in $$parsedSource) {
             $$parsedSource["options"] = $$createField6_0($$parsedSource["options"]);
@@ -635,9 +670,9 @@ export class RunCost {
      * Creates a new RunCost instance from a string or object.
      */
     static createFrom($$source: any = {}): RunCost {
-        const $$createField0_0 = $$createType6;
-        const $$createField1_0 = $$createType7;
-        const $$createField2_0 = $$createType7;
+        const $$createField0_0 = $$createType8;
+        const $$createField1_0 = $$createType9;
+        const $$createField2_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField0_0($$parsedSource["steps"]);
@@ -819,11 +854,11 @@ export class RunView {
      * Creates a new RunView instance from a string or object.
      */
     static createFrom($$source: any = {}): RunView {
-        const $$createField16_0 = $$createType9;
+        const $$createField16_0 = $$createType11;
         const $$createField17_0 = $$createType2;
-        const $$createField18_0 = $$createType11;
-        const $$createField19_0 = $$createType13;
-        const $$createField20_0 = $$createType15;
+        const $$createField18_0 = $$createType13;
+        const $$createField19_0 = $$createType15;
+        const $$createField20_0 = $$createType17;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("hold" in $$parsedSource) {
             $$parsedSource["hold"] = $$createField16_0($$parsedSource["hold"]);
@@ -1046,7 +1081,7 @@ export class StepCost {
      * Creates a new StepCost instance from a string or object.
      */
     static createFrom($$source: any = {}): StepCost {
-        const $$createField1_0 = $$createType7;
+        const $$createField1_0 = $$createType9;
         const $$createField3_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("totals" in $$parsedSource) {
@@ -1056,6 +1091,116 @@ export class StepCost {
             $$parsedSource["models"] = $$createField3_0($$parsedSource["models"]);
         }
         return new StepCost($$parsedSource as Partial<StepCost>);
+    }
+}
+
+/**
+ * StepMetrics is one row: a step of a workflow, taken by one agent.
+ */
+export class StepMetrics {
+    "workflow": string;
+    "step": string;
+    "title": string;
+    "agent": string;
+
+    /**
+     * Runs is how many runs took the step (or had work sent back to it).
+     */
+    "runs": number;
+
+    /**
+     * Attempts is how many times it was started in them, retries included.
+     */
+    "attempts": number;
+
+    /**
+     * SentBack is how many times work was sent back to it; SentBackRuns the
+     * runs where that happened at least once, and SentBackRate that over
+     * Runs (0 to 1).
+     */
+    "sentBack": number;
+    "sentBackRuns": number;
+    "sentBackRate": number;
+
+    /**
+     * AvgSeconds is the average time a run spent running the step, over the
+     * DurationRuns runs that recorded it: a run stored before durations
+     * existed is left out, not counted as zero.
+     */
+    "avgSeconds": number;
+    "durationRuns": number;
+
+    /**
+     * Usage is what the step's chats used in these runs, every field of
+     * usage.Totals kept. Estimated: some money is an estimate; Unpriced:
+     * some tokens have no price; Partial: a run forgot its oldest chats.
+     */
+    "usage": usage$0.Totals;
+    "estimated": boolean;
+    "unpriced": boolean;
+    "partial": boolean;
+
+    /** Creates a new StepMetrics instance. */
+    constructor($$source: Partial<StepMetrics> = {}) {
+        if (!("workflow" in $$source)) {
+            this["workflow"] = "";
+        }
+        if (!("step" in $$source)) {
+            this["step"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("agent" in $$source)) {
+            this["agent"] = "";
+        }
+        if (!("runs" in $$source)) {
+            this["runs"] = 0;
+        }
+        if (!("attempts" in $$source)) {
+            this["attempts"] = 0;
+        }
+        if (!("sentBack" in $$source)) {
+            this["sentBack"] = 0;
+        }
+        if (!("sentBackRuns" in $$source)) {
+            this["sentBackRuns"] = 0;
+        }
+        if (!("sentBackRate" in $$source)) {
+            this["sentBackRate"] = 0;
+        }
+        if (!("avgSeconds" in $$source)) {
+            this["avgSeconds"] = 0;
+        }
+        if (!("durationRuns" in $$source)) {
+            this["durationRuns"] = 0;
+        }
+        if (!("usage" in $$source)) {
+            this["usage"] = (new usage$0.Totals());
+        }
+        if (!("estimated" in $$source)) {
+            this["estimated"] = false;
+        }
+        if (!("unpriced" in $$source)) {
+            this["unpriced"] = false;
+        }
+        if (!("partial" in $$source)) {
+            this["partial"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StepMetrics instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StepMetrics {
+        const $$createField11_0 = $$createType9;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("usage" in $$parsedSource) {
+            $$parsedSource["usage"] = $$createField11_0($$parsedSource["usage"]);
+        }
+        return new StepMetrics($$parsedSource as Partial<StepMetrics>);
     }
 }
 
@@ -1302,9 +1447,9 @@ export class StepView {
     static createFrom($$source: any = {}): StepView {
         const $$createField8_0 = $$createType2;
         const $$createField19_0 = $$createType2;
-        const $$createField22_0 = $$createType17;
-        const $$createField23_0 = $$createType19;
-        const $$createField25_0 = $$createType21;
+        const $$createField22_0 = $$createType19;
+        const $$createField23_0 = $$createType21;
+        const $$createField25_0 = $$createType23;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("repos" in $$parsedSource) {
             $$parsedSource["repos"] = $$createField8_0($$parsedSource["repos"]);
@@ -1378,7 +1523,7 @@ export class WorkflowView {
      * Creates a new WorkflowView instance from a string or object.
      */
     static createFrom($$source: any = {}): WorkflowView {
-        const $$createField4_0 = $$createType13;
+        const $$createField4_0 = $$createType15;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField4_0($$parsedSource["steps"]);
@@ -1391,22 +1536,24 @@ export class WorkflowView {
 const $$createType0 = WorkflowView.createFrom;
 const $$createType1 = $Create.Array($$createType0);
 const $$createType2 = $Create.Array($Create.Any);
-const $$createType3 = feature$0.ChatQuestionOption.createFrom;
+const $$createType3 = StepMetrics.createFrom;
 const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = StepCost.createFrom;
+const $$createType5 = feature$0.ChatQuestionOption.createFrom;
 const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = usage$0.Totals.createFrom;
-const $$createType8 = Hold.createFrom;
-const $$createType9 = $Create.Nullable($$createType8);
-const $$createType10 = RepoView.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = StepView.createFrom;
+const $$createType7 = StepCost.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = usage$0.Totals.createFrom;
+const $$createType10 = Hold.createFrom;
+const $$createType11 = $Create.Nullable($$createType10);
+const $$createType12 = RepoView.createFrom;
 const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = LogEntry.createFrom;
+const $$createType14 = StepView.createFrom;
 const $$createType15 = $Create.Array($$createType14);
-const $$createType16 = ArtifactView.createFrom;
+const $$createType16 = LogEntry.createFrom;
 const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = QuestionView.createFrom;
-const $$createType19 = $Create.Nullable($$createType18);
-const $$createType20 = OutputFile.createFrom;
-const $$createType21 = $Create.Array($$createType20);
+const $$createType18 = ArtifactView.createFrom;
+const $$createType19 = $Create.Array($$createType18);
+const $$createType20 = QuestionView.createFrom;
+const $$createType21 = $Create.Nullable($$createType20);
+const $$createType22 = OutputFile.createFrom;
+const $$createType23 = $Create.Array($$createType22);

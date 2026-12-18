@@ -482,6 +482,15 @@ A key given to a step kind it is not for is refused like `run` on an agent step 
 - Patterns in `artifacts` (`reports/*.xml`), artifacts of review steps, and comparing a step's files between attempts.
 - Conditions that combine (`and`, `or`), conditions on a `workflow` step, and outcomes beyond passed, continued and skipped (a failure that lets the run go on).
 
+## Step metrics
+
+Per-step facts recorded as the run goes, and an aggregation over the stored runs. Nothing new is stored apart from three `omitempty` fields of `Record`, so older `state.json` files load and read as zero.
+
+- `Record.SentBack`: how many times work was sent back to the step: `SendBack` (the user), the automatic rework of `Failed`, and a group settling back to an earlier step. `Retry` and `Continue anyway` are not send-backs. Never reset.
+- `Record.Duration` (seconds) and `Record.Started`: `Started` sets `Started` to its `now`; passing, failing or stopping the attempt adds the elapsed seconds (at least 1, so 0 can only mean "not recorded"). A start a limit refused, a step interrupted by Flint quitting (how long it was down is unknown) and a gate add nothing; after a restart continues the chat, the clock starts again, so the time before the restart is lost. Time paused between two steps or waiting at a gate belongs to no step.
+- `stepMetrics` (`metrics.go`, pure; `API.Metrics`, `flint workflow metrics`, the Metrics card of the workflow tab) makes one row per (workflow, step, agent) with agent from `Run.memberAgent`: runs, attempts, send-backs, the share of runs with at least one, the average time over the runs that recorded one (older runs are left out, not counted as zero) and the usage of the step's chats from `runCost`, every `usage.Totals` field kept. Gates are left out.
+- Limits, said in the UI and the command: only the stored runs (at most `MaxRuns`) and the usage Flint still keeps are covered; a run that forgot its oldest chats makes the row partial.
+
 ## Models and cost
 
 Measured overnight, before this increment: every step of every run ran on the account's default model, the strongest, because neither a built-in workflow nor a workflow file could choose a model per step. 96 agent sessions, 5.5 M output tokens, all on the strongest model, and the subscription's 5-hour limit was hit. Flint already has model tiers (`agent.Tiers`: `fast`, `balanced`, `strong`, mapped per engine in Settings ▸ Agents, [agent-definitions.md](agent-definitions.md#model-tiers)) and defined agents with a `model:` key; a step could only name an agent. This increment lets a step choose a model, makes the built-ins choose, and shows what a run cost.
@@ -602,7 +611,7 @@ Every workflow file without `model` parses, resolves, prompts and runs exactly a
 - A tier or model name for the run as a whole in Run Workflow… (choose the agent instead), and per-step models in a project item or a schedule.
 - `model` on a `workflow` step (to set the model of all its steps).
 - Choosing the model from what a step costs (a cheaper model after a budget threshold), and a budget per run (`usage.taskUsd` already bounds the run's task).
-- Cost of script steps (they spend no tokens) and of the time a run took.
+- Cost of script steps (they spend no tokens). The time a step spent running is in [Step metrics](#step-metrics); the wall-clock time of a whole run, and time spent waiting at a gate or paused, are not.
 
 ## One run across several repositories
 

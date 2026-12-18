@@ -103,6 +103,27 @@ type Record struct {
 	// its agent's own) and ModelFrom the layer that chose it (agent.From*).
 	Model     string `json:"model,omitempty"`
 	ModelFrom string `json:"modelFrom,omitempty"`
+	// SentBack counts how many times work was sent back to this step, by
+	// the user (SendBack) or automatically (Failed, a group settling). It
+	// is never reset. A retry of a failed step is not a send-back.
+	SentBack int `json:"sentBack,omitempty"`
+	// Duration is the seconds this step spent running, summed over its
+	// attempts, and Started the unix second the running attempt began (0
+	// while none runs). A run stored before they existed reads as 0: no
+	// duration is known, which is not the same as instant.
+	Duration int64 `json:"duration,omitempty"`
+	Started  int64 `json:"started,omitempty"`
+}
+
+// ended closes the running attempt at now, adding its time to Duration.
+// Called when the attempt passes, fails or is stopped; times are whole seconds.
+func (rec *Record) ended(now int64) {
+	if rec.Started > 0 {
+		// At least a second: 0 must keep meaning "not recorded" (a run
+		// stored before durations existed), never "instant".
+		rec.Duration += max(now-rec.Started, 1)
+	}
+	rec.Started = 0
 }
 
 // StepChat is a chat a step opened, for the run's cost: every attempt of a
@@ -296,6 +317,7 @@ func (r Run) resetFrom(from int) Run {
 		r.Records[i].Seen = false
 		r.Records[i].NotRun = false
 		r.Records[i].Reason, r.Records[i].Rework, r.Records[i].Limit = "", false, ""
+		r.Records[i].Started = 0
 	}
 	r.Hold = nil
 	r.Current = from
@@ -333,7 +355,8 @@ func (r Run) Started(now int64) Run {
 		return r.startGroup(now)
 	}
 	old := r.Records[r.Current]
-	r.Records[r.Current] = Record{State: StepRunning, Attempts: old.Attempts + 1, Agent: old.Agent, Holds: old.Holds, Outputs: old.Outputs}
+	r.Records[r.Current] = Record{State: StepRunning, Attempts: old.Attempts + 1, Agent: old.Agent, Holds: old.Holds, Outputs: old.Outputs,
+		SentBack: old.SentBack, Duration: old.Duration, Started: now}
 	r.Exec++
 	return r.logged(now, r.Current, fmt.Sprintf("Started %s (attempt %d)", r.title(r.Current), r.Records[r.Current].Attempts))
 }
@@ -418,6 +441,7 @@ func (r Run) Passed(output string, now int64) Run {
 	}
 	r = r.clone()
 	r.Records[r.Current].State = StepDone
+	r.Records[r.Current].ended(now)
 	r.Records[r.Current].Output = tailBytes(output, MaxOutput)
 	r.Records[r.Current].Agent, r.Records[r.Current].Holds = "", 0
 	r = r.logged(now, r.Current, "Passed: "+r.title(r.Current))
@@ -435,6 +459,7 @@ func (r Run) Failed(reason, output string, rework bool, maxAttempts int, now int
 	}
 	r = r.clone()
 	r.Records[r.Current].State = StepFailed
+	r.Records[r.Current].ended(now)
 	r.Records[r.Current].Output = tailBytes(output, MaxOutput)
 	step, attempts := r.Steps[r.Current], r.Records[r.Current].Attempts
 	r = r.logged(now, r.Current, fmt.Sprintf("Failed: %s: %s", step.Title, reason))
@@ -442,6 +467,7 @@ func (r Run) Failed(reason, output string, rework bool, maxAttempts int, now int
 		if j := slices.IndexFunc(r.Steps[:r.Current], func(s Step) bool { return s.ID == step.OnFail }); j >= 0 {
 			fb := r.failureFeedback(r.Current, reason, maxStoredLogText)
 			r = r.resetFrom(j)
+			r.Records[j].SentBack++
 			// The feedback goes into a prompt: what a script printed or a
 			// reviewer wrote must not hide or break lines there.
 			r.Feedback, r.Error = textsafe.Plain(fb), ""
@@ -496,6 +522,7 @@ func (r Run) SendBack(stepID, note string, now int64) (Run, error) {
 		return r, fmt.Errorf("the note contains %s", textsafe.RuneKind(c))
 	}
 	r = r.sentBack(target, note, "Sent back to "+r.title(target), now)
+	r.Records[target].SentBack++ // Retry also uses sentBack, but is no send-back
 	for i := target; i < len(r.Records); i++ {
 		r.Records[i].Agent = "" // the user chose: each step's own agent again
 	}
@@ -625,6 +652,7 @@ func (r Run) Stop(reason string, now int64) (Run, error) {
 		for i := lo; i < hi; i++ {
 			if r.Records[i].State == StepRunning {
 				r.Records[i].State = StepFailed
+				r.Records[i].ended(now)
 			}
 		}
 	}
@@ -655,6 +683,7 @@ func (r Run) interrupted(reason string, now int64) Run {
 	}
 	r = r.clone()
 	r.Records[r.Current].State = StepFailed
+	r.Records[r.Current].Started = 0 // no time added: how long Flint was down is unknown
 	r.State = StateFailed
 	r.Error = reason
 	return r.logged(now, r.Current, r.Error)
@@ -719,6 +748,7 @@ func (r Run) Continuing(now int64) Run {
 	}
 	r = r.clone()
 	r.Records[r.Current].Restarts++
+	r.Records[r.Current].Started = now // the time before the restart is not known
 	r.Exec++
 	return r.logged(now, r.Current, continuingText)
 }
@@ -754,6 +784,7 @@ func (r Run) unstarted() Run {
 		rec.Attempts--
 	}
 	rec.State = StepPending
+	rec.Started = 0 // a refused start adds no time
 	return r
 }
 

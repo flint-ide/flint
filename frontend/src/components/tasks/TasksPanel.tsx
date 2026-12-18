@@ -19,6 +19,7 @@ import {
 import { BrowserOpenURL } from '../../wails/runtime'
 import { NewTaskForm } from './NewTaskForm'
 import { Icon } from '../ui/Icon'
+import { overlapNote } from '../../lib/taskOverlap'
 import { MarkerBadge, TaskStateBadge } from './badges'
 import { TaskCIFix, TaskReviewComments, useTaskCIBadge } from './TaskCI'
 import { CompareView } from './CompareView'
@@ -106,6 +107,9 @@ interface RowProps {
 }
 
 function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
+  const overlap = useTasks((s) => s.overlaps[t.id])
+  const tasks = useTasks((s) => s.tasks)
+  const note = t.stale || t.merged ? null : overlapNote(overlap, (id) => tasks.find((x) => x.id === id)?.title)
   const s = stateInfo(t.state)
   const a = taskActions(t)
   const ci = useTaskCIBadge(t)
@@ -122,7 +126,16 @@ function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
         </TaskStateBadge>
       }
       label={label ?? heading ?? t.title}
-      badges={t.joint && <JointMarker lead={t.lead} />}
+      badges={
+        <>
+          {t.joint && <JointMarker lead={t.lead} />}
+          {note && (
+            <MarkerBadge tone="warn" title={note.tooltip}>
+              {note.label}
+            </MarkerBadge>
+          )}
+        </>
+      }
       ci={ci}
       meta={[
         <span className="fui-mono" title={`${t.branch} from ${t.base} · ${t.agent}`}><Icon name="branch" size={12} /> {t.branch}</span>,

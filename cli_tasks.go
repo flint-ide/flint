@@ -67,6 +67,12 @@ func (t *TaskAPI) cliCommands() []cli.Command {
 			Run:  t.cliCompare,
 		},
 		{
+			Path: "task overlaps", Summary: "List live tasks that also changed the same files", Kind: cli.Reads, Folder: true,
+			Help: "File level only: two tasks of the folder's repository that changed the same file may conflict when\n" +
+				"the second is merged. Tasks of one group overlap by design and are not listed. Not a merge preview.",
+			Run: t.cliOverlaps,
+		},
+		{
 			Path: "task update", Summary: "Merge the task's base into its branch (Update from base)", Kind: cli.Acts, Args: idArg,
 			Agents: cli.AgentAsks, AgentCheck: t.agentTaskCheck,
 			Run: func(_ context.Context, c *cli.Call) (cli.Result, error) {
@@ -185,6 +191,39 @@ func (t *TaskAPI) cliList(_ context.Context, c *cli.Call) (cli.Result, error) {
 		text = "No agent tasks.\n"
 	}
 	return cli.Result{Text: text, JSON: views}, nil
+}
+
+func (t *TaskAPI) cliOverlaps(_ context.Context, c *cli.Call) (cli.Result, error) {
+	if err := t.cliFolder(c.Folder); err != nil {
+		return cli.Result{}, err
+	}
+	overlaps, err := t.Overlaps(c.Folder)
+	if err != nil {
+		return cli.Result{}, err
+	}
+	if len(overlaps) == 0 {
+		return cli.Result{Text: "No live tasks changed the same files.\n", JSON: overlaps}, nil
+	}
+	views, err := t.List(c.Folder)
+	if err != nil {
+		return cli.Result{}, err
+	}
+	titles := map[string]string{}
+	for _, v := range views {
+		titles[v.ID] = v.Title
+	}
+	var b strings.Builder
+	for _, o := range overlaps {
+		fmt.Fprintf(&b, "%s %s\n", o.Task, cli.Cut(titles[o.Task], 60))
+		for _, w := range o.With {
+			files := strings.Join(w.Files, ", ")
+			if w.More > 0 {
+				files += fmt.Sprintf(" and %d more", w.More)
+			}
+			fmt.Fprintf(&b, "  also changed by %s %s: %s\n", w.Task, cli.Cut(titles[w.Task], 40), files)
+		}
+	}
+	return cli.Result{Text: b.String(), JSON: overlaps}, nil
 }
 
 // cliView is one task as the panel shows it.

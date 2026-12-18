@@ -58,7 +58,7 @@ func TestCLICommandKinds(t *testing.T) {
 		"workflow list", "workflow show", "workflow coordinate",
 		"run list", "run show", "run wait", "run artifact", "run log",
 		"project list", "project show", "project items", "project plan", "project issues",
-		"task list", "task show", "task diff", "task compare",
+		"task list", "task show", "task diff", "task compare", "task overlaps",
 	}
 	// The commands that act which an agent outside Flint may run after the
 	// user's yes in Flint; every other one is refused to every agent. Not

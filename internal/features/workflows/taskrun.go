@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 
+	"flint/internal/agenttask"
 	"flint/internal/extensions/sandbox"
 	"flint/internal/feature"
 )
@@ -34,6 +35,10 @@ type runRequest struct {
 	// consent is how the start gets the user's OK for script steps without
 	// a sandbox (scriptConsent): asked by default.
 	consent consentMode
+	// expected are the run's task's expected paths (globs; nil for none):
+	// a review aid on its changes, the same for every repository of a run
+	// across several. Never enforced on the steps' agents.
+	expected []string
 }
 
 // checkedRun is a runRequest that passed every check.
@@ -111,6 +116,11 @@ func (a *API) checkRun(req runRequest) (checkedRun, error) {
 	}
 	desc, err := checkDescription(req.description)
 	if err != nil {
+		return checkedRun{}, err
+	}
+	// Checked here too, before the run is planned, though the host checks
+	// them again when it makes the task.
+	if req.expected, err = agenttask.CheckExpected(req.expected); err != nil {
 		return checkedRun{}, err
 	}
 	agent, err := checkAgents(req.agent, steps, a.host.Agents())
@@ -290,7 +300,7 @@ func (a *API) startRun(req runRequest) (RunView, error) {
 func (a *API) createTasks(ctx context.Context, c checkedRun, id string) ([]feature.AgentTask, error) {
 	if len(c.repos) == 0 {
 		tasks, err := a.host.CreateAgentTasks(ctx, []feature.NewAgentTask{{
-			Dir: c.dir, Description: c.desc, Agent: c.firstAgent(), Origin: originPrefix + id,
+			Dir: c.dir, Description: c.desc, Agent: c.firstAgent(), Origin: originPrefix + id, ExpectedPaths: c.req.expected,
 		}})
 		if err == nil && len(tasks) != 1 {
 			err = errors.New("no agent task was made")
@@ -299,7 +309,7 @@ func (a *API) createTasks(ctx context.Context, c checkedRun, id string) ([]featu
 	}
 	reqs := make([]feature.NewAgentTask, len(c.repos))
 	for i, cr := range c.repos {
-		reqs[i] = feature.NewAgentTask{Dir: cr.dir, Description: c.desc, Origin: originPrefix + id}
+		reqs[i] = feature.NewAgentTask{Dir: cr.dir, Description: c.desc, Origin: originPrefix + id, ExpectedPaths: c.req.expected}
 	}
 	tasks, err := a.host.CreateJointAgentTasks(ctx, reqs, c.firstAgent())
 	if err == nil && len(tasks) != len(c.repos) {

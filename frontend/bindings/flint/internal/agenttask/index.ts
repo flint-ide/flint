@@ -4,5 +4,7 @@
 export {
     DiffLine,
     FileChange,
-    FileRow
+    FileRow,
+    Overlap,
+    TaskOverlaps
 } from "./models.js";

@@ -141,6 +141,364 @@ export class CoordinatePrompt {
 }
 
 /**
+ * GateCost is what the run cost so far (RunCost's total).
+ */
+export class GateCost {
+    "total": usage$0.Totals;
+    "estimated": boolean;
+    "unpriced": boolean;
+    "partial": boolean;
+
+    /** Creates a new GateCost instance. */
+    constructor($$source: Partial<GateCost> = {}) {
+        if (!("total" in $$source)) {
+            this["total"] = (new usage$0.Totals());
+        }
+        if (!("estimated" in $$source)) {
+            this["estimated"] = false;
+        }
+        if (!("unpriced" in $$source)) {
+            this["unpriced"] = false;
+        }
+        if (!("partial" in $$source)) {
+            this["partial"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GateCost instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GateCost {
+        const $$createField0_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("total" in $$parsedSource) {
+            $$parsedSource["total"] = $$createField0_0($$parsedSource["total"]);
+        }
+        return new GateCost($$parsedSource as Partial<GateCost>);
+    }
+}
+
+/**
+ * GateOverlap is another task that changed Files of the same files.
+ */
+export class GateOverlap {
+    "task": string;
+    "title": string;
+    "files": number;
+
+    /** Creates a new GateOverlap instance. */
+    constructor($$source: Partial<GateOverlap> = {}) {
+        if (!("task" in $$source)) {
+            this["task"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("files" in $$source)) {
+            this["files"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GateOverlap instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GateOverlap {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GateOverlap($$parsedSource as Partial<GateOverlap>);
+    }
+}
+
+/**
+ * GateRepo is what one repository's task changed.
+ */
+export class GateRepo {
+    "repo": string;
+    "task": string;
+
+    /**
+     * Note says why the changes could not be read ("": they could, and the
+     * counts are real; otherwise they mean nothing).
+     */
+    "note": string;
+    "files": number;
+    "added": number;
+    "deleted": number;
+
+    /**
+     * Truncated: only the first files were listed, so OutsideCount may be
+     * low.
+     */
+    "truncated": boolean;
+
+    /**
+     * Scoped: the task declares a scope. Outside names the first files
+     * outside it, OutsideCount counts them all.
+     */
+    "scoped": boolean;
+    "outside": string[];
+    "outsideCount": number;
+
+    /**
+     * Overlaps name the first other live tasks that changed some of the
+     * same files, OverlapCount counts them all; OverlapNote says why they
+     * could not be compared.
+     */
+    "overlaps": GateOverlap[];
+    "overlapCount": number;
+    "overlapNote": string;
+
+    /** Creates a new GateRepo instance. */
+    constructor($$source: Partial<GateRepo> = {}) {
+        if (!("repo" in $$source)) {
+            this["repo"] = "";
+        }
+        if (!("task" in $$source)) {
+            this["task"] = "";
+        }
+        if (!("note" in $$source)) {
+            this["note"] = "";
+        }
+        if (!("files" in $$source)) {
+            this["files"] = 0;
+        }
+        if (!("added" in $$source)) {
+            this["added"] = 0;
+        }
+        if (!("deleted" in $$source)) {
+            this["deleted"] = 0;
+        }
+        if (!("truncated" in $$source)) {
+            this["truncated"] = false;
+        }
+        if (!("scoped" in $$source)) {
+            this["scoped"] = false;
+        }
+        if (!("outside" in $$source)) {
+            this["outside"] = [];
+        }
+        if (!("outsideCount" in $$source)) {
+            this["outsideCount"] = 0;
+        }
+        if (!("overlaps" in $$source)) {
+            this["overlaps"] = [];
+        }
+        if (!("overlapCount" in $$source)) {
+            this["overlapCount"] = 0;
+        }
+        if (!("overlapNote" in $$source)) {
+            this["overlapNote"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GateRepo instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GateRepo {
+        const $$createField8_0 = $$createType1;
+        const $$createField10_0 = $$createType3;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("outside" in $$parsedSource) {
+            $$parsedSource["outside"] = $$createField8_0($$parsedSource["outside"]);
+        }
+        if ("overlaps" in $$parsedSource) {
+            $$parsedSource["overlaps"] = $$createField10_0($$parsedSource["overlaps"]);
+        }
+        return new GateRepo($$parsedSource as Partial<GateRepo>);
+    }
+}
+
+/**
+ * GateReview is a review step's verdict: "pass", or "fail" for one the user
+ * continued past.
+ */
+export class GateReview {
+    "index": number;
+    "step": string;
+    "title": string;
+    "verdict": string;
+
+    /** Creates a new GateReview instance. */
+    constructor($$source: Partial<GateReview> = {}) {
+        if (!("index" in $$source)) {
+            this["index"] = 0;
+        }
+        if (!("step" in $$source)) {
+            this["step"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("verdict" in $$source)) {
+            this["verdict"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GateReview instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GateReview {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GateReview($$parsedSource as Partial<GateReview>);
+    }
+}
+
+/**
+ * GateStep is one step a line of the summary names.
+ */
+export class GateStep {
+    /**
+     * Index is the step's place in the run (the run tab selects it).
+     */
+    "index": number;
+    "step": string;
+    "title": string;
+    "count": number;
+    "missed": number;
+
+    /** Creates a new GateStep instance. */
+    constructor($$source: Partial<GateStep> = {}) {
+        if (!("index" in $$source)) {
+            this["index"] = 0;
+        }
+        if (!("step" in $$source)) {
+            this["step"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("count" in $$source)) {
+            this["count"] = 0;
+        }
+        if (!("missed" in $$source)) {
+            this["missed"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GateStep instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GateStep {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GateStep($$parsedSource as Partial<GateStep>);
+    }
+}
+
+/**
+ * GateSummary is what a run that waits at a gate produced.
+ */
+export class GateSummary {
+    /**
+     * Gate is the id of the gate step the run waits at.
+     */
+    "gate": string;
+
+    /**
+     * Repos has one entry per repository (one, with Repo "", for a run in
+     * one repository).
+     */
+    "repos": GateRepo[];
+
+    /**
+     * Reviews are the review steps before the gate that ran, in order.
+     */
+    "reviews": GateReview[];
+
+    /**
+     * SentBack are the steps work was sent back to, Count the times.
+     */
+    "sentBack": GateStep[];
+
+    /**
+     * Continued are the steps that failed and were passed with "Continue
+     * anyway"; NotRun those whose condition did not hold.
+     */
+    "continued": GateStep[];
+    "notRun": GateStep[];
+
+    /**
+     * Artifacts are the steps that left files: Count kept, Missed not kept.
+     */
+    "artifacts": GateStep[];
+    "cost": GateCost;
+
+    /** Creates a new GateSummary instance. */
+    constructor($$source: Partial<GateSummary> = {}) {
+        if (!("gate" in $$source)) {
+            this["gate"] = "";
+        }
+        if (!("repos" in $$source)) {
+            this["repos"] = [];
+        }
+        if (!("reviews" in $$source)) {
+            this["reviews"] = [];
+        }
+        if (!("sentBack" in $$source)) {
+            this["sentBack"] = [];
+        }
+        if (!("continued" in $$source)) {
+            this["continued"] = [];
+        }
+        if (!("notRun" in $$source)) {
+            this["notRun"] = [];
+        }
+        if (!("artifacts" in $$source)) {
+            this["artifacts"] = [];
+        }
+        if (!("cost" in $$source)) {
+            this["cost"] = (new GateCost());
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GateSummary instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GateSummary {
+        const $$createField1_0 = $$createType5;
+        const $$createField2_0 = $$createType7;
+        const $$createField3_0 = $$createType9;
+        const $$createField4_0 = $$createType9;
+        const $$createField5_0 = $$createType9;
+        const $$createField6_0 = $$createType9;
+        const $$createField7_0 = $$createType10;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("repos" in $$parsedSource) {
+            $$parsedSource["repos"] = $$createField1_0($$parsedSource["repos"]);
+        }
+        if ("reviews" in $$parsedSource) {
+            $$parsedSource["reviews"] = $$createField2_0($$parsedSource["reviews"]);
+        }
+        if ("sentBack" in $$parsedSource) {
+            $$parsedSource["sentBack"] = $$createField3_0($$parsedSource["sentBack"]);
+        }
+        if ("continued" in $$parsedSource) {
+            $$parsedSource["continued"] = $$createField4_0($$parsedSource["continued"]);
+        }
+        if ("notRun" in $$parsedSource) {
+            $$parsedSource["notRun"] = $$createField5_0($$parsedSource["notRun"]);
+        }
+        if ("artifacts" in $$parsedSource) {
+            $$parsedSource["artifacts"] = $$createField6_0($$parsedSource["artifacts"]);
+        }
+        if ("cost" in $$parsedSource) {
+            $$parsedSource["cost"] = $$createField7_0($$parsedSource["cost"]);
+        }
+        return new GateSummary($$parsedSource as Partial<GateSummary>);
+    }
+}
+
+/**
  * Hold says why a run is paused by a limit rather than by the user: Flint's
  * usage budget ("budget") or the agent's own usage limit ("limit").
  */
@@ -244,8 +602,8 @@ export class Listing {
      * Creates a new Listing instance from a string or object.
      */
     static createFrom($$source: any = {}): Listing {
-        const $$createField0_0 = $$createType1;
-        const $$createField1_0 = $$createType2;
+        const $$createField0_0 = $$createType12;
+        const $$createField1_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("workflows" in $$parsedSource) {
             $$parsedSource["workflows"] = $$createField0_0($$parsedSource["workflows"]);
@@ -283,6 +641,41 @@ export class LogEntry {
     static createFrom($$source: any = {}): LogEntry {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new LogEntry($$parsedSource as Partial<LogEntry>);
+    }
+}
+
+/**
+ * Metrics is the answer of API.Metrics.
+ */
+export class Metrics {
+    /**
+     * Runs is how many stored runs the rows come from.
+     */
+    "runs": number;
+    "rows": StepMetrics[];
+
+    /** Creates a new Metrics instance. */
+    constructor($$source: Partial<Metrics> = {}) {
+        if (!("runs" in $$source)) {
+            this["runs"] = 0;
+        }
+        if (!("rows" in $$source)) {
+            this["rows"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Metrics instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Metrics {
+        const $$createField1_0 = $$createType14;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("rows" in $$parsedSource) {
+            $$parsedSource["rows"] = $$createField1_0($$parsedSource["rows"]);
+        }
+        return new Metrics($$parsedSource as Partial<Metrics>);
     }
 }
 
@@ -453,7 +846,7 @@ export class QuestionView {
      * Creates a new QuestionView instance from a string or object.
      */
     static createFrom($$source: any = {}): QuestionView {
-        const $$createField6_0 = $$createType4;
+        const $$createField6_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("options" in $$parsedSource) {
             $$parsedSource["options"] = $$createField6_0($$parsedSource["options"]);
@@ -635,9 +1028,9 @@ export class RunCost {
      * Creates a new RunCost instance from a string or object.
      */
     static createFrom($$source: any = {}): RunCost {
-        const $$createField0_0 = $$createType6;
-        const $$createField1_0 = $$createType7;
-        const $$createField2_0 = $$createType7;
+        const $$createField0_0 = $$createType18;
+        const $$createField1_0 = $$createType0;
+        const $$createField2_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField0_0($$parsedSource["steps"]);
@@ -819,11 +1212,11 @@ export class RunView {
      * Creates a new RunView instance from a string or object.
      */
     static createFrom($$source: any = {}): RunView {
-        const $$createField16_0 = $$createType9;
-        const $$createField17_0 = $$createType2;
-        const $$createField18_0 = $$createType11;
-        const $$createField19_0 = $$createType13;
-        const $$createField20_0 = $$createType15;
+        const $$createField16_0 = $$createType20;
+        const $$createField17_0 = $$createType1;
+        const $$createField18_0 = $$createType22;
+        const $$createField19_0 = $$createType24;
+        const $$createField20_0 = $$createType26;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("hold" in $$parsedSource) {
             $$parsedSource["hold"] = $$createField16_0($$parsedSource["hold"]);
@@ -925,7 +1318,7 @@ export class ScheduleView {
      * Creates a new ScheduleView instance from a string or object.
      */
     static createFrom($$source: any = {}): ScheduleView {
-        const $$createField6_0 = $$createType2;
+        const $$createField6_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("days" in $$parsedSource) {
             $$parsedSource["days"] = $$createField6_0($$parsedSource["days"]);
@@ -965,6 +1358,12 @@ export class StartRequest {
      */
     "agent": string;
 
+    /**
+     * ExpectedPaths are globs of where the run's work is expected (the
+     * agent task's expected paths): a review aid, not enforced.
+     */
+    "expectedPaths": string[];
+
     /** Creates a new StartRequest instance. */
     constructor($$source: Partial<StartRequest> = {}) {
         if (!("dir" in $$source)) {
@@ -982,6 +1381,9 @@ export class StartRequest {
         if (!("agent" in $$source)) {
             this["agent"] = "";
         }
+        if (!("expectedPaths" in $$source)) {
+            this["expectedPaths"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -990,10 +1392,14 @@ export class StartRequest {
      * Creates a new StartRequest instance from a string or object.
      */
     static createFrom($$source: any = {}): StartRequest {
-        const $$createField1_0 = $$createType2;
+        const $$createField1_0 = $$createType1;
+        const $$createField5_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("repos" in $$parsedSource) {
             $$parsedSource["repos"] = $$createField1_0($$parsedSource["repos"]);
+        }
+        if ("expectedPaths" in $$parsedSource) {
+            $$parsedSource["expectedPaths"] = $$createField5_0($$parsedSource["expectedPaths"]);
         }
         return new StartRequest($$parsedSource as Partial<StartRequest>);
     }
@@ -1046,8 +1452,8 @@ export class StepCost {
      * Creates a new StepCost instance from a string or object.
      */
     static createFrom($$source: any = {}): StepCost {
-        const $$createField1_0 = $$createType7;
-        const $$createField3_0 = $$createType2;
+        const $$createField1_0 = $$createType0;
+        const $$createField3_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("totals" in $$parsedSource) {
             $$parsedSource["totals"] = $$createField1_0($$parsedSource["totals"]);
@@ -1056,6 +1462,116 @@ export class StepCost {
             $$parsedSource["models"] = $$createField3_0($$parsedSource["models"]);
         }
         return new StepCost($$parsedSource as Partial<StepCost>);
+    }
+}
+
+/**
+ * StepMetrics is one row: a step of a workflow, taken by one agent.
+ */
+export class StepMetrics {
+    "workflow": string;
+    "step": string;
+    "title": string;
+    "agent": string;
+
+    /**
+     * Runs is how many runs took the step (or had work sent back to it).
+     */
+    "runs": number;
+
+    /**
+     * Attempts is how many times it was started in them, retries included.
+     */
+    "attempts": number;
+
+    /**
+     * SentBack is how many times work was sent back to it; SentBackRuns the
+     * runs where that happened at least once, and SentBackRate that over
+     * Runs (0 to 1).
+     */
+    "sentBack": number;
+    "sentBackRuns": number;
+    "sentBackRate": number;
+
+    /**
+     * AvgSeconds is the average time a run spent running the step, over the
+     * DurationRuns runs that recorded it: a run stored before durations
+     * existed is left out, not counted as zero.
+     */
+    "avgSeconds": number;
+    "durationRuns": number;
+
+    /**
+     * Usage is what the step's chats used in these runs, every field of
+     * usage.Totals kept. Estimated: some money is an estimate; Unpriced:
+     * some tokens have no price; Partial: a run forgot its oldest chats.
+     */
+    "usage": usage$0.Totals;
+    "estimated": boolean;
+    "unpriced": boolean;
+    "partial": boolean;
+
+    /** Creates a new StepMetrics instance. */
+    constructor($$source: Partial<StepMetrics> = {}) {
+        if (!("workflow" in $$source)) {
+            this["workflow"] = "";
+        }
+        if (!("step" in $$source)) {
+            this["step"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("agent" in $$source)) {
+            this["agent"] = "";
+        }
+        if (!("runs" in $$source)) {
+            this["runs"] = 0;
+        }
+        if (!("attempts" in $$source)) {
+            this["attempts"] = 0;
+        }
+        if (!("sentBack" in $$source)) {
+            this["sentBack"] = 0;
+        }
+        if (!("sentBackRuns" in $$source)) {
+            this["sentBackRuns"] = 0;
+        }
+        if (!("sentBackRate" in $$source)) {
+            this["sentBackRate"] = 0;
+        }
+        if (!("avgSeconds" in $$source)) {
+            this["avgSeconds"] = 0;
+        }
+        if (!("durationRuns" in $$source)) {
+            this["durationRuns"] = 0;
+        }
+        if (!("usage" in $$source)) {
+            this["usage"] = (new usage$0.Totals());
+        }
+        if (!("estimated" in $$source)) {
+            this["estimated"] = false;
+        }
+        if (!("unpriced" in $$source)) {
+            this["unpriced"] = false;
+        }
+        if (!("partial" in $$source)) {
+            this["partial"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StepMetrics instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StepMetrics {
+        const $$createField11_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("usage" in $$parsedSource) {
+            $$parsedSource["usage"] = $$createField11_0($$parsedSource["usage"]);
+        }
+        return new StepMetrics($$parsedSource as Partial<StepMetrics>);
     }
 }
 
@@ -1300,11 +1816,11 @@ export class StepView {
      * Creates a new StepView instance from a string or object.
      */
     static createFrom($$source: any = {}): StepView {
-        const $$createField8_0 = $$createType2;
-        const $$createField19_0 = $$createType2;
-        const $$createField22_0 = $$createType17;
-        const $$createField23_0 = $$createType19;
-        const $$createField25_0 = $$createType21;
+        const $$createField8_0 = $$createType1;
+        const $$createField19_0 = $$createType1;
+        const $$createField22_0 = $$createType28;
+        const $$createField23_0 = $$createType30;
+        const $$createField25_0 = $$createType32;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("repos" in $$parsedSource) {
             $$parsedSource["repos"] = $$createField8_0($$parsedSource["repos"]);
@@ -1378,7 +1894,7 @@ export class WorkflowView {
      * Creates a new WorkflowView instance from a string or object.
      */
     static createFrom($$source: any = {}): WorkflowView {
-        const $$createField4_0 = $$createType13;
+        const $$createField4_0 = $$createType24;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField4_0($$parsedSource["steps"]);
@@ -1388,25 +1904,36 @@ export class WorkflowView {
 }
 
 // Private type creation functions
-const $$createType0 = WorkflowView.createFrom;
-const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = $Create.Array($Create.Any);
-const $$createType3 = feature$0.ChatQuestionOption.createFrom;
-const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = StepCost.createFrom;
-const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = usage$0.Totals.createFrom;
-const $$createType8 = Hold.createFrom;
-const $$createType9 = $Create.Nullable($$createType8);
-const $$createType10 = RepoView.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = StepView.createFrom;
-const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = LogEntry.createFrom;
-const $$createType15 = $Create.Array($$createType14);
-const $$createType16 = ArtifactView.createFrom;
-const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = QuestionView.createFrom;
-const $$createType19 = $Create.Nullable($$createType18);
-const $$createType20 = OutputFile.createFrom;
-const $$createType21 = $Create.Array($$createType20);
+const $$createType0 = usage$0.Totals.createFrom;
+const $$createType1 = $Create.Array($Create.Any);
+const $$createType2 = GateOverlap.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = GateRepo.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = GateReview.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = GateStep.createFrom;
+const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = GateCost.createFrom;
+const $$createType11 = WorkflowView.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = StepMetrics.createFrom;
+const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = feature$0.ChatQuestionOption.createFrom;
+const $$createType16 = $Create.Array($$createType15);
+const $$createType17 = StepCost.createFrom;
+const $$createType18 = $Create.Array($$createType17);
+const $$createType19 = Hold.createFrom;
+const $$createType20 = $Create.Nullable($$createType19);
+const $$createType21 = RepoView.createFrom;
+const $$createType22 = $Create.Array($$createType21);
+const $$createType23 = StepView.createFrom;
+const $$createType24 = $Create.Array($$createType23);
+const $$createType25 = LogEntry.createFrom;
+const $$createType26 = $Create.Array($$createType25);
+const $$createType27 = ArtifactView.createFrom;
+const $$createType28 = $Create.Array($$createType27);
+const $$createType29 = QuestionView.createFrom;
+const $$createType30 = $Create.Nullable($$createType29);
+const $$createType31 = OutputFile.createFrom;
+const $$createType32 = $Create.Array($$createType31);

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -64,7 +65,24 @@ func TestSettings(t *testing.T) {
 		{base(func(s *Settings) { s.CodexReview = "yes" }), base(nil), true},
 		{base(func(s *Settings) { s.CodexReview = "Allow" }), base(nil), true},
 		// Nil lists (an old file, JSON null) become empty ones.
-		{base(func(s *Settings) { s.SandboxWritable, s.Schedules = nil, nil }), base(nil), false},
+		{base(func(s *Settings) { s.SandboxWritable, s.Schedules, s.WaitingCommand = nil, nil, nil }), base(nil), false},
+		// waitingCommand: empty by default; a program (a bare name or an
+		// absolute path) and its arguments, kept as written; a command that
+		// breaks a rule is dropped whole, never run in part.
+		{base(func(s *Settings) { s.WaitingCommand = []string{"notify", "--topic", "two words", "$(x)"} }),
+			base(func(s *Settings) { s.WaitingCommand = []string{"notify", "--topic", "two words", "$(x)"} }), false},
+		{base(func(s *Settings) { s.WaitingCommand = []string{"/usr/local/bin/notify"} }), base(func(s *Settings) { s.WaitingCommand = []string{"/usr/local/bin/notify"} }), false},
+		{base(func(s *Settings) { s.WaitingCommand = []string{"./notify"} }), base(nil), true},
+		{base(func(s *Settings) { s.WaitingCommand = []string{"bin/notify", "x"} }), base(nil), true},
+		{base(func(s *Settings) { s.WaitingCommand = []string{"-c", "x"} }), base(nil), true},
+		{base(func(s *Settings) { s.WaitingCommand = []string{""} }), base(nil), true},
+		{base(func(s *Settings) { s.WaitingCommand = []string{"notify", ""} }), base(nil), true},
+		{base(func(s *Settings) { s.WaitingCommand = []string{"notify", "a\nb"} }), base(nil), true},
+		{base(func(s *Settings) { s.WaitingCommand = []string{"notify", "a\x00b"} }), base(nil), true},
+		{base(func(s *Settings) { s.WaitingCommand = []string{"notify", strings.Repeat("x", maxWaitingArg+1)} }), base(nil), true},
+		{base(func(s *Settings) { s.WaitingCommand = slices.Repeat([]string{"notify"}, maxWaitingCommand+1) }), base(nil), true},
+		{base(func(s *Settings) { s.WaitingCommand = slices.Repeat([]string{"notify"}, maxWaitingCommand) }),
+			base(func(s *Settings) { s.WaitingCommand = slices.Repeat([]string{"notify"}, maxWaitingCommand) }), false},
 	}
 	for _, c := range cases {
 		if got := normalizeSettings(c.in); !reflect.DeepEqual(got, c.norm) {
@@ -74,7 +92,7 @@ func TestSettings(t *testing.T) {
 			t.Errorf("check(%+v) = %v", c.in, err)
 		}
 	}
-	if d := Section.Default(); !reflect.DeepEqual(d, Settings{MaxAttempts: 3, Nudges: 2, ResumeInterrupted: true, Sandbox: "on", SandboxNetwork: "loopback", SandboxWritable: []string{}, Schedules: []Schedule{}, ArtifactMaxKiB: 1024, UseStepModels: true}) {
+	if d := Section.Default(); !reflect.DeepEqual(d, Settings{MaxAttempts: 3, Nudges: 2, ResumeInterrupted: true, Sandbox: "on", SandboxNetwork: "loopback", SandboxWritable: []string{}, Schedules: []Schedule{}, ArtifactMaxKiB: 1024, UseStepModels: true, WaitingCommand: []string{}}) {
 		t.Errorf("default %+v", d)
 	}
 }

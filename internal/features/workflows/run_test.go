@@ -1,6 +1,7 @@
 package workflows
 
 import (
+	"encoding/json"
 	"reflect"
 	"slices"
 	"strings"
@@ -699,4 +700,90 @@ func TestRetryLogsTakingTheStepAgain(t *testing.T) {
 	if last := sent.Log[len(sent.Log)-1].Text; last != "Sent back to "+r.title(r.Current) {
 		t.Errorf("SendBack logged %q", last)
 	}
+}
+
+func TestStepMetricsFacts(t *testing.T) {
+	t.Run("time of an attempt is added when it ends, across attempts", func(t *testing.T) {
+		r := newTestRun()
+		r = start(t, r, 1000)
+		if r.Records[0].Started != 1000 {
+			t.Fatalf("started %d", r.Records[0].Started)
+		}
+		r = r.Passed("ok", 1030)
+		if rec := r.Records[0]; rec.Duration != 30 || rec.Started != 0 {
+			t.Errorf("record %+v", rec)
+		}
+		// plan again after a send-back: the second attempt adds to the first.
+		failed := start(t, r, 1030).Failed("no", "x", false, 3, 1040)
+		if failed.Records[1].Duration != 10 {
+			t.Fatalf("code duration %d", failed.Records[1].Duration)
+		}
+		back, err := failed.SendBack("code", "", 1050)
+		if err != nil {
+			t.Fatal(err)
+		}
+		back = start(t, back, 1060).Passed("ok", 1085)
+		if rec := back.Records[1]; rec.Duration != 35 || rec.Attempts != 2 || rec.SentBack != 1 {
+			t.Errorf("code record %+v", rec)
+		}
+	})
+	t.Run("a send-back counts for the target only; Retry does not count", func(t *testing.T) {
+		failed := atReview(t).Failed("no verdict", "hm", false, 3, 120)
+		r, err := failed.SendBack("code", "", 130)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := []int{r.Records[0].SentBack, r.Records[1].SentBack, r.Records[2].SentBack, r.Records[3].SentBack}; !reflect.DeepEqual(got, []int{0, 1, 0, 0}) {
+			t.Errorf("sent back = %v", got)
+		}
+		retried, err := failed.Retry(131)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if retried.Records[3].SentBack != 0 {
+			t.Errorf("Retry counted as a send-back: %+v", retried.Records[3])
+		}
+	})
+	t.Run("automatic rework counts and keeps counting", func(t *testing.T) {
+		r := atReview(t).Failed("findings", "x", true, 3, 110)
+		if r.Records[1].SentBack != 1 || r.Records[3].Duration != 7 {
+			t.Fatalf("records %+v", r.Records)
+		}
+		r = start(t, r, 111).Passed("ok", 112)
+		r = start(t, r, 113).Passed("ok", 114)
+		r = start(t, r, 115).Failed("again", "x", true, 3, 116)
+		if r.Records[1].SentBack != 2 || r.Records[1].Attempts != 2 {
+			t.Errorf("code record %+v", r.Records[1])
+		}
+	})
+	t.Run("a refused start and an interrupted step add no time", func(t *testing.T) {
+		r := start(t, newTestRun(), 1000).Held(LimitBudget, "spent", 0, 1500)
+		if rec := r.Records[0]; rec.Duration != 0 || rec.Started != 0 || rec.Attempts != 0 {
+			t.Errorf("held record %+v", rec)
+		}
+		i := start(t, newTestRun(), 1000).Interrupted(9000)
+		if rec := i.Records[0]; rec.Duration != 0 || rec.Started != 0 || rec.State != StepFailed {
+			t.Errorf("interrupted record %+v", rec)
+		}
+	})
+	t.Run("stop ends the attempt; a restart of the chat starts counting afresh", func(t *testing.T) {
+		r := start(t, newTestRun(), 1000)
+		c := r.Continuing(5000)
+		if c.Records[0].Started != 5000 {
+			t.Errorf("continuing: %+v", c.Records[0])
+		}
+		s, err := c.Stop("", 5020)
+		if err != nil || s.Records[0].Duration != 20 || s.Records[0].Started != 0 {
+			t.Errorf("stopped %+v, %v", s.Records[0], err)
+		}
+	})
+	t.Run("an old stored run reads as zero", func(t *testing.T) {
+		var rec Record
+		if err := json.Unmarshal([]byte(`{"state":"done","attempts":2}`), &rec); err != nil || rec.Duration != 0 || rec.SentBack != 0 || rec.Started != 0 {
+			t.Errorf("record %+v, %v", rec, err)
+		}
+		if b, _ := json.Marshal(rec); strings.Contains(string(b), "duration") || strings.Contains(string(b), "sentBack") {
+			t.Errorf("zero values are stored: %s", b)
+		}
+	})
 }

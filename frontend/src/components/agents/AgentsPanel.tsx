@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { Badge, Button, PanelHeader, TaskCard } from '@flint-ide/ui'
-import { agentRows, attentionCount, stateHint, stateLabel, type AgentRow } from '../../lib/agentList'
+import { agentRows, attentionCount, emptyAgentsNote, stateHint, stateLabel, type AgentRow } from '../../lib/agentList'
+import type { TaskView } from '../../lib/agentTasks'
 import { TaskStateBadge } from '../tasks/badges'
 import { modKey, modifierName } from '../../lib/platform'
 import { useAgentChat } from '../../store/agentChat'
@@ -8,6 +9,7 @@ import { followTasks, useTasks } from '../../store/agentTasks'
 import { focusAgent, peekAgent, settleChat, settledChats, terminalInput, unsettleChat, useAgents } from '../../store/agents'
 import { useEditor } from '../../store/editor'
 import { useTerminal } from '../../store/terminal'
+import { useWorkspace } from '../../store/workspace'
 
 /** Every agent of this window, the ones that need you first; a click shows its chat. */
 export function AgentsPanel() {
@@ -37,8 +39,23 @@ export function AgentsPanel() {
       />
       <div className="tree scroll">
         {rows.map((r) => <AgentRowView key={r.key} row={r} />)}
-        {rows.length === 0 && <div className="placeholder muted">No agents yet. Start a chat or an agent task and it is listed here.</div>}
+        {rows.length === 0 && <EmptyNote tasks={tasks} />}
       </div>
+    </div>
+  )
+}
+
+function EmptyNote({ tasks }: { tasks: readonly TaskView[] }) {
+  const note = emptyAgentsNote(tasks)
+  return (
+    <div className="placeholder muted">
+      {note.text}
+      {note.tasksPanel && (
+        <>
+          {' '}
+          <Button variant="link" size="sm" onClick={() => useWorkspace.getState().setSidebar('tasks')}>Agent Tasks</Button>.
+        </>
+      )}
     </div>
   )
 }

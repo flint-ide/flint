@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { attemptLabels, formatChanges, formatTaskUsage, groupRows, groupSummary, stateInfo, taskActions, type TaskView } from '../../lib/agentTasks'
 import {
   askAgentAboutTask,
@@ -9,8 +9,10 @@ import {
   openCompare,
   openNewTask,
   openTask,
+  openTaskDiffByPath,
   openTaskFileDiff,
   removeTask,
+  revealTask,
   startQueuedNow,
   toggleChanges,
   useTasks,
@@ -19,10 +21,12 @@ import {
 import { BrowserOpenURL } from '../../wails/runtime'
 import { NewTaskForm } from './NewTaskForm'
 import { Icon } from '../ui/Icon'
+import { fileMarkers, moreFilesText, overlapEntries, overlapNote, type TaskOverlap } from '../../lib/taskOverlap'
 import { MarkerBadge, TaskStateBadge } from './badges'
 import { TaskCIFix, TaskReviewComments, useTaskCIBadge } from './TaskCI'
 import { CompareView } from './CompareView'
-import { Button, IconButton, ListGroup, PanelHeader, TaskCard, TreeRow } from '@flint-ide/ui'
+import { groupByScope, scopeWording } from '../../lib/taskScope'
+import { BadgeProcessing, Button, IconButton, ListGroup, PanelHeader, Popover, PopoverContent, PopoverTrigger, processingState, TaskCard, TreeRow, TreeSection } from '@flint-ide/ui'
 import { Plus } from '@flint-ide/ui/icons'
 
 const basename = (p: string) => p.slice(p.lastIndexOf('/') + 1)
@@ -105,6 +109,9 @@ interface RowProps {
 }
 
 function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
+  const overlap = useTasks((s) => s.overlaps[t.id])
+  const tasks = useTasks((s) => s.tasks)
+  const note = t.stale || t.merged ? null : overlapNote(overlap, (id) => tasks.find((x) => x.id === id)?.title)
   const s = stateInfo(t.state)
   const a = taskActions(t)
   const ci = useTaskCIBadge(t)
@@ -112,6 +119,7 @@ function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
   const usage = formatTaskUsage(t)
   return (
     <TaskCard
+      data-task-id={t.id}
       tooltip={`${t.prompt}\n\n${t.worktree}`}
       onOpen={a.diff ? () => toggleChanges(t) : undefined}
       twisty={a.diff ? (open ? 'open' : 'closed') : 'none'}
@@ -121,8 +129,6 @@ function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
         </TaskStateBadge>
       }
       label={label ?? heading ?? t.title}
-      badges={t.joint && <JointMarker lead={t.lead} />}
-      ci={ci}
       meta={[
         <span className="fui-mono" title={`${t.branch} from ${t.base} · ${t.agent}`}><Icon name="branch" size={12} /> {t.branch}</span>,
         status,
@@ -130,26 +136,146 @@ function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
         usage && <span title="Tokens (input and output) and cost of the task's chats so far">{usage}</span>,
       ]}
       notes={[
+        // The markers sit under the title, not beside it, so the title keeps the row's width.
+        (!!t.joint || !!note || !!ci) && {
+          text: (
+            <span className="task-flags">
+              {t.joint && <JointMarker lead={t.lead} />}
+              {note && overlap && <OverlapBadge t={t} overlap={overlap} label={note.label} tooltip={note.tooltip} />}
+              {ci && (
+                <BadgeProcessing size="sm" state={processingState(ci.state)} title={ci.title}>
+                  {ci.label ?? 'CI'}
+                </BadgeProcessing>
+              )}
+            </span>
+          ),
+        },
         t.state === 'failed' && !!t.error && { text: t.error, tone: 'danger' },
         t.state === 'queued' && !!t.blocked && { text: t.blocked, tone: 'danger' },
       ]}
       actions={<TaskActions t={t} open={open} busy={busy} keep={!!label} />}
     >
-      {open &&
-        changes?.files?.map((f) => (
-          <TreeRow
-            key={f.path}
-            depth={2}
-            title={f.origPath ? `${f.origPath} → ${f.path}` : f.path}
-            onClick={() => openTaskFileDiff(t, f)}
-            label={<span className={f.untracked ? 'change-untracked' : undefined}>{basename(f.path)}</span>}
-            file
-            hint={f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : ''}
-            badge={<span className="fui-mono fui-muted">{f.binary ? 'bin' : `+${f.added} −${f.deleted}`}</span>}
-          />
-        ))}
+      {open && changes && <TaskFiles t={t} changes={changes} />}
       {open && changes?.truncated && <TreeRow depth={2} label={<span className="fui-muted">…and {changes.count - changes.files.length} more files</span>} />}
     </TaskCard>
+  )
+}
+
+/** Makes a TreeRow a tab stop that Enter and Space activate, like the kit's ListItem. */
+const rowButton = (open: () => void) => ({
+  role: 'button',
+  tabIndex: 0,
+  onClick: open,
+  onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget || !(e.key === 'Enter' || e.key === ' ')) return
+    e.preventDefault()
+    open()
+  },
+})
+
+/**
+ * The task's changed files. With files outside its expected paths (or, without them, its defined
+ * agent's scope), those come first and the rest fold under a second section; otherwise one flat list.
+ */
+function TaskFiles({ t, changes }: { t: TaskView; changes: TaskChanges }) {
+  const g = groupByScope(changes.files, changes.outside)
+  const overlap = useTasks((s) => s.overlaps[t.id])
+  const tasks = useTasks((s) => s.tasks)
+  // Only the shared files the data lists are marked; a file without a marker may still be shared (`more`).
+  const markers = useMemo(
+    () => (t.stale || t.merged ? new Map() : fileMarkers(overlap, (id) => tasks.find((x) => x.id === id)?.title)),
+    [t.stale, t.merged, overlap, tasks],
+  )
+  const rows = (files: TaskChanges['files'], depth: number) =>
+    files.map((f) => (
+      <TreeRow
+        key={f.path}
+        depth={depth}
+        title={f.origPath ? `${f.origPath} → ${f.path}` : f.path}
+        {...rowButton(() => openTaskFileDiff(t, f))}
+        label={<span className={f.untracked ? 'change-untracked' : undefined}>{basename(f.path)}</span>}
+        file
+        hint={f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : ''}
+        badge={<span className="fui-mono fui-muted">{f.binary ? 'bin' : `+${f.added} −${f.deleted}`}</span>}
+      >
+        {markers.has(f.path) && (
+          <span className="file-also" title={markers.get(f.path)!.tooltip} aria-label={markers.get(f.path)!.tooltip}>
+            {markers.get(f.path)!.label}
+          </span>
+        )}
+      </TreeRow>
+    ))
+  if (!g.scoped) return <>{rows(g.inside, 2)}</>
+  const words = scopeWording(changes.scope, changes.scopeFrom)
+  return (
+    <>
+      <TreeSection depth={2} title={words.outside} count={g.outside.length}>
+        {/* Below the header, where it can wrap: beside the title the globs were cut to two letters. */}
+        <div className="scope-hint" title={words.tooltip}>{changes.scope.join(', ')}</div>
+        {rows(g.outside, 3)}
+      </TreeSection>
+      {g.inside.length > 0 && (
+        <TreeSection depth={2} title={words.inside} count={g.inside.length} defaultOpen={false}>
+          {rows(g.inside, 3)}
+        </TreeSection>
+      )}
+    </>
+  )
+}
+
+/**
+ * The overlap badge: a button that opens the other tasks and the shared files, each leading to a
+ * diff or to the other task. File level only: the wording says "may conflict", never "conflicts".
+ */
+function OverlapBadge({ t, overlap, label, tooltip }: { t: TaskView; overlap: TaskOverlap; label: string; tooltip: string }) {
+  const tasks = useTasks((s) => s.tasks)
+  const titleOf = (id: string) => tasks.find((x) => x.id === id)?.title
+  const entries = overlapEntries(overlap, titleOf)
+  const [open, setOpen] = useState(false)
+  // Each action closes the popover: it would otherwise cover the rows the action leads to.
+  const act = (fn: () => void) => () => {
+    setOpen(false)
+    fn()
+  }
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={<button type="button" className="overlap-badge" title={tooltip} aria-label={`${label}. ${tooltip} Activate to choose a task or file.`} />}
+      >
+        <MarkerBadge tone="warn">{label}</MarkerBadge>
+      </PopoverTrigger>
+      <PopoverContent align="start" side="bottom" className="overlap-popup">
+        <div className="overlap-intro">Also changed by other tasks; may conflict when merged (file overlap only, not a merge preview).</div>
+        {entries.map((e) => {
+          const other = tasks.find((x) => x.id === e.task)
+          return (
+            <div key={e.task} className="overlap-task">
+              <div className="overlap-task-head">
+                <span className="overlap-task-title" title={e.title}>{e.title}</span>
+                {other && (
+                  <Button variant="ghost" size="sm" onClick={act(() => revealTask(other))} title="Expand this task's changes and scroll to it">
+                    Go to task
+                  </Button>
+                )}
+              </div>
+              {e.files.map((f) => (
+                <div key={f} className="overlap-file">
+                  <button type="button" className="overlap-file-open" title={`Open this task's diff of ${f}`} onClick={act(() => void openTaskDiffByPath(t, f))}>
+                    {f}
+                  </button>
+                  {other && (
+                    <Button variant="ghost" size="sm" onClick={act(() => void openTaskDiffByPath(other, f))} title={`Show diff in “${e.title}”`} aria-label={`Show diff of ${f} in ${e.title}`}>
+                      Their diff
+                    </Button>
+                  )}
+                </div>
+              ))}
+              {e.more > 0 && <div className="overlap-more fui-muted">{moreFilesText(e.more)}</div>}
+            </div>
+          )
+        })}
+      </PopoverContent>
+    </Popover>
   )
 }
 

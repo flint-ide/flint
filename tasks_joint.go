@@ -33,6 +33,9 @@ type jointRequest struct {
 	Description string
 	// Origin is the task's agenttask.Task.Origin (a feature's; "" for none).
 	Origin string
+	// ExpectedPaths are the task's agenttask.Task.ExpectedPaths, relative
+	// to this repository's worktree (nil for none).
+	ExpectedPaths []string
 }
 
 // errJointEngine is wrapped by the error createJointTasks and openChat return
@@ -134,7 +137,7 @@ func (a *App) createJointTasks(ctx context.Context, reqs []jointRequest, agentNa
 	member := &jointMember{id: agenttask.NewID(), lead: true}
 	for _, req := range reqs {
 		rctx, cancel := context.WithTimeout(ctx, gitRemoteTimeout) // checkout hooks may run
-		tasks, r, err := a.createTasksWith(rctx, NewTaskGroup{Dir: req.Dir, Description: req.Description, Agents: []string{agentName}},
+		tasks, r, err := a.createTasksWith(rctx, NewTaskGroup{Dir: req.Dir, Description: req.Description, Agents: []string{agentName}, ExpectedPaths: req.ExpectedPaths},
 			createOptions{queueOK: true, hold: true, joint: member, origin: req.Origin})
 		cancel()
 		if err != nil {

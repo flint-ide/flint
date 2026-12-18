@@ -24,6 +24,7 @@ import {
   tasksTouchedBy,
   type TaskView,
 } from '../lib/agentTasks'
+import type { TaskOverlap } from '../lib/taskOverlap'
 import { isWithin } from '../lib/fileTree'
 import { askAgent } from '../lib/askAgent'
 import { confirmAction, showToast } from './dialog'
@@ -35,7 +36,7 @@ import { chatTabId, setTaskFolderOpener, useAgentChat } from './agentChat'
 import { resolveConflictsWithAgent } from './agent'
 import { activeRoot } from './activeRoot'
 
-export type TaskChanges = git.DiffStat
+export type TaskChanges = main.TaskChanges
 export type TaskComparison = main.TaskComparison
 export type FileComparison = main.FileComparison
 export type TaskFileDiff = main.TaskFileDiff
@@ -57,6 +58,8 @@ interface TasksState {
   tasks: TaskView[]
   /** What each task changed since its base, once loaded. */
   changes: Record<string, TaskChanges>
+  /** Per task: the other live tasks that changed some of the same files (file level, a hint of a conflict). */
+  overlaps: Record<string, TaskOverlap>
   /** Tasks whose changed files are listed in the panel. */
   expanded: Record<string, boolean>
   /** Tasks with an action running (merge, pull request, removal). */
@@ -69,6 +72,7 @@ interface TasksState {
 export const useTasks = createStore<TasksState>(() => ({
   tasks: [],
   changes: {},
+  overlaps: {},
   expanded: {},
   busy: {},
   error: null,
@@ -100,6 +104,19 @@ export async function loadChanges(ids?: string[]): Promise<void> {
       }
     }),
   )
+  await loadOverlaps()
+}
+
+/** Re-reads which live tasks share changed files; asked whenever the counts are (events, never a timer). */
+async function loadOverlaps(): Promise<void> {
+  try {
+    const lists = await Promise.all(useWorkspace.getState().roots.map((r) => TaskAPI.Overlaps(r)))
+    const overlaps: Record<string, TaskOverlap> = {}
+    for (const o of lists.flat()) overlaps[o.task] = o
+    useTasks.setState({ overlaps })
+  } catch {
+    // Not a repository, or a git error: the badges stay as they were.
+  }
 }
 
 /** Edits and commits come in bursts (an agent at work): counts wait until they settle. */
@@ -184,6 +201,8 @@ export interface NewTaskInput {
   /** One task per entry; an agent named twice gets two attempts (lib planAgents). */
   agents: string[]
   base: string
+  /** Globs of where the work is expected (lib/expectedPaths): a review aid on the changes, not enforced. */
+  expectedPaths?: string[]
 }
 
 /**
@@ -195,7 +214,9 @@ export interface NewTaskInput {
 export async function startTask(input: NewTaskInput): Promise<string | null> {
   let tasks: TaskView[]
   try {
-    const req = main.NewTaskGroup.createFrom({ dir: activeRoot(), description: input.description, base: input.base, agents: input.agents })
+    const req = main.NewTaskGroup.createFrom({
+      dir: activeRoot(), description: input.description, base: input.base, agents: input.agents, expectedPaths: input.expectedPaths ?? [],
+    })
     tasks = ((await TaskAPI.CreateGroup(req)) ?? []) as TaskView[]
   } catch (err) {
     return errorMessage(err)
@@ -297,6 +318,26 @@ export function openTaskFileDiff(t: TaskView, f: git.FileStat): void {
     baseRev: changes.mergeBase,
     baseLabel: t.base,
   })
+}
+
+/** Opens a task's diff of the file at `path` (its changes are read first when not yet loaded); false when the task did not change it. */
+export async function openTaskDiffByPath(t: TaskView, path: string): Promise<boolean> {
+  if (!useTasks.getState().changes[t.id]) await loadChanges([t.id])
+  const f = useTasks.getState().changes[t.id]?.files.find((x) => x.path === path)
+  if (!f) {
+    showToast(`“${t.title}” has no change to ${path} in the list shown (it may be one of the files not listed)`, 'info')
+    return false
+  }
+  openTaskFileDiff(t, f)
+  return true
+}
+
+/** Expands a task's changes and scrolls its row into view (the overlap popover's "Go to task"). */
+export function revealTask(t: TaskView): void {
+  if (!useTasks.getState().expanded[t.id]) toggleChanges(t)
+  requestAnimationFrame(() =>
+    document.querySelector(`[data-task-id="${CSS.escape(t.id)}"]`)?.scrollIntoView({ block: 'nearest' }),
+  )
 }
 
 async function withBusy<T>(t: TaskView, fn: () => Promise<T>): Promise<T | undefined> {

@@ -193,3 +193,46 @@ func TestUnifiedBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestOverlaps(t *testing.T) {
+	tasks := []TaskPaths{
+		{ID: "a", Paths: []string{"x.go", "y.go", "z.go"}},
+		{ID: "b", Paths: []string{"z.go", "x.go"}},
+		{ID: "c", Group: "g", Paths: []string{"x.go"}},
+		{ID: "d", Group: "g", Paths: []string{"x.go", "only-d"}},
+		{ID: "e", Paths: nil},
+	}
+	got := Overlaps(tasks, 10)
+	// a and b share x.go and z.go; c and d are one group (same files by
+	// design) but each still overlaps a and b; e changed nothing.
+	want := map[string]string{
+		"a": "b:x.go,z.go c:x.go d:x.go",
+		"b": "a:x.go,z.go c:x.go d:x.go",
+		"c": "a:x.go b:x.go",
+		"d": "a:x.go b:x.go",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v", got)
+	}
+	for _, o := range got {
+		var parts []string
+		for _, w := range o.With {
+			parts = append(parts, w.Task+":"+strings.Join(w.Files, ","))
+		}
+		if s := strings.Join(parts, " "); s != want[o.Task] {
+			t.Errorf("%s: %s, want %s", o.Task, s, want[o.Task])
+		}
+	}
+	if got[0].Task != "a" || got[3].Task != "d" {
+		t.Errorf("not in input order: %+v", got)
+	}
+
+	// Bounded list with a count of the rest.
+	lim := Overlaps(tasks[:2], 1)
+	if len(lim) != 2 || len(lim[0].With[0].Files) != 1 || lim[0].With[0].Files[0] != "x.go" || lim[0].With[0].More != 1 {
+		t.Errorf("limited = %+v", lim)
+	}
+	if none := Overlaps(nil, 5); none == nil || len(none) != 0 {
+		t.Errorf("no tasks = %#v", none)
+	}
+}

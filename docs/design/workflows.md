@@ -482,6 +482,15 @@ A key given to a step kind it is not for is refused like `run` on an agent step 
 - Patterns in `artifacts` (`reports/*.xml`), artifacts of review steps, and comparing a step's files between attempts.
 - Conditions that combine (`and`, `or`), conditions on a `workflow` step, and outcomes beyond passed, continued and skipped (a failure that lets the run go on).
 
+## Step metrics
+
+Per-step facts recorded as the run goes, and an aggregation over the stored runs. Nothing new is stored apart from three `omitempty` fields of `Record`, so older `state.json` files load and read as zero.
+
+- `Record.SentBack`: how many times work was sent back to the step: `SendBack` (the user), the automatic rework of `Failed`, and a group settling back to an earlier step. `Retry` and `Continue anyway` are not send-backs. Never reset.
+- `Record.Duration` (seconds) and `Record.Started`: `Started` sets `Started` to its `now`; passing, failing or stopping the attempt adds the elapsed seconds (at least 1, so 0 can only mean "not recorded"). A start a limit refused, a step interrupted by Flint quitting (how long it was down is unknown) and a gate add nothing; after a restart continues the chat, the clock starts again, so the time before the restart is lost. Time paused between two steps or waiting at a gate belongs to no step.
+- `stepMetrics` (`metrics.go`, pure; `API.Metrics`, `flint workflow metrics`, the Metrics card of the workflow tab) makes one row per (workflow, step, agent) with agent from `Run.memberAgent`: runs, attempts, send-backs, the share of runs with at least one, the average time over the runs that recorded one (older runs are left out, not counted as zero) and the usage of the step's chats from `runCost`, every `usage.Totals` field kept. Gates are left out.
+- Limits, said in the UI and the command: only the stored runs (at most `MaxRuns`) and the usage Flint still keeps are covered; a run that forgot its oldest chats makes the row partial.
+
 ## Models and cost
 
 Measured overnight, before this increment: every step of every run ran on the account's default model, the strongest, because neither a built-in workflow nor a workflow file could choose a model per step. 96 agent sessions, 5.5 M output tokens, all on the strongest model, and the subscription's 5-hour limit was hit. Flint already has model tiers (`agent.Tiers`: `fast`, `balanced`, `strong`, mapped per engine in Settings ▸ Agents, [agent-definitions.md](agent-definitions.md#model-tiers)) and defined agents with a `model:` key; a step could only name an agent. This increment lets a step choose a model, makes the built-ins choose, and shows what a run cost.
@@ -602,7 +611,7 @@ Every workflow file without `model` parses, resolves, prompts and runs exactly a
 - A tier or model name for the run as a whole in Run Workflow… (choose the agent instead), and per-step models in a project item or a schedule.
 - `model` on a `workflow` step (to set the model of all its steps).
 - Choosing the model from what a step costs (a cheaper model after a budget threshold), and a budget per run (`usage.taskUsd` already bounds the run's task).
-- Cost of script steps (they spend no tokens) and of the time a run took.
+- Cost of script steps (they spend no tokens). The time a step spent running is in [Step metrics](#step-metrics); the wall-clock time of a whole run, and time spent waiting at a gate or paused, are not.
 
 ## One run across several repositories
 
@@ -817,6 +826,44 @@ type RunRepo struct {
 - **Naming repositories at the start** (`--repos api=/src/x`): names come from the project, the remotes and the folders.
 - **Codex across repositories**, once its per-thread workspace roots are stable and can be confined; ACP agents when the protocol can give folders.
 - **Repairing a run whose repository's task was removed**: it fails; a later increment could make the task again.
+
+## The waiting command
+
+Status: implemented (the first slice of "the gate in your pocket", idea 7 of [the feature ideas](../discovery/2026-12-16-feature-ideas.md)). A run that waits at a gate on the headless daemon told nobody: desktop notifications need the app. `workflows.waitingCommand` is a program of the user's that Flint runs when a run starts waiting for them, and that they wire to whatever reaches their phone.
+
+**It is text, one way.** No approve or send-back buttons, no link, no token, and no listener: the hook cannot become a way to decide. Approving stays `run approve` (the native or console yes, `clidecide.go`), unchanged. `waithook.go` names none of `Approve`, `Skip` or the actions, and the payload has exactly the ten keys the test lists.
+
+**The setting** (`settings.go`): an argument list, empty by default. The first entry is the program, checked like an agent's path (`agent.CheckPath`: a bare name or an absolute path, not starting with `-`); at most 17 entries of at most 1,024 bytes, none empty or with a control character. A list that breaks a rule is refused when saved and read as empty: a part of a command is another command. It is a key of the user's `settings.json` like `customAgents` and `customLanguageServers`; no repository file, workflow key, agent tool or command-line command writes settings. The sandbox of agents and script steps denies writes to Flint's folder; an agent the user runs unsandboxed can edit `settings.json` as it can edit `~/.bashrc`, which is the existing limit of every command in that file, not a new one.
+
+**When** (`waitStarted(prev, next)`, called from `engine.change`, the one path a live run changes through): `next` waits for a reason and `prev` did not wait for that reason at that step. The reasons are a gate (`gate`), a failed run (`failed`) and a hold with no time to resume (`limit`): all three stop an unattended run until the user comes, which is what the user at a distance needs to know, and the payload's `reason` tells them apart. A pause the user asked for is not one. Runs loaded at launch (`start`) do not pass through `change`, so a restart announces nothing again (and a step interrupted by the restart is not announced: the user restarted Flint). A re-emitted `workflows:changed` is not a change of the run.
+
+**What is sent** (`waitingPayload`): `version`, `event`, `reason`, `run`, `workflow`, `title`, `step`, `origin` (the kind only), `hint` (a fixed sentence with `flint run show <id>`, and `flint run approve <id>` at a gate) and `at`. Texts go through `textsafe.Plain`, lose their control characters, go through `redact.String` and are cut to 120 bytes after redacting. `Run.Error`, feedback, step output, the log and the description past its first line are left out: they can quote an agent, and a text an agent writes should not arrive on the user's phone looking like Flint's advice.
+
+**How it runs** (`runWaitingCommand`): a goroutine per notification, at most two commands at once and 16 pending (one more is dropped and logged), so the engine never waits. `execpath.Find` and `Resolve` as for agent CLIs (never the working folder), no shell, the home folder as working folder, `waitingEnv` (an allow-list, never Flint's whole environment: the program's job is to send something away), standard input the payload, standard output discarded, the first 200 bytes of standard error kept for the log, its own process group killed after 30 seconds, `WaitDelay` for a child that holds the pipe. A failure is logged once per distinct text (at most 32) and never touches the run. `engine.close` cancels and waits for the commands. Trust: the command is not project code, but what it describes is, so a run whose folder is no longer trusted (`Host.Trusted(run.Dir)`) announces nothing.
+
+**Tests**: `waithook_test.go` (the transitions as a table; once per wait through a real run, not on a change that keeps it waiting, not after a restart; the reasons; redaction, bounds and the exact keys; off, invalid and untrusted; a failure logged once and the run untouched; Close) and `waithook_unix_test.go` (a shell script as the command: arguments unchanged, the environment, standard input, the error's first line redacted, a flood on standard error, a missing program, the timeout with a child that outlives the script).
+
+**Not yet**: buttons or any answer from the phone (it needs a design that keeps "an agent cannot answer"), a webhook Flint calls itself, an excerpt of the evidence, a notification for a chat's open permission question, a test button in Settings, a status of the last delivery.
+
+## What you are approving
+
+Status: implemented (a first slice of ideas 1 and 2 of [the feature ideas](../discovery/2026-12-16-feature-ideas.md): no evidence per criterion and no diff sorted by risk yet). At a gate the run tab showed the gate's text and **Show changes**; nothing next to Approve said what the run produced, though Flint knew it.
+
+**What the user sees.** While a run waits at a gate, a card **What you are approving** sits under the header and its Approve button, one line per fact: the files changed with `+`/`−` totals (per repository in a run across several); how many changed files lie outside the requested scope, the first three named and "and N more"; when the task's file list was cut, that only the first files were checked; the other live tasks of the repository that changed some of the same files, with how many; each review step's verdict before the gate ("review passed", or "review failed" for one the user continued past); the steps work was sent back to and how often; the steps continued past a failure and those whose condition did not hold; the files kept per step (and how many were not kept); the cost so far. A line with nothing to say is left out. What could not be read (the worktree is gone, git failed) is said in its line, never shown as "no files changed", and overlaps that could not be compared say so. Lines with a place to go have a button that already existed elsewhere: **Show changes** (the Agent Tasks panel at the task, where the scope marks and the overlap warning are) or **Show step** (selects the step, as clicking its block does). Lines that need a look (outside the scope, shared files, a failed review, a failure continued past) carry a warning-coloured label.
+
+**It is information only.** Nothing in the summary decides: `Run.Approve`, the action set (`RunView.actions`), `clidecide.go` and who may approve are unchanged; the card neither enables nor disables nor pre-selects Approve, and reading it changes no run (tested). `flint run approve` asks in Flint exactly as before.
+
+**One function** (`gate.go`): `API.GateSummary(run)` refuses a run that does not wait at a gate (`errNotAtGate`), reads each repository's task through the host and builds a `GateSummary{gate, repos, reviews, sentBack, continued, notRun, artifacts, cost}` from the run's records (`gateSummary`, pure: only steps before the gate count; a review's verdict is its record: done is a pass, done with `Skipped` a fail continued past) and `RunCost`'s total. The run tab and `flint run show` both call it; the frontend words it in `features/workflows/gate.ts` (`gateLines`), the CLI in `cli_gate.go` (`gateCLIText`), with the same facts in the same order.
+
+**The seam for task facts.** What a task changed, what lies outside its scope and which tasks overlap live in package main (`TaskAPI.Changes`, `scopeChanges`, `TaskAPI.Overlaps`). A new, read-only host method `feature.Host.TaskChangedFiles(ctx, task) (ChangedFiles, error)` (`features_changes.go`) calls those two functions and returns counts, `Truncated`, `Scoped`, `Outside`, `Overlaps{Task, Title, Files, More}` and `OverlapNote`. It was chosen over composing the facts in the frontend from the panel's two calls because then the CLI would have needed its own path to the same facts in package main; with the host method one Go function serves the run tab and the command line, the scope stays whatever `Changes` says it is (a profile's scope today, a task's expected paths when they exist), and the workflows module still reaches the app only through `feature.Host`. The fake host answers it with `SetChangedFiles`.
+
+**Bounds and cost.** Three names per line (`gateNames`; the rest counted), 120 characters per name or title, 300 per note. `Changes` lists at most 500 files (the counts cover all; `Truncated` says the outside list may be short), overlaps list 20 shared files per pair, and both run git with the task API's timeout. Nothing is computed with the run list: the card reads `API.GateSummary` while the run tab is visible at a gate, again on `workflows:changed` and `tasks:changed`, at most every 3 seconds (`followGateSummary`); `run show` reads it only when the run waits at a gate.
+
+**Command line.** `flint run show <run>` prints an "At this gate:" block after the run's text when it waits at a gate, and `--json` adds the summary under `gate` (absent otherwise). It stays a reading command, open to agents.
+
+**Tests**: `gate_test.go` (the records: reviews, sent back, continued, not run, artifacts, a step after the gate ignored; bounds; an unreadable task said; the CLI words; `API.GateSummary` only at a gate and changing nothing), `cli_test.go` (`run show` text and `--json` `gate`, none before the gate, open to agents, the run unmoved), `features_changes_test.go` (the host's read against real worktrees: counts, overlaps with titles, a gone worktree and an invalid id are errors), `gate.test.ts` (wording, order, left-out lines, targets, attention).
+
+**Not yet**: acceptance criteria with evidence per criterion (idea 1), a diff ordered by risk (idea 2), the summary in `flint run approve`'s own dialog and in the waiting command's payload.
 
 ## Not yet
 

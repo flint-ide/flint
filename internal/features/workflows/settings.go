@@ -2,10 +2,15 @@ package workflows
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
+	"flint/internal/agent"
 	"flint/internal/agentdefs"
 	"flint/internal/agenttask"
 	"flint/internal/feature"
@@ -17,6 +22,7 @@ import (
 //	"workflows": { "maxAttempts": 3, "nudges": 2, "fallbackAgent": "codex", "resumeAfterMinutes": 60, "resumeInterrupted": true,
 //	  "sandbox": "on", "sandboxNetwork": "loopback", "sandboxLocalSockets": false, "sandboxTerminals": false,
 //	  "sandboxWritable": ["~/Library/Caches/go-build"],
+//	  "waitingCommand": ["/home/me/bin/flint-notify"],
 //	  "schedules": [{ "name": "nightly-deps", "workflow": "feature", "folder": "/abs/repo",
 //	    "task": "Update the dependencies.", "agent": "", "at": "02:30", "days": ["mon", "fri"] }] }
 type Settings struct {
@@ -71,6 +77,12 @@ type Settings struct {
 	// UseStepModels (default on) lets a step's model: choose the model of
 	// its chat; off, every step runs on the run's agent and its model.
 	UseStepModels bool `json:"useStepModels"`
+	// WaitingCommand is a program and its arguments that Flint runs when a
+	// run starts waiting for the user (waithook.go); empty (the default)
+	// runs nothing. It is run as it is written: no shell, and nothing of
+	// the run is put into the arguments (the run is described on standard
+	// input).
+	WaitingCommand []string `json:"waitingCommand"`
 }
 
 // CodexReviewAllow is the value of Settings.CodexReview that lets a review
@@ -136,6 +148,10 @@ const (
 	// defaultArtifactKiB and maxArtifactKiB bound artifactMaxKiB.
 	defaultArtifactKiB = 1024
 	maxArtifactKiB     = 16384
+	// maxWaitingCommand bounds waitingCommand (the program and its
+	// arguments), maxWaitingArg each of them, in bytes.
+	maxWaitingCommand = 17
+	maxWaitingArg     = 1024
 )
 
 // Section is the "workflows" key.
@@ -151,13 +167,14 @@ func defaultSettings() Settings {
 	return Settings{
 		MaxAttempts: defaultMaxAttempts, Nudges: defaultNudges, ResumeInterrupted: true, Sandbox: SandboxOn, SandboxNetwork: NetworkLoopback,
 		SandboxWritable: []string{}, Schedules: []Schedule{}, ArtifactMaxKiB: defaultArtifactKiB,
-		UseStepModels: true,
+		UseStepModels: true, WaitingCommand: []string{},
 	}
 }
 
 func cloneSettings(s Settings) Settings {
 	s.SandboxWritable = slices.Clone(s.SandboxWritable)
 	s.Schedules = slices.Clone(s.Schedules)
+	s.WaitingCommand = slices.Clone(s.WaitingCommand)
 	for i := range s.Schedules {
 		s.Schedules[i].Days = slices.Clone(s.Schedules[i].Days)
 	}
@@ -195,6 +212,11 @@ func normalizeSettings(s Settings) Settings {
 	if checkCodexReview(s.CodexReview) != nil {
 		s.CodexReview = ""
 	}
+	// A command that breaks a rule is not repaired (a part of it would be
+	// another command): nothing runs.
+	if len(s.WaitingCommand) == 0 || checkWaitingCommand(s.WaitingCommand) != nil {
+		s.WaitingCommand = []string{}
+	}
 	s.SandboxWritable = settings.NormalizeSandboxWritable(s.SandboxWritable)
 	s.Schedules = normalizeSchedules(s.Schedules)
 	return s
@@ -226,6 +248,9 @@ func checkSettings(s Settings) error {
 		return err
 	}
 	if err := checkCodexReview(s.CodexReview); err != nil {
+		return err
+	}
+	if err := checkWaitingCommand(s.WaitingCommand); err != nil {
 		return err
 	}
 	return checkSchedules(s.Schedules)
@@ -283,6 +308,36 @@ func checkNetwork(v NetworkMode) error {
 func checkCodexReview(v string) error {
 	if v != "" && v != CodexReviewAllow {
 		return fmt.Errorf("workflows.codexReview must be %q or empty", CodexReviewAllow)
+	}
+	return nil
+}
+
+// checkWaitingCommand checks waitingCommand: empty, or a program (a bare
+// name, looked up on PATH, or an absolute path: a relative one would run a
+// file of whatever folder Flint is in) and a bounded list of single-line
+// arguments.
+func checkWaitingCommand(argv []string) error {
+	if len(argv) == 0 {
+		return nil
+	}
+	if len(argv) > maxWaitingCommand {
+		return fmt.Errorf("workflows.waitingCommand has more than %d entries", maxWaitingCommand)
+	}
+	if argv[0] == "" {
+		return errors.New("workflows.waitingCommand: the program (its first entry) is empty")
+	}
+	if err := agent.CheckPath(argv[0]); err != nil {
+		return fmt.Errorf("workflows.waitingCommand: %w", err)
+	}
+	for _, a := range argv {
+		switch {
+		case a == "":
+			return errors.New("workflows.waitingCommand has an empty entry")
+		case len(a) > maxWaitingArg:
+			return fmt.Errorf("workflows.waitingCommand has an entry longer than %d bytes", maxWaitingArg)
+		case !utf8.ValidString(a) || strings.ContainsFunc(a, unicode.IsControl):
+			return fmt.Errorf("workflows.waitingCommand: %q contains a newline or control character", a)
+		}
 	}
 	return nil
 }

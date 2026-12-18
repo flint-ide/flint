@@ -98,8 +98,9 @@ What this check does not cover, and why the dialogs are what protect you: a proc
 |---|---|---|
 | `flint workflow list` | reads, folder | The workflows offered in the folder: name, source, number of steps, description. |
 | `flint workflow show <name>` | reads, folder | A workflow's steps: kind, agent or run configuration, where a failure goes back to. |
+| `flint workflow metrics` | reads | Per workflow, step and agent, from the stored runs: runs, attempts, how often work was sent back to the step (count and share of runs), average time running and usage. `--json` has the same figures. Covers only the runs Flint still keeps (the newest 100) and the usage it still has; a run from before times were recorded has no time and is left out of the average. |
 | `flint workflow new <name>` | folder | Writes a starter `.flint/workflows/<name>.md` (trusted folders; never overwrites). |
-| `flint workflow run <name> --task <text> [--agent <agent>] [--repos <folder>,<folder>]` | folder, file | Starts a run, like **Run Workflow…**: one agent task takes the steps in order. Prints the run's id. With `--repos` the run works in several repositories at once (the folder is the first): one agent task each, as a group, and the agent must be Claude Code for steps in several; see [Run across several repositories](../guides/workflows.md#run-across-several-repositories). The first time script steps would run without a sandbox in the repository, Flint asks you in its own dialog; Cancel starts nothing (exit 1). |
+| `flint workflow run <name> --task <text> [--agent <agent>] [--repos <folder>,<folder>] [--expect <glob>,<glob>]` | folder, file | Starts a run, like **Run Workflow…**: one agent task takes the steps in order. Prints the run's id. `--expect` gives the run's task expected paths, as `flint task new` does (each repository's task the same globs). With `--repos` the run works in several repositories at once (the folder is the first): one agent task each, as a group, and the agent must be Claude Code for steps in several; see [Run across several repositories](../guides/workflows.md#run-across-several-repositories). The first time script steps would run without a sandbox in the repository, Flint asks you in its own dialog; Cancel starts nothing (exit 1). |
 | `flint workflow coordinate --goal <text>` | reads, folder, file | Prints the prompt of **Coordinate with Agent…**, to paste into an agent chat. |
 
 ```sh
@@ -111,7 +112,7 @@ flint workflow run feature --task-file issue.md --agent codex
 | Command | | What it does |
 |---|---|---|
 | `flint run list` | reads | Every run, newest first: id, state (and "needs you"), workflow, current step, title. |
-| `flint run show <run>` | reads | A run: its state, error or limit, task, folder, its repositories (branch, commits, task state, pull request) when it works in several, what you can do now, the steps and the end of its log. |
+| `flint run show <run>` | reads | A run: its state, error or limit, task, folder, its repositories (branch, commits, task state, pull request) when it works in several, what you can do now, the steps and the end of its log. At a gate, an "At this gate:" block says what you are approving: files changed with +/− totals, files outside the requested scope, other tasks that changed the same files, review verdicts, send-backs, steps continued past a failure or not run, files kept and the cost so far (`--json`: `gate`). It is information only. |
 | `flint run pr <run>` | | Creates one pull request per repository of a run across several that has commits and none yet, each linking the others. Flint asks in its own dialog first; refused to agents. |
 | `flint run artifact <run> --step <step> --path <path>` | reads | Prints the copy Flint keeps of a file the step left (its `artifacts`); a file that is not text is refused. |
 | `flint run log <run> [step] [--attempt <n>]` | reads | Prints the whole output Flint keeps of a script step (up to 1 MiB of each of its last 5 attempts, redacted; its beginning and end when longer). Without a step: the script step that failed last. Without `--attempt`: the latest kept. `--json` gives `run`, `step`, `attempt`, `size`, `cut` and `text`. |
@@ -171,10 +172,11 @@ flint project delegate rate-limit --project Acme --folder ~/src/api
 |---|---|---|
 | `flint task list [--all]` | reads, folder | The tasks of the folder's repository (`--all`: of every folder open in Flint). |
 | `flint task show <task>` | reads | A task: state, agent, branch and base, commits ahead, worktree, pull request, usage. |
-| `flint task new --description <text> [--agent <agent>] [--base <branch>]` | folder, file | **New Agent Task…**: a branch and a worktree, and Flint starts the agent's chat (or queues the task). |
+| `flint task new --description <text> [--agent <agent>] [--base <branch>] [--expect <glob>,<glob>]` | folder, file | **New Agent Task…**: a branch and a worktree, and Flint starts the agent's chat (or queues the task). `--expect` sets the task's expected paths: globs relative to the worktree in the syntax of a profile's `scope` (`src` a folder, `src/**` its files, `*.go` a name at any depth; at most 20). A review aid only: `task diff` marks the files changed outside them, the agent is not stopped from editing there. |
 | `flint task start <task>` | | Starts a queued task now. |
-| `flint task diff <task>` | reads | The files the task changed since its base, with line counts. |
+| `flint task diff <task>` | reads | The files the task changed since its base, with line counts. Files outside the task's expected paths are marked "(outside expected paths)"; for a task without them whose defined agent's profile declares a `scope`, files outside that are marked "(outside scope)". Either way they are counted (`--json`: `scope`, `scopeFrom` (`task`, `agent` or empty), `outside`): a review aid, since expected paths are not enforced and commands the agent runs can write outside a scope. |
 | `flint task compare <group>` | reads | The tasks started together from one description, file by file. |
+| `flint task overlaps` | folder, reads | Live unmerged tasks of the folder's repository that also changed the same files (`--json`: `task`, `with[]` of `task`, `files`, `more`). File level only: a hint that they may conflict when merged, not a merge preview. Tasks of one group are not paired. |
 | `flint task update <task>` | | **Update from base**: merges the base into the task's branch; lists conflicts (status 1). |
 | `flint task merge <task>` | | Merges the task's branch into its base; lists conflicts (status 1). |
 | `flint task pr <task>` | | Pushes the branch and opens a pull request, after Flint's own dialog. |

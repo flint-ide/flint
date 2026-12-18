@@ -41,9 +41,13 @@ func (t *TaskAPI) cliCommands() []cli.Command {
 				{Name: "description", Value: "<text>", Usage: "what the agent should do", Required: true, File: true, Max: agenttask.MaxPrompt},
 				{Name: "agent", Value: "<agent>", Usage: "who works on it (default: the default agent)", Max: 200},
 				{Name: "base", Value: "<branch>", Usage: "the local branch to start from (default: the folder's current one)", Max: 256},
+				{Name: "expect", Value: "<glob>,<glob>", Usage: "where you expect the agent to work (src/**, *.go): task diff marks the files outside", Max: agenttask.MaxExpectedText},
 			},
 			Help: "Like New Agent Task…: the folder must be open in Flint. Flint starts the chat, or queues the task\n" +
-				"when agentTasks.maxParallel tasks work already.",
+				"when agentTasks.maxParallel tasks work already.\n" +
+				"--expect takes globs relative to the worktree, as a defined agent's scope: a folder (src), a folder's\n" +
+				"files (src/**) or a name at any depth (*.go). A review aid only: the agent is not stopped from editing\n" +
+				"elsewhere. Without it, a defined agent's scope marks the changes, if it declares one.",
 			Agents: cli.AgentAsks,
 			Run:    t.cliNew,
 		},
@@ -65,6 +69,12 @@ func (t *TaskAPI) cliCommands() []cli.Command {
 			Path: "task compare", Summary: "Compare the tasks of a group, file by file", Kind: cli.Reads,
 			Args: []cli.Arg{{Name: "group", Max: 128}},
 			Run:  t.cliCompare,
+		},
+		{
+			Path: "task overlaps", Summary: "List live tasks that also changed the same files", Kind: cli.Reads, Folder: true,
+			Help: "File level only: two tasks of the folder's repository that changed the same file may conflict when\n" +
+				"the second is merged. Tasks of one group overlap by design and are not listed. Not a merge preview.",
+			Run: t.cliOverlaps,
 		},
 		{
 			Path: "task update", Summary: "Merge the task's base into its branch (Update from base)", Kind: cli.Acts, Args: idArg,
@@ -187,6 +197,39 @@ func (t *TaskAPI) cliList(_ context.Context, c *cli.Call) (cli.Result, error) {
 	return cli.Result{Text: text, JSON: views}, nil
 }
 
+func (t *TaskAPI) cliOverlaps(_ context.Context, c *cli.Call) (cli.Result, error) {
+	if err := t.cliFolder(c.Folder); err != nil {
+		return cli.Result{}, err
+	}
+	overlaps, err := t.Overlaps(c.Folder)
+	if err != nil {
+		return cli.Result{}, err
+	}
+	if len(overlaps) == 0 {
+		return cli.Result{Text: "No live tasks changed the same files.\n", JSON: overlaps}, nil
+	}
+	views, err := t.List(c.Folder)
+	if err != nil {
+		return cli.Result{}, err
+	}
+	titles := map[string]string{}
+	for _, v := range views {
+		titles[v.ID] = v.Title
+	}
+	var b strings.Builder
+	for _, o := range overlaps {
+		fmt.Fprintf(&b, "%s %s\n", o.Task, cli.Cut(titles[o.Task], 60))
+		for _, w := range o.With {
+			files := strings.Join(w.Files, ", ")
+			if w.More > 0 {
+				files += fmt.Sprintf(" and %d more", w.More)
+			}
+			fmt.Fprintf(&b, "  also changed by %s %s: %s\n", w.Task, cli.Cut(titles[w.Task], 40), files)
+		}
+	}
+	return cli.Result{Text: b.String(), JSON: overlaps}, nil
+}
+
 // cliView is one task as the panel shows it.
 func (t *TaskAPI) cliView(id string) (TaskView, error) {
 	task, err := t.task(id)
@@ -246,7 +289,10 @@ func (t *TaskAPI) cliNew(_ context.Context, c *cli.Call) (cli.Result, error) {
 	if err := t.cliFolder(c.Folder); err != nil {
 		return cli.Result{}, err
 	}
-	views, err := t.CreateGroup(NewTaskGroup{Dir: c.Folder, Description: c.String("description"), Base: c.String("base"), Agents: []string{c.String("agent")}})
+	views, err := t.CreateGroup(NewTaskGroup{
+		Dir: c.Folder, Description: c.String("description"), Base: c.String("base"), Agents: []string{c.String("agent")},
+		ExpectedPaths: agenttask.SplitExpected(c.String("expect")),
+	})
 	if err != nil {
 		return cli.Result{}, err
 	}
@@ -293,11 +339,28 @@ func (t *TaskAPI) cliDiff(_ context.Context, c *cli.Call) (cli.Result, error) {
 	if err != nil {
 		return cli.Result{}, err
 	}
+	return cli.Result{Text: taskDiffText(st), JSON: st}, nil
+}
+
+// taskDiffText is task diff's table: one row per file, those outside the
+// task's expected paths (or its agent's scope) marked as in the panel.
+func taskDiffText(st TaskChanges) string {
+	marker, what := " (outside scope)", "the agent's scope"
+	if st.ScopeFrom == scopeFromTask {
+		marker, what = " (outside expected paths)", "the task's expected paths"
+	}
+	outside := make(map[string]bool, len(st.Outside))
+	for _, p := range st.Outside {
+		outside[p] = true
+	}
 	rows := make([][]string, len(st.Files))
 	for i, f := range st.Files {
 		path := f.Path
 		if f.OrigPath != "" {
 			path = f.OrigPath + " → " + f.Path
+		}
+		if outside[f.Path] {
+			path += marker
 		}
 		add, del := fmt.Sprintf("+%d", f.Added), fmt.Sprintf("-%d", f.Deleted)
 		if f.Binary {
@@ -309,10 +372,13 @@ func (t *TaskAPI) cliDiff(_ context.Context, c *cli.Call) (cli.Result, error) {
 		rows[i] = []string{add, del, path}
 	}
 	text := cli.Table(nil, rows) + fmt.Sprintf("%d file(s) changed, +%d -%d\n", st.Count, st.Added, st.Deleted)
+	if len(st.Outside) > 0 {
+		text += fmt.Sprintf("%d file(s) outside %s (%s): a review aid, not enforced\n", len(st.Outside), what, strings.Join(st.Scope, ", "))
+	}
 	if st.Count == 0 {
 		text = "No changes.\n"
 	}
-	return cli.Result{Text: text, JSON: st}, nil
+	return text
 }
 
 func (t *TaskAPI) cliCompare(_ context.Context, c *cli.Call) (cli.Result, error) {

@@ -68,12 +68,15 @@ type StartRequest struct {
 	Description string `json:"description"`
 	// Agent takes the steps that name none; "" is the default agent.
 	Agent string `json:"agent"`
+	// ExpectedPaths are globs of where the run's work is expected (the
+	// agent task's expected paths): a review aid, not enforced.
+	ExpectedPaths []string `json:"expectedPaths"`
 }
 
 // Start starts a workflow run: its agent task is made and its first step
 // is taken by the task's first chat (or queued with it).
 func (a *API) Start(req StartRequest) (RunView, error) {
-	return a.startRun(runRequest{dir: req.Dir, repos: req.Repos, workflow: req.Workflow, description: req.Description, agent: req.Agent})
+	return a.startRun(runRequest{dir: req.Dir, repos: req.Repos, workflow: req.Workflow, description: req.Description, agent: req.Agent, expected: req.ExpectedPaths})
 }
 
 // checkDescription trims the task's text and checks it.

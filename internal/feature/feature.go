@@ -367,6 +367,15 @@ type Host interface {
 	// TaskUsage is what the agent task's chats have used (all kept days),
 	// priced with the settings' prices; empty for a task without usage.
 	TaskUsage(taskID string) usage.TaskUsage
+	// TaskChangedFiles is what the agent task changed since its base, read
+	// as the Agent Tasks panel's Show changes reads it (the changed files
+	// outside the scope the task declares among them), and the other live
+	// tasks of its repository that changed some of the same files (as the
+	// panel's overlap warning finds them). It runs git in the task's
+	// worktree and in theirs, so a feature asks when it shows the result,
+	// never on every change. A task that is gone, or whose worktree is,
+	// is an error; facts that could not be read are said in the notes.
+	TaskChangedFiles(ctx context.Context, taskID string) (ChangedFiles, error)
 	// PromptStepChat sends text into a step's chat (one StartStepChat opened,
 	// or a task's chat that takes a run's first step) as Flint's next
 	// message, through the path of every prompt (usage budget, redaction).
@@ -686,6 +695,11 @@ type NewAgentTask struct {
 	// Repo is the repository's name for a workflow's steps (a project's
 	// name for it); "" when it has none.
 	Repo string
+	// ExpectedPaths are globs (relative to the task's worktree) of where
+	// the work is expected, the task's agenttask.Task.ExpectedPaths: its
+	// changes outside them are marked for review, nothing is enforced.
+	// Checked by the host (agenttask.CheckExpected); nil for none.
+	ExpectedPaths []string
 }
 
 // DetachedHeadError is CreateAgentTasks' error for a request whose Dir is a
@@ -733,6 +747,33 @@ type AgentTask struct {
 	Lead  bool
 	// Run is the workflow run that takes the task (zero when none).
 	Run TaskRun
+}
+
+// ChangedFiles is what an agent task changed (Host.TaskChangedFiles).
+type ChangedFiles struct {
+	// Files counts every changed file; Added and Deleted are the lines
+	// (new files only as far as they were listed).
+	Files, Added, Deleted int
+	// Truncated: only the first files were listed, so Outside may miss some.
+	Truncated bool
+	// Scoped: the task declares a scope; Outside are the listed files
+	// outside it, in the panel's order.
+	Scoped  bool
+	Outside []string
+	// Overlaps are the other live tasks that changed some of the same
+	// files; OverlapNote says why they could not be compared ("" when they
+	// could).
+	Overlaps    []FileOverlap
+	OverlapNote string
+}
+
+// FileOverlap is one other task that changed files an agent task changed.
+type FileOverlap struct {
+	Task, Title string
+	// Files are the shared files (at most the panel's limit), More the
+	// ones left out.
+	Files []string
+	More  int
 }
 
 // PullRequestResult is what Host.CreatePullRequests did for one task: its

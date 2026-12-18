@@ -128,7 +128,7 @@ Flint's own frame and the cleaning make a spoofed question visibly different onl
 - **`internal/console`** (new, pure, tested on every system): `New(in io.Reader, out io.Writer, flush func() error)`, `Ask(ctx, title, message, ok) bool`, `Choose(ctx, title, message, buttons) string`, `Printf` (status lines, serialized with questions), `Closed()`. It contains the rules above (one at a time, flush, early lines dropped, `yes`, numbers, cleaning, bounds, EOF), and `Open(fd)` for a real terminal: `tty_linux.go` with `unix.IoctlGetTermios` / `TCFLSH`, `tty_other.go` saying honestly that there is no console on other systems. No new module: `golang.org/x/sys` is already a direct dependency.
 - **`internal/daemon`** (new, pure): `Parse(args, cwd) (Options, error)` for `daemon`'s flags and folders (absolute, existing directories, 1 to 16, no duplicates; nesting is left to `workspace.CheckNewRoot` at open), and the usage text. A malformed command line exits 2 with the usage.
 
-**No new settings and no new stored files.** Trust uses `state.json`'s `trustedFolders`, the socket, token and lock live in the run directory as today, and logs go to the usual rotating log. The daemon reads `settings.json` like the app (edit it by hand on a server; it is validated at load, with defaults for anything missing).
+**No new settings and no new stored files** (in this design; `workflows.waitingCommand` came later, see [Not yet](#not-yet)). Trust uses `state.json`'s `trustedFolders`, the socket, token and lock live in the run directory as today, and logs go to the usual rotating log. The daemon reads `settings.json` like the app (edit it by hand on a server; it is validated at load, with defaults for anything missing).
 
 **Make, Task, CI, release.**
 - `make headless` and `task headless`: `CGO_ENABLED=0 go build -tags server,headless -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o build/bin/flint-headless .`. This needs neither the frontend nor GTK.
@@ -189,6 +189,7 @@ Flint's own frame and the cleaning make a spoofed question visibly different onl
 - **Withdrawing a question** whose asker went away. It stays until Enter, like a dialog stays on screen.
 - **Command-line control of what the window controls**: the agent approval policy, trusting and untrusting folders while the daemon runs, adding or removing folders while it runs.
 - **Refusing to start the desktop app** while a daemon runs on the same configuration directory.
-- **Packaging**: a systemd unit or a container image, and notifications (a webhook) when a run waits at a gate.
+- **Packaging**: a systemd unit or a container image.
+- **Answering a gate from elsewhere.** A run that starts waiting now runs the user's own command (`workflows.waitingCommand`, added after this design: see [workflows.md](workflows.md#the-waiting-command)), which can send a text to a phone. That is a command hook, not a webhook of Flint's (Flint itself still opens no connection and listens on nothing new), and it is one-way: there are no approve or send-back buttons, links or tokens, and "a human decision needs a human at the console" above is unchanged. Remote approval needs its own design.
 - **A headless profile of the features.** Window-only features (update checks, extensions' panels) still start: they are harmless but useless there.
 - **Window-only tools**: language servers, debugging, HTTP files, databases, terminals and remote machines have no command-line path. They stay in the app.

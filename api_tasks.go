@@ -43,6 +43,8 @@ type NewTask struct {
 	Description string `json:"description"`
 	Agent       string `json:"agent"`
 	Base        string `json:"base"` // local branch to start from; "" = Dir's current branch
+	// ExpectedPaths: see NewTaskGroup.
+	ExpectedPaths []string `json:"expectedPaths"`
 }
 
 // TaskView is a task as the panel shows it.
@@ -271,22 +273,27 @@ func (t *TaskAPI) view(ctx context.Context, r *git.Repo, task agenttask.Task) Ta
 }
 
 // Changes lists what a task changed since it left its base (committed or
-// not, new files included) with line counts.
-func (t *TaskAPI) Changes(id string) (git.DiffStat, error) {
+// not, new files included) with line counts, and which files lie outside
+// the task's expected paths, else its defined agent's scope (tasks_scope.go).
+func (t *TaskAPI) Changes(id string) (TaskChanges, error) {
 	task, err := t.liveTask(id)
 	if err != nil {
-		return git.DiffStat{}, err
+		return TaskChanges{}, err
 	}
-	return with(t.git, task.Worktree, gitTimeout, func(ctx context.Context, r *git.Repo) (git.DiffStat, error) {
+	st, err := with(t.git, task.Worktree, gitTimeout, func(ctx context.Context, r *git.Repo) (git.DiffStat, error) {
 		return r.DiffStat(ctx, task.Base, taskChangesLimit)
 	})
+	if err != nil {
+		return TaskChanges{}, err
+	}
+	return t.app.scopeChanges(task, st), nil
 }
 
 // Create makes the task's branch and worktree and remembers the task. The UI
 // then opens the folder and starts the chat with the description, unless the
 // task came back queued (see CreateGroup).
 func (t *TaskAPI) Create(req NewTask) (TaskView, error) {
-	views, err := t.CreateGroup(NewTaskGroup{Dir: req.Dir, Description: req.Description, Base: req.Base, Agents: []string{req.Agent}})
+	views, err := t.CreateGroup(NewTaskGroup{Dir: req.Dir, Description: req.Description, Base: req.Base, Agents: []string{req.Agent}, ExpectedPaths: req.ExpectedPaths})
 	if err != nil {
 		return TaskView{}, err
 	}
@@ -300,6 +307,11 @@ type NewTaskGroup struct {
 	Description string   `json:"description"`
 	Base        string   `json:"base"` // local branch to start from; "" = Dir's current branch
 	Agents      []string `json:"agents"`
+	// ExpectedPaths are globs of where the user expects the work (every
+	// task of the group gets the same; agenttask.Task.ExpectedPaths): a
+	// review aid, not enforced. Empty: the defined agent's scope, if any,
+	// marks the changes as before.
+	ExpectedPaths []string `json:"expectedPaths"`
 }
 
 // CreateGroup makes one task per entry of req.Agents from the same
@@ -373,6 +385,10 @@ func (a *App) createTasksWith(ctx context.Context, req NewTaskGroup, opts create
 	case len(opts.origin) > agenttask.MaxOrigin:
 		return nil, nil, fmt.Errorf("the task's origin is longer than %d bytes", agenttask.MaxOrigin)
 	}
+	expected, err := agenttask.CheckExpected(req.ExpectedPaths)
+	if err != nil {
+		return nil, nil, err
+	}
 	if _, err := a.rootOf(req.Dir); err != nil {
 		return nil, nil, err
 	}
@@ -420,7 +436,7 @@ func (a *App) createTasksWith(ctx context.Context, req NewTaskGroup, opts create
 			ID: agenttask.NewID(), Title: agenttask.Title(desc), Prompt: redact.Secrets(desc), Agent: agent,
 			Branch: agenttask.BranchName(s.AgentTasks.BranchPrefix, desc, agent, group != ""),
 			Base:   base, BaseCommit: baseCommit, Checkout: cleanFolder(checkout),
-			CreatedAt: time.Now().Unix(), Group: group, Origin: opts.origin,
+			CreatedAt: time.Now().Unix(), Group: group, Origin: opts.origin, ExpectedPaths: expected,
 			Queued: agenttask.Slots(s.AgentTasks.MaxParallel, a.activeTasks()) == 0,
 		}
 		slot := !task.Queued // its chat starts next: it holds a slot

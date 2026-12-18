@@ -2626,6 +2626,19 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   color: var(--fg-faint);
   font-size: 11px;
 }
+/* In the list, a long hint (a defined agent's description and scope) wraps
+   instead of running past the list's edge, where it was cut off mid-word;
+   the label keeps its width, and the list may be wider than the kit's 20rem
+   so it takes fewer lines. The option's title has the whole text too. */
+.flint-select-popup[data-slot='select-content'] {
+  max-width: max(var(--anchor-width), min(32rem, 90vw));
+}
+.flint-select-popup .flint-select-text {
+  flex: none;
+}
+.flint-select-popup .flint-select-hint {
+  white-space: normal;
+}
 
 /* ---------- run configurations & tests ---------- */
 
@@ -3610,6 +3623,111 @@ button.keymap-chord:hover {
 
 /* ---------- Agent tasks ---------- */
 
+/* The markers under a task's title (lead, overlap, CI): they wrap instead of taking the title's width. */
+.task-flags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.overlap-badge {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.overlap-badge:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.overlap-popup {
+  width: 340px;
+  max-width: 90vw;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 8px;
+  font-size: 12px;
+}
+.overlap-intro {
+  margin-bottom: 6px;
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+.overlap-task + .overlap-task {
+  margin-top: 8px;
+}
+.overlap-task-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.overlap-task-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.overlap-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 6px;
+}
+.overlap-file-open {
+  flex: 1;
+  min-width: 0;
+  padding: 1px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.overlap-file-open:hover {
+  text-decoration: underline;
+}
+.overlap-file-open:focus-visible {
+  outline: 2px solid var(--accent);
+  border-radius: 2px;
+}
+.overlap-file > [data-slot='button'] {
+  max-width: 45%;
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.overlap-more {
+  padding-left: 6px;
+  font-size: 11px;
+}
+/* A changed file that another live task changed too. */
+.file-also {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--warn);
+  font-size: 10px;
+}
+/* The scope globs of the files outside a task's expected paths: wrap, not an ellipsis. */
+.scope-hint {
+  padding: 0 8px 2px 50px;
+  color: var(--fg-muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
 /* The state pills of the editor's tab strip (EditorArea); the panels use TaskCard. */
 .task-state {
   flex: none;
@@ -4270,6 +4388,37 @@ button.wf-node:focus-visible {
   border: 1px solid var(--border);
   border-radius: 10px;
 }
+/* What you are approving (GateSummary): label, text and its way there wrap onto lines of their own when narrow. */
+.wf-gate-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wf-gate-lines li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.wf-gate-label {
+  color: var(--fg-muted);
+}
+.wf-gate-lines li[data-attention] .wf-gate-label {
+  color: var(--warn);
+  font-weight: 600;
+}
+.wf-gate-text {
+  flex: 1 1 12em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wf-gate-go {
+  flex: none;
+}
 .wf-detail-head {
   display: flex;
   flex-wrap: wrap;
@@ -4322,6 +4471,29 @@ button.wf-node:focus-visible {
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+}
+.wf-metrics {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.wf-metrics th,
+.wf-metrics td {
+  padding: 4px 8px;
+  text-align: right;
+  white-space: nowrap;
+}
+.wf-metrics th:first-child,
+.wf-metrics td:first-child,
+.wf-metrics th:nth-child(2),
+.wf-metrics td:nth-child(2) {
+  text-align: left;
+}
+.wf-metrics th {
+  font-weight: 600;
+  color: var(--fg-muted);
+  border-bottom: 1px solid var(--border);
 }
 .wf-pane-head {
   display: flex;

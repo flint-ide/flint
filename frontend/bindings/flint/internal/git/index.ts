@@ -10,7 +10,6 @@ export {
     ConflictFile,
     ConflictSide,
     ConflictSides,
-    DiffStat,
     FileChange,
     FileCommit,
     FileStat,

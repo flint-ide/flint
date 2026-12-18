@@ -55,10 +55,10 @@ func TestCLICommandKinds(t *testing.T) {
 		"chat questions", "chat allow", "chat deny", "chat list", "chat show", "chat send", "chat stop",
 	}
 	reads := []string{
-		"workflow list", "workflow show", "workflow coordinate",
+		"workflow list", "workflow show", "workflow coordinate", "workflow metrics",
 		"run list", "run show", "run wait", "run artifact", "run log",
 		"project list", "project show", "project items", "project plan", "project issues",
-		"task list", "task show", "task diff", "task compare",
+		"task list", "task show", "task diff", "task compare", "task overlaps",
 	}
 	// The commands that act which an agent outside Flint may run after the
 	// user's yes in Flint; every other one is refused to every agent. Not
@@ -306,6 +306,28 @@ func TestCLITaskCommands(t *testing.T) {
 	outside := t.TempDir()
 	if _, errs, code := flint("", "task", "list", "--folder", outside); code != 1 || !strings.Contains(errs, "is not in a folder open in Flint") {
 		t.Fatalf("outside = %d %q", code, errs)
+	}
+
+	// --expect: checked as a profile's scope, kept with the task, and task
+	// diff words the marks after them.
+	if _, errs, code := flint("", "task", "new", "--description", "x", "--agent", "fake", "--expect", "src, /abs"); code != 1 || !strings.Contains(errs, "expected paths") {
+		t.Fatalf("task new --expect /abs = %d %q", code, errs)
+	}
+	out, errs, code = flint("", "task", "new", "--description", "Docs only", "--agent", "fake", "--expect", "docs/**, README.md", "--json")
+	var e TaskView
+	if code != 0 || json.Unmarshal([]byte(out), &e) != nil {
+		t.Fatalf("task new --expect = %d %s\n%s", code, errs, out)
+	}
+	f.waitStarts()
+	if got := f.savedTask(e.ID).ExpectedPaths; !slices.Equal(got, []string{"docs/**", "README.md"}) {
+		t.Errorf("saved expected paths %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(e.Worktree, "b.txt"), []byte("new\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, _, code := flint("", "task", "diff", e.ID); code != 0 || !strings.Contains(out, "b.txt (outside expected paths) (new)") ||
+		!strings.Contains(out, "1 file(s) outside the task's expected paths (docs/**, README.md)") {
+		t.Fatalf("task diff with expected paths = %d\n%s", code, out)
 	}
 }
 

@@ -25,6 +25,7 @@ import { savedEngine, type ProfileInfo } from '../lib/agentDefs'
 import { chatSignalled, setChatNoter, tabClosed } from './alerts'
 import { createChatAnnouncer } from '../lib/chatAnnouncer'
 import { liveState, mergeQuestions, type OpenQuestion } from '../lib/agentQuestions'
+import { startErrorText } from '../lib/startError'
 
 export interface ChatSession {
   id: string
@@ -127,7 +128,7 @@ export const useAgentChat = createStore<AgentChatState>((set, get) => ({
       get().adopt(info)
       return info.id
     } catch (err) {
-      showToast(`Could not start ${agent}: ${errorMessage(err)}`, 'error')
+      showToast(startErrorText(agent, errorMessage(err)), 'error')
       return null
     } finally {
       set({ starting: null })

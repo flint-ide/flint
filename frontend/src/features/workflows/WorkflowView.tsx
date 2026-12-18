@@ -7,8 +7,8 @@ import { KindSummary } from './KindSummary'
 import { ScriptNotice } from './ScriptNotice'
 import { StepDetail } from './StepDetail'
 import { StepFlow } from './StepFlow'
-import { loadList, openRunDialog, openWorkflowFile, useWorkflows } from './store'
-import { clampStep, usable, workflowHeader, workflowViewData, workflowViewState, type WorkflowInfo } from './workflows'
+import { loadList, loadMetrics, openRunDialog, openWorkflowFile, useWorkflows } from './store'
+import { clampStep, metricsLines, metricsNotes, usable, workflowHeader, workflowViewData, workflowViewState, type WorkflowInfo } from './workflows'
 
 /** The workflow tab: one workflow of a folder as a diagram (read only), the text of the picked step below it. */
 export function WorkflowView({ tab }: { tab: ContributedTab; active: boolean }) {
@@ -68,8 +68,47 @@ function Diagram({ dir, workflow, problem, sandbox, allowed }: { dir: string; wo
         ) : (
           workflow.steps.length > 0 && <p className="wf-hint muted">Choose a step to read what it is told.</p>
         )}
+        <MetricsCard workflow={workflow.name} />
         <ScriptNotice steps={workflow.steps} sandbox={sandbox} allowed={allowed} dir={dir} />
       </div>
     </div>
+  )
+}
+
+/** How the workflow's steps went in the stored runs: sent back, attempts, time, cost. Read on request: it reads every run's usage. */
+function MetricsCard({ workflow }: { workflow: string }) {
+  const metrics = useWorkflows((s) => s.metrics)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const show = async () => {
+    setBusy(true)
+    setError(await loadMetrics())
+    setBusy(false)
+  }
+  const lines = metricsLines(metrics, workflow)
+  return (
+    <section className="wf-card" aria-label="Metrics">
+      <div className="wf-pane-head">Metrics</div>
+      {!metrics ? (
+        <div>
+          <Button variant="plain" size="sm" disabled={busy} onClick={() => void show()}>{busy ? 'Reading…' : 'Show metrics'}</Button>
+        </div>
+      ) : lines.length === 0 ? (
+        <p className="wf-prose muted">No stored run of this workflow has taken a step yet.</p>
+      ) : (
+        <table className="wf-metrics">
+          <thead>
+            <tr><th>Step</th><th>Agent</th><th>Runs</th><th>Attempts</th><th title="Times work was sent back to the step (share of runs)">Sent back</th><th>Avg time</th><th>Cost</th></tr>
+          </thead>
+          <tbody>
+            {lines.map((l) => (
+              <tr key={l.key}><td>{l.step}</td><td>{l.agent}</td><td>{l.runs}</td><td>{l.attempts}</td><td>{l.sentBack}</td><td>{l.avg}</td><td>{l.cost}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {error && <p className="wf-prose" role="alert">{error}</p>}
+      {metrics && lines.length > 0 && metricsNotes(metrics, workflow).map((n) => <p key={n} className="wf-prose muted">{n}</p>)}
+    </section>
   )
 }

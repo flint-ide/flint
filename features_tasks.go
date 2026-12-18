@@ -99,7 +99,7 @@ func (h featureHost) createFeatureTasks(ctx context.Context, reqs []feature.NewA
 	var all []agenttask.Task
 	for i, req := range reqs {
 		gctx, cancel := context.WithTimeout(ctx, gitRemoteTimeout) // checkout hooks may run
-		made, r, err := a.createTasksWith(gctx, NewTaskGroup{Dir: req.Dir, Description: req.Description, Agents: []string{req.Agent}},
+		made, r, err := a.createTasksWith(gctx, NewTaskGroup{Dir: req.Dir, Description: req.Description, Agents: []string{req.Agent}, ExpectedPaths: req.ExpectedPaths},
 			createOptions{queueOK: true, hold: true, origin: req.Origin})
 		cancel()
 		if err != nil {
@@ -206,7 +206,7 @@ func (h featureHost) CreateJointAgentTasks(ctx context.Context, reqs []feature.N
 			drop()
 			return nil, fmt.Errorf("%s: a joint agent task has one agent, %s, not %s", req.Dir, agentName, req.Agent)
 		}
-		jreqs[i] = jointRequest{Dir: req.Dir, Description: req.Description, Origin: req.Origin}
+		jreqs[i] = jointRequest{Dir: req.Dir, Description: req.Description, Origin: req.Origin, ExpectedPaths: req.ExpectedPaths}
 	}
 	made, err := a.createJointTasks(ctx, jreqs, agentName, true)
 	if err != nil {

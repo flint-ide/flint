@@ -170,6 +170,9 @@ func (e *engine) close() {
 	for _, t := range timers {
 		t.stop()
 	}
+	if e.waiting != nil {
+		e.waiting.close()
+	}
 }
 
 // taskContext answers Flint's start of a run's first chat with the first

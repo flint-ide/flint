@@ -81,6 +81,13 @@ type Task struct {
 	// it runs git there (git.Guard). Set only by Go.
 	Sandboxed bool   `json:"sandboxed,omitempty"`
 	GitCommon string `json:"gitCommon,omitempty"`
+	// ExpectedPaths are globs (relative to the worktree, a profile scope's
+	// syntax: CheckExpected) of where the user expects the agent to work.
+	// A review aid only: the task's changes outside them are marked in its
+	// change list, but the agent's edits are not checked against them (a
+	// defined agent's profile scope is what gates edits). Empty for none,
+	// and in state files written before them.
+	ExpectedPaths []string `json:"expectedPaths,omitempty"`
 }
 
 // MaxOrigin bounds Task.Origin (bytes).

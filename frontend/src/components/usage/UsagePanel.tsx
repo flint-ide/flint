@@ -154,7 +154,7 @@ export function UsagePanel() {
             <Breakdown title="Agents" groups={sum.agents} name={(k) => k} />
             <Breakdown title="Models" groups={sum.models} name={(k) => k || 'unknown'} />
             <TopChats chats={sum.chats} taskName={taskName} />
-            <p className="muted usage-note">Kept {sum.retentionDays} days on this Mac only (usage.json). Budgets and prices: Settings ▸ Usage.</p>
+            <p className="muted usage-note">Kept {sum.retentionDays} days on this computer only (usage.json). Budgets and prices: Settings ▸ Usage.</p>
           </>
         )}
       </div>

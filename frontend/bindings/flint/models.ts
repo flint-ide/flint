@@ -1006,6 +1006,44 @@ export class FileHistory {
 }
 
 /**
+ * FolderTrust is a folder's Restricted Mode state for the window.
+ */
+export class FolderTrust {
+    /**
+     * Trusted: Restricted Mode is off (runTrusted: the frontend starts
+     * terminals and run configurations only there).
+     */
+    "trusted": boolean;
+
+    /**
+     * Sandboxed: a sandboxed agent task wrote (or will write) the folder, so
+     * TrustFolder always refuses it. The banner says why instead of offering
+     * an action that cannot succeed.
+     */
+    "sandboxed": boolean;
+
+    /** Creates a new FolderTrust instance. */
+    constructor($$source: Partial<FolderTrust> = {}) {
+        if (!("trusted" in $$source)) {
+            this["trusted"] = false;
+        }
+        if (!("sandboxed" in $$source)) {
+            this["sandboxed"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new FolderTrust instance from a string or object.
+     */
+    static createFrom($$source: any = {}): FolderTrust {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new FolderTrust($$parsedSource as Partial<FolderTrust>);
+    }
+}
+
+/**
  * FrontEvent is the payload of "attention:front". Seq orders the events:
  * the UI ignores one older than the last it applied (events may arrive out
  * of order).
@@ -1197,6 +1235,11 @@ export class NewTask {
      */
     "base": string;
 
+    /**
+     * ExpectedPaths: see NewTaskGroup.
+     */
+    "expectedPaths": string[];
+
     /** Creates a new NewTask instance. */
     constructor($$source: Partial<NewTask> = {}) {
         if (!("dir" in $$source)) {
@@ -1211,6 +1254,9 @@ export class NewTask {
         if (!("base" in $$source)) {
             this["base"] = "";
         }
+        if (!("expectedPaths" in $$source)) {
+            this["expectedPaths"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -1219,7 +1265,11 @@ export class NewTask {
      * Creates a new NewTask instance from a string or object.
      */
     static createFrom($$source: any = {}): NewTask {
+        const $$createField4_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("expectedPaths" in $$parsedSource) {
+            $$parsedSource["expectedPaths"] = $$createField4_0($$parsedSource["expectedPaths"]);
+        }
         return new NewTask($$parsedSource as Partial<NewTask>);
     }
 }
@@ -1241,6 +1291,14 @@ export class NewTaskGroup {
     "base": string;
     "agents": string[];
 
+    /**
+     * ExpectedPaths are globs of where the user expects the work (every
+     * task of the group gets the same; agenttask.Task.ExpectedPaths): a
+     * review aid, not enforced. Empty: the defined agent's scope, if any,
+     * marks the changes as before.
+     */
+    "expectedPaths": string[];
+
     /** Creates a new NewTaskGroup instance. */
     constructor($$source: Partial<NewTaskGroup> = {}) {
         if (!("dir" in $$source)) {
@@ -1255,6 +1313,9 @@ export class NewTaskGroup {
         if (!("agents" in $$source)) {
             this["agents"] = [];
         }
+        if (!("expectedPaths" in $$source)) {
+            this["expectedPaths"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -1264,9 +1325,13 @@ export class NewTaskGroup {
      */
     static createFrom($$source: any = {}): NewTaskGroup {
         const $$createField3_0 = $$createType2;
+        const $$createField4_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("agents" in $$parsedSource) {
             $$parsedSource["agents"] = $$createField3_0($$parsedSource["agents"]);
+        }
+        if ("expectedPaths" in $$parsedSource) {
+            $$parsedSource["expectedPaths"] = $$createField4_0($$parsedSource["expectedPaths"]);
         }
         return new NewTaskGroup($$parsedSource as Partial<NewTaskGroup>);
     }
@@ -2679,6 +2744,106 @@ export class SignInCode {
 }
 
 /**
+ * TaskChanges is what a task changed (git.DiffStat, its fields at the top
+ * level of the JSON as before) and which changed files lie outside the
+ * task's expected paths or, without them, outside the scope of the task's
+ * defined agent. Neither is enforced by this: expected paths are never
+ * checked against the agent's edits, and a profile's scope only gates the
+ * agent's edit-tool requests (a shell command can write anywhere). It marks
+ * for the reviewer what landed outside: a review aid.
+ */
+export class TaskChanges {
+    /**
+     * MergeBase is where the branch left base; diffs are taken against it.
+     */
+    "mergeBase": string;
+    "files": git$0.FileStat[];
+
+    /**
+     * Count covers every file. Added and Deleted cover every tracked file but
+     * only the new files that are listed (their lines are counted by reading
+     * them, so the rest are left out).
+     */
+    "count": number;
+    "added": number;
+    "deleted": number;
+    "truncated": boolean;
+
+    /**
+     * Scope are the globs (relative to the worktree) the files were checked
+     * against; empty when the task has no expected paths and its agent
+     * declares no scope, and then nothing is marked.
+     */
+    "scope": string[];
+
+    /**
+     * ScopeFrom says where Scope came from, for the wording: "task" (the
+     * task's expected paths), "agent" (its defined agent's profile) or ""
+     * (none).
+     */
+    "scopeFrom": string;
+
+    /**
+     * Outside lists the listed files (their Path) outside Scope, in the order
+     * of Files.
+     */
+    "outside": string[];
+
+    /** Creates a new TaskChanges instance. */
+    constructor($$source: Partial<TaskChanges> = {}) {
+        if (!("mergeBase" in $$source)) {
+            this["mergeBase"] = "";
+        }
+        if (!("files" in $$source)) {
+            this["files"] = [];
+        }
+        if (!("count" in $$source)) {
+            this["count"] = 0;
+        }
+        if (!("added" in $$source)) {
+            this["added"] = 0;
+        }
+        if (!("deleted" in $$source)) {
+            this["deleted"] = 0;
+        }
+        if (!("truncated" in $$source)) {
+            this["truncated"] = false;
+        }
+        if (!("scope" in $$source)) {
+            this["scope"] = [];
+        }
+        if (!("scopeFrom" in $$source)) {
+            this["scopeFrom"] = "";
+        }
+        if (!("outside" in $$source)) {
+            this["outside"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TaskChanges instance from a string or object.
+     */
+    static createFrom($$source: any = {}): TaskChanges {
+        const $$createField1_0 = $$createType50;
+        const $$createField6_0 = $$createType2;
+        const $$createField8_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("files" in $$parsedSource) {
+            $$parsedSource["files"] = $$createField1_0($$parsedSource["files"]);
+        }
+        if ("scope" in $$parsedSource) {
+            $$parsedSource["scope"] = $$createField6_0($$parsedSource["scope"]);
+        }
+        if ("outside" in $$parsedSource) {
+            $$parsedSource["outside"] = $$createField8_0($$parsedSource["outside"]);
+        }
+        return new TaskChanges($$parsedSource as Partial<TaskChanges>);
+    }
+}
+
+/**
  * TaskComparison is what the tasks of a group changed.
  */
 export class TaskComparison {
@@ -2718,8 +2883,8 @@ export class TaskComparison {
      * Creates a new TaskComparison instance from a string or object.
      */
     static createFrom($$source: any = {}): TaskComparison {
-        const $$createField1_0 = $$createType50;
-        const $$createField2_0 = $$createType52;
+        const $$createField1_0 = $$createType52;
+        const $$createField2_0 = $$createType54;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tasks" in $$parsedSource) {
             $$parsedSource["tasks"] = $$createField1_0($$parsedSource["tasks"]);
@@ -2790,7 +2955,7 @@ export class TaskFileDiff {
      * Creates a new TaskFileDiff instance from a string or object.
      */
     static createFrom($$source: any = {}): TaskFileDiff {
-        const $$createField4_0 = $$createType54;
+        const $$createField4_0 = $$createType56;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("lines" in $$parsedSource) {
             $$parsedSource["lines"] = $$createField4_0($$parsedSource["lines"]);
@@ -3111,7 +3276,7 @@ export class UnconfinedView {
      * Creates a new UnconfinedView instance from a string or object.
      */
     static createFrom($$source: any = {}): UnconfinedView {
-        const $$createField1_0 = $$createType56;
+        const $$createField1_0 = $$createType58;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("kinds" in $$parsedSource) {
             $$parsedSource["kinds"] = $$createField1_0($$parsedSource["kinds"]);
@@ -3179,7 +3344,7 @@ export class UsageView {
      * Creates a new UsageView instance from a string or object.
      */
     static createFrom($$source: any = {}): UsageView {
-        const $$createField0_0 = $$createType57;
+        const $$createField0_0 = $$createType59;
         const $$createField1_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("summary" in $$parsedSource) {
@@ -3242,12 +3407,14 @@ const $$createType45 = settings$0.Problem.createFrom;
 const $$createType46 = $Create.Nullable($$createType45);
 const $$createType47 = SettingsRestart.createFrom;
 const $$createType48 = $Create.Array($$createType47);
-const $$createType49 = ComparedTask.createFrom;
+const $$createType49 = git$0.FileStat.createFrom;
 const $$createType50 = $Create.Array($$createType49);
-const $$createType51 = agenttask$0.FileRow.createFrom;
+const $$createType51 = ComparedTask.createFrom;
 const $$createType52 = $Create.Array($$createType51);
-const $$createType53 = agenttask$0.DiffLine.createFrom;
+const $$createType53 = agenttask$0.FileRow.createFrom;
 const $$createType54 = $Create.Array($$createType53);
-const $$createType55 = UnconfinedKindView.createFrom;
+const $$createType55 = agenttask$0.DiffLine.createFrom;
 const $$createType56 = $Create.Array($$createType55);
-const $$createType57 = usage$0.Summary.createFrom;
+const $$createType57 = UnconfinedKindView.createFrom;
+const $$createType58 = $Create.Array($$createType57);
+const $$createType59 = usage$0.Summary.createFrom;

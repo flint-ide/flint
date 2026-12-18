@@ -232,7 +232,7 @@ func validRecord(rec Record) error {
 	switch {
 	case !slices.Contains(stepStates, rec.State):
 		return fmt.Errorf("state %q", rec.State)
-	case rec.Attempts < 0 || rec.Holds < 0:
+	case rec.Attempts < 0 || rec.Holds < 0 || rec.SentBack < 0 || rec.Duration < 0 || rec.Started < 0:
 		return errors.New("negative count")
 	case rec.Restarts < 0 || rec.Restarts > maxRestarts:
 		return errors.New("restarts over their bound")

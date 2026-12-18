@@ -4,6 +4,7 @@ import {
   agentRows,
   attentionCount,
   chatState,
+  emptyAgentsNote,
   chatTitle,
   firstNeedingAttention,
   nextUnseen,
@@ -283,5 +284,16 @@ describe('a queued task that cannot start by itself', () => {
     assert.equal(rows[0].blocked, t.blocked)
     assert.equal(stateHint('queued', 'task', rows[0].blocked), t.blocked)
     assert.equal(stateHint('queued', 'task'), 'Waits for a working task to settle: its chat has not started')
+  })
+})
+
+describe('emptyAgentsNote', () => {
+  it('invites a first agent when there is no task', () => {
+    assert.deepEqual(emptyAgentsNote([]), { text: 'No agents yet. Start a chat or an agent task and it is listed here.', tasksPanel: false })
+    assert.equal(emptyAgentsNote([task({ stale: true })]).tasksPanel, false)
+  })
+  it('points to the Agent Tasks panel when tasks without an open chat exist', () => {
+    assert.deepEqual(emptyAgentsNote([task()]), { text: 'No agent is running. An agent task without an open chat is in', tasksPanel: true })
+    assert.equal(emptyAgentsNote([task(), task({ id: 'b' }), task({ stale: true })]).text, 'No agent is running. 2 agent tasks without an open chat are in')
   })
 })

@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import type { DropdownItem } from './Dropdown'
-import { EMPTY_KEY, kitItems, opensAsMenu, selectedKey, triggerText, valueForKey, withGroupHeadings, type SelectOption } from './selectModel'
+import { EMPTY_KEY, kitItems, opensAsMenu, optionTitle, selectedKey, triggerText, valueForKey, withGroupHeadings, type SelectOption } from './selectModel'
 
 const item = (label: string): DropdownItem => ({ label, onSelect: () => {} })
 const labels = (items: DropdownItem[]) => items.map((it) => (it.type === 'section' ? `# ${it.label}` : it.type === 'separator' ? '---' : it.label))
@@ -71,5 +71,18 @@ describe('opensAsMenu', () => {
 
   it('uses the menu for group headings', () => {
     assert.equal(opensAsMenu([{}, { group: 'Dark' }], false, 2, 9), true)
+  })
+})
+
+describe('optionTitle', () => {
+  it('is the label and the whole hint', () => {
+    assert.equal(
+      optionTitle({ label: 'frontender · claude', hint: 'Writes the UI · edit tools: src/** (commands not scoped)' }),
+      'frontender · claude — Writes the UI · edit tools: src/** (commands not scoped)',
+    )
+  })
+  it('is undefined without a hint', () => {
+    assert.equal(optionTitle({ label: 'claude' }), undefined)
+    assert.equal(optionTitle({ label: 'claude', hint: '' }), undefined)
   })
 })

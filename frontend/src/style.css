@@ -2626,6 +2626,19 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   color: var(--fg-faint);
   font-size: 11px;
 }
+/* In the list, a long hint (a defined agent's description and scope) wraps
+   instead of running past the list's edge, where it was cut off mid-word;
+   the label keeps its width, and the list may be wider than the kit's 20rem
+   so it takes fewer lines. The option's title has the whole text too. */
+.flint-select-popup[data-slot='select-content'] {
+  max-width: max(var(--anchor-width), min(32rem, 90vw));
+}
+.flint-select-popup .flint-select-text {
+  flex: none;
+}
+.flint-select-popup .flint-select-hint {
+  white-space: normal;
+}
 
 /* ---------- run configurations & tests ---------- */
 

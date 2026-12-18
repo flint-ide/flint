@@ -1,7 +1,7 @@
 import { Select as KitSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@flint-ide/ui'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { AUTO_SEARCH_AT, Dropdown, type DropdownItem, type TriggerProps } from './Dropdown'
-import { kitItems, opensAsMenu, optionKey, selectedKey, triggerText, valueForKey, withGroupHeadings, type SelectOption } from './selectModel'
+import { kitItems, opensAsMenu, optionKey, optionTitle, selectedKey, triggerText, valueForKey, withGroupHeadings, type SelectOption } from './selectModel'
 
 export { withGroupHeadings, type SelectOption } from './selectModel'
 
@@ -50,7 +50,7 @@ function ListSelect<T extends string | number>(props: SelectProps<T>) {
       <SelectContent className="flint-select-popup" onKeyDown={stopEscape}>
         {allowEmpty !== undefined && <SelectItem value="">{allowEmpty}</SelectItem>}
         {options.map((o) => (
-          <SelectItem key={optionKey(o.value)} value={optionKey(o.value)} disabled={o.disabled}>
+          <SelectItem key={optionKey(o.value)} value={optionKey(o.value)} disabled={o.disabled} title={optionTitle(o)}>
             {o.icon && <span className="flint-select-icon">{o.icon}</span>}
             <span className="flint-select-text">{o.label}</span>
             {o.hint && <span className="flint-select-hint">{o.hint}</span>}
@@ -78,6 +78,7 @@ function MenuSelect<T extends string | number>(props: SelectProps<T>) {
           label: o.label,
           icon: o.icon,
           hint: o.hint,
+          title: optionTitle(o),
           disabled: o.disabled,
           checked: o.value === value,
           onSelect: () => onChange(o.value),

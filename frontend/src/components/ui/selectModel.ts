@@ -15,6 +15,14 @@ export interface SelectOption<T extends string | number> {
   group?: string
 }
 
+/**
+ * An option's whole text for its title (tooltip and accessible description): the hint can be cut off in a
+ * narrow list (a defined agent's description and scope), so the full text stays reachable. undefined without a hint.
+ */
+export function optionTitle(o: { label: string; hint?: string }): string | undefined {
+  return o.hint ? `${o.label} — ${o.hint}` : undefined
+}
+
 /** The kit Select's value for the allowEmpty row (Base UI keeps null for "nothing chosen"). */
 export const EMPTY_KEY = ''
 

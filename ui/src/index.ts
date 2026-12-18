@@ -26,7 +26,7 @@ export { StatTile, StatTiles, type StatTileProps, type StatTileTrend } from './S
 export { JobList, type Job, type JobState } from './JobList'
 export { Keys, type KeysProps } from './Keys'
 export { ListGroup, type ListGroupProps, ListItem, type ListItemProps } from './ListItem'
-export { type CheckState } from './listParts'
+export { type CheckState, processingState } from './listParts'
 export { PanelHeader, type PanelHeaderProps } from './PanelHeader'
 export { Sparkline, type SparklineProps } from './Sparkline'
 export { StatusTracker, type StatusTrackerItem, type StatusTrackerProps, type StatusTrackerState } from './StatusTracker'

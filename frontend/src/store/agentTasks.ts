@@ -320,6 +320,26 @@ export function openTaskFileDiff(t: TaskView, f: git.FileStat): void {
   })
 }
 
+/** Opens a task's diff of the file at `path` (its changes are read first when not yet loaded); false when the task did not change it. */
+export async function openTaskDiffByPath(t: TaskView, path: string): Promise<boolean> {
+  if (!useTasks.getState().changes[t.id]) await loadChanges([t.id])
+  const f = useTasks.getState().changes[t.id]?.files.find((x) => x.path === path)
+  if (!f) {
+    showToast(`“${t.title}” has no change to ${path} in the list shown (it may be one of the files not listed)`, 'info')
+    return false
+  }
+  openTaskFileDiff(t, f)
+  return true
+}
+
+/** Expands a task's changes and scrolls its row into view (the overlap popover's "Go to task"). */
+export function revealTask(t: TaskView): void {
+  if (!useTasks.getState().expanded[t.id]) toggleChanges(t)
+  requestAnimationFrame(() =>
+    document.querySelector(`[data-task-id="${CSS.escape(t.id)}"]`)?.scrollIntoView({ block: 'nearest' }),
+  )
+}
+
 async function withBusy<T>(t: TaskView, fn: () => Promise<T>): Promise<T | undefined> {
   if (useTasks.getState().busy[t.id]) return undefined
   useTasks.setState((s) => ({ busy: { ...s.busy, [t.id]: true } }))

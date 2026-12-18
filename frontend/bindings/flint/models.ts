@@ -2679,6 +2679,95 @@ export class SignInCode {
 }
 
 /**
+ * TaskChanges is what a task changed (git.DiffStat, its fields at the top
+ * level of the JSON as before) and, when the task's agent is a defined agent
+ * whose profile declares a scope, which changed files lie outside it. The
+ * scope is enforced only on the agent's edit-tool requests; a shell command
+ * can write anywhere, so this marks for the reviewer what landed outside. A
+ * review aid, not enforcement.
+ */
+export class TaskChanges {
+    /**
+     * MergeBase is where the branch left base; diffs are taken against it.
+     */
+    "mergeBase": string;
+    "files": git$0.FileStat[];
+
+    /**
+     * Count covers every file. Added and Deleted cover every tracked file but
+     * only the new files that are listed (their lines are counted by reading
+     * them, so the rest are left out).
+     */
+    "count": number;
+    "added": number;
+    "deleted": number;
+    "truncated": boolean;
+
+    /**
+     * Scope is the profile's scope the files were checked against (globs
+     * relative to the worktree); empty when the agent declares none, and then
+     * nothing is marked.
+     */
+    "scope": string[];
+
+    /**
+     * Outside lists the listed files (their Path) outside Scope, in the order
+     * of Files.
+     */
+    "outside": string[];
+
+    /** Creates a new TaskChanges instance. */
+    constructor($$source: Partial<TaskChanges> = {}) {
+        if (!("mergeBase" in $$source)) {
+            this["mergeBase"] = "";
+        }
+        if (!("files" in $$source)) {
+            this["files"] = [];
+        }
+        if (!("count" in $$source)) {
+            this["count"] = 0;
+        }
+        if (!("added" in $$source)) {
+            this["added"] = 0;
+        }
+        if (!("deleted" in $$source)) {
+            this["deleted"] = 0;
+        }
+        if (!("truncated" in $$source)) {
+            this["truncated"] = false;
+        }
+        if (!("scope" in $$source)) {
+            this["scope"] = [];
+        }
+        if (!("outside" in $$source)) {
+            this["outside"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TaskChanges instance from a string or object.
+     */
+    static createFrom($$source: any = {}): TaskChanges {
+        const $$createField1_0 = $$createType50;
+        const $$createField6_0 = $$createType2;
+        const $$createField7_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("files" in $$parsedSource) {
+            $$parsedSource["files"] = $$createField1_0($$parsedSource["files"]);
+        }
+        if ("scope" in $$parsedSource) {
+            $$parsedSource["scope"] = $$createField6_0($$parsedSource["scope"]);
+        }
+        if ("outside" in $$parsedSource) {
+            $$parsedSource["outside"] = $$createField7_0($$parsedSource["outside"]);
+        }
+        return new TaskChanges($$parsedSource as Partial<TaskChanges>);
+    }
+}
+
+/**
  * TaskComparison is what the tasks of a group changed.
  */
 export class TaskComparison {
@@ -2718,8 +2807,8 @@ export class TaskComparison {
      * Creates a new TaskComparison instance from a string or object.
      */
     static createFrom($$source: any = {}): TaskComparison {
-        const $$createField1_0 = $$createType50;
-        const $$createField2_0 = $$createType52;
+        const $$createField1_0 = $$createType52;
+        const $$createField2_0 = $$createType54;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tasks" in $$parsedSource) {
             $$parsedSource["tasks"] = $$createField1_0($$parsedSource["tasks"]);
@@ -2790,7 +2879,7 @@ export class TaskFileDiff {
      * Creates a new TaskFileDiff instance from a string or object.
      */
     static createFrom($$source: any = {}): TaskFileDiff {
-        const $$createField4_0 = $$createType54;
+        const $$createField4_0 = $$createType56;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("lines" in $$parsedSource) {
             $$parsedSource["lines"] = $$createField4_0($$parsedSource["lines"]);
@@ -3111,7 +3200,7 @@ export class UnconfinedView {
      * Creates a new UnconfinedView instance from a string or object.
      */
     static createFrom($$source: any = {}): UnconfinedView {
-        const $$createField1_0 = $$createType56;
+        const $$createField1_0 = $$createType58;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("kinds" in $$parsedSource) {
             $$parsedSource["kinds"] = $$createField1_0($$parsedSource["kinds"]);
@@ -3179,7 +3268,7 @@ export class UsageView {
      * Creates a new UsageView instance from a string or object.
      */
     static createFrom($$source: any = {}): UsageView {
-        const $$createField0_0 = $$createType57;
+        const $$createField0_0 = $$createType59;
         const $$createField1_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("summary" in $$parsedSource) {
@@ -3242,12 +3331,14 @@ const $$createType45 = settings$0.Problem.createFrom;
 const $$createType46 = $Create.Nullable($$createType45);
 const $$createType47 = SettingsRestart.createFrom;
 const $$createType48 = $Create.Array($$createType47);
-const $$createType49 = ComparedTask.createFrom;
+const $$createType49 = git$0.FileStat.createFrom;
 const $$createType50 = $Create.Array($$createType49);
-const $$createType51 = agenttask$0.FileRow.createFrom;
+const $$createType51 = ComparedTask.createFrom;
 const $$createType52 = $Create.Array($$createType51);
-const $$createType53 = agenttask$0.DiffLine.createFrom;
+const $$createType53 = agenttask$0.FileRow.createFrom;
 const $$createType54 = $Create.Array($$createType53);
-const $$createType55 = UnconfinedKindView.createFrom;
+const $$createType55 = agenttask$0.DiffLine.createFrom;
 const $$createType56 = $Create.Array($$createType55);
-const $$createType57 = usage$0.Summary.createFrom;
+const $$createType57 = UnconfinedKindView.createFrom;
+const $$createType58 = $Create.Array($$createType57);
+const $$createType59 = usage$0.Summary.createFrom;

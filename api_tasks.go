@@ -271,15 +271,20 @@ func (t *TaskAPI) view(ctx context.Context, r *git.Repo, task agenttask.Task) Ta
 }
 
 // Changes lists what a task changed since it left its base (committed or
-// not, new files included) with line counts.
-func (t *TaskAPI) Changes(id string) (git.DiffStat, error) {
+// not, new files included) with line counts, and which files lie outside
+// the scope of the task's defined agent (tasks_scope.go).
+func (t *TaskAPI) Changes(id string) (TaskChanges, error) {
 	task, err := t.liveTask(id)
 	if err != nil {
-		return git.DiffStat{}, err
+		return TaskChanges{}, err
 	}
-	return with(t.git, task.Worktree, gitTimeout, func(ctx context.Context, r *git.Repo) (git.DiffStat, error) {
+	st, err := with(t.git, task.Worktree, gitTimeout, func(ctx context.Context, r *git.Repo) (git.DiffStat, error) {
 		return r.DiffStat(ctx, task.Base, taskChangesLimit)
 	})
+	if err != nil {
+		return TaskChanges{}, err
+	}
+	return t.app.scopeChanges(task.Agent, st), nil
 }
 
 // Create makes the task's branch and worktree and remembers the task. The UI

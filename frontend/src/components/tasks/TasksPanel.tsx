@@ -22,7 +22,8 @@ import { Icon } from '../ui/Icon'
 import { MarkerBadge, TaskStateBadge } from './badges'
 import { TaskCIFix, TaskReviewComments, useTaskCIBadge } from './TaskCI'
 import { CompareView } from './CompareView'
-import { Button, IconButton, ListGroup, PanelHeader, TaskCard, TreeRow } from '@flint-ide/ui'
+import { groupByScope } from '../../lib/taskScope'
+import { Button, IconButton, ListGroup, PanelHeader, TaskCard, TreeRow, TreeSection } from '@flint-ide/ui'
 import { Plus } from '@flint-ide/ui/icons'
 
 const basename = (p: string) => p.slice(p.lastIndexOf('/') + 1)
@@ -135,21 +136,44 @@ function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
       ]}
       actions={<TaskActions t={t} open={open} busy={busy} keep={!!label} />}
     >
-      {open &&
-        changes?.files?.map((f) => (
-          <TreeRow
-            key={f.path}
-            depth={2}
-            title={f.origPath ? `${f.origPath} → ${f.path}` : f.path}
-            onClick={() => openTaskFileDiff(t, f)}
-            label={<span className={f.untracked ? 'change-untracked' : undefined}>{basename(f.path)}</span>}
-            file
-            hint={f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : ''}
-            badge={<span className="fui-mono fui-muted">{f.binary ? 'bin' : `+${f.added} −${f.deleted}`}</span>}
-          />
-        ))}
+      {open && changes && <TaskFiles t={t} changes={changes} />}
       {open && changes?.truncated && <TreeRow depth={2} label={<span className="fui-muted">…and {changes.count - changes.files.length} more files</span>} />}
     </TaskCard>
+  )
+}
+
+/**
+ * The task's changed files. With files outside its defined agent's scope, those come first
+ * and the rest fold under "In scope"; otherwise one flat list.
+ */
+function TaskFiles({ t, changes }: { t: TaskView; changes: TaskChanges }) {
+  const g = groupByScope(changes.files, changes.outside)
+  const rows = (files: TaskChanges['files'], depth: number) =>
+    files.map((f) => (
+      <TreeRow
+        key={f.path}
+        depth={depth}
+        title={f.origPath ? `${f.origPath} → ${f.path}` : f.path}
+        onClick={() => openTaskFileDiff(t, f)}
+        label={<span className={f.untracked ? 'change-untracked' : undefined}>{basename(f.path)}</span>}
+        file
+        hint={f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : ''}
+        badge={<span className="fui-mono fui-muted">{f.binary ? 'bin' : `+${f.added} −${f.deleted}`}</span>}
+      />
+    ))
+  if (!g.scoped) return <>{rows(g.inside, 2)}</>
+  const scope = `The agent's scope: ${changes.scope.join(', ')}. Flint asks before edits outside it, but commands the agent runs can write anywhere: a review aid, not enforcement.`
+  return (
+    <>
+      <TreeSection depth={2} title="Outside the requested scope" count={g.outside.length} hint={<span title={scope}>{changes.scope.join(', ')}</span>}>
+        {rows(g.outside, 3)}
+      </TreeSection>
+      {g.inside.length > 0 && (
+        <TreeSection depth={2} title="In scope" count={g.inside.length} defaultOpen={false}>
+          {rows(g.inside, 3)}
+        </TreeSection>
+      )}
+    </>
   )
 }
 

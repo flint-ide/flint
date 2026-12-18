@@ -293,11 +293,24 @@ func (t *TaskAPI) cliDiff(_ context.Context, c *cli.Call) (cli.Result, error) {
 	if err != nil {
 		return cli.Result{}, err
 	}
+	return cli.Result{Text: taskDiffText(st), JSON: st}, nil
+}
+
+// taskDiffText is task diff's table: one row per file, those outside the
+// agent's scope marked as in the panel.
+func taskDiffText(st TaskChanges) string {
+	outside := make(map[string]bool, len(st.Outside))
+	for _, p := range st.Outside {
+		outside[p] = true
+	}
 	rows := make([][]string, len(st.Files))
 	for i, f := range st.Files {
 		path := f.Path
 		if f.OrigPath != "" {
 			path = f.OrigPath + " → " + f.Path
+		}
+		if outside[f.Path] {
+			path += " (outside scope)"
 		}
 		add, del := fmt.Sprintf("+%d", f.Added), fmt.Sprintf("-%d", f.Deleted)
 		if f.Binary {
@@ -309,10 +322,13 @@ func (t *TaskAPI) cliDiff(_ context.Context, c *cli.Call) (cli.Result, error) {
 		rows[i] = []string{add, del, path}
 	}
 	text := cli.Table(nil, rows) + fmt.Sprintf("%d file(s) changed, +%d -%d\n", st.Count, st.Added, st.Deleted)
+	if len(st.Outside) > 0 {
+		text += fmt.Sprintf("%d file(s) outside the agent's scope (%s)\n", len(st.Outside), strings.Join(st.Scope, ", "))
+	}
 	if st.Count == 0 {
 		text = "No changes.\n"
 	}
-	return cli.Result{Text: text, JSON: st}, nil
+	return text
 }
 
 func (t *TaskAPI) cliCompare(_ context.Context, c *cli.Call) (cli.Result, error) {

@@ -173,7 +173,7 @@ flint project delegate rate-limit --project Acme --folder ~/src/api
 | `flint task show <task>` | reads | A task: state, agent, branch and base, commits ahead, worktree, pull request, usage. |
 | `flint task new --description <text> [--agent <agent>] [--base <branch>]` | folder, file | **New Agent Task…**: a branch and a worktree, and Flint starts the agent's chat (or queues the task). |
 | `flint task start <task>` | | Starts a queued task now. |
-| `flint task diff <task>` | reads | The files the task changed since its base, with line counts. |
+| `flint task diff <task>` | reads | The files the task changed since its base, with line counts. For a defined agent whose profile declares a `scope`, files outside it are marked "(outside scope)" and counted (`--json`: `scope`, `outside`): a review aid, since commands the agent runs can write outside the scope. |
 | `flint task compare <group>` | reads | The tasks started together from one description, file by file. |
 | `flint task update <task>` | | **Update from base**: merges the base into the task's branch; lists conflicts (status 1). |
 | `flint task merge <task>` | | Merges the task's branch into its base; lists conflicts (status 1). |

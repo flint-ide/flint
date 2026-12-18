@@ -122,6 +122,7 @@ export {
     SettingsRestart,
     SettingsView,
     SignInCode,
+    TaskChanges,
     TaskComparison,
     TaskFileDiff,
     TaskView,

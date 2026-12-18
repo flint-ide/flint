@@ -35,7 +35,7 @@ import { chatTabId, setTaskFolderOpener, useAgentChat } from './agentChat'
 import { resolveConflictsWithAgent } from './agent'
 import { activeRoot } from './activeRoot'
 
-export type TaskChanges = git.DiffStat
+export type TaskChanges = main.TaskChanges
 export type TaskComparison = main.TaskComparison
 export type FileComparison = main.FileComparison
 export type TaskFileDiff = main.TaskFileDiff

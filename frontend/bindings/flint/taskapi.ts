@@ -15,17 +15,14 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as git$0 from "./internal/git/models.js";
-
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
 /**
  * Changes lists what a task changed since it left its base (committed or
- * not, new files included) with line counts.
+ * not, new files included) with line counts, and which files lie outside
+ * the scope of the task's defined agent (tasks_scope.go).
  */
-export function Changes(id: string): $CancellablePromise<git$0.DiffStat> {
+export function Changes(id: string): $CancellablePromise<$models.TaskChanges> {
     return $Call.ByID(3369939350, id).then(($result: any) => {
         return $$createType0($result);
     });
@@ -193,7 +190,7 @@ export function UpdateFromBase(id: string): $CancellablePromise<string[]> {
 }
 
 // Private type creation functions
-const $$createType0 = git$0.DiffStat.createFrom;
+const $$createType0 = $models.TaskChanges.createFrom;
 const $$createType1 = $models.TaskComparison.createFrom;
 const $$createType2 = $models.FileComparison.createFrom;
 const $$createType3 = $models.TaskView.createFrom;

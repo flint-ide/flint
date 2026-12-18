@@ -451,63 +451,6 @@ export class ConflictSides {
 }
 
 /**
- * DiffStat summarises what the work tree changed since it forked from base.
- */
-export class DiffStat {
-    /**
-     * MergeBase is where the branch left base; diffs are taken against it.
-     */
-    "mergeBase": string;
-    "files": FileStat[];
-
-    /**
-     * Count covers every file. Added and Deleted cover every tracked file but
-     * only the new files that are listed (their lines are counted by reading
-     * them, so the rest are left out).
-     */
-    "count": number;
-    "added": number;
-    "deleted": number;
-    "truncated": boolean;
-
-    /** Creates a new DiffStat instance. */
-    constructor($$source: Partial<DiffStat> = {}) {
-        if (!("mergeBase" in $$source)) {
-            this["mergeBase"] = "";
-        }
-        if (!("files" in $$source)) {
-            this["files"] = [];
-        }
-        if (!("count" in $$source)) {
-            this["count"] = 0;
-        }
-        if (!("added" in $$source)) {
-            this["added"] = 0;
-        }
-        if (!("deleted" in $$source)) {
-            this["deleted"] = 0;
-        }
-        if (!("truncated" in $$source)) {
-            this["truncated"] = false;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new DiffStat instance from a string or object.
-     */
-    static createFrom($$source: any = {}): DiffStat {
-        const $$createField1_0 = $$createType9;
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("files" in $$parsedSource) {
-            $$parsedSource["files"] = $$createField1_0($$parsedSource["files"]);
-        }
-        return new DiffStat($$parsedSource as Partial<DiffStat>);
-    }
-}
-
-/**
  * FileChange is one entry of `git status`.
  */
 export class FileChange {
@@ -606,7 +549,7 @@ export class FileCommit {
      * Creates a new FileCommit instance from a string or object.
      */
     static createFrom($$source: any = {}): FileCommit {
-        const $$createField0_0 = $$createType10;
+        const $$createField0_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("commit" in $$parsedSource) {
             $$parsedSource["commit"] = $$createField0_0($$parsedSource["commit"]);
@@ -863,7 +806,7 @@ export class Status {
      * Creates a new Status instance from a string or object.
      */
     static createFrom($$source: any = {}): Status {
-        const $$createField5_0 = $$createType12;
+        const $$createField5_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField5_0($$parsedSource["files"]);
@@ -941,8 +884,6 @@ const $$createType4 = $Create.Array($Create.Any);
 const $$createType5 = Revision.createFrom;
 const $$createType6 = ConflictSides.createFrom;
 const $$createType7 = ConflictSide.createFrom;
-const $$createType8 = FileStat.createFrom;
-const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = Commit.createFrom;
-const $$createType11 = FileChange.createFrom;
-const $$createType12 = $Create.Array($$createType11);
+const $$createType8 = Commit.createFrom;
+const $$createType9 = FileChange.createFrom;
+const $$createType10 = $Create.Array($$createType9);

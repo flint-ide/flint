@@ -1006,6 +1006,44 @@ export class FileHistory {
 }
 
 /**
+ * FolderTrust is a folder's Restricted Mode state for the window.
+ */
+export class FolderTrust {
+    /**
+     * Trusted: Restricted Mode is off (runTrusted: the frontend starts
+     * terminals and run configurations only there).
+     */
+    "trusted": boolean;
+
+    /**
+     * Sandboxed: a sandboxed agent task wrote (or will write) the folder, so
+     * TrustFolder always refuses it. The banner says why instead of offering
+     * an action that cannot succeed.
+     */
+    "sandboxed": boolean;
+
+    /** Creates a new FolderTrust instance. */
+    constructor($$source: Partial<FolderTrust> = {}) {
+        if (!("trusted" in $$source)) {
+            this["trusted"] = false;
+        }
+        if (!("sandboxed" in $$source)) {
+            this["sandboxed"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new FolderTrust instance from a string or object.
+     */
+    static createFrom($$source: any = {}): FolderTrust {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new FolderTrust($$parsedSource as Partial<FolderTrust>);
+    }
+}
+
+/**
  * FrontEvent is the payload of "attention:front". Seq orders the events:
  * the UI ignores one older than the last it applied (events may arrive out
  * of order).

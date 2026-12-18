@@ -84,6 +84,7 @@ export {
     DroppedPath,
     FileComparison,
     FileHistory,
+    FolderTrust,
     FrontEvent,
     LiveChat,
     LiveTerminal,

@@ -294,18 +294,7 @@ func (a *App) taskStartFailed(task agenttask.Task, chat string, err error, agent
 			ids = append(ids, m.ID)
 		}
 	}
-	if err := a.saveTasks(func(s agenttask.Store) (agenttask.Store, error) {
-		for _, id := range ids {
-			s = s.Update(id, func(t agenttask.Task) agenttask.Task {
-				t.State, t.Error = agenttask.Failed, reason
-				return t
-			})
-		}
-		return s, nil
-	}); err != nil {
-		a.logf("save task state: %v", err)
-	}
-	a.tasksChanged()
+	a.markStartFailed(ids, reason)
 	if agentDown {
 		a.agentFailed(task, chat, reason)
 		return
@@ -453,13 +442,40 @@ func (a *App) observeTaskStart(e as.Event) {
 // maxStartFailure bounds the reason kept for a task whose chat did not start.
 const maxStartFailure = 300
 
-// startFailure is the reason a task shows when its chat did not start.
+// startFailure is the reason a task shows when its chat did not start: the
+// first line of the error, redacted and bounded. An agent that exits at
+// launch puts its whole stderr in the error (a stack trace, the same message
+// twice); the row has room for one line, and the log keeps the rest.
 func startFailure(err error) string {
-	s := "the agent did not start: " + redact.Secrets(err.Error())
+	msg, _, more := strings.Cut(strings.TrimSpace(redact.Secrets(err.Error())), "\n")
+	s := "the agent did not start: " + strings.TrimSpace(msg)
 	if r := []rune(s); len(r) > maxStartFailure {
-		s = string(r[:maxStartFailure]) + "…"
+		s, more = string(r[:maxStartFailure]), true
+	}
+	if more {
+		s += "…"
 	}
 	return s
+}
+
+// markStartFailed marks tasks failed with reason (startFailure) and tells
+// the panels, so a task whose chat never started does not look idle.
+func (a *App) markStartFailed(ids []string, reason string) {
+	if len(ids) == 0 {
+		return
+	}
+	if err := a.saveTasks(func(s agenttask.Store) (agenttask.Store, error) {
+		for _, id := range ids {
+			s = s.Update(id, func(t agenttask.Task) agenttask.Task {
+				t.State, t.Error = agenttask.Failed, reason
+				return t
+			})
+		}
+		return s, nil
+	}); err != nil {
+		a.logf("save task state: %v", err)
+	}
+	a.tasksChanged()
 }
 
 // queueBlocked says why a queued task does not start by itself although

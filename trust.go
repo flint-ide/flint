@@ -68,13 +68,28 @@ func (a *App) trustedFolders() []string {
 	return append([]string{}, a.state.TrustedFolders...)
 }
 
-// errSandboxedTrust refuses trusting a sandboxed agent task's worktree.
-var errSandboxedTrust = errors.New("a sandboxed agent wrote this worktree: Flint runs none of its code outside the sandbox. review its branch and merge it into a checkout you trust")
+// errSandboxedTrust refuses trusting a sandboxed agent task's worktree. It
+// starts in lower case because the command line wraps it ("trust <folder>:
+// …"); the window says the same in its own words before anyone asks
+// (FolderTrust.Sandboxed).
+var errSandboxedTrust = errors.New("a sandboxed agent wrote this worktree: Flint runs none of its code outside the sandbox; review its branch and merge it into a checkout you trust")
 
-// IsTrusted reports whether Restricted Mode is off in a folder: it is
-// trusted, and no sandboxed agent wrote it (runTrusted: the frontend starts
-// terminals and run configurations only there).
-func (w *WorkspaceAPI) IsTrusted(path string) bool { return w.app.runTrusted(path) }
+// FolderTrust is a folder's Restricted Mode state for the window.
+type FolderTrust struct {
+	// Trusted: Restricted Mode is off (runTrusted: the frontend starts
+	// terminals and run configurations only there).
+	Trusted bool `json:"trusted"`
+	// Sandboxed: a sandboxed agent task wrote (or will write) the folder, so
+	// TrustFolder always refuses it. The banner says why instead of offering
+	// an action that cannot succeed.
+	Sandboxed bool `json:"sandboxed"`
+}
+
+// FolderTrust reports whether Restricted Mode is off in a folder and, when it
+// is on for good, why.
+func (w *WorkspaceAPI) FolderTrust(path string) FolderTrust {
+	return FolderTrust{Trusted: w.app.runTrusted(path), Sandboxed: w.app.sandboxedWorktree(path)}
+}
 
 // TrustFolder trusts a folder and starts what Restricted Mode held back.
 func (w *WorkspaceAPI) TrustFolder(path string) error {

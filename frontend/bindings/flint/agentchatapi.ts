@@ -121,7 +121,11 @@ export function SetPolicy(p: agentsession$0.Policy): $CancellablePromise<void> {
 }
 
 /**
- * Start opens a conversation with agent in cwd.
+ * Start opens a conversation with agent in cwd. When the agent itself does
+ * not start, an agent task working in cwd is marked failed with the reason
+ * (the window starts a new task's first chat here, and Open retries it), and
+ * the error comes back redacted: an agent that exits at launch quotes its
+ * stderr, and this error is shown and logged.
  */
 export function Start(agent: string, cwd: string): $CancellablePromise<agentsession$0.SessionInfo> {
     return $Call.ByID(3723444173, agent, cwd).then(($result: any) => {

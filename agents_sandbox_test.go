@@ -437,8 +437,11 @@ func TestSandboxedWorktreeRunsNothingUnconfined(t *testing.T) {
 		t.Fatal("the task's worktree is not trusted")
 	}
 	// With the setting on, before any chat started.
-	if f.app.runTrusted(wt) || !f.app.untrustedRun(filepath.Join(wt, "pkg")) || (&WorkspaceAPI{app: f.app}).IsTrusted(wt) {
+	if f.app.runTrusted(wt) || !f.app.untrustedRun(filepath.Join(wt, "pkg")) || (&WorkspaceAPI{app: f.app}).FolderTrust(wt).Trusted {
 		t.Error("a worktree a confined agent will write runs its code unconfined")
+	}
+	if !(&WorkspaceAPI{app: f.app}).FolderTrust(wt).Sandboxed || (&WorkspaceAPI{app: f.app}).FolderTrust(f.repo).Sandboxed {
+		t.Error("the window is not told why the worktree cannot be trusted (or is told so of the main checkout)")
 	}
 	if f.app.untrusted(wt) {
 		t.Error("a confined chat ignores the project's settings")

@@ -235,6 +235,12 @@ func (s *session) control(ctx context.Context, subtype string) (json.RawMessage,
 	select {
 	case r := <-ch:
 		if r.Subtype != subtypeSuccess {
+			// finish answers the waiters when the process ends: return why,
+			// typed (an *ExitError carries the stderr tail), not its text,
+			// so a caller that adds the stderr itself sees it is there.
+			if dead := s.deadErr(); dead != nil {
+				return nil, fmt.Errorf("claude: %s: %w", subtype, dead)
+			}
 			return nil, fmt.Errorf("claude: %s: %s", subtype, firstNonEmpty(r.Error, "request failed"))
 		}
 		return r.Response, nil

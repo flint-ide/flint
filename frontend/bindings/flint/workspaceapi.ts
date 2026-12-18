@@ -53,6 +53,16 @@ export function FindFiles(roots: string[], query: string, limit: number): $Cance
 }
 
 /**
+ * FolderTrust reports whether Restricted Mode is off in a folder and, when it
+ * is on for good, why.
+ */
+export function FolderTrust(path: string): $CancellablePromise<$models.FolderTrust> {
+    return $Call.ByID(3239381925, path).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
  * ForgetRecent removes a folder from the recent list.
  */
 export function ForgetRecent(path: string): $CancellablePromise<void> {
@@ -73,7 +83,7 @@ export function IndexFiles(root: string): $CancellablePromise<number> {
  */
 export function InitialFiles(): $CancellablePromise<$models.DroppedPath[]> {
     return $Call.ByID(2533252882).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType3($result);
     });
 }
 
@@ -85,20 +95,11 @@ export function InitialFolder(): $CancellablePromise<string> {
 }
 
 /**
- * IsTrusted reports whether Restricted Mode is off in a folder: it is
- * trusted, and no sandboxed agent wrote it (runTrusted: the frontend starts
- * terminals and run configurations only there).
- */
-export function IsTrusted(path: string): $CancellablePromise<boolean> {
-    return $Call.ByID(3808977924, path);
-}
-
-/**
  * ListDir lists one directory level for the file tree.
  */
 export function ListDir(path: string): $CancellablePromise<workspace$0.Entry[]> {
     return $Call.ByID(759128168, path).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
@@ -121,7 +122,7 @@ export function PickFolder(): $CancellablePromise<string> {
  */
 export function ReadFile(path: string): $CancellablePromise<workspace$0.FileContent> {
     return $Call.ByID(1515435483, path).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType6($result);
     });
 }
 
@@ -130,7 +131,7 @@ export function ReadFile(path: string): $CancellablePromise<workspace$0.FileCont
  */
 export function RecentFolders(): $CancellablePromise<string[]> {
     return $Call.ByID(3406063935).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType7($result);
     });
 }
 
@@ -162,7 +163,7 @@ export function RevealInFinder(path: string): $CancellablePromise<void> {
  */
 export function TrashPaths(paths: string[]): $CancellablePromise<string[]> {
     return $Call.ByID(1905251671, paths).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType7($result);
     });
 }
 
@@ -178,7 +179,7 @@ export function TrustFolder(path: string): $CancellablePromise<void> {
  */
 export function TrustedFolders(): $CancellablePromise<string[]> {
     return $Call.ByID(4156167161).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType7($result);
     });
 }
 
@@ -199,9 +200,10 @@ export function WriteFile(path: string, content: string): $CancellablePromise<vo
 
 // Private type creation functions
 const $$createType0 = fuzzy$0.Result.createFrom;
-const $$createType1 = $models.DroppedPath.createFrom;
-const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = workspace$0.Entry.createFrom;
-const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = workspace$0.FileContent.createFrom;
-const $$createType6 = $Create.Array($Create.Any);
+const $$createType1 = $models.FolderTrust.createFrom;
+const $$createType2 = $models.DroppedPath.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = workspace$0.Entry.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = workspace$0.FileContent.createFrom;
+const $$createType7 = $Create.Array($Create.Any);

@@ -222,6 +222,17 @@ export function agentRows({ sessions, tasks, unseen, settled = [], terminals = [
   return rows.map((row, i) => ({ row, i })).sort((a, b) => RANK[a.row.state] - RANK[b.row.state] || a.i - b.i).map((x) => x.row)
 }
 
+/**
+ * The Agents panel's text when it has no row. It lists running chats and queued tasks only (a settled task
+ * without an open chat is the Agent Tasks panel's), so with such tasks it says where they are rather than
+ * "no agents yet". `tasksPanel`: end with a way to the Agent Tasks panel.
+ */
+export function emptyAgentsNote(tasks: readonly Pick<TaskView, 'stale'>[]): { text: string; tasksPanel: boolean } {
+  const n = tasks.filter((t) => !t.stale).length
+  if (n === 0) return { text: 'No agents yet. Start a chat or an agent task and it is listed here.', tasksPanel: false }
+  return { text: `No agent is running. ${n === 1 ? 'An agent task without an open chat is' : `${n} agent tasks without an open chat are`} in`, tasksPanel: true }
+}
+
 /** How many agents wait for the user: waiting, failed or finished unseen. */
 export const attentionCount = (rows: readonly AgentRow[]): number => rows.filter((r) => needsUser(r.state)).length
 

@@ -33,6 +33,8 @@ export type DropdownItem =
       icon?: ReactNode
       /** Secondary text (path, description) shown dimmed after the label. */
       hint?: string
+      /** The row's tooltip and accessible description, e.g. the whole hint where it is cut off. */
+      title?: string
       kbd?: string
       checked?: boolean
       disabled?: boolean
@@ -306,6 +308,7 @@ const MenuRow = memo(function MenuRow({ item, index, current, onHover, onPick }:
       role="menuitem"
       aria-disabled={item.disabled}
       data-cursor={current}
+      title={item.title}
       className={`dd-item${item.danger ? ' danger' : ''}${item.disabled ? ' disabled' : ''}`}
       onMouseMove={() => !item.disabled && onHover(index)}
       onClick={(e) => onPick(index, { altKey: e.altKey, metaKey: modKey(e) })}

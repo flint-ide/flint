@@ -15,6 +15,10 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as agenttask$0 from "./internal/agenttask/models.js";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
 /**
@@ -125,13 +129,28 @@ export function Merge(id: string): $CancellablePromise<$models.MergeResult> {
 }
 
 /**
+ * Overlaps lists, for each live unmerged task of the repository containing
+ * dir that shares changed files with another such task, the other tasks and
+ * the shared files. It is separate from List so the task list stays cheap.
+ * Tasks of one group overlap by design and are not paired; a task whose
+ * worktree is gone, that was merged, or that changed more files than
+ * taskChangesLimit is left out. Tasks of other repositories are never
+ * compared (a joint task has one task per repository).
+ */
+export function Overlaps(dir: string): $CancellablePromise<agenttask$0.TaskOverlaps[]> {
+    return $Call.ByID(2533270061, dir).then(($result: any) => {
+        return $$createType8($result);
+    });
+}
+
+/**
  * Remove stops the task's chats, deletes its worktree and forgets it. The
  * branch goes too when base has all of its commits, or when the user said
  * so; uncommitted work is only deleted when the user said so.
  */
 export function Remove(id: string, opts: $models.RemoveOptions): $CancellablePromise<$models.RemoveResult> {
     return $Call.ByID(1802742321, id, opts).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType9($result);
     });
 }
 
@@ -140,7 +159,7 @@ export function Remove(id: string, opts: $models.RemoveOptions): $CancellablePro
  */
 export function RemoveCheck(id: string): $CancellablePromise<$models.RemoveInfo> {
     return $Call.ByID(1339110611, id).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType10($result);
     });
 }
 
@@ -185,7 +204,7 @@ export function StartQueued(): $CancellablePromise<void> {
  */
 export function UpdateFromBase(id: string): $CancellablePromise<string[]> {
     return $Call.ByID(1406706837, id).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType11($result);
     });
 }
 
@@ -197,6 +216,8 @@ const $$createType3 = $models.TaskView.createFrom;
 const $$createType4 = $Create.Array($$createType3);
 const $$createType5 = $models.TaskFileDiff.createFrom;
 const $$createType6 = $models.MergeResult.createFrom;
-const $$createType7 = $models.RemoveResult.createFrom;
-const $$createType8 = $models.RemoveInfo.createFrom;
-const $$createType9 = $Create.Array($Create.Any);
+const $$createType7 = agenttask$0.TaskOverlaps.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = $models.RemoveResult.createFrom;
+const $$createType10 = $models.RemoveInfo.createFrom;
+const $$createType11 = $Create.Array($Create.Any);

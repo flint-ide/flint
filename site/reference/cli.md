@@ -176,6 +176,7 @@ flint project delegate rate-limit --project Acme --folder ~/src/api
 | `flint task start <task>` | | Starts a queued task now. |
 | `flint task diff <task>` | reads | The files the task changed since its base, with line counts. For a defined agent whose profile declares a `scope`, files outside it are marked "(outside scope)" and counted (`--json`: `scope`, `outside`): a review aid, since commands the agent runs can write outside the scope. |
 | `flint task compare <group>` | reads | The tasks started together from one description, file by file. |
+| `flint task overlaps` | folder, reads | Live unmerged tasks of the folder's repository that also changed the same files (`--json`: `task`, `with[]` of `task`, `files`, `more`). File level only: a hint that they may conflict when merged, not a merge preview. Tasks of one group are not paired. |
 | `flint task update <task>` | | **Update from base**: merges the base into the task's branch; lists conflicts (status 1). |
 | `flint task merge <task>` | | Merges the task's branch into its base; lists conflicts (status 1). |
 | `flint task pr <task>` | | Pushes the branch and opens a pull request, after Flint's own dialog. |

@@ -24,6 +24,7 @@ import {
   tasksTouchedBy,
   type TaskView,
 } from '../lib/agentTasks'
+import type { TaskOverlap } from '../lib/taskOverlap'
 import { isWithin } from '../lib/fileTree'
 import { askAgent } from '../lib/askAgent'
 import { confirmAction, showToast } from './dialog'
@@ -57,6 +58,8 @@ interface TasksState {
   tasks: TaskView[]
   /** What each task changed since its base, once loaded. */
   changes: Record<string, TaskChanges>
+  /** Per task: the other live tasks that changed some of the same files (file level, a hint of a conflict). */
+  overlaps: Record<string, TaskOverlap>
   /** Tasks whose changed files are listed in the panel. */
   expanded: Record<string, boolean>
   /** Tasks with an action running (merge, pull request, removal). */
@@ -69,6 +72,7 @@ interface TasksState {
 export const useTasks = createStore<TasksState>(() => ({
   tasks: [],
   changes: {},
+  overlaps: {},
   expanded: {},
   busy: {},
   error: null,
@@ -100,6 +104,19 @@ export async function loadChanges(ids?: string[]): Promise<void> {
       }
     }),
   )
+  await loadOverlaps()
+}
+
+/** Re-reads which live tasks share changed files; asked whenever the counts are (events, never a timer). */
+async function loadOverlaps(): Promise<void> {
+  try {
+    const lists = await Promise.all(useWorkspace.getState().roots.map((r) => TaskAPI.Overlaps(r)))
+    const overlaps: Record<string, TaskOverlap> = {}
+    for (const o of lists.flat()) overlaps[o.task] = o
+    useTasks.setState({ overlaps })
+  } catch {
+    // Not a repository, or a git error: the badges stay as they were.
+  }
 }
 
 /** Edits and commits come in bursts (an agent at work): counts wait until they settle. */

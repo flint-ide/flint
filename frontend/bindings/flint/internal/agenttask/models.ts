@@ -118,7 +118,87 @@ export class FileRow {
     }
 }
 
+/**
+ * Overlap is the files one task shares with one other task.
+ */
+export class Overlap {
+    /**
+     * Task is the other task's id.
+     */
+    "task": string;
+
+    /**
+     * Files are the shared files, sorted, at most the limit given; More
+     * counts the ones left out.
+     */
+    "files": string[];
+    "more": number;
+
+    /** Creates a new Overlap instance. */
+    constructor($$source: Partial<Overlap> = {}) {
+        if (!("task" in $$source)) {
+            this["task"] = "";
+        }
+        if (!("files" in $$source)) {
+            this["files"] = [];
+        }
+        if (!("more" in $$source)) {
+            this["more"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Overlap instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Overlap {
+        const $$createField1_0 = $$createType3;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("files" in $$parsedSource) {
+            $$parsedSource["files"] = $$createField1_0($$parsedSource["files"]);
+        }
+        return new Overlap($$parsedSource as Partial<Overlap>);
+    }
+}
+
+/**
+ * TaskOverlaps lists the tasks one task shares files with, in the order of
+ * the input.
+ */
+export class TaskOverlaps {
+    "task": string;
+    "with": Overlap[];
+
+    /** Creates a new TaskOverlaps instance. */
+    constructor($$source: Partial<TaskOverlaps> = {}) {
+        if (!("task" in $$source)) {
+            this["task"] = "";
+        }
+        if (!("with" in $$source)) {
+            this["with"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TaskOverlaps instance from a string or object.
+     */
+    static createFrom($$source: any = {}): TaskOverlaps {
+        const $$createField1_0 = $$createType5;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("with" in $$parsedSource) {
+            $$parsedSource["with"] = $$createField1_0($$parsedSource["with"]);
+        }
+        return new TaskOverlaps($$parsedSource as Partial<TaskOverlaps>);
+    }
+}
+
 // Private type creation functions
 const $$createType0 = FileChange.createFrom;
 const $$createType1 = $Create.Nullable($$createType0);
 const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = $Create.Array($Create.Any);
+const $$createType4 = Overlap.createFrom;
+const $$createType5 = $Create.Array($$createType4);

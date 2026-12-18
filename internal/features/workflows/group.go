@@ -57,7 +57,8 @@ func (r Run) startGroup(now int64) Run {
 			continue
 		}
 		r.Exec++
-		r.Records[i] = Record{State: StepRunning, Attempts: old.Attempts + 1, Agent: old.Agent, Holds: old.Holds, Exec: r.Exec, Outputs: old.Outputs}
+		r.Records[i] = Record{State: StepRunning, Attempts: old.Attempts + 1, Agent: old.Agent, Holds: old.Holds, Exec: r.Exec, Outputs: old.Outputs,
+			SentBack: old.SentBack, Duration: old.Duration, Started: now}
 		r = r.logged(now, i, fmt.Sprintf("Started %s (attempt %d)", r.title(i), r.Records[i].Attempts))
 	}
 	return r
@@ -105,6 +106,7 @@ func (r Run) memberPassed(m int, output string, p policy, now int64) Run {
 	r = r.clone()
 	rec := &r.Records[m]
 	rec.State, rec.Output = StepDone, tailBytes(output, MaxOutput)
+	rec.ended(now)
 	rec.Agent, rec.Holds, rec.Reason, rec.Rework = "", 0, "", false
 	return r.logged(now, m, "Passed: "+r.title(m)).settle(p, now)
 }
@@ -114,6 +116,7 @@ func (r Run) memberFailed(m int, reason, output string, rework bool, p policy, n
 	r = r.clone()
 	rec := &r.Records[m]
 	rec.State, rec.Output = StepFailed, tailBytes(output, MaxOutput)
+	rec.ended(now)
 	rec.Reason, rec.Rework = tailBytes(reason, MaxNote), rework
 	return r.logged(now, m, fmt.Sprintf("Failed: %s: %s", r.title(m), reason)).settle(p, now)
 }
@@ -128,7 +131,7 @@ func (r Run) memberLimited(m int, kind, reason string, p policy, now int64) Run 
 	if rec.State == StepRunning && rec.Attempts > 0 {
 		rec.Attempts--
 	}
-	rec.State = StepPending
+	rec.State, rec.Started = StepPending, 0 // a refused start adds no time
 	refused := kind == LimitAgent && p.fallback != "" && p.fallback != before && slices.Contains(p.available, p.fallback) && p.refuses(r, m)
 	if refused {
 		r = r.logged(now, m, p.refusal())
@@ -157,6 +160,7 @@ func (r Run) notRun(m int, why string, p policy, now int64) Run {
 	if rec.State == StepRunning && rec.Attempts > 0 {
 		rec.Attempts--
 	}
+	rec.Started = 0
 	rec.State, rec.NotRun, rec.Output = StepDone, true, tailBytes(why, MaxOutput)
 	rec.Agent, rec.Holds = "", 0
 	r = r.logged(now, m, "Skipped "+r.title(m)+": "+why)
@@ -204,6 +208,7 @@ func (r Run) settle(p policy, now int64) Run {
 		}
 		feedback := textsafe.Plain(r.groupFeedback(failed)) // before the records are reset
 		r = r.resetFrom(target)
+		r.Records[target].SentBack++
 		r.Feedback, r.Error = feedback, ""
 		r.State = StateRunning
 		if r.Paused {
@@ -337,6 +342,7 @@ func (r Run) interruptedGroup(now int64) Run {
 	for i := lo; i < hi; i++ {
 		if r.Records[i].State == StepRunning {
 			r.Records[i].State, r.Records[i].Reason, r.Records[i].Rework = StepFailed, reason, false
+			r.Records[i].Started = 0 // no time added: how long Flint was down is unknown
 		}
 	}
 	for i := lo; i < hi; i++ {

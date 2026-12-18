@@ -18,7 +18,7 @@ import { trustFolder } from '../../store/trust'
 import { loadTasks, openTask as openAgentTask, showFolder, toggleChanges, useTasks } from '../../store/agentTasks'
 import { useAgentDefs, loadAgentDefs } from '../../store/agentDefs'
 import type { ScheduleView } from '../../../bindings/flint/internal/features/workflows/models'
-import { chatButton, pullRequestsSummary, sizeText, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, needsYou, workflowForPath, workflowViewKey, workflowViewTitle, type OutputContent, type QuestionInfo, type RepoChangeInfo, type RepoInfo, type RunCostInfo, type RunInfo, type StepInfo, type StepModelInfo, type WorkflowInfo } from './workflows'
+import { chatButton, pullRequestsSummary, sizeText, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, needsYou, workflowForPath, workflowViewKey, workflowViewTitle, type OutputContent, type QuestionInfo, type RepoChangeInfo, type RepoInfo, type MetricsInfo, type RunCostInfo, type RunInfo, type StepInfo, type StepModelInfo, type WorkflowInfo } from './workflows'
 
 export interface Listing {
   workflows: WorkflowInfo[]
@@ -58,9 +58,11 @@ interface WorkflowsState {
   schedules: ScheduleView[] | null
   /** What each run cost, by run id (read when its tab is shown). */
   costs: Record<string, RunCostInfo>
+  /** The per-step metrics of the stored runs; read when the user asks for them (it reads every run's usage). */
+  metrics: MetricsInfo | null
 }
 
-export const useWorkflows = createStore<WorkflowsState>(() => ({ runs: null, error: '', lists: {}, busy: {}, dialog: null, schedules: null, costs: {} }))
+export const useWorkflows = createStore<WorkflowsState>(() => ({ runs: null, error: '', lists: {}, busy: {}, dialog: null, schedules: null, costs: {}, metrics: null }))
 
 // ---- reading
 
@@ -84,6 +86,16 @@ export async function loadCost(runId: string): Promise<void> {
     useWorkflows.setState((s) => ({ costs: { ...s.costs, [runId]: cost } }))
   } catch {
     // The tab only shows it; the next change reads it again.
+  }
+}
+
+/** Reads the per-step metrics; resolves to an error text ('' when it worked). */
+export async function loadMetrics(): Promise<string> {
+  try {
+    useWorkflows.setState({ metrics: await API.Metrics() })
+    return ''
+  } catch (err) {
+    return errorMessage(err)
   }
 }
 

@@ -82,11 +82,12 @@ func compatTrace(t *testing.T, w Workflow, find func(string) (Workflow, bool)) s
 // keys parallel, artifacts and if were added, and taken again (prompts only) when the step
 // instruction gained the rules of a step's turn and a reviewer's tools (and again when
 // a reviewer's git moved to Flint's review tools), and again when the built-ins got their model tiers
-// (TestBuiltinTiers pins the only difference).
+// (TestBuiltinTiers pins the only difference), and again when records gained SentBack, Duration and
+// Started (the old hashes were reproduced with those fields left out of the JSON: nothing else moved).
 var compatGolden = map[string]string{
-	"bug-fix": "f8e551e3202250cb9177e7569b112ebf5b103ab374a0cb89f2cc611a397fa4e9",
-	"feature": "ba97fbc1e9cb5459f712472546178636d9faa2b428e4f6f5bc7d59b218f22539",
-	"example": "5e1cc7e20913eedaf9977e708c33abbc7b5bcc9ac6de71af235dd5e45c042069",
+	"bug-fix": "7f01803f60a1a255673702ea46c6f44f7ca130efebc4b1f11e9d4d0c2b810196",
+	"feature": "a812948057647da830accb0decd9643bca4048e375b2b55d09b7566f95e7d1b5",
+	"example": "f6fabda712d1abbe880700815df1a62b99302de49380c10522d01ed884f82573",
 }
 
 func TestBuiltinsBehaveAsBefore(t *testing.T) {

@@ -120,6 +120,11 @@ func (a *API) cliCommands() []cli.Command {
 				return res, nil
 			},
 		},
+		{
+			Path: "workflow metrics", Summary: "Show per step: how often work was sent back, attempts, time and cost", Kind: cli.Reads,
+			Help: "Read from the stored runs only (the newest 100) and the usage Flint still keeps; a run from before durations were recorded has no time.",
+			Run:  a.cliMetrics,
+		},
 		{Path: "run list", Summary: "List the workflow runs, newest first", Kind: cli.Reads, Run: a.cliRuns},
 		{
 			Path: "run show", Summary: "Show a run: its steps, what it waits for, its log", Kind: cli.Reads, Args: runArg,

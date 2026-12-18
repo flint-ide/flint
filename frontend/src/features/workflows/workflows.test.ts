@@ -10,7 +10,8 @@ import {
   MAX_TASK_BYTES, stepBadge, stoppedStep, outputLabel, capitalize, stepCount, stepKind, stepWho, taskProblem, usable, workflowMeta,
   daysText, goalProblem, isRestrictedError, lastRunText, nextText, SCHEDULE_CHANGED_NOTE, scheduleLines, scheduleWhen, scriptNotice, sandboxText, skippedText, consentText, UNSANDBOXED_ASKS, UNSANDBOXED_ALLOWED,
   runTooltip, workflowViewTitle, workflowViewData, workflowViewKey, workflowHeader, workflowViewState, WORKFLOW_GONE, clampStep, noTextNote, isWorkflowFile, workflowForPath, workflowFileRoot,
-  workflowHistory, needsYou, waitingQuestion, questionButtons, modelKey, modelLabel, previewModel, previewNote, costLabel, stepCostLabel, costNotes,
+  workflowHistory, needsYou, waitingQuestion, questionButtons, modelKey, modelLabel, previewModel, previewNote, costLabel, stepCostLabel, costNotes, secondsLabel, metricsLines, metricsNotes,
+  type MetricsInfo,
   type StepModelInfo, type RunCostInfo,
   type RunInfo, type StepInfo, type WorkflowInfo,
 } from './workflows'
@@ -638,6 +639,44 @@ describe('models and cost', () => {
     assert.equal(stepCostLabel(null, 'plan'), '')
     assert.equal(costNotes(cost).length, 3)
     assert.deepEqual(costNotes({ estimated: false, unpriced: false, partial: false }), [])
+  })
+})
+
+describe('per-step metrics', () => {
+  const usage = { inputTokens: 412000, outputTokens: 0, costUsd: 3.1, turns: 3 }
+  const row = (o: object = {}) => ({
+    workflow: 'ship', step: 'plan', title: 'Plan', agent: 'claude', runs: 4, attempts: 6, sentBack: 2, sentBackRuns: 1, sentBackRate: 0.25,
+    avgSeconds: 90, durationRuns: 4, usage, estimated: false, unpriced: false, partial: false, ...o,
+  })
+  const metrics = (rows: object[], runs = 4): MetricsInfo => ({ runs, rows: rows as MetricsInfo['rows'] })
+
+  it('words seconds', () => {
+    assert.equal(secondsLabel(0), '0s')
+    assert.equal(secondsLabel(45), '45s')
+    assert.equal(secondsLabel(90), '1m 30s')
+    assert.equal(secondsLabel(725), '12m 05s')
+    assert.equal(secondsLabel(7380), '2h 03m')
+    assert.equal(secondsLabel(-5), '0s')
+  })
+
+  it('makes a line per row of the workflow, with a dash for what is not known', () => {
+    const m = metrics([row(), row({ step: 'impl', title: 'Implement', agent: '', durationRuns: 0, avgSeconds: 0, usage: { ...usage, inputTokens: 0, costUsd: 0 } }), row({ workflow: 'other' })])
+    const lines = metricsLines(m, 'ship')
+    assert.equal(lines.length, 2)
+    assert.deepEqual(lines[0], { key: 'plan\u0000claude', step: 'Plan', agent: 'claude', runs: '4', attempts: '6', sentBack: '2 (25%)', avg: '1m 30s', cost: '412k tokens · $3.10' })
+    assert.equal(lines[1].avg, '–')
+    assert.equal(lines[1].agent, '–')
+    assert.equal(lines[1].cost, '–')
+    assert.deepEqual(metricsLines(null, 'ship'), [])
+  })
+
+  it('says what the figures are based on', () => {
+    const notes = metricsNotes(metrics([row()], 1), 'ship')
+    assert.match(notes[0], /1 stored run Flint keeps/)
+    assert.equal(notes.length, 1)
+    const more = metricsNotes(metrics([row({ durationRuns: 1, estimated: true, partial: true })]), 'ship')
+    assert.match(more[0], /4 stored runs/)
+    assert.equal(more.length, 4) // base, time left out, estimated, partial
   })
 })
 

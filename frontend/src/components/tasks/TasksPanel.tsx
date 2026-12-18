@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, type KeyboardEvent } from 'react'
 import { attemptLabels, formatChanges, formatTaskUsage, groupRows, groupSummary, stateInfo, taskActions, type TaskView } from '../../lib/agentTasks'
 import {
   askAgentAboutTask,
@@ -24,7 +24,7 @@ import { MarkerBadge, TaskStateBadge } from './badges'
 import { TaskCIFix, TaskReviewComments, useTaskCIBadge } from './TaskCI'
 import { CompareView } from './CompareView'
 import { groupByScope } from '../../lib/taskScope'
-import { Button, IconButton, ListGroup, PanelHeader, TaskCard, TreeRow, TreeSection } from '@flint-ide/ui'
+import { Button, IconButton, ListGroup, PanelHeader, TaskCard, Tooltip, TooltipContent, TooltipTrigger, TreeRow, TreeSection } from '@flint-ide/ui'
 import { Plus } from '@flint-ide/ui/icons'
 
 const basename = (p: string) => p.slice(p.lastIndexOf('/') + 1)
@@ -130,9 +130,15 @@ function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
         <>
           {t.joint && <JointMarker lead={t.lead} />}
           {note && (
-            <MarkerBadge tone="warn" title={note.tooltip}>
-              {note.label}
-            </MarkerBadge>
+            // A tab stop: the details (other tasks, shared files) open on focus too and are the accessible name.
+            <Tooltip>
+              <TooltipTrigger render={<span tabIndex={0} aria-label={`${note.label}. ${note.tooltip}`} />}>
+                <MarkerBadge tone="warn">{note.label}</MarkerBadge>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" align="start" maxWidth={320} style={{ whiteSpace: 'pre-line' }}>
+                {note.tooltip}
+              </TooltipContent>
+            </Tooltip>
           )}
         </>
       }
@@ -155,6 +161,18 @@ function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
   )
 }
 
+/** Makes a TreeRow a tab stop that Enter and Space activate, like the kit's ListItem. */
+const rowButton = (open: () => void) => ({
+  role: 'button',
+  tabIndex: 0,
+  onClick: open,
+  onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget || !(e.key === 'Enter' || e.key === ' ')) return
+    e.preventDefault()
+    open()
+  },
+})
+
 /**
  * The task's changed files. With files outside its defined agent's scope, those come first
  * and the rest fold under "In scope"; otherwise one flat list.
@@ -167,7 +185,7 @@ function TaskFiles({ t, changes }: { t: TaskView; changes: TaskChanges }) {
         key={f.path}
         depth={depth}
         title={f.origPath ? `${f.origPath} → ${f.path}` : f.path}
-        onClick={() => openTaskFileDiff(t, f)}
+        {...rowButton(() => openTaskFileDiff(t, f))}
         label={<span className={f.untracked ? 'change-untracked' : undefined}>{basename(f.path)}</span>}
         file
         hint={f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : ''}

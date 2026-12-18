@@ -162,6 +162,7 @@ export async function loadSchedules(): Promise<void> {
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined
+let metricsTimer: ReturnType<typeof setTimeout> | undefined
 
 function scheduleRuns(): void {
   clearTimeout(timer)
@@ -169,6 +170,13 @@ function scheduleRuns(): void {
     void loadRuns()
     void loadSchedules()
   }, 100)
+  // Metrics read every run's usage: once the user has asked for them, keep them current, but less often.
+  if (useWorkflows.getState().metrics && !metricsTimer) {
+    metricsTimer = setTimeout(() => {
+      metricsTimer = undefined
+      void loadMetrics()
+    }, 2000)
+  }
 }
 
 const WORKFLOW_FILE = /\/workflows\/[^/]+\.md$/

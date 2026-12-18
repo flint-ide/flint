@@ -1,8 +1,8 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  coerceSandboxNetwork, coerceSchedule, coerceSchedules, coerceWorkflowSettings, coerceWritable, DEFAULT_WORKFLOW_SETTINGS, hasProblem, normalizeDays, parseFolders,
-  firstProblem, scheduleProblems, writableProblem, type Schedule,
+  coerceSandboxNetwork, coerceSchedule, coerceSchedules, coerceWaitingCommand, coerceWorkflowSettings, coerceWritable, DEFAULT_WORKFLOW_SETTINGS, hasProblem, normalizeDays, parseFolders,
+  firstProblem, parseCommandLines, scheduleProblems, waitingCommandProblem, writableProblem, type Schedule,
 } from './settings'
 
 const schedule = (over: Partial<Schedule> = {}): Schedule => ({
@@ -162,5 +162,31 @@ describe('schedules', () => {
   it('normalizes days', () => {
     assert.deepEqual(normalizeDays(['fri', 'mon']), ['mon', 'fri'])
     assert.deepEqual(normalizeDays('mon'), [])
+  })
+})
+
+describe('the waiting command', () => {
+  it('is empty by default and for anything that is not a list of strings', () => {
+    assert.deepEqual(DEFAULT_WORKFLOW_SETTINGS.waitingCommand, [])
+    assert.deepEqual(coerceWorkflowSettings({}).waitingCommand, [])
+    assert.deepEqual(coerceWaitingCommand('curl -d @- ntfy.sh/x'), [])
+    assert.deepEqual(coerceWaitingCommand(['notify', 4]), [])
+  })
+  it('keeps a program and its arguments as written', () => {
+    const argv = ['/home/me/bin/flint-notify', '--topic', 'two words', '$(not a shell)']
+    assert.deepEqual(coerceWorkflowSettings({ waitingCommand: argv }).waitingCommand, argv)
+    assert.deepEqual(coerceWaitingCommand(['notify-send', 'Flint']), ['notify-send', 'Flint'])
+    assert.deepEqual(coerceWaitingCommand(['C:\\tools\\notify.exe']), ['C:\\tools\\notify.exe'])
+  })
+  it('drops the whole command when a part breaks a rule', () => {
+    for (const argv of [['./notify'], ['bin/notify'], ['-rf'], [' notify'], ['notify', ''], ['notify', 'a\nb'], ['notify', 'x'.repeat(1025)], Array.from({ length: 18 }, () => 'a')]) {
+      assert.deepEqual(coerceWaitingCommand(argv), [], JSON.stringify(argv).slice(0, 40))
+      assert.notEqual(waitingCommandProblem(argv), '')
+    }
+    assert.equal(waitingCommandProblem([]), '')
+  })
+  it('reads a text field: the program, then one argument per line', () => {
+    assert.deepEqual(parseCommandLines(' /usr/bin/curl \n\n-d\n@-\n'), ['/usr/bin/curl', '-d', '@-'])
+    assert.deepEqual(parseCommandLines('  \n'), [])
   })
 })

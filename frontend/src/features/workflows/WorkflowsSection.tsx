@@ -4,7 +4,7 @@ import { useSettings } from '../../store/settings'
 import { Row, NumberField } from '../../components/settings/fields'
 import { AgentPicker } from './AgentPicker'
 import { ScheduleDialog } from './ScheduleDialog'
-import { MAX_SCHEDULES, MAX_WRITABLE, parseFolders, writableProblem, type SandboxNetwork, type Schedule } from './settings'
+import { MAX_SCHEDULES, MAX_WRITABLE, parseCommandLines, parseFolders, waitingCommandProblem, writableProblem, type SandboxNetwork, type Schedule } from './settings'
 import { ReviewButton } from './ScheduleReview'
 import { useWorkflows } from './store'
 import { SCHEDULE_CHANGED_NOTE, scheduleWhen } from './workflows'
@@ -64,6 +64,12 @@ export function WorkflowsSection() {
       <Row label="Use each step's model (fast, balanced, strong)" hint="A step's model: key picks the model of its chat, so planning and review can use a strong model and implementing a cheaper one. Off: every step runs on the run's agent and its model. Which model a tier means is set in Settings ▸ Agents.">
         <Switch checked={settings.useStepModels} onCheckedChange={(useStepModels) => set({ useStepModels })} />
       </Row>
+      <Row
+        label="Command when a run waits for you"
+        hint="Empty by default. Flint runs this program when a run starts waiting for you: at an approval step, after a failed step, or paused by a usage limit that nothing resumes. Write the program on the first line (a command name or an absolute path) and one argument per line; no shell reads it. The program gets one JSON object on its standard input (the run's id, workflow, title and step, the reason, and the flint command to run at this computer) and what it sends leaves this computer. It only tells you: approving stays your yes here. Saved when you leave the field."
+      >
+        <WaitingCommand saved={settings.waitingCommand} onCommit={(waitingCommand) => set({ waitingCommand })} />
+      </Row>
       <h3>Sandbox</h3>
       <Row label="Run script steps in a sandbox" hint="On by default. A script step can write only in the run's folder, a temporary folder of its own (TMPDIR) and the shared temp folders, and reaches only its own loopback. If a build or test needs a cache folder, the network, Unix sockets or a terminal, allow it below. Agent steps are not affected.">
         <Switch checked={settings.sandbox === 'on'} onCheckedChange={(on) => set({ sandbox: on ? 'on' : 'off' })} />
@@ -86,6 +92,32 @@ export function WorkflowsSection() {
       </p>
       <ScheduleList schedules={settings.schedules} onChange={(schedules) => set({ schedules })} />
     </section>
+  )
+}
+
+/** The waiting command as a text field, the program then one argument per line; saved on blur when valid, the reason shown under the field. */
+function WaitingCommand({ saved, onCommit }: { saved: readonly string[]; onCommit: (argv: string[]) => void }) {
+  const text = saved.join('\n')
+  const [draft, setDraft] = useState(text)
+  useEffect(() => setDraft(text), [text])
+  const argv = parseCommandLines(draft)
+  const problem = waitingCommandProblem(argv)
+  const commit = () => {
+    if (!problem && argv.join('\n') !== text) onCommit(argv)
+  }
+  return (
+    <div className="settings-control settings-control-stack">
+      <Textarea
+        className="wide-field"
+        aria-invalid={problem ? true : undefined}
+        value={draft}
+        spellCheck={false}
+        placeholder="/home/me/bin/flint-notify"
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+      />
+      {problem && <span className="error">{problem}</span>}
+    </div>
   )
 }
 

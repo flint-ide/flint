@@ -84,6 +84,10 @@ type engine struct {
 	// every one still open (a step's record keeps only its latest attempt's).
 	// In memory only: chats do not outlive Flint.
 	chats map[string][]string
+
+	// waiting runs the user's command when a run starts waiting for them
+	// (waithook.go).
+	waiting *waitHook
 }
 
 // maxRunChats bounds the chats remembered per run (30 steps, a few
@@ -115,6 +119,7 @@ func newEngine(h feature.Host) *engine {
 		timers: map[string]resumeTimer{},
 		chats:  map[string][]string{},
 
+		waiting:      newWaitHook(),
 		changedPaths: gitChangedPaths,
 	}
 }
@@ -217,6 +222,7 @@ func (e *engine) change(id string, fn func(Run) (Run, error)) (Run, error) {
 		e.host.TasksChanged()
 	}
 	e.changedRuns(id)
+	e.notifyWaiting(prev, next)
 	if started {
 		e.launch(next, from)
 	}

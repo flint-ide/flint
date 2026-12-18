@@ -224,6 +224,7 @@ All with the fake agents of the existing tests (`newFake` in `agentsession`, `fe
 - **Taking Codex's shell away** for a reviewer, when Codex has a switch for it; until then a Codex reviewer needs `workflows.codexReview: "allow"`.
 - **Replaying a chat's transcript** to a page that connects later: only its live state and open questions are restored, not what it said meanwhile.
 - **`flint run wait` ending on a question**, and questions in `get_workflow_runs` or a desktop notification beyond today's waiting notification.
+- **Telling the user about an open permission question on a machine nobody watches.** `workflows.waitingCommand` ([workflows.md](workflows.md#the-waiting-command)) runs the user's own command when a run starts waiting at a gate, after a failure or at a limit; it does not run for a chat's permission question (the run is still `running` then), and it is one-way text: no remote approval, no webhook that Flint serves or calls itself.
 - **Answering "always allow" from the command line**, and answering Codex's other requests (`requestUserInput`, still answered empty).
 - **Withdrawing a native dialog** on the desktop when its question goes away.
 - **Keeping Codex's own read-only commands out of secret files** inside the worktree: Codex has no deny list Flint can set; an OS sandbox rule for the worktree's secret files would be the way.

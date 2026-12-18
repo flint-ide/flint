@@ -235,6 +235,13 @@ export class GateRepo {
     "truncated": boolean;
 
     /**
+     * Reviewed counts the files (of Files) the user marked reviewed in the
+     * Agent Tasks panel whose content has not changed since. It is what the
+     * user said they read, shown to them: it never affects the approval.
+     */
+    "reviewed": number;
+
+    /**
      * Scoped: the task declares a scope. Outside names the first files
      * outside it, OutsideCount counts them all.
      */
@@ -274,6 +281,9 @@ export class GateRepo {
         if (!("truncated" in $$source)) {
             this["truncated"] = false;
         }
+        if (!("reviewed" in $$source)) {
+            this["reviewed"] = 0;
+        }
         if (!("scoped" in $$source)) {
             this["scoped"] = false;
         }
@@ -300,14 +310,14 @@ export class GateRepo {
      * Creates a new GateRepo instance from a string or object.
      */
     static createFrom($$source: any = {}): GateRepo {
-        const $$createField8_0 = $$createType1;
-        const $$createField10_0 = $$createType3;
+        const $$createField9_0 = $$createType1;
+        const $$createField11_0 = $$createType3;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("outside" in $$parsedSource) {
-            $$parsedSource["outside"] = $$createField8_0($$parsedSource["outside"]);
+            $$parsedSource["outside"] = $$createField9_0($$parsedSource["outside"]);
         }
         if ("overlaps" in $$parsedSource) {
-            $$parsedSource["overlaps"] = $$createField10_0($$parsedSource["overlaps"]);
+            $$parsedSource["overlaps"] = $$createField11_0($$parsedSource["overlaps"]);
         }
         return new GateRepo($$parsedSource as Partial<GateRepo>);
     }

@@ -15,6 +15,7 @@ import {
   removeTask,
   revealTask,
   revertTaskFile,
+  setFileReviewed,
   startQueuedNow,
   toggleChanges,
   useTasks,
@@ -31,6 +32,7 @@ import { groupByScope, scopeWording } from '../../lib/taskScope'
 import {
   BadgeProcessing,
   Button,
+  Checkbox,
   ContextMenuProvider,
   IconButton,
   ListGroup,
@@ -47,6 +49,7 @@ import {
 } from '@flint-ide/ui'
 import { Ellipsis, Plus } from '@flint-ide/ui/icons'
 import { fileLabel } from '../../lib/taskFiles'
+import { markLabel, reviewLabel, reviewTooltip } from '../../lib/taskReview'
 
 type TaskFile = TaskChanges['files'][number]
 
@@ -138,6 +141,7 @@ function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
   const ci = useTaskCIBadge(t)
   const status = t.stale ? 'worktree gone' : t.merged ? 'merged' : t.state === 'queued' ? '' : formatChanges(changes)
   const usage = formatTaskUsage(t)
+  const review = t.stale ? '' : reviewLabel(changes, open)
   return (
     <TaskCard
       data-task-id={t.id}
@@ -155,6 +159,7 @@ function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
         status,
         t.ahead > 0 && !t.merged && <span title={`Commits not in ${t.base}`}>↑{t.ahead}</span>,
         usage && <span title="Tokens (input and output) and cost of the task's chats so far">{usage}</span>,
+        review && <span title={reviewTooltip}>{review}</span>,
       ]}
       notes={[
         // The markers sit under the title, not beside it, so the title keeps the row's width.
@@ -218,8 +223,10 @@ function TaskFileRows({ t, changes, busy }: { t: TaskView; changes: TaskChanges;
   )
   const menu = useContextMenu()
   // The same entries for the right-click menu and the row's ⋯ button, so the menu is reachable without a mouse.
+  const reviewed = new Set(changes.reviewed ?? [])
   const fileMenu = (f: TaskFile): ContextMenuItems => [
     { label: 'Show diff', onSelect: () => openTaskFileDiff(t, f) },
+    { label: markLabel(f.path, reviewed.has(f.path)).menu, onSelect: () => void setFileReviewed(t, f.path, !reviewed.has(f.path)) },
     { label: '✦ Ask agent why', onSelect: () => void askAgentAboutFile(t, f) },
     'separator',
     { label: 'Revert file in worktree…', danger: true, disabled: busy, onSelect: () => void revertTaskFile(t, f) },
@@ -232,7 +239,16 @@ function TaskFileRows({ t, changes, busy }: { t: TaskView; changes: TaskChanges;
         title={fileLabel(f)}
         {...rowButton(() => openTaskFileDiff(t, f))}
         onContextMenu={menu.onContextMenu(fileMenu(f))}
-        aria-haspopup="menu"
+        // Named by the file alone: the mark and the ⋯ button inside the row have names of their own.
+        aria-label={`${fileLabel(f)}, ${f.binary ? 'binary' : `+${f.added} −${f.deleted}`}: show diff`}
+        leading={
+          <Checkbox
+            aria-label={markLabel(f.path, reviewed.has(f.path)).control}
+            title={reviewed.has(f.path) ? 'Reviewed by you (clears when the file changes again)' : 'Mark reviewed by you'}
+            checked={reviewed.has(f.path)}
+            onCheckedChange={(on) => void setFileReviewed(t, f.path, on)}
+          />
+        }
         label={<span className={f.untracked ? 'change-untracked' : undefined}>{basename(f.path)}</span>}
         file
         hint={f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : ''}

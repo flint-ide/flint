@@ -113,3 +113,40 @@ func TestValidID(t *testing.T) {
 		t.Errorf("ValidID wrong for %q", id)
 	}
 }
+
+// Reviewed marks are kept in state.json, copied (never shared with the old
+// store), and a task without any writes no key, as an old file loads.
+func TestStoreReviewedMarks(t *testing.T) {
+	s, _ := Store{}.Add("/r/.git", Task{ID: "a1"})
+	marks := map[string]string{"a.go": "blob:1"}
+	s2 := s.SetReviewed("a1", marks)
+	marks["b.go"] = "blob:2"
+	if _, task, _ := s2.Find("a1"); len(task.Reviewed) != 1 || task.Reviewed["a.go"] != "blob:1" {
+		t.Errorf("marks = %v", task.Reviewed)
+	}
+	if _, task, _ := s.Find("a1"); task.Reviewed != nil {
+		t.Error("SetReviewed changed the original store")
+	}
+	out, err := json.Marshal(s2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back Store
+	if err := json.Unmarshal(out, &back); err != nil {
+		t.Fatal(err)
+	}
+	if _, task, _ := back.Find("a1"); task.Reviewed["a.go"] != "blob:1" {
+		t.Errorf("after a round trip: %+v", task)
+	}
+	cleared := s2.SetReviewed("a1", map[string]string{})
+	if out, _ := json.Marshal(cleared); strings.Contains(string(out), "reviewed") {
+		t.Errorf("a task without marks writes the key: %s", out)
+	}
+	var old Store
+	if err := json.Unmarshal([]byte(`{"/r/.git":[{"id":"a1","prompt":"Fix"}]}`), &old); err != nil {
+		t.Fatal(err)
+	}
+	if _, task, _ := old.Find("a1"); task.Reviewed != nil {
+		t.Errorf("an old file loads marks: %v", task.Reviewed)
+	}
+}

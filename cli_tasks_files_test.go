@@ -94,3 +94,60 @@ func TestCLITaskRevert(t *testing.T) {
 		t.Fatalf("b.txt = %q", s)
 	}
 }
+
+// task reviewed is the user's statement: Flint asks in its own dialog for a
+// person in a terminal, and refuses every agent with no dialog. task diff
+// shows the marks to anyone, agents included.
+func TestCLITaskReviewed(t *testing.T) {
+	f, reg := cliApp(t)
+	var asked []cli.Question
+	answer := false
+	flint, setCaller := cliSocket(t, f, reg, func(q cli.Question) bool {
+		asked = append(asked, q)
+		return answer
+	})
+	commitT(t, f.repo, "b.txt", "bee\n", "b")
+	v := f.create("Edit b")
+	writeT(t, filepath.Join(v.Worktree, "b.txt"), "changed\n")
+
+	for _, inFlint := range []bool{true, false} {
+		setCaller(cli.Caller{Agent: true, What: "fake", InFlint: inFlint})
+		if _, errs, code := flint("task", "reviewed", v.ID, "b.txt"); code != 1 || errs == "" {
+			t.Fatalf("an agent's mark (in Flint %v) = %d %q", inFlint, code, errs)
+		}
+	}
+	if len(asked) != 0 {
+		t.Fatalf("an agent's mark was asked about: %+v", asked)
+	}
+	// An agent reads the marks.
+	if out, _, code := flint("task", "diff", v.ID); code != 0 || strings.Contains(out, "(reviewed)") {
+		t.Fatalf("an agent's task diff = %d\n%s", code, out)
+	}
+	setCaller(cli.Caller{})
+
+	if _, errs, code := flint("task", "reviewed", v.ID, "b.txt"); code != 1 || !strings.Contains(errs, cli.NotApproved) {
+		t.Fatalf("declined = %d %q", code, errs)
+	}
+	if len(asked) != 1 || asked[0].Title != "Mark as reviewed by you?" || !strings.Contains(asked[0].Message, "File: b.txt") {
+		t.Fatalf("asked %+v", asked)
+	}
+	if len(f.savedTask(v.ID).Reviewed) != 0 {
+		t.Fatal("marked after a no")
+	}
+	answer = true
+	if out, errs, code := flint("task", "reviewed", v.ID, "b.txt"); code != 0 || !strings.Contains(out, "Marked b.txt reviewed (1 of 1 file(s) reviewed by you)") {
+		t.Fatalf("mark = %d %q %q", code, out, errs)
+	}
+	if out, _, code := flint("task", "diff", v.ID); code != 0 || !strings.Contains(out, "b.txt (reviewed)") || !strings.Contains(out, "1 of 1 file(s) reviewed by you") {
+		t.Fatalf("task diff = %d\n%s", code, out)
+	}
+	if out, _, code := flint("task", "diff", v.ID, "--json"); code != 0 || !strings.Contains(out, `"reviewed": [`) {
+		t.Fatalf("task diff --json = %d\n%s", code, out)
+	}
+	if _, errs, code := flint("task", "reviewed", v.ID, "a.txt"); code != 1 || !strings.Contains(errs, "not one of the files") {
+		t.Fatalf("mark of an unchanged file = %d %q", code, errs)
+	}
+	if out, errs, code := flint("task", "reviewed", "--unmark", v.ID, "b.txt"); code != 0 || !strings.HasPrefix(out, "Unmarked b.txt") {
+		t.Fatalf("unmark = %d %q %q", code, out, errs)
+	}
+}

@@ -51,7 +51,7 @@ func TestCLICommandKinds(t *testing.T) {
 		"project start-when-ready", "project cancel-start", "project context", "project locate", "project clone",
 		"project cancel-clone", "project rename-config",
 		"project import-issues", "project refresh-issues", "project use-issue-title", "project report",
-		"task new", "task start", "task update", "task merge", "task pr", "task remove", "task revert", "task stop",
+		"task new", "task start", "task update", "task merge", "task pr", "task remove", "task revert", "task stop", "task reviewed",
 		"chat questions", "chat allow", "chat deny", "chat list", "chat show", "chat send", "chat stop",
 	}
 	reads := []string{
@@ -75,9 +75,17 @@ func TestCLICommandKinds(t *testing.T) {
 		"project import-issues", "project refresh-issues", "project use-issue-title",
 		"task new", "task start", "task update", "task merge", "task pr", "task remove", "task revert",
 	}
+	// The user's own decisions and statements: whoever runs them, Flint asks
+	// in its own dialog first, and every agent is refused with no dialog.
+	// "task reviewed" says that the user read a file's change: an agent's
+	// mark would be a false statement in the user's name.
+	human := []string{"run approve", "run continue", "chat allow", "task reviewed"}
 	var got []string
 	for _, c := range reg.Commands() {
 		got = append(got, c.Path)
+		if c.Human != slices.Contains(human, c.Path) {
+			t.Errorf("%q is a human decision: %v", c.Path, c.Human)
+		}
 		if asks := c.Agents == cli.AgentAsks; asks != slices.Contains(agentAsks, c.Path) {
 			t.Errorf("%q lets agents ask: %v", c.Path, asks)
 		}
@@ -137,19 +145,23 @@ func TestCLIRefusesAgentsEveryCommandThatActs(t *testing.T) {
 			t.Errorf("%q for an agent = %+v", args, res)
 		}
 	}
-	for _, path := range []string{"run approve", "run continue"} {
-		res := cli.Dispatch(t.Context(), guarded, cli.Request{Args: append(strings.Fields(path), "0123456789abcdef")}, agent)
+	for _, path := range []string{"run approve", "run continue", "task reviewed", "task reviewed --unmark"} {
+		args := append(strings.Fields(path), "0123456789abcdef")
+		if strings.HasPrefix(path, "task reviewed") {
+			args = append(args, "a.txt")
+		}
+		res := cli.Dispatch(t.Context(), guarded, cli.Request{Args: args}, agent)
 		if res.Stderr != "flint: this command was run by an agent (claude). Agents change things through Flint's tools, which ask you first.\n" {
 			t.Errorf("%s for an agent: %q", path, res.Stderr)
 		}
 		detached := func() cli.Caller { return cli.Caller{Detached: true, What: "it has no terminal"} }
-		res = cli.Dispatch(t.Context(), guarded, cli.Request{Args: append(strings.Fields(path), "0123456789abcdef")}, detached)
+		res = cli.Dispatch(t.Context(), guarded, cli.Request{Args: args}, detached)
 		if res.Exit != cli.ExitFailed || !strings.Contains(res.Stderr, "did not come from a terminal") {
 			t.Errorf("%s for a detached process: %q", path, res.Stderr)
 		}
 		// A person, with no way to ask in Flint (Dispatch): not approved.
 		person := func() cli.Caller { return cli.Caller{PID: 1} }
-		res = cli.Dispatch(t.Context(), guarded, cli.Request{Args: append(strings.Fields(path), "0123456789abcdef")}, person)
+		res = cli.Dispatch(t.Context(), guarded, cli.Request{Args: args}, person)
 		if res.Exit != cli.ExitFailed || res.Stdout != "" {
 			t.Errorf("%s for a person without a dialog: %+v", path, res)
 		}

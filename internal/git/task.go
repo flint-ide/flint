@@ -463,3 +463,68 @@ func (r *Repo) pathsAt(ctx context.Context, rev string, paths []string) (map[str
 	}
 	return found, nil
 }
+
+// Content identities (ContentIDs): what a "reviewed" mark records of a file.
+const (
+	// DeletedID is the identity of a file that is not in the work tree.
+	DeletedID = "deleted"
+	// maxLinkTarget bounds the link target kept in a link's identity.
+	maxLinkTarget = 4096
+)
+
+// ContentIDs returns an identity of each path's current content in the work
+// tree, one that changes when the content does: "blob:<hash>" (git's object
+// id of the bytes, hashed with --no-filters so no driver runs) for a regular
+// file, "link:<target>" for a symbolic link (never followed), DeletedID for a
+// path that does not exist. Every regular file is hashed by one git process.
+// A path that is something else (a folder, a FIFO), leads through a link out
+// of the work tree, or that git's --stdin-paths cannot carry (a newline in
+// it) gets "", which no mark matches.
+func (r *Repo) ContentIDs(ctx context.Context, paths []string) (map[string]string, error) {
+	out := make(map[string]string, len(paths))
+	if len(paths) == 0 {
+		return out, nil
+	}
+	root, err := os.OpenRoot(r.Root)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	var regular []string
+	for _, p := range paths {
+		out[p] = ""
+		rel := filepath.FromSlash(p)
+		if !filepath.IsLocal(rel) {
+			continue
+		}
+		info, err := root.Lstat(rel)
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			out[p] = DeletedID
+		case err != nil:
+		case info.Mode()&os.ModeSymlink != 0:
+			if target, err := root.Readlink(rel); err == nil && len(target) <= maxLinkTarget {
+				out[p] = "link:" + target
+			}
+		case info.Mode().IsRegular() && !strings.ContainsAny(p, "\n\r") && !strings.HasPrefix(p, `"`):
+			regular = append(regular, p)
+		}
+	}
+	if len(regular) == 0 {
+		return out, nil
+	}
+	// The paths were checked above, through os.Root, to be regular files of
+	// the work tree; git opens them by name, relative to the work tree.
+	hashes, err := r.gitInput(ctx, []byte(strings.Join(regular, "\n")+"\n"), "hash-object", "--no-filters", "--stdin-paths")
+	if err != nil {
+		return nil, err
+	}
+	lines := strings.Fields(string(hashes))
+	if len(lines) != len(regular) {
+		return nil, fmt.Errorf("git hash-object returned %d hashes for %d files", len(lines), len(regular))
+	}
+	for i, p := range regular {
+		out[p] = "blob:" + lines[i]
+	}
+	return out, nil
+}

@@ -21,6 +21,9 @@ func gateCLIText(s GateSummary) string {
 			continue
 		}
 		add("Changes%s: %s", in, changedText(g))
+		if g.Files > 0 {
+			add("Reviewed by you%s: %d of %s", in, g.Reviewed, plural(g.Files, "file"))
+		}
 		if g.OutsideCount > 0 {
 			add("Outside the requested scope%s: %s", in, namedList(quoteAll(g.Outside), g.OutsideCount, "file"))
 		}

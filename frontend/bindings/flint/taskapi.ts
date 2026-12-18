@@ -23,8 +23,10 @@ import * as $models from "./models.js";
 
 /**
  * Changes lists what a task changed since it left its base (committed or
- * not, new files included) with line counts, and which files lie outside
- * the task's expected paths, else its defined agent's scope (tasks_scope.go).
+ * not, new files included) with line counts, which files lie outside the
+ * task's expected paths, else its defined agent's scope (tasks_scope.go),
+ * and which the user marked reviewed with their content unchanged since
+ * (tasks_reviewed.go; stale marks are dropped here).
  */
 export function Changes(id: string): $CancellablePromise<$models.TaskChanges> {
     return $Call.ByID(3369939350, id).then(($result: any) => {
@@ -183,6 +185,20 @@ export function RemoveCheck(id: string): $CancellablePromise<$models.RemoveInfo>
 export function RevertFile(id: string, path: string): $CancellablePromise<$models.RevertResult> {
     return $Call.ByID(3517854017, id, path).then(($result: any) => {
         return $$createType11($result);
+    });
+}
+
+/**
+ * SetReviewed marks (reviewed true) or unmarks the given files of task id's
+ * change list as reviewed by the user, and returns the task's changes as
+ * Changes does. A mark records the file's content now. Only files the list
+ * shows can be marked, at most taskChangesLimit per task. It is the user's
+ * own statement: the window calls it on the user's click, and the command
+ * line only after the user's yes in Flint's dialog (task reviewed).
+ */
+export function SetReviewed(id: string, paths: string[], reviewed: boolean): $CancellablePromise<$models.TaskChanges> {
+    return $Call.ByID(927820926, id, paths, reviewed).then(($result: any) => {
+        return $$createType0($result);
     });
 }
 

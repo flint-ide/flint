@@ -32,6 +32,10 @@ type TaskChanges struct {
 	// Outside lists the listed files (their Path) outside Scope, in the order
 	// of Files.
 	Outside []string `json:"outside"`
+	// Reviewed lists the listed files (their Path) the user marked reviewed
+	// whose content is still the one they marked, in the order of Files
+	// (tasks_reviewed.go).
+	Reviewed []string `json:"reviewed"`
 }
 
 // outsideScope returns the paths of files outside scope, matched with the
@@ -59,7 +63,7 @@ func (a *App) scopeChanges(task agenttask.Task, st git.DiffStat) TaskChanges {
 	if st.Files == nil {
 		st.Files = []git.FileStat{}
 	}
-	c := TaskChanges{DiffStat: st, Scope: []string{}}
+	c := TaskChanges{DiffStat: st, Scope: []string{}, Reviewed: []string{}}
 	if len(task.ExpectedPaths) > 0 {
 		c.Scope, c.ScopeFrom = task.ExpectedPaths, scopeFromTask
 	} else if p := a.definedProfile(task.Agent); p != nil && len(p.Scope) > 0 {

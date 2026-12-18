@@ -434,6 +434,19 @@ export async function revertTaskFile(t: TaskView, f: git.FileStat): Promise<void
 }
 
 /**
+ * Marks (or unmarks) one file of a task's changes as reviewed by the user: their direct action, never automatic
+ * (opening a diff does not mark it). Go records the file's content now; the mark clears when the file changes again.
+ */
+export async function setFileReviewed(t: TaskView, path: string, reviewed: boolean): Promise<void> {
+  try {
+    const stat = await TaskAPI.SetReviewed(t.id, [path], reviewed)
+    useTasks.setState((s) => ({ changes: { ...s.changes, [t.id]: stat } }))
+  } catch (err) {
+    showToast(errorMessage(err), 'error')
+  }
+}
+
+/**
  * Keeps one task of a group: merges it (or opens its pull request), exactly as
  * Merge and Create PR do, then offers to remove the others. Each removal goes
  * through removeTask's own questions about uncommitted work and unmerged branches.

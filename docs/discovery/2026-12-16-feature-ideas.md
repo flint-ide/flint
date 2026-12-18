@@ -25,7 +25,7 @@ The code and `docs/design` were read for each idea on 18 December 2026. What sta
 
 - **Idea 1:** a work item has no acceptance criteria field, and nothing says which evidence Flint can trust (what it produced itself, such as a script step's result or a kept artifact) and which an agent only claims.
 - **Idea 2:** Flint has no test coverage data and no notion of a public API or of sensitive paths to sort by.
-- **Idea 3:** nothing records what a person has read. The tour needs a dependency graph and a narrative written by an agent.
+- **Idea 3:** what a person read is recorded only as per-file "reviewed" marks on an agent task's changes (the person's own, cleared when the file changes again, counted at a workflow's gate). Nothing records which lines or which code outside a task's change list a person read, so there is no map of unread code across the repository. The tour needs a dependency graph and a narrative written by an agent.
 - **Idea 4:** agents commit with their own git, so no commit is tied to a run, a step or a chat, and an approval records a time but no person.
 - **Idea 5:** a step's prompt is built in one place (`internal/features/workflows/prompt.go`), which is where an approved rules file would go in. Nothing proposes a rule.
 - **Idea 6:** a run stores its task text and a frozen copy of its steps, but not the commit it started from, so a replay would not start where the original did. Each replay spends real agent usage, and one sample is noise.

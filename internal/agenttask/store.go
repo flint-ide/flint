@@ -88,6 +88,15 @@ type Task struct {
 	// defined agent's profile scope is what gates edits). Empty for none,
 	// and in state files written before them.
 	ExpectedPaths []string `json:"expectedPaths,omitempty"`
+	// Reviewed are the user's "reviewed" marks on the task's changed files:
+	// per path (relative to the worktree), the identity of the content that
+	// was marked (a blob hash, or a marker for a deleted file: the caller's
+	// to compute and compare). A mark is the user's own statement that they
+	// read the change: set only by the user's direct action in the window or
+	// a human decision on the command line, never by an agent. A mark whose
+	// file changed since no longer counts and is dropped. Empty for none, and
+	// in state files written before marks; removed with the task.
+	Reviewed map[string]string `json:"reviewed,omitempty"`
 }
 
 // MaxOrigin bounds Task.Origin (bytes).
@@ -214,4 +223,14 @@ func (s Store) Remove(id string) Store {
 		out[repo] = tasks
 	}
 	return out
+}
+
+// SetReviewed replaces the reviewed marks of the task with id by a copy of
+// marks (none: nil, so state.json leaves the field out).
+func (s Store) SetReviewed(id string, marks map[string]string) Store {
+	var m map[string]string
+	if len(marks) > 0 {
+		m = maps.Clone(marks)
+	}
+	return s.Update(id, func(t Task) Task { t.Reviewed = m; return t })
 }

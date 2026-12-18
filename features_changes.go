@@ -23,7 +23,7 @@ func (h featureHost) TaskChangedFiles(_ context.Context, id string) (feature.Cha
 		return feature.ChangedFiles{}, err
 	}
 	out := feature.ChangedFiles{
-		Files: c.Count, Added: c.Added, Deleted: c.Deleted, Truncated: c.Truncated,
+		Files: c.Count, Added: c.Added, Deleted: c.Deleted, Truncated: c.Truncated, Reviewed: len(c.Reviewed),
 		Scoped: len(c.Scope) > 0, Outside: append([]string{}, c.Outside...),
 	}
 	overlaps, err := api.Overlaps(task.Worktree)

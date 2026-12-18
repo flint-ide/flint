@@ -273,20 +273,35 @@ func (t *TaskAPI) view(ctx context.Context, r *git.Repo, task agenttask.Task) Ta
 }
 
 // Changes lists what a task changed since it left its base (committed or
-// not, new files included) with line counts, and which files lie outside
-// the task's expected paths, else its defined agent's scope (tasks_scope.go).
+// not, new files included) with line counts, which files lie outside the
+// task's expected paths, else its defined agent's scope (tasks_scope.go),
+// and which the user marked reviewed with their content unchanged since
+// (tasks_reviewed.go; stale marks are dropped here).
 func (t *TaskAPI) Changes(id string) (TaskChanges, error) {
 	task, err := t.liveTask(id)
 	if err != nil {
 		return TaskChanges{}, err
 	}
+	var reviewed []string
+	var stale map[string]string
 	st, err := with(t.git, task.Worktree, gitTimeout, func(ctx context.Context, r *git.Repo) (git.DiffStat, error) {
-		return r.DiffStat(ctx, task.Base, taskChangesLimit)
+		st, err := r.DiffStat(ctx, task.Base, taskChangesLimit)
+		if err != nil {
+			return st, err
+		}
+		// The marks cannot be read (git failed): none counts, none is dropped.
+		reviewed, stale, _ = reviewedState(ctx, r, task, st)
+		return st, nil
 	})
 	if err != nil {
 		return TaskChanges{}, err
 	}
-	return t.app.scopeChanges(task, st), nil
+	t.app.dropStaleMarks(id, stale)
+	c := t.app.scopeChanges(task, st)
+	if reviewed != nil {
+		c.Reviewed = reviewed
+	}
+	return c, nil
 }
 
 // Create makes the task's branch and worktree and remembers the task. The UI

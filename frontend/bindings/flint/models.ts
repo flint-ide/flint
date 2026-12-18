@@ -2831,6 +2831,13 @@ export class TaskChanges {
      */
     "outside": string[];
 
+    /**
+     * Reviewed lists the listed files (their Path) the user marked reviewed
+     * whose content is still the one they marked, in the order of Files
+     * (tasks_reviewed.go).
+     */
+    "reviewed": string[];
+
     /** Creates a new TaskChanges instance. */
     constructor($$source: Partial<TaskChanges> = {}) {
         if (!("mergeBase" in $$source)) {
@@ -2860,6 +2867,9 @@ export class TaskChanges {
         if (!("outside" in $$source)) {
             this["outside"] = [];
         }
+        if (!("reviewed" in $$source)) {
+            this["reviewed"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -2871,6 +2881,7 @@ export class TaskChanges {
         const $$createField1_0 = $$createType50;
         const $$createField6_0 = $$createType2;
         const $$createField8_0 = $$createType2;
+        const $$createField9_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField1_0($$parsedSource["files"]);
@@ -2880,6 +2891,9 @@ export class TaskChanges {
         }
         if ("outside" in $$parsedSource) {
             $$parsedSource["outside"] = $$createField8_0($$parsedSource["outside"]);
+        }
+        if ("reviewed" in $$parsedSource) {
+            $$parsedSource["reviewed"] = $$createField9_0($$parsedSource["reviewed"]);
         }
         return new TaskChanges($$parsedSource as Partial<TaskChanges>);
     }

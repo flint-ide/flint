@@ -34,6 +34,14 @@ func TestFeatureHostTaskChangedFiles(t *testing.T) {
 		t.Errorf("overlaps = %+v", got.Overlaps)
 	}
 
+	// The files the user marked reviewed are counted, as the panel shows them.
+	if _, err := f.api.SetReviewed(c.ID, []string{"new.txt"}, true); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := h.TaskChangedFiles(context.Background(), c.ID); err != nil || got.Reviewed != 1 || got.Files != 2 {
+		t.Errorf("reviewed = %+v, %v", got, err)
+	}
+
 	// A task whose worktree is gone is an error, not "nothing changed".
 	if err := os.RemoveAll(c.Worktree); err != nil {
 		t.Fatal(err)

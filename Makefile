@@ -59,7 +59,7 @@ docs: ## Build the user docs into _site/ and preview them at http://localhost:80
 	go run ./cmd/docsite -serve :8090
 
 vuln: ## Known vulnerabilities in Go and runtime npm dependencies
-	go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+	go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 	cd frontend && npm audit --omit=dev
 
 install: build ## Copy to /Applications and add a `flint` command to ~/.local/bin

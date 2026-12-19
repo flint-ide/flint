@@ -8,10 +8,10 @@ This guide covers building, running and testing Flint from source. For how the c
 - Go 1.27.5+
 - Node 22+ (only for type checking and running frontend tests; there is no npm build step)
 - macOS: Xcode Command Line Tools (`xcode-select --install`), needed for cgo
-- `wails3` v3.0.0:
+- `wails3` v3.1.0:
 
   ```bash
-  go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+  go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
   ```
 
   The Makefile expects it at `$(go env GOPATH)/bin/wails3`; override with `make WAILS=/path/to/wails3 …`.
@@ -151,7 +151,7 @@ Flint builds against GTK 4 and WebKitGTK 6.0 (Wails v3's default on Linux), so i
 
 ```bash
 sudo apt install build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev
-go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 cd frontend && npm ci --ignore-scripts && cd ..
 wails3 task build            # build/bin/flint
 wails3 task package:linux    # build/bin/flint-dev-linux-<arch>.tar.gz

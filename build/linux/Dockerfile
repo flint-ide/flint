@@ -14,7 +14,7 @@
 # track them, so bump them together with go.mod and the CI's Node version.
 FROM node:22-trixie-slim@sha256:2117f713a417f3aff682ac8f5bc2ebbdf1beed51f36e67ab1e0fd3866b6d2d8f AS node
 
-FROM golang:1.27.3-trixie@sha256:c65ecfe613b539ac74c62a4c3b2c27e8f8a6076384c8f27e8a3c0f3be17cc385
+FROM golang:1.27.5-trixie@sha256:7431b4b97b9492df0caa432bb1ea7f2c82c7018d2f7a19ae682695d521b74ac2
 
 RUN apt-get update \
 	&& apt-get install -y --no-install-recommends \
@@ -32,4 +32,4 @@ ENV GOPROXY=https://proxy.golang.org,direct \
 	CGO_ENABLED=1 \
 	GOFLAGS=-buildvcs=false
 
-RUN go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0 && rm -rf /root/.cache/go-build /go/pkg/mod
+RUN go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0 && rm -rf /root/.cache/go-build /go/pkg/mod

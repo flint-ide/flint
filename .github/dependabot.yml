@@ -26,3 +26,8 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    groups:
+      # CodeQL's init and analyze steps must run the same version: update
+      # them in one pull request.
+      codeql:
+        patterns: ["github/codeql-action/*"]

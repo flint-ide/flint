@@ -3269,6 +3269,8 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   background: var(--bg-editor);
   color: var(--fg);
   font: 14px/1.65 var(--font-ui);
+  user-select: text;
+  -webkit-user-select: text;
 }
 .markdown-preview > :first-child {
   margin-top: 0;

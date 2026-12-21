@@ -616,7 +616,8 @@ func (l *DaemonLink) onRequest(ctx context.Context, dc *daemonConn, method strin
 	answer := make(chan bool, 1)
 	go func() {
 		defer func() { <-l.asking }()
-		if qctx.Err() != nil { // its call ended while it waited: never shown
+		// call is cancelled before Call returns; qctx only after AfterFunc runs.
+		if call.Err() != nil || qctx.Err() != nil { // its call ended while it waited: never shown
 			answer <- false
 			return
 		}
@@ -624,7 +625,7 @@ func (l *DaemonLink) onRequest(ctx context.Context, dc *daemonConn, method strin
 	}()
 	select {
 	case yes := <-answer:
-		return remoteproto.ConfirmResult{Yes: yes && qctx.Err() == nil}, nil
+		return remoteproto.ConfirmResult{Yes: yes && call.Err() == nil && qctx.Err() == nil}, nil
 	case <-qctx.Done():
 		return remoteproto.ConfirmResult{}, nil
 	}

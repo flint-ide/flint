@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -181,24 +182,105 @@ func (s *chSession) Explain(ctx context.Context, sql string, pipeline bool) (*Ex
 // chSchemaSQL introspects the session's database only; other databases are listed by
 // Databases and opened as sessions of their own, like Postgres databases.
 const chSchemaSQL = `
-SELECT c.database, c.table, t.engine, c.name, c.type
+SELECT c.database, c.table, t.engine, c.name, c.type, c.is_in_primary_key, t.primary_key
 FROM system.columns AS c
 INNER JOIN system.tables AS t ON t.database = c.database AND t.name = c.table
 WHERE c.database = currentDatabase()
 ORDER BY c.table, c.position`
 
-func (s *chSession) Schema(ctx context.Context) ([]Table, error) {
+// chIndexesSQL lists the data skipping indexes, ClickHouse's secondary indexes.
+const chIndexesSQL = `
+SELECT database, table, name, type, expr, granularity
+FROM system.data_skipping_indices
+WHERE database = currentDatabase()
+ORDER BY table, name`
+
+func (s *chSession) Schema(ctx context.Context) (Schema, error) {
 	var collected []schemaRow
+	primary := map[tableRef][]string{} // primary-key columns, in table order
+	sortingKey := map[tableRef]string{}
 	err := s.introspect(ctx, chSchemaSQL, func(row []any) {
-		collected = append(collected, schemaRow{
+		r := schemaRow{
 			schema: cell(row, 0), table: cell(row, 1), kind: clickhouseKind(cell(row, 2)),
 			column: cell(row, 3), colType: cell(row, 4),
-		})
+		}
+		collected = append(collected, r)
+		if truthy(row, 5) {
+			ref := tableRef{r.schema, r.table}
+			primary[ref] = append(primary[ref], r.column)
+			sortingKey[ref] = cell(row, 6)
+		}
 	})
 	if err != nil {
-		return nil, fmt.Errorf("clickhouse schema: %w", err)
+		return Schema{}, fmt.Errorf("clickhouse schema: %w", err)
 	}
-	return groupTables(collected), nil
+	var keys []keyRow
+	for ref, columns := range primary {
+		keys = append(keys, keyRow{ref, TableKey{
+			Name: "primary key", Kind: "primary key",
+			Columns:    chKeyOrder(columns, sortingKey[ref]),
+			Definition: "PRIMARY KEY (" + sortingKey[ref] + ")",
+		}})
+	}
+	var indexes []indexRow
+	err = s.introspect(ctx, chIndexesSQL, func(row []any) {
+		name, kind, expr := cell(row, 2), cell(row, 3), cell(row, 4)
+		indexes = append(indexes, indexRow{tableRef{cell(row, 0), cell(row, 1)}, TableIndex{
+			Name:       name,
+			Columns:    chIndexColumns(expr),
+			Definition: fmt.Sprintf("INDEX %s %s TYPE %s GRANULARITY %s", name, expr, kind, cell(row, 5)),
+		}})
+	})
+	if err != nil {
+		return Schema{}, fmt.Errorf("clickhouse indexes: %w", err)
+	}
+	return Schema{Tables: withDetails(groupTables(collected), keys, indexes)}, nil
+}
+
+// splitTopLevel splits an expression list at the commas outside parentheses.
+func splitTopLevel(list string) []string {
+	var parts []string
+	depth, start := 0, 0
+	for i, r := range list {
+		switch r {
+		case '(', '[':
+			depth++
+		case ')', ']':
+			depth--
+		case ',':
+			if depth == 0 {
+				parts = append(parts, strings.TrimSpace(list[start:i]))
+				start = i + 1
+			}
+		}
+	}
+	return append(parts, strings.TrimSpace(list[start:]))
+}
+
+// chIndexColumns lists a skipping index's expressions, unwrapping a tuple "(a, b)".
+func chIndexColumns(expr string) []string {
+	if strings.HasPrefix(expr, "(") && strings.HasSuffix(expr, ")") {
+		// Only a real tuple splits inside: "(a) * (b)" stays one expression.
+		if parts := splitTopLevel(expr[1 : len(expr)-1]); len(parts) > 1 {
+			return parts
+		}
+	}
+	return splitTopLevel(expr)
+}
+
+// chKeyOrder orders the primary-key columns as primary_key names them; columns that only
+// appear inside an expression keep their table order, after the named ones.
+func chKeyOrder(columns []string, primaryKey string) []string {
+	parts := splitTopLevel(primaryKey)
+	position := func(column string) int {
+		if i := slices.Index(parts, column); i >= 0 {
+			return i
+		}
+		return len(parts)
+	}
+	ordered := slices.Clone(columns)
+	slices.SortStableFunc(ordered, func(a, b string) int { return position(a) - position(b) })
+	return ordered
 }
 
 // chDatabasesSQL is SHOW DATABASES; system.databases already hides what the user can't see.

@@ -7,8 +7,9 @@ import { useDatabase } from '../store/database'
 import { useScratch } from '../../../store/scratch'
 import { confirmAction } from '../../../store/dialog'
 import { ConnectionForm } from './ConnectionForm'
-import { copyText, DatabasesNode, onMenu } from './DatabaseTree'
+import { DatabasesNode } from './DatabaseTree'
 import { connectionMenu } from './databaseMenu'
+import { copyText, onMenu } from './menuActions'
 import { keyringName } from '../../../lib/platform'
 
 /** Connections list; each expands into its server's databases, each with a lazily loaded schema tree. */

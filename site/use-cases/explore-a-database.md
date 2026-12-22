@@ -18,7 +18,7 @@ The password goes into the macOS Keychain, not into a file.
 ## 2. Browse the schema
 
 1. Expand the connection. **Databases (N)** lists every database on the server; ones you can't connect to are marked with a red cross.
-2. Expand a database to see its schemas and tables.
+2. Expand a database to see its schemas, then the groups of objects in each (tables, views, functions and so on). Expand a table to see its columns, keys and indexes.
 
 Flint opens a separate connection for each database you expand and closes it after a minute of inactivity.
 

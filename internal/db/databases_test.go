@@ -130,18 +130,18 @@ func TestManagerSchemaPerDatabase(t *testing.T) {
 	ctx := context.Background()
 	def.tables = []Table{{Schema: "public", Name: "users"}}
 
-	if tables, err := m.Schema(ctx, conn.ID, "", false); err != nil || len(tables) != 1 {
+	if tables, err := m.Schema(ctx, conn.ID, "", false); err != nil || len(tables.Tables) != 1 {
 		t.Fatalf("Schema(default) = %v, %v", tables, err)
 	}
 	other, err := m.Schema(ctx, conn.ID, "billing", false)
-	if err != nil || len(other) != 0 {
+	if err != nil || len(other.Tables) != 0 {
 		t.Fatalf("Schema(billing) = %v, %v", other, err)
 	}
 	dials.sessions["billing"].tables = []Table{{Schema: "public", Name: "invoices"}}
-	if cached, _ := m.Schema(ctx, conn.ID, "billing", false); len(cached) != 0 {
+	if cached, _ := m.Schema(ctx, conn.ID, "billing", false); len(cached.Tables) != 0 {
 		t.Errorf("billing schema not cached: %v", cached)
 	}
-	if fresh, _ := m.Schema(ctx, conn.ID, "billing", true); len(fresh) != 1 || fresh[0].Name != "invoices" {
+	if fresh, _ := m.Schema(ctx, conn.ID, "billing", true); len(fresh.Tables) != 1 || fresh.Tables[0].Name != "invoices" {
 		t.Errorf("billing refresh = %v", fresh)
 	}
 	if def.schemaCalls != 1 {

@@ -170,10 +170,15 @@ func TestFiles(t *testing.T) {
 	for _, f := range []string{"CLAUDE.md", "CLAUDE.local.md", "vendor/x/AGENTS.md", ".claude/rules/go/tests.md", ".claude/rules/x.txt", ".flint/agents/reviewer.md", "docs/agents.md"} {
 		write(t, dir, f, "")
 	}
+	want := []string{".claude/rules/go/tests.md", ".flint/agents/reviewer.md", "CLAUDE.local.md", "CLAUDE.md", "packages/web/AGENTS.md"}
 	r := open(t, filepath.Join(dir, "docs")) // any folder of the repository
 	got, err := r.Files(context.Background())
-	want := []string{".claude/rules/go/tests.md", ".flint/agents/reviewer.md", "CLAUDE.local.md", "CLAUDE.md", "packages/web/AGENTS.md"}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("Files = %q, %v", got, err)
+	}
+	// Without ripgrep the listing doesn't know .gitignore.
+	r.all = append(r.all, "CLAUDE.local.md", "vendor/x/AGENTS.md")
+	if got, err := r.Files(context.Background()); err != nil || !slices.Equal(got, want) {
+		t.Errorf("Files of a listing with ignored files = %q, %v", got, err)
 	}
 }

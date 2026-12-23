@@ -42,6 +42,11 @@ func TestSandboxedScriptFailsClosedWithoutASandbox(t *testing.T) {
 }
 
 func TestStepSandboxConfine(t *testing.T) {
+	t.Setenv("GOCACHE", "")
+	goCache := map[string]string{"darwin": "Library/Caches/go-build"}[runtime.GOOS]
+	if goCache == "" {
+		goCache = ".cache/go-build"
+	}
 	sb := &stepSandbox{
 		support:  sandbox.Support{Available: true, Mechanism: "sandbox-exec"},
 		launcher: "/opt/flint/flint",
@@ -49,7 +54,7 @@ func TestStepSandboxConfine(t *testing.T) {
 		private:  "/tmp/flint-step-1",
 		policy: sandbox.Policy{
 			GOOS: runtime.GOOS, ExtensionDir: "/home/me/code/app.worktrees/fix", ExecAny: true,
-			Write: []string{"/home/me/code/app.worktrees/fix", "/tmp/flint-step-1", "/tmp", "/home/me/.cache/go-build", "/dev/tty"},
+			Write: []string{"/home/me/code/app.worktrees/fix", "/tmp/flint-step-1", "/tmp", "/home/me/" + goCache, "/dev/tty"},
 			Notes: []string{"the folder /nope is not granted: it doesn't exist"},
 		},
 	}
@@ -81,7 +86,7 @@ func TestStepSandboxConfine(t *testing.T) {
 		t.Errorf("a relative program is not made absolute: %s", out.Steps[1].Env[0])
 	}
 	for _, part := range []string{
-		"Sandboxed (sandbox-exec, workflows.sandbox): writes only to the worktree, its temporary folder /tmp/flint-step-1, /tmp, ~/.cache/go-build; no network.",
+		"Sandboxed (sandbox-exec, workflows.sandbox): writes only to the worktree, its temporary folder /tmp/flint-step-1, /tmp, ~/" + goCache + "; no network.",
 		"sandbox: the folder /nope is not granted",
 	} {
 		if !strings.Contains(banner, part) {
@@ -487,6 +492,9 @@ func TestSandboxedScriptGoCache(t *testing.T) {
 	useStepTempBase(t)
 	home := t.TempDir()
 	own, private := filepath.Join(home, "cache"), "/tmp/flint-step-1"
+	if err := os.Mkdir(own, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("GOCACHE", own)
 	for name, tc := range map[string]struct {
 		write []string

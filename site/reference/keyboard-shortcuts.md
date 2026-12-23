@@ -150,7 +150,7 @@ The accept actions work on the conflict at the cursor, or the next one. "Ask Age
 | Shortcut | Action |
 |---|---|
 | `⇧⌘E` | EXPLAIN |
-| `⇧⌘A` | EXPLAIN ANALYZE (ClickHouse: PIPELINE) |
+| `⇧⌘A` | EXPLAIN ANALYZE (ClickHouse: PIPELINE; not in SQLite) |
 | `⇧⌘H` | Query history |
 
 ### In query history

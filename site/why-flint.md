@@ -55,7 +55,7 @@ Beyond the agents, Flint drives the CLIs you already use, with the same `PATH` a
 
 - **Git and GitHub**: commits, diffs and pull request review (`git`, and GitHub's API with your account).
 - **Run, test, debug and profile**: run configurations, a test tree, a debugger for Go, Python and JavaScript/TypeScript, and flame graphs.
-- **Databases**: PostgreSQL and ClickHouse with a visual EXPLAIN.
+- **Databases**: PostgreSQL, MySQL/MariaDB, SQLite and ClickHouse with a visual EXPLAIN.
 - **An HTTP client** for `.http` files.
 - **Infrastructure**, as extensions you install: Docker and Compose, Kubernetes (apps by Flux, Argo CD and Helm, with *Diagnose with AI*), AWS profiles.
 - **Real terminals.**

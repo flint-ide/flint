@@ -36,7 +36,7 @@ flowchart LR
     lsp["lsp (JSON-RPC)"]
     ag["agentsession: claude · codex · acp"]
     term["terminal (PTY · streams)"]
-    db["db: pgx · clickhouse (HTTP, net/http)"]
+    db["db: pgx · clickhouse (HTTP, net/http) · mysql · sqlite"]
     http["httpfile: .http files · net/http"]
     cfg["config · scratch · OS keyring · diag (log)"]
   end
@@ -47,7 +47,7 @@ flowchart LR
     ghapi[("GitHub API (github.com or Enterprise)")]
     agents["claude -p stream-json · codex app-server · ACP agents (stdio)"]
     shell["login shell (zsh)"]
-    dbs[("PostgreSQL · ClickHouse")]
+    dbs[("PostgreSQL · ClickHouse · MySQL · SQLite file")]
     apis[("Your APIs (HTTP)")]
   end
 
@@ -447,7 +447,7 @@ Paths are the macOS ones. On Linux, `~/Library/Application Support/flint` is `$X
 |---|---|---|
 | Recent folders, agent permission policy, trusted folders, whether the first-run tool check was shown, update check (last check time, the latest release found, the skipped version, `lastSeen`: the version that ran last, for What's New), signed-in accounts (provider, host, login, name, avatar URL, scopes; no token) | `~/Library/Application Support/flint/state.json` | the preferred agent stored here before `settings.json` existed is read from it until you pick a default in Settings |
 | Settings: theme, editor and terminal fonts, default agent, autosave, shortcut overrides (`keymap`: command id → shortcut, `""` = none), agent CLIs (`agents`), custom ACP agents (`customAgents`: id, name, command, arguments), language servers (`languageServers`), custom language servers (`customLanguageServers`: language, name, languageId, extensions, file names, command, arguments) | `~/Library/Application Support/flint/settings.json`, remote machines (`machines`: id, name, target, port, command of machines reached over `ssh`; validated in Go, invalid entries dropped; no credentials) | has a schema version; missing keys get defaults, unknown keys are ignored, invalid values are replaced with defaults at startup (writes validate strictly); watched: an external edit is applied when valid (same checks as a save, `settings.Parse`), refused with a message naming the key when not; a save never overwrites a file changed or broken since it was read (content revision, SHA-256); `0600`; **no secrets**. A copy for the first render lives in `localStorage` (`flint.settings`) |
-| Database connection profiles (host, port, user, optional default database, TLS, read-only) | `~/Library/Application Support/flint/connections.json` | **no passwords**, mode `0600` |
+| Database connection profiles (host, port, user, optional default database, TLS, read-only; or the path of a SQLite file) | `~/Library/Application Support/flint/connections.json` | **no passwords**, mode `0600` |
 | Database passwords | OS keyring (Keychain / Secret Service), service `flint-db`, account = connection id | deleted together with the profile |
 | Scratchpads (SQL consoles, notes) | `~/Library/Application Support/flint/scratch/`: `index.json` (including the selected connection `connId` and database `database`; empty = the profile default) plus `<id>.sql/.md/.txt` | autosaved |
 | Extension sources (`internal/features/extensions/sources.go`) | `state.json`: `extensionSources` (`trusted`: trust key → time, at most 100; `origins`: extension id → source identity); clones of repository sources in `~/Library/Caches/Flint/extension-sources/<hash>` and verified index caches in `~/Library/Application Support/flint/extension-sources/<hash>`, `<hash>` = first 16 hex digits of the SHA-256 of the source identity | only Go writes the trust, after a native dialog; removed with the source |
@@ -529,7 +529,7 @@ internal/preview            Markdown rendering (goldmark) and image reading for 
 internal/todo               TODO / FIXME / HACK / XXX / BUG markers
 internal/httpfile           .http files: parser, variables and environments, sending (net/http), response history, curl
 internal/clickhouse         ClickHouse HTTP client on net/http: streaming rows, exact types, errors, KILL QUERY
-internal/db                 connection profiles, Keychain, pgx/clickhouse, type normalization, query history,
+internal/db                 connection profiles, Keychain, pgx/clickhouse/mysql/sqlite, type normalization, query history,
                             EXPLAIN (Postgres plan parser, warnings), row editing by primary key
 internal/scratch            persistent scratchpads
 internal/config             on-disk locations, atomic JSON writes
@@ -581,7 +581,8 @@ For data storage details see [Where Flint stores data](#where-flint-stores-data)
 
 - At runtime Flint downloads nothing from npm (no `npx`). Agents and LSP servers are your installed binaries.
 - GitHub is called with the standard library (`net/http`, `encoding/json`), no GitHub client library and no `gh`. Tests use `internal/github/githubtest`, a fake GitHub on a loopback port, so they never connect to GitHub.
-- ClickHouse has no driver module: `internal/clickhouse` speaks its HTTP interface on `net/http` (the native-protocol driver pulled in 14 more modules: a production build now lists 14 dependencies, down from 28). The only Go database module left is `pgx`.
+- ClickHouse has no driver module: `internal/clickhouse` speaks its HTTP interface on `net/http` (the native-protocol driver pulled in 14 more modules).
+- The Go database modules are `pgx`, `go-sql-driver/mysql` (pure Go, one dependency) and `modernc.org/sqlite`: SQLite's C code translated to Go, so it needs no C compiler and works in the `CGO_ENABLED=0` builds and on Windows. It is the heavy one: 6 to 8 more modules, depending on the platform, and nearly all of the 4.6 MB (14%) the two drivers add to the binary. A macOS production build now links 24 modules, up from 13. The `sqlite3` CLI was the alternative, but it isn't installed everywhere, its output changes with its version, and it doesn't report a column's type or the columns of an empty result.
 - pprof profiles are read with `github.com/google/pprof/profile` (a Go module that uses only the standard library). The flame graph and its layout are Flint's own code, with no npm dependency.
 - Frontend: `frontend/.npmrc` disables install scripts (`ignore-scripts=true`) and enforces exact versions, and the build uses `npm ci --ignore-scripts`.
 - Frontend dependencies are limited to React, CodeMirror (single author, no `@codemirror/merge`), xterm.js (core + WebGL renderer), the Wails runtime, and TypeScript plus React types for type checking: 43 packages in `node_modules` in total (down from 145). The bundler (esbuild through its Go API) and the test runner (`node --test`) do not come from npm. State management, list virtualization, terminal fitting, terminal links, diffs and fuzzy matching are Flint's own code.

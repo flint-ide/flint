@@ -493,14 +493,18 @@ PR review inside the IDE through GitHub's REST and GraphQL APIs (`internal/githu
 
 - PostgreSQL (`pgx`) and ClickHouse (over its HTTP interface, `internal/clickhouse`, standard library only; default port 8123, or 8443 with TLS).
 - ClickHouse: queries are POSTed and rows stream back as `JSONCompactEachRowWithNamesAndTypes`, decoded one row at a time, so the row limit stops the transfer. 64-bit integers beyond JS's exact range and all Decimals are exact strings (Decimals keep their scale), date-times carry their zone offset, arrays, maps and tuples are shown as JSON. The user and password go in `X-ClickHouse-User` / `X-ClickHouse-Key` headers and the database in `X-ClickHouse-Database`, never in the URL. Each SQL console has a `session_id` (so `SET` and temporary tables persist; one hour idle timeout) and each run a `query_id`: Cancel, and the row limit, run `KILL QUERY` and close the request. A read-only connection also sends `readonly=1`. Errors (`Code: N. DB::Exception: …`) are parsed, including those that arrive after the first rows. Responses are gzip-compressed except on loopback.
+- MySQL and MariaDB (`go-sql-driver/mysql`, port 3306): one driver for both. Rows stream; the row limit and Cancel run `KILL QUERY` and then drop the connection. `BIGINT` beyond JS's exact range and `DECIMAL` are exact strings. One statement per run (multi-statements and `LOAD DATA LOCAL` are off in the driver). Statements other than reads, `INSERT`, `UPDATE`, `DELETE` and `REPLACE` give their connection up afterwards, so a `SET` or a temporary table doesn't leak into another console; `USE` is refused, because the database is picked next to the connection.
+- SQLite (`modernc.org/sqlite`, no CGO): a connection is a file, with no user and no password. The file must exist (Flint never creates one) and is opened for each statement, so Flint holds no lock between them. Values are shown as stored: a date column is the text or number in the file. `trusted_schema` is off, so functions with side effects can't run from a view or trigger of a file someone else made.
+- In MySQL and SQLite each run stands on its own: a lone `BEGIN`, `START TRANSACTION` or `SAVEPOINT` is refused with the reason. In SQLite a selection that holds the whole `BEGIN … COMMIT` runs.
+- Read-only is enforced by the engine as well as by the statement check: Postgres' read-only session, ClickHouse's `readonly=1`, MySQL's `SET SESSION TRANSACTION READ ONLY` before every statement, and SQLite opened with `mode=ro` and no attached databases (`ATTACH` and `VACUUM INTO` would otherwise write other files). MySQL's own mode doesn't cover files and settings, so `INTO OUTFILE`, `INTO DUMPFILE` and executable comments (`/*! … */`) are refused by text.
 - Native ClickHouse profiles from older versions are moved to the HTTP port on first start (9000 → 8123, 9440 → 8443; a custom native port becomes the default HTTP port). The old `connections.json` is kept as `connections.json.native-backup` and a one-time notice lists the changes.
 - Passwords are stored in the macOS Keychain, not in files.
-- Under each connection, a "Databases (N)" node lists all databases on the server, as in pgAdmin. Postgres excludes templates, and databases without the `CONNECT` privilege get a red cross. ClickHouse shows what `SHOW DATABASES` returns.
+- Under each connection, a "Databases (N)" node lists all databases on the server, as in pgAdmin. Postgres excludes templates, and databases without the `CONNECT` privilege get a red cross. ClickHouse and MySQL show what the user may see (`SHOW DATABASES`). A SQLite file has one, `main`.
 - Expanding a database opens a separate pool to it (same host, user and password) and shows its schemas and tables.
-- Right-click in the tree opens a context menu at every level: a connection (new SQL console, refresh, edit, copy its name or a password-less connection URL, delete), a database (new SQL console, refresh schema, copy name), a schema (copy name), a table (preview data, count rows, copy its name, qualified name or column list, quoted for the dialect) and a column (copy name, or name and type).
+- Right-click in the tree opens a context menu at every level: a connection (new SQL console, refresh, edit, copy its name or a password-less connection URL (SQLite: the path), delete), a database (new SQL console, refresh schema, copy name), a schema (copy name), a table (preview data, count rows, copy its name, qualified name or column list, quoted for the dialect) and a column (copy name, or name and type).
 - Flint closes pools for non-default databases after one minute of inactivity, and immediately before a modifying statement (for example `DROP DATABASE`) so its own connections do not block the server.
 - The SQL console has a database selector next to the connection, and the scratchpad remembers the choice.
-- The database in a profile is only a default and is optional. Without it Flint connects to `postgres` (ClickHouse: `default`).
+- The database in a profile is only a default and is optional. Without it Flint connects to `postgres` (ClickHouse: `default`; MySQL: none selected).
 - SQL autocompletion from the selected database's schema; read-only mode.
 - A run or EXPLAIN that ends with an error (including "cannot connect") shows **Ask agent** under the error ("Ask Agent about Query Error" in the palette). The draft gets the driver, the database's name, whether the connection is read-only, the statement, the error and up to 100 table names of that database (the ones the statement names first). The host, port, user, password and the connection's name are never part of it, and the agent is asked not to run statements that change data or schema without asking you.
 
@@ -509,7 +513,7 @@ PR review inside the IDE through GitHub's REST and GraphQL APIs (`internal/githu
 - Go records every executed statement (including failed ones, EXPLAIN, and edits from the results table) per connection and database: text, start time, duration, row count and error.
 - The *History* button in the console or "Query History…" (`⇧⌘H`) opens the list, newest first, with a fuzzy filter (computed in Go; at most 300 entries reach the WebView), an "All databases" toggle and actions: `↵` inserts into the editor, `⌘↵` runs again, `⌘C` copies.
 - The last 5000 statements per connection are kept.
-- Passwords in `CREATE/ALTER ROLE … PASSWORD '…'` and ClickHouse `IDENTIFIED … BY '…'` are masked; otherwise the text is stored as is (statements longer than 256 KB are truncated).
+- Passwords in `CREATE/ALTER ROLE … PASSWORD '…'` `SET PASSWORD` and `IDENTIFIED … BY '…'` (ClickHouse, MySQL) are masked; otherwise the text is stored as is (statements longer than 256 KB are truncated).
 
 ### EXPLAIN
 
@@ -519,6 +523,7 @@ PR review inside the IDE through GitHub's REST and GraphQL APIs (`internal/githu
 - Warnings: a Seq Scan reading at least 10k rows (without Analyze: at least 10k estimated rows or cost of at least 2500), a row estimate off by 10x or more, and a sort or hash spilling to disk.
 - ANALYZE always runs the statement in a transaction that is rolled back at the end. Before a statement other than SELECT (for example `DELETE`, `WITH … UPDATE`, `SELECT … INTO`) Flint asks for confirmation (Go decides, `ExplainResult.needsConfirm`). On a read-only connection such a statement is rejected.
 - EXPLAIN uses the extended protocol, so it accepts only one statement.
+- MySQL: `EXPLAIN FORMAT=TREE` and `EXPLAIN ANALYZE`; MariaDB: `EXPLAIN FORMAT=JSON` and `ANALYZE FORMAT=JSON`; SQLite: `EXPLAIN QUERY PLAN` (it has no Analyze, so the button is hidden). They are shown as a text tree without warnings (best effort). Analyze runs the statement, so in MySQL it takes only statements that read.
 - ClickHouse: `EXPLAIN PLAN indexes = 1` or (Analyze → *Pipeline*) `EXPLAIN PIPELINE`, shown as a tree built from indentation (best effort). Neither executes the query.
 
 ### Editing results
@@ -528,7 +533,7 @@ PR review inside the IDE through GitHub's REST and GraphQL APIs (`internal/githu
 - Changes are local and highlighted until submitted. *Revert* discards them; *Submit…* shows the generated SQL and, after *Apply*, runs `UPDATE` / `INSERT` / `DELETE` by primary key in a single transaction.
 - Identifiers are quoted and checked against the catalog. Values are sent only as parameters (`$n::text::type`, so the server parses them like a literal). An `UPDATE` / `DELETE` that does not hit exactly one row rolls back everything.
 - Computed columns, `GENERATED ALWAYS AS IDENTITY`, arrays and `bytea` are read-only. So are join results, views without a key, and read-only connections.
-- ClickHouse: read-only.
+- ClickHouse, MySQL and SQLite: read-only.
 
 ## HTTP client
 
@@ -761,7 +766,7 @@ All shortcuts except those owned by CodeMirror can be changed in Settings ▸ Ke
 | Shortcut | Action |
 |---|---|
 | `⇧⌘E` | EXPLAIN |
-| `⇧⌘A` | EXPLAIN ANALYZE (ClickHouse: PIPELINE) |
+| `⇧⌘A` | EXPLAIN ANALYZE (ClickHouse: PIPELINE; not in SQLite) |
 | `⇧⌘H` | Query history |
 
 ## Command palette

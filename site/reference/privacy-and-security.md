@@ -55,7 +55,7 @@ Flint looks for a newer release and can download signed updates on supported mac
 
 Before text reaches the log file, a bug report, the diagnostics report, or context Flint prepares for an agent (such as Diagnose with AI), Flint removes credentials it recognizes and replaces your home folder path with `~`. Recognized credentials include private keys, AWS access key IDs, GitHub and Slack tokens, API keys, JWTs, bearer and basic auth headers, credentials in URLs, and `password=`-style assignments.
 
-Query history masks passwords in `CREATE/ALTER ROLE … PASSWORD` and ClickHouse `IDENTIFIED … BY` statements.
+Query history masks passwords in `CREATE/ALTER ROLE … PASSWORD`, `SET PASSWORD` and `IDENTIFIED … BY` (ClickHouse, MySQL) statements.
 
 > **Note:** Redaction is pattern-based. Always review a bug report or an agent draft before sending it.
 

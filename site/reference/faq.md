@@ -74,7 +74,7 @@ Go, through Delve. Tests run for Go and JavaScript/TypeScript; other test runner
 
 ### Which databases are supported?
 
-PostgreSQL and ClickHouse.
+PostgreSQL, MySQL and MariaDB, SQLite and ClickHouse. Results can be edited only in PostgreSQL.
 
 ### Where are my database passwords?
 

@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -277,13 +276,13 @@ func TestPytest(t *testing.T) {
 	if err != nil {
 		t.Skip("no python3")
 	}
+	private := t.TempDir() // the runner's helper goes to the user's cache folder
+	for _, name := range []string{"HOME", "XDG_CACHE_HOME", "LocalAppData"} {
+		t.Setenv(name, private)
+	}
 	if exec.Command(python, "-c", "import pytest").Run() != nil {
 		t.Skip("no pytest")
 	}
-	if runtime.GOOS == "windows" {
-		t.Skip("the runner's helper needs a cache folder of its own here")
-	}
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	r := repo(t, map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\n", "src/shop/__init__.py": "x = 1\n", "src/shop/limit.py": "def limit(n):\n    return n\n"},
 		map[string]string{
 			"src/shop/limit.py":   "from shop.top import TOP\n\n\ndef limit(n):\n    return min(n, TOP)\n",

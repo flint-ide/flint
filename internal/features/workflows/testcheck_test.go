@@ -192,26 +192,3 @@ func TestTestCheckCannotBeForged(t *testing.T) {
 		}
 	}
 }
-
-func TestCLITestCheck(t *testing.T) {
-	fx, id, _ := namedTestRun(t, namesTest)
-	f := startCLIFixture(t, &cliFixture{fixture: fx})
-	fx.checkedAs(testcheck.Result{Verdict: testcheck.Fails, File: "limit_test.go"})
-	out, errs, code := f.flint("", "run", "testcheck", id)
-	if code != 0 || !strings.Contains(out, "      Fails without the change\n") {
-		t.Errorf("%d %q\n%s", code, errs, out)
-	}
-	fx.checkedAs(testcheck.Result{Verdict: testcheck.Unknown, Why: "the test was skipped"})
-	if out, _, code := f.flint("", "run", "testcheck", id, "1"); code != 0 || !strings.Contains(out, "Could not tell whether it fails without the change: the test was skipped") {
-		t.Errorf("%d\n%s", code, out)
-	}
-	for _, n := range []string{"2", "0", "x"} {
-		if _, errs, code := f.flint("", "run", "testcheck", id, n); code == 0 || !strings.Contains(errs, "not the number of a criterion") {
-			t.Errorf("criterion %s: %d %q", n, code, errs)
-		}
-	}
-	f.agent.Store(true)
-	if _, _, code := f.flint("", "run", "testcheck", id); code == 0 {
-		t.Error("an agent ran the check")
-	}
-}

@@ -145,6 +145,13 @@ func (r *Repo) Files(ctx context.Context) ([]string, error) {
 			out = append(out, f)
 		}
 	}
+	if r.git != nil { // without ripgrep, the listing holds ignored files too
+		ignored, err := r.git.Ignored(ctx, out)
+		if err != nil {
+			return nil, err
+		}
+		out = slices.DeleteFunc(out, func(f string) bool { return ignored[f] })
+	}
 	for _, n := range names {
 		if info, err := r.root.Stat(n); err == nil && info.Mode().IsRegular() {
 			out = append(out, n)

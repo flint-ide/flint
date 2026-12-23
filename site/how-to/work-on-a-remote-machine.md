@@ -47,7 +47,7 @@ Everything is checked on the machine: a path is resolved inside the folders the 
 
 ## Language features in remote files
 
-A remote file tab has completion (as you type, or `⌃Space`), hover, **Go to Definition** (`⌘B`, or ⌘-click), **Find References** (`⌥F7`), squiggles for the problems the server reports, and **Format Document** (`⌥⌘L`; also on save when format on save is on), with the same keys and look as a local file.
+A remote file tab has completion (as you type, or `⌃Space`), hover, **Go to Declaration** (`⌘B`, or ⌘-click; on a declaration it shows the usages), **Find Usages** (`⌥F7`), **Peek** (`⌥F12`, `⇧⌥F12`) into files of the same folder, squiggles for the problems the server reports, and **Format Document** (`⌥⌘L`; also on save when format on save is on), with the same keys and look as a local file.
 
 - **The server runs on the machine, in the folder.** It is the one that machine's own Flint would use: the language server named in *its* `languageServers` setting or found on *its* `PATH`, its custom language servers, and the servers of the extensions installed and enabled there. Your computer's settings, extensions and servers play no part. If a server is missing, the status bar says "not installed on <machine>" with the machine's own hint (what to install there).
 - **The status bar** shows the active remote tab's server: "<Language> on <machine>: ready", "starting…", or why there is none.

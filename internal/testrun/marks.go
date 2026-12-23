@@ -111,7 +111,13 @@ func goSubtestName(name string) string {
 var jsTest = regexp.MustCompile(`^(\s*)(describe|suite|context|it|test)(?:\.(?:only|skip|todo|concurrent|each))?\(\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|` + "`([^`$]*)`" + `)`)
 
 func jsMarks(content string) []Mark {
-	marks := []Mark{{Line: 1, Kind: MarkFile}}
+	marks, _ := jsScan(content)
+	return marks
+}
+
+// jsScan is jsMarks with the names each mark is made of, from the outermost suite.
+func jsScan(content string) (marks []Mark, parts [][]string) {
+	marks, parts = []Mark{{Line: 1, Kind: MarkFile}}, [][]string{nil}
 	var open []scope
 	for i, line := range strings.Split(content, "\n") {
 		m := jsTest.FindStringSubmatch(line)
@@ -125,8 +131,9 @@ func jsMarks(content string) []Mark {
 			kind = MarkSuite
 		}
 		marks = append(marks, Mark{Line: i + 1, Kind: kind, Name: join(open, " ")})
+		parts = append(parts, names(open))
 	}
-	return marks
+	return marks, parts
 }
 
 // enter closes scopes indented at least as deep and opens a new one.
@@ -138,12 +145,14 @@ func enter(stack []scope, indent int, name string) []scope {
 	return append(append([]scope(nil), kept...), scope{indent: indent, name: name})
 }
 
-func join(stack []scope, sep string) string {
-	names := make([]string, len(stack))
+func join(stack []scope, sep string) string { return strings.Join(names(stack), sep) }
+
+func names(stack []scope) []string {
+	out := make([]string, len(stack))
 	for i, s := range stack {
-		names[i] = s.name
+		out[i] = s.name
 	}
-	return strings.Join(names, sep)
+	return out
 }
 
 func unescapeJS(s string) string {

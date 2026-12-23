@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -50,17 +51,43 @@ type HeadFile struct {
 // commit.
 func (r *Repo) HeadFiles(ctx context.Context, paths []string) (map[string]HeadFile, error) {
 	files := map[string]HeadFile{}
+	at, err := r.FilesAt(ctx, "HEAD", paths)
+	if err != nil {
+		if r.unborn(err) {
+			return files, nil
+		}
+		return nil, err
+	}
+	for path, f := range at {
+		if strings.HasPrefix(f.Mode, fileMode) { // no link
+			files[path] = f.HeadFile
+		}
+	}
+	return files, nil
+}
+
+// FileAtRev is a file or a link of a commit; Mode is git's ("100644",
+// "100755", or "120000" for a link, whose contents are its target).
+type FileAtRev struct {
+	HeadFile
+	Mode string
+}
+
+// FilesAt are the files and links the commit rev has at the repo-relative
+// paths, or below one that is a folder there. Submodules are left out.
+func (r *Repo) FilesAt(ctx context.Context, rev string, paths []string) (map[string]FileAtRev, error) {
+	if rev == "" || strings.HasPrefix(rev, "-") {
+		return nil, errors.New("invalid revision " + rev)
+	}
+	files := map[string]FileAtRev{}
 	for len(paths) > 0 {
 		n, size := 0, 0
 		for n < len(paths) && (n == 0 || size+len(paths[n]) < maxPathArgs) {
 			size += len(paths[n]) + len(literal(""))
 			n++
 		}
-		out, err := r.git(ctx, append([]string{"ls-tree", "-r", "-l", "-z", "HEAD", "--"}, literals(paths[:n])...)...)
+		out, err := r.git(ctx, append([]string{"ls-tree", "-r", "-l", "-z", rev, "--"}, literals(paths[:n])...)...)
 		if err != nil {
-			if r.unborn(err) {
-				return files, nil
-			}
 			return nil, err
 		}
 		paths = paths[n:]
@@ -68,15 +95,28 @@ func (r *Repo) HeadFiles(ctx context.Context, paths []string) (map[string]HeadFi
 			// <mode> <type> <hash> <size>\t<path>
 			meta, path, ok := strings.Cut(line, "\t")
 			f := strings.Fields(meta)
-			if !ok || len(f) != 4 || f[1] != "blob" || !strings.HasPrefix(f[0], "100") {
-				continue // a link or a submodule
+			if !ok || len(f) != 4 || f[1] != "blob" {
+				continue
 			}
 			if size, err := strconv.ParseInt(f[3], 10, 64); err == nil {
-				files[path] = HeadFile{Hash: f[2], Size: size}
+				files[path] = FileAtRev{HeadFile: HeadFile{Hash: f[2], Size: size}, Mode: f[0]}
 			}
 		}
 	}
 	return files, nil
+}
+
+// WorkFiles lists the files of the work tree git knows or would add: tracked
+// ones (also one deleted from disk) and untracked ones it does not ignore.
+// The paths are slash-separated, relative to the top, sorted, each once.
+func (r *Repo) WorkFiles(ctx context.Context) ([]string, error) {
+	out, err := r.git(ctx, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
+	if err != nil {
+		return nil, err
+	}
+	paths := splitNUL(out)
+	slices.Sort(paths)
+	return slices.Compact(paths), nil
 }
 
 // unborn reports whether err is git saying that HEAD has no commit yet.

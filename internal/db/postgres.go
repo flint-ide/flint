@@ -122,36 +122,6 @@ func (s *pgSession) Query(ctx context.Context, sql string, limit int) (*QueryRes
 	return res, nil
 }
 
-const pgSchemaSQL = `
-SELECT n.nspname, c.relname,
-       CASE c.relkind WHEN 'v' THEN 'view' WHEN 'm' THEN 'materialized view'
-                      WHEN 'f' THEN 'foreign table' ELSE 'table' END,
-       a.attname, format_type(a.atttypid, a.atttypmod)
-FROM pg_class c
-JOIN pg_namespace n ON n.oid = c.relnamespace
-JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
-WHERE c.relkind IN ('r', 'v', 'm', 'f', 'p')
-  AND n.nspname NOT IN ('pg_catalog', 'information_schema')
-  AND n.nspname NOT LIKE 'pg_toast%'
-  AND n.nspname NOT LIKE 'pg_temp%'
-ORDER BY n.nspname, c.relname, a.attnum`
-
-func (s *pgSession) Schema(ctx context.Context) ([]Table, error) {
-	rows, err := s.pool.Query(ctx, pgSchemaSQL)
-	if err != nil {
-		return nil, fmt.Errorf("postgres schema: %w", err)
-	}
-	collected, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (schemaRow, error) {
-		var sr schemaRow
-		err := r.Scan(&sr.schema, &sr.table, &sr.kind, &sr.column, &sr.colType)
-		return sr, err
-	})
-	if err != nil {
-		return nil, fmt.Errorf("postgres schema: %w", err)
-	}
-	return groupTables(collected), nil
-}
-
 // pgDatabasesSQL lists the cluster's databases like pgAdmin does: templates hidden, and
 // databases the user may not CONNECT to (or that refuse connections) marked as such.
 const pgDatabasesSQL = `

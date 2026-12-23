@@ -113,11 +113,11 @@ func TestPostgresDatabasesIntegration(t *testing.T) {
 
 		ctx := context.Background()
 		inA, err := m.Schema(ctx, admin.ID, "flint_it_a", true)
-		if err != nil || !hasTable(inA, "only_in_a") {
+		if err != nil || !hasTable(inA.Tables, "only_in_a") {
 			t.Errorf("Schema(flint_it_a) = %+v, %v", inA, err)
 		}
 		inB, err := m.Schema(ctx, admin.ID, "flint_it_b", true)
-		if err != nil || hasTable(inB, "only_in_a") {
+		if err != nil || hasTable(inB.Tables, "only_in_a") {
 			t.Errorf("Schema(flint_it_b) = %+v, %v (table leaked from flint_it_a)", inB, err)
 		}
 	})
@@ -182,11 +182,11 @@ func clickHouseDatabasesSuite(t *testing.T, env string) {
 
 	ctx := context.Background()
 	here, err := m.Schema(ctx, conn.ID, "flint_it_db", true)
-	if err != nil || !hasTable(here, "only_here") {
+	if err != nil || !hasTable(here.Tables, "only_here") {
 		t.Errorf("Schema(flint_it_db) = %+v, %v", here, err)
 	}
 	def, err := m.Schema(ctx, conn.ID, "", true)
-	if err != nil || hasTable(def, "only_here") {
+	if err != nil || hasTable(def.Tables, "only_here") {
 		t.Errorf("Schema(default) = %+v, %v (other database leaked in)", def, err)
 	}
 }

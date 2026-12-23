@@ -635,6 +635,45 @@ export class HistoryFilter {
 }
 
 /**
+ * Parameter is one argument of a call.
+ */
+export class Parameter {
+    /**
+     * "" when undeclared
+     */
+    "name": string;
+    "type": string;
+    "hasDefault": boolean;
+    "variadic": boolean;
+
+    /** Creates a new Parameter instance. */
+    constructor($$source: Partial<Parameter> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("type" in $$source)) {
+            this["type"] = "";
+        }
+        if (!("hasDefault" in $$source)) {
+            this["hasDefault"] = false;
+        }
+        if (!("variadic" in $$source)) {
+            this["variadic"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Parameter instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Parameter {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Parameter($$parsedSource as Partial<Parameter>);
+    }
+}
+
+/**
  * PlanDetail is a secondary property of a plan node shown when it is expanded.
  */
 export class PlanDetail {
@@ -912,6 +951,109 @@ export class RowEdit {
 }
 
 /**
+ * Schema is the introspection of one database.
+ */
+export class Schema {
+    /**
+     * Tables holds tables and views: the relations autocomplete and the SQL agent see.
+     */
+    "tables": Table[];
+
+    /**
+     * Objects holds everything else the schema tree lists (Postgres only).
+     */
+    "objects": SchemaObject[];
+
+    /** Creates a new Schema instance. */
+    constructor($$source: Partial<Schema> = {}) {
+        if (!("tables" in $$source)) {
+            this["tables"] = [];
+        }
+        if (!("objects" in $$source)) {
+            this["objects"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Schema instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Schema {
+        const $$createField0_0 = $$createType21;
+        const $$createField1_0 = $$createType23;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("tables" in $$parsedSource) {
+            $$parsedSource["tables"] = $$createField0_0($$parsedSource["tables"]);
+        }
+        if ("objects" in $$parsedSource) {
+            $$parsedSource["objects"] = $$createField1_0($$parsedSource["objects"]);
+        }
+        return new Schema($$parsedSource as Partial<Schema>);
+    }
+}
+
+/**
+ * SchemaObject is a non-relation object of a schema.
+ */
+export class SchemaObject {
+    "schema": string;
+    "name": string;
+
+    /**
+     * "function", "procedure", "aggregate" or "sequence"
+     */
+    "kind": string;
+
+    /**
+     * Arguments tells overloads apart; Returns is "" for procedures and sequences.
+     */
+    "arguments": string;
+    "returns": string;
+
+    /**
+     * Parameters is what a call passes, in order (functions and procedures).
+     */
+    "parameters": Parameter[];
+
+    /** Creates a new SchemaObject instance. */
+    constructor($$source: Partial<SchemaObject> = {}) {
+        if (!("schema" in $$source)) {
+            this["schema"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+        if (!("arguments" in $$source)) {
+            this["arguments"] = "";
+        }
+        if (!("returns" in $$source)) {
+            this["returns"] = "";
+        }
+        if (!("parameters" in $$source)) {
+            this["parameters"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SchemaObject instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SchemaObject {
+        const $$createField5_0 = $$createType25;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("parameters" in $$parsedSource) {
+            $$parsedSource["parameters"] = $$createField5_0($$parsedSource["parameters"]);
+        }
+        return new SchemaObject($$parsedSource as Partial<SchemaObject>);
+    }
+}
+
+/**
  * Table is a schema-introspection entry used for autocomplete and the schema tree.
  */
 export class Table {
@@ -923,6 +1065,8 @@ export class Table {
      */
     "kind": string;
     "columns": Column[];
+    "keys": TableKey[];
+    "indexes": TableIndex[];
 
     /** Creates a new Table instance. */
     constructor($$source: Partial<Table> = {}) {
@@ -938,6 +1082,12 @@ export class Table {
         if (!("columns" in $$source)) {
             this["columns"] = [];
         }
+        if (!("keys" in $$source)) {
+            this["keys"] = [];
+        }
+        if (!("indexes" in $$source)) {
+            this["indexes"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -947,11 +1097,111 @@ export class Table {
      */
     static createFrom($$source: any = {}): Table {
         const $$createField3_0 = $$createType15;
+        const $$createField4_0 = $$createType27;
+        const $$createField5_0 = $$createType29;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("columns" in $$parsedSource) {
             $$parsedSource["columns"] = $$createField3_0($$parsedSource["columns"]);
         }
+        if ("keys" in $$parsedSource) {
+            $$parsedSource["keys"] = $$createField4_0($$parsedSource["keys"]);
+        }
+        if ("indexes" in $$parsedSource) {
+            $$parsedSource["indexes"] = $$createField5_0($$parsedSource["indexes"]);
+        }
         return new Table($$parsedSource as Partial<Table>);
+    }
+}
+
+/**
+ * TableIndex is an index (in ClickHouse, a data skipping index).
+ */
+export class TableIndex {
+    "name": string;
+
+    /**
+     * Columns are the key columns in index order; an expression appears as its text.
+     */
+    "columns": string[];
+    "unique": boolean;
+    "primary": boolean;
+    "definition": string;
+
+    /** Creates a new TableIndex instance. */
+    constructor($$source: Partial<TableIndex> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("columns" in $$source)) {
+            this["columns"] = [];
+        }
+        if (!("unique" in $$source)) {
+            this["unique"] = false;
+        }
+        if (!("primary" in $$source)) {
+            this["primary"] = false;
+        }
+        if (!("definition" in $$source)) {
+            this["definition"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TableIndex instance from a string or object.
+     */
+    static createFrom($$source: any = {}): TableIndex {
+        const $$createField1_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("columns" in $$parsedSource) {
+            $$parsedSource["columns"] = $$createField1_0($$parsedSource["columns"]);
+        }
+        return new TableIndex($$parsedSource as Partial<TableIndex>);
+    }
+}
+
+/**
+ * TableKey is a primary key, foreign key or unique constraint.
+ */
+export class TableKey {
+    "name": string;
+
+    /**
+     * "primary key", "foreign key" or "unique"
+     */
+    "kind": string;
+    "columns": string[];
+    "definition": string;
+
+    /** Creates a new TableKey instance. */
+    constructor($$source: Partial<TableKey> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+        if (!("columns" in $$source)) {
+            this["columns"] = [];
+        }
+        if (!("definition" in $$source)) {
+            this["definition"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TableKey instance from a string or object.
+     */
+    static createFrom($$source: any = {}): TableKey {
+        const $$createField2_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("columns" in $$parsedSource) {
+            $$parsedSource["columns"] = $$createField2_0($$parsedSource["columns"]);
+        }
+        return new TableKey($$parsedSource as Partial<TableKey>);
     }
 }
 
@@ -976,3 +1226,13 @@ const $$createType16 = $Create.Array($Create.Any);
 const $$createType17 = $Create.Array($$createType16);
 const $$createType18 = $Create.Array($Create.Any);
 const $$createType19 = $Create.Map($Create.Any, $Create.Any);
+const $$createType20 = Table.createFrom;
+const $$createType21 = $Create.Array($$createType20);
+const $$createType22 = SchemaObject.createFrom;
+const $$createType23 = $Create.Array($$createType22);
+const $$createType24 = Parameter.createFrom;
+const $$createType25 = $Create.Array($$createType24);
+const $$createType26 = TableKey.createFrom;
+const $$createType27 = $Create.Array($$createType26);
+const $$createType28 = TableIndex.createFrom;
+const $$createType29 = $Create.Array($$createType28);

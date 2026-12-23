@@ -1,7 +1,8 @@
 import type { DropdownItem } from '../../../components/ui/Dropdown'
-import type { Column, Connection, DatabaseInfo, Table } from '../../../api/backend'
+import type { Column, Connection, DatabaseInfo, SchemaObject, Table } from '../../../api/backend'
 import { connectionUrl, countQuery, previewQuery, qualifiedTable, quoteIdent } from '../lib/databases'
 import {
+  callStatement,
   databaseSizeQuery,
   ddlStatement,
   deleteStatement,
@@ -9,6 +10,7 @@ import {
   dropStatement,
   indexesQuery,
   insertStatement,
+  isCallable,
   nullRowsQuery,
   selectStatement,
   tableSizeQuery,
@@ -111,6 +113,16 @@ export function tableMenu(driver: string, t: Table, a: TableMenuActions): Dropdo
     { type: 'separator' },
     ...(isView ? [] : [{ label: 'Truncate…', hint: 'opens in console', danger: true, onSelect: () => a.query(truncateStatement(driver, t)) }]),
     { label: 'Drop…', hint: 'opens in console', danger: true, onSelect: () => a.query(dropStatement(driver, t)) },
+  ]
+}
+
+export function objectMenu(driver: string, o: SchemaObject, a: Copy & Query): DropdownItem[] {
+  return [
+    ...(isCallable(o)
+      ? [{ label: 'Call…', hint: 'opens in console', onSelect: () => a.query(callStatement(o)) }, { type: 'separator' as const }]
+      : []),
+    { label: 'Copy Name', onSelect: () => a.copy(o.name) },
+    { label: 'Copy Qualified Name', onSelect: () => a.copy(qualifiedTable(driver, o)) },
   ]
 }
 

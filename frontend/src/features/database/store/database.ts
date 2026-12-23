@@ -1,10 +1,12 @@
 import { createStore } from '../../../lib/store'
-import { Database, errorMessage, type Connection, type DatabaseInfo, type Table } from '../../../api/backend'
+import { Database, errorMessage, type Connection, type DatabaseInfo, type SchemaObject, type Table } from '../../../api/backend'
 import { isSchemaKeyOf, schemaKey } from '../lib/databases'
 import { confirmAction, showToast } from '../../../store/dialog'
 
 interface SchemaEntry {
   tables: Table[]
+  /** Functions, sequences etc.: only the schema tree lists them. */
+  objects: SchemaObject[]
   loading: boolean
   error: string | null
 }
@@ -83,17 +85,17 @@ export const useDatabase = createStore<DatabaseState>((set, get) => ({
     const current = get().schemas[key]
     if (current?.loading || (current && !current.error && !refresh)) return
     set((s) => ({
-      schemas: { ...s.schemas, [key]: { tables: current?.tables ?? [], loading: true, error: null } },
+      schemas: { ...s.schemas, [key]: { tables: current?.tables ?? [], objects: current?.objects ?? [], loading: true, error: null } },
     }))
     const stale = () => !get().schemas[key]
     try {
-      const tables = (await Database.Schema(connId, database, refresh)) ?? []
+      const { tables, objects } = await Database.Schema(connId, database, refresh)
       if (stale()) return
-      set((s) => ({ schemas: { ...s.schemas, [key]: { tables, loading: false, error: null } } }))
+      set((s) => ({ schemas: { ...s.schemas, [key]: { tables, objects, loading: false, error: null } } }))
     } catch (err) {
       if (stale()) return
       set((s) => ({
-        schemas: { ...s.schemas, [key]: { tables: [], loading: false, error: errorMessage(err) } },
+        schemas: { ...s.schemas, [key]: { tables: [], objects: [], loading: false, error: errorMessage(err) } },
       }))
     }
   },

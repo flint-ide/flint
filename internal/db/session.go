@@ -20,8 +20,8 @@ type DatabaseInfo struct {
 // session is an open connection pool to one database.
 type session interface {
 	Query(ctx context.Context, sql string, limit int) (*QueryResult, error)
-	// Schema introspects the tables of the session's database.
-	Schema(ctx context.Context) ([]Table, error)
+	// Schema introspects the session's database.
+	Schema(ctx context.Context) (Schema, error)
 	// Databases lists every database on the server.
 	Databases(ctx context.Context) ([]DatabaseInfo, error)
 	Ping(ctx context.Context) error

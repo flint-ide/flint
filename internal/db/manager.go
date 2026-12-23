@@ -40,7 +40,7 @@ type Manager struct {
 
 	mu       sync.Mutex
 	sessions map[sessionKey]session
-	schemas  map[sessionKey][]Table
+	schemas  map[sessionKey]Schema
 	running  map[string]context.CancelFunc
 	// active counts calls currently using each pool; lastUsed is when the last one ended.
 	// Only pools with no active calls and a lastUsed are ever evicted.
@@ -67,7 +67,7 @@ func NewManager(store *Store) *Manager {
 		open:     openSession,
 		now:      time.Now,
 		sessions: map[sessionKey]session{},
-		schemas:  map[sessionKey][]Table{},
+		schemas:  map[sessionKey]Schema{},
 		running:  map[string]context.CancelFunc{},
 		active:   map[sessionKey]int{},
 		lastUsed: map[sessionKey]time.Time{},
@@ -163,11 +163,11 @@ func (m *Manager) Cancel(queryID string) {
 	}
 }
 
-// Schema returns the (cached unless refresh) tables of one database of a connection.
-func (m *Manager) Schema(ctx context.Context, connID, database string, refresh bool) ([]Table, error) {
+// Schema returns the (cached unless refresh) schema of one database of a connection.
+func (m *Manager) Schema(ctx context.Context, connID, database string, refresh bool) (Schema, error) {
 	conn, ok := m.store.Get(connID)
 	if !ok {
-		return nil, fmt.Errorf("unknown connection %q", connID)
+		return Schema{}, fmt.Errorf("unknown connection %q", connID)
 	}
 	key := keyFor(conn, database)
 	m.mu.Lock()
@@ -183,23 +183,21 @@ func (m *Manager) Schema(ctx context.Context, connID, database string, refresh b
 	}
 	sess, _, release, err := m.acquire(ctx, conn, database)
 	if err != nil {
-		return nil, err
+		return Schema{}, err
 	}
 	defer release()
-	tables, err := sess.Schema(ctx)
+	schema, err := sess.Schema(ctx)
 	if err != nil {
-		return nil, err
+		return Schema{}, err
 	}
-	if tables == nil {
-		tables = []Table{}
-	}
+	schema = schema.complete()
 	m.mu.Lock()
 	// A profile change while introspecting may have re-pointed key's default database.
 	if m.generation[connID] == gen {
-		m.schemas[key] = tables
+		m.schemas[key] = schema
 	}
 	m.mu.Unlock()
-	return tables, nil
+	return schema, nil
 }
 
 // Databases lists the databases on the connection's server, read through its default database.

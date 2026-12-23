@@ -18,6 +18,7 @@ type fakeSession struct {
 	schemaCalls int
 	closed      bool
 	tables      []Table
+	objects     []SchemaObject
 	databases   []DatabaseInfo
 	queryErr    error
 	block       bool
@@ -40,11 +41,11 @@ func (f *fakeSession) Query(ctx context.Context, sql string, limit int) (*QueryR
 	return &QueryResult{Command: "SELECT 1", Rows: [][]any{{int64(1)}}}, nil
 }
 
-func (f *fakeSession) Schema(context.Context) ([]Table, error) {
+func (f *fakeSession) Schema(context.Context) (Schema, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.schemaCalls++
-	return f.tables, nil
+	return Schema{Tables: f.tables, Objects: f.objects}, nil
 }
 
 func (f *fakeSession) Databases(context.Context) ([]DatabaseInfo, error) {
@@ -195,19 +196,19 @@ func TestManagerSchemaCachingAndInvalidate(t *testing.T) {
 	m, conn, fake := newTestManager(t, pgConn())
 	ctx := context.Background()
 
-	tables, err := m.Schema(ctx, conn.ID, "", false)
+	schema, err := m.Schema(ctx, conn.ID, "", false)
 	if err != nil {
 		t.Fatalf("Schema() error = %v", err)
 	}
-	if tables == nil || len(tables) != 0 {
-		t.Errorf("nil schema should become empty slice, got %#v", tables)
+	if tables := schema.Tables; tables == nil || len(tables) != 0 || schema.Objects == nil {
+		t.Errorf("nil schema should become empty slices, got %#v", schema)
 	}
 	fake.tables = []Table{{Schema: "public", Name: "t"}}
-	if tables, _ = m.Schema(ctx, conn.ID, "", false); len(tables) != 0 || fake.schemaCalls != 1 {
-		t.Errorf("cached call hit session: calls=%d tables=%v", fake.schemaCalls, tables)
+	if schema, _ = m.Schema(ctx, conn.ID, "", false); len(schema.Tables) != 0 || fake.schemaCalls != 1 {
+		t.Errorf("cached call hit session: calls=%d schema=%v", fake.schemaCalls, schema)
 	}
-	if tables, _ = m.Schema(ctx, conn.ID, "", true); len(tables) != 1 || fake.schemaCalls != 2 {
-		t.Errorf("refresh: calls=%d tables=%v", fake.schemaCalls, tables)
+	if schema, _ = m.Schema(ctx, conn.ID, "", true); len(schema.Tables) != 1 || fake.schemaCalls != 2 {
+		t.Errorf("refresh: calls=%d schema=%v", fake.schemaCalls, schema)
 	}
 
 	m.Invalidate(conn.ID)

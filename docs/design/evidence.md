@@ -48,7 +48,7 @@ Everything else is at most a claim. That includes a review step's verdict (anoth
 
 ### Is it still the same code?
 
-Just before a script step runs, Flint takes a fingerprint of the task's worktree: the commit the branch left its base at, and a hash over the path and content of every file that differs from that commit (commits, uncommitted edits and new files that are not ignored). It is taken again when the script ends, and again when the gate is read.
+Just before a script step runs, Flint takes a fingerprint of the task's worktree: the commit the branch left its base at, and a hash over the path and content of every file that differs from that commit (commits, uncommitted edits and new files that are not ignored). It is taken again when the script ends, and again when the gate is read. Every script step has one, also in a run without criteria: a [pull request](pull-request-evidence.md) says whether its result is about the code it offers.
 
 - Committing what was tested does not change it. Neither do new commits on the base branch.
 - Any other edit, a merge of the base into the task, or a rebase does: *out of date*.
@@ -186,7 +186,7 @@ They live in the text on purpose. The file stays readable, `flint-project.json` 
 
 ## State
 
-All keys are new and left out when empty, so an old run loads and a run without criteria is stored byte for byte as before (`compat_test.go`):
+All keys are new and left out when empty, so an old run loads (`compat_test.go`); a run without criteria gets only `Record.code`:
 
 - `Run.criteria`, `Run.criteriaCut`: the list, and how many more there were.
 - `Record.evidence`: what an agent step reported, `{criterion, kind, text}`.

@@ -47,6 +47,7 @@ import {
   profileTestsInFile,
   profileTestsInPackage,
 } from '../store/profile'
+import { clearCoverage, coverChangedPackages, coverTestsInFile, coverTestsInPackage, coverable, isGoFile, useCoverage } from '../store/coverage'
 import {
   configKey,
   editRunConfig,
@@ -88,6 +89,7 @@ export function registerFeatureCommands(): () => void {
   return registerCommands([
     ...previewCommands(),
     ...runCommands(),
+    ...coverageCommands(),
     ...profileCommands(),
     ...gitCommands(),
     ...mergeCommands(),
@@ -257,6 +259,33 @@ function runCommands(): Command[] {
       id: 'run.fixExitWithAgent', title: 'Fix Failed Run with Agent', category: 'Agent', keywords: 'claude codex exit code crash build',
       when: () => !!fixableRunKey(), run: () => fixRunExitWithAgent(),
     },
+  ]
+}
+
+/** The diff tab in front, when it shows the work tree. */
+function workingDiff() {
+  const { tabs, activeId } = useEditor.getState()
+  const tab = tabs.find((t) => t.id === activeId)
+  return tab?.kind === 'diff' && !tab.rev ? tab : undefined
+}
+
+function coverageCommands(): Command[] {
+  const goTestFile = () => coverable(filePath())
+  return [
+    { id: 'coverage.file', title: 'Run Tests in File with Coverage', category: 'Run', keywords: 'go cover', when: goTestFile, run: () => coverTestsInFile(filePath()!) },
+    {
+      id: 'coverage.package', title: 'Run Package Tests with Coverage', category: 'Run', keywords: 'go cover directory folder',
+      when: () => isGoFile(filePath()), run: () => coverTestsInPackage(filePath()!),
+    },
+    {
+      id: 'coverage.changed', title: 'Run Tests of Changed Go Packages with Coverage', category: 'Run', keywords: 'go cover diff review commit',
+      when: () => !!(workingDiff() ?? useGit.getState().root),
+      run: () => {
+        const diff = workingDiff()
+        return coverChangedPackages(diff?.repoRoot ?? useGit.getState().root!, diff?.baseRev)
+      },
+    },
+    { id: 'coverage.clear', title: 'Clear Coverage', category: 'Run', keywords: 'go cover hide', when: () => !!useCoverage.getState().summary, run: () => clearCoverage() },
   ]
 }
 

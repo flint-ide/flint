@@ -2055,6 +2055,25 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   background: color-mix(in srgb, var(--git-deleted) 30%, transparent);
 }
 
+/* Coverage bars. The line's bar is thin when it ran and wide when it didn't, so the two
+   differ without color; like blame, the column takes no room while there is none. */
+.cm-coverage-gutter .cm-gutterElement {
+  padding: 0 !important;
+}
+.cm-coverage {
+  display: block;
+  box-sizing: border-box;
+  width: 6px;
+  height: 100%;
+  border-left: 2px solid color-mix(in srgb, var(--ok) 60%, transparent);
+}
+.cm-coverage.uncovered {
+  border-left: 4px solid var(--danger);
+}
+.cm-coverage.partial {
+  border-left: 4px solid var(--warn);
+}
+
 .cm-git-gutter {
   /* 8px to click on, 4px painted; the negative margins keep the text where it was. */
   width: 8px;

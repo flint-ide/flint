@@ -46,6 +46,7 @@ test flint/internal/completions
 skip flint/internal/config - tests assert Unix file modes and use HOME
 test flint/internal/conpty
 test flint/internal/console
+skip flint/internal/coverage - tests not yet run on Windows (candidates for a later widening)
 test flint/internal/daemon
 skip flint/internal/dap - tests run sh and Unix debug adapters
 skip flint/internal/db - tests assert Unix file modes

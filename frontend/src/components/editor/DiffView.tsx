@@ -14,6 +14,10 @@ import { foldsClearOf, placeThreads, type Anchor } from '../../lib/prReview'
 import { ThreadLayout, setThreadAnchors, threadDecorations } from '../../lib/prThreadWidgets'
 import { findingThreads, type PlacedFinding } from '../../lib/agentReview'
 import { cancelReview, reviewChanges, useAgentReview } from '../../store/agentReview'
+import { coverageGutter } from '../../lib/coverageGutter'
+import { changedCoverage, type ChangedCoverage } from '../../lib/coverage'
+import { coverChangedPackages, isGoFile, testUncoveredWithAgent } from '../../store/coverage'
+import { modifierName } from '../../lib/platform'
 import { FindingCard } from '../review/FindingCard'
 
 const COLLAPSE = { margin: 3, minSize: 6 }
@@ -38,6 +42,7 @@ export function DiffView({ tab }: { tab: DiffTab }) {
   const [error, setError] = useState<string | null>(null)
   const [language, setLanguage] = useState<Extension>([])
   const [version, setVersion] = useState(0)
+  const [coverage, setCoverage] = useState<ChangedCoverage | null>(null)
   // Fixed revisions never change: only a working-tree side follows saves, and only a
   // HEAD base follows commits (a commit diff must not refetch on every git event).
   const working = !tab.rev
@@ -96,6 +101,7 @@ export function DiffView({ tab }: { tab: DiffTab }) {
   useEffect(() => {
     if (!left.current || !right.current || !sides || sides.note) return
     const { base, current, hunks } = sides
+    setCoverage(null) // the new editor reports its own
     folds.current = foldsClearOf(foldsFor(hunks, base.split('\n').length, COLLAPSE), anchorsNow.current)
     const views: EditorView[] = []
     // Unfolding must happen on both sides at once or they drift apart.
@@ -110,7 +116,7 @@ export function DiffView({ tab }: { tab: DiffTab }) {
       new EditorView({
         parent: right.current,
         doc: current,
-        extensions: [baseExtensions(), language, readOnly, diffSide('b', hunks, folds.current, expand), threadDecorations('b', layout, anchorsNow.current)],
+        extensions: [baseExtensions(), language, readOnly, coverageGutter(tab.path, (marks) => setCoverage(changedCoverage(marks, hunks))), diffSide('b', hunks, folds.current, expand), threadDecorations('b', layout, anchorsNow.current)],
       }),
     )
     layout.views = views
@@ -118,7 +124,7 @@ export function DiffView({ tab }: { tab: DiffTab }) {
       layout.views = []
       views.forEach((v) => v.destroy())
     }
-  }, [sides, language, layout])
+  }, [sides, language, layout, tab.path])
 
   // Findings placed anew or dismissed: same editors, new widgets.
   useEffect(() => {
@@ -142,6 +148,26 @@ export function DiffView({ tab }: { tab: DiffTab }) {
         <span className="truncate" title={tab.path}>{rel}</span>
         <span className="muted">{tab.label ?? (tab.rev ? tab.rev.slice(0, 7) : 'Working tree')}</span>
         <span className="fui-grow" />
+        {coverage && coverage.total > 0 && (
+          <span className="muted" title="Changed lines with statements that the last test run with coverage ran">
+            {coverage.covered} of {coverage.total} changed lines tested
+          </span>
+        )}
+        {working && coverage && coverage.uncovered.length > 0 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={(e) => void testUncoveredWithAgent(tab.path, coverage.uncovered, e.altKey)}
+            title={`Ask the agent for tests of the changed lines no test runs (${modifierName('Alt')}-click sends right away)`}
+          >
+            ✦ Add tests
+          </Button>
+        )}
+        {working && isGoFile(tab.path) && (
+          <Button variant="ghost" size="sm" onClick={() => void coverChangedPackages(tab.repoRoot, tab.baseRev)} title="Run the tests of every changed Go package with coverage">
+            Coverage
+          </Button>
+        )}
         {reviewable && (reviewing
           ? <Button variant="ghost" size="sm" onClick={cancelReview} title="Stop the agent">Reviewing… Cancel</Button>
           : <Button variant="ghost" size="sm" onClick={() => void reviewChanges(tab.path)} title="Let the agent review this file and the other changes in the Commit panel's scope">✦ Review</Button>)}

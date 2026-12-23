@@ -442,6 +442,18 @@ PR review inside the IDE through GitHub's REST and GraphQL APIs (`internal/githu
 - **Fix with agent** on the *Tests* tab hands the failed tests (name, location, the last 40 lines of each one's output) to the agent; a run that fails without a failed test (a build error, a panic in `TestMain`, a crashed runner) gets the same button with the run-exit prompt (the test request, how it ended, the output's end).
 - Go: `go test -json`, parsed in Go. JS: `node --test --test-reporter=tap` (also through the repository's `test` script, `webbuild --test`). Other runners (jest, vitest) run through the `test` script and report only the exit code.
 
+### Test coverage (Go)
+
+- "Run Tests in File with Coverage", "Run Package Tests with Coverage" and "Run Tests of Changed Go Packages with Coverage" (palette; the first two also in the ▶ menu in the title bar, on right-click of a gutter ▶, there for a single test too, and *Run Tests with Coverage* in the file tree menu) run `go test -coverprofile` in the *Tests* tab. Each package is covered by its own tests, as `go test -cover` counts it.
+- "Changed packages" are the packages of the Go files changed since `HEAD`, untracked ones included; with a diff in front, since the diff's base. Deleted packages, `testdata` and `vendor` are left out. Changes in several Go modules are refused with their names, because `go test` runs one module at a time.
+- Bars next to the line numbers of `.go` files, in the editor and on the right side of a diff: thin green for a line the tests ran, wide red for one they didn't, wide yellow for one that ran in part. Lines without statements have none.
+- The marks follow edits: a line changed since the tests ran loses its bar until the next run. A file saved while the tests ran has a percentage but no bars.
+- A diff's toolbar says how many of the changed lines the tests ran, runs the changed packages (**Coverage**), and **✦ Add tests** puts a request for tests of the untested changed lines (at most 20 ranges named, the file attached) into the chat draft.
+- **Coverage 78.3%** in the *Tests* tab opens the files, least covered first, and "Clear Coverage". The percentage is rounded down.
+- The report of the latest run is kept in memory (sources up to 64 MiB in all, 2 MiB per file); the profile is written to a temporary directory and deleted once read.
+- Code: `internal/coverage`, `internal/testrun/coverage.go`, `api_coverage.go`, `frontend/src/lib/{coverage,coverageGutter}.ts`, `frontend/src/store/coverage.ts`.
+- Not yet: JavaScript and Python, coverage across packages (`-coverpkg`), pull request diffs, coverage for agents' `run_tests`.
+
 ### Debugger
 
 - Go through Delve (`dlv dap`), Python through debugpy (`python -m debugpy.adapter`, on stdio), JavaScript and TypeScript through js-debug's DAP server (`dapDebugServer.js`, over a loopback TCP port, one child session per Node process it starts); the DAP client is written in Go (`internal/dap`). Extensions can add more (`contributes.debuggers`).

@@ -1,6 +1,6 @@
 # Run, debug and test
 
-This guide covers run configurations, running tests from the gutter, the debugger (Go, Python, JavaScript and TypeScript) and Go profiling with a flame graph.
+This guide covers run configurations, running tests from the gutter, Go test coverage, the debugger (Go, Python, JavaScript and TypeScript) and Go profiling with a flame graph.
 
 ## Run configurations
 
@@ -98,6 +98,16 @@ Command palette entries: "Run Tests in File", "Run Package Tests", "Rerun Failed
 | Go | `go test -json` | Yes |
 | JavaScript / TypeScript | `node --test` (also through the repository's `test` script) | Yes |
 | Other runners (jest, vitest) | Through the `test` script | Exit code only |
+
+## Test coverage (Go)
+
+Coverage shows which lines your tests ran, which is most useful for code an agent has just written.
+
+1. Open a diff from the Commit panel and click **Coverage**, or choose "Run Tests of Changed Go Packages with Coverage" in the palette. For a single test, file or package, right-click a gutter ▶ or use the ▶ menu in the title bar.
+2. When the run ends, Go files show a bar next to the line numbers, in the editor and in the diff: thin green for lines the tests ran, wide red for lines they didn't, wide yellow for lines that ran only in part.
+3. The diff's toolbar says how many of the changed lines were tested. **✦ Add tests** writes a request for the missing tests into the agent chat; you review it before you send it.
+
+**Coverage 78.3%** in the Tests tab lists the files, the least covered first, and has "Clear Coverage". When you edit a line, its bar disappears until you run the tests again. Each package is covered by its own tests only, as with `go test -cover`.
 
 ## Debugger
 

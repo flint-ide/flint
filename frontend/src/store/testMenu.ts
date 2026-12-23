@@ -3,6 +3,7 @@
 import type { DropdownItem } from '../components/ui/Dropdown'
 import { testLang, type TestMark } from '../lib/testFiles'
 import { openContextMenu } from './contextMenu'
+import { coverTestAt, coverTestsInFile, coverTestsInPackage } from './coverage'
 import { debugTestMark } from './debug'
 import { profileTestAt, profileTestsInFile, profileTestsInPackage } from './profile'
 import { runTestAt, runTestsInFile, runTestsInPackage } from './run'
@@ -22,6 +23,8 @@ function testMarkItems(path: string, mark: TestMark): DropdownItem[] {
       ...(go
         ? ([
             { type: 'separator' },
+            { label: `Run Tests in ${file} with Coverage`, onSelect: () => void coverTestsInFile(path) },
+            { label: 'Run Package Tests with Coverage', onSelect: () => void coverTestsInPackage(path) },
             { label: `Profile Tests in ${file}`, hint: 'CPU + memory', onSelect: () => void profileTestsInFile(path) },
             { label: 'Profile Package Tests', onSelect: () => void profileTestsInPackage(path) },
           ] satisfies DropdownItem[])
@@ -33,6 +36,7 @@ function testMarkItems(path: string, mark: TestMark): DropdownItem[] {
     { label: `Debug ${mark.name}`, hint: go ? undefined : 'js-debug', onSelect: () => debugTestMark(path, mark) },
     ...(go
       ? ([
+          { label: `Run ${mark.name} with Coverage`, onSelect: () => void coverTestAt(path, mark.name) },
           { label: `Profile ${mark.name}`, hint: 'CPU + memory', onSelect: () => void profileTestAt(path, mark.name) },
         ] satisfies DropdownItem[])
       : []),

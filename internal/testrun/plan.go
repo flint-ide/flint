@@ -52,16 +52,7 @@ type Plan struct {
 func (p Plan) NewParser() Parser {
 	switch p.Format {
 	case FormatGoJSON:
-		root, module := p.Root, p.module
-		return NewGoParser(p.Cwd, func(importPath string) string {
-			if importPath == module {
-				return root
-			}
-			if rel, ok := strings.CutPrefix(importPath, module+"/"); ok {
-				return filepath.Join(root, filepath.FromSlash(rel))
-			}
-			return ""
-		})
+		return NewGoParser(p.Cwd, p.PackageDir)
 	case FormatTAP:
 		return NewTAPParser(p.Root)
 	}

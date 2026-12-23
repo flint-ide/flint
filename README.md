@@ -96,15 +96,15 @@ The full reference, with every detail and all keyboard shortcuts, is in [docs/FE
 - Import your settings, shortcuts and color theme from VS Code, Cursor or VSCodium
 - Restricted Mode for folders you have not trusted yet
 - Local diagnostics log and a Report an Issue command; no telemetry
-- A notice when a new release is out (one anonymous request to GitHub a day, can be turned off; nothing is downloaded or installed for you)
+- A notice when a new release is out (one anonymous request to GitHub a day, can be turned off). On supported macOS installs the signed update is downloaded in the background and installed only when you choose it
 
 ## Install
 
 ### Download
 
-Download the latest `.dmg` (or `.zip`) from [GitHub Releases](https://github.com/flint-ide/flint/releases) and drag Flint to Applications. Release builds are universal (Apple silicon and Intel) and come with SHA-256 checksums.
+Download the latest `.dmg` (or `.zip`) from [GitHub Releases](https://github.com/flint-ide/flint/releases) and drag Flint to Applications. Release builds are universal (Apple silicon and Intel) and come with SHA-256 checksums and [build provenance](site/installation.md#verify-the-checksum).
 
-Release builds are ad-hoc signed unless they are notarized. On first launch macOS may refuse to open the app: right-click Flint in Applications, choose **Open**, then confirm. You only need to do this once.
+Release builds are ad-hoc signed unless they are notarized. On first launch macOS may refuse to open the app: try to open it once, then go to **System Settings ▸ Privacy & Security**, click **Open Anyway** next to the message about Flint, and confirm. You only need to do this once.
 
 ### Build from source
 

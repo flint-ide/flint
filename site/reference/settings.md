@@ -64,7 +64,7 @@ The file is readable only by your user. It never contains secrets: database pass
     "codex": { "path": "", "model": "", "args": ["-c", "model_reasoning_effort=high"], "tiers": { "strong": "gpt-5-codex" } }
   },
   "customAgents": [
-    { "id": "gemini", "name": "Gemini CLI", "command": "gemini", "args": ["--experimental-acp"] }
+    { "id": "gemini", "name": "Gemini CLI", "command": "gemini", "args": ["--acp"] }
   ],
   "languageServers": {
     "python": { "disabled": false, "command": "pylsp", "args": [] },
@@ -259,7 +259,7 @@ Each entry is an agent Flint starts and talks to over the [Agent Client Protocol
 | `id` | string | required | Names the agent in menus and in `defaultAgent`. Lowercase letters, digits and dashes, starting with a letter, up to 32 characters; not `claude` or `codex`; unique. |
 | `name` | string | `""` | Shown in Settings. Empty shows the id. Up to 64 characters, no control characters or surrounding spaces. |
 | `command` | string | required | The executable: a command name looked up on your login shell's `PATH`, or an absolute path. A path relative to the folder, or one starting with `-`, is refused. |
-| `args` | array of strings | `[]` | Arguments that start the CLI in its ACP mode, for example `["--experimental-acp"]` for `gemini` or `["acp"]` for `opencode`. At most 32, each non-empty, single-line and up to 512 characters. |
+| `args` | array of strings | `[]` | Arguments that start the CLI in its ACP mode, for example `["--acp"]` for `gemini` or `["acp"]` for `opencode`. At most 32, each non-empty, single-line and up to 512 characters. |
 
 At most 16 custom agents. When the file is loaded, an invalid entry is dropped as a whole (half an entry could start the wrong command), as is a second entry with the same id; a `defaultAgent` that pointed at a dropped entry falls back to the first installed agent.
 

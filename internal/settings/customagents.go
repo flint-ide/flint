@@ -25,7 +25,7 @@ type CustomAgent struct {
 	// Command is the executable: a bare name looked up on the login PATH or
 	// an absolute path, never one relative to the project.
 	Command string `json:"command"`
-	// Args start the CLI in ACP mode (for example "--experimental-acp").
+	// Args start the CLI in ACP mode (for example "--acp").
 	Args []string `json:"args"`
 }
 

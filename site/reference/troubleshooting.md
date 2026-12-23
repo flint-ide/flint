@@ -6,10 +6,7 @@ Solutions to common problems. If yours isn't here, see [Report a problem](../how
 
 **Symptom:** macOS says Flint can't be opened, or that it can't check it for malicious software.
 
-Release builds that aren't notarized are blocked by Gatekeeper on first launch. Either:
-
-- right-click Flint in Applications, choose **Open**, and confirm; or
-- try to open it once, then go to **System Settings ▸ Privacy & Security** and click **Open Anyway**.
+Release builds that aren't notarized are blocked by Gatekeeper on first launch. Try to open Flint once, then go to **System Settings ▸ Privacy & Security**, click **Open Anyway** next to the message about Flint, and confirm. (Right-click ▸ **Open** works on macOS 14 and earlier only.)
 
 You only need to do this once per version. See [Installation](../installation.md#first-launch).
 

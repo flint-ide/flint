@@ -26,6 +26,12 @@ shasum -a 256 -c SHA256SUMS.txt
 
 The file you downloaded should be reported as `OK`. A line for the file you did not download (for example the `.zip` when you took the `.dmg`) reports that it is missing; you can ignore it.
 
+Releases also carry build provenance: a signed statement of which commit and workflow of this repository made the file. With the [GitHub CLI](https://cli.github.com) you can check it:
+
+```bash
+gh attestation verify Flint-vX.Y.Z-macos-universal.dmg --repo flint-ide/flint
+```
+
 ## Homebrew
 
 > **Note:** The Homebrew cask is not published yet. These commands will work once the `flint-ide/homebrew-tap` tap exists and a notarized release has been published after it (only notarized releases go to Homebrew); until then, use the download above.
@@ -133,10 +139,10 @@ What it needs on the machine: `git`, and the agent CLIs you use (`claude`, `code
 
 Release builds are notarized only when the project's signing keys are configured; otherwise they are ad-hoc signed and macOS may refuse to open the app the first time. If you see a warning that Flint cannot be opened:
 
-1. In Finder, open Applications, right-click Flint and choose **Open**.
-2. Confirm with **Open** in the dialog.
+1. Close the warning, open **System Settings ▸ Privacy & Security** and scroll down to the message about Flint.
+2. Click **Open Anyway** and confirm with **Open**.
 
-Alternatively, try to open Flint once, then go to **System Settings ▸ Privacy & Security**, scroll to the message about Flint and click **Open Anyway**.
+On macOS 14 and earlier you can also right-click Flint in Applications, choose **Open** and confirm. macOS 15 removed that way.
 
 You only need to do this once per installed version.
 

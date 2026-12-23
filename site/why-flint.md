@@ -85,9 +85,9 @@ A rough guide, from Flint's point of view. Every tool here is good at what it wa
 
 | | Strength | Where Flint differs |
 |---|---|---|
-| **VS Code + an AI extension** | Huge extension ecosystem, every language | Flint is agent-first rather than an extension on top, gives agents the IDE's context, and uses a fraction of the memory. |
-| **Cursor, Windsurf** | Polished AI editing and Tab completion | They come with their own AI subscription and models; Flint drives the agents you already use and adds the work around them (workflows with approval gates, the project board, review, tasks, infrastructure). |
-| **Zed** | Very fast native editor with its own agent panel and ACP support | Flint focuses on everything around the agent: Git review the IntelliJ way, databases, HTTP, Kubernetes, AWS, debugging, failures handed to the agent. |
+| **VS Code + an AI extension** | Huge extension ecosystem, every language, and agents such as Claude and Codex built in | Flint is agent-first rather than an extension on top, gives agents the IDE's context, and uses a fraction of the memory. |
+| **Grok Build (formerly Cursor), Devin Desktop (formerly Windsurf)** | Polished AI editing and Tab completion | They come with their own AI subscription and models; Flint drives the agents you already use and adds the work around them (workflows with approval gates, the project board, review, tasks, infrastructure). |
+| **Zed** | Very fast native editor with its own agent, other agents over ACP and in terminals, and parallel threads in worktrees | Flint focuses on everything around the agent: Git review the IntelliJ way, databases, HTTP, Kubernetes, AWS, debugging, failures handed to the agent. |
 | **JetBrains IDEs** | Deep refactoring and language intelligence | Flint is lighter and starts in a fraction of the time, and it is built around coding agents. |
 | **An agent in a terminal** | Nothing to install, works anywhere | Flint gives the same agent the IDE's context and gives you written workflows with approval gates, a project board, and the review, run and infrastructure tools around it. |
 

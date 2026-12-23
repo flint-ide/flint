@@ -35,7 +35,7 @@ func (t *TaskAPI) cliCommands() []cli.Command {
 				if err != nil {
 					return cli.Result{}, err
 				}
-				return cli.Result{Text: taskText(v), JSON: v}, nil
+				return cli.Result{Text: taskText(v) + t.stuckLines(v.ID), JSON: v}, nil
 			},
 		},
 		{
@@ -298,6 +298,17 @@ func (t *TaskAPI) cliView(id string) (TaskView, error) {
 	views := []TaskView{t.view(ctx, r, task)}
 	t.addUsage(views)
 	return views[0], nil
+}
+
+// stuckLines says what may mean that an agent of the task is stuck.
+func (t *TaskAPI) stuckLines(id string) string {
+	text := ""
+	for _, s := range (&AgentChatAPI{app: t.app}).Stuck() {
+		if slices.Contains(s.Tasks, id) {
+			text += "Notice:   the agent " + s.Text + "\n"
+		}
+	}
+	return text
 }
 
 func taskText(v TaskView) string {

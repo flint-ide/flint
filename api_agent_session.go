@@ -54,6 +54,7 @@ func (a *App) agentEvent(e as.Event) {
 	a.emit(eventAgentEvent, e)
 	a.observeTaskStart(e)          // before the tracker moves the queue (tasks_queue.go)
 	a.tasks.Observe(e)             // agent tasks follow their chats (tasks_state.go)
+	a.observeProgress(e)           // "ran it 6 times with the same result" (progress_state.go)
 	a.observeChat(e)               // states and output for orchestration, notices (chat_notify.go)
 	a.transcript.Load().observe(e) // flint chat show (chat_transcript.go)
 	a.featureChatEvent(e)          // local history, agent blame (chat_events.go)

@@ -52,6 +52,7 @@ type usageChat struct {
 	// profile is a defined agent's profile (its turn limit and budget); nil
 	// for none.
 	profile *as.Profile
+	edits   bool // its agent may edit files
 	// turnsBefore are the turns usage.json holds for chat when it was bound
 	// (a resumed chat's earlier turns).
 	turnsBefore int

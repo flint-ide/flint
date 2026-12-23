@@ -195,6 +195,7 @@ export function followWorkflows(): () => void {
     EventsOn('workflows:changed', scheduleRuns),
     // A step's chat asked or got an answer: the run view shows the question (StepView.question).
     EventsOn('chat:questions', scheduleRuns),
+    EventsOn('chat:stuck', scheduleRuns), // StepView.stuck
     EventsOn('fs:changed', (paths: unknown) => {
       if (!Array.isArray(paths) || !paths.some((p) => typeof p === 'string' && WORKFLOW_FILE.test(p))) return
       for (const dir of Object.keys(useWorkflows.getState().lists)) void loadList(dir)

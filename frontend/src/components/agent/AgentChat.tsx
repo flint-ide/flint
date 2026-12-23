@@ -33,6 +33,7 @@ import { rootOf } from '../../lib/workspaceRoots'
 import { FileLink, PermissionCard, ToolCallRow, UsageLine, ChatUsage } from './ChatItems'
 import { Dropdown, type DropdownItem } from '../ui/Dropdown'
 import { BudgetWarning } from './BudgetWarning'
+import { StuckLine } from './FactLine'
 import { SandboxChip, UnconfinedChip } from './SandboxChip'
 import { usePromptPicker } from './PromptPicker'
 import { formatKeys } from '../../lib/commands'
@@ -138,6 +139,7 @@ export const AgentChat = memo(function AgentChat({ session, active }: { session:
         }
       />
       <BudgetWarning chatId={session.id} />
+      <StuckLine chatId={session.id} agent={session.agent} />
       <ChatPlan entries={chat.plan} />
       <ChatTranscript follow={chat.items} busy={chat.busy} aria-label={`Conversation with ${session.agent}`}>
         {chat.items.length === 0 && session.dormant && (

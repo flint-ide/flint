@@ -14,6 +14,7 @@ import { subscribeLspEvents } from './store/lsp'
 import { subscribeLspEdits } from './store/lspEdits'
 import { subscribeAgentChatEvents } from './store/agentChat'
 import { subscribeUsageEvents } from './store/usage'
+import { subscribeStuck } from './store/stuck'
 import { subscribeTaskQueue } from './store/agentTasks'
 import { subscribeRunEvents, useRun } from './store/run'
 import { subscribeHttpEvents } from './store/httpClient'
@@ -105,7 +106,8 @@ export default function App() {
     subscribeLspEvents()
     subscribeLspEdits()
     subscribeAgentChatEvents()
-subscribeUsageEvents()
+    subscribeUsageEvents()
+    subscribeStuck()
     subscribeTaskQueue()
     subscribeRunEvents()
     subscribeHttpEvents()

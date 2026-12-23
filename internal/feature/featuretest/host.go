@@ -76,6 +76,7 @@ type Host struct {
 	taskWorkflow func(context.Context, feature.NewAgentTask) (feature.PlannedWorkflow, error)
 	taskRun      func(string) (feature.TaskRun, bool)
 	chatRuns     map[string]feature.ChatRun // SetChatRun
+	stuck        map[string]string          // SetChatStuck
 	tasksChanged int
 	// workflowCheck answers CheckTaskWorkflow (SetTaskWorkflowCheck);
 	// folderProjects answers FolderProjects (SetFolderProjects).
@@ -1193,6 +1194,23 @@ func (h *Host) SetChatQuestions(chat string, qs []feature.ChatQuestion) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.questions[chat] = slices.Clone(qs)
+}
+
+// ChatStuck is what SetChatStuck set for the chat.
+func (h *Host) ChatStuck(chat string) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.stuck[chat]
+}
+
+// SetChatStuck sets what ChatStuck returns for the chat.
+func (h *Host) SetChatStuck(chat, text string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.stuck == nil {
+		h.stuck = map[string]string{}
+	}
+	h.stuck[chat] = text
 }
 
 // StopChat records the chat and ends its waits with "closed" (an unknown

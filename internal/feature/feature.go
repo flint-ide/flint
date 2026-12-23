@@ -527,6 +527,10 @@ type Host interface {
 	// to answer. Input is redacted and bounded, Title one line; nothing for
 	// an unknown chat or one with none.
 	ChatQuestions(chat string) []ChatQuestion
+	// ChatStuck is a fact about the chat's running turn that may mean that
+	// its agent is stuck ("ran `go test ./x` 6 times with the same
+	// result"), "" for none. To show, not to act on.
+	ChatStuck(chat string) string
 	// RunConfiguration runs the run configuration called name (exactly) in
 	// the worktree of the agent task taskID, shows it in a run tab, waits
 	// for it and returns how it ended. The configuration is read from the

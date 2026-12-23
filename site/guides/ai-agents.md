@@ -653,6 +653,18 @@ When a window is used to 80 % (Settings ▸ Usage ▸ **Warn when a plan window 
 
 The figure is what the agent said, never a guess, so it can be old: work you did outside Flint since then is not in it. *Not reported* means that the agent said nothing yet, or that it is signed in without such windows (an API key, for example). Claude Code often names a percentage only once a window is well used. Flint does not read the agents' login files and does not ask Anthropic or OpenAI.
 
+### An agent that may be stuck
+
+When an agent goes round in circles, Flint says what it saw in one quiet line: *claude ran `go test ./x` 6 times: TestLimit failed the same way each time*. The line is in the chat, on the agent task and on the workflow step, and in a terminal in `flint chat list`, `flint task show` and `flint run show`. With Flint in the background you get one notification for it, if notifications are on.
+
+It appears within a turn when the agent
+
+- ran the same command, or read the same file, five times or more with the same result and did nothing else that could change it;
+- had the same test or command fail the same way five times or more, even with edits in between;
+- works in an agent task and changed no file for at least 10 minutes and 40 tool calls. Reading a lot at the start does not count.
+
+Commands that wait for something (`sleep`, `gh run view`, a background job) never count. It is an observation and may be fine: Flint stops nothing and tells the agent nothing. The line goes when the agent goes on, and × closes it. Settings ▸ Agents ▸ Notifications ▸ **Say when an agent may be stuck** switches it off.
+
 ## Notifications
 
 Flint tells you when an agent needs you, whoever started it: a chat you wrote in, an [agent task](#agent-tasks-agents-in-parallel) that left the queue, a [project](projects.md) item Flint delegated, an agent another agent started, or an agent CLI in a terminal tab.

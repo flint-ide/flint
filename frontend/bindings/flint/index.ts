@@ -130,6 +130,7 @@ export {
     SettingsRestart,
     SettingsView,
     SignInCode,
+    StuckChat,
     TaskChanges,
     TaskComparison,
     TaskFileDiff,

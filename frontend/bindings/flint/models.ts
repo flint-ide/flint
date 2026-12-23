@@ -2953,6 +2953,59 @@ export class SignInCode {
 }
 
 /**
+ * StuckChat is a chat whose agent may be stuck.
+ */
+export class StuckChat {
+    "sessionId": string;
+
+    /**
+     * Tasks are the agent tasks the chat works for.
+     */
+    "tasks": string[];
+
+    /**
+     * Text is the fact, after the agent's name or alone: "ran `go test ./x`
+     * 6 times with the same result".
+     */
+    "text": string;
+
+    /**
+     * Since tells one episode from the next (unix milliseconds).
+     */
+    "since": number;
+
+    /** Creates a new StuckChat instance. */
+    constructor($$source: Partial<StuckChat> = {}) {
+        if (!("sessionId" in $$source)) {
+            this["sessionId"] = "";
+        }
+        if (!("tasks" in $$source)) {
+            this["tasks"] = [];
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+        if (!("since" in $$source)) {
+            this["since"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StuckChat instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StuckChat {
+        const $$createField1_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("tasks" in $$parsedSource) {
+            $$parsedSource["tasks"] = $$createField1_0($$parsedSource["tasks"]);
+        }
+        return new StuckChat($$parsedSource as Partial<StuckChat>);
+    }
+}
+
+/**
  * TaskChanges is what a task changed (git.DiffStat, its fields at the top
  * level of the JSON as before) and which changed files lie outside the
  * task's expected paths or, without them, outside the scope of the task's

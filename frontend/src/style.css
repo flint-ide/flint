@@ -5948,6 +5948,31 @@ body.file-drop-target-active::after {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A fact about an agent's work, stated quietly (FactLine). */
+.fact-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px 12px;
+  color: var(--fg-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+.fact-line > svg {
+  flex: none;
+  margin-top: 3px;
+}
+.fact-line > button {
+  margin: -3px 0;
+}
+.fact-line-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wf-detail > .fact-line {
+  padding-inline: 0;
+}
 /* One line per window (LowPlanNote). */
 .plan-note {
   white-space: pre-line;

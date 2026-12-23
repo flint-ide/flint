@@ -141,6 +141,16 @@ export function Stop(sessionID: string): $CancellablePromise<void> {
     return $Call.ByID(884312191, sessionID);
 }
 
+/**
+ * Stuck lists the chats whose agent may be stuck, with what Flint saw.
+ * Nothing is stopped: the user decides.
+ */
+export function Stuck(): $CancellablePromise<$models.StuckChat[]> {
+    return $Call.ByID(3416631189).then(($result: any) => {
+        return $$createType9($result);
+    });
+}
+
 // Private type creation functions
 const $$createType0 = $Create.Array($Create.Any);
 const $$createType1 = $models.LiveChat.createFrom;
@@ -150,3 +160,5 @@ const $$createType4 = agentsession$0.Question.createFrom;
 const $$createType5 = $Create.Array($$createType4);
 const $$createType6 = $models.ChatContext.createFrom;
 const $$createType7 = agentsession$0.SessionInfo.createFrom;
+const $$createType8 = $models.StuckChat.createFrom;
+const $$createType9 = $Create.Array($$createType8);

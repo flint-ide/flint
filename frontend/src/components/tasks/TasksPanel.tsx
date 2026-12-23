@@ -29,6 +29,8 @@ import type { risk } from '../../wails/models'
 import { NewTaskForm } from './NewTaskForm'
 import { PullRequestTextDialog } from './PullRequestTextDialog'
 import { Icon } from '../ui/Icon'
+import { STUCK_HINT, stuckTask } from '../../lib/stuck'
+import { useStuck } from '../../store/stuck'
 import { fileMarkers, moreFilesText, overlapEntries, overlapNote, type TaskOverlap } from '../../lib/taskOverlap'
 import { MarkerBadge, TaskStateBadge } from './badges'
 import { TaskCIFix, TaskReviewComments, useTaskCIBadge } from './TaskCI'
@@ -142,6 +144,7 @@ function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
   const overlap = useTasks((s) => s.overlaps[t.id])
   const tasks = useTasks((s) => s.tasks)
   const note = t.stale || t.merged ? null : overlapNote(overlap, (id) => tasks.find((x) => x.id === id)?.title)
+  const stuck = useStuck((st) => stuckTask(st.stuck, t.id))
   const s = stateInfo(t.state)
   const a = taskActions(t)
   const ci = useTaskCIBadge(t)
@@ -183,6 +186,7 @@ function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
           ),
         },
         t.state === 'failed' && !!t.error && { text: t.error, tone: 'danger' },
+        !!stuck && { text: <span title={STUCK_HINT}>{stuck}</span> },
         t.state === 'queued' && !!t.blocked && { text: t.blocked, tone: 'danger' },
       ]}
       actions={<TaskActions t={t} open={open} busy={busy} keep={!!label} />}

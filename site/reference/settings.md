@@ -48,6 +48,7 @@ The file is readable only by your user. It never contains secrets: database pass
   "autoSave": true,
   "notifyInBackground": true,
   "notifyOnApproval": true,
+  "noticeStuck": true,
   "checkForUpdates": true,
   "keymap": {
     "terminal.new": "Mod+Alt+T",
@@ -122,6 +123,7 @@ The file is readable only by your user. It never contains secrets: database pass
 | `autoSave` | boolean | `false` | Save modified files when the Flint window loses focus. |
 | `notifyInBackground` | boolean | `true` | Show a desktop notification, and count it on the badge (the Dock icon on macOS; Linux has none), when work finishes or fails while Flint is in the background: an agent's turn (not one of an agent another agent started: its parent is told), an agent CLI Flint knows in a terminal, a run or test run, CI (with `ci.notify`), a budget, an agent task that did not start, a project's automatic start, review or clone. Off: no notifications and no badge at all; a budget warning is shown when you are back. See [Notifications](../guides/ai-agents.md#notifications). |
 | `notifyOnApproval` | boolean | `true` | Also notify for what waits for your answer, and count it on the badge until it is answered: an agent chat's approval request (any chat, whoever started its turn), an agent CLI Flint knows (`claude`, `codex`, `gemini`, `opencode`) that waits in a terminal, a question Flint asks in a dialog (it stays open until you answer). Announced at once in the background, or when Flint goes to the background while it still waits. Also needs `notifyInBackground`. |
+| `noticeStuck` | boolean | `true` | Say in the chat, on the agent task and on the workflow step when [an agent may be stuck](../guides/ai-agents.md#an-agent-that-may-be-stuck): the same command with the same result again and again, or no file changed for long. With Flint in the background, one notification for each (needs `notifyInBackground`). Nothing is stopped. Applies from the next turn. |
 | `keymap` | object | `{}` | Shortcut overrides: command id → shortcut. See [keymap](#keymap). |
 | `agents` | object | `{}` | Agent CLIs by name (`"claude"`, `"codex"`). See [agents](#agents). |
 | `customAgents` | array | `[]` | Other agents, spoken to over the Agent Client Protocol. See [customAgents](#customagents). |

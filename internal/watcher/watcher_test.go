@@ -144,6 +144,40 @@ func TestClassify(t *testing.T) {
 	}
 }
 
+func TestClassifyWindows(t *testing.T) {
+	// Git reports its folders with "/"; the system reports changes with "\".
+	gitDirs := []string{"C:/Src/App/.git", `C:\main\.git\worktrees\feat`}
+	tests := []struct {
+		path string
+		file bool // refreshes the file tree
+		git  bool // refreshes the git state
+	}{
+		{`C:\src\app\cmd\main.go`, true, false},
+		{`C:\src\app\.gitignore`, true, false},
+		{`C:\src\app\web\node_modules\x\a.js`, false, false},
+		{`C:\src\app\.git\HEAD`, false, true},
+		{`c:\src\APP\.git\refs\heads\main`, false, true},
+		{`C:\src\app\.git\index.lock`, false, false},
+		{`C:\src\app\.git\objects\ab\cd`, false, false},
+		{`C:\main\.git\worktrees\feat\index`, false, true},
+		{`D:\other\.git\logs\HEAD`, false, false},
+		{`D:\other\.git\HEAD`, false, true},
+	}
+	for _, tt := range tests {
+		files, git := classify("windows", []string{tt.path}, gitDirs)
+		if (len(files) == 1) != tt.file || git != tt.git {
+			t.Errorf("classify(%q) = %v, %v; want file %v, git %v", tt.path, files, git, tt.file, tt.git)
+		}
+		if tt.file && files[0] != tt.path {
+			t.Errorf("classify(%q) reports %q, want the path as the system wrote it", tt.path, files[0])
+		}
+	}
+	// Elsewhere "\\" and case are part of a name.
+	if files, git := classify("linux", []string{`/p/a\.git\HEAD`, "/p/.GIT/HEAD"}, nil); len(files) != 2 || git {
+		t.Errorf("classify on linux = %v, %v", files, git)
+	}
+}
+
 func TestRemap(t *testing.T) {
 	mapping := map[string]string{"/private/var/x": "/var/x", "/Users/me/repo/.git": "/Users/me/repo/.git"}
 	tests := map[string]string{

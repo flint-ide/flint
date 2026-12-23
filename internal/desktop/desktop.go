@@ -1,8 +1,8 @@
 // Package desktop is the thin layer over what the operating system's desktop
 // offers outside the window: showing a file in the file manager and reading
 // the system's light or dark preference. Each platform has its own file
-// (desktop_darwin.go, desktop_linux.go); desktop_other.go answers on the rest
-// (Windows, for now) with honest "not supported" errors and defaults.
+// (desktop_darwin.go, desktop_linux.go, desktop_windows.go); desktop_other.go
+// answers on the rest with honest "not supported" errors and defaults.
 package desktop
 
 import (

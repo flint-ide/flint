@@ -3,6 +3,7 @@
 package watcher
 
 import (
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -46,13 +47,15 @@ func remap(path string, mapping map[string]string) string {
 var ignoredSegments = []string{"/.git/", "/node_modules/", "/.idea/", "/__pycache__/"}
 
 // Ignored reports whether a changed working-tree path is noise for the file tree.
-func Ignored(path string) bool {
+func Ignored(path string) bool { return ignored(slashed(runtime.GOOS, path)) }
+
+func ignored(path string) bool {
 	for _, seg := range ignoredSegments {
 		if strings.Contains(path, seg) {
 			return true
 		}
 	}
-	return strings.HasSuffix(path, "/.DS_Store")
+	return strings.EqualFold(path[strings.LastIndexByte(path, '/')+1:], ".DS_Store")
 }
 
 // debouncer collects changed paths and flushes them in batches.
@@ -123,19 +126,37 @@ func (d *debouncer) close() {
 	}
 }
 
+// slashed is path as the rules here compare it: on Windows with "/" between
+// names and in lower case (its file systems ignore case), elsewhere unchanged.
+func slashed(goos, path string) string {
+	if goos != "windows" {
+		return path
+	}
+	return strings.ToLower(strings.ReplaceAll(path, `\`, "/"))
+}
+
 // Classify splits a batch of changed paths into working-tree files the UI should
 // refresh and whether git state (HEAD, index, refs) changed. Paths inside any of
 // gitDirs or a /.git/ directory count as git; object and log churn is ignored.
 func Classify(paths []string, gitDirs []string) (files []string, gitChanged bool) {
+	return classify(runtime.GOOS, paths, gitDirs)
+}
+
+func classify(goos string, paths, gitDirs []string) (files []string, gitChanged bool) {
+	dirs := make([]string, len(gitDirs))
+	for i, d := range gitDirs {
+		dirs[i] = slashed(goos, d)
+	}
 	files = []string{}
 	for _, p := range paths {
-		if rest, ok := gitRelative(p, gitDirs); ok {
+		key := slashed(goos, p)
+		if rest, ok := gitRelative(key, dirs); ok {
 			if relevantGitPath(rest) {
 				gitChanged = true
 			}
 			continue
 		}
-		if !Ignored(p) {
+		if !ignored(key) {
 			files = append(files, p)
 		}
 	}

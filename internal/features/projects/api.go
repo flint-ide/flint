@@ -64,12 +64,16 @@ type API struct {
 	// found (folder → item id → the issue's title), under mu: they last
 	// until the next refresh.
 	conflicts map[string]map[string]string
+	// watchKick asks the proposer to look at the watched labels; watchSaid is
+	// what its last look at each said (watchKey), under mu.
+	watchKick chan struct{}
+	watchSaid map[string]watchLook
 
 	clones cloner
 }
 
 func newAPI(h feature.Host) *API {
-	return &API{host: h, kick: make(chan struct{}, 1), startKick: make(chan struct{}, 1), starting: map[string]bool{}, added: map[string]int{}, delegated: map[string]int{}}
+	return &API{host: h, kick: make(chan struct{}, 1), startKick: make(chan struct{}, 1), watchKick: make(chan struct{}, 1), starting: map[string]bool{}, added: map[string]int{}, delegated: map[string]int{}}
 }
 
 // ProjectInfo is a project in the picker.
@@ -411,6 +415,7 @@ func (a *API) rememberFolder(real string) error {
 	if err := a.host.SaveState(stateProjects, remember(a.remembered(), real)); err != nil {
 		return err
 	}
+	a.kickProposer()
 	a.emit("")
 	return nil
 }
@@ -456,6 +461,9 @@ func (a *API) Close(folder string) error {
 			if err := a.host.SaveState(stateReported, rs); err != nil {
 				return err
 			}
+		}
+		if err := a.forgetWatches(key); err != nil {
+			return err
 		}
 		delete(a.conflicts, key)
 		a.clones.cancel(key)
@@ -563,7 +571,7 @@ func itemView(folder string, it Item, ls []Link, tasks map[string]feature.AgentT
 		Failed: Failed(ls), After: nonNil(it.After), WaitingFor: []string{}, Ready: true, Labels: nonNil(it.Labels),
 	}
 	if !it.Issue.IsZero() {
-		v.Issue = &IssueView{Ref: it.Issue.String(), Tracker: "GitHub"}
+		v.Issue = &IssueView{Ref: it.Issue.String(), Tracker: "GitHub", Proposed: it.Proposed, Outside: it.Outside}
 		if it.IssueSync.OK {
 			v.Issue.State = it.IssueSync.State
 		}

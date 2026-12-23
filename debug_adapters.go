@@ -328,13 +328,13 @@ func (a *App) debugConsole(id string) func(category, text string) {
 // adapter in mgr under id. Local sessions and a remote session's daemon run
 // it with their own manager and output.
 func (a *App) runPlan(ctx context.Context, mgr *dap.Manager, out func(category, text string), id string, p debugPlan, breakpoints Breakpoints) error {
-	launch := runconfig.Launch{Cwd: p.cwd, Env: p.env}
+	launch := runconfig.Launch{Cwd: p.cwd, Env: append(a.taskEnv(p.cwd), p.env...)}
 	for _, step := range p.before {
 		if err := runBefore(ctx, out, launch, step); err != nil {
 			return err
 		}
 	}
-	p.adapter.Env = append(terminal.Environ(), p.env...)
+	p.adapter.Env = append(terminal.Environ(), launch.Env...)
 	var err error
 	if p.server {
 		err = mgr.StartServer(ctx, id, p.adapter, p.launch, breakpoints)
@@ -371,6 +371,7 @@ func (a *App) debugConfig(ctx context.Context, mgr *dap.Manager, out func(catego
 	if launch.Go == nil {
 		return "", fmt.Errorf("%s can't be debugged: only Go, Python, npm and node configurations can.", cfg.Name)
 	}
+	launch.Env = append(a.taskEnv(launch.Cwd), launch.Env...)
 	// Steps are [before?] build run: Delve builds and runs the program itself.
 	for _, step := range launch.Steps[:len(launch.Steps)-2] {
 		if err := runBefore(ctx, out, launch, step); err != nil {

@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -116,7 +117,10 @@ type Driver struct {
 	closed   bool
 }
 
-var _ agentsession.Driver = (*Driver)(nil)
+var (
+	_ agentsession.Driver = (*Driver)(nil)
+	_ agentsession.Forker = (*Driver)(nil)
+)
 
 // New returns a Driver.
 func New(opts Options) *Driver {
@@ -127,7 +131,7 @@ func New(opts Options) *Driver {
 // thread. ctx bounds the handshake only. Sink must not call Stop, Close or
 // Prompt synchronously (Respond and Cancel are fine).
 func (d *Driver) Start(ctx context.Context, cwd string, sink agentsession.Sink) (agentsession.SessionInfo, error) {
-	return d.start(ctx, cwd, "", sink)
+	return d.start(ctx, cwd, "", "", sink)
 }
 
 // Resume spawns `codex app-server` and reopens the stored thread threadID.
@@ -141,10 +145,21 @@ func (d *Driver) Resume(ctx context.Context, cwd, threadID string, sink agentses
 	if taken {
 		return agentsession.SessionInfo{}, fmt.Errorf("codex: thread %s is already open", threadID)
 	}
-	return d.start(ctx, cwd, threadID, sink)
+	return d.start(ctx, cwd, threadID, "", sink)
 }
 
-func (d *Driver) start(ctx context.Context, cwd, resumeID string, sink agentsession.Sink) (agentsession.SessionInfo, error) {
+// Fork implements agentsession.Forker with thread/fork: position is the id of
+// the last turn the copy keeps.
+func (d *Driver) Fork(ctx context.Context, cwd, threadID, position string, sink agentsession.Sink) (agentsession.SessionInfo, error) {
+	if threadID == "" || position == "" {
+		return agentsession.SessionInfo{}, errors.New("codex: a fork needs a thread and a turn")
+	}
+	return d.start(ctx, cwd, threadID, position, sink)
+}
+
+// start opens a new thread, thread resumeID, or a copy of it through the turn
+// forkAt.
+func (d *Driver) start(ctx context.Context, cwd, resumeID, forkAt string, sink agentsession.Sink) (agentsession.SessionInfo, error) {
 	if sink == nil {
 		return agentsession.SessionInfo{}, errors.New("codex: nil sink")
 	}
@@ -180,7 +195,7 @@ func (d *Driver) start(ctx context.Context, cwd, resumeID string, sink agentsess
 			mcp = &srv
 		}
 	}
-	env := buildEnv(opts.Env, mcp)
+	env := buildEnv(slices.Concat(opts.Env, agentsession.Env(ctx)), mcp)
 	args, err := buildArgs(opts, opts.Untrusted != nil && opts.Untrusted(cwd), mcp)
 	if err == nil && agentsession.Reviewer(ctx) {
 		args, err = reviewerArgs(opts, mcp)
@@ -214,7 +229,7 @@ func (d *Driver) start(ctx context.Context, cwd, resumeID string, sink agentsess
 	s.proc = proc
 	s.mu.Unlock()
 
-	info, err := s.handshake(ctx, opts, resumeID, agentsession.Confined(ctx))
+	info, err := s.handshake(ctx, opts, resumeID, forkAt, agentsession.Confined(ctx))
 	if err == nil {
 		err = d.register(info.ID, s)
 	}
@@ -303,6 +318,15 @@ func (d *Driver) Prompt(ctx context.Context, sessionID, text string, attachments
 		return "", err
 	}
 	return s.prompt(ctx, text, attachments)
+}
+
+// RefusesImages implements agentsession.ImageTaker by the thread's model.
+func (d *Driver) RefusesImages(ctx context.Context, sessionID string) string {
+	s, err := d.session(sessionID)
+	if err != nil {
+		return err.Error()
+	}
+	return s.refusesImages(ctx)
 }
 
 // Cancel interrupts the running turn (turn/interrupt) and withdraws its

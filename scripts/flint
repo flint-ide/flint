@@ -3,7 +3,7 @@
 # Flint takes it over (single instance) and comes to the front.
 # flint --install-extension <folder> — asks Flint to install the extension in
 # that folder; Flint shows its usual confirmation first.
-# flint <workflow|run|project|task|chat|file|code|devcontainer|help> … — the command line: runs the app's
+# flint <workflow|run|project|task|chat|file|code|usage|devcontainer|help> … — the command line: runs the app's
 # own binary, which talks to the running Flint and exits (no window).
 set -eu
 
@@ -29,12 +29,13 @@ case "${1:-}" in
 	echo "  flint chat questions|allow|deny                 permission questions agents wait on"
 	echo "  flint file history|show|restore|blame|…         local file history, agent blame"
 	echo "  flint code definition|usages|callers|path|…     questions to the language servers"
+	echo "  flint usage show                                tokens, cost and what is used of the plan"
 	echo "  flint devcontainer status|start|rebuild|stop    the folder's dev container"
 	echo
 	echo "A folder named like a command opens with a path: flint ./task"
 	exit 0
 	;;
-workflow[[:space:]]* | run[[:space:]]* | project[[:space:]]* | task[[:space:]]* | chat[[:space:]]* | file[[:space:]]* | code[[:space:]]* | devcontainer[[:space:]]* | help[[:space:]]*)
+workflow[[:space:]]* | run[[:space:]]* | project[[:space:]]* | task[[:space:]]* | chat[[:space:]]* | file[[:space:]]* | code[[:space:]]* | usage[[:space:]]* | devcontainer[[:space:]]* | help[[:space:]]*)
 	# `flint "workflow list"`: one quoted argument, not a folder (unless one
 	# of that name exists, which opens below).
 	if [ ! -d "$1" ]; then
@@ -46,7 +47,7 @@ workflow[[:space:]]* | run[[:space:]]* | project[[:space:]]* | task[[:space:]]* 
 		exit 2
 	fi
 	;;
-workflow | run | project | task | chat | file | code | devcontainer | help)
+workflow | run | project | task | chat | file | code | usage | devcontainer | help)
 	if [ -z "$app" ]; then
 		echo "flint: Flint.app is not installed (run \`make install\` in the flint repo)" >&2
 		exit 1

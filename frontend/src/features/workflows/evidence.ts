@@ -1,6 +1,7 @@
 // The acceptance criteria of a run at a gate with their evidence (Go: evidence.go, docs/design/evidence.md). Go decides
 // each row's state and says why; this file only words and leads. `flint run show` prints the same list.
 
+import type { TestCheckInfo } from '../../lib/testCheck'
 import type { GateTarget } from './gate'
 import type { Tone } from './workflows'
 
@@ -26,6 +27,10 @@ export interface GateEvidenceInfo {
   /** The gate's check it names ('' none), and the start of what that check got back. */
   check: string
   answer: string
+  /** The test it names ('' none); whether Flint is finding out if it fails without the change, and what it last found. */
+  test: string
+  testing: boolean
+  testCheck: TestCheckInfo | null
 }
 
 /** One check a gate declares (Go: GateCheck): a request or a query Flint makes itself, and what came back. */

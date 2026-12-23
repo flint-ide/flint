@@ -23,6 +23,12 @@ export class Attachment {
     "startLine"?: number;
     "endLine"?: number;
 
+    /**
+     * Image makes the attachment a picture the model sees; Path is then only
+     * its name and Text is not used.
+     */
+    "image"?: Image | null;
+
     /** Creates a new Attachment instance. */
     constructor($$source: Partial<Attachment> = {}) {
         if (!("path" in $$source)) {
@@ -36,7 +42,11 @@ export class Attachment {
      * Creates a new Attachment instance from a string or object.
      */
     static createFrom($$source: any = {}): Attachment {
+        const $$createField4_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("image" in $$parsedSource) {
+            $$parsedSource["image"] = $$createField4_0($$parsedSource["image"]);
+        }
         return new Attachment($$parsedSource as Partial<Attachment>);
     }
 }
@@ -104,6 +114,22 @@ export class Event {
      */
     "origin"?: Origin | null;
 
+    /**
+     * Attachments are what a KindUserMessage was sent with, when Flint says.
+     */
+    "attachments"?: Attachment[];
+
+    /**
+     * Turn is, on a KindTurnStart, the id Flint gives the turn: the UI keeps
+     * it with the message the turn answers (Turn.ID).
+     */
+    "turn"?: string;
+
+    /**
+     * PlanLimits is set on KindPlanLimits, which never reaches the UI.
+     */
+    "planLimits"?: PlanLimits | null;
+
     /** Creates a new Event instance. */
     constructor($$source: Partial<Event> = {}) {
         if (!("sessionId" in $$source)) {
@@ -123,11 +149,13 @@ export class Event {
      * Creates a new Event instance from a string or object.
      */
     static createFrom($$source: any = {}): Event {
-        const $$createField4_0 = $$createType1;
-        const $$createField5_0 = $$createType3;
-        const $$createField6_0 = $$createType5;
-        const $$createField9_0 = $$createType7;
-        const $$createField10_0 = $$createType9;
+        const $$createField4_0 = $$createType3;
+        const $$createField5_0 = $$createType5;
+        const $$createField6_0 = $$createType7;
+        const $$createField9_0 = $$createType9;
+        const $$createField10_0 = $$createType11;
+        const $$createField11_0 = $$createType13;
+        const $$createField13_0 = $$createType15;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("toolCall" in $$parsedSource) {
             $$parsedSource["toolCall"] = $$createField4_0($$parsedSource["toolCall"]);
@@ -144,7 +172,49 @@ export class Event {
         if ("origin" in $$parsedSource) {
             $$parsedSource["origin"] = $$createField10_0($$parsedSource["origin"]);
         }
+        if ("attachments" in $$parsedSource) {
+            $$parsedSource["attachments"] = $$createField11_0($$parsedSource["attachments"]);
+        }
+        if ("planLimits" in $$parsedSource) {
+            $$parsedSource["planLimits"] = $$createField13_0($$parsedSource["planLimits"]);
+        }
         return new Event($$parsedSource as Partial<Event>);
+    }
+}
+
+/**
+ * Image is a picture in a chat: one the user sent, or one a tool returned.
+ */
+export class Image {
+    /**
+     * ID names it in Flint's store (internal/chatimage), which the window
+     * reads it from; "" when Flint did not keep it.
+     */
+    "id": string;
+    "width": number;
+    "height": number;
+
+    /** Creates a new Image instance. */
+    constructor($$source: Partial<Image> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("width" in $$source)) {
+            this["width"] = 0;
+        }
+        if (!("height" in $$source)) {
+            this["height"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Image instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Image {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Image($$parsedSource as Partial<Image>);
     }
 }
 
@@ -283,8 +353,8 @@ export class PermissionRequest {
      * Creates a new PermissionRequest instance from a string or object.
      */
     static createFrom($$source: any = {}): PermissionRequest {
-        const $$createField1_0 = $$createType0;
-        const $$createField2_0 = $$createType11;
+        const $$createField1_0 = $$createType2;
+        const $$createField2_0 = $$createType17;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("toolCall" in $$parsedSource) {
             $$parsedSource["toolCall"] = $$createField1_0($$parsedSource["toolCall"]);
@@ -333,6 +403,105 @@ export class PlanEntry {
     static createFrom($$source: any = {}): PlanEntry {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new PlanEntry($$parsedSource as Partial<PlanEntry>);
+    }
+}
+
+/**
+ * PlanLimits is what an engine said about the usage windows of the plan its
+ * user is signed in with. Only what it said: a figure it leaves out is
+ * unknown, not zero.
+ */
+export class PlanLimits {
+    /**
+     * the driver's own name
+     */
+    "engine": string;
+
+    /**
+     * At is when it said so (unix seconds): the background host hands events
+     * on later, when a window opens again.
+     */
+    "at": number;
+    "windows": PlanWindow[];
+
+    /** Creates a new PlanLimits instance. */
+    constructor($$source: Partial<PlanLimits> = {}) {
+        if (!("engine" in $$source)) {
+            this["engine"] = "";
+        }
+        if (!("at" in $$source)) {
+            this["at"] = 0;
+        }
+        if (!("windows" in $$source)) {
+            this["windows"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PlanLimits instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PlanLimits {
+        const $$createField2_0 = $$createType19;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("windows" in $$parsedSource) {
+            $$parsedSource["windows"] = $$createField2_0($$parsedSource["windows"]);
+        }
+        return new PlanLimits($$parsedSource as Partial<PlanLimits>);
+    }
+}
+
+/**
+ * PlanWindow is one usage window of a plan ("5 hours", "a week for Opus").
+ */
+export class PlanWindow {
+    /**
+     * ID names the window to its engine; the next report of it has the same.
+     */
+    "id": string;
+
+    /**
+     * Minutes is how long the window is, 0 when the engine does not say.
+     */
+    "minutes"?: number;
+
+    /**
+     * Scope is what a window that is not for everything is for ("Opus").
+     */
+    "scope"?: string;
+
+    /**
+     * Used is the part used in percent, nil when not reported.
+     */
+    "used"?: number | null;
+
+    /**
+     * ResetsAt is when it starts again (unix seconds), 0 when not reported.
+     */
+    "resetsAt"?: number;
+
+    /**
+     * Status is the provider's own word on it, "" when it said none or the
+     * window is fine.
+     */
+    "status"?: string;
+
+    /** Creates a new PlanWindow instance. */
+    constructor($$source: Partial<PlanWindow> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PlanWindow instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PlanWindow {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new PlanWindow($$parsedSource as Partial<PlanWindow>);
     }
 }
 
@@ -445,10 +614,10 @@ export class Profile {
      * Creates a new Profile instance from a string or object.
      */
     static createFrom($$source: any = {}): Profile {
-        const $$createField1_0 = $$createType12;
-        const $$createField2_0 = $$createType12;
-        const $$createField4_0 = $$createType12;
-        const $$createField6_0 = $$createType12;
+        const $$createField1_0 = $$createType20;
+        const $$createField2_0 = $$createType20;
+        const $$createField4_0 = $$createType20;
+        const $$createField6_0 = $$createType20;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tools" in $$parsedSource) {
             $$parsedSource["tools"] = $$createField1_0($$parsedSource["tools"]);
@@ -513,7 +682,7 @@ export class Question {
      * Creates a new Question instance from a string or object.
      */
     static createFrom($$source: any = {}): Question {
-        const $$createField4_0 = $$createType4;
+        const $$createField4_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("request" in $$parsedSource) {
             $$parsedSource["request"] = $$createField4_0($$parsedSource["request"]);
@@ -598,11 +767,11 @@ export class SandboxView {
      * Creates a new SandboxView instance from a string or object.
      */
     static createFrom($$source: any = {}): SandboxView {
-        const $$createField1_0 = $$createType12;
-        const $$createField3_0 = $$createType12;
-        const $$createField4_0 = $$createType12;
-        const $$createField6_0 = $$createType12;
-        const $$createField7_0 = $$createType12;
+        const $$createField1_0 = $$createType20;
+        const $$createField3_0 = $$createType20;
+        const $$createField4_0 = $$createType20;
+        const $$createField6_0 = $$createType20;
+        const $$createField7_0 = $$createType20;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("writes" in $$parsedSource) {
             $$parsedSource["writes"] = $$createField1_0($$parsedSource["writes"]);
@@ -686,9 +855,9 @@ export class SessionInfo {
      * Creates a new SessionInfo instance from a string or object.
      */
     static createFrom($$source: any = {}): SessionInfo {
-        const $$createField5_0 = $$createType14;
-        const $$createField6_0 = $$createType16;
-        const $$createField8_0 = $$createType12;
+        const $$createField5_0 = $$createType22;
+        const $$createField6_0 = $$createType24;
+        const $$createField8_0 = $$createType20;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("profile" in $$parsedSource) {
             $$parsedSource["profile"] = $$createField5_0($$parsedSource["profile"]);
@@ -728,6 +897,11 @@ export class ToolCall {
     "output"?: string;
 
     /**
+     * Images are pictures the call returned (a screenshot, an image file).
+     */
+    "images"?: Image[];
+
+    /**
      * Diffs are file edits proposed or made by the call.
      */
     "diffs"?: Diff[];
@@ -745,14 +919,18 @@ export class ToolCall {
      * Creates a new ToolCall instance from a string or object.
      */
     static createFrom($$source: any = {}): ToolCall {
-        const $$createField4_0 = $$createType12;
-        const $$createField7_0 = $$createType18;
+        const $$createField4_0 = $$createType20;
+        const $$createField7_0 = $$createType25;
+        const $$createField8_0 = $$createType27;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("paths" in $$parsedSource) {
             $$parsedSource["paths"] = $$createField4_0($$parsedSource["paths"]);
         }
+        if ("images" in $$parsedSource) {
+            $$parsedSource["images"] = $$createField7_0($$parsedSource["images"]);
+        }
         if ("diffs" in $$parsedSource) {
-            $$parsedSource["diffs"] = $$createField7_0($$parsedSource["diffs"]);
+            $$parsedSource["diffs"] = $$createField8_0($$parsedSource["diffs"]);
         }
         return new ToolCall($$parsedSource as Partial<ToolCall>);
     }
@@ -817,7 +995,7 @@ export class Usage {
      * Creates a new Usage instance from a string or object.
      */
     static createFrom($$source: any = {}): Usage {
-        const $$createField9_0 = $$createType20;
+        const $$createField9_0 = $$createType29;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("models" in $$parsedSource) {
             $$parsedSource["models"] = $$createField9_0($$parsedSource["models"]);
@@ -827,24 +1005,33 @@ export class Usage {
 }
 
 // Private type creation functions
-const $$createType0 = ToolCall.createFrom;
+const $$createType0 = Image.createFrom;
 const $$createType1 = $Create.Nullable($$createType0);
-const $$createType2 = PlanEntry.createFrom;
-const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = PermissionRequest.createFrom;
-const $$createType5 = $Create.Nullable($$createType4);
-const $$createType6 = Usage.createFrom;
+const $$createType2 = ToolCall.createFrom;
+const $$createType3 = $Create.Nullable($$createType2);
+const $$createType4 = PlanEntry.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = PermissionRequest.createFrom;
 const $$createType7 = $Create.Nullable($$createType6);
-const $$createType8 = Origin.createFrom;
+const $$createType8 = Usage.createFrom;
 const $$createType9 = $Create.Nullable($$createType8);
-const $$createType10 = PermissionOption.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = $Create.Array($Create.Any);
-const $$createType13 = Profile.createFrom;
-const $$createType14 = $Create.Nullable($$createType13);
-const $$createType15 = SandboxView.createFrom;
-const $$createType16 = $Create.Nullable($$createType15);
-const $$createType17 = Diff.createFrom;
-const $$createType18 = $Create.Array($$createType17);
-const $$createType19 = ModelUsage.createFrom;
-const $$createType20 = $Create.Array($$createType19);
+const $$createType10 = Origin.createFrom;
+const $$createType11 = $Create.Nullable($$createType10);
+const $$createType12 = Attachment.createFrom;
+const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = PlanLimits.createFrom;
+const $$createType15 = $Create.Nullable($$createType14);
+const $$createType16 = PermissionOption.createFrom;
+const $$createType17 = $Create.Array($$createType16);
+const $$createType18 = PlanWindow.createFrom;
+const $$createType19 = $Create.Array($$createType18);
+const $$createType20 = $Create.Array($Create.Any);
+const $$createType21 = Profile.createFrom;
+const $$createType22 = $Create.Nullable($$createType21);
+const $$createType23 = SandboxView.createFrom;
+const $$createType24 = $Create.Nullable($$createType23);
+const $$createType25 = $Create.Array($$createType0);
+const $$createType26 = Diff.createFrom;
+const $$createType27 = $Create.Array($$createType26);
+const $$createType28 = ModelUsage.createFrom;
+const $$createType29 = $Create.Array($$createType28);

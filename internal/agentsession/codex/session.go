@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -40,8 +41,11 @@ type session struct {
 	usageKnown bool
 	ctxLast    int // input tokens of the latest model call (context fill)
 	ctxWin     int // model context window, 0 when not reported
-	exited     bool
-	exitErr    error
+	model      string
+	// noImages is the answer of refusesImages, once Codex gave one.
+	noImages *string
+	exited   bool
+	exitErr  error
 }
 
 // turn is the state of the running prompt turn.
@@ -60,6 +64,10 @@ type turn struct {
 	lastError       string
 	lastTextItem    string // agent message item that last produced text
 }
+
+// errForkPoint refuses a fork whose answer does not show that it ends at the
+// turn asked for: the agent would still know what came after.
+var errForkPoint = errors.New("codex: this version of Codex cannot copy a conversation up to an earlier message; update it")
 
 func newSession(cwd string, sink agentsession.Sink) *session {
 	s := &session{
@@ -98,10 +106,11 @@ func (s *session) barrier(ch chan struct{}) {
 	}
 }
 
-// handshake runs initialize / initialized and then thread/start, or
-// thread/resume when resumeID names a stored thread. confined: the process
+// handshake runs initialize / initialized and then thread/start,
+// thread/resume when resumeID names a stored thread, or thread/fork when
+// forkAt names its last turn to keep. confined: the process
 // runs in Flint's sandbox (innerSandbox).
-func (s *session) handshake(ctx context.Context, opts Options, resumeID string, confined bool) (agentsession.SessionInfo, error) {
+func (s *session) handshake(ctx context.Context, opts Options, resumeID, forkAt string, confined bool) (agentsession.SessionInfo, error) {
 	c := s.conn()
 	init := initializeParams{
 		ClientInfo:   clientInfo{Name: orDefault(opts.ClientName, "flint"), Title: "Flint", Version: orDefault(opts.ClientVersion, "0.0.0")},
@@ -119,7 +128,11 @@ func (s *session) handshake(ctx context.Context, opts Options, resumeID string, 
 	sandbox, approval = innerSandbox(goos, confined, sandbox, approval)
 	method := methodThreadStart
 	var params any = threadStartParams{Cwd: s.cwd, Model: opts.Model, ApprovalPolicy: approval, Sandbox: sandbox, DeveloperInstructions: opts.Instructions}
-	if resumeID != "" {
+	switch {
+	case forkAt != "":
+		method = methodThreadFork
+		params = threadForkParams{ThreadID: resumeID, LastTurnID: forkAt, Cwd: s.cwd, Model: opts.Model, ApprovalPolicy: approval, Sandbox: sandbox, DeveloperInstructions: opts.Instructions}
+	case resumeID != "":
 		method = methodThreadResume
 		params = threadResumeParams{ThreadID: resumeID, Cwd: s.cwd, Model: opts.Model, ApprovalPolicy: approval, Sandbox: sandbox, DeveloperInstructions: opts.Instructions, ExcludeTurns: true}
 	}
@@ -130,18 +143,68 @@ func (s *session) handshake(ctx context.Context, opts Options, resumeID string, 
 	if res.Thread.ID == "" {
 		return agentsession.SessionInfo{}, fmt.Errorf("codex: %s returned no thread id", method)
 	}
+	if turns := res.Thread.Turns; forkAt != "" && (len(turns) == 0 || turns[len(turns)-1].ID != forkAt) {
+		return agentsession.SessionInfo{}, errForkPoint
+	}
 	id := res.Thread.ID
 	s.sid.Store(&id)
+	s.mu.Lock()
+	s.model = res.Model
+	s.mu.Unlock()
 	return agentsession.SessionInfo{ID: id, Agent: "codex", Model: res.Model, Cwd: s.cwd}, nil
+}
+
+// maxModelPages bounds how far refusesImages reads the model list.
+const maxModelPages = 10
+
+// refusesImages asks Codex whether the thread's model reads pictures: for one
+// that does not, Codex itself would leave them out of the message without a
+// word to Flint. A model Codex does not list, or lists without its input
+// kinds (an older Codex), gets the pictures, as Codex gives them to it.
+func (s *session) refusesImages(ctx context.Context) string {
+	s.mu.Lock()
+	model, known := s.model, s.noImages
+	s.mu.Unlock()
+	if known != nil {
+		return *known
+	}
+	why := ""
+	c := s.conn()
+	if c == nil {
+		return ""
+	}
+	params := modelListParams{Limit: 100, IncludeHidden: true}
+	for range maxModelPages {
+		var res modelListResponse
+		if err := c.call(ctx, methodModelList, params, &res); err != nil {
+			return "" // asked again with the next picture
+		}
+		for _, m := range res.Data {
+			if (m.Model == model || m.ID == model) && len(m.InputModalities) > 0 && !slices.Contains(m.InputModalities, "image") {
+				why = "Codex's model " + model + " takes no images"
+			}
+		}
+		if params.Cursor = res.NextCursor; params.Cursor == "" {
+			break
+		}
+	}
+	s.mu.Lock()
+	s.noImages = &why
+	s.mu.Unlock()
+	return why
 }
 
 // prompt runs one turn and blocks until it ends.
 func (s *session) prompt(ctx context.Context, text string, atts []agentsession.Attachment) (string, error) {
+	input, err := buildInput(text, atts)
+	if err != nil {
+		return "", err
+	}
 	t, err := s.beginTurn()
 	if err != nil {
 		return "", err
 	}
-	params := turnStartParams{ThreadID: s.threadID(), Input: buildInput(text, atts)}
+	params := turnStartParams{ThreadID: s.threadID(), Input: input}
 	var res turnStartResponse
 	callCtx, cancel := context.WithTimeout(context.Background(), turnStartTimeout)
 	err = s.conn().call(callCtx, methodTurnStart, params, &res)
@@ -243,6 +306,7 @@ func (s *session) finishTurn(t *turn, stop string, err error, errText string) {
 		return
 	}
 	t.ended, t.stop, t.err = true, stop, err
+	id := t.id
 	if s.turn == t {
 		s.turn = nil
 	}
@@ -267,7 +331,7 @@ func (s *session) finishTurn(t *turn, stop string, err error, errText string) {
 	if usage != nil {
 		s.emit(agentsession.Event{Kind: agentsession.KindUsage, Usage: usage})
 	}
-	s.emit(agentsession.Event{Kind: agentsession.KindTurnEnd, StopReason: stop})
+	s.emit(agentsession.Event{Kind: agentsession.KindTurnEnd, StopReason: stop, Position: id})
 	s.barrier(t.done)
 }
 

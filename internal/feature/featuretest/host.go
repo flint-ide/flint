@@ -17,10 +17,12 @@ import (
 	"sync"
 	"time"
 
+	"flint/internal/agentsession"
 	"flint/internal/agenttask"
 	"flint/internal/feature"
 	"flint/internal/settings"
 	"flint/internal/terminal"
+	"flint/internal/testcheck"
 	"flint/internal/usage"
 )
 
@@ -32,6 +34,9 @@ type Host struct {
 	// Version is what Version reports ("v1.0.0" by default).
 	VersionString string
 
+	// PlanNote is what LowPlan answers.
+	PlanNote string
+
 	// Dir is ConfigDir (a test's temporary folder).
 	Dir string
 	// Answer is what Confirm returns; Choice what Choose returns.
@@ -41,15 +46,21 @@ type Host struct {
 	// host's lock): what happens while the user reads the question.
 	OnConfirm func()
 
-	mu       sync.Mutex
-	settings settings.Settings
-	roots    []string
-	trusted  map[string]bool
-	asked    []string
-	state    map[string]json.RawMessage
-	events   []Event
-	opened   []string
-	streams  map[string]terminal.Stream
+	// ForkErr is what ForkChat fails with.
+	ForkErr error
+
+	mu        sync.Mutex
+	chatInfos map[string]feature.ChatInfo
+	forks     []feature.ChatFork
+	written   []feature.FileWrite
+	settings  settings.Settings
+	roots     []string
+	trusted   map[string]bool
+	asked     []string
+	state     map[string]json.RawMessage
+	events    []Event
+	opened    []string
+	streams   map[string]terminal.Stream
 
 	// The agent tasks part: tasks by id, repositories by folder, agents, the
 	// requests CreateAgentTasks got, and an error it fails with.
@@ -73,6 +84,7 @@ type Host struct {
 	taskWorkflow func(context.Context, feature.NewAgentTask) (feature.PlannedWorkflow, error)
 	taskRun      func(string) (feature.TaskRun, bool)
 	chatRuns     map[string]feature.ChatRun // SetChatRun
+	stuck        map[string]string          // SetChatStuck
 	tasksChanged int
 	// workflowCheck answers CheckTaskWorkflow (SetTaskWorkflowCheck);
 	// folderProjects answers FolderProjects (SetFolderProjects).
@@ -80,6 +92,9 @@ type Host struct {
 	folderProjects func(context.Context, string) feature.FolderProjects
 	// readSQL answers ReadSQL (SetReadSQL).
 	readSQL func(ctx context.Context, connection, sql string) (feature.SQLResult, error)
+
+	// checkTest answers CheckTest (SetCheckTest).
+	checkTest func(ctx context.Context, taskID, name string, opts feature.RunOptions) (testcheck.Result, error)
 
 	// The workflow steps part: the StartStepChat calls, the scripted chat
 	// results and outputs, the tasks' latest chats, the stopped chats, and
@@ -297,6 +312,8 @@ func (h *Host) Opened() []string {
 
 func (h *Host) Version() string { return h.VersionString }
 
+func (h *Host) LowPlan([]string) string { return h.PlanNote }
+
 // TasksChanged counts the calls (TasksChangedCount).
 func (h *Host) TasksChanged() {
 	h.mu.Lock()
@@ -320,6 +337,58 @@ func (h *Host) SetChatRun(chat string, run feature.ChatRun) {
 		h.chatRuns = map[string]feature.ChatRun{}
 	}
 	h.chatRuns[chat] = run
+}
+
+// Chat answers with what SetChatInfo gave the chat.
+func (h *Host) Chat(id string) (feature.ChatInfo, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	info, ok := h.chatInfos[id]
+	return info, ok
+}
+
+// SetChatInfo makes id an open chat that Chat describes with info.
+func (h *Host) SetChatInfo(id string, info feature.ChatInfo) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.chatInfos == nil {
+		h.chatInfos = map[string]feature.ChatInfo{}
+	}
+	h.chatInfos[id] = info
+}
+
+// ForkChat records the request (Forks) and answers with a chat "fork-1",
+// "fork-2", … or, when set, ForkErr.
+func (h *Host) ForkChat(_ context.Context, f feature.ChatFork) (agentsession.SessionInfo, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.ForkErr != nil {
+		return agentsession.SessionInfo{}, h.ForkErr
+	}
+	h.forks = append(h.forks, f)
+	return agentsession.SessionInfo{ID: fmt.Sprintf("fork-%d", len(h.forks)), Agent: f.Agent, Engine: f.Engine, Cwd: f.Cwd}, nil
+}
+
+// Forks are the copies ForkChat was asked for.
+func (h *Host) Forks() []feature.ChatFork {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.forks)
+}
+
+// FileWrites records the files (Written).
+func (h *Host) FileWrites(files ...feature.FileWrite) func() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.written = append(h.written, files...)
+	return func() {}
+}
+
+// Written are the files FileWrites was told about.
+func (h *Host) Written() []feature.FileWrite {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.written)
 }
 
 // TasksChangedCount is how many times TasksChanged was called.
@@ -411,6 +480,24 @@ func (h *Host) ReadSQL(ctx context.Context, connection, sql string) (feature.SQL
 		return feature.SQLResult{}, errors.New("the Databases feature is switched off in Settings ▸ Features")
 	}
 	return fn(ctx, connection, sql)
+}
+
+// SetCheckTest makes CheckTest answer with fn; nil: it finds no test.
+func (h *Host) SetCheckTest(fn func(ctx context.Context, taskID, name string, opts feature.RunOptions) (testcheck.Result, error)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.checkTest = fn
+}
+
+// CheckTest answers as SetCheckTest says (outside the lock).
+func (h *Host) CheckTest(ctx context.Context, taskID, name string, opts feature.RunOptions) (testcheck.Result, error) {
+	h.mu.Lock()
+	fn := h.checkTest
+	h.mu.Unlock()
+	if fn == nil {
+		return testcheck.Result{Test: name, Verdict: testcheck.Unknown, Why: "no test has this name"}, nil
+	}
+	return fn(ctx, taskID, name, opts)
 }
 
 // withRuns fills in the tasks' runs (outside the lock: fn may call the host).
@@ -631,6 +718,15 @@ func (h *Host) PullRequestCalls() []PullRequestCall {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return slices.Clone(h.prCalls)
+}
+
+// PullRequestTexts is a text for each of the tasks: "description of <id>".
+func (h *Host) PullRequestTexts(_ context.Context, ids []string) ([]feature.PullRequestText, error) {
+	out := make([]feature.PullRequestText, len(ids))
+	for i, id := range ids {
+		out[i] = feature.PullRequestText{Task: id, Body: "description of " + id}
+	}
+	return out, nil
 }
 
 // CreatePullRequests records the call and returns what SetPullRequests set.
@@ -1179,6 +1275,23 @@ func (h *Host) SetChatQuestions(chat string, qs []feature.ChatQuestion) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.questions[chat] = slices.Clone(qs)
+}
+
+// ChatStuck is what SetChatStuck set for the chat.
+func (h *Host) ChatStuck(chat string) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.stuck[chat]
+}
+
+// SetChatStuck sets what ChatStuck returns for the chat.
+func (h *Host) SetChatStuck(chat, text string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.stuck == nil {
+		h.stuck = map[string]string{}
+	}
+	h.stuck[chat] = text
 }
 
 // StopChat records the chat and ends its waits with "closed" (an unknown

@@ -512,6 +512,37 @@ func TestCrashReportsStderr(t *testing.T) {
 	}
 }
 
+func TestImagesGoToAModelThatReadsThem(t *testing.T) {
+	h := newHarness(t, "images.jsonl", nil)
+	info := h.start(t)
+	for range 2 { // Codex is asked once
+		if why := h.d.RefusesImages(t.Context(), info.ID); why != "" {
+			t.Fatalf("refused: %s", why)
+		}
+	}
+	pic := agentsession.Attachment{Path: "a.png", Image: &agentsession.Image{Mime: "image/png", Data: []byte("png")}}
+	if stop, err := h.d.Prompt(t.Context(), info.ID, "look", []agentsession.Attachment{pic}); err != nil || stop != agentsession.StopEndTurn {
+		t.Fatalf("Prompt = %q, %v", stop, err)
+	}
+	log, err := os.ReadFile(h.log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"type":"image","url":"data:image/png;base64,cG5n"}`; !strings.Contains(string(log), want) {
+		t.Errorf("the app-server did not get %s:\n%s", want, log)
+	}
+}
+
+func TestImagesAreRefusedForATextModel(t *testing.T) {
+	h := newHarness(t, "images_refused.jsonl", nil)
+	info := h.start(t)
+	for range 2 {
+		if why := h.d.RefusesImages(t.Context(), info.ID); why != "Codex's model gpt-5.6-luna takes no images" {
+			t.Fatalf("RefusesImages = %q", why)
+		}
+	}
+}
+
 func TestStopDuringTurn(t *testing.T) {
 	h := newHarness(t, "hang.jsonl", nil)
 	info := h.start(t)

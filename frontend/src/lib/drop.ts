@@ -6,6 +6,12 @@ export interface DroppedPath {
   dir: boolean
 }
 
+/** The payload of files:dropped (Go's FilesDropped); chat is the chat on whose message box they landed. */
+export interface FilesDropped {
+  paths: DroppedPath[] | null
+  chat: string
+}
+
 export interface DropPlan {
   /** Folder to open as the project (only when none is open yet). */
   open?: string

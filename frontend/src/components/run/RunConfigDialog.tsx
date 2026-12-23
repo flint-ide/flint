@@ -9,7 +9,7 @@ import {
 import { formatEnv, joinArgs, parseEnv, setEnvVar, splitArgs } from '../../lib/shellArgs'
 import { Modal } from '../layout/Modal'
 import { Select } from '../ui/Select'
-import { Alert, Button, Field, FieldLabel, Form, FormActions, Input, Segment, Textarea } from '@flint-ide/ui'
+import { Alert, Button, Checkbox, Field, FieldLabel, Form, FormActions, Input, Segment, Textarea } from '@flint-ide/ui'
 import { debuggerNote, formDebugger } from '../../lib/debugFiles'
 
 interface Props {
@@ -66,6 +66,7 @@ export function RunConfigDialog({ editing }: Props) {
       module: type === 'python' && pythonModule ? config.module?.trim() : undefined,
       debug: config.debug,
       profileURL: config.profileURL?.trim() || undefined,
+      preparesWorktree: config.preparesWorktree || undefined,
     })
   }
 
@@ -181,6 +182,12 @@ export function RunConfigDialog({ editing }: Props) {
           </Field>
         )}
         <Input label="Profile URL" value={config.profileURL ?? ''} placeholder="http://localhost:6060/debug/pprof/profile?seconds=10 (optional, net/http/pprof)" onChange={(e) => update({ profileURL: e.target.value })} />
+        <Checkbox
+          label="Prepares agent tasks’ worktrees"
+          title="Flint runs it once in the new worktree of each agent task, before the agent starts: install the dependencies, copy an example configuration. FLINT_PORT is the first of the task’s own ports."
+          checked={!!config.preparesWorktree}
+          onCheckedChange={(on) => update({ preparesWorktree: on })}
+        />
         <p className="muted hint">{debuggerNote(formDebugger(type, editing.config.type, savedDebugger))}</p>
 
         {status.kind === 'error' && <Alert size="inline" variant="negative">{status.message}</Alert>}

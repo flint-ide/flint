@@ -93,7 +93,7 @@ export class CustomAgent {
     "command": string;
 
     /**
-     * Args start the CLI in ACP mode (for example "--experimental-acp").
+     * Args start the CLI in ACP mode (for example "--acp").
      */
     "args": string[];
 

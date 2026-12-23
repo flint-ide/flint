@@ -1,9 +1,11 @@
 import { useState, type ReactNode, type Ref } from 'react'
 import { Button } from '@flint-ide/ui'
-import { CircleX, FileText, Files, Hand, ListChecks, SquareTerminal } from '@flint-ide/ui/icons'
+import { CircleX, FileText, Files, Hand, ListChecks, Repeat, SquareTerminal } from '@flint-ide/ui/icons'
 import { KindLabel, KindTile, LookBadge, ReworkNote } from './StepParts'
 import type { StepLook } from './stepLook'
 import { ArtifactImage } from './ArtifactImage'
+import { FactLine } from '../../components/agent/FactLine'
+import { STUCK_HINT } from '../../lib/stuck'
 import {
   artifactRows,
   attemptsText,
@@ -98,6 +100,7 @@ export function StepDetail({ ref, step, index, steps, defaultAgent, look, action
         {look && <LookBadge look={look} />}
         {actions && <div className="wf-detail-actions">{actions}</div>}
       </header>
+      {step.stuck && <FactLine icon={Repeat} hint={STUCK_HINT}>The agent {step.stuck}</FactLine>}
       <div className="wf-detail-grid">
         {step.question && <QuestionPane question={step.question} onAnswer={onAnswer} />}
         <div className="wf-pane">

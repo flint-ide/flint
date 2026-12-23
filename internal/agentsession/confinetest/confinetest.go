@@ -20,6 +20,8 @@ const Marker = "FLINT_CONFINETEST_MARK"
 type Wrapper struct {
 	Script string
 	log    string
+	// Env is the environment the agent started last was to get.
+	Env []string
 }
 
 // New writes the wrapper script into a temporary folder of t.
@@ -38,6 +40,7 @@ func New(t *testing.T) *Wrapper {
 // added to env.
 func (w *Wrapper) Confiner() agentsession.Confiner {
 	return func(argv, env []string) ([]string, []string, error) {
+		w.Env = env
 		return append([]string{w.Script}, argv...), append(env, Marker+"=confined"), nil
 	}
 }

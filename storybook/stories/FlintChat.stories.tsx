@@ -14,19 +14,23 @@ import {
   ChatNotice,
   ChatPermission,
   ChatPlan,
+  ChatThumb,
   ChatTranscript,
   ChatView,
   ChatWorking,
   Checkbox,
   DiffStat,
+  IconButton,
   ToolCall,
   ToolCallOutput,
   ToolDiff,
 } from '@flint-ide/ui'
-import { Plus, Square } from '@flint-ide/ui/icons'
+import { Plus, Square, Undo2 } from '@flint-ide/ui/icons'
 
 /** The agent chat from @flint-ide/ui (ui/src/chat): every transcript item kind, the plan, a budget banner and the composer. */
 const meta = { title: 'Flint/Chat' } satisfies Meta
+
+const SCREENSHOT = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path fill="#eef" d="M0 0h48v48H0z"/><path fill="#24476b" d="M0 0h48v8H0z"/><path fill="#d33" d="M32 36h10v5H32z"/></svg>')}`
 
 export default meta
 type Story = StoryObj<typeof meta>
@@ -70,6 +74,11 @@ function Transcript({ busy }: { busy: boolean }) {
           <Badge color="grey" badgeStyle="light_border" size="sm">
             internal/config/load.go:40-52
           </Badge>
+        }
+        action={
+          <IconButton variant="ghost" size="sm" aria-label="Go Back to Here…">
+            <Undo2 />
+          </IconButton>
         }
       >
         <ChatMarkdown text="Why does the request time out after **3 ms**?" />
@@ -159,10 +168,14 @@ function FullChat() {
         <ChatChangedFiles more={3}>{['internal/config/load.go', 'internal/config/load_test.go'].map(file)}</ChatChangedFiles>
         <ChatComposer
           attachments={
-            <Badge color="grey" badgeStyle="light_border" size="sm" onRemove={() => undefined} removeLabel="Remove attachment">
-              frontend/src/boot.ts
-            </Badge>
+            <>
+              <Badge color="grey" badgeStyle="light_border" size="sm" onRemove={() => undefined} removeLabel="Remove attachment">
+                frontend/src/boot.ts
+              </Badge>
+              <ChatThumb src={SCREENSHOT} name="settings.png" width={48} height={48} onRemove={() => undefined} />
+            </>
           }
+          note="settings.png was scaled down from 3000 × 1900 to 2000 × 1267."
           value={draft}
           placeholder={busy ? 'Claude is working… (Esc to stop)' : 'Message Claude (Enter to send, ⇧Enter newline, / for prompts)'}
           onChange={(e) => setDraft(e.target.value)}

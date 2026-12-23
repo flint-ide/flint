@@ -20,19 +20,29 @@ type area struct {
 	globs []string
 }
 
+// dependencies is the area of manifests, lock files and installed packages.
+const dependencies = "dependencies"
+
+// The areas whose files run by themselves, without anyone starting them: what
+// an unattended loop leaves to the user (docs/design/ci-repair.md).
+const (
+	AreaCI    = "CI and builds"
+	AreaTools = "what tools and agents run or read"
+)
+
 // areas are the built-in sensitive paths.
 var areas = []area{
-	{name: "CI and builds", globs: []string{
+	{name: AreaCI, globs: []string{
 		".github/workflows", ".github/actions", ".gitlab-ci.yml", ".circleci", ".buildkite", ".travis.yml", "Jenkinsfile",
 		"azure-pipelines.yml", "bitbucket-pipelines.yml", "Dockerfile", "Dockerfile.*", "*.dockerfile", "*.tf", "CODEOWNERS",
 	}},
-	{name: "dependencies", globs: []string{
+	{name: dependencies, globs: []string{
 		"go.mod", "go.sum", "go.work", "go.work.sum", "vendor", "node_modules", "package.json", "package-lock.json", "npm-shrinkwrap.json",
 		"yarn.lock", "pnpm-lock.yaml", "pnpm-workspace.yaml", "bun.lock", "bun.lockb", ".npmrc", ".yarnrc.yml", "Cargo.toml", "Cargo.lock",
 		"requirements*.txt", "pyproject.toml", "setup.py", "setup.cfg", "poetry.lock", "uv.lock", "Pipfile", "Pipfile.lock",
 		"Gemfile", "Gemfile.lock", "composer.json", "composer.lock", "pom.xml", "build.gradle", "build.gradle.kts", "gradle.lockfile", "*.csproj", "packages.lock.json",
 	}},
-	{name: "what tools and agents run or read", globs: []string{
+	{name: AreaTools, globs: []string{
 		"CLAUDE.md", "AGENTS.md", ".claude", ".codex", ".cursor", ".mcp.json", ".flint", ".vscode", ".husky", ".pre-commit-config.yaml",
 		".envrc", ".env", ".env.*", ".gitattributes", ".gitignore", ".gitmodules",
 	}},
@@ -110,6 +120,12 @@ var testName = regexp.MustCompile(`(^|/)([^/]*_test\.(go|py|rb|dart|exs)|test_[^
 
 // IsTest: the file holds tests, by its name.
 func IsTest(file string) bool { return testName.MatchString(file) }
+
+// IsDependency: the file says which packages a project uses, or is part of one.
+func IsDependency(file string) bool {
+	i := slices.IndexFunc(areas, func(a area) bool { return a.name == dependencies })
+	return as.MatchScope(areas[i].globs, file)
+}
 
 // apiFile: the file is the description of an interface other programs use.
 func apiFile(file string) bool {

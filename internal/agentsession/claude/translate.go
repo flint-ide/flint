@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"slices"
+	"time"
 
 	"flint/internal/agentsession"
 )
@@ -27,6 +28,9 @@ type translator struct {
 	// calls is, per API message id, the most each usage field was seen at
 	// in this turn (see observeCall); reset by every result.
 	calls map[string]*callUsage
+	// last is the newest entry of the conversation, where Fork can end a
+	// copy of it (Event.Position).
+	last string
 	// callOrder lists the ids in calls oldest first, to cap its size.
 	callOrder []string
 }
@@ -63,6 +67,11 @@ func (s *session) handleLine(line []byte) {
 		s.onControlResponse(&m)
 	case msgControlCancel:
 		s.onControlCancel(m.RequestID)
+	case msgRateLimit:
+		if l := planLimits(line); l != nil {
+			l.At = time.Now().Unix()
+			s.emit(agentsession.Event{Kind: agentsession.KindPlanLimits, PlanLimits: l})
+		}
 	case msgSystem:
 		if m.Subtype == subtypeInit && m.Model != "" {
 			s.mu.Lock()
@@ -123,6 +132,7 @@ func (s *session) onAssistant(m *inbound) {
 	if m.fromSubagent() {
 		return
 	}
+	s.tr.last = firstNonEmpty(m.UUID, s.tr.last)
 	streamed := s.tr.streamed[msg.ID]
 	for _, b := range msg.blocks() {
 		switch b.Type {
@@ -163,6 +173,7 @@ func (s *session) onUser(m *inbound) {
 	if m.fromSubagent() {
 		return
 	}
+	s.tr.last = firstNonEmpty(m.UUID, s.tr.last)
 	var msg apiMessage
 	if json.Unmarshal(m.Message, &msg) != nil {
 		return
@@ -193,10 +204,12 @@ func (s *session) onToolResult(b contentBlock, structured json.RawMessage) {
 	if b.IsError {
 		status = agentsession.StatusFailed
 	}
+	text, images := toolResultText(b.Content)
 	upd := &agentsession.ToolCall{
 		ID:     b.ToolUseID,
 		Status: status,
-		Output: truncate(toolResultText(b.Content), maxOutputBytes),
+		Output: truncate(text, maxOutputBytes),
+		Images: images,
 	}
 	if st != nil && st.name == toolWrite && !b.IsError && len(st.call.Diffs) == 1 {
 		if orig, ok := writeOriginal(structured); ok {

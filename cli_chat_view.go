@@ -31,6 +31,8 @@ type chatLine struct {
 	// State is working, waiting, idle, finished or failed (agenttask.Live).
 	State string `json:"state"`
 	Task  string `json:"task,omitempty"`
+	// Stuck is what may mean that the agent is stuck (AgentChatAPI.Stuck).
+	Stuck string `json:"stuck,omitempty"`
 	// Last is the newest event number of the transcript, 0 without one.
 	Last uint64 `json:"last"`
 	// Live: the chat is open, so it takes messages.
@@ -70,9 +72,13 @@ func (c *AgentChatAPI) viewCommands() []cli.Command {
 		},
 		{
 			Path: "chat send", Summary: "Send a message to a chat", Kind: cli.Acts, Args: chatArg,
-			Flags: []cli.Flag{{Name: "text", Value: "<text>", Usage: "the message", Required: true, File: true, Max: cli.MaxText}},
-			Help:  "Like typing in the chat. Refused while the chat waits for a permission answer or works on the previous message.",
-			Run:   c.cliChatSend,
+			Flags: []cli.Flag{
+				{Name: "text", Value: "<text>", Usage: "the message", Required: true, File: true, Max: cli.MaxText},
+				{Name: "image", Value: "<path>", Usage: "a PNG, JPEG, GIF or WebP image to send with it", Max: cli.MaxPath},
+			},
+			Help: "Like typing in the chat. Refused while the chat waits for a permission answer or works on the previous message.\n" +
+				"An image is sent without its metadata (EXIF, GPS). Refused when the chat's agent takes none, or the image is over 3.75 MB or 8000 pixels a side.",
+			Run: c.cliChatSend,
 		},
 		{
 			Path: "chat stop", Summary: "End a chat and the agents it started", Kind: cli.Acts, Args: chatArg,
@@ -174,8 +180,9 @@ func (c *AgentChatAPI) cliChatList(_ context.Context, call *cli.Call) (cli.Resul
 	}
 	lines := []chatLine{}
 	rows := [][]string{}
+	notices := ""
 	for _, id := range c.chatIDs() {
-		l := chatLine{ID: id, State: agenttask.Idle, Task: taskOf[id], Last: tr.last(id)}
+		l := chatLine{ID: id, State: agenttask.Idle, Task: taskOf[id], Stuck: a.stuckText(id), Last: tr.last(id)}
 		_, l.Live = live[id]
 		if a.orch != nil {
 			if n, ok := a.orch.Get(id); ok {
@@ -190,11 +197,14 @@ func (c *AgentChatAPI) cliChatList(_ context.Context, call *cli.Call) (cli.Resul
 		}
 		lines = append(lines, l)
 		rows = append(rows, []string{workflows.ShortID(id), l.Agent, l.State, l.Task, homeShort(l.Folder)})
+		if l.Stuck != "" {
+			notices += fmt.Sprintf("%s: %s %s\n", workflows.ShortID(id), l.Agent, l.Stuck)
+		}
 	}
 	if len(rows) == 0 {
 		return cli.Result{Text: "No agent chats.", JSON: lines}, nil
 	}
-	return cli.Result{Text: cli.Table([]string{"CHAT", "AGENT", "STATE", "TASK", "FOLDER"}, rows), JSON: lines}, nil
+	return cli.Result{Text: cli.Table([]string{"CHAT", "AGENT", "STATE", "TASK", "FOLDER"}, rows) + notices, JSON: lines}, nil
 }
 
 func (c *AgentChatAPI) cliChatShow(_ context.Context, call *cli.Call) (cli.Result, error) {
@@ -237,6 +247,9 @@ func transcriptText(events []json.RawMessage) string {
 			b.WriteString(e.Text)
 		case e.Kind == as.KindUserMessage:
 			b.WriteString("\n> " + e.Text + "\n")
+			for _, at := range e.Attachments {
+				b.WriteString("> [" + at.Path + "]\n")
+			}
 		case e.Kind == as.KindToolCall && e.ToolCall != nil && e.ToolCall.Title != "":
 			b.WriteString("\n[" + e.ToolCall.Title + "]\n")
 		case e.Kind == as.KindTurnEnd:
@@ -271,14 +284,26 @@ func (c *AgentChatAPI) cliChatSend(_ context.Context, call *cli.Call) (cli.Resul
 	if err := a.usageGate(id); err != nil {
 		return cli.Result{}, err
 	}
+	var attachments, shown []as.Attachment
+	if path := call.String("image"); path != "" {
+		img, err := imageFile(call.Path(path))
+		if err != nil {
+			return cli.Result{}, err
+		}
+		attachments = []as.Attachment{{Path: filepath.Base(path), Image: img}}
+		if attachments, err = a.withImages(id, attachments); err != nil {
+			return cli.Result{}, err // before it is announced
+		}
+		shown = []as.Attachment{{Path: filepath.Base(path)}} // the transcript keeps its name only
+	}
 	// The window's chat shows what it sent itself; a transcript has none to
 	// show, so the message is announced into it.
 	if an, ok := a.agents.(announcer); ok && a.transcript.Load() != nil {
-		if err := an.Announce(id, as.Event{Kind: as.KindUserMessage, Text: text}); err != nil {
+		if err := an.Announce(id, as.Event{Kind: as.KindUserMessage, Text: text, Attachments: shown}); err != nil {
 			return cli.Result{}, err
 		}
 	}
-	if err := a.promptChat(id, text, nil, true, nil); err != nil {
+	if err := a.promptChat(id, text, attachments, true, nil); err != nil {
 		return cli.Result{}, err
 	}
 	return cli.Result{Text: "Sent.", JSON: map[string]any{"chat": id}}, nil

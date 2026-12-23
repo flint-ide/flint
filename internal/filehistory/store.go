@@ -12,7 +12,6 @@ import (
 	"bufio"
 	"bytes"
 	"cmp"
-	"compress/gzip"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -113,8 +112,6 @@ var (
 const (
 	// maxLine bounds one line of a version list.
 	maxLine = 64 << 10
-	// maxText bounds what a read unpacks, above any allowed file size.
-	maxText = 16 << 20
 	// block is what a small file costs on disk, for the size limit.
 	block = 4096
 	// maxRenames bounds how many renames a history follows back.
@@ -123,15 +120,14 @@ const (
 
 // Store is a history folder. The zero value is not usable; see New.
 type Store struct {
-	dir string
-	// added counts the bytes stored since the last Prune.
+	dir   string
+	blobs *Blobs
+	// added counts the bytes of version lists since the last Prune.
 	added atomic.Int64
 }
 
 // New returns the store in dir, which is created when something is recorded.
-func New(dir string) *Store { return &Store{dir: dir} }
-
-func (s *Store) blobPath(hash string) string { return filepath.Join(s.dir, "blobs", hash[:2], hash) }
+func New(dir string) *Store { return &Store{dir: dir, blobs: NewBlobs(filepath.Join(dir, "blobs"))} }
 
 // listPath is the version list of path. Windows paths compare without case.
 func (s *Store) listPath(path string) string {
@@ -151,12 +147,6 @@ func (s *Store) lock() (func(), error) {
 		}
 	}
 	return osfile.Lock(filepath.Join(s.dir, "lock"))
-}
-
-// Hash is the hash a text is stored under.
-func Hash(text []byte) string {
-	sum := sha256.Sum256(text)
-	return hex.EncodeToString(sum[:])
 }
 
 // Add records text as path's newest version and reports whether it did: a
@@ -189,7 +179,7 @@ func (s *Store) add(path string, v Version, text []byte) (bool, error) {
 		return false, nil
 	}
 	if !v.Deleted {
-		if err := s.writeBlob(v.Hash, text); err != nil {
+		if _, err := s.blobs.Put(text); err != nil {
 			return false, err
 		}
 	}
@@ -240,43 +230,8 @@ func appendLine(path string, line []byte) error {
 	return errors.Join(err, f.Close())
 }
 
-// writeBlob stores text under hash unless it is there. The rename makes it
-// appear whole; there is no fsync, because a text cut off by a power loss is
-// found by its hash when it is read, and written again here only if empty.
-func (s *Store) writeBlob(hash string, text []byte) error {
-	path := s.blobPath(hash)
-	if info, err := os.Lstat(path); err == nil && info.Size() > 0 {
-		return nil
-	}
-	var buf bytes.Buffer
-	z, _ := gzip.NewWriterLevel(&buf, gzip.BestSpeed) // the level is valid
-	if _, err := z.Write(text); err != nil {
-		return err
-	}
-	if err := z.Close(); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "tmp-*") // created 0600
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(buf.Bytes())
-	if err = errors.Join(err, tmp.Close()); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		return err
-	}
-	s.added.Add(max(int64(buf.Len()), block))
-	return nil
-}
-
 // Added is how many bytes were stored since the last Prune.
-func (s *Store) Added() int64 { return s.added.Load() }
+func (s *Store) Added() int64 { return s.added.Load() + s.blobs.Added() }
 
 // readList reads a version list, oldest first; lines that are torn or not a
 // version are skipped, a missing list is empty.
@@ -306,13 +261,6 @@ func parse(line []byte) (Version, bool) {
 		return Version{}, false
 	}
 	return v, true
-}
-
-func validHash(h string) bool {
-	if len(h) != 2*sha256.Size {
-		return false
-	}
-	return strings.Trim(h, "0123456789abcdef") == ""
 }
 
 // lastVersion reads the newest version from the end of a list.
@@ -396,28 +344,7 @@ func (s *Store) Version(path, id string) (Version, error) {
 }
 
 // Text is the version's text, checked against its hash.
-func (s *Store) Text(v Version) ([]byte, error) {
-	if !validHash(v.Hash) {
-		return nil, ErrNoVersion
-	}
-	f, err := os.Open(s.blobPath(v.Hash))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, ErrDamaged
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	z, err := gzip.NewReader(f)
-	if err != nil {
-		return nil, ErrDamaged
-	}
-	text, err := io.ReadAll(io.LimitReader(z, maxText))
-	if err != nil || Hash(text) != v.Hash {
-		return nil, ErrDamaged
-	}
-	return text, nil
-}
+func (s *Store) Text(v Version) ([]byte, error) { return s.blobs.Get(v.Hash) }
 
 // lists calls fn with the path of every version list.
 func (s *Store) lists(fn func(path string)) error {
@@ -481,5 +408,5 @@ func (s *Store) Clear() error {
 	}
 	defer unlock()
 	s.added.Store(0)
-	return errors.Join(os.RemoveAll(filepath.Join(s.dir, "files")), os.RemoveAll(filepath.Join(s.dir, "blobs")))
+	return errors.Join(os.RemoveAll(filepath.Join(s.dir, "files")), s.blobs.Clear())
 }

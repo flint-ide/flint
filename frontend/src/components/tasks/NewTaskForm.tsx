@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Git } from '../../store/git'
 import { useAgentChat } from '../../store/agentChat'
 import { useAgent } from '../../store/agent'
+import { LowPlanNote } from '../agent/LowPlanNote'
 import { useAgentDefs } from '../../store/agentDefs'
 import { agentLabel, agentOption, definitionOf } from '../../lib/agentDefs'
 import { EXPECTED_HINT, formatExpectedPaths, parseExpectedPaths } from '../../lib/expectedPaths'
@@ -166,6 +167,7 @@ export function NewTaskForm() {
           Flint creates a branch {prefix || ''}… and a worktree for it, opens the folder here and sends the task to the agent in a new chat.{' '}
           {planNote(plan, maxParallel)}
         </p>
+        <LowPlanNote agents={plan} />
         {problem && <Alert size="inline" variant="negative">{problem}</Alert>}
         {error && <Alert size="inline" variant="negative">{error}</Alert>}
         <FormActions align="end">

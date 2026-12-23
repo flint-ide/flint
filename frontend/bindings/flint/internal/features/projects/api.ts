@@ -306,6 +306,17 @@ export function TakeIssueTitle(folder: string, id: string): $CancellablePromise<
     });
 }
 
+/**
+ * WatchIssues makes Flint propose the open issues of the project's
+ * repository repo that carry label, replacing the label it had; "" stops it.
+ * It is the user's: agents have no tool for it and the command refuses them.
+ */
+export function WatchIssues(folder: string, repo: string, label: string): $CancellablePromise<$models.IssueWatchView[]> {
+    return $Call.ByID(272038034, folder, repo, label).then(($result: any) => {
+        return $$createType14($result);
+    });
+}
+
 // Private type creation functions
 const $$createType0 = $models.ContextView.createFrom;
 const $$createType1 = $models.RepositoryView.createFrom;
@@ -320,3 +331,5 @@ const $$createType9 = $models.IssuePreview.createFrom;
 const $$createType10 = $Create.Array($$createType2);
 const $$createType11 = $models.RefreshResult.createFrom;
 const $$createType12 = $models.ReportResult.createFrom;
+const $$createType13 = $models.IssueWatchView.createFrom;
+const $$createType14 = $Create.Array($$createType13);

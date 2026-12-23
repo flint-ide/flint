@@ -9,6 +9,7 @@ import * as TaskAPI from '../../bindings/flint/taskapi'
 import { EventsOn } from '../wails/runtime'
 import { git, main, risk } from '../wails/models'
 import { errorMessage } from '../api/backend'
+import { stillPassesPrompt, type TaskTestCheckInfo, type TestCheckInfo } from '../lib/testCheck'
 import {
   failurePrompt,
   groupMates,
@@ -43,6 +44,7 @@ export type TaskChanges = main.TaskChanges
 export type TaskComparison = main.TaskComparison
 export type FileComparison = main.FileComparison
 export type TaskFileDiff = main.TaskFileDiff
+export type PullRequestText = main.PullRequestText
 
 /** The comparison of a group of tasks that is open (components/tasks/CompareView.tsx). */
 export interface CompareState {
@@ -71,6 +73,10 @@ interface TasksState {
   expanded: Record<string, boolean>
   /** Tasks with an action running (merge, pull request, removal). */
   busy: Record<string, boolean>
+  /** Whether a task's changed tests fail without its change, as last checked; none until the user asks. */
+  testChecks: Record<string, TaskTestCheckInfo>
+  /** Tasks whose changed tests are being checked. */
+  testing: Record<string, boolean>
   error: string | null
   newTaskOpen: boolean
   compare: CompareState | null
@@ -94,6 +100,8 @@ export const useTasks = createStore<TasksState>(() => ({
   overlaps: {},
   expanded: {},
   busy: {},
+  testChecks: {},
+  testing: {},
   error: null,
   newTaskOpen: false,
   compare: null,
@@ -104,7 +112,7 @@ export async function loadTasks(): Promise<void> {
   const roots = useWorkspace.getState().roots
   try {
     const tasks = mergeTaskLists([((await TaskAPI.ListAll(roots)) ?? []) as TaskView[]])
-    useTasks.setState((s) => ({ tasks, changes: pruneChanges(s.changes, tasks), orders: pruneChanges(s.orders, tasks), error: null }))
+    useTasks.setState((s) => ({ tasks, changes: pruneChanges(s.changes, tasks), orders: pruneChanges(s.orders, tasks), testChecks: pruneChanges(s.testChecks, tasks), error: null }))
   } catch (err) {
     useTasks.setState({ error: errorMessage(err) })
   }
@@ -118,7 +126,10 @@ export async function loadChanges(ids?: string[]): Promise<void> {
       try {
         const stat = await TaskAPI.Changes(t.id)
         useTasks.setState((s) => ({ changes: { ...s.changes, [t.id]: stat } }))
-        if (useTasks.getState().expanded[t.id]) void loadOrder(t.id)
+        if (useTasks.getState().expanded[t.id]) {
+          void loadOrder(t.id)
+          void loadTestCheck(t.id)
+        }
       } catch {
         // A worktree removed meanwhile: the next list shows it as stale.
       }
@@ -143,6 +154,42 @@ async function loadOrder(id: string): Promise<void> {
   if (orderRequests.get(id) !== request) return
   orderRequests.delete(id)
   useTasks.setState((s) => ({ orders: { ...s.orders, [id]: order } }))
+}
+
+/** Re-reads what the last check of the task's tests gave, and whether it is still of this code. */
+async function loadTestCheck(id: string): Promise<void> {
+  try {
+    const last = await TaskAPI.TestCheck(id)
+    if (last) useTasks.setState((s) => ({ testChecks: { ...s.testChecks, [id]: last } }))
+  } catch {
+    // The task is gone: the next list drops it.
+  }
+}
+
+const testRequests = new Map<string, ReturnType<typeof TaskAPI.CheckTests>>()
+
+/** Checks whether the task's changed tests fail without its change (in a copy: the worktree stays as it is). */
+export async function checkTaskTests(t: TaskView): Promise<void> {
+  if (testRequests.has(t.id)) return
+  const request = TaskAPI.CheckTests(t.id)
+  testRequests.set(t.id, request)
+  useTasks.setState((s) => ({ testing: { ...s.testing, [t.id]: true } }))
+  try {
+    const got = await request
+    useTasks.setState((s) => ({ testChecks: { ...s.testChecks, [t.id]: got } }))
+  } catch (err) {
+    // Stopped by the user: nothing to say.
+    if (testRequests.get(t.id) === request) showToast(errorMessage(err), 'error')
+  } finally {
+    if (testRequests.get(t.id) === request) testRequests.delete(t.id)
+    useTasks.setState((s) => ({ testing: { ...s.testing, [t.id]: testRequests.has(t.id) } }))
+  }
+}
+
+export function stopTaskTests(t: TaskView): void {
+  const request = testRequests.get(t.id)
+  testRequests.delete(t.id)
+  void request?.cancel()
 }
 
 /** Lists the changed files by risk, or in plain file order; remembered. */
@@ -196,6 +243,8 @@ export function followTasks(): () => void {
     // Usage of a turn arrives after its end: the tokens of a task follow it.
     EventsOn('usage:changed', relist),
     EventsOn('tasks:changed', relist),
+    // Also one made with `flint task testcheck`.
+    EventsOn('tasks:testschecked', (id: string) => void loadTestCheck(id)),
     // A commit, merge or checkout anywhere changes ahead/merged and the counts.
     EventsOn('git:changed', () => {
       relist()
@@ -331,6 +380,15 @@ export function subscribeTaskQueue(): void {
     if (s.roots !== prev.roots && s.roots.length > 0) pump()
   })
   if (useWorkspace.getState().roots.length > 0) pump()
+  // "✦ Ask Agent" in one of Go's own questions (the secrets found before a push).
+  EventsOn('agent:ask', (e: { prompt: string; root: string; task: TaskView | null }) => void askAgentFromGo(e))
+}
+
+/** Puts Go's question in the draft of the chat that works in root: the task's own, when it is a task's. */
+async function askAgentFromGo({ prompt, root, task }: { prompt: string; root: string; task: TaskView | null }): Promise<void> {
+  if (task) await openTask(task)
+  else if (!(await showFolder(root))) return
+  await askAgent({ prompt, root })
 }
 
 /** Shows the task's folder and its chat (a new one when none is open). */
@@ -408,6 +466,25 @@ async function withBusy<T>(t: TaskView, fn: () => Promise<T>): Promise<T | undef
   }
 }
 
+/** Runs the repository's command that prepares the task's worktree (Go asks first unless the user allowed it). */
+export async function prepareTask(t: TaskView): Promise<void> {
+  try {
+    await TaskAPI.Prepare(t.id) // the row shows how it goes, and a failure
+  } catch (err) {
+    const message = errorMessage(err)
+    if (!message.includes('cancelled')) showToast(message, 'error')
+  }
+}
+
+/** Keep CI green for the task's pull request: Go asks how in a native dialog. */
+export const startCIRepair = (t: TaskView) => withBusy(t, () => TaskAPI.StartCIRepair(t.id))
+
+/** Pushes the checked CI fix that waits, after Go's native question. */
+export const pushCIRepair = (t: TaskView) => withBusy(t, () => TaskAPI.PushCIRepair(t.id))
+
+/** Ends the task's CI repair, or clears the line of one that has stopped. */
+export const stopCIRepair = (t: TaskView) => TaskAPI.StopCIRepair(t.id).catch((err) => showToast(errorMessage(err), 'error'))
+
 /** Merges the task into its base checkout; on conflicts offers the agent hand-off. True when it was merged. */
 export async function mergeTask(t: TaskView): Promise<boolean> {
   if (!(await confirmAction(`Merge ${t.branch} (${t.ahead} commit(s)) into ${t.base}?`, 'Merge'))) return false
@@ -437,6 +514,16 @@ async function resolveInTask(t: TaskView): Promise<void> {
   await resolveConflictsWithAgent(t.worktree, 'merging', files)
 }
 
+/** What Create PR would publish for t now; null when that could not be read (a toast says why). */
+export async function readPullRequestText(t: TaskView): Promise<PullRequestText | null> {
+  try {
+    return await TaskAPI.PullRequestText(t.id)
+  } catch (err) {
+    showToast(errorMessage(err), 'error')
+    return null
+  }
+}
+
 /** Pushes the branch and opens a pull request (Go asks for confirmation first). True when it was created. */
 export async function createTaskPullRequest(t: TaskView): Promise<boolean> {
   try {
@@ -461,6 +548,13 @@ export async function askAgentAboutTask(t: TaskView): Promise<void> {
   // joint group's one chat runs in its lead's worktree, which openTask shows.
   await openTask(t)
   await askAgent({ prompt: failurePrompt(t), root: jointLead(t, useTasks.getState().tasks).worktree })
+}
+
+/** Tells the task's agent that a test does not notice its change: a draft in the task's chat, for the user to send. */
+export async function askAgentAboutTest(t: TaskView, check: TestCheckInfo): Promise<void> {
+  if (!(await showFolder(t.worktree))) return
+  await openTask(t)
+  await askAgent({ prompt: stillPassesPrompt(check), root: jointLead(t, useTasks.getState().tasks).worktree })
 }
 
 /**

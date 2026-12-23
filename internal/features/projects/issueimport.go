@@ -54,19 +54,30 @@ func stripComments(s string) (string, int) {
 	}
 }
 
+// stripHidden removes what GitHub shows nobody: HTML comments and link
+// definitions.
+func stripHidden(s string) (out string, comments, definitions int) {
+	s, comments = stripComments(s)
+	s, definitions = stripDefinitions(s)
+	return s, comments, definitions
+}
+
 // cleanBody is an issue's text as an item's body, for a title of titleLen
-// bytes: comments removed (and said so), plain, redacted, fence-safe, and
+// bytes: hidden parts removed (and said so), plain, redacted, fence-safe, and
 // cut so title and body stay within MaxDescription, at a line end where
 // possible, with a pointer to the issue. cut says GitHub's text was cut
 // already (the client keeps at most github.MaxIssueBody).
 func cleanBody(body, url string, cut bool, titleLen int) string {
 	body = strings.ReplaceAll(body, "\r\n", "\n")
-	body, comments := stripComments(body)
+	body, comments, definitions := stripHidden(body)
 	body = textsafe.FenceSafe(redact.Secrets(textsafe.Plain(body)))
 	body = strings.TrimSpace(body)
 	var tail string
 	if comments > 0 {
 		tail = fmt.Sprintf("\n\n(Flint removed %d HTML comment%s from the issue's text: GitHub doesn't show them.)", comments, plural(comments, "", "s"))
+	}
+	if definitions > 0 {
+		tail += fmt.Sprintf("\n\n(Flint removed %d hidden link definition%s from the issue's text: GitHub doesn't show them.)", definitions, plural(definitions, "", "s"))
 	}
 	budget := MaxDescription - titleLen - len("\n\n")
 	more := fmt.Sprintf("\n\n[…the issue's text is longer: %s]", url)
@@ -116,7 +127,7 @@ func cleanLabels(labels []string) (out []string, dropped int) {
 // excerpt is the start of an issue's text for the preview: plain,
 // without comments, redacted, on one line.
 func excerpt(body string) string {
-	body, _ = stripComments(body)
+	body, _, _ = stripHidden(body)
 	s := strings.Join(strings.Fields(redact.Secrets(textsafe.Plain(body))), " ")
 	if utf8.RuneCountInString(s) > maxExcerpt {
 		s = string([]rune(s)[:maxExcerpt]) + "…"
@@ -151,6 +162,15 @@ func itemFromIssue(is TrackerIssue) issueItem {
 	}
 }
 
+// cleanNote is a proposed or outside key's text: one plain line, bounded.
+func cleanNote(s string) string {
+	s = strings.Join(strings.Fields(textsafe.Plain(s)), " ")
+	if utf8.RuneCountInString(s) > maxNote {
+		s = strings.TrimSpace(string([]rune(s)[:maxNote-1])) + "…"
+	}
+	return s
+}
+
 func issueState(s string) string {
 	if s == issueClosed {
 		return issueClosed
@@ -175,7 +195,13 @@ func BuildIssueItemFile(id, repo string, is TrackerIssue, c Config) ([]byte, err
 	if len(parts.Labels) > 0 {
 		b.WriteString("labels: " + strings.Join(parts.Labels, ", ") + "\n")
 	}
-	b.WriteString("issue: " + is.Ref.String() + "\nissue-sync: " + parts.Sync.String() + "\n---\n")
+	b.WriteString("issue: " + is.Ref.String() + "\nissue-sync: " + parts.Sync.String() + "\n")
+	for _, n := range []struct{ key, text string }{{"proposed", is.Proposed}, {"outside", is.Outside}} {
+		if n.text != "" {
+			b.WriteString(n.key + ": " + titleValue(cleanNote(n.text)) + "\n")
+		}
+	}
+	b.WriteString("---\n")
 	if parts.Body != "" {
 		b.WriteString(parts.Body + "\n")
 	}

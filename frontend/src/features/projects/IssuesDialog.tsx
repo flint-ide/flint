@@ -16,8 +16,10 @@ import {
   type IssueRowInfo,
   type IssueSource,
   type IssueState,
+  type IssueWatchInfo,
+  watchNote,
 } from './issues'
-import { closeDialog, importIssues, issueSources, previewIssues } from './store'
+import { closeDialog, importIssues, issueSources, previewIssues, watchIssues } from './store'
 import { Alert, Button, Checkbox, Field, FieldDescription, FieldLabel, Form, FormActions, Input } from '@flint-ide/ui'
 
 /**
@@ -28,6 +30,8 @@ import { Alert, Button, Checkbox, Field, FieldDescription, FieldLabel, Form, For
 export function ImportIssuesDialog({ folder }: { folder: string }) {
   const [sources, setSources] = useState<IssueSource[]>([])
   const [max, setMax] = useState(50)
+  const [watches, setWatches] = useState<IssueWatchInfo[]>([])
+  const [minutes, setMinutes] = useState(15)
   const [problem, setProblem] = useState('')
   const [fields, setFields] = useState<IssueFields>(emptyFields())
   const [rows, setRows] = useState<IssueRowInfo[] | null>(null)
@@ -42,6 +46,8 @@ export function ImportIssuesDialog({ folder }: { folder: string }) {
       if (!s) return setProblem(err)
       setSources(s.sources ?? [])
       setMax(s.maxResults || 50)
+      setWatches(s.watches ?? [])
+      setMinutes(s.watchMinutes)
       setProblem(s.problem)
       setFields((f) => ({ ...f, repo: f.repo || firstSource(s.sources ?? []) }))
     })
@@ -135,6 +141,46 @@ export function ImportIssuesDialog({ folder }: { folder: string }) {
           </Button>
         </FormActions>
       </Form>
+      {fields.repo && (
+        <ProposeIssues key={fields.repo} folder={folder} repo={fields.repo} watch={watches.find((w) => w.repo === fields.repo)} minutes={minutes} onChange={setWatches} />
+      )}
     </Modal>
+  )
+}
+
+/** The one label of a repository whose open issues Flint proposes as items by itself; off until the user names one. */
+function ProposeIssues({ folder, repo, watch, minutes, onChange }: { folder: string; repo: string; watch?: IssueWatchInfo; minutes: number; onChange: (w: IssueWatchInfo[]) => void }) {
+  const [label, setLabel] = useState(watch?.label ?? '')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const note = watchNote(watch, minutes)
+  const save = async (next: string) => {
+    setBusy(true)
+    const r = await watchIssues(folder, repo, next)
+    setBusy(false)
+    setError(r.error)
+    if (!r.watches) return
+    onChange(r.watches)
+    setLabel(next)
+  }
+  return (
+    <Form
+      className="propose-issues"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (label.trim() && !busy) void save(label.trim())
+      }}
+    >
+      <Field>
+        <Input label="Propose issues with the label" value={label} placeholder="one label, such as agent" onChange={(e) => setLabel(e.target.value)} />
+        <FieldDescription>Each open issue with it becomes an item in todo by itself. No agent starts until you delegate the item.</FieldDescription>
+      </Field>
+      {(error || note.problem) && <Alert size="inline" variant="negative">{error || note.text}</Alert>}
+      <FormActions align="start">
+        <Button variant="ghost" type="submit" disabled={busy || !label.trim() || label.trim() === watch?.label}>{watch ? 'Change' : 'Propose'}</Button>
+        {watch && <Button variant="ghost" type="button" disabled={busy} onClick={() => void save('')}>Stop</Button>}
+        {!note.problem && note.text && <span className="muted">{note.text}</span>}
+      </FormActions>
+    </Form>
   )
 }

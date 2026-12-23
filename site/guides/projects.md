@@ -102,7 +102,7 @@ Limit POST /checkout to 10 requests a minute per customer.
 | `together` | Optional, `true` or `false` (default `false`). `true` starts one agent that works in all the item's repositories instead of one agent per repository. It needs 2 to 10 names in `repos`. See [One agent across repositories](#one-agent-across-repositories). Any other value, and `true` with fewer than two or more than 10 repositories, makes the file a problem. |
 | `workflow` | Optional, the name of a [workflow](workflows.md#run-a-workflow-from-a-project-item). Delegate then starts a workflow run for each of the item's agent tasks instead of a plain chat. It can't be combined with `together: true`. The item's status follows the run. |
 | `labels` | Optional, comma-separated labels (at most 20, each at most 50 characters, none twice). Shown on rows and cards. Imported issues get their labels. |
-| `issue` | Optional, the GitHub issue the item is linked to: `owner/repo#123`. See [Issues from GitHub](#issues-from-github). Flint also writes `issue-sync` next to it; leave that line alone. |
+| `issue` | Optional, the GitHub issue the item is linked to: `owner/repo#123`. See [Issues from GitHub](#issues-from-github). Flint also writes `issue-sync` next to it, and `proposed` and `outside` for an item it [proposed](#propose-issues-with-a-label); leave those lines alone. |
 | Text after the front matter | What to do and how to tell it is done. A section `## Acceptance criteria` with a list is what a [workflow shows with its evidence](workflows.md#see-the-evidence-for-each-criterion) when it asks for your approval. |
 
 The title and the text together become the agent task's description, the first message the agent gets. They may be at most 8,000 bytes, as for New Agent Task (a letter outside ASCII takes two to four bytes). With several repositories, Delegate adds a note naming them, and the note counts too. With `together: true` there is no note: the agent is told which folder is which repository in its first message, and that text doesn't count.
@@ -538,12 +538,23 @@ Each issue becomes an item in `todo` (`done` for an issue closed as completed; o
 Anyone who can open an issue wrote its text, and it becomes an agent's task, so Flint writes it carefully:
 
 - the title and labels are made plain (hidden and invisible characters become spaces) and cut to the item's limits;
-- HTML comments are removed, because GitHub doesn't show them to you while an agent would read them, and the item says how many were removed;
+- HTML comments and hidden link definitions (`[//]: # (…)`) are removed, because GitHub doesn't show them to you while an agent would read them, and the item says how many were removed;
 - tokens and passwords pasted into the issue are redacted;
 - a line that imitates Flint's own `=====` markers is quoted;
 - the text is cut so title and text stay within 8,000 bytes, with a link to the issue for the rest.
 
 The text is plain Markdown in the item's file: Flint never shows it as HTML.
+
+### Propose issues with a label
+
+Off by default. In **Import Issues…**, choose a repository, type one label under **Propose issues with the label** (for example `agent`) and click **Propose**. Every open issue that carries the label becomes an item in `todo`, right away and then every 15 minutes (Settings ▸ Projects ▸ **Look for labeled issues every**, `projectIssues.watchMinutes`) while Flint runs and the project is open and trusted. **Stop** ends it.
+
+- **No agent starts by itself.** A proposed item waits for **Delegate** like one you imported. Read it first: its text comes from GitHub.
+- The row says **Proposed from GitHub issue …**, and names whoever wrote the issue or set the label without being a collaborator of the repository. On a public repository an issue template can set a label, so a stranger's issue can be proposed.
+- Each issue is proposed once. If you delete the item, it does not come back, unless the label is taken off and set again.
+- At most 50 items of a repository wait in `todo` (**Issues per search**). Further issues wait on GitHub until you delegate or remove some.
+
+On the command line: `flint project watch-issues --repo api --label agent`. Agents cannot switch it on or off. Flint writes nothing to GitHub for it.
 
 ### Refresh from issues
 

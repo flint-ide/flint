@@ -419,6 +419,12 @@ func delegateSummary(folder, root string, d delegation) string {
 		}
 	}
 	b.WriteString("The item's status becomes doing.\n")
+	if d.it.Proposed != "" {
+		fmt.Fprintf(&b, "Flint proposed the item from the GitHub issue %s: its text was written there, not by you.\n", d.it.Issue)
+		if d.it.Outside != "" {
+			fmt.Fprintf(&b, "Note: %s.\n", d.it.Outside)
+		}
+	}
 	text := strings.TrimSpace(d.it.Body)
 	if text == "" {
 		b.WriteString("\n(The item has no text.)")

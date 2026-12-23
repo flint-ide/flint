@@ -11,7 +11,7 @@ import (
 
 func TestUsageDefaults(t *testing.T) {
 	u := Default().Usage
-	if u.RetentionDays != usage.DefaultRetentionDays || u.Prices == nil || u.PauseOverBudget || u.Limits() != (usage.Limits{}) {
+	if u.RetentionDays != usage.DefaultRetentionDays || u.Prices == nil || u.PauseOverBudget || u.PlanWarnPercent != 80 || u.Limits() != (usage.Limits{}) {
 		t.Errorf("defaults = %+v", u)
 	}
 	if err := Validate(Default()); err != nil {
@@ -26,18 +26,19 @@ func TestUsageValidation(t *testing.T) {
 		return u
 	}
 	bad := map[string]Usage{
-		"retention too short":  ok(func(u *Usage) { u.RetentionDays = 1 }),
-		"retention too long":   ok(func(u *Usage) { u.RetentionDays = 100000 }),
-		"negative budget":      ok(func(u *Usage) { u.DailyBudgetUSD = -1 }),
-		"NaN budget":           ok(func(u *Usage) { u.TaskBudgetUSD = math.NaN() }),
-		"negative tokens":      ok(func(u *Usage) { u.TaskBudgetTokens = -5 }),
-		"empty model":          ok(func(u *Usage) { u.Prices = map[string]usage.Price{"": {In: 1}} }),
-		"spaced model":         ok(func(u *Usage) { u.Prices = map[string]usage.Price{" gpt": {In: 1}} }),
-		"control in model":     ok(func(u *Usage) { u.Prices = map[string]usage.Price{"a\nb": {In: 1}} }),
-		"huge price":           ok(func(u *Usage) { u.Prices = map[string]usage.Price{"gpt": {Out: 1e9}} }),
-		"negative cache price": ok(func(u *Usage) { u.Prices = map[string]usage.Price{"gpt": {In: 1, CacheRead: -1}} }),
-		"negative cache write": ok(func(u *Usage) { u.Prices = map[string]usage.Price{"gpt": {In: 1, CacheWrite: -1}} }),
-		"huge cache write":     ok(func(u *Usage) { u.Prices = map[string]usage.Price{"gpt": {In: 1, CacheWrite: 1e9}} }),
+		"retention too short":   ok(func(u *Usage) { u.RetentionDays = 1 }),
+		"retention too long":    ok(func(u *Usage) { u.RetentionDays = 100000 }),
+		"negative budget":       ok(func(u *Usage) { u.DailyBudgetUSD = -1 }),
+		"NaN budget":            ok(func(u *Usage) { u.TaskBudgetUSD = math.NaN() }),
+		"negative tokens":       ok(func(u *Usage) { u.TaskBudgetTokens = -5 }),
+		"empty model":           ok(func(u *Usage) { u.Prices = map[string]usage.Price{"": {In: 1}} }),
+		"spaced model":          ok(func(u *Usage) { u.Prices = map[string]usage.Price{" gpt": {In: 1}} }),
+		"control in model":      ok(func(u *Usage) { u.Prices = map[string]usage.Price{"a\nb": {In: 1}} }),
+		"huge price":            ok(func(u *Usage) { u.Prices = map[string]usage.Price{"gpt": {Out: 1e9}} }),
+		"negative cache price":  ok(func(u *Usage) { u.Prices = map[string]usage.Price{"gpt": {In: 1, CacheRead: -1}} }),
+		"negative cache write":  ok(func(u *Usage) { u.Prices = map[string]usage.Price{"gpt": {In: 1, CacheWrite: -1}} }),
+		"plan warning over 100": ok(func(u *Usage) { u.PlanWarnPercent = 101 }),
+		"huge cache write":      ok(func(u *Usage) { u.Prices = map[string]usage.Price{"gpt": {In: 1, CacheWrite: 1e9}} }),
 	}
 	for name, u := range bad {
 		if CheckUsage(u) == nil {

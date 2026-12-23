@@ -8,6 +8,8 @@ const (
 	methodInitialized   = "initialized"
 	methodThreadStart   = "thread/start"
 	methodThreadResume  = "thread/resume"
+	methodModelList     = "model/list"
+	methodThreadFork    = "thread/fork"
 	methodTurnStart     = "turn/start"
 	methodTurnInterrupt = "turn/interrupt"
 
@@ -26,6 +28,7 @@ const (
 	notifTokenUsage        = "thread/tokenUsage/updated"
 	notifError             = "error"
 	notifRequestResolved   = "serverRequest/resolved"
+	notifRateLimits        = "account/rateLimits/updated"
 
 	reqCommandApproval = "item/commandExecution/requestApproval"
 	reqFileApproval    = "item/fileChange/requestApproval"
@@ -54,7 +57,7 @@ const (
 var noisyNotifications = []string{
 	"hook/started", "hook/completed", "mcpServer/startupStatus/updated",
 	"remoteControl/status/changed", "thread/status/changed", "turn/diff/updated",
-	"account/rateLimits/updated", "skills/changed",
+	"skills/changed",
 }
 
 type clientInfo struct {
@@ -99,25 +102,66 @@ type threadResumeParams struct {
 	ExcludeTurns bool `json:"excludeTurns,omitempty"`
 }
 
-// threadStartResponse is also the thread/resume response.
+// threadForkParams copies a stored thread through LastTurnID, inclusive, into
+// a new one. An app-server from before lastTurnId ignores it and copies the
+// whole thread, so the answer's turns are checked (handshake); ExcludeTurns
+// is therefore left out.
+type threadForkParams struct {
+	ThreadID              string `json:"threadId"`
+	LastTurnID            string `json:"lastTurnId"`
+	Cwd                   string `json:"cwd"`
+	Model                 string `json:"model,omitempty"`
+	ApprovalPolicy        string `json:"approvalPolicy,omitempty"`
+	Sandbox               string `json:"sandbox,omitempty"`
+	DeveloperInstructions string `json:"developerInstructions,omitempty"`
+}
+
+// threadStartResponse is also the thread/resume and thread/fork response.
 type threadStartResponse struct {
 	Thread struct {
 		ID string `json:"id"`
+		// Turns are the thread's stored turns, on thread/fork.
+		Turns []struct {
+			ID string `json:"id"`
+		} `json:"turns"`
 	} `json:"thread"`
 	Model string `json:"model"`
 	Cwd   string `json:"cwd"`
 }
 
-// userInput is one UserInput item; only the text variant is used.
-type userInput struct {
-	Type         string `json:"type"`
+// textInput is a UserInput item of text.
+type textInput struct {
+	Type         string `json:"type"` // "text"
 	Text         string `json:"text"`
 	TextElements []any  `json:"text_elements"`
 }
 
+// imageInput is a picture as a data URL. The localImage variant would name a
+// file the app-server reads itself, which a confined one may not.
+type imageInput struct {
+	Type string `json:"type"` // "image"
+	URL  string `json:"url"`
+}
+
+type modelListParams struct {
+	Cursor        string `json:"cursor,omitempty"`
+	Limit         int    `json:"limit"`
+	IncludeHidden bool   `json:"includeHidden"`
+}
+
+type modelListResponse struct {
+	Data []struct {
+		ID    string `json:"id"`
+		Model string `json:"model"`
+		// InputModalities is absent before Codex reported it.
+		InputModalities []string `json:"inputModalities"`
+	} `json:"data"`
+	NextCursor string `json:"nextCursor"`
+}
+
 type turnStartParams struct {
-	ThreadID string      `json:"threadId"`
-	Input    []userInput `json:"input"`
+	ThreadID string `json:"threadId"`
+	Input    []any  `json:"input"` // UserInput: textInput or imageInput
 }
 
 type turnInfo struct {
@@ -211,6 +255,25 @@ type errorNotification struct {
 	WillRetry bool `json:"willRetry"`
 }
 
+// rateLimitsNotification is a rolling update of the plan's usage windows. It is
+// sparse: a window that is null is not known now, which clears nothing.
+type rateLimitsNotification struct {
+	RateLimits struct {
+		LimitID   string           `json:"limitId"`
+		LimitName string           `json:"limitName"`
+		Primary   *rateLimitWindow `json:"primary"`
+		Secondary *rateLimitWindow `json:"secondary"`
+		// Reached says which limit refuses more, "" when none does.
+		Reached string `json:"rateLimitReachedType"`
+	} `json:"rateLimits"`
+}
+
+type rateLimitWindow struct {
+	UsedPercent *float64 `json:"usedPercent"`
+	Minutes     int      `json:"windowDurationMins"`
+	ResetsAt    int64    `json:"resetsAt"` // unix seconds
+}
+
 type requestResolvedNotification struct {
 	ThreadID  string          `json:"threadId"`
 	RequestID json.RawMessage `json:"requestId"`
@@ -251,6 +314,14 @@ type threadItem struct {
 	Query string `json:"query"`
 	// imageView
 	Path string `json:"path"`
+}
+
+// resultContent are the content blocks of an MCP call's result.
+func (it threadItem) resultContent() []json.RawMessage {
+	if it.Result == nil {
+		return nil
+	}
+	return it.Result.Content
 }
 
 type commandAction struct {

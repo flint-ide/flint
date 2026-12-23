@@ -21,8 +21,8 @@ The **default agent** (Settings ▸ Agents) is used for new chats, commit messag
 
 Many coding agents speak the [Agent Client Protocol](https://agentclientprotocol.com) (ACP). Flint can use any of them for chats, "Ask the agent" and commit messages, without code for each agent.
 
-1. Install the agent's CLI and log in with its own command in a terminal, for example `gemini` (Gemini CLI) or `opencode auth login` (OpenCode). Flint stores no API keys for it.
-2. Open Settings (`⌘,`) ▸ Agents ▸ **Add a custom agent**. Click a preset (**Gemini CLI** fills in `gemini` with `--experimental-acp`, **OpenCode** fills in `opencode` with `acp`) or enter the command and the arguments that start its ACP mode, one per line. The command is a name on your login shell's `PATH` or an absolute path. Name and id are optional.
+1. Install the agent's CLI and log in with its own command in a terminal, for example `gemini` (Gemini CLI) or `opencode auth login` (OpenCode). Flint stores no API keys for it. Since June 2026 Gemini CLI no longer serves Google's free, AI Pro and AI Ultra plans: it needs a Gemini API key or a Gemini Code Assist Standard or Enterprise licence.
+2. Open Settings (`⌘,`) ▸ Agents ▸ **Add a custom agent**. Click a preset (**Gemini CLI** fills in `gemini` with `--acp`, **OpenCode** fills in `opencode` with `acp`; Gemini CLI versions without `--acp` call it `--experimental-acp`) or enter the command and the arguments that start its ACP mode, one per line. The command is a name on your login shell's `PATH` or an absolute path. Name and id are optional.
 3. Click **Add Agent**, then **Check**. The first time you check a command line after Flint starts, Flint shows that exact command line and asks you to confirm. It starts the agent in an empty temporary folder, runs the ACP handshake and shows the agent's name and version, or the error. If the check times out, run the same command in a terminal to see what it is waiting for.
 4. The agent now appears in the `+` menu (for example **gemini chat**), in "New Chat with gemini" and in the default-agent pickers. Make it the default to use it for "Ask the agent" and commit messages.
 
@@ -210,6 +210,23 @@ A chat shows:
 
 Type in the box at the bottom. `↵` sends, `⇧↵` adds a new line. While the agent works, `Esc` or **■ Stop** stops it.
 
+### Go back to an earlier message
+
+Point at one of your messages and click **↶** (**Go Back to Here…**), or run "Go Back to the Last Message…" from the command palette. The dialog shows what would change, before anything does:
+
+- **Files**: every file that comes back to what it was before the message. Click one for its diff. Only what this agent changed is ticked. Files you or another chat changed, files changed since, and files with unsaved edits are listed below with the reason; they stay as they are unless you tick them.
+- **Conversation**: with Claude Code and Codex, a copy of the chat that ends before the message. Other agents can't do that, so you can open a new chat whose draft quotes the last messages instead. Either way your message is the draft, nothing is sent, and the old chat stays.
+
+Pick one or both. After the files are back, **Undo** puts them as they were; later, use "Undo Going Back in the Chat" in the palette.
+
+What it doesn't do:
+
+- It doesn't undo what commands did in databases, on the network or outside the chat's folder.
+- It doesn't touch commits or branches. If the agent committed since, the files that come back show up as changes.
+- Files git ignores, files that hold credentials, and very large files are not kept, so they can't come back.
+
+It is off while the agent works. How long the files are kept is in [Settings ▸ Going Back](settings.md#going-back); from a terminal, see [`flint chat back`](../reference/cli.md).
+
 ### Usage and cost
 
 The chat header shows cumulative input and output tokens, the cost in USD when the agent reports it, and a context bar (for example "42% context") with details in a tooltip. The status bar shows the total for the folder, or for the whole workspace when several folders are open. For totals over days, budgets and an export, see [Usage and budgets](#usage-and-budgets).
@@ -225,6 +242,8 @@ Open chats are part of the window's session. After a restart you see the transcr
 | `⌘L` in an editor | The selection, or the current file when nothing is selected |
 | `⌘L` in a terminal, or right-click ▸ **Send to agent** | The selected output, as a code block |
 | **＋ current file** in the chat | The file open in the editor |
+| `@` in the message box | A file of the folder |
+| Paste, drop or **image** in the message box | [Images](#images) |
 | File tree ▸ **Add to Agent Chat** | The file |
 | **Fix with agent** on a language server problem | Path, line and column, severity, source, message and the surrounding lines |
 | **Fix all N in file** (`⌥⇧⌘L`) | Every problem in the file |
@@ -238,6 +257,38 @@ Open chats are part of the window's session. After a restart you see the transcr
 Context goes to the chat of the folder it belongs to: the active or most recently used chat there, or a new chat with the default agent if there is none. It lands in the draft so you can add your own words before sending. `⌥`-click sends it immediately. Each action has a palette command you can bind a key to in Settings ▸ Keybindings.
 
 Everything Flint adds to the draft this way is redacted first, in one place: tokens, keys, passwords and your home folder are replaced, and from a credentials file (`.env`, keys, kubeconfig) only the path goes along. If redaction fails, nothing is added. What you type yourself is left alone.
+
+### Images
+
+Show the agent what you see: a screenshot of the bug, a mock-up, a photo of a sketch. In an agent chat:
+
+- **Paste** it with `⌘V` (`Ctrl+V`). When the clipboard also holds text, as from a spreadsheet, the text is pasted.
+- **Drop** image files on the message box. Anywhere else in the window a dropped file opens in a tab.
+- Click **image** and choose files.
+- Attach an image of the project as you attach any file: `@`, **＋ current file**, or **Add to Agent Chat** in the file tree.
+
+It appears small above the message box, with ✕ to remove it. You can send images without any text. In the transcript, click one to see it large, and again for its actual size. They are still there after a restart. An image that a tool of the agent returned, such as a screenshot or an image file it read, is in the tool call's details.
+
+- **Formats:** PNG, JPEG, GIF and WebP, told by the content of the file and not by its name. SVG is text to an agent: attach it as a file.
+- **Size:** up to 10 images per message. A large one is scaled down to 2000 pixels on its longer side, and the message box says so. An animation that is scaled down keeps its first frame only.
+- **Metadata is removed:** EXIF with its GPS position, comments and the like. What the picture *shows* goes to your AI provider as it is. Flint cannot redact it, so look for passwords and personal data before you send a screenshot.
+- **Which agents:** Claude Code takes images. So does Codex, unless the model it uses reads only text, and any [ACP agent](#other-agents-acp) that says it does. For the others the message box says so as soon as you attach one, or, in a chat restored after a restart, when you send the message. The message then stays in the box; it is never sent without its image. An image file of the project is attached by its name instead.
+
+Flint keeps the images of open chats in a private folder of its own and deletes them when you close the chat ([Files and data](../reference/files-and-data.md)). They are not sent to a chat in a [remote workspace](../how-to/work-on-a-remote-machine.md): put the file in the project on that machine and name it in the message.
+
+To have screenshots of *your app* in front of you when you approve a workflow run, see [Get screenshots at the approval](../how-to/screenshots-at-the-approval.md).
+
+### Instructions that no longer fit
+
+An agent reads `CLAUDE.md` or `AGENTS.md` in every session, also the parts that are out of date. Flint checks whether the paths, links and commands these files name are still there: `docs/old.md`, `make lint`, `npm run build`, `task deploy`, `go run ./cmd/tool`.
+
+- When you open or save such a file, what is missing is underlined. Hover over it to see what is wrong, with **✦ Ask agent**.
+- "Check Agent Instructions" in the command palette checks all of them in the open folders and lists the findings in Settings (`⌘,`) ▸ **Agent Context** ▸ **Instruction files**. Click one to go to the line.
+- In a terminal: `flint file instructions` ([Command line](../reference/cli.md#files)).
+
+**✦ Ask agent** puts a request to correct the file in the chat draft. Flint changes nothing by itself.
+
+It checks `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `AGENTS.override.md` in any folder, and the Markdown files in `.claude/rules` and `.flint/agents`. It looks the names up, runs nothing and asks no model. Whatever is not clearly a path or a command of the repository (an example, a placeholder, something a build makes) is left alone, so it can miss something.
 
 ## Prompt library
 
@@ -453,10 +504,36 @@ The actions:
 
 - **Open** shows the task's folder and its chat (a new chat if you closed it).
 - **Show diff** lists the changed files, first [those a person should look at](#what-to-look-at-first); click one for a side-by-side diff against the point where the branch started.
-- **✦ Ask agent** (failed tasks) puts the error into the task's chat draft, so you can add a hint and send it.
+- **✦ Ask agent** (failed tasks, and worktrees that could not be [prepared](#ports-and-preparing-the-worktree)) puts the error into the task's chat draft, so you can add a hint and send it.
 - **Merge** merges the branch into its base, in the checkout where the base is checked out. Flint refuses while the task or that checkout has uncommitted changes, or while the agent is working. When the merge would conflict, nothing is changed: Flint offers to merge the base into the task's branch instead (always with a merge commit) and let an agent resolve the conflicts there, in a terminal (as **Resolve with claude** does); then merge again.
-- **Create PR** pushes the task's branch (whatever the worktree has checked out at the moment) and creates a pull request into its base on GitHub (with your [GitHub account](git-and-github.md#signing-in); a branch pushed to your fork becomes `you:branch`), titled with the task's first line and described by its text. Flint asks first, because it publishes the branch. **PR ↗** opens it afterwards.
+- **Create PR** pushes the task's branch (whatever the worktree has checked out at the moment) and creates a pull request into its base on GitHub (with your [GitHub account](git-and-github.md#signing-in); a branch pushed to your fork becomes `you:branch`), titled with the task's first line and described by its text and [what Flint recorded](#what-a-pull-request-says). Flint asks first, because it publishes both. **PR ↗** opens it afterwards.
 - **✕** removes the task: it stops the task's chats, closes its folder and deletes the worktree. Uncommitted work, new files, ignored files such as `.env` or build output, and a branch with commits its base doesn't have are deleted only if you confirm; otherwise the branch is kept.
+
+### Ports and preparing the worktree
+
+**Ports.** Each task gets ten ports of its own, so the servers two agents start don't fight over one. Everything Flint runs in the task's worktree (the agent, terminals, run configurations, workflow scripts, tests) gets these variables:
+
+| Variable | Value |
+|---|---|
+| `FLINT_PORT` | The task's first port, for example `20010` |
+| `FLINT_PORT_LAST` | Its last one, `20019` |
+| `FLINT_TASK_ID` | The task's id, 16 letters and digits: use it to name a database or a container |
+
+Make your project read them, for example `"dev": "vite --port ${FLINT_PORT:-5173}"`. The ports stay the task's until you remove it, also after a restart. Nothing listened on them when the task was made; Flint can't stop another program from taking one later. The tooltip of the task's row and `flint task show` name them. An agent confined to an [allowlist of hosts](#the-sandbox-for-agent-tasks) has a network of its own, so you can't open its server in your browser: run it yourself from the worktree's folder.
+
+**Preparing the worktree.** A new worktree has the files of a commit and nothing else. To have something done there before the agent starts (install the dependencies, copy an example configuration, create a database), tick **Prepares agent tasks' worktrees** in a [run configuration](run-debug-test.md#run-configurations), or set `preparesWorktree` in `.flint/run.json`:
+
+```json
+{ "id": "setup", "name": "Set up", "type": "command", "command": "npm ci && cp config.example.json config.json", "preparesWorktree": true }
+```
+
+- When you start a task, Flint shows the command and asks. It remembers a yes until the command changes. If you say no, the task starts without it, and **Prepare…** in its row runs it later.
+- It runs once per task, just before the agent starts, in a tab of the run panel. When agent tasks run in [the sandbox](#the-sandbox-for-agent-tasks), so does the command.
+- If it fails, or takes longer than 10 minutes ([`prepareMinutes`](../reference/settings.md#agenttasks)), the agent starts anyway and the row says what went wrong. **Prepare again** repeats it, and **✦ Ask agent** puts the end of its output in the chat's draft.
+- Tasks that start without you (a schedule, a project item, another agent) never ask. The command runs for them only if you allowed it before.
+- It never runs in [Restricted Mode](restricted-mode.md). The command is read from your checkout, so an agent can't change it from its worktree.
+
+Flint never copies `.env` files or other secrets into a worktree by itself. On the command line, `flint task prepare <task>` runs the command.
 
 ### What to look at first
 
@@ -475,11 +552,52 @@ Files outside the task's expected paths, or outside its agent's scope, stay abov
 
 - **By risk** at the top switches to **By file**, the plain file order, and back. Flint remembers your choice.
 - **Tests not measured** means Flint doesn't know which lines the tests ran: coverage counts only for exactly the code you see. Click it to run the tests of what changed [with coverage](run-debug-test.md#test-coverage).
+- **Check tests** finds out whether the tests the task added or changed [notice the change](#check-that-the-tests-notice-the-change).
 - In the diff of a file, **2 places to look at** lists the marked blocks. Choose one to go there.
 
 The rules are fixed; no model is asked. They say where to start, not that the rest is fine: "tests ran this line" doesn't say that a test checks it. To add paths of your own or take some out, use **Sensitive paths** in Settings ▸ Agents ▸ Agent tasks ([`sensitivePaths`](../reference/settings.md#agenttasks)).
 
 On the command line, `flint task diff` prints the same order and `flint task coverage` runs the tests.
+
+#### Check that the tests notice the change
+
+A test that passes with and without the change says little about it. Click **Check tests** above a task's changed files. Flint copies the worktree to a private folder, runs the tests the task added or changed there, puts the changed code back to what it was before the task, and runs them again:
+
+| Result | What it means |
+|---|---|
+| **Fails without the change** | The test notices the change. |
+| **Still passes without the change** | It doesn't. That is fine for a test that guards what worked before. Otherwise click **✦ Ask agent**: it writes the finding into the task's chat for you to send. |
+| **Does not compile without the change** | The test uses something the change added. Whether it checks anything, you have to read. |
+| **Could not tell** | With the reason, for example that the test was skipped, is flaky, or fails in the copy with the change too. The copy has no files that git ignores, such as `.env`. |
+
+It works for Go, jest, vitest, `node --test` and pytest, installs nothing, and doesn't touch your checkout or the worktree. Tests run your agent's code, so the folder must be trusted, and the tests of a [sandboxed](#the-sandbox-for-agent-tasks) task run in the sandbox. A check may take 15 minutes; click again to stop it. The command is `flint task testcheck <task> [test]`.
+
+### What a pull request says
+
+**Create PR** ends the description with what Flint recorded about the commit it pushes, so a reviewer without Flint sees it too:
+
+- the task's [acceptance criteria](workflows.md#see-the-evidence-for-each-criterion), when a workflow ran it: missing, out of date, claimed by the agent (quoted, never shown as checked) or checked by Flint
+- the workflow's script steps and checks, and whether they passed on this code
+- how many of the changed lines the tests ran; "not measured" where Flint doesn't know
+- up to ten files to look at first, each with the reason
+
+Scripts' output, answers of checks and paths on your computer stay with you. Names and texts from the task, the agent and the code are quoted as code, so an `@name` in them notifies nobody.
+
+Flint's question shows the counts. To read the whole text first, choose **PR text** above the task's changed files, or run `flint task pr <task> --preview`. If the branch gets new commits while the question is open, nothing is pushed: click **Create PR** again. To publish only the task's text, turn off **Evidence in pull requests** in Settings ▸ Agents ▸ Agent tasks ([`pullRequestEvidence`](../reference/settings.md#agenttasks)).
+
+### Secrets in an agent's commits
+
+Before Flint pushes a task's branch, it looks for secrets in the lines its commits add: access tokens and keys of common services, private keys, passwords in URLs, and random-looking values given to names like `client_secret`. It looks at every commit, because a secret that a later commit takes out is published all the same.
+
+If it finds something, the question before the push names the file, the line, the commit and the kind, never the secret itself:
+
+- **Cancel** (the default) pushes nothing.
+- **✦ Ask Agent** pushes nothing and puts a request in the draft of the task's chat: take the secret out and rewrite the commits that are not pushed yet.
+- **Push Anyway** goes on, for example because the value is made up.
+
+**Push** and **Commit and Push** ask the same way when the commits are an agent's: all of them in a task's worktree, and in your own folder those that [blame](git-and-github.md#blame) has on record. A `git push` in a terminal is not checked.
+
+A secret that was pushed before has to be revoked where it was issued. Removing it from the code is not enough. And the check is not a guarantee: it doesn't recognise a simple password, and it leaves out values in tests and documentation unless they have the shape of a real token.
 
 ### Compare agents
 
@@ -627,6 +745,36 @@ In Settings ▸ Usage you can set a daily budget (in USD, tokens or both, for al
 The warning never stops you typing. If you turn on **Pause new turns over budget**, a chat over budget doesn't send new messages and says why; **Continue anyway** in the warning lets that day (and that task) go on for another budget's worth, after which it pauses again. Raising a budget also starts it over. A [defined agent](#what-an-agent-may-do) can have a daily budget of its own (`daily-usd` or `daily-tokens`), which always pauses that agent when it is spent. Token budgets count input and output but leave out input read from the prompt cache, which a long Claude Code chat re-reads on every call; turn on **Count cached input in token budgets** to include it.
 
 Usage is kept for 90 days by default (Settings ▸ Usage ▸ Keep daily totals for) in `usage.json` in Flint's data folder, on your Mac only. It is written a couple of seconds after each model call and when Flint quits; if Flint crashes, at most those last seconds are lost. See [Files and data](../reference/files-and-data.md).
+
+### What is left of the plan
+
+Claude Code and Codex on a subscription work inside usage windows: about five hours, and a week. During a turn they tell Flint how much of a window is used and when it starts again. Flint keeps the last report and shows it:
+
+- in the Usage panel under **Plan limits**: the percentage used, when the window resets and how old the figure is;
+- in the tooltip of the tokens in a chat's header and in the status bar;
+- in a terminal with `flint usage show`.
+
+When a window is used to 80 % (Settings ▸ Usage ▸ **Warn when a plan window is used to**), Flint says so once until that window starts again, the chat header names the window, and **New Agent Task**, **Run Workflow** and **Coordinate with Agent** show it before you start. Nothing is stopped or held back.
+
+The figure is what the agent said, never a guess, so it can be old: work you did outside Flint since then is not in it. *Not reported* means that the agent said nothing yet, or that it is signed in without such windows (an API key, for example). Claude Code often names a percentage only once a window is well used. Flint does not read the agents' login files and does not ask Anthropic or OpenAI.
+
+### An agent that may be stuck
+
+When an agent goes round in circles, Flint says what it saw in one quiet line: *claude ran `go test ./x` 6 times: TestLimit failed the same way each time*. The line is in the chat, on the agent task and on the workflow step, and in a terminal in `flint chat list`, `flint task show` and `flint run show`. With Flint in the background you get one notification for it, if notifications are on.
+
+It appears within a turn when the agent
+
+- ran the same command, or read the same file, five times or more with the same result and did nothing else that could change it;
+- had the same test or command fail the same way five times or more, even with edits in between;
+- works in an agent task and changed no file for at least 10 minutes and 40 tool calls. Reading a lot at the start does not count.
+
+Commands that wait for something (`sleep`, `gh run view`, a background job) never count. It is an observation and may be fine: Flint stops nothing and tells the agent nothing. The line goes when the agent goes on, and × closes it. Settings ▸ Agents ▸ Notifications ▸ **Say when an agent may be stuck** switches it off.
+
+### Since you last looked
+
+Leave a chat or a workflow run while it works, and come back after a minute or more: one line at the top sums up what happened, for example *Since you last looked, 12m ago: 1 question waiting for you · 2 turns · 5 files changed +120 −8 · 3 test runs, the last one failed (TestLimit) · $0.42*. For a run it names the steps that passed or failed. Hover over it to see the files. An agent task shows it in its chat.
+
+Flint counts this itself: no agent is asked, and it costs nothing. The files are all that changed in the chat's folder since then, also what you or another agent changed there. Test runs are commands Flint recognises, such as `go test`, `npm test` or `pytest`. The line goes with your next message, with ×, or when you leave again. Nothing is shown when nothing happened.
 
 ## Notifications
 

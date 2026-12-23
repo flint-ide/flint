@@ -9,6 +9,7 @@ import (
 
 	"flint/internal/agenttask"
 	"flint/internal/feature"
+	"flint/internal/feature/featuretest"
 )
 
 func TestActions(t *testing.T) {
@@ -138,14 +139,11 @@ func TestRunViewQuestion(t *testing.T) {
 			Options: []feature.ChatQuestionOption{{ID: "allow_once", Name: "Allow once", Kind: "allow_once"}}},
 		{Request: "toolu_later", Title: "Run: later"},
 	}
-	questions := func(chat string) []feature.ChatQuestion {
-		if chat == "7c1e0a92-chat" {
-			return q
-		}
-		return nil
-	}
+	host := featuretest.New(t.Context())
+	host.SetChatQuestions("7c1e0a92-chat", q)
+	host.SetChatStuck("7c1e0a92-chat", "ran `make` 6 times with the same result")
 	running := start(t, newTestRun(), 101).WithChat("7c1e0a92-chat")
-	v := withQuestions(runView(running, agenttask.Working), questions)
+	v := withChats(runView(running, agenttask.Working), host)
 	got := v.Steps[0].Question
 	if got == nil || got.Chat != "7c1e0a92-chat" || got.Request != "toolu_0123456789" || len(got.Options) != 1 || got.Input != "npm install left-pad" {
 		t.Fatalf("question %+v", got)
@@ -157,12 +155,15 @@ func TestRunViewQuestion(t *testing.T) {
 	if !strings.Contains(text, "Waiting for an answer in chat 7c1e0a92: Run: npm install left-pad (flint chat allow|deny 7c1e0a92 toolu_01)") {
 		t.Errorf("run show:\n%s", text)
 	}
+	if !strings.Contains(text, "Notice:  the agent of "+v.Steps[0].Title+" ran `make` 6 times with the same result") {
+		t.Errorf("run show does not say that the agent may be stuck:\n%s", text)
+	}
 	done := running.Passed("ok", 102)
-	if v := withQuestions(runView(done, agenttask.Working), questions); v.Steps[0].Question != nil {
+	if v := withChats(runView(done, agenttask.Working), host); v.Steps[0].Question != nil || v.Steps[0].Stuck != "" {
 		t.Error("a finished step has a question")
 	}
 	failed := running.Failed("boom", "", false, 3, 102)
-	if v := withQuestions(runView(failed, agenttask.Working), questions); v.Steps[0].Question != nil {
+	if v := withChats(runView(failed, agenttask.Working), host); v.Steps[0].Question != nil {
 		t.Error("a failed run has a question")
 	}
 	data, _ := json.Marshal(runView(newTestRun(), ""))

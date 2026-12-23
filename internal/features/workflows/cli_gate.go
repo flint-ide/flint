@@ -115,6 +115,7 @@ func evidenceCLIText(s GateSummary) string {
 			fmt.Fprintf(&rows, "      %s says: %q\n", g.By, g.Claim)
 		}
 		fmt.Fprintf(&rows, "      %s\n", g.Detail)
+		rows.WriteString(testCheckCLIText(g))
 	}
 	var parts []string
 	for _, st := range evidenceStates {

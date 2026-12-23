@@ -4,9 +4,12 @@
 // The shapes deliberately mirror ACP's session/update so ACP maps 1:1.
 package agentsession
 
-import "encoding/json"
-
-import "context"
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+)
 
 // Event kinds.
 const (
@@ -24,6 +27,7 @@ const (
 	KindNotice            = "notice"             // a note from Flint shown in the chat (a refused connection); never counts as the agent failing
 	KindUsage             = "usage"              // token / cost accounting, if the agent reports it
 	KindUsageCall         = "usage_call"         // tokens of one model call as it streams, an increment (Usage.CostUSD is 0); counted, never shown
+	KindPlanLimits        = "plan_limits"        // what is used of the plan's windows, as the engine reports it (PlanLimits); recorded, never shown in the chat
 )
 
 // Tool kinds (ACP vocabulary) drive the icon and how the UI renders details.
@@ -83,6 +87,16 @@ type Event struct {
 	// at the keyboard but from another chat (orchestration): the UI shows it
 	// as "from <agent>". Messages typed in the chat itself carry none.
 	Origin *Origin `json:"origin,omitempty"`
+	// Attachments are what a KindUserMessage was sent with, when Flint says.
+	Attachments []Attachment `json:"attachments,omitempty"`
+	// Turn is, on a KindTurnStart, the id Flint gives the turn: the UI keeps
+	// it with the message the turn answers (Turn.ID).
+	Turn string `json:"turn,omitempty"`
+	// Position is set by a Forker on KindTurnEnd: the point the conversation
+	// is at now, which Fork takes. "" when the agent did not say.
+	Position string `json:"-"`
+	// PlanLimits is set on KindPlanLimits, which never reaches the UI.
+	PlanLimits *PlanLimits `json:"planLimits,omitempty"`
 }
 
 // Origin says which chat sent a message that did not come from the web view.
@@ -104,6 +118,8 @@ type ToolCall struct {
 	Input string `json:"input,omitempty"`
 	// Output is (possibly truncated) textual output, e.g. a command's stdout.
 	Output string `json:"output,omitempty"`
+	// Images are pictures the call returned (a screenshot, an image file).
+	Images []Image `json:"images,omitempty"`
 	// Diffs are file edits proposed or made by the call.
 	Diffs []Diff `json:"diffs,omitempty"`
 	// Grants are the tool sets (ToolSetEdit, ToolSetWeb) a permission
@@ -184,6 +200,40 @@ type ModelUsage struct {
 	CostUSD            float64 `json:"costUsd"`
 }
 
+// PlanLimits is what an engine said about the usage windows of the plan its
+// user is signed in with. Only what it said: a figure it leaves out is
+// unknown, not zero.
+type PlanLimits struct {
+	Engine string `json:"engine"` // the driver's own name
+	// At is when it said so (unix seconds): the background host hands events
+	// on later, when a window opens again.
+	At      int64        `json:"at"`
+	Windows []PlanWindow `json:"windows"`
+}
+
+// PlanWindow is one usage window of a plan ("5 hours", "a week for Opus").
+type PlanWindow struct {
+	// ID names the window to its engine; the next report of it has the same.
+	ID string `json:"id"`
+	// Minutes is how long the window is, 0 when the engine does not say.
+	Minutes int `json:"minutes,omitempty"`
+	// Scope is what a window that is not for everything is for ("Opus").
+	Scope string `json:"scope,omitempty"`
+	// Used is the part used in percent, nil when not reported.
+	Used *float64 `json:"used,omitempty"`
+	// ResetsAt is when it starts again (unix seconds), 0 when not reported.
+	ResetsAt int64 `json:"resetsAt,omitempty"`
+	// Status is the provider's own word on it, "" when it said none or the
+	// window is fine.
+	Status string `json:"status,omitempty"`
+}
+
+// Plan window statuses.
+const (
+	PlanLow     = "low"     // the provider warns that it is nearly used up
+	PlanReached = "reached" // the provider refuses more in it
+)
+
 // Attachment is extra context sent with a prompt (a file or a selection).
 type Attachment struct {
 	Path string `json:"path"`
@@ -192,6 +242,48 @@ type Attachment struct {
 	Text      string `json:"text,omitempty"`
 	StartLine int    `json:"startLine,omitempty"` // 1-based, for selections
 	EndLine   int    `json:"endLine,omitempty"`
+	// Image makes the attachment a picture the model sees; Path is then only
+	// its name and Text is not used.
+	Image *Image `json:"image,omitempty"`
+}
+
+// Image is a picture in a chat: one the user sent, or one a tool returned.
+type Image struct {
+	// ID names it in Flint's store (internal/chatimage), which the window
+	// reads it from; "" when Flint did not keep it.
+	ID     string `json:"id"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+	// Mime and Data are the picture itself, for the engine. They stay in Go:
+	// events, saved sessions and the wire carry the ID alone.
+	Mime string `json:"-"`
+	Data []byte `json:"-"`
+}
+
+// Base64 is the picture as every engine's protocol takes it. A picture
+// without its data is an error, never a message sent without it.
+func (i *Image) Base64() (string, error) {
+	if len(i.Data) == 0 || i.Mime == "" {
+		return "", errors.New("the image could not be read, so the message was not sent")
+	}
+	return base64.StdEncoding.EncodeToString(i.Data), nil
+}
+
+// ImageTaker is implemented by drivers whose engine can take pictures.
+type ImageTaker interface {
+	// RefusesImages says why the session's engine, its version or its model
+	// takes no pictures; "" when it does.
+	RefusesImages(ctx context.Context, sessionID string) string
+}
+
+// ToolImage is a picture a tool returned, from the base64 its protocol
+// carries; ok is false for anything that is none.
+func ToolImage(data string) (img Image, ok bool) {
+	raw, err := base64.StdEncoding.DecodeString(data)
+	if err != nil || len(raw) == 0 {
+		return Image{}, false
+	}
+	return Image{Data: raw}, true
 }
 
 // SessionInfo is returned when a session starts.
@@ -245,4 +337,24 @@ type Resumer interface {
 	// Resume reopens session sessionID in cwd. The returned ID may differ when
 	// the agent forks the conversation.
 	Resume(ctx context.Context, cwd, sessionID string, sink Sink) (SessionInfo, error)
+}
+
+// Forker is implemented by drivers that can open a copy of a conversation
+// that ends at an earlier point. The conversation it copies stays as it is.
+type Forker interface {
+	// Fork opens a new conversation in cwd that holds what sessionID held at
+	// position (the Event.Position of one of its turn ends), and nothing
+	// after it. It fails rather than open one that holds more.
+	Fork(ctx context.Context, cwd, sessionID, position string, sink Sink) (SessionInfo, error)
+}
+
+// Turn is a turn about to start (Manager.SetTurnHook).
+type Turn struct {
+	// ID is Event.Turn of its turn_start.
+	ID string
+	// Session is the chat, with its agent's name, engine and folders.
+	Session, Agent, Engine, Cwd string
+	Folders                     []string
+	// First: the conversation is empty before it.
+	First bool
 }

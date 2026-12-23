@@ -11,6 +11,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"flint/internal/agentsession"
 	"flint/internal/config"
 	"flint/internal/diag"
 	"flint/internal/feature"
@@ -18,8 +19,10 @@ import (
 	"flint/internal/features/database"
 	"flint/internal/features/devcontainer"
 	"flint/internal/features/extensions"
+	"flint/internal/features/instructions"
 	"flint/internal/features/localhistory"
 	"flint/internal/features/projects"
+	"flint/internal/features/rewind"
 	"flint/internal/features/todo"
 	"flint/internal/features/update"
 	"flint/internal/features/workflows"
@@ -36,6 +39,8 @@ var features = []feature.Module{
 	todo.Module,
 	localhistory.Module,
 	agentblame.Module,
+	rewind.Module,
+	instructions.Module,
 	update.Module,
 	extensions.Module,
 	projects.Module,
@@ -66,12 +71,20 @@ func (h featureHost) ConfigDir() string           { return h.a.configDir }
 func (h featureHost) ChatRun(chat string) (feature.ChatRun, bool) {
 	return h.a.features.ChatRun(chat)
 }
+func (h featureHost) Chat(id string) (feature.ChatInfo, bool) { return h.a.chatInfo(id) }
+func (h featureHost) ForkChat(ctx context.Context, f feature.ChatFork) (agentsession.SessionInfo, error) {
+	return h.a.forkChat(ctx, f)
+}
+func (h featureHost) FileWrites(files ...feature.FileWrite) func() {
+	return h.a.features.FileWrites(files...)
+}
 func (h featureHost) Confirm(title, msg, ok string) bool {
 	return h.a.askUser(title, msg, ok)
 }
 func (h featureHost) Choose(title, msg string, buttons []string) string {
 	return h.a.chooseUser(title, msg, buttons)
 }
+func (h featureHost) LowPlan(agents []string) string    { return h.a.lowPlanNote(agents...) }
 func (h featureHost) Emit(event string, data ...any)    { h.a.emit(event, data...) }
 func (h featureHost) OpenURL(link string) error         { return h.a.openURL(link) }
 func (h featureHost) Version() string                   { return diag.Version(version) }

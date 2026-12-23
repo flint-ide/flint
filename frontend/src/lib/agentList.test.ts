@@ -53,6 +53,8 @@ describe('chatTitle', () => {
     assert.equal(chatTitle(chat([user('  Fix the\nbug  ')])), 'Fix the bug')
     assert.equal(chatTitle(chat([user('x'.repeat(100))])), `${'x'.repeat(59)}…`)
   })
+  it('names a chat that starts with an image alone by the image', () =>
+    assert.equal(chatTitle(chat([{ type: 'user', text: '', attachments: [{ path: '/p/shot.png', image: { id: 'a', width: 1, height: 1 } }] }])), 'shot.png'))
   it('names a chat without messages', () => assert.equal(chatTitle(chat([])), 'New chat'))
 })
 
@@ -75,7 +77,7 @@ const session = (id: string, over: Partial<AgentChatInput> = {}): AgentChatInput
 const task = (over: Partial<TaskView> = {}): TaskView => ({
   id: 'k1', title: 'Add a button', prompt: 'Add a button', agent: 'codex', branch: 'agent/b', base: 'main',
   worktree: '/src/p.wt/b', checkout: '/src/p', createdAt: 1, pullRequest: '', state: 'idle', error: '', stale: false,
-  ahead: 0, merged: false, group: '', joint: '', lead: false, flintStarts: false, session: '', engine: '', tokens: 0, costUsd: 0, ...over,
+  ahead: 0, merged: false, group: '', joint: '', lead: false, flintStarts: false, session: '', engine: '', tokens: 0, costUsd: 0, ports: '', preparation: '', preparationError: '', preparationOutput: '', ...over,
 })
 
 describe('agentRows', () => {

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "configurations": [
+    { "id": "screenshots", "name": "screenshots", "type": "command", "command": "node scripts/screenshots.mjs" }
+  ]
+}

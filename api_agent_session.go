@@ -29,6 +29,7 @@ func newAgentManager(a *App) *as.Manager {
 	m := as.NewManager(a.agentEvent)
 	m.SetActionGate(a.actionGate()) // Flint's tools that act always ask (api_mcp_actions.go)
 	m.SetQuestionsHook(func() { a.emit(eventChatQuestions) })
+	m.SetTurnHook(a.turnStarting)
 	registerDrivers(m, a.untrusted, a.agentConfig, a.offerMCP)
 	syncCustomAgents(m, nil, a.currentSettings().CustomAgents, a.untrusted, a.offerMCP)
 	if p, ok := a.agentPolicy(); ok {
@@ -40,12 +41,13 @@ func newAgentManager(a *App) *as.Manager {
 // agentEvent fans one session event out to everything in Flint that follows
 // chats. The order matters.
 func (a *App) agentEvent(e as.Event) {
+	e = a.keepToolImages(e) // before anyone gets it: from here on it is a reference
 	// First: the next prompt's gate must see this turn. The UI, the task
 	// queue and a notice (observeChat starts its delivery) can all start a
 	// turn once they see a turn_end; counting it later let a defined agent's
 	// max-turns be passed by one.
 	a.observeUsage(e)
-	if e.Kind == as.KindUsageCall {
+	if e.Kind == as.KindUsageCall || e.Kind == as.KindPlanLimits {
 		// Only counted: nothing else needs it, and a transcript stays as it is. The window gets
 		// just its number, or the chat would wait for it as for a lost event (lib/reorder.ts).
 		a.emit(eventAgentEvent, as.Event{SessionID: e.SessionID, Seq: e.Seq})
@@ -54,9 +56,10 @@ func (a *App) agentEvent(e as.Event) {
 	a.emit(eventAgentEvent, e)
 	a.observeTaskStart(e)          // before the tracker moves the queue (tasks_queue.go)
 	a.tasks.Observe(e)             // agent tasks follow their chats (tasks_state.go)
+	a.observeProgress(e)           // "ran it 6 times with the same result" (progress_state.go)
 	a.observeChat(e)               // states and output for orchestration, notices (chat_notify.go)
 	a.transcript.Load().observe(e) // flint chat show (chat_transcript.go)
-	a.featureChatEvent(e)          // local history, agent blame (chat_events.go)
+	a.featureChatEvent(e)          // local history, agent blame, going back (chat_events.go)
 	a.headlessEvent(e)             // the console answers what the chat would (daemon_headless.go)
 }
 
@@ -73,6 +76,9 @@ func (c *AgentChatAPI) Agents() []string {
 // the error comes back redacted: an agent that exits at launch quotes its
 // stderr, and this error is shown and logged.
 func (c *AgentChatAPI) Start(agent, cwd string) (as.SessionInfo, error) {
+	if err := c.app.prepareFolder(c.app.ctx, cwd); err != nil {
+		return as.SessionInfo{}, err
+	}
 	ctx, cancel := context.WithTimeout(c.app.ctx, agentStartTimeout)
 	defer cancel()
 	// The UI adds the tab itself when this returns; the "chat:opened" event

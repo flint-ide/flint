@@ -3945,6 +3945,19 @@ input.breakpoint-expression {
   margin: 10px 0;
 }
 /* A kit link-variant Button inside a sentence: sized and aligned like the text around it. */
+.instruction-findings {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin: 4px 0 8px;
+}
+.instruction-finding {
+  max-width: 100%;
+  height: auto;
+  gap: 8px;
+  white-space: normal;
+  text-align: left;
+}
 .settings-link {
   display: inline;
   height: auto;
@@ -4076,6 +4089,51 @@ button.keymap-chord:hover {
   align-items: center;
   gap: 4px;
 }
+/* Keep CI green: one muted line that wraps, its small buttons at the end. */
+.task-repair {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--fg-muted);
+}
+.task-repair-text {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.task-repair > svg {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.task-repair > [data-slot='button'] {
+  flex: none;
+  height: auto;
+  padding: 0 4px;
+  color: var(--fg-muted);
+  font-size: inherit;
+  font-weight: normal;
+}
+.task-repair > [data-slot='button']:hover {
+  color: var(--fg);
+}
+.task-repair > .task-repair-push {
+  color: var(--accent);
+}
+/* Where a proposed item's text comes from: a muted note that wraps. */
+.item-proposed {
+  display: flex;
+  gap: 5px;
+}
+.item-proposed > svg {
+  flex: none;
+  margin-top: 2px;
+}
+/* The label whose issues Flint proposes, apart from the search above it. */
+.propose-issues {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
 .overlap-badge {
   display: inline-flex;
   padding: 0;
@@ -4179,11 +4237,35 @@ button.keymap-chord:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  padding: 0 8px 0 28px;
+  padding: 0 8px 0 20px;
 }
 .order-line > [data-slot='button'] {
   color: var(--fg-muted);
   font-weight: normal;
+}
+/* Whether a test fails without the change: a quiet line in the panel and at a gate, never a colour. */
+.test-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 8px 8px 36px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.test-fact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+.test-fact > [data-slot='button'] {
+  color: var(--fg-muted);
+  font-weight: normal;
+}
+.test-fact-output {
+  flex-basis: 100%;
 }
 /* Why a person should look at a file: under its row, where it can wrap. */
 .risk-why {
@@ -4708,6 +4790,24 @@ button.wf-node:focus-visible {
   min-height: 0;
   gap: 12px;
 }
+/* The description a pull request would get: its Markdown, which scrolls. */
+.modal.pr-text {
+  width: min(760px, 94vw);
+  gap: 10px;
+}
+.pr-text pre {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 10px 12px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-editor);
+  font: 12px/1.6 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .wf-dialog-body {
   display: flex;
   flex-direction: column;
@@ -4941,7 +5041,7 @@ button.wf-node:focus-visible {
 }
 /* An image a step left: small under its row, large in a dialog. */
 .wf-shot,
-.wf-shot-stage {
+.image-large-stage {
   display: block;
   padding: 0;
   border: 0;
@@ -4962,19 +5062,19 @@ button.wf-node:focus-visible {
 .wf-shot-ask {
   margin-top: 4px;
 }
-.modal.wf-shot-large {
+.modal.image-large {
   top: 5vh;
   width: fit-content;
   min-width: min(320px, 94vw);
   max-width: 94vw;
 }
-.wf-shot-stage {
+.image-large-stage {
   max-width: 100%;
   max-height: 78vh;
   margin: 0 auto;
   overflow: auto;
 }
-.wf-shot-stage > img {
+.image-large-stage > img {
   display: block;
   box-sizing: border-box;
   max-width: calc(94vw - 34px);
@@ -4982,10 +5082,10 @@ button.wf-node:focus-visible {
   border: 1px solid var(--border);
   background: #fff;
 }
-.wf-shot-stage[data-full] {
+.image-large-stage[data-full] {
   cursor: zoom-out;
 }
-.wf-shot-stage[data-full] > img {
+.image-large-stage[data-full] > img {
   max-width: none;
   max-height: none;
 }
@@ -5337,6 +5437,113 @@ button.wf-node:focus-visible {
   flex-direction: column;
   gap: 4px;
   justify-content: center;
+}
+/* Go Back to Here… (features/rewind). */
+.modal.rewind-dialog {
+  width: min(680px, 94vw);
+}
+.rewind-dialog p {
+  margin: 0;
+}
+.rewind-message {
+  margin: 0 0 12px !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-muted);
+}
+.rewind-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+/* The files scroll, so the conversation's choice stays in sight. */
+.rewind-files {
+  max-height: 42vh;
+  overflow: auto;
+}
+.rewind-files > * {
+  flex: none;
+}
+.rewind-part {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 10px 24px;
+  font-size: 12px;
+}
+.rewind-part > p {
+  padding: 2px 0;
+}
+.rewind-part > .rewind-group {
+  padding-top: 8px;
+}
+.rewind-group {
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+.rewind-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
+.rewind-head {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: 12px var(--font-ui);
+  text-align: left;
+}
+button.rewind-head:hover {
+  background: var(--bg-hover);
+}
+.rewind-name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rewind-dir,
+.rewind-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+.rewind-dir {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.rewind-note {
+  flex: 1 1 0;
+  min-width: 40%;
+  text-align: right;
+}
+.rewind-head > svg:last-child {
+  flex: none;
+  color: var(--fg-muted);
+}
+.rewind-head > .rewind-dir:nth-last-child(2),
+.rewind-head > .rewind-name:nth-last-child(2) {
+  margin-right: auto;
+}
+.rewind-diff {
+  margin: 0 0 6px 22px;
+}
+.rewind-dialog .rewind-error {
+  margin: 4px 0 12px;
+  color: var(--danger);
+  overflow-wrap: anywhere;
 }
 .modal.compare-tasks {
   width: min(1500px, 96vw);
@@ -5801,6 +6008,26 @@ button.pr-request {
 /* ---------- Dropping from Finder ---------- */
 
 /* Wails marks the drop target while files are dragged over the window. */
+/* A chat's message box is a target of its own. */
+.chat-box {
+  position: relative;
+  flex: none;
+}
+.chat-box.file-drop-target-active::after {
+  content: 'Drop images to attach them';
+  position: absolute;
+  inset: 4px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  color: var(--fg);
+  font-size: 12px;
+  pointer-events: none;
+}
 body.file-drop-target-active::after {
   content: 'Drop folders to open them as projects, files to edit them';
   position: fixed;
@@ -5929,6 +6156,50 @@ body.file-drop-target-active::after {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* A fact about an agent's work, stated quietly (FactLine). */
+.fact-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px 12px;
+  color: var(--fg-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+.fact-line > svg {
+  flex: none;
+  margin-top: 3px;
+}
+.fact-line > button {
+  margin: -3px 0;
+}
+.fact-line-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wf-detail > .fact-line,
+.wf-run-body > .fact-line {
+  padding-inline: 0;
+}
+/* One line per window (LowPlanNote). */
+.plan-note {
+  white-space: pre-line;
+}
+.usage-plan {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.usage-plan .usage-value {
+  width: auto;
+}
+.usage-when {
+  display: block;
+  white-space: normal;
+  font-size: 11px;
+  color: var(--fg-muted);
 }
 .usage-value {
   width: 1%;

@@ -270,6 +270,7 @@ func (a *App) startConfigWith(id, root string, cfg runconfig.Config, tools runco
 	if err != nil {
 		return err
 	}
+	launch.Env = append(a.taskEnv(root), launch.Env...) // the configuration's own win
 	banner := ""
 	if confine != nil {
 		if launch, banner, err = confine(launch); err != nil {
@@ -278,7 +279,7 @@ func (a *App) startConfigWith(id, root string, cfg runconfig.Config, tools runco
 	}
 	opened := a.mcpSources.Terminals.OpenNew(id, mcptools.KindRun, cfg.Name, launch.Cwd)
 	err = a.runs.Start(id, runner.Spec{
-		Steps: launch.Steps, Cwd: launch.Cwd, Env: launch.Env, PTY: true, Cols: cols, Rows: rows, Banner: banner, Signal: launch.Signal,
+		Steps: launch.Steps, Cwd: launch.Cwd, Environ: launch.Environ, Env: launch.Env, PTY: true, Cols: cols, Rows: rows, Banner: banner, Signal: launch.Signal,
 	})
 	if err != nil {
 		if opened {
@@ -357,6 +358,7 @@ func (a *App) startTestPlan(id string, plan testrun.Plan, where testsWhere) erro
 // startTestPlanIn is startTestPlan with the dev container of the plan's
 // folder, nil for none.
 func (a *App) startTestPlanIn(id string, plan testrun.Plan, where testsWhere, c *devcontainer.Container) error {
+	plan.Env = append(a.taskEnv(plan.Cwd), plan.Env...)
 	banner := ""
 	var signal func(kill bool)
 	run := plan

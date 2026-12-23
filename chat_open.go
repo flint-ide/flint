@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	as "flint/internal/agentsession"
+	"flint/internal/feature"
 	"flint/internal/orchestrate"
 	"flint/internal/redact"
 )
@@ -79,6 +80,7 @@ func (a *App) openChatWith(ctx context.Context, r ChatRequest, loaded loadedAgen
 	if err != nil {
 		return as.SessionInfo{}, err
 	}
+	ctx = as.WithEnv(ctx, a.taskEnv(r.Cwd))
 	// An agent task's chat with agentTasks.sandbox on starts confined, or
 	// not at all (agents_sandbox.go).
 	ctx, sb, err := a.confine(ctx, loaded, r.Agent, engine, r.Cwd)
@@ -92,7 +94,7 @@ func (a *App) openChatWith(ctx context.Context, r ChatRequest, loaded loadedAgen
 	}
 	a.confined(&info, sb)
 	a.bindTaskChat(info, r.Cwd, r.Parent == "", "")
-	a.usageChats.bind(info.ID, usageChat{chat: info.ID, agent: info.Agent, cwd: r.Cwd, model: info.Model, profile: info.Profile, turnsBefore: a.usage.Turns(info.ID)})
+	a.usageChats.bind(info.ID, usageChat{chat: info.ID, agent: info.Agent, cwd: r.Cwd, model: info.Model, profile: info.Profile, edits: mayEdit(ctx, info), turnsBefore: a.usage.Turns(info.ID)})
 	node := orchestrate.Node{ID: info.ID, Agent: info.Agent, Role: r.Role, Parent: r.Parent, Cwd: r.Cwd}
 	register := func() error { return a.orch.Register(node) }
 	if r.wrapRegister != nil {
@@ -120,6 +122,12 @@ func (a *App) openChatWith(ctx context.Context, r ChatRequest, loaded loadedAgen
 		return info, fmt.Errorf("chat %s is open, but its first prompt failed: %w", info.ID, err)
 	}
 	return info, nil
+}
+
+// mayEdit: the chat started with ctx is not a reviewer's, nor one whose
+// profile leaves out editing.
+func mayEdit(ctx context.Context, info as.SessionInfo) bool {
+	return !as.Reviewer(ctx) && (info.Profile == nil || info.Profile.Has(as.ToolSetEdit))
 }
 
 // applyRole resolves r.Role (project roles only in a trusted folder: Restricted
@@ -201,9 +209,40 @@ func (a *App) resumeChat(ctx context.Context, agent, cwd, sessionID, engine stri
 		return info, err
 	}
 	a.bindTaskChat(info, cwd, true, sessionID)
-	a.usageChats.bind(info.ID, usageChat{chat: sessionID, agent: info.Agent, cwd: cwd, model: info.Model, profile: info.Profile, turnsBefore: a.usage.Turns(sessionID)})
+	a.usageChats.bind(info.ID, usageChat{chat: sessionID, agent: info.Agent, cwd: cwd, model: info.Model, profile: info.Profile, edits: mayEdit(ctx, info), turnsBefore: a.usage.Turns(sessionID)})
 	a.adoptChat(info, cwd)
 	a.reopened.set(sessionID, info)
+	return info, nil
+}
+
+// chatInfo is feature.Host.Chat.
+func (a *App) chatInfo(id string) (feature.ChatInfo, bool) {
+	if _, open := a.orch.Get(id); !open {
+		return feature.ChatInfo{}, false
+	}
+	info := feature.ChatInfo{Busy: a.agents.Busy(id)}
+	if c, ok := a.usageChats.get(id); ok && c.chat != id {
+		info.Continues = c.chat
+	}
+	return info, true
+}
+
+// forkChat opens a copy of a conversation as it was at an earlier turn
+// (feature.Host.ForkChat) and makes it known as a chat the user reopens is.
+// The chat it is a copy of stays open.
+func (a *App) forkChat(ctx context.Context, f feature.ChatFork) (as.SessionInfo, error) {
+	if f.Position == "" {
+		return as.SessionInfo{}, as.ErrNoFork
+	}
+	ctx, cancel := context.WithTimeout(ctx, agentStartTimeout)
+	defer cancel()
+	info, err := a.reopenChat(ctx, a.loadDefinedAgents(), f.Agent, f.Cwd, f.Session, f.Engine, f.Position)
+	if err != nil {
+		return info, errors.New(redact.Secrets(err.Error()))
+	}
+	a.bindTaskChat(info, f.Cwd, true, f.Chat)
+	a.usageChats.bind(info.ID, usageChat{chat: info.ID, agent: info.Agent, cwd: f.Cwd, model: info.Model, profile: info.Profile, turnsBefore: a.usage.Turns(info.ID)})
+	a.adoptChat(info, f.Cwd)
 	return info, nil
 }
 
@@ -256,6 +295,8 @@ func (a *App) forgetChat(id string) {
 	a.reopened.drop(id)
 	a.endUsageTurn(id) // a ledger never outlives its session
 	a.usageChats.unbind(id)
+	a.endWatch(id)
+	a.away.Take(id)
 	// The grant goes before the registry entry: a child registered in between
 	// finds its parent still there but inherits nothing, never a grant at a
 	// depth the registry no longer knows.
@@ -324,6 +365,10 @@ func (a *App) promptChat(id, text string, attachments []as.Attachment, fromWeb b
 	if err := a.usageGate(id); err != nil {
 		return err
 	}
+	attachments, err := a.withImages(id, attachments)
+	if err != nil {
+		return err
+	}
 	busy := a.agents.Busy(id)
 	charged := false
 	if fromWeb {
@@ -353,7 +398,7 @@ func (a *App) promptChat(id, text string, attachments []as.Attachment, fromWeb b
 		a.orch.Prompted(id)
 	}
 	a.notePrompt(id, text)
-	err := a.agents.Prompt(id, text, attachments)
+	err = a.agents.Prompt(id, text, attachments)
 	if err != nil && charged {
 		a.orchGrants.refundTurn(id)
 	}

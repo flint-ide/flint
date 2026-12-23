@@ -27,6 +27,7 @@ func TestCheckAgentTasks(t *testing.T) {
 		{WorktreeDir: "/Volumes/fast/wt"},
 		{MaxParallel: 0},
 		{MaxParallel: 32},
+		{PrepareMinutes: 120},
 		{SensitivePaths: []string{"billing/**", "!docs"}},
 	}
 	for _, a := range good {
@@ -49,6 +50,8 @@ func TestCheckAgentTasks(t *testing.T) {
 		{BranchPrefix: strings.Repeat("a", 41)},
 		{MaxParallel: -1},
 		{MaxParallel: 33},
+		{PrepareMinutes: -1},
+		{PrepareMinutes: 121},
 		{SensitivePaths: []string{"!"}},
 		{SensitivePaths: []string{"../x"}},
 		{SensitivePaths: []string{"!!x/" + strings.Repeat("a", 300)}},
@@ -86,6 +89,11 @@ func TestAgentTasksNormalize(t *testing.T) {
 	s, _ = decode([]byte(`{"agentTasks":{"maxParallel":500}}`))
 	if s.AgentTasks.MaxParallel != 3 {
 		t.Errorf("out of range = %+v", s.AgentTasks)
+	}
+	for raw, want := range map[string]int{`{}`: 10, `{"prepareMinutes":0}`: 10, `{"prepareMinutes":45}`: 45, `{"prepareMinutes":500}`: 10} {
+		if s, _ = decode([]byte(`{"agentTasks":` + raw + `}`)); s.AgentTasks.PrepareMinutes != want || s.AgentTasks.PrepareLimit() != want {
+			t.Errorf("%s: prepareMinutes = %d, want %d", raw, s.AgentTasks.PrepareMinutes, want)
+		}
 	}
 	// An older file without the key gets the defaults.
 	s, _ = decode([]byte(`{"theme":"dark"}`))
@@ -246,5 +254,18 @@ func TestSensitivePathsNormalize(t *testing.T) {
 	}
 	if want := []string{"billing", "!docs/**"}; !reflect.DeepEqual(s.AgentTasks.SensitivePaths, want) {
 		t.Errorf("got %q, want %q", s.AgentTasks.SensitivePaths, want)
+	}
+}
+
+// The part of a pull request's description is on until the user takes it out.
+func TestPullRequestEvidenceDefault(t *testing.T) {
+	for raw, want := range map[string]bool{`{}`: true, `{"agentTasks":{"branchPrefix":"me/"}}`: true, `{"agentTasks":{"pullRequestEvidence":false}}`: false} {
+		s, err := decode([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.AgentTasks.PullRequestEvidence != want {
+			t.Errorf("%s: %v", raw, s.AgentTasks.PullRequestEvidence)
+		}
 	}
 }

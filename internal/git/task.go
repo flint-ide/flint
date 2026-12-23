@@ -63,6 +63,19 @@ func (r *Repo) Ahead(ctx context.Context, base, branch string) (int, error) {
 	return strconv.Atoi(strings.TrimSpace(string(out)))
 }
 
+// CountBetween counts the commits reachable from commit b and not from a (full
+// hashes).
+func (r *Repo) CountBetween(ctx context.Context, a, b string) (int, error) {
+	if !objectName.MatchString(a) || !objectName.MatchString(b) {
+		return 0, fmt.Errorf("invalid commits %q and %q", a, b)
+	}
+	out, err := r.git(ctx, "rev-list", "--count", a+".."+b, "--")
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(strings.TrimSpace(string(out)))
+}
+
 // IsAncestor reports whether commit a is reachable from b (a is merged into b).
 func (r *Repo) IsAncestor(ctx context.Context, a, b string) bool {
 	_, err := r.git(ctx, "merge-base", "--is-ancestor", a, b)
@@ -157,6 +170,31 @@ func (r *Repo) DiffStat(ctx context.Context, base string, max int) (DiffStat, er
 	}
 	st.Truncated = len(files) < st.Count
 	st.Files = append(st.Files, files...)
+	return st, nil
+}
+
+// CommitStat is DiffStat for a commit instead of the work tree: what commit
+// changed since it left base branch.
+func (r *Repo) CommitStat(ctx context.Context, base, commit string, max int) (DiffStat, error) {
+	if !objectName.MatchString(commit) {
+		return DiffStat{}, fmt.Errorf("invalid commit %q", commit)
+	}
+	mb, ok := r.MergeBase(ctx, HeadRef(base), commit)
+	if !ok {
+		return DiffStat{}, fmt.Errorf("%s and %s have no common commit", base, commit)
+	}
+	out, err := r.git(ctx, "diff", "--numstat", "-z", "-M", "--no-ext-diff", mb, commit, "--")
+	if err != nil {
+		return DiffStat{}, err
+	}
+	files := parseNumstat(out)
+	st := DiffStat{MergeBase: mb, Files: []FileStat{}, Count: len(files)}
+	for _, f := range files {
+		st.Added += f.Added
+		st.Deleted += f.Deleted
+	}
+	st.Files = append(st.Files, files[:min(len(files), max)]...)
+	st.Truncated = len(st.Files) < st.Count
 	return st, nil
 }
 
@@ -367,6 +405,45 @@ func (r *Repo) PushBranch(ctx context.Context, branch string) error {
 	}
 	_, err = r.git(ctx, "push", "--set-upstream", remote, HeadRef(branch)+":"+HeadRef(branch))
 	return err
+}
+
+// PushCommit pushes commit, and nothing newer, to branch on the default
+// remote, never with force: ErrNotFastForward when the branch there has
+// commits that commit lacks.
+func (r *Repo) PushCommit(ctx context.Context, commit, branch string) error {
+	if !objectName.MatchString(commit) {
+		return fmt.Errorf("invalid commit %q", commit)
+	}
+	if !r.BranchExists(ctx, branch) {
+		return errors.New("no local branch " + branch)
+	}
+	remote, err := r.defaultRemote(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = r.git(ctx, "push", "--no-force", remote, commit+":"+HeadRef(branch))
+	if err != nil && (strings.Contains(err.Error(), "(fetch first)") || strings.Contains(err.Error(), "(non-fast-forward)")) {
+		return ErrNotFastForward
+	}
+	return err
+}
+
+// ErrNotFastForward: the remote branch has commits the pushed one lacks.
+var ErrNotFastForward = errors.New("the branch on the remote has commits this one lacks")
+
+// StatBetween lists what commit to changed since its ancestor from, with
+// line counts. A renamed file is listed under both its names.
+func (r *Repo) StatBetween(ctx context.Context, from, to string) ([]FileStat, error) {
+	for _, c := range []string{from, to} {
+		if !objectName.MatchString(c) {
+			return nil, fmt.Errorf("invalid commit %q", c)
+		}
+	}
+	out, err := r.git(ctx, "diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", from, to, "--")
+	if err != nil {
+		return nil, err
+	}
+	return parseNumstat(out), nil
 }
 
 // IgnoredFiles counts the ignored files and folders in the work tree (.env,

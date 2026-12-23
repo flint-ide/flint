@@ -35,7 +35,7 @@ func (t *TaskAPI) cliCommands() []cli.Command {
 				if err != nil {
 					return cli.Result{}, err
 				}
-				return cli.Result{Text: taskText(v), JSON: v}, nil
+				return cli.Result{Text: taskText(v) + t.stuckLines(v.ID), JSON: v}, nil
 			},
 		},
 		{
@@ -65,6 +65,13 @@ func (t *TaskAPI) cliCommands() []cli.Command {
 			Run: t.cliStart,
 		},
 		{
+			Path: "task prepare", Summary: "Run the repository's command that prepares the task's worktree", Kind: cli.Acts, Args: idArg, Waits: true,
+			Help: "The run configuration of .flint/run.json with preparesWorktree. Flint runs it by itself before the task's\n" +
+				"agent starts; this runs it again, or for the first time when you had not allowed it. Flint shows a command\n" +
+				"you have not allowed yet in its own dialog first; the command waits for your answer and for the run.",
+			Run: t.cliPrepare,
+		},
+		{
 			Path: "task diff", Summary: "List the files a task changed since its base, with line counts", Kind: cli.Reads, Args: idArg,
 			Flags: []cli.Flag{{Name: "plain", Usage: "in file order, without the reasons"}},
 			Help: "The files come in the order of the Agent Tasks panel: first those a person should look at (changed lines\n" +
@@ -80,6 +87,14 @@ func (t *TaskAPI) cliCommands() []cli.Command {
 				"the other, and the command waits for them. Needs a trusted folder; the worktree of a confined agent is\n" +
 				"tested in a sandbox. The task's files are then ordered by what the tests ran (flint task diff).",
 			Run: t.cliCoverage,
+		},
+		{
+			Path: "task testcheck", Summary: "Check whether a task's changed tests fail without its change", Kind: cli.Acts, Waits: true,
+			Args: []cli.Arg{{Name: "task", Max: 128}, {Name: "test", Optional: true, Max: 1024}},
+			Help: "Copies the task's worktree to a private folder, runs the tests the task added or changed (or the one named)\n" +
+				"there, puts the changed code back as it was before the task and runs them again. A test that still passes\n" +
+				"does not notice the change. Needs a trusted folder; the worktree of a confined agent is tested in a sandbox.",
+			Run: t.cliTestCheck,
 		},
 		{
 			Path: "task compare", Summary: "Compare the tasks of a group, file by file", Kind: cli.Reads,
@@ -133,13 +148,53 @@ func (t *TaskAPI) cliCommands() []cli.Command {
 		{
 			Path: "task pr", Summary: "Push the branch and open a pull request", Kind: cli.Acts, Args: idArg,
 			Agents: cli.AgentAsks, AgentCheck: t.agentTaskCheck,
-			Help: "Flint shows what it will push in its own dialog first; the command waits for your answer.",
-			Run: func(_ context.Context, c *cli.Call) (cli.Result, error) {
+			Flags: []cli.Flag{{Name: "preview", Usage: "print the title and the description instead, and publish nothing"}},
+			Help: "Flint shows what it will push in its own dialog first; the command waits for your answer.\n" +
+				"The description is the task's text and what Flint recorded: the acceptance criteria with the state of each,\n" +
+				"the workflow's script steps and checks, which changed lines the tests ran, and the files to look at first\n" +
+				"(agentTasks.pullRequestEvidence leaves that out).",
+			Run: func(ctx context.Context, c *cli.Call) (cli.Result, error) {
+				if c.Bool("preview") {
+					p, err := t.PullRequestText(ctx, c.Arg(0))
+					if err != nil {
+						return cli.Result{}, err
+					}
+					return cli.Result{Text: p.Title + "\n\n" + p.Body, JSON: p}, nil
+				}
 				url, err := t.CreatePullRequest(c.Arg(0))
 				if err != nil {
 					return cli.Result{}, err
 				}
 				return cli.Result{Text: url, JSON: map[string]string{"url": url}}, nil
+			},
+		},
+		{
+			Path: "task repair", Summary: "Keep CI green: let the task's agent repair its pull request's CI", Kind: cli.Acts, Args: idArg,
+			Flags: []cli.Flag{{Name: "push-without-asking", Usage: "let Flint push the agent's commits to this pull request without asking you each time"}},
+			Human: true,
+			Help: "When the checks of the task's pull request fail, Flint sends the failed step's log to the task's agent,\n" +
+				"which fixes and commits, at most ci.repairAttempts times. Then Flint waits for your yes to push the commit\n" +
+				"(flint task repair-push). It stops by itself when CI is green or when something needs you, and says why in\n" +
+				"flint task show. --push-without-asking needs the sandbox for agent tasks.\n" +
+				"Flint asks you first in its own dialog; agents, and processes that did not come from a terminal, are refused.",
+			Ask: t.cliRepairQuestion,
+			Run: t.cliRepair,
+		},
+		{
+			Path: "task repair-push", Summary: "Push the CI fix that waits for you", Kind: cli.Acts, Args: idArg, Human: true,
+			Help: "Flint names the commit and its files in its own dialog first. It pushes to the task's branch, never with\n" +
+				"force, and goes on watching CI.",
+			Ask: t.cliRepairPushQuestion,
+			Run: t.cliRepairPush,
+		},
+		{
+			Path: "task repair-stop", Summary: "Stop repairing CI, with the agent's turn Flint started for it", Kind: cli.Acts, Args: idArg,
+			Help: "What the agent committed stays on the branch, not pushed.",
+			Run: func(_ context.Context, c *cli.Call) (cli.Result, error) {
+				if err := t.StopCIRepair(c.Arg(0)); err != nil {
+					return cli.Result{}, err
+				}
+				return cli.Result{Text: "Flint does not repair this task's CI.", JSON: map[string]any{"ciRepair": nil}}, nil
 			},
 		},
 		{
@@ -289,6 +344,17 @@ func (t *TaskAPI) cliView(id string) (TaskView, error) {
 	return views[0], nil
 }
 
+// stuckLines says what may mean that an agent of the task is stuck.
+func (t *TaskAPI) stuckLines(id string) string {
+	text := ""
+	for _, s := range (&AgentChatAPI{app: t.app}).Stuck() {
+		if slices.Contains(s.Tasks, id) {
+			text += "Notice:   the agent " + s.Text + "\n"
+		}
+	}
+	return text
+}
+
 func taskText(v TaskView) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s: %s\n", v.ID, v.Title)
@@ -310,8 +376,17 @@ func taskText(v TaskView) string {
 		b.WriteString(" (gone)")
 	}
 	b.WriteString("\n")
+	if v.Ports != "" {
+		fmt.Fprintf(&b, "Ports:    %s (FLINT_PORT is the first)\n", v.Ports)
+	}
+	if text := preparationText(v); text != "" {
+		fmt.Fprintf(&b, "Prepared: %s\n", text)
+	}
 	if v.PullRequest != "" {
 		fmt.Fprintf(&b, "PR:       %s\n", v.PullRequest)
+	}
+	if v.CIRepair != nil {
+		fmt.Fprintf(&b, "CI:       %s\n", ciRepairText(*v.CIRepair, v.ID))
 	}
 	if v.Group != "" {
 		fmt.Fprintf(&b, "Group:    %s (flint task compare %s)\n", v.Group, v.Group)
@@ -342,7 +417,26 @@ func (t *TaskAPI) cliNew(_ context.Context, c *cli.Call) (cli.Result, error) {
 		t.startChat(v.ID)
 	}
 	t.app.tasksChanged()
+	if note := t.app.lowPlanNote(v.Agent); note != "" {
+		text += "\n" + note
+	}
 	return cli.Result{Text: text, JSON: v}, nil
+}
+
+func (t *TaskAPI) cliPrepare(ctx context.Context, c *cli.Call) (cli.Result, error) {
+	v, err := t.Prepare(ctx, c.Arg(0))
+	if err != nil {
+		return cli.Result{}, err
+	}
+	res := cli.Result{Text: "Prepared the worktree of task " + v.ID, JSON: v}
+	if v.Preparation != agenttask.PrepareDone {
+		res.Text = "Preparing the worktree " + preparationText(v)
+		if v.PreparationOutput != "" {
+			res.Text += "\n\n" + v.PreparationOutput
+		}
+		res.Exit = cli.ExitFailed
+	}
+	return res, nil
 }
 
 // startChat starts the chat of a task that holds a start slot, as the

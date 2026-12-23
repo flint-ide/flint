@@ -13,12 +13,16 @@ import (
 )
 
 // The item keys of linked items (docs/design/project-issues.md, "The item
-// file"): issue (tracker.go: ParseIssueRef), issue-sync and labels.
+// file"): issue (tracker.go: ParseIssueRef), issue-sync,
+// labels, and proposed and outside, which Flint writes for an item it proposed
+// from an issue's label (issuewatch.go).
 
 // Bounds of the labels key.
 const (
 	MaxLabels   = 20
 	maxLabelLen = 50
+	// maxNote bounds the proposed and outside keys (characters).
+	maxNote = 300
 )
 
 // Issue states as the sync base keeps them.

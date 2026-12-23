@@ -163,8 +163,8 @@ func TestEvidenceRow(t *testing.T) {
 func TestEvidenceRowsOrderAndReporter(t *testing.T) {
 	r := evidenceRun()
 	r.Criteria = []string{"a", "b", "c", "d"}
-	r.Records[0].Evidence = []Evidence{{1, "step", "lint"}, {2, "claim", "planned"}}
-	r.Records[1].Evidence = []Evidence{{1, "step", "test"}, {3, "step", "test"}}
+	r.Records[0].Evidence = []Evidence{{Criterion: 1, Kind: "step", Text: "lint"}, {Criterion: 2, Kind: "claim", Text: "planned"}}
+	r.Records[1].Evidence = []Evidence{{Criterion: 1, Kind: "step", Text: "test"}, {Criterion: 3, Kind: "step", Text: "test"}}
 	r.Records[2].Code = &CodeState{Note: "files changed while it ran: x"}
 	r.Records[1].Evidence[0].Text = "lint"
 	rows := evidenceRows(r, sources{code: func(int, string) (codeRead, error) { return nowCode, nil }})
@@ -181,7 +181,7 @@ func TestEvidenceRowsOrderAndReporter(t *testing.T) {
 		func(rec *Record) { rec.Skipped = true },
 	} {
 		r := evidenceRun()
-		r.Records[1].Evidence = []Evidence{{1, "step", "test"}}
+		r.Records[1].Evidence = []Evidence{{Criterion: 1, Kind: "step", Text: "test"}}
 		mutate(&r.Records[1])
 		if rows := evidenceRows(r, sources{}); rows[0].State != EvidenceMissing || rows[0].Detail != "No step said what shows this." {
 			t.Errorf("row %+v", rows[0])
@@ -269,7 +269,7 @@ func TestValidRunEvidence(t *testing.T) {
 		for i := range r.Records {
 			r.Records[i].Artifacts = nil
 		}
-		r.Records[1].Evidence = []Evidence{{1, "step", "test"}}
+		r.Records[1].Evidence = []Evidence{{Criterion: 1, Kind: "step", Text: "test"}}
 		return r
 	}
 	if err := validRun(base()); err != nil {
@@ -335,7 +335,7 @@ func TestEvidenceAcrossRepositories(t *testing.T) {
 	r := evidenceRun()
 	r.Repos = []RunRepo{{Name: "api", Task: "t-api"}, {Name: "web", Task: "t-web"}}
 	r.Steps[2].Repo, r.Steps[3].Repo = "api", "web"
-	r.Records[1].Evidence = []Evidence{{1, "step", "test"}, {2, "step", "lint"}}
+	r.Records[1].Evidence = []Evidence{{Criterion: 1, Kind: "step", Text: "test"}, {Criterion: 2, Kind: "step", Text: "lint"}}
 	rows := evidenceRows(r, sources{code: func(m int, _ string) (codeRead, error) {
 		if r.workTask(m) == "t-web" {
 			return codeRead{base: nowCode.base}, nil
@@ -451,7 +451,7 @@ func TestEvidenceNamesACheck(t *testing.T) {
 func TestGateEvidenceReadsOnce(t *testing.T) {
 	f := newFixture(t)
 	r := evidenceRun()
-	r.Records[1].Evidence = []Evidence{{1, "step", "test"}, {2, "step", "lint"}}
+	r.Records[1].Evidence = []Evidence{{Criterion: 1, Kind: "step", Text: "test"}, {Criterion: 2, Kind: "step", Text: "lint"}}
 	f.h.SetAgentTask(feature.AgentTask{ID: r.Task, Worktree: "/wt", Base: "main"})
 	reads := 0
 	f.e.codeState = func(_ context.Context, wt, base string, skip []string) (codeRead, error) {

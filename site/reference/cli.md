@@ -19,7 +19,7 @@ Flint must be running: otherwise every command says `flint: Flint is not running
 
 On macOS `flint` is a small script: `flint [folder]` opens a folder as before, and for a command it runs the app's own binary (`flint.app/Contents/MacOS/flint`), which sends the command and exits within milliseconds, without a window or a Dock icon.
 
-A folder whose name is a command word (`workflow`, `run`, `project`, `task`, `chat`, `file`, `code`, `help`) opens with a path: `flint ./task`. A command quoted as one argument, `flint "workflow list"`, is not taken for a folder (unless one of that name exists): `flint` says `flint: "workflow list" is one argument: write flint workflow list` and exits with 2.
+A folder whose name is a command word (`workflow`, `run`, `project`, `task`, `chat`, `file`, `code`, `usage`, `help`) opens with a path: `flint ./task`. A command quoted as one argument, `flint "workflow list"`, is not taken for a folder (unless one of that name exists): `flint` says `flint: "workflow list" is one argument: write flint workflow list` and exits with 2.
 
 ## Conventions
 
@@ -42,7 +42,7 @@ A folder whose name is a command word (`workflow`, `run`, `project`, `task`, `ch
 
 ## Your decisions are asked in Flint
 
-Approving a step (`flint run approve`), continuing past a failed step (`flint run continue`) and allowing an agent's permission question (`flint chat allow`) are decisions only you take. Whoever runs these two commands, you in a terminal included, Flint first asks in a dialog in its own window: "Approve this step?" or "Continue past the failed step?", with the run's title, the workflow, the step, and which process asked ("Asked from the command line (pid 4242, zsh)"). Cancel is the default button. The command waits for your answer; when you cancel, it changes nothing and exits with status 1:
+Approving a step (`flint run approve`), continuing past a failed step (`flint run continue`) allowing an agent's permission question (`flint chat allow`) and going back in a chat (`flint chat back`, `flint chat undo`) are decisions only you take. Whoever runs these two commands, you in a terminal included, Flint first asks in a dialog in its own window: "Approve this step?" or "Continue past the failed step?", with the run's title, the workflow, the step, and which process asked ("Asked from the command line (pid 4242, zsh)"). Cancel is the default button. The command waits for your answer; when you cancel, it changes nothing and exits with status 1:
 
 ```text
 flint: not approved in Flint
@@ -62,7 +62,7 @@ flint: not approved in Flint
 
 Unanswered in time, it says `flint: the user did not answer Flint's question in time, so nothing was run` (exit 1). There is no "Always allow": every call is asked. The rules of the agents' own tools still hold, and Flint checks them before it asks:
 
-- **Your decisions stay yours.** `flint run approve`, `flint run continue`, `flint run check` and `flint task reviewed` are refused to every agent, with no dialog: an agent can never approve a gate, check a failed step again or continue past it, nor say in your name that you read a file. Nor can an agent run `flint project start-when-ready` (an agent never delegates an item that waits for others), `flint project clone` (a clone into a trusted folder is trusted at once), `flint project report` (it writes to an issue under your name) or `flint run remove`:
+- **Your decisions stay yours.** `flint run approve`, `flint run continue`, `flint run check`, `flint task reviewed`, `flint task repair` and `flint task repair-push` are refused to every agent, with no dialog: an agent can never approve a gate, check a failed step again or continue past it, nor say in your name that you read a file, nor let itself repair CI or push the fix. Nor can an agent run `flint project start-when-ready` (an agent never delegates an item that waits for others), `flint project clone` (a clone into a trusted folder is trusted at once), `flint project report` (it writes to an issue under your name) or `flint run remove`:
 
   ```text
   flint: only you can take this decision: an agent (claude) cannot run flint run approve, not even with your yes. Run it yourself in a terminal.
@@ -112,8 +112,8 @@ flint workflow run feature --task-file issue.md --agent codex
 | Command | | What it does |
 |---|---|---|
 | `flint run list` | reads | Every run, newest first: id, state (and "needs you"), workflow, current step, title. |
-| `flint run show <run>` | reads | A run: its state, error or limit, task, folder, its repositories (branch, commits, task state, pull request) when it works in several, what you can do now, the steps and the end of its log. At a gate of a run whose task has [acceptance criteria](../guides/workflows.md#see-the-evidence-for-each-criterion), each one with its evidence comes first, as missing, out of date, claimed by the agent or checked by Flint (`--json`: `gate.evidence`). An "At this gate:" block says what you are approving: files changed with +/− totals, how many of them you marked reviewed ("Reviewed by you: 2 of 12 files"), files outside the requested scope, other tasks that changed the same files, review verdicts, send-backs, steps continued past a failure or not run, files kept and the cost so far (`--json`: `gate`). It is information only. |
-| `flint run pr <run>` | | Creates one pull request per repository of a run across several that has commits and none yet, each linking the others. Flint asks in its own dialog first; refused to agents. |
+| `flint run show <run>` | reads | A run: its state, error or limit, task, folder, its repositories (branch, commits, task state, pull request) when it works in several, what you can do now, what may mean that a step's agent is stuck, the steps and the end of its log. At a gate of a run whose task has [acceptance criteria](../guides/workflows.md#see-the-evidence-for-each-criterion), each one with its evidence comes first, as missing, out of date, claimed by the agent or checked by Flint (`--json`: `gate.evidence`). An "At this gate:" block says what you are approving: files changed with +/− totals, how many of them you marked reviewed ("Reviewed by you: 2 of 12 files"), files outside the requested scope, other tasks that changed the same files, review verdicts, send-backs, steps continued past a failure or not run, files kept and the cost so far (`--json`: `gate`). It is information only. |
+| `flint run pr <run> [--preview]` | | Creates one pull request per repository of a run across several that has commits and none yet, each linking the others. Flint asks in its own dialog first; refused to agents. `--preview` prints the title and the descriptions instead and publishes nothing. |
 | `flint run artifact <run> --step <step> --path <path>` | reads | Prints the copy Flint keeps of a file the step left (its `artifacts`); for a file that is not text, such as a screenshot, it says where the copy is. |
 | `flint run log <run> [step] [--attempt <n>]` | reads | Prints the whole output Flint keeps of a script step (up to 1 MiB of each of its last 5 attempts, redacted; its beginning and end when longer). Without a step: the script step that failed last. Without `--attempt`: the latest kept. `--json` gives `run`, `step`, `attempt`, `size`, `cut` and `text`. |
 | `flint run wait <run> [--timeout <s>]` | reads | Waits without polling until the run needs you, is paused or is over. Exit status 0 done, 3 needs you (waiting for your approval, a failed step, paused by you or by a limit that does not resume by itself), 1 stopped or removed, 4 timed out. A run paused by a limit that resumes by itself keeps waiting. Ctrl-C stops waiting, not the run. |
@@ -121,6 +121,7 @@ flint workflow run feature --task-file issue.md --agent codex
 | `flint run send-back <run> --step <step> [--note <text>]` | file | Takes the steps from that step on again; the note goes to its agent (4,000 characters at most). |
 | `flint run check <run>` | | Check again: after you answered the agent in the failed step's chat, reads its result line again. DONE or PASS passes the step and the run goes on; otherwise the run stays failed. |
 | `flint run evidence <run>` | asks in Flint | Makes the [checks](../guides/workflows.md#let-flint-ask-your-server-or-database) of the approval the run waits at again and shows the run. Flint's dialog shows each request or query the run added or changed. |
+| `flint run testcheck <run> [criterion]` | | For a run that waits for your approval: checks whether the test an agent named for a criterion (all of them without a number) [fails without the change](../guides/ai-agents.md#check-that-the-tests-notice-the-change), waits for it and shows the run. |
 | `flint run retry <run>` | | Takes the failed step again. |
 | `flint run continue <run>` | asks in Flint | Continue anyway: the failed step counts as passed, after you say yes in Flint's dialog. |
 | `flint run pause <run>` | | Pauses the run before its next step. |
@@ -158,6 +159,7 @@ flint run wait "$id"; [ $? -eq 3 ] && flint run show "$id"
 | `flint project import-issues --repo <name> <number,…>` | | Makes an item from each issue (`12,15,#18`), linked to it; an issue already linked is skipped. |
 | `flint project refresh-issues [<project>]` | | **Refresh from Issues**: prints what was updated, the conflicts and the notes. |
 | `flint project use-issue-title <item>` | | Gives the item its issue's title after a conflict. |
+| `flint project watch-issues [project] [--repo <name> --label <label>]` | | [Proposes](../guides/projects.md#propose-issues-with-a-label) the open issues with one label of a repository as items in todo; `--repo <name> --off` stops. Without them it prints what Flint looks for. Agents cannot run it. |
 | `flint project report <item>` | | **Report to Issue…**: comments on the item's issue (and optionally closes it) after Flint's own dialog. Needs `projectIssues.writeBack`. |
 
 The item commands take `--project <folder|name>`.
@@ -172,17 +174,22 @@ flint project delegate rate-limit --project Acme --folder ~/src/api
 | Command | | What it does |
 |---|---|---|
 | `flint task list [--all]` | reads, folder | The tasks of the folder's repository (`--all`: of every folder open in Flint). |
-| `flint task show <task>` | reads | A task: state, agent, branch and base, commits ahead, worktree, pull request, usage. |
+| `flint task show <task>` | reads | A task: state, agent, branch and base, commits ahead, worktree, pull request, usage, and what may mean that [its agent is stuck](../guides/ai-agents.md#an-agent-that-may-be-stuck). |
 | `flint task new --description <text> [--agent <agent>] [--base <branch>] [--expect <glob>,<glob>]` | folder, file | **New Agent Task…**: a branch and a worktree, and Flint starts the agent's chat (or queues the task). `--expect` sets the task's expected paths: globs relative to the worktree in the syntax of a profile's `scope` (`src` a folder, `src/**` its files, `*.go` a name at any depth; at most 20). A review aid only: `task diff` marks the files changed outside them, the agent is not stopped from editing there. |
 | `flint task start <task>` | | Starts a queued task now. |
+| `flint task prepare <task>` | | Runs the repository's command that [prepares the task's worktree](../guides/ai-agents.md#ports-and-preparing-the-worktree) and waits for it, for the first time or again. Flint asks first if you have not allowed the command yet. Exit code 1 when it failed. |
 | `flint task diff <task> [--plain]` | reads | The files the task changed since its base, with line counts, ordered by [where a person should look](../guides/ai-agents.md#what-to-look-at-first), with the reason for each. `--plain` prints file order without the reasons (`--json`: `files` in file order, and `risk` with each file's `section`, `reasons`, `why`, `tests` and changed blocks). Files you marked reviewed whose content has not changed since are marked "(reviewed)", with a count line (`--json`: `reviewed`). Files outside the task's expected paths are marked "(outside expected paths)"; for a task without them whose defined agent's profile declares a `scope`, files outside that are marked "(outside scope)". Either way they are counted (`--json`: `scope`, `scopeFrom` (`task`, `agent` or empty), `outside`): a review aid, since expected paths are not enforced and commands the agent runs can write outside a scope. |
 | `flint task coverage <task>` | | Runs the tests of what the task changed, with coverage, in Flint's Tests tab, one project after the other, and waits for them: how many changed lines they ran. `flint task diff` then lists the lines no test ran. Needs a [trusted folder](../guides/restricted-mode.md); refused to agents (`--json`: `runs`, `lines`, `ran`, `unknown`). |
 | `flint task compare <group>` | reads | The tasks started together from one description, file by file. |
 | `flint task overlaps` | folder, reads | Live unmerged tasks of the folder's repository that also changed the same files (`--json`: `task`, `with[]` of `task`, `files`, `more`). File level only: a hint that they may conflict when merged, not a merge preview. Tasks of one group are not paired. |
 | `flint task update <task>` | | **Update from base**: merges the base into the task's branch; lists conflicts (status 1). |
 | `flint task merge <task>` | | Merges the task's branch into its base; lists conflicts (status 1). |
-| `flint task pr <task>` | | Pushes the branch and opens a pull request, after Flint's own dialog. |
+| `flint task pr <task> [--preview]` | | Pushes the branch and opens a pull request, after Flint's own dialog, which also names [secrets in the commits](../guides/ai-agents.md#secrets-in-an-agents-commits). `--preview` prints the title and the description, with [what Flint recorded](../guides/ai-agents.md#what-a-pull-request-says), instead and publishes nothing. |
 | `flint task stop <task>` | | Stops the task's running chats and keeps its worktree and the task (the Stop button of the panel). |
+| `flint task testcheck <task> [test]` | | Checks whether the tests the task added or changed, or the one named, [fail without its change](../guides/ai-agents.md#check-that-the-tests-notice-the-change), in a copy of the worktree. Ctrl-C stops it (`--json`: `tests` with `test`, `file`, `verdict` (`fails`, `passes`, `broken`, `unknown`), `text`, `detail` and `output`; `left`, `why`). |
+| `flint task repair <task> [--push-without-asking]` | | Switches [Keep CI green](../guides/git-and-github.md#keep-ci-green) on for the task's open pull request, after your yes in Flint's dialog. `--push-without-asking` needs the sandbox for agent tasks. `flint task show` says where it is and why it stopped. |
+| `flint task repair-push <task>` | | Pushes the CI fix that waits, after your yes in a dialog that names the commit and its files. |
+| `flint task repair-stop <task>` | | Stops repairing CI, with the agent's turn Flint started for it. |
 | `flint task reviewed <task> <path> [--unmark]` | | Marks one file of the task's changes (relative to the worktree, as `task diff` lists it) as reviewed by you, the panel's checkbox: it records the file's content now and clears by itself when the file changes again. `--unmark` removes the mark. Only you can run it: Flint asks in its own dialog first, and agents are refused with no dialog (`--json`: the task's changes, as `task diff`). |
 | `flint task revert <task> <path>` | | Undoes the task's change to one file it changed (`path` relative to the worktree, as `task diff` lists it): the file goes back to how it was where the branch left its base; a file the task added is deleted, one it deleted is restored, a rename is undone on both paths. A change already committed on the task's branch is undone by a new commit there (so a merge carries it); an uncommitted one is only discarded. Flint shows what will be lost in its own dialog first. Refused while the task's agent is working (`--json`: `paths`, `commit`). |
 | `flint task remove <task>` | | Stops the task's chats, deletes its worktree and forgets it. Uncommitted or ignored files, and a branch with commits its base lacks, are asked about in Flint first. |
@@ -201,10 +208,14 @@ The permission questions agents wait on (a step of a run, a chat in a window you
 | `flint chat questions` | | Lists the open questions: the chat and the request (their first 8 characters), the agent, how long it waits, the tool call and its folder. `--json` gives the full ids, the kind, the input (redacted) and the options. Only a person in a terminal: agents, and processes that did not come from a terminal, are refused. |
 | `flint chat deny <chat> <request>` | | Refuses the question (its reject option, or ends the agent's turn when it has none). Only a person in a terminal: agents, and processes that did not come from a terminal, are refused. |
 | `flint chat allow <chat> <request>` | your decision | Allows this one call, never "always". Flint asks you first in its own dialog (the daemon: on its console), with the tool call and its folder; when the question is answered elsewhere meanwhile, the dialog is withdrawn and nothing is done. |
-| `flint chat list [--all]` | acts, folder | The chats in the folder or in one of its tasks' worktrees (`--all`: every chat): id, agent, state, task, folder. `--json` adds the newest event number and whether the chat is open. Only a person in a terminal. |
+| `flint chat list [--all]` | acts, folder | The chats in the folder or in one of its tasks' worktrees (`--all`: every chat): id, agent, state, task, folder, and below what may mean that [an agent is stuck](../guides/ai-agents.md#an-agent-that-may-be-stuck). `--json` adds the newest event number and whether the chat is open. Only a person in a terminal. |
 | `flint chat show <chat> [--after <n>]` | | The chat's events (the assistant's text and the tools' titles; `--json`: the events, the newest number, and whether the transcript was reset or cut). The headless daemon keeps the newest 2,000 events of each chat in memory when it was started with `--allow-desktop`, and nothing from before it started. Only a person in a terminal. |
-| `flint chat send <chat> --text <text>` | file | Sends a message, as typing in the chat. Refused while the chat waits for a permission answer or works on the previous message. Only a person in a terminal. |
+| `flint chat send <chat> --text <text> [--image <path>]` | file | Sends a message, as typing in the chat, with an image if you name one (PNG, JPEG, GIF or WebP, up to 3.75 MB and 8000 pixels a side; it is not scaled down, and its metadata is removed). Refused while the chat waits for a permission answer or works on the previous message. Only a person in a terminal. |
 | `flint chat stop <chat>` | | Ends the chat and the agents it started. Only a person in a terminal. |
+| `flint chat points <chat>` | acts | The messages you can go back to: id, time, how many files the turn changed, text. Not for agents. |
+| `flint chat changes <chat> <point>` | acts | What going back to that message would do to the files, and which are left alone and why. Changes nothing. Not for agents. |
+| `flint chat back <chat> <point> [--all]` | your decision | Brings the files back to what they were before the message. Files someone else may have changed stay, unless you add `--all`. The conversation is not changed: that is in the chat's own *Go Back to Here…*. |
+| `flint chat undo <chat>` | your decision | Undoes the last `flint chat back` or *Go Back*, in the files nobody changed since. |
 
 `<chat>` and `<request>` are the ids or unique prefixes of at least 8 characters, as `flint chat questions` prints them. No agent can list or answer questions, through the command line or Flint's tools.
 
@@ -223,6 +234,7 @@ The versions of [local history](../guides/local-history.md), and blame with the 
 | `flint file show <path> <version>` | reads | Prints a version. Without `--json` control characters are left out. |
 | `flint file restore <path> <version>` | acts | Writes a version back to disk, also of a deleted file; the text it replaces becomes a version first. An open tab with unsaved edits keeps them and says that the file changed on disk. |
 | `flint file deleted` | reads, folder | Lists the deleted files `file restore` can bring back. |
+| `flint file instructions [<path>]` | reads | What `CLAUDE.md`, `AGENTS.md` and other [agent instructions](../guides/ai-agents.md#instructions-that-no-longer-fit) name that the repository does not have: paths, links and commands. Without a path, all of them in the open folders. The exit code is 0 also when something is listed. |
 | `flint file blame <path> [<line>]` | reads | Git blame of the file on disk, with the [agent that made the commit](../guides/git-and-github.md#which-agent-made-a-commit) where Flint recorded one. |
 | `flint file prompt <path> <line>` | | The prompt the agent was answering when it committed that line. Only a person in a terminal. |
 | `flint file clear` | your decision | Deletes the local history of every file, after Flint asked you in its own dialog. |
@@ -258,6 +270,14 @@ A symbol is a name (`LoadLCOV`), a type and its member (`CoverageAPI.StartTests`
 The folder must be one you trust. For Go and TypeScript Flint starts the language server if none runs, so a first question in a big project takes a while; for other languages, open a file of the language in Flint first. Folders that a sandboxed agent wrote get no answer, because a language server runs outside the sandbox.
 
 To open a folder named `code`, write `flint ./code`.
+
+## Usage
+
+| Command | | What it does |
+|---|---|---|
+| `flint usage show` | reads | Tokens and cost of the agent chats today, in 7 and in 30 days and per agent, and what is used of the [plans behind Claude Code and Codex](../guides/ai-agents.md#what-is-left-of-the-plan): each window's percentage, when it resets and how old the figure is, or "not reported". Flint asks nobody for it. |
+
+`flint task new` and `flint workflow run` add a line when a window of the plan their agents use is nearly used up. They start all the same.
 
 ## Dev containers
 

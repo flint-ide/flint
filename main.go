@@ -56,7 +56,10 @@ func main() {
 			slog.Error("panic", "error", p.Error, "stack", p.StackTrace)
 		},
 		Description: "A fast scratchpad IDE for code, SQL and data.",
-		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(dist)},
+		Assets: application.AssetOptions{
+			Handler:    application.AssetFileServerFS(dist),
+			Middleware: flint.chatImages.Handler, // the pictures of agent chats, to Flint's own window
+		},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
@@ -139,7 +142,11 @@ func main() {
 		}
 	})
 	win.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
-		flint.emit(eventFilesDropped, droppedPaths(e.Context().DroppedFiles()))
+		drop := FilesDropped{Paths: droppedPaths(e.Context().DroppedFiles())}
+		if target := e.Context().DropTargetDetails(); target != nil {
+			drop.Chat = target.Attributes[chatDropAttribute]
+		}
+		flint.emit(eventFilesDropped, drop)
 	})
 	// Finder's Open With and double-click on a document type of Info.plist,
 	// both at launch and while Flint runs (see open_files.go).

@@ -45,12 +45,12 @@ The full reference, with every detail and all keyboard shortcuts, is in [docs/FE
 - Project board: work items as files in a project folder, for one or more repositories; Delegate starts agent tasks or workflow runs, an item's status follows the work, and agents can propose items for you to review; items can be imported from GitHub Issues, refreshed, and reported back to the issue
 - Agents can coordinate: with your yes to each call, an agent starts and steers workflow runs. It can never approve a gate or continue past a failed step
 - The `flint` command does what the panels do (`flint workflow run`, `flint run wait`, `flint task new`, `flint project add`), for scripts, with exit statuses; on a server, in CI or over SSH, the headless build's `flint daemon <folder>` serves it with no window, GTK or WebKit ([Run Flint headless](site/how-to/run-flint-headless.md))
-- Native Claude Code and Codex chat drivers, no npm: streamed responses, tool calls with mini diffs, plan, changed files, token usage and cost
+- Native Claude Code and Codex chat drivers, no npm: streamed responses, tool calls with mini diffs, plan, changed files, pasted screenshots, token usage and cost
 - Any other agent with an Agent Client Protocol mode (Gemini CLI, OpenCode, …), added in Settings with no code
 - *Fix with agent* on any LSP problem, a failed run, SQL statement or HTTP request, or a debugger stopped on a panic, with secrets redacted; `⌘L` to send a selection or terminal output to the chat
 - Generated commit messages and agent-assisted merge conflict resolution
 - Agents see what Flint sees through its own MCP server: language server problems, open files and the selection, the last test results
-- Agent tasks: one click gives an agent its own branch and worktree, so several work in parallel; a panel shows their state and diff, first the files a person should look at, with Merge and Create PR; optionally their agents run in the operating system's sandbox
+- Agent tasks: one click gives an agent its own branch and worktree, so several work in parallel; a panel shows their state and diff, first the files a person should look at, with Merge and Create PR, whose description says what was checked; optionally their agents run in the operating system's sandbox
 - Defined agents (planner, reviewer, …) with a permission profile that only narrows yours: tool set, edit scope, turn limit and daily budget
 
 **Editor and navigation**
@@ -59,6 +59,7 @@ The full reference, with every detail and all keyboard shortcuts, is in [docs/FE
 - `⌘P` go to file and workspace-wide search and replace, powered by ripgrep, with no up-front indexing
 - Language servers for Go, TypeScript/JavaScript, Python and Rust (gopls, vtsls / typescript-language-server, basedpyright / pyright, rust-analyzer) out of the box; other languages come as extensions from the catalog (Flint suggests the right one when you open a file it doesn't know), and any other server can be set in Settings: completion, hover and parameter info, go to declaration, implementations and symbols, find usages, Peek (read and edit a definition or usages under the current line), call hierarchy, rename, quick fixes and refactorings, semantic highlighting, inlay hints and code lenses, formatting (also on save), live diagnostics
 - Files edited by agents reload in place as they change
+- Go back to any of your messages in an agent chat: the files as they were, with diffs first, the conversation, or both
 - Local history: earlier versions of every file, with who or what changed it, to restore whole, line by line, or after a deletion
 - `⌘I` *Edit with Agent* on the selection, optional ghost-text completions and next-edit predictions from a local model (Ollama or any OpenAI-compatible server), and a Vim mode
 
@@ -71,6 +72,7 @@ The full reference, with every detail and all keyboard shortcuts, is in [docs/FE
 - Gutter ▶ for Go and JS tests, a test tree with rerun of failed tests
 - Debugger for Go (Delve), Python (debugpy, scripts and pytest) and JavaScript/TypeScript (js-debug), through Flint's own DAP client
 - Test coverage in the editor and in diffs (Go, jest, vitest, pytest): see which changed lines no test runs, and ask the agent for the tests
+- Whether the tests an agent wrote notice its change: Flint runs them in a copy with the change and without it
 - Go CPU and memory profiling with a flame graph
 - Dev containers: a project's terminals, runs, tests and language servers in the container its `devcontainer.json` describes, after Flint showed what it runs on your computer
 
@@ -96,15 +98,15 @@ The full reference, with every detail and all keyboard shortcuts, is in [docs/FE
 - Import your settings, shortcuts and color theme from VS Code, Cursor or VSCodium
 - Restricted Mode for folders you have not trusted yet
 - Local diagnostics log and a Report an Issue command; no telemetry
-- A notice when a new release is out (one anonymous request to GitHub a day, can be turned off; nothing is downloaded or installed for you)
+- A notice when a new release is out (one anonymous request to GitHub a day, can be turned off). On supported macOS installs the signed update is downloaded in the background and installed only when you choose it
 
 ## Install
 
 ### Download
 
-Download the latest `.dmg` (or `.zip`) from [GitHub Releases](https://github.com/flint-ide/flint/releases) and drag Flint to Applications. Release builds are universal (Apple silicon and Intel) and come with SHA-256 checksums.
+Download the latest `.dmg` (or `.zip`) from [GitHub Releases](https://github.com/flint-ide/flint/releases) and drag Flint to Applications. Release builds are universal (Apple silicon and Intel) and come with SHA-256 checksums and [build provenance](site/installation.md#verify-the-checksum).
 
-Release builds are ad-hoc signed unless they are notarized. On first launch macOS may refuse to open the app: right-click Flint in Applications, choose **Open**, then confirm. You only need to do this once.
+Release builds are ad-hoc signed unless they are notarized. On first launch macOS may refuse to open the app: try to open it once, then go to **System Settings ▸ Privacy & Security**, click **Open Anyway** next to the message about Flint, and confirm. You only need to do this once.
 
 ### Build from source
 

@@ -193,7 +193,11 @@ func (g *GitAPI) Pull(dir string) error {
 }
 
 // Push pushes the current branch (setting upstream on first push).
+// It asks first when agents' commits seem to hold secrets.
 func (g *GitAPI) Push(dir string) error {
+	if err := g.confirmPush(dir); err != nil {
+		return err
+	}
 	return do(g, dir, gitRemoteTimeout, func(ctx context.Context, r *git.Repo) error { return r.Push(ctx) })
 }
 

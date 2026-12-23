@@ -14,7 +14,7 @@ import {
   type CustomAgent,
 } from './customAgents'
 
-const gemini: CustomAgent = { id: 'gemini', name: 'Gemini CLI', command: 'gemini', args: ['--experimental-acp'] }
+const gemini: CustomAgent = { id: 'gemini', name: 'Gemini CLI', command: 'gemini', args: ['--acp'] }
 
 test('coerceCustomAgents keeps well-formed entries only', () => {
   assert.deepEqual(coerceCustomAgents(null), [])

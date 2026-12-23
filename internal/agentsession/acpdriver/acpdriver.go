@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -177,7 +178,7 @@ func (o Options) acpOptions(ctx context.Context, dir string) (acp.Options, error
 	case <-ctx.Done():
 		return acp.Options{}, fmt.Errorf("waiting for the login shell's PATH: %w", ctx.Err())
 	}
-	out := acp.Options{Command: o.Command, Args: o.Args, Env: o.Env, Dir: dir, ClientName: "flint", ClientVersion: clientVersion}
+	out := acp.Options{Command: o.Command, Args: o.Args, Env: slices.Concat(as.Env(ctx), o.Env), Dir: dir, ClientName: "flint", ClientVersion: clientVersion}
 	if as.Confined(ctx) {
 		// A confined chat (as.WithConfiner): the resolved command starts
 		// through the sandbox launcher.
@@ -192,8 +193,11 @@ func (d *Driver) Prompt(ctx context.Context, sessionID, text string, attachments
 	if err != nil {
 		return "", err
 	}
-	embed := s.client.Info().AgentCapabilities.PromptCapabilities.EmbeddedContext
-	stop, err := s.client.Prompt(ctx, sessionID, promptBlocks(text, attachments, embed))
+	blocks, err := promptBlocks(text, attachments, s.client.Info().AgentCapabilities.PromptCapabilities.EmbeddedContext)
+	if err != nil {
+		return "", err
+	}
+	stop, err := s.client.Prompt(ctx, sessionID, blocks)
 	if err != nil {
 		s.emit(as.Event{Kind: as.KindError, Text: err.Error()})
 		s.emit(as.Event{Kind: as.KindTurnEnd, StopReason: as.StopError})
@@ -203,12 +207,36 @@ func (d *Driver) Prompt(ctx context.Context, sessionID, text string, attachments
 	return stop, nil
 }
 
+// RefusesImages implements as.ImageTaker: the agent says in its handshake
+// whether a prompt may hold images (promptCapabilities.image).
+func (d *Driver) RefusesImages(_ context.Context, sessionID string) string {
+	s, err := d.get(sessionID)
+	if err != nil {
+		return err.Error()
+	}
+	if !s.client.Info().AgentCapabilities.PromptCapabilities.Image {
+		return d.opts.Name + " takes no images"
+	}
+	return ""
+}
+
 // promptBlocks builds the prompt. Attached text (a selection) is embedded as
 // a resource when the agent accepts those, else added as plain text; files
 // without text are links the agent reads itself.
-func promptBlocks(text string, attachments []as.Attachment, embed bool) []acp.ContentBlock {
-	blocks := []acp.ContentBlock{acp.TextBlock(text)}
+func promptBlocks(text string, attachments []as.Attachment, embed bool) ([]acp.ContentBlock, error) {
+	var blocks []acp.ContentBlock
+	if text != "" || len(attachments) == 0 {
+		blocks = append(blocks, acp.TextBlock(text))
+	}
 	for _, a := range attachments {
+		if a.Image != nil {
+			data, err := a.Image.Base64()
+			if err != nil {
+				return nil, err
+			}
+			blocks = append(blocks, acp.ImageBlock(a.Image.Mime, data))
+			continue
+		}
 		uri := lsp.PathToURI(a.Path)
 		switch {
 		case a.Text == "":
@@ -219,7 +247,7 @@ func promptBlocks(text string, attachments []as.Attachment, embed bool) []acp.Co
 			blocks = append(blocks, acp.TextBlock(attachmentText(a)))
 		}
 	}
-	return blocks
+	return blocks, nil
 }
 
 func attachmentText(a as.Attachment) string {

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Switch, Textarea } from '@flint-ide/ui'
 import * as SettingsAPI from '../../../bindings/flint/settingsapi'
 import { useSettings } from '../../store/settings'
-import { MAX_PARALLEL_LIMIT, sensitivePathsProblem, validBranchPrefix, validWorktreeDir, type AgentTaskSettings } from '../../lib/agentTasks'
+import { MAX_PARALLEL_LIMIT, MAX_PREPARE_MINUTES, sensitivePathsProblem, validBranchPrefix, validWorktreeDir, type AgentTaskSettings } from '../../lib/agentTasks'
 import {
   AGENT_SANDBOX_TEXT,
   cacheLine,
@@ -75,10 +75,22 @@ export function AgentTasksSection() {
         <NumberField value={tasks.maxParallel} min={0} max={MAX_PARALLEL_LIMIT} step={1} onCommit={(maxParallel) => set({ maxParallel: Math.round(maxParallel) })} />
       </Row>
       <Row
+        label="Minutes to prepare a worktree"
+        hint="How long the run configuration that prepares agent tasks' worktrees may take before Flint stops it and starts the agent anyway."
+      >
+        <NumberField value={tasks.prepareMinutes} min={1} max={MAX_PREPARE_MINUTES} step={1} onCommit={(prepareMinutes) => set({ prepareMinutes: Math.round(prepareMinutes) })} />
+      </Row>
+      <Row
         label="Sensitive paths"
         hint="Shown first when you review a task's changes, besides the ones Flint knows (authentication, cryptography, migrations, CI, dependencies). One per line, relative to the worktree: src/billing (a folder) or *.sql (a name at any depth). Start a line with ! to take a path out."
       >
         <Lines placeholder="src/billing" problemOf={sensitivePathsProblem} saved={tasks.sensitivePaths} onCommit={(sensitivePaths) => set({ sensitivePaths })} />
+      </Row>
+      <Row
+        label="Evidence in pull requests"
+        hint="Create PR adds to the description the acceptance criteria and what shows each one, the workflow's script steps and checks, which changed lines the tests ran, and the files to look at first. Off: only the task's text."
+      >
+        <Switch checked={tasks.pullRequestEvidence} onCheckedChange={(pullRequestEvidence) => set({ pullRequestEvidence })} />
       </Row>
       <h4>{AGENT_SANDBOX_TEXT.groupLabel}</h4>
       <Row label={AGENT_SANDBOX_TEXT.label} hint={AGENT_SANDBOX_TEXT.hint}>

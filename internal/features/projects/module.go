@@ -14,6 +14,8 @@
 // user's Delegate starts agents, never in a folder in Restricted Mode. The
 // one start without a click at that moment is a waiting start the user asked
 // for with Start When Ready, which Flint makes with every check of Delegate.
+// The one thing written without a click is an item in todo for an issue with
+// a label the user asked to be proposed (issuewatch.go).
 package projects
 
 import (
@@ -32,7 +34,7 @@ const ID = "projects"
 var Module = feature.Module{
 	ID:       ID,
 	Optional: true,
-	State:    []string{stateProjects, stateCheckouts, stateTasks, stateWaiting, stateReported},
+	State:    []string{stateProjects, stateCheckouts, stateTasks, stateWaiting, stateReported, stateIssueWatches},
 	// projectIssues: Report to Issue… and the size of an import.
 	Settings: []settings.AnySection{IssuesSection},
 	New: func(h feature.Host) feature.Instance {
@@ -49,12 +51,22 @@ var Module = feature.Module{
 			// agent tasks, whose workflow runs it may then reach.
 			FolderProjects: api.folderProjects,
 			// A waiting start that failed for a checkout's trust or a
-			// missing workspace folder may go now.
-			RootsChanged: api.kickStarter,
+			// missing workspace folder may go now, and a project's labels are
+			// looked at again.
+			RootsChanged: func() {
+				api.kickStarter()
+				api.kickProposer()
+			},
 			Start: func(ctx context.Context) {
 				api.tasksChanged() // tasks may have moved on while Flint was closed
 				go api.watch(ctx)
 				go api.starter(ctx)
+				go api.proposer(ctx)
+			},
+			SettingsChanged: func(prev, next settings.Settings) {
+				if IssuesSection.Get(prev).WatchMinutes != IssuesSection.Get(next).WatchMinutes {
+					api.kickProposer()
+				}
 			},
 			Close: api.clones.closeAll,
 		}

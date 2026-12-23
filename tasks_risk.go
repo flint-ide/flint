@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"flint/internal/agenttask"
 	"flint/internal/cli"
@@ -35,17 +36,18 @@ func (t *TaskAPI) ReviewOrder(ctx context.Context, id string) ([]risk.File, erro
 		if err != nil {
 			return nil, err
 		}
-		return t.app.riskOrder(run, r, task, st)
+		texts, err := r.ChangeTexts(run, st.MergeBase, st.Files)
+		if err != nil {
+			return nil, err
+		}
+		return t.app.riskOrder(run, task, st.Files, texts)
 	})
 }
 
-func (a *App) riskOrder(ctx context.Context, r *git.Repo, task agenttask.Task, st git.DiffStat) ([]risk.File, error) {
-	texts, err := r.ChangeTexts(ctx, st.MergeBase, st.Files)
-	if err != nil {
-		return nil, err
-	}
-	changes := make([]risk.Change, len(st.Files))
-	for i, f := range st.Files {
+// riskOrder assesses files of task, whose texts were read.
+func (a *App) riskOrder(ctx context.Context, task agenttask.Task, files []git.FileStat, texts map[string]git.ChangeText) ([]risk.File, error) {
+	changes := make([]risk.Change, len(files))
+	for i, f := range files {
 		x, ok := texts[f.Path]
 		if !ok {
 			x.Unread = "changed while Flint read it"
@@ -73,6 +75,9 @@ func (a *App) coverChange(c *risk.Change, path string) {
 		return
 	}
 	marks, exact := report.Exact(path, c.After)
+	if !exact { // a commit's text, which git may write with CRLF into the work tree
+		marks, exact = report.Exact(path, strings.ReplaceAll(c.After, "\n", "\r\n"))
+	}
 	if !exact {
 		return
 	}

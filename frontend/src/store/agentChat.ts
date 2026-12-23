@@ -9,9 +9,14 @@ import {
   applyEvent,
   applyEvents,
   emptyChat,
+  imageIds,
+  messageOfTurn,
   settleItems,
+  showsImage,
+  withImageCopies,
   type AgentEvent,
   type Attachment,
+  type ChatItem,
   type ChatState,
 } from '../lib/agentReducer'
 import { showToast } from './dialog'
@@ -38,6 +43,8 @@ export interface ChatSession {
   chat: ChatState
   draft: string
   attachments: Attachment[]
+  /** About the pictures of the message being written: scaled down, or not taken by this agent. */
+  imageNotes?: string[]
   /** Restored after a restart: the agent is reconnected on the next message. */
   dormant?: boolean
   /** How its saved transcript was shortened to fit the session file; the chat says so (lib/sessionSnapshot.ts, fitSnapshot). */
@@ -68,6 +75,8 @@ interface AgentChatState {
    * `background` the tab opens without taking focus.
    */
   adopt: (info: agentsession.SessionInfo, opts?: { background?: boolean; parent?: string }) => void
+  /** Adds the chat Go opened as a copy of `from` up to the message of `turn`; the message is its draft. */
+  adoptCopy: (info: agentsession.SessionInfo, from: string, turn: string) => Promise<void>
   send: (id: string) => Promise<void>
   cancel: (id: string) => void
   respond: (id: string, requestId: string, optionId: string, optionName: string) => Promise<void>
@@ -75,10 +84,15 @@ interface AgentChatState {
   setDraft: (id: string, draft: string) => void
   attach: (id: string, a: Attachment) => void
   detach: (id: string, index: number) => void
+  /** Says something about the pictures of the message being written; '' clears it, `keep` leaves what was said before. */
+  setImageNote: (id: string, note: string, keep?: boolean) => void
   setPolicy: (p: agentsession.Policy) => Promise<void>
   /** Re-creates a chat from a snapshot without starting its agent. */
   restore: (saved: SavedChat) => void
 }
+
+/** Lines about pictures shown at once: more are old news. */
+const MAX_NOTES = 3
 
 /** Dock tab id of a chat session (terminals and chats share the right dock). */
 export const chatTabId = (sessionId: string) => `chat:${sessionId}`
@@ -148,12 +162,25 @@ export const useAgentChat = createStore<AgentChatState>((set, get) => ({
     useEditor.getState().openChat(info.id, session.agent, opts?.background)
   },
 
+  adoptCopy: async (info, from, turn) => {
+    const source = get().sessions[from]
+    const found = source && messageOfTurn(source.chat.items, turn)
+    const before = found && (await ownImages(info.id, found))
+    get().adopt(info)
+    if (!before) return
+    update(info.id, (cs) => ({
+      ...cs, chat: { ...emptyChat, items: before.earlier }, draft: before.message.text, attachments: before.message.attachments,
+      ...(source.shortened ? { shortened: source.shortened } : {}),
+    }))
+  },
+
   send: async (id) => {
+    if (!canSend(get().sessions[id]) || !(await imagesTaken(id))) return
     const s = get().sessions[id]
-    const text = s?.draft.trim()
-    if (!s || !text || s.chat.busy) return
+    if (!canSend(s)) return // sent or closed while the agent was asked
+    const text = s.draft.trim()
     const attachments = s.attachments
-    update(id, (cs) => ({ ...cs, draft: '', attachments: [], chat: addUserMessage(cs.chat, text, attachments) }))
+    update(id, (cs) => ({ ...cs, draft: '', attachments: [], imageNotes: undefined, chat: addUserMessage(cs.chat, text, attachments) }))
     try {
       if (s.dormant) await wake(s)
       await Chat.Prompt(remoteId(id), text, attachments.map((a) => agentsession.Attachment.createFrom(a)))
@@ -181,6 +208,8 @@ export const useAgentChat = createStore<AgentChatState>((set, get) => ({
   stop: async (id) => {
     useEditor.getState().closeTab(chatTabId(id))
     if (!get().sessions[id]?.dormant) await Chat.Stop(remoteId(id)).catch(() => undefined)
+    // Pictures the user attached are under the chat's own id, those of tools under its agent's.
+    void Chat.ForgetImages([...new Set([id, remoteId(id)])]).catch(() => undefined)
     deliverAgent?.forget(remoteId(id))
     announcer.forget(id)
     tabClosed(chatTabId(id))
@@ -196,12 +225,22 @@ export const useAgentChat = createStore<AgentChatState>((set, get) => ({
 
   attach: (id, a) =>
     update(id, (cs) =>
-      cs.attachments.some((x) => x.path === a.path && x.startLine === a.startLine && x.endLine === a.endLine)
+      cs.attachments.some((x) => (a.image || x.image ? x.image?.id === a.image?.id : x.path === a.path && x.startLine === a.startLine && x.endLine === a.endLine))
         ? cs
         : { ...cs, attachments: [...cs.attachments, a] },
     ),
 
-  detach: (id, index) => update(id, (cs) => ({ ...cs, attachments: cs.attachments.filter((_, i) => i !== index) })),
+  detach: (id, index) => {
+    const s = get().sessions[id]
+    const image = s?.attachments[index]?.image
+    if (!s) return
+    update(id, (cs) => ({ ...cs, attachments: cs.attachments.filter((_, i) => i !== index), ...(image ? { imageNotes: undefined } : {}) }))
+    // The same picture sent earlier is one file with this one.
+    if (image && !showsImage(s.chat, image.id)) void Chat.RemoveImage(image.id).catch(() => undefined)
+  },
+
+  setImageNote: (id, note, keep) =>
+    update(id, (cs) => ({ ...cs, imageNotes: [...(keep ? (cs.imageNotes ?? []).filter((n) => n !== note) : []), ...(note ? [note] : [])].slice(-MAX_NOTES) })),
 
   restore: (saved) => {
     if (get().sessions[saved.id]) return
@@ -222,6 +261,50 @@ export const useAgentChat = createStore<AgentChatState>((set, get) => ({
     }
   },
 }))
+
+/** What another chat says, with copies of its pictures in chat id: each chat deletes its own when it is closed. */
+export async function ownImages<T extends { message: ChatItem; earlier: ChatItem[] }>(id: string, said: T): Promise<T> {
+  const ids = imageIds([said.message, ...said.earlier])
+  if (ids.length === 0) return said
+  // Without copies (a full disk) the chat still opens, and shows them as long as the first keeps them.
+  const copies = await Chat.CopyImages(id, ids).catch(() => ({}))
+  return { ...said, message: withImageCopies([said.message], copies)[0], earlier: withImageCopies(said.earlier, copies) }
+}
+
+/** A message can go: something was written or a picture is attached, and the agent is idle. */
+export function canSend(s: ChatSession | undefined): s is ChatSession {
+  return !!s && !s.chat.busy && (s.draft.trim() !== '' || s.attachments.some((a) => a.image))
+}
+
+/** Chats whose agent is being asked about pictures: a second Enter must not send twice. */
+const asking = new Set<string>()
+
+/**
+ * Whether the message may go with its pictures. A restored chat is reconnected
+ * first: only then its agent can say. A refusal is told in the message box, which
+ * keeps the message.
+ */
+async function imagesTaken(id: string): Promise<boolean> {
+  const s = useAgentChat.getState().sessions[id]
+  if (!s?.attachments.some((a) => a.image)) return true
+  if (asking.has(id)) return false
+  asking.add(id)
+  const note = useAgentChat.getState().setImageNote
+  try {
+    if (s.dormant) {
+      note(id, `Reconnecting ${s.agent}…`)
+      await wake(s)
+    }
+    const why = await Chat.RefusesImages(remoteId(id))
+    note(id, why && `${why}. Remove the image to send the message.`)
+    return !why
+  } catch (err) {
+    note(id, `Not sent: ${errorMessage(err)}`)
+    return false
+  } finally {
+    asking.delete(id)
+  }
+}
 
 /**
  * Reconnects a restored chat: resumes the agent's conversation, or starts a new

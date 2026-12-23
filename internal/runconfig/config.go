@@ -91,6 +91,11 @@ type Config struct {
 	// (?seconds=N, default 10). Go programs don't profile themselves, so
 	// without it a configuration can't be profiled (tests can). Loopback only.
 	ProfileURL string `json:"profileURL,omitempty"`
+
+	// PreparesWorktree: Flint runs this configuration once in the worktree of
+	// each agent task, before the task's agent starts (install the
+	// dependencies, copy an example configuration). At most one of a file.
+	PreparesWorktree bool `json:"preparesWorktree,omitempty"`
 }
 
 // Debug describes how a debugger would launch the configuration.
@@ -262,7 +267,14 @@ var (
 func ValidateAll(configs []Config) error {
 	seen := map[string]bool{}
 	var errs []error
+	prepares := ""
 	for i, c := range configs {
+		if c.PreparesWorktree {
+			if prepares != "" {
+				errs = append(errs, fmt.Errorf("configuration %d (%q): %q already prepares the worktrees of agent tasks, and only one can", i+1, c.Name, prepares))
+			}
+			prepares = c.Name
+		}
 		if err := Validate(c); err != nil {
 			errs = append(errs, fmt.Errorf("configuration %d (%q): %w", i+1, c.Name, err))
 			continue

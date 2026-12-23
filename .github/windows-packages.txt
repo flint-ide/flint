@@ -38,7 +38,10 @@ test flint/internal/agentsession/claude
 test flint/internal/agentsession/codex
 skip flint/internal/agentsession/confinetest d tests the OS sandbox, which Windows does not have yet
 test flint/internal/agenttask
+skip flint/internal/away - not yet tried on Windows
+test flint/internal/chatimage
 test flint/internal/cilog
+test flint/internal/cirepair
 skip flint/internal/cli b tests assert Unix paths (/home/u/proj)
 test flint/internal/cli/clisock
 test flint/internal/clickhouse
@@ -69,11 +72,13 @@ test flint/internal/extensions/vars
 test flint/internal/feature
 test flint/internal/feature/featuretest
 skip flint/internal/features/agentblame - tests not yet run on Windows (candidates for a later widening)
+skip flint/internal/features/instructions - tests not yet run on Windows (candidates for a later widening)
 test flint/internal/features/database
 skip flint/internal/features/devcontainer - dev containers are not offered on Windows yet; tests drive fake docker scripts written for sh
 skip flint/internal/features/extensions - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/features/localhistory - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/features/projects - tests not yet run on Windows (candidates for a later widening)
+skip flint/internal/features/rewind - tests not yet run on Windows (candidates for a later widening)
 test flint/internal/features/todo
 test flint/internal/features/update
 skip flint/internal/features/workflows - newCLIFixture and the fixtures are darwin || linux; the code runs on Windows, its tests move in a later widening
@@ -83,6 +88,7 @@ skip flint/internal/git - tests drive fake git scripts written for sh
 skip flint/internal/github - tests drive fake gh scripts written for sh
 test flint/internal/github/githubtest
 skip flint/internal/httpfile - tests not yet run on Windows (candidates for a later widening)
+skip flint/internal/instructions - tests not yet run on Windows (candidates for a later widening)
 test flint/internal/jsonrpc
 skip flint/internal/lsp - tests run sh language servers
 skip flint/internal/mcpserver - tests not yet run on Windows (candidates for a later widening)
@@ -95,6 +101,8 @@ skip flint/internal/prfeedback - not yet tried on Windows
 test flint/internal/proctree
 skip flint/internal/profiling - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/prompts - tests not yet run on Windows (candidates for a later widening)
+test flint/internal/progress
+test flint/internal/prtext
 test flint/internal/redact
 test flint/internal/release
 skip flint/internal/remote - tests drive fake ssh scripts written for sh
@@ -116,6 +124,7 @@ test flint/internal/sessions
 skip flint/internal/settings - tests assert Unix file modes and use HOME
 test flint/internal/shellenv
 test flint/internal/terminal
+skip flint/internal/testcheck - runs fixtures with go, node and python; not yet run on Windows
 skip flint/internal/testrun - fixtures hold Unix paths inside JSON
 test flint/internal/textdiff
 test flint/internal/textsafe

@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import type { ContributedTab } from '../../lib/features'
 import { useEditor } from '../../store/editor'
 import { BrowserOpenURL } from '../../wails/runtime'
+import { SinceLine } from '../../components/agent/FactLine'
 import { ChatSandboxChip } from '../../components/agent/SandboxChip'
 import { WorkflowDialogs } from './Dialogs'
 import { GateSummary } from './GateSummary'
@@ -13,7 +14,7 @@ import {
   actionHint, AGENT_ANSWER_NOTE, capitalize, canRecheck, chatButton, costLabel, costNotes, DONE_NOTE, modelLabel, stepCostLabel, holdDetail, initialStep, logLines, orderedActions, originText,
   primaryAction, repoLine, runIdOf, runStateLabel, runStatus, runTabTitle, runTone, type ActionInfo, type RepoChangeInfo, type RunInfo,
 } from './workflows'
-import { answerQuestion, followRunCost, loadRuns, openInWorktree, openRunChat, openStepRun, openTask, perform, readArtifact, readRunChanges, readStepOutput, showRepoChanges, showTaskChanges, useWorkflows } from './store'
+import { answerQuestion, followRunCost, loadRuns, openInWorktree, openRunChat, openStepRun, openTask, perform, readArtifact, readRunChanges, readStepOutput, runTabKey, showRepoChanges, showTaskChanges, useWorkflows } from './store'
 import { Alert, AlertDescription, Button, Count, Progress, ProgressLabel, ProgressValue } from '@flint-ide/ui'
 import { Check, Hand, LoaderCircle, Pause, Square, Workflow, X, type LucideIcon } from '@flint-ide/ui/icons'
 
@@ -59,6 +60,7 @@ function Run({ run, active }: { run: RunInfo; active: boolean }) {
     <div className="wf-run">
       <RunHeader run={run} />
       <div className="wf-run-body scroll">
+        <SinceLine tab={runTabKey(run.id)} />
         <RunNotice run={run} />
         {run.state === 'waiting' && run.steps[run.current]?.kind === 'gate' && <GateSummary run={run} active={active} onStep={showStep} />}
         <StepFlow steps={run.steps} defaultAgent={run.agent} run={run} selected={selected} onSelect={setPicked} label="Steps of this run" notes={notes} />

@@ -22,6 +22,8 @@ export interface UsageSettings {
   pauseOverBudget: boolean
   /** Token budgets count cached input too. */
   countCacheReads: boolean
+  /** Tell once when a window of an engine's plan is used to this percent; 0 never does. */
+  planWarnPercent: number
 }
 
 /** Same limits as Go's CheckUsage. */
@@ -29,6 +31,7 @@ export const USAGE_LIMITS = {
   retentionDays: { min: 7, max: 3650 },
   budgetUsd: { min: 0, max: 1_000_000 },
   budgetTokens: { min: 0, max: 1_000_000_000_000 },
+  planWarnPercent: { min: 0, max: 100 },
   price: { min: 0, max: 10_000 },
   prices: 200,
   modelName: 200,
@@ -43,6 +46,7 @@ export const DEFAULT_USAGE: UsageSettings = Object.freeze({
   taskBudgetTokens: 0,
   pauseOverBudget: false,
   countCacheReads: false,
+  planWarnPercent: 80,
 }) as UsageSettings
 
 export const validModelName = (m: string): boolean =>
@@ -82,6 +86,7 @@ export function coerceUsage(v: unknown): UsageSettings {
     taskBudgetTokens: Math.round(inRange(v.taskBudgetTokens, USAGE_LIMITS.budgetTokens, 0)),
     pauseOverBudget: typeof v.pauseOverBudget === 'boolean' ? v.pauseOverBudget : d.pauseOverBudget,
     countCacheReads: typeof v.countCacheReads === 'boolean' ? v.countCacheReads : d.countCacheReads,
+    planWarnPercent: Math.round(inRange(v.planWarnPercent, USAGE_LIMITS.planWarnPercent, d.planWarnPercent)),
   }
 }
 

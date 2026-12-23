@@ -101,6 +101,9 @@ func (a *API) cliCommands() []cli.Command {
 					return cli.Result{}, err
 				}
 				text := fmt.Sprintf("Started run %s of %s: %s\nFollow it: flint run wait %s", v.ID, v.Workflow, v.Title, v.ID)
+				if note := a.host.LowPlan(v.agents()); note != "" {
+					text += "\n" + note
+				}
 				return cli.Result{Text: text, JSON: v}, nil
 			},
 		},
@@ -178,7 +181,7 @@ func (a *API) cliCommands() []cli.Command {
 			},
 		}),
 		act("run check", "Check again: read the failed step's chat for its result", "Use it after you answered the agent in the step's chat. A result line of RESULT: DONE or PASS passes the step and the run goes on; otherwise the run stays failed.", a.Recheck),
-		a.checkGateCommand(),
+		a.checkGateCommand(), a.testCheckCommand(),
 		steer(act("run retry", "Take the failed step again", "", a.Retry)),
 		a.humanCommand("run continue", "Continue anyway: pass the failed step and go on", "Only you can continue past a failed step: agents cannot run this command.", continueDecision, a.Skip),
 		steer(act("run pause", "Pause the run before its next step", "", a.Pause)),
@@ -186,8 +189,12 @@ func (a *API) cliCommands() []cli.Command {
 		steer(act("run stop", "Stop the run and its running step; the agent task stays", "", a.Stop)),
 		{
 			Path: "run pr", Summary: "Create one pull request per repository of a run across several, each linking the others", Kind: cli.Acts, Args: runArg,
-			Help: "Only repositories whose branch has commits beyond its base and no pull request yet get one. Flint asks you in its own dialog first.",
-			Run: func(_ context.Context, c *cli.Call) (cli.Result, error) {
+			Flags: []cli.Flag{{Name: "preview", Usage: "print the title and the descriptions instead, and publish nothing"}},
+			Help:  "Only repositories whose branch has commits beyond its base and no pull request yet get one. Flint asks you in its own dialog first.",
+			Run: func(ctx context.Context, c *cli.Call) (cli.Result, error) {
+				if c.Bool("preview") {
+					return a.cliPullRequestTexts(ctx, c.Arg(0))
+				}
 				results, err := a.CreatePullRequests(c.Arg(0))
 				if err != nil {
 					return cli.Result{}, err
@@ -435,7 +442,7 @@ func (a *API) viewOf(id string) (RunView, error) {
 	ctx, cancel := a.ctx(requestTimeout)
 	defer cancel()
 	t := a.host.AgentTasks(ctx, r.tasks())
-	return withQuestions(withRepos(runView(r, t[r.Task].State), r, t), a.host.ChatQuestions), nil
+	return withChats(withRepos(runView(r, t[r.Task].State), r, t), a.host), nil
 }
 
 // runResult shows run id after a command.
@@ -467,6 +474,11 @@ func runCLIText(v RunView) string {
 		if q := st.Question; q != nil {
 			chat, req := ShortID(q.Chat), ShortID(q.Request)
 			fmt.Fprintf(&b, "Waiting for an answer in chat %s: %s (flint chat allow|deny %s %s)\n", chat, oneLine(q.Title), chat, req)
+		}
+	}
+	for _, st := range v.Steps {
+		if st.Stuck != "" {
+			fmt.Fprintf(&b, "Notice:  the agent of %s %s\n", oneLine(st.Title), st.Stuck)
 		}
 	}
 	fmt.Fprintf(&b, "Task:    %s (%s)\n", v.Task, v.TaskState)

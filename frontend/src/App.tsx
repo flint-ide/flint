@@ -14,6 +14,8 @@ import { subscribeLspEvents } from './store/lsp'
 import { subscribeLspEdits } from './store/lspEdits'
 import { subscribeAgentChatEvents } from './store/agentChat'
 import { subscribeUsageEvents } from './store/usage'
+import { subscribeSince } from './store/since'
+import { subscribeStuck } from './store/stuck'
 import { subscribeTaskQueue } from './store/agentTasks'
 import { subscribeRunEvents, useRun } from './store/run'
 import { subscribeHttpEvents } from './store/httpClient'
@@ -24,6 +26,7 @@ import { subscribeEditorContext } from './store/editorContext'
 import { subscribeTrail, useTrailPopup } from './store/trail'
 import { activeRoot } from './store/activeRoot'
 import { openDropped, openInitialFiles } from './store/drop'
+import { dropOnChat } from './store/chatImages'
 import { refreshTrust, useTrust } from './store/trust'
 import { TrustBanner } from './components/layout/TrustBanner'
 import { copyDiagnostics, reportIssue, showLogs } from './store/diagnostics'
@@ -35,7 +38,7 @@ import { subscribeMachineEvents, useMachines } from './store/machines'
 import { useVSCodeImport } from './store/vscodeImport'
 import { usePrompts } from './store/prompts'
 import { useAgentDefs } from './store/agentDefs'
-import type { DroppedPath } from './lib/drop'
+import type { FilesDropped } from './lib/drop'
 import { CallPathModal } from './components/lsp/CallPathModal'
 import { CallsModal } from './components/lsp/CallsModal'
 import { UsagesModal } from './components/lsp/UsagesModal'
@@ -105,7 +108,9 @@ export default function App() {
     subscribeLspEvents()
     subscribeLspEdits()
     subscribeAgentChatEvents()
-subscribeUsageEvents()
+    subscribeUsageEvents()
+    subscribeStuck()
+    subscribeSince()
     subscribeTaskQueue()
     subscribeRunEvents()
     subscribeHttpEvents()
@@ -127,7 +132,7 @@ subscribeUsageEvents()
     EventsOn('menu:copy-diagnostics', () => void copyDiagnostics())
     EventsOn('menu:show-logs', showLogs)
     EventsOn('menu:check-tools', openToolCheck)
-    EventsOn('files:dropped', (dropped: DroppedPath[]) => void openDropped(dropped))
+    EventsOn('files:dropped', (e: FilesDropped) => void (e.chat ? dropOnChat(e.chat, e.paths ?? []) : openDropped(e.paths)))
     void useScratch.getState().load()
     void useWorkspace.getState().init().then(openInitialFiles)
     void openToolCheckOnFirstRun()

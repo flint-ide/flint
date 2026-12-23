@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -187,9 +188,43 @@ func TestAttachmentText(t *testing.T) {
 	if got := attachmentText(agentsession.Attachment{Path: "/p/b.go", Text: "code\n"}); got != "/p/b.go\n```\ncode\n```" {
 		t.Fatalf("whole file = %q", got)
 	}
-	items := buildInput("hi", []agentsession.Attachment{{}, {Path: "/p/c"}})
-	if len(items) != 2 || items[1].Text != "Relevant file: /p/c" || items[0].TextElements == nil {
-		t.Fatalf("items = %+v", items)
+	items, err := buildInput("hi", []agentsession.Attachment{{}, {Path: "/p/c"}})
+	if err != nil || !reflect.DeepEqual(items, []any{textItem("hi"), textItem("Relevant file: /p/c")}) {
+		t.Fatalf("items = %+v, %v", items, err)
+	}
+}
+
+func TestImageInput(t *testing.T) {
+	pic := &agentsession.Image{Mime: "image/png", Data: []byte("png")}
+	items, err := buildInput("", []agentsession.Attachment{{Path: "a.png", Image: pic}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := json.Marshal(items); string(got) != `[{"type":"image","url":"data:image/png;base64,cG5n"}]` {
+		t.Errorf("a picture alone = %s", got)
+	}
+	// A picture whose bytes were lost on the way is an error, not a message without it.
+	if _, err := buildInput("hi", []agentsession.Attachment{{Path: "a.png", Image: &agentsession.Image{ID: "x"}}}); err == nil {
+		t.Error("a picture without its data was left out silently")
+	}
+}
+
+func TestToolImages(t *testing.T) {
+	blocks := func(raw ...string) (out []json.RawMessage) {
+		for _, r := range raw {
+			out = append(out, json.RawMessage(r))
+		}
+		return out
+	}
+	texts, images := blockContent(blocks(
+		`{"type":"text","text":"done"}`,
+		`{"type":"image","data":"cG5n","mimeType":"image/png"}`,
+		`{"type":"inputImage","imageUrl":"data:image/png;base64,anBn"}`,
+		`{"type":"inputImage","imageUrl":"https://example.com/a.png"}`,
+		`{"type":"image","data":"%%"}`,
+	))
+	if !reflect.DeepEqual(texts, []string{"done"}) || len(images) != 2 || string(images[0].Data) != "png" || string(images[1].Data) != "jpg" {
+		t.Errorf("texts %q, images %+v", texts, images)
 	}
 }
 

@@ -6,6 +6,7 @@ import {
   coerceAgentTasks,
   DEFAULT_AGENT_TASKS,
   failurePrompt,
+  preparationNote,
   formatChanges,
   formatTaskUsage,
   groupMates,
@@ -52,6 +53,10 @@ const task = (over: Partial<TaskView> = {}): TaskView => ({
   merged: false,
   group: '',
   joint: '',
+  ports: '',
+  preparation: '',
+  preparationError: '',
+  preparationOutput: '',
   lead: false,
   flintStarts: false,
   session: '',
@@ -103,6 +108,35 @@ describe('taskActions', () => {
 
   it('offers no second pull request', () => {
     assert.equal(taskActions(task({ ahead: 1, pullRequest: 'https://x/pull/1' })).pr, false)
+  })
+})
+
+describe('preparation', () => {
+  const failed = task({ preparation: 'failed', preparationError: 'setup ended with exit code 4', preparationOutput: 'no registry' })
+
+  it('offers to run it when it needs a yes or failed', () => {
+    assert.equal(taskActions(task()).prepare, '')
+    assert.equal(taskActions(task({ preparation: 'done' })).prepare, '')
+    assert.equal(taskActions(task({ preparation: 'asks' })).prepare, 'Prepare…')
+    assert.equal(taskActions(failed).prepare, 'Prepare again')
+    assert.equal(taskActions({ ...failed, state: 'working' }).prepare, '', 'not under a working agent')
+    assert.equal(taskActions({ ...failed, stale: true }).prepare, '')
+  })
+
+  it('says what is wrong, and nothing when all is well', () => {
+    for (const preparation of ['', 'pending', 'done']) assert.equal(preparationNote(task({ preparation })), null)
+    assert.deepEqual(preparationNote(failed), { text: 'Worktree not prepared: setup ended with exit code 4', failed: true })
+    assert.equal(preparationNote(task({ preparation: 'running' }))?.failed, false)
+  })
+
+  it('hands the failure to the agent with the end of the output', () => {
+    assert.equal(taskActions(failed).askAgent, true)
+    assert.equal(taskActions({ ...failed, state: 'queued' }).askAgent, false, 'a queued task has no chat')
+    const p = failurePrompt(failed)
+    assert.match(p, /setup ended with exit code 4/)
+    assert.match(p, /no registry/)
+    assert.match(p, /Do not copy secrets/)
+    assert.match(failurePrompt({ ...failed, state: 'failed', error: 'rate limited' }), /rate limited/, "the agent's own failure comes first")
   })
 })
 
@@ -204,11 +238,13 @@ describe('agent task settings', () => {
   it('coerces untrusted JSON', () => {
     assert.deepEqual(coerceAgentTasks(undefined), DEFAULT_AGENT_TASKS)
     assert.deepEqual(coerceAgentTasks({ worktreeDir: 'rel', branchPrefix: 'me/' }), {
-      worktreeDir: '', branchPrefix: 'me/', maxParallel: 3, sandbox: '', sandboxWritable: [], sandboxCaches: 'separate', sandboxWorkspaceChats: 'off', sandboxLocalSockets: false, sandboxNetwork: 'open', sandboxAllowedHosts: [], sensitivePaths: [],
+      worktreeDir: '', branchPrefix: 'me/', maxParallel: 3, sandbox: '', sandboxWritable: [], sandboxCaches: 'separate', sandboxWorkspaceChats: 'off', sandboxLocalSockets: false, sandboxNetwork: 'open', sandboxAllowedHosts: [], sensitivePaths: [], pullRequestEvidence: true, prepareMinutes: 10,
     })
     assert.deepEqual(coerceAgentTasks({ sandbox: 'strict', sandboxWritable: ['~/.npm', 'rel'], sandboxLocalSockets: 'yes' }), {
-      worktreeDir: '', branchPrefix: 'agent/', maxParallel: 3, sandbox: 'on', sandboxWritable: ['~/.npm'], sandboxCaches: 'separate', sandboxWorkspaceChats: 'off', sandboxLocalSockets: false, sandboxNetwork: 'open', sandboxAllowedHosts: [], sensitivePaths: [],
+      worktreeDir: '', branchPrefix: 'agent/', maxParallel: 3, sandbox: 'on', sandboxWritable: ['~/.npm'], sandboxCaches: 'separate', sandboxWorkspaceChats: 'off', sandboxLocalSockets: false, sandboxNetwork: 'open', sandboxAllowedHosts: [], sensitivePaths: [], pullRequestEvidence: true, prepareMinutes: 10,
     })
+    assert.deepEqual([false, 'no', null].map((v) => coerceAgentTasks({ pullRequestEvidence: v }).pullRequestEvidence), [false, true, true])
+    assert.deepEqual([0, 45, 121, 2.5, '5'].map((v) => coerceAgentTasks({ prepareMinutes: v }).prepareMinutes), [10, 45, 10, 10, 10])
     const ws = coerceAgentTasks({ sandbox: 'auto', sandboxCaches: 'yours', sandboxWorkspaceChats: 'on' })
     assert.deepEqual([ws.sandbox, ws.sandboxCaches, ws.sandboxWorkspaceChats], ['auto', 'yours', 'on'])
     const net = coerceAgentTasks({ sandboxNetwork: 'strict', sandboxAllowedHosts: ['Registry.NPMJS.org.', '1.2.3.4', '*.com'] })

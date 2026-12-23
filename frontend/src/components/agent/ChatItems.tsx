@@ -2,9 +2,13 @@ import { memo, useMemo } from 'react'
 import { ChatContextUsage, ChatFileLink, ChatNotice, ChatPermission, DiffStat, ToolCall, ToolCallOutput, ToolDiff, toolStatus } from '@flint-ide/ui'
 import type { Diff, PermissionRequest, ToolCall as ToolCallData, Usage, UsageTotals } from '../../lib/agentReducer'
 import { formatCost, formatTokens, hasUsage, usageTooltip } from '../../lib/usage'
+import { planLine, planOf, planUsed, tightest } from '../../lib/planLimits'
+import { useUsage } from '../../store/usage'
 import { countLines, previewLines, useHunks } from '../../lib/editDiff'
 import { useEditor } from '../../store/editor'
 import { relativeTo } from '../../lib/paths'
+import { withoutImageMarks } from '../../lib/chatImages'
+import { ChatImage } from './ChatImage'
 
 // The transcript's items bound to Flint's data and stores; the look is the kit's (ui/src/chat).
 // memo: streaming appends to one item; the rest must not re-render.
@@ -12,7 +16,9 @@ import { relativeTo } from '../../lib/paths'
 /** One tool call as a compact row; click to see input, output and diffs. */
 export const ToolCallRow = memo(function ToolCallRow({ call, root, live }: { call: ToolCallData; root: string; live: boolean }) {
   const hasDiffs = (call.diffs?.length ?? 0) > 0
-  const hasDetails = !!(call.input || call.output || hasDiffs)
+  const images = call.images ?? []
+  const output = images.length > 0 ? withoutImageMarks(call.output) : call.output
+  const hasDetails = !!(call.input || call.output || hasDiffs || images.length > 0)
   return (
     <ToolCall
       kind={call.kind}
@@ -26,7 +32,14 @@ export const ToolCallRow = memo(function ToolCallRow({ call, root, live }: { cal
         <>
           {call.diffs?.map((d) => <DiffPreview key={d.path} diff={d} root={root} />)}
           {call.input && !hasDiffs && <ToolCallOutput>{call.input}</ToolCallOutput>}
-          {call.output && <ToolCallOutput muted>{call.output}</ToolCallOutput>}
+          {output && <ToolCallOutput muted>{output}</ToolCallOutput>}
+          {images.length > 0 && (
+            <div className="fui-chat-chips">
+              {images.map((image, i) => (
+                <ChatImage key={i} image={image} name={call.title || 'image'} />
+              ))}
+            </div>
+          )}
         </>
       )}
     </ToolCall>
@@ -81,11 +94,19 @@ export const PermissionCard = memo(function PermissionCard(props: {
   )
 })
 
-/** Compact running usage of a chat: tokens and cost, details in the tooltip. The context fill is the ring in the prompt box. */
-export const ChatUsage = memo(function ChatUsage({ totals }: { totals: UsageTotals }) {
-  if (!hasUsage(totals)) return null
+/**
+ * Compact running usage of a chat: tokens and cost, details in the tooltip. The context fill is the ring in the
+ * prompt box. What is used of the engine's plan is in the tooltip too, and beside the tokens only once it is nearly
+ * used up.
+ */
+export const ChatUsage = memo(function ChatUsage({ totals, engine }: { totals: UsageTotals; engine: string }) {
+  const windows = planOf(useUsage((s) => s.plan.windows), engine)
+  const low = tightest(windows)
+  if (!hasUsage(totals) && !low) return null
+  const now = new Date()
   return (
-    <ChatContextUsage percent={null} title={usageTooltip(totals)}>
+    <ChatContextUsage percent={null} title={[usageTooltip(totals), ...windows.map((w) => planLine(w, now))].join('\n')}>
+      {low && <span>{`${low.name} window ${planUsed(low)}`}</span>}
       <span>
         {formatTokens(totals.inputTokens)} in / {formatTokens(totals.outputTokens)} out
       </span>

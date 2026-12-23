@@ -37,13 +37,11 @@ export function BranchChecks(dir: string, branch: string): $CancellablePromise<g
 }
 
 /**
- * CIFailure describes the failed jobs of a run (jobIDs narrows it; empty means
- * all failed jobs) for the agent, with logs redacted and excerpts bounded.
+ * CIFixPrompt reads the logs of failed runs and returns the draft for the
+ * agent chat, redacted and bounded. The user reviews and sends it.
  */
-export function CIFailure(dir: string, runID: number, jobIDs: number[]): $CancellablePromise<$models.CIReport> {
-    return $Call.ByID(785188551, dir, runID, jobIDs).then(($result: any) => {
-        return $$createType1($result);
-    });
+export function CIFixPrompt(dir: string, req: $models.CIFixRequest): $CancellablePromise<string> {
+    return $Call.ByID(6928856, dir, req);
 }
 
 /**
@@ -52,7 +50,7 @@ export function CIFailure(dir: string, runID: number, jobIDs: number[]): $Cancel
  */
 export function CILog(dir: string, runID: number, jobID: number): $CancellablePromise<$models.CILog> {
     return $Call.ByID(1582117775, dir, runID, jobID).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType1($result);
     });
 }
 
@@ -61,7 +59,7 @@ export function CILog(dir: string, runID: number, jobID: number): $CancellablePr
  */
 export function Check(dir: string, force: boolean): $CancellablePromise<github$0.Status> {
     return $Call.ByID(2554954249, dir, force).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType2($result);
     });
 }
 
@@ -78,7 +76,7 @@ export function Checkout(dir: string, $number: number): $CancellablePromise<void
  */
 export function Details(dir: string, $number: number, force: boolean): $CancellablePromise<github$0.Details> {
     return $Call.ByID(3513689967, dir, $number, force).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType3($result);
     });
 }
 
@@ -94,7 +92,7 @@ export function DiscardReview(dir: string, $number: number): $CancellablePromise
  */
 export function FileDiff(dir: string, $number: number, path: string): $CancellablePromise<github$0.FileDiff> {
     return $Call.ByID(3794132550, dir, $number, path).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType4($result);
     });
 }
 
@@ -103,7 +101,7 @@ export function FileDiff(dir: string, $number: number, path: string): $Cancellab
  */
 export function List(dir: string, filter: github$0.ListFilter, force: boolean): $CancellablePromise<github$0.PullRequest[]> {
     return $Call.ByID(1366910959, dir, filter, force).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType6($result);
     });
 }
 
@@ -133,7 +131,7 @@ export function RerunFailed(dir: string, runID: number): $CancellablePromise<voi
  */
 export function ReviewDraft(dir: string, $number: number, threadID: string): $CancellablePromise<$models.PRReviewDraft> {
     return $Call.ByID(3732303146, dir, $number, threadID).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType7($result);
     });
 }
 
@@ -153,11 +151,10 @@ export function SubmitReview(dir: string, $number: number, event: string, body: 
 
 // Private type creation functions
 const $$createType0 = github$0.BranchChecks.createFrom;
-const $$createType1 = $models.CIReport.createFrom;
-const $$createType2 = $models.CILog.createFrom;
-const $$createType3 = github$0.Status.createFrom;
-const $$createType4 = github$0.Details.createFrom;
-const $$createType5 = github$0.FileDiff.createFrom;
-const $$createType6 = github$0.PullRequest.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = $models.PRReviewDraft.createFrom;
+const $$createType1 = $models.CILog.createFrom;
+const $$createType2 = github$0.Status.createFrom;
+const $$createType3 = github$0.Details.createFrom;
+const $$createType4 = github$0.FileDiff.createFrom;
+const $$createType5 = github$0.PullRequest.createFrom;
+const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = $models.PRReviewDraft.createFrom;

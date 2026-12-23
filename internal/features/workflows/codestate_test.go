@@ -278,8 +278,7 @@ func TestEngineEvidenceAttacks(t *testing.T) {
 	}
 }
 
-// A script continued past or sent back is no evidence, and a run without
-// criteria records nothing new and reads no code.
+// A script continued past or sent back is no evidence.
 func TestEngineEvidenceOfAFailedScript(t *testing.T) {
 	f := newFixture(t)
 	id, _, _ := ship(t, f)
@@ -296,19 +295,20 @@ func TestEngineEvidenceOfAFailedScript(t *testing.T) {
 	}
 }
 
-func TestEngineWithoutCriteriaReadsNoCode(t *testing.T) {
+// The code a script ran on is recorded without criteria too: the description of
+// a pull request says whether the script's result is about the code it offers.
+func TestEngineWithoutCriteria(t *testing.T) {
 	f := newFixture(t)
-	f.e.codeState = func(_ context.Context, _, _ string, _ []string) (codeRead, error) {
-		t.Error("the code was read")
-		return codeRead{}, nil
-	}
+	f.e.codeState = func(context.Context, string, string, []string) (codeRead, error) { return nowCode, nil }
 	writeFile(t, filepath.Join(ProjectDir(f.root), "ship.md"), strings.Replace(shipWorkflow, "artifacts: report.xml\n", "", 1))
 	f.h.SetRunResult("test", feature.RunResult{ID: "run-t", Output: "ok"}, nil)
 	v := f.start("ship")
+	r, _ := f.e.get(v.ID)
+	f.h.UpdateAgentTask(r.Task, func(t *feature.AgentTask) { t.Base = "main" })
 	f.finishFirst(v.ID, "EVIDENCE 1: step test\nRESULT: DONE")
-	r := f.waitFor(v.ID, "the gate", atGate)
-	if r.Criteria != nil || r.Records[0].Evidence != nil || r.Records[1].Code != nil {
-		t.Errorf("recorded %+v", r)
+	r = f.waitFor(v.ID, "the gate", atGate)
+	if want := (CodeState{Base: nowCode.base, Sum: nowCode.sum()}); r.Criteria != nil || r.Records[0].Evidence != nil || r.Records[1].Code == nil || *r.Records[1].Code != want {
+		t.Errorf("recorded %+v", r.Records)
 	}
 	if s, err := f.api.GateSummary(v.ID); err != nil || len(s.Evidence) != 0 || s.Evidence == nil {
 		t.Errorf("summary %+v, %v", s.Evidence, err)

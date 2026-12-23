@@ -46,6 +46,14 @@ export function UsageSection() {
         <Switch checked={u.pauseOverBudget} onCheckedChange={(checked) => set({ pauseOverBudget: checked })} />
       </Row>
 
+      <h3>Plan limits</h3>
+      <Row
+        label="Warn when a plan window is used to"
+        hint="Claude Code and Codex report during a turn how much of the plan's 5-hour and weekly windows is used. Flint tells you once per window; 0 turns it off. Without a report (an API key) there is nothing to show."
+      >
+        <NumberField value={u.planWarnPercent} {...USAGE_LIMITS.planWarnPercent} step={5} suffix="%" onCommit={(v) => set({ planWarnPercent: Math.round(v) })} />
+      </Row>
+
       <h3>Prices</h3>
       <PricesField />
       <div className="settings-actions">

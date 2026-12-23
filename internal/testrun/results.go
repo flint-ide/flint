@@ -47,12 +47,7 @@ func Results(text string) []Result {
 	var open []scope // the suites around a line, by indentation
 	jest := false    // below a "PASS file" line of jest
 	nested := func(indent int, name string, status Status) {
-		path := enter(open, indent, name)
-		parts := make([]string, len(path))
-		for i, s := range path {
-			parts[i] = s.name
-		}
-		out = append(out, Result{Parts: parts, Status: status})
+		out = append(out, Result{Parts: names(enter(open, indent, name)), Status: status})
 	}
 	for line := range strings.SplitSeq(text, "\n") {
 		line = strings.TrimRight(line, "\r")

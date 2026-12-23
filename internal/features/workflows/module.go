@@ -48,6 +48,7 @@ var Module = feature.Module{
 			JointTaskWorkflow:      api.jointTaskWorkflow,
 			JointTaskWorkflowCheck: api.jointTaskWorkflowCheck,
 			TaskRun:                e.taskRun,
+			TaskEvidence:           e.taskEvidence,
 			ChatRun:                e.chatRun,
 			// The first step's prompt, when Flint starts a run's task chat.
 			TaskContext: e.taskContext,

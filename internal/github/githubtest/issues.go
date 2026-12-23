@@ -1,6 +1,7 @@
 package githubtest
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -40,6 +41,11 @@ type Issue struct {
 	Milestone   string
 	Assignees   []string
 	Author      string
+	// Association is the author's author_association ("" answers NONE).
+	Association string
+	// Labelers are who set each label (Labels[i] by Labelers[i]); a missing
+	// one is the author, as when an issue template sets it.
+	Labelers []string
 	// Repo is the repository the issue lives in now ("" = the scenario's);
 	// another value makes it transferred.
 	Repo string
@@ -113,7 +119,7 @@ func (f *Fake) issueJSON(is *Issue) map[string]any {
 	}
 	return map[string]any{
 		"number": is.Number, "title": is.Title, "body": is.Body, "state": is.State, "state_reason": reason, "labels": labels,
-		"user": map[string]any{"login": is.Author}, "updated_at": "2026-11-20T10:00:00Z",
+		"user": map[string]any{"login": is.Author}, "author_association": cmp.Or(is.Association, "NONE"), "updated_at": "2026-11-20T10:00:00Z",
 		"html_url":       fmt.Sprintf("%s/%s/issues/%d", f.Web, repo, is.Number),
 		"repository_url": f.Web + "/api/v3/repos/" + repo,
 	}
@@ -123,6 +129,22 @@ func (f *Fake) issueJSON(is *Issue) map[string]any {
 // when the path is not one.
 func (f *Fake) issueRoute(w http.ResponseWriter, r *http.Request, parts []string, body []byte) bool {
 	switch {
+	case match(parts, "issues") && r.Method == http.MethodGet:
+		f.answer(w, r, f.listIssues(r.URL.Query()))
+	case match(parts, "issues", "#", "events") && r.Method == http.MethodGet:
+		f.issueEvents(w, r, atoi(parts[1]))
+	case match(parts, "collaborators", "*") && r.Method == http.MethodGet:
+		f.mu.Lock()
+		yes, hidden := slices.Contains(f.collaborators, parts[1]), f.collaborators == nil
+		f.mu.Unlock()
+		switch {
+		case hidden:
+			writeJSON(w, http.StatusForbidden, map[string]any{"message": "Must have push access to view repository collaborators."})
+		case yes:
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			notFound(w)
+		}
 	case match(parts, "issues", "#") && r.Method == http.MethodGet:
 		n := atoi(parts[1])
 		if p := f.pullOf(n); p != nil {
@@ -182,6 +204,68 @@ func (f *Fake) issueRoute(w http.ResponseWriter, r *http.Request, parts []string
 		return false
 	}
 	return true
+}
+
+// SetCollaborators sets who works on the repository; before it, the account
+// may not ask (403).
+func (f *Fake) SetCollaborators(logins ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.collaborators = append([]string{}, logins...)
+}
+
+// listIssues answers GET /repos/{o}/{r}/issues for a label and a state,
+// highest number first; like GitHub, pull requests are among them.
+func (f *Fake) listIssues(q url.Values) []any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := []any{}
+	for _, p := range f.pulls {
+		out = append(out, map[string]any{"number": p.Number, "title": p.Title, "state": "open", "pull_request": map[string]any{"url": "x"},
+			"labels": []any{map[string]any{"name": q.Get("labels")}}, "repository_url": f.Web + "/api/v3/repos/" + Owner + "/" + Repo})
+		break
+	}
+	issues := slices.Clone(f.issues)
+	slices.SortFunc(issues, func(a, b *Issue) int { return b.Number - a.Number })
+	for _, is := range issues {
+		if is.State == q.Get("state") && is.Repo == "" && slices.ContainsFunc(is.Labels, func(l string) bool { return strings.EqualFold(l, q.Get("labels")) }) {
+			out = append(out, f.issueJSON(is))
+		}
+	}
+	return out[:min(len(out), atoi(q.Get("per_page")))]
+}
+
+// issueEvents answers an issue's events, two a page, so a client must follow
+// the pages: every label was first set by someone else.
+func (f *Fake) issueEvents(w http.ResponseWriter, r *http.Request, n int) {
+	f.mu.Lock()
+	is := f.issue(n)
+	events := []any{}
+	if is != nil {
+		event := func(kind, login, label string) {
+			events = append(events, map[string]any{"event": kind, "actor": map[string]any{"login": login}, "label": map[string]any{"name": label}})
+		}
+		for i, l := range is.Labels {
+			event("labeled", "earlier", l)
+			event("unlabeled", "earlier", l)
+			who := is.Author
+			if i < len(is.Labelers) {
+				who = is.Labelers[i]
+			}
+			event("labeled", who, l)
+		}
+	}
+	f.mu.Unlock()
+	if is == nil {
+		notFound(w)
+		return
+	}
+	page := max(1, atoi(r.URL.Query().Get("page")))
+	const size = 2
+	if page*size < len(events) {
+		w.Header().Set("Link", fmt.Sprintf(`<%s%s?per_page=100&page=%d>; rel="next"`, f.Web, r.URL.Path, page+1))
+	}
+	f.answer(w, r, events[min((page-1)*size, len(events)):min(page*size, len(events))])
 }
 
 func (f *Fake) pullOf(n int) *pull {

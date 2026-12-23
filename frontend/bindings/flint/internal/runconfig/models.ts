@@ -126,6 +126,13 @@ export class Config {
      */
     "profileURL"?: string;
 
+    /**
+     * PreparesWorktree: Flint runs this configuration once in the worktree of
+     * each agent task, before the task's agent starts (install the
+     * dependencies, copy an example configuration). At most one of a file.
+     */
+    "preparesWorktree"?: boolean;
+
     /** Creates a new Config instance. */
     constructor($$source: Partial<Config> = {}) {
         if (!("id" in $$source)) {

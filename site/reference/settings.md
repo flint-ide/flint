@@ -48,6 +48,7 @@ The file is readable only by your user. It never contains secrets: database pass
   "autoSave": true,
   "notifyInBackground": true,
   "notifyOnApproval": true,
+  "noticeStuck": true,
   "checkForUpdates": true,
   "keymap": {
     "terminal.new": "Mod+Alt+T",
@@ -64,7 +65,7 @@ The file is readable only by your user. It never contains secrets: database pass
     "codex": { "path": "", "model": "", "args": ["-c", "model_reasoning_effort=high"], "tiers": { "strong": "gpt-5-codex" } }
   },
   "customAgents": [
-    { "id": "gemini", "name": "Gemini CLI", "command": "gemini", "args": ["--experimental-acp"] }
+    { "id": "gemini", "name": "Gemini CLI", "command": "gemini", "args": ["--acp"] }
   ],
   "languageServers": {
     "python": { "disabled": false, "command": "pylsp", "args": [] },
@@ -88,7 +89,7 @@ The file is readable only by your user. It never contains secrets: database pass
   },
   "predictions": { "enabled": true, "provider": "ollama", "endpoint": "http://localhost:11434", "model": "zeta2", "debounceMs": 300 },
   "inlineEdit": { "contextLines": 60 },
-  "agentTasks": { "worktreeDir": "~/worktrees", "branchPrefix": "agent/", "maxParallel": 3, "sandbox": "auto", "sandboxCaches": "separate", "sandboxWorkspaceChats": "off", "sandboxWritable": ["~/data/agent-output"], "sandboxLocalSockets": false, "sandboxNetwork": "open", "sandboxAllowedHosts": [], "sensitivePaths": ["src/billing"] },
+  "agentTasks": { "worktreeDir": "~/worktrees", "branchPrefix": "agent/", "maxParallel": 3, "sandbox": "auto", "sandboxCaches": "separate", "sandboxWorkspaceChats": "off", "sandboxWritable": ["~/data/agent-output"], "sandboxLocalSockets": false, "sandboxNetwork": "open", "sandboxAllowedHosts": [], "sensitivePaths": ["src/billing"], "pullRequestEvidence": true, "prepareMinutes": 10 },
   "windows": { "allowUnconfined": { "agents": false, "scriptSteps": false, "extensions": false } },
   "orchestration": { "enabled": false, "maxChildren": 4, "maxDepth": 2, "maxWaitSeconds": 600, "notifyParent": true, "outputLines": 200, "maxAutoTurns": 40 },
   "usage": {
@@ -99,7 +100,7 @@ The file is readable only by your user. It never contains secrets: database pass
     "prices": { "gpt-5-codex": { "in": 1.25, "out": 10, "cacheRead": 0.125 } }
   },
   "agentReview": { "scope": "selected", "maxDiffKB": 128, "agent": "", "timeoutSeconds": 300 },
-  "ci": { "pollSeconds": 60, "logTailLines": 80, "logErrorLines": 40, "notify": true },
+  "ci": { "pollSeconds": 60, "logTailLines": 80, "logErrorLines": 40, "repairAttempts": 3, "notify": true },
   "prReview": { "maxThreads": 20, "contextLines": 8 },
   "github": { "host": "github.com", "clientId": "", "scopes": ["repo", "read:org", "workflow"], "maxRetryWaitSeconds": 60 },
   "sessions": { "background": false, "replayKiB": 1024 },
@@ -122,6 +123,7 @@ The file is readable only by your user. It never contains secrets: database pass
 | `autoSave` | boolean | `false` | Save modified files when the Flint window loses focus. |
 | `notifyInBackground` | boolean | `true` | Show a desktop notification, and count it on the badge (the Dock icon on macOS; Linux has none), when work finishes or fails while Flint is in the background: an agent's turn (not one of an agent another agent started: its parent is told), an agent CLI Flint knows in a terminal, a run or test run, CI (with `ci.notify`), a budget, an agent task that did not start, a project's automatic start, review or clone. Off: no notifications and no badge at all; a budget warning is shown when you are back. See [Notifications](../guides/ai-agents.md#notifications). |
 | `notifyOnApproval` | boolean | `true` | Also notify for what waits for your answer, and count it on the badge until it is answered: an agent chat's approval request (any chat, whoever started its turn), an agent CLI Flint knows (`claude`, `codex`, `gemini`, `opencode`) that waits in a terminal, a question Flint asks in a dialog (it stays open until you answer). Announced at once in the background, or when Flint goes to the background while it still waits. Also needs `notifyInBackground`. |
+| `noticeStuck` | boolean | `true` | Say in the chat, on the agent task and on the workflow step when [an agent may be stuck](../guides/ai-agents.md#an-agent-that-may-be-stuck): the same command with the same result again and again, or no file changed for long. With Flint in the background, one notification for each (needs `notifyInBackground`). Nothing is stopped. Applies from the next turn. |
 | `keymap` | object | `{}` | Shortcut overrides: command id → shortcut. See [keymap](#keymap). |
 | `agents` | object | `{}` | Agent CLIs by name (`"claude"`, `"codex"`). See [agents](#agents). |
 | `customAgents` | array | `[]` | Other agents, spoken to over the Agent Client Protocol. See [customAgents](#customagents). |
@@ -259,7 +261,7 @@ Each entry is an agent Flint starts and talks to over the [Agent Client Protocol
 | `id` | string | required | Names the agent in menus and in `defaultAgent`. Lowercase letters, digits and dashes, starting with a letter, up to 32 characters; not `claude` or `codex`; unique. |
 | `name` | string | `""` | Shown in Settings. Empty shows the id. Up to 64 characters, no control characters or surrounding spaces. |
 | `command` | string | required | The executable: a command name looked up on your login shell's `PATH`, or an absolute path. A path relative to the folder, or one starting with `-`, is refused. |
-| `args` | array of strings | `[]` | Arguments that start the CLI in its ACP mode, for example `["--experimental-acp"]` for `gemini` or `["acp"]` for `opencode`. At most 32, each non-empty, single-line and up to 512 characters. |
+| `args` | array of strings | `[]` | Arguments that start the CLI in its ACP mode, for example `["--acp"]` for `gemini` or `["acp"]` for `opencode`. At most 32, each non-empty, single-line and up to 512 characters. |
 
 At most 16 custom agents. When the file is loaded, an invalid entry is dropped as a whole (half an entry could start the wrong command), as is a second entry with the same id; a `defaultAgent` that pointed at a dropped entry falls back to the first installed agent.
 
@@ -378,6 +380,8 @@ Used by [agent tasks](../guides/ai-agents.md#agent-tasks-agents-in-parallel).
 | `sandboxNetwork` | string | `"open"` | What a confined agent may reach: `"open"` (any host) or `"allowlist"`, only its engine's model provider and login hosts and `sandboxAllowedHosts`, through a proxy Flint runs (HTTPS only). Linux only: the agent also runs in a network namespace of its own with local sockets closed. A chat with `"allowlist"` does not start on macOS, with `sandboxLocalSockets` on, or on a Linux without the seccomp socket filter or unprivileged user namespaces. It narrows where the agent can connect; it is not data-loss prevention, since the allowed hosts (the model provider included, under any account's key) still receive what it sends. No effect while neither `sandbox` nor `sandboxWorkspaceChats` confines a chat. An unknown value reads as `"allowlist"`. See [The sandbox for agent tasks](../guides/ai-agents.md#the-sandbox-for-agent-tasks). |
 | `sandboxAllowedHosts` | string[] | `[]` | With `"allowlist"`, the hosts a confined agent may reach besides its engine's: `host`, `*.suffix` (every host below it, not the suffix itself) or either with `:port` (443 without), at most 50. IP addresses, `localhost`, `*.com` and non-ASCII names are refused (write `xn--…`), and a listed name that resolves to a loopback, private, link-local or cloud metadata address is not connected. Each one can receive what the agent reads. |
 | `sensitivePaths` | string[] | `[]` | More paths the [review of a task's changes](../guides/ai-agents.md#what-to-look-at-first) puts first, at most 50: globs relative to the worktree (`src/billing` a folder, `*.sql` a name at any depth). `!` in front takes a path out, also one Flint lists itself (`!vendor`). |
+| `pullRequestEvidence` | boolean | `true` | **Create PR** adds [what Flint recorded](../guides/ai-agents.md#what-a-pull-request-says) about the task to the description. `false`: only the task's text. |
+| `prepareMinutes` | integer | `10` | How many minutes, from 1 to 120, the run configuration that [prepares a task's worktree](../guides/ai-agents.md#ports-and-preparing-the-worktree) may take. Then Flint stops it and starts the agent anyway. |
 
 Slashes in a branch name become dashes in the folder name. The tasks themselves are kept in `state.json`.
 
@@ -422,6 +426,7 @@ Used by the [Usage panel and budgets](../guides/ai-agents.md#usage-and-budgets).
 | `taskBudgetTokens` | integer | 0–10¹² | `0` | Tokens one agent task's chats may use. |
 | `countCacheReads` | boolean | | `false` | Token budgets also count input read from the prompt cache. |
 | `pauseOverBudget` | boolean | | `false` | Refuse new turns while a budget is reached, until **Continue anyway** in the chat's warning. |
+| `planWarnPercent` | integer | 0–100 | `80` | Tell once per window when so much of a [plan's window](../guides/ai-agents.md#what-is-left-of-the-plan) is used, and say so before a task or workflow starts. `0` never does. |
 | `prices` | object | up to 200 models | `{}` | Model name (exactly as the Usage panel shows it, case ignored) → `{ "in": …, "out": …, "cacheRead": …, "cacheWrite": … }` in USD per million tokens, 0–10,000; `cacheRead` and `cacheWrite` are optional (without `cacheRead`, cached input is left out of estimates; without `cacheWrite`, cache writes cost as input). Used only for turns whose agent reported no cost (stopped or cut-off turns, Codex); the result is shown as an estimate. A price here overrides the built-in list price of a Claude model (matched by the exact model id, ignoring a provider prefix, a `[1m]` suffix and a date; a point release the built-in list doesn't name is unpriced until you give it a price); a Claude model you give no price uses the built-in one, any other model is unpriced. `cacheWrite` is used for both cache lifetimes. |
 
 ### prompts
@@ -452,6 +457,7 @@ Used by [When CI fails](../guides/git-and-github.md#when-ci-fails).
 | `pollSeconds` | integer (s) | 10–3600 | `30` | How often a pull request's checks are re-read while some are still running; the wait grows by half each time nothing changed (up to 8×, at most 30 minutes) and doubles while Flint is in the background. Nothing is polled while no check runs. |
 | `logTailLines` | integer | 5–1000 | `60` | Lines from the end of the failed step that **Fix with agent** puts in the draft. |
 | `logErrorLines` | integer | 0–500 | `40` | Error lines (test failures, compiler errors, `file:line` references) picked from the rest of the failed step. |
+| `repairAttempts` | integer | 1–5 | `3` | How often Keep CI green, switched on per pull request, hands a failure to the task's agent before it stops. Read when you switch it on. |
 | `notify` | boolean | | `true` | A notification when your pull request's CI fails or turns green while Flint is in the background. Also needs `notifyInBackground`. |
 
 Flint keeps at most the last 8 MB of each failed job's log (and says when it cut one), describes at most 4 failed jobs per run, cuts log lines at 2,000 characters and workflow, job and step names at 120, and the Log tab keeps the last 20,000 lines; these limits are not settings.

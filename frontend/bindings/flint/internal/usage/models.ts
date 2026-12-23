@@ -191,6 +191,84 @@ export class Group {
 }
 
 /**
+ * PlanWindow is a window as the UI and the command line show it.
+ */
+export class PlanWindow {
+    "engine": string;
+
+    /**
+     * Name is "5-hour", "weekly", "weekly (Opus)".
+     */
+    "name": string;
+
+    /**
+     * Used is the part used in whole percent, null when the engine did not
+     * say. It is what was used at ReportedAt, not now.
+     */
+    "used": number | null;
+
+    /**
+     * ResetsAt (unix seconds) is when it starts again, 0 when not reported.
+     */
+    "resetsAt": number;
+    "reportedAt": number;
+
+    /**
+     * Reached: the provider refused more in it.
+     */
+    "reached": boolean;
+
+    /**
+     * Low: nearly used up, by the threshold of usage.planWarnPercent.
+     */
+    "low": boolean;
+
+    /**
+     * Over: it started again since the report, so nothing is known of the
+     * new one.
+     */
+    "over": boolean;
+
+    /** Creates a new PlanWindow instance. */
+    constructor($$source: Partial<PlanWindow> = {}) {
+        if (!("engine" in $$source)) {
+            this["engine"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("used" in $$source)) {
+            this["used"] = null;
+        }
+        if (!("resetsAt" in $$source)) {
+            this["resetsAt"] = 0;
+        }
+        if (!("reportedAt" in $$source)) {
+            this["reportedAt"] = 0;
+        }
+        if (!("reached" in $$source)) {
+            this["reached"] = false;
+        }
+        if (!("low" in $$source)) {
+            this["low"] = false;
+        }
+        if (!("over" in $$source)) {
+            this["over"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PlanWindow instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PlanWindow {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new PlanWindow($$parsedSource as Partial<PlanWindow>);
+    }
+}
+
+/**
  * Query narrows a summary or an export. Empty fields match everything.
  */
 export class Query {

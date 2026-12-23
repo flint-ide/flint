@@ -20,8 +20,6 @@ import (
 // taskChangesLimit bounds the files listed for one task (the counts cover all).
 const taskChangesLimit = 500
 
-var errPRDeclined = errors.New("pull request not created: cancelled")
-
 // prCreator opens pull requests (github.Client; a fake in tests).
 type prCreator interface {
 	CreatePullRequest(ctx context.Context, dir string, p github.NewPullRequest) (string, error)
@@ -94,7 +92,22 @@ type TaskView struct {
 	// output tokens; reported cost plus estimates from settings prices).
 	Tokens  int64   `json:"tokens"`
 	CostUSD float64 `json:"costUsd"`
+	// Ports are the task's own ports ("20010-20019"; "" for none), told to
+	// what runs in its worktree (agenttask.Task.Env).
+	Ports string `json:"ports"`
+	// Preparation is where the task stands with the command that prepares its
+	// worktree: agenttask.Prepare…, PrepareRunning, or "" when the repository
+	// has none. The error and the end of the output are those of a failed one.
+	Preparation       string `json:"preparation"`
+	PreparationError  string `json:"preparationError"`
+	PreparationOutput string `json:"preparationOutput"`
+	// CIRepair is Keep CI green for the task's pull request, null when it was
+	// never on or was cleared.
+	CIRepair *CIRepairView `json:"ciRepair"`
 }
+
+// PrepareRunning is TaskView.Preparation while the command runs.
+const PrepareRunning = "running"
 
 // MergeResult tells whether a task was merged or which files conflict.
 type MergeResult struct {
@@ -256,7 +269,13 @@ func (t *TaskAPI) view(ctx context.Context, r *git.Repo, task agenttask.Task) Ta
 		Worktree: task.Worktree, Checkout: task.Checkout, CreatedAt: task.CreatedAt, PullRequest: task.PullRequest,
 		State: live.State, Error: live.Error, Stale: !isDir(task.Worktree), Group: task.Group,
 		Joint: task.Joint, Lead: task.Lead, FlintStarts: flintStarts(task),
-		Session: task.Session, Engine: task.Engine,
+		Session: task.Session, Engine: task.Engine, Ports: task.PortRange(), CIRepair: ciRepairView(task.CIRepair),
+	}
+	if p := task.Preparation; p != nil {
+		v.Preparation, v.PreparationError, v.PreparationOutput = p.State, p.Error, p.Output
+	}
+	if t.app.prepares.running(task.ID) {
+		v.Preparation, v.PreparationError, v.PreparationOutput = PrepareRunning, "", ""
 	}
 	if task.Queued && !agenttask.Busy(live.State) {
 		v.State, v.Error = agenttask.Queued, ""
@@ -336,6 +355,9 @@ type NewTaskGroup struct {
 // of the others only, and the queue starts that one later (tasks_queue.go).
 // When one cannot be created, none is kept.
 func (t *TaskAPI) CreateGroup(req NewTaskGroup) ([]TaskView, error) {
+	if strings.TrimSpace(req.Description) != "" && len(req.Agents) > 0 {
+		t.app.offerPreparation(req.Dir) // the user is here; a task that starts later cannot ask
+	}
 	ctx, cancel := t.ctx(gitRemoteTimeout) // checkout hooks may run
 	defer cancel()
 	made, r, err := t.app.createTasks(ctx, req, true, false)
@@ -431,6 +453,7 @@ func (a *App) createTasksWith(ctx context.Context, req NewTaskGroup, opts create
 		return nil, nil, fmt.Errorf("list worktrees: %v", err)
 	}
 	checkout := wts[0].Path
+	preparation := a.newPreparation(checkout)
 	home, _ := os.UserHomeDir()
 	pathOf := func(branch string) string {
 		return agenttask.WorktreePath(s.AgentTasks.WorktreeDir, home, checkout, branch)
@@ -452,6 +475,7 @@ func (a *App) createTasksWith(ctx context.Context, req NewTaskGroup, opts create
 			Branch: agenttask.BranchName(s.AgentTasks.BranchPrefix, desc, agent, group != ""),
 			Base:   base, BaseCommit: baseCommit, Checkout: cleanFolder(checkout),
 			CreatedAt: time.Now().Unix(), Group: group, Origin: opts.origin, ExpectedPaths: expected,
+			Port: a.taskStore().Ports(portFree), Preparation: preparation,
 			Queued: agenttask.Slots(s.AgentTasks.MaxParallel, a.activeTasks()) == 0,
 		}
 		slot := !task.Queued // its chat starts next: it holds a slot
@@ -661,59 +685,6 @@ func (t *TaskAPI) UpdateFromBase(id string) ([]string, error) {
 	return append([]string{}, files...), nil
 }
 
-// CreatePullRequest pushes the task's branch and opens a pull request into
-// its base through the GitHub API, after the user confirmed in a native dialog (it
-// publishes the branch and the description). It returns the URL.
-func (t *TaskAPI) CreatePullRequest(id string) (string, error) {
-	task, err := t.liveTask(id)
-	if err != nil {
-		return "", err
-	}
-	ctx, cancel := t.ctx(gitRemoteTimeout)
-	defer cancel()
-	wr, err := t.git.repo(ctx, task.Worktree)
-	if err != nil {
-		return "", err
-	}
-	ahead, err := wr.Ahead(ctx, task.Base, task.Branch)
-	if err != nil {
-		return "", err
-	}
-	if ahead == 0 {
-		return "", fmt.Errorf("%s has no commits beyond %s yet: commit the agent's work first", task.Branch, task.Base)
-	}
-	note := ""
-	if dirty, _ := wr.Dirty(ctx); dirty {
-		note = "\n\nUncommitted changes in the worktree are not included."
-	}
-	msg := fmt.Sprintf("Flint will push the branch %s (%d commit(s)) and open a pull request into %s on GitHub titled:\n\n%s\n\nIts description is the task's text.%s",
-		task.Branch, ahead, task.Base, task.Title, note)
-	if !t.app.askUser("Create a pull request?", msg, "Push and Create") {
-		return "", errPRDeclined
-	}
-	remote, err := wr.PushRemote(ctx)
-	if err != nil {
-		return "", err
-	}
-	if err := wr.PushBranch(ctx, task.Branch); err != nil {
-		return "", err
-	}
-	url, err := t.pr.CreatePullRequest(ctx, task.Worktree, github.NewPullRequest{
-		Base: task.Base, Head: task.Branch, Title: task.Title, Body: task.Prompt, HeadRemote: remote,
-	})
-	if err != nil {
-		return "", err
-	}
-	err = t.app.saveTasks(func(s agenttask.Store) (agenttask.Store, error) {
-		return s.Update(id, func(x agenttask.Task) agenttask.Task { x.PullRequest = url; return x }), nil
-	})
-	if err != nil {
-		t.app.logf("save pull request of task: %v", err)
-	}
-	t.app.tasksChanged()
-	return url, nil
-}
-
 // askUser asks in a native dialog (a.ask in tests), one dialog at a time.
 // It waits until the user answers, however long that takes (or Flint quits:
 // false); the question is announced while it is on screen
@@ -747,11 +718,14 @@ func (a *App) askNow(title, message, ok string) bool {
 }
 
 // chooseUser asks a native question with buttons, one dialog at a time;
-// "" when dismissed (or in tests, which have a.ask only).
+// "" when dismissed (or in tests with a.ask only).
 func (a *App) chooseUser(title, message string, buttons []string) string {
 	a.confirmMu.Lock()
 	defer a.confirmMu.Unlock()
 	defer a.attn.shown(title)()
+	if a.choose != nil {
+		return a.choose(title, message, buttons)
+	}
 	if a.ask != nil {
 		return ""
 	}
@@ -818,6 +792,9 @@ func (t *TaskAPI) Remove(id string, opts RemoveOptions) (RemoveResult, error) {
 		return RemoveResult{}, fmt.Errorf("%s has %d uncommitted change(s) or new file(s) and %d ignored file(s) or folder(s)",
 			task.Worktree, info.Changes, info.Ignored)
 	}
+	if err := t.StopCIRepair(id); err != nil {
+		return RemoveResult{}, err
+	}
 	// A chat shared with the other tasks of a joint group works in this
 	// worktree too: it stops once, for all of them, and is forgotten, so the
 	// others are left without a chat (their worktrees stay).
@@ -832,6 +809,7 @@ func (t *TaskAPI) Remove(id string, opts RemoveOptions) (RemoveResult, error) {
 			_ = a.agents.Stop(s)
 		}
 	}
+	a.prepares.stop(id)
 	a.tasks.Forget(id)
 	a.releaseStart(id)
 	res := RemoveResult{}

@@ -1,6 +1,7 @@
 package testrun
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -90,6 +91,9 @@ type pyRun struct {
 	Coverage string `json:"coverage"`
 	// Changed files count as not run when no test imported them.
 	Changed []string `json:"changed"`
+	// Elsewhere is the exit code when one of Changed was imported from
+	// another checkout, 0 not to look.
+	Elsewhere int `json:"elsewhere,omitempty"`
 }
 
 func planPytest(req Request, dir string, tools Tools) (Plan, error) {
@@ -99,7 +103,7 @@ func planPytest(req Request, dir string, tools Tools) (Plan, error) {
 	if err := req.checkPaths(); err != nil {
 		return Plan{}, err
 	}
-	root := pyRoot(req.Dirs[0])
+	root := cmp.Or(req.root, pyRoot(req.Dirs[0]))
 	if tools.Python == nil {
 		return Plan{}, errors.New("no Python interpreter given")
 	}
@@ -111,6 +115,9 @@ func planPytest(req Request, dir string, tools Tools) (Plan, error) {
 		return Plan{}, err
 	}
 	run := pyRun{Args: []string{}, Coverage: dir, Changed: realPaths(req.Related)}
+	if req.root != "" {
+		run.Elsewhere = PyElsewhere
+	}
 	title, label := "all tests of "+filepath.Base(root), []string{"pytest"}
 	switch {
 	case len(req.Tests) > 0:
@@ -194,8 +201,12 @@ func checkPytest(tools Tools, python, root string, cover bool) error {
 	case existingPath(filepath.Join(root, "poetry.lock")) != "":
 		install = "poetry add --group dev"
 	}
-	return fmt.Errorf("Python coverage needs %s, which %s doesn't have. Run `%s %s` in %s, or choose the project's interpreter in Settings ▸ Debugger, then try again",
-		strings.Join(missing, " and "), python, install, strings.Join(packages, " "), filepath.Base(root))
+	what := "Running Python tests"
+	if cover {
+		what = "Python coverage"
+	}
+	return fmt.Errorf("%s needs %s, which %s doesn't have. Run `%s %s` in %s, or choose the project's interpreter in Settings ▸ Debugger, then try again",
+		what, strings.Join(missing, " and "), python, install, strings.Join(packages, " "), filepath.Base(root))
 }
 
 // newPytestParser reads the results of py/pytest_run.py, which writes the same

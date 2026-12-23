@@ -48,7 +48,7 @@ Everything else is at most a claim. That includes a review step's verdict (anoth
 
 ### Is it still the same code?
 
-Just before a script step runs, Flint takes a fingerprint of the task's worktree: the commit the branch left its base at, and a hash over the path and content of every file that differs from that commit (commits, uncommitted edits and new files that are not ignored). It is taken again when the script ends, and again when the gate is read.
+Just before a script step runs, Flint takes a fingerprint of the task's worktree: the commit the branch left its base at, and a hash over the path and content of every file that differs from that commit (commits, uncommitted edits and new files that are not ignored). It is taken again when the script ends, and again when the gate is read. Every script step has one, also in a run without criteria: a [pull request](pull-request-evidence.md) says whether its result is about the code it offers.
 
 - Committing what was tested does not change it. Neither do new commits on the base branch.
 - Any other edit, a merge of the base into the task, or a rebase does: *out of date*.
@@ -92,12 +92,13 @@ Agent steps are asked, when the run has criteria and a gate comes after them; th
 
 `testrun.Results` knows the text of `go test -v` and `-json`, `node --test` (spec and TAP), `jest --verbose`, vitest's verbose reporter and `pytest -v`. A plain `go test ./...` prints packages, not tests, so the prompt tells the agent to name the step then. The latest step before the gate that lists the test counts, and only its latest attempt. A name is matched whole: with all of its suites, or for others than Go with the last of them (`over 100` for `limits > over 100`); how suites are joined does not matter.
 
-**That the test fits the criterion stays the agent's word**, and "Chosen by …" in the row says whose. Flint does not read the test. And the output is what the tests print: a test can print a line that looks like another's result, as it can pass without testing anything. The row therefore quotes the output rather than vouching for the test. The output is compared with the SHA-256 Flint wrote it with.
+**That the test fits the criterion stays the agent's word**, and "Chosen by …" in the row says whose. Flint does not read the test. What it can find out, when you ask, is whether the test notices the change at all: **Check test** runs it with the changed code put back ([design](test-check.md)). The answer is a fact beside the row; the state stays what this table says. And the output is what the tests print: a test can print a line that looks like another's result, as it can pass without testing anything. The row therefore quotes the output rather than vouching for the test. The output is compared with the SHA-256 Flint wrote it with.
 
 ## Images
 
 A script step that takes a screenshot leaves it like any other file, `artifacts: shots/limit.png`, and an agent names it with `EVIDENCE 2: file shots/limit.png`. There is no kind of its own, so all of the rules for files hold: the script must have written it, on the code as it is now, and Flint keeps a copy. At the gate the row then shows the image, and its reason ends with "What it shows is yours to judge": Flint knows which step made it and on which code, not that the picture is right.
 
+- A ready workflow that takes screenshots with the project's own Playwright is in `examples/workflows/screenshots`, described in [site/how-to/screenshots-at-the-approval.md](../../site/how-to/screenshots-at-the-approval.md). Flint brings no browser and no package.
 - The image is small under the row and opens large on a click. An image an agent's step left is shown too, as *claimed by the agent*.
 - What is shown is Flint's copy, compared with the SHA-256 of when the step passed. A copy that was changed is refused; so is its text.
 - An image comes to the page as a data URL for an `<img>`, as in the image tab (`preview.GivenImage`). An SVG there runs no script and loads nothing.
@@ -186,10 +187,10 @@ They live in the text on purpose. The file stays readable, `flint-project.json` 
 
 ## State
 
-All keys are new and left out when empty, so an old run loads and a run without criteria is stored byte for byte as before (`compat_test.go`):
+All keys are new and left out when empty, so an old run loads (`compat_test.go`); a run without criteria gets only `Record.code`:
 
 - `Run.criteria`, `Run.criteriaCut`: the list, and how many more there were.
-- `Record.evidence`: what an agent step reported, `{criterion, kind, text}`.
+- `Record.evidence`: what an agent step reported, `{criterion, kind, text}`, and `testCheck` when Flint checked a named test without the change ([design](test-check.md#state)).
 - `Record.code`: a script step's fingerprint, `{base, sum}`, or `{note}` when there is none to compare with and why.
 - `Step.checks`, `Step.server`, `Step.environment`: a gate's checks, each with the fingerprint of the start (`sum`).
 - `Record.checks`: what they gave, `{id, at, why, asks, answer, served, code}`; cleared when the run reaches the gate again.
@@ -202,7 +203,7 @@ The code: `criteria.go` (the list), `evidence.go` (the lines, the prompt section
 
 ## Limits worth knowing
 
-- **A script runs the agent's code.** The command comes from your checkout, but the tests it runs are in the change. An agent can write a test that always passes, and that is visible only in the diff. Evidence says where to look; it does not replace looking.
+- **A script runs the agent's code.** The command comes from your checkout, but the tests it runs are in the change. An agent can write a test that always passes. [Checking the test without the change](test-check.md) finds the ones that do not notice it; whether the rest fit the criterion is visible only in the diff. Evidence says where to look; it does not replace looking.
 - Flint sees the code through git. Files git ignores (`node_modules`, build output), a change of a file's mode alone, and what someone told git to overlook (`git update-index --assume-unchanged`, a filter in the repository's git config) are not in the fingerprint.
 - A process the agent left running could change a file and change it back while the script runs.
 - **A check asks the agent's code too.** A server can be written to answer 429 to exactly this request. It cannot answer for code that is not there, and the request is yours, not the agent's.

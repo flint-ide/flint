@@ -17,6 +17,8 @@ import (
 	"flint/internal/accounts"
 	"flint/internal/agentsession"
 	"flint/internal/agenttask"
+	"flint/internal/away"
+	"flint/internal/chatimage"
 	"flint/internal/cli/clisock"
 	"flint/internal/config"
 	"flint/internal/dap"
@@ -65,6 +67,9 @@ type appState struct {
 	AgentSandboxNotice string `json:"agentSandboxNotice,omitempty"`
 	// AgentTasks are the agent tasks per repository (tasks_state.go).
 	AgentTasks agenttask.Store `json:"agentTasks,omitempty"`
+	// PreparationsAllowed are the commands that prepare agent tasks' worktrees
+	// the user said yes to (preparation.print), the newest last.
+	PreparationsAllowed []string `json:"preparationsAllowed,omitempty"`
 	// Accounts are the signed-in accounts (api_accounts.go): login, avatar,
 	// host and scopes only. Their tokens are in the keyring.
 	Accounts []accounts.Account `json:"accounts,omitempty"`
@@ -115,6 +120,7 @@ type App struct {
 	debugEvents        *debugEvents
 	profiles           *profiles // temporary profiles and recordings in progress
 	coverage           coverageReports
+	testChecks         testChecks
 	lsp                *lsp.Manager
 	agents             sessions.Agents
 	// agentMgr is the in-process manager behind agents, for what only it can
@@ -129,15 +135,20 @@ type App struct {
 	orchGrants    orchGrants            // what the user allowed each chat to orchestrate (orch_grant.go)
 	notices       orchestrate.Notices   // what a chat's children have to tell it (chat_notify.go)
 	tasks         *agenttask.Tracker    // state of agent tasks from their chats
+	ciRepairs     ciRepairs             // the running loops that keep a task's CI green (tasks_ci_repair.go)
 	orch          *orchestrate.Registry // every chat's place in the tree, state and output (chat_open.go)
 	sessions      *restore.Store
-	usage         *usage.Store // agent usage per day (usage_state.go)
+	chatImages    *chatimage.Store // pictures of agent chats (chat_images.go)
+	usage         *usage.Store     // agent usage per day (usage_state.go)
 	usageChats    usageChats
+	watches       turnWatches      // progress_state.go
+	away          away.List        // the chats the user left (away_state.go)
 	chatPrompts   sync.Map         // chat id to the message its next turn answers (chat_events.go)
 	usageAnnounce sync.WaitGroup   // usageSettled runs, for tests to wait for
 	chatSandboxes chatSandboxes    // the confined chats' views (agents_sandbox.go)
 	reopened      reopenedChats    // the conversations resumeChat reopened, one at a time each (chat_open.go)
 	queue         taskQueue        // slots of agent tasks being started (tasks_queue.go)
+	prepares      prepares         // worktrees being prepared (tasks_prepare.go)
 	files         fuzzy.Index      // quick-open file list of the open folder
 	http          *httpfile.Client // requests of .http files, sent only on demand
 	features      *feature.Set     // the feature modules (features.go)
@@ -194,6 +205,8 @@ type App struct {
 	emitHook func(name string, data ...any)
 	// ask replaces the native confirmation dialog (askNativeAnswered) in tests.
 	ask func(title, message, ok string) bool
+	// choose is ask for a question with buttons (chooseUser), for tests.
+	choose func(title, message string, buttons []string) string
 	// attn follows the foreground and Flint's open questions (attention.go);
 	// alerts sends desktop notifications (AlertsAPI; a fake in tests).
 	attn   *attention
@@ -239,11 +252,12 @@ func NewApp() (*App, error) {
 		return nil, err
 	}
 	a := &App{
-		configDir: dir,
-		argFolder: folderFromArgs(os.Args[1:], ""),
-		scratch:   scratches,
-		sessions:  restore.New(filepath.Join(dir, "sessions")),
-		http:      httpfile.NewClient(),
+		configDir:  dir,
+		argFolder:  folderFromArgs(os.Args[1:], ""),
+		scratch:    scratches,
+		sessions:   restore.New(filepath.Join(dir, "sessions")),
+		chatImages: chatimage.New(filepath.Join(dir, "chat-images")),
+		http:       httpfile.NewClient(),
 	}
 	a.openFiles(filesFromArgs(os.Args[1:], ""))
 	a.runEvents = newRunEvents(a)
@@ -315,6 +329,7 @@ func (a *App) startup(ctx context.Context) {
 	if a.background != nil {
 		go a.background.connect() // terminal calls wait for it, startup does not
 	}
+	go sweepTestChecks()
 	a.features.Start(ctx)
 	a.startCLI() // after the features: their commands are ready
 }
@@ -334,6 +349,7 @@ func (a *App) shutdown() {
 		func() { _ = a.agents.Close() },
 		func() { _ = a.mcp.Close() },
 		a.profiles.closeAll,
+		a.testChecks.close,
 		a.closeProject,
 		a.closeCLI,
 		a.closeSettingsWatch,

@@ -101,6 +101,7 @@ What to know about it:
 
 - **"Checked" means that the step passed, not that it shows the criterion.** The agent chose the step. If you doubt that the tests cover a criterion, look at the tests.
 - **An agent can name the one test that covers a criterion** when the step lists its tests: `go test -v`, `node --test`, `jest --verbose`, `vitest --reporter=verbose` or `pytest -v`. The row then says what the step's output says of that test. A test that failed or was skipped shows nothing, even when the step passed.
+- **Check test** next to such a criterion tells whether the test [notices the change](ai-agents.md#check-that-the-tests-notice-the-change): Flint runs it in a copy of the worktree, with the change and without. The result is a line under the criterion. It doesn't change the state, and it approves nothing. On the command line it is `flint run testcheck <run>`.
 - **Only a [script step](#add-a-test-step) or a [check](#let-flint-ask-your-server-or-database) can be checked.** In the built-in workflows that is the [Test step](#which-tests-the-test-step-runs); in a project without it, every criterion is claimed or missing. A reviewer's verdict and a file an agent wrote count as claims.
 - **A file counts when the script wrote it**: name it under [`artifacts`](#ask-a-step-for-a-file), and delete an old copy or write it anew each time.
 - **A script that leaves new files makes its own result out of date**, because the code is no longer what it started with. Add such files to `.gitignore`, or name them under `artifacts`.
@@ -196,6 +197,8 @@ The first time you start a workflow with a script step in a repository, and you 
 A script step is also what Flint checks your [acceptance criteria](#see-the-evidence-for-each-criterion) against. For a question a request can answer, there is a shorter way: the next section.
 
 ### See a screenshot at the approval
+
+A ready recipe with the project's own Playwright, step by step: [Get screenshots at the approval](../how-to/screenshots-at-the-approval.md).
 
 Let the script step that takes the screenshot leave it: `artifacts: shots/limit.png` ([Ask a step for a file](#ask-a-step-for-a-file)). When an agent names it as evidence for a criterion (`file shots/limit.png`), the picture is in that criterion's row. Click it to see it large, and once more for its actual size.
 
@@ -439,7 +442,7 @@ type: gate
 
 **The run tab** gets a **Repositories** card: each repository's branch (from its base), how many commits and changed files it has, its task's state, **Show changes** (the Agent Tasks panel at that repository's task) and its pull request once there is one. Step cards say where the step works ("in api", "in web, api"), and the panel's row names the repositories ("api + web").
 
-**Pull requests.** When the run is not taking a step, **Create pull requests…** (or `flint run pr <run>`) opens one pull request for each repository whose branch has commits beyond its base and none yet. Flint asks once in its own dialog, listing every branch it will push and every repository it leaves out; No pushes nothing. Each description is the task with a note that the pull requests belong together, and when all are made, each gets a comment linking the others. A pull request cannot be taken back, so if one repository fails, the others still go on and the result says which failed.
+**Pull requests.** When the run is not taking a step, **Create pull requests…** (or `flint run pr <run>`) opens one pull request for each repository whose branch has commits beyond its base and none yet. Flint asks once in its own dialog, listing every branch it will push and every repository it leaves out; No pushes nothing. Each description is the task, [what Flint recorded](ai-agents.md#what-a-pull-request-says) in that repository and a note that the pull requests belong together (`flint run pr <run> --preview` prints them), and when all are made, each gets a comment linking the others. A pull request cannot be taken back, so if one repository fails, the others still go on and the result says which failed.
 
 **If a worktree goes missing.** Removing one task of the group in the Agent Tasks panel stops the group's chat; the next step in that repository fails naming it. After Flint restarts, a run across several repositories first looks for every repository's task and worktree: if one is gone (or its task left the group) the run **fails** with the reason ("the worktree of web (…) is gone: this run cannot go on in all of its repositories"), and no step is continued. Restore the worktree and **Retry**, or remove the run. A run that is done or stopped is not looked at. A repository that is no longer trusted refuses the step that needs it, naming the folder.
 

@@ -191,6 +191,7 @@ export function Pull(dir: string): $CancellablePromise<void> {
 
 /**
  * Push pushes the current branch (setting upstream on first push).
+ * It asks first when agents' commits seem to hold secrets.
  */
 export function Push(dir: string): $CancellablePromise<void> {
     return $Call.ByID(4033649820, dir);

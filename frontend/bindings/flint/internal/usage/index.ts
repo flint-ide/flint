@@ -6,6 +6,7 @@ export {
     Chat,
     DayTotals,
     Group,
+    PlanWindow,
     Query,
     Summary,
     Totals

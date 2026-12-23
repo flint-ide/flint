@@ -16,18 +16,21 @@ import (
 	"flint/internal/github"
 	"flint/internal/redact"
 	"flint/internal/settings"
+	"flint/internal/textsafe"
 	"flint/internal/workspace"
 )
 
 // Security limits of what a failed CI log can bring into Flint (not settings:
 // the excerpt sizes the user tunes are settings.CI).
 const (
-	maxCIJobs      = 4     // failed jobs described in one report (each log is read on its own)
+	maxCIJobs      = 4 // failed jobs described in one report (each log is read on its own)
+	maxCIJobIDs    = 2 * maxCIJobs
 	maxCIFileRefs  = 30    // file references per job
 	maxCILogLines  = 20000 // lines Open log keeps (the tail)
 	maxCILogLinks  = 500   // distinct paths Open log resolves
 	maxCILineRunes = 2000  // a longer line in Open log is cut
 	maxCINameRunes = 120   // workflow, job and step names, pull request titles
+	maxCIURLRunes  = 300   // links and paths in the agent's message
 	ciStepHeadline = "── %s › %s ──"
 	// ciWorkTimeout bounds the work on a log after gh returned it (redaction,
 	// parsing, file lookups); gh calls have their own timeouts.
@@ -76,7 +79,7 @@ type CIJob struct {
 	LogCut bool `json:"logCut"`
 }
 
-// CIReport is what Fix with agent puts in the chat draft: redacted, bounded by
+// CIReport is what the message to the agent is written from: redacted, bounded by
 // settings.CI, with references mapped to the workspace. Names come from the
 // workflow file (a fork's author, for cross-repository pull requests): they
 // are one line each, without control characters, and cut to maxCINameRunes.
@@ -119,16 +122,16 @@ func (g *GitHubAPI) BranchChecks(dir, branch string) (github.BranchChecks, error
 	return g.ci().BranchChecks(g.app.ctx, dir, branch)
 }
 
-// CIFailure describes the failed jobs of a run (jobIDs narrows it; empty means
+// ciFailure describes the failed jobs of a run (jobIDs narrows it; empty means
 // all failed jobs) for the agent, with logs redacted and excerpts bounded.
-func (g *GitHubAPI) CIFailure(dir string, runID int64, jobIDs []int64) (CIReport, error) {
+func (g *GitHubAPI) ciFailure(ctx context.Context, dir string, runID int64, jobIDs []int64) (CIReport, error) {
 	if err := g.checkCIDir(dir); err != nil {
 		return CIReport{}, err
 	}
 	if err := checkJobIDs(jobIDs); err != nil {
 		return CIReport{}, err
 	}
-	run, err := g.ci().Run(g.app.ctx, dir, runID)
+	run, err := g.ci().Run(ctx, dir, runID)
 	if err != nil {
 		return CIReport{}, err
 	}
@@ -139,14 +142,14 @@ func (g *GitHubAPI) CIFailure(dir string, runID int64, jobIDs []int64) (CIReport
 	var wg sync.WaitGroup
 	for i, j := range jobs {
 		wg.Go(func() {
-			text, cut, err := g.ci().FailedLog(g.app.ctx, dir, runID, j.ID)
+			text, cut, err := g.ci().FailedLog(ctx, dir, runID, j.ID)
 			if err == nil { // no log (expired, still uploading): the job still says what failed
 				logs[i] = jobLog{text: text, cut: cut}
 			}
 		})
 	}
 	wg.Wait()
-	ctx, cancel := context.WithTimeout(g.app.ctx, ciWorkTimeout)
+	ctx, cancel := context.WithTimeout(ctx, ciWorkTimeout)
 	defer cancel()
 	return buildCIReport(ctx, run, logs, dir, jobIDs, g.app.currentSettings().CI), nil
 }
@@ -219,8 +222,8 @@ func ciDirAllowed(roots []string, dir string, isTask func(string) bool) error {
 }
 
 func checkJobIDs(ids []int64) error {
-	if len(ids) > maxCIJobs*2 {
-		return fmt.Errorf("too many jobs (max %d)", maxCIJobs*2)
+	if len(ids) > maxCIJobIDs {
+		return fmt.Errorf("too many jobs (max %d)", maxCIJobIDs)
 	}
 	for _, id := range ids {
 		if id <= 0 || id > 1<<53-1 {
@@ -248,13 +251,14 @@ func failedJobs(run github.Run, jobIDs []int64) ([]github.Job, int) {
 }
 
 // oneLine makes a name from a workflow file safe to show in a draft: no
-// newlines or control characters, collapsed spaces, at most maxCINameRunes.
-func oneLine(s string) string {
-	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool {
-		return unicode.IsSpace(r) || unicode.IsControl(r) || r == ' ' || r == ' '
-	}), " ")
-	if r := []rune(s); len(r) > maxCINameRunes {
-		return string(r[:maxCINameRunes]) + "…"
+// newlines, control or invisible characters, collapsed spaces, at most
+// maxCINameRunes.
+func oneLine(s string) string { return oneLineMax(s, maxCINameRunes) }
+
+func oneLineMax(s string, limit int) string {
+	s = strings.Join(strings.Fields(textsafe.Plain(s)), " ")
+	if r := []rune(s); len(r) > limit {
+		return string(r[:limit]) + "…"
 	}
 	return s
 }

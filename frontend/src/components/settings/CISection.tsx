@@ -18,6 +18,12 @@ const NUMBERS: { key: keyof typeof CI_LIMITS; label: string; hint: string; suffi
     hint: 'Test failures, compiler errors and file:line references picked from the rest of the failed step.',
     suffix: 'lines',
   },
+  {
+    key: 'repairAttempts',
+    label: 'Keep CI green: tries',
+    hint: "How often Flint hands a failure to a task's agent before it stops and leaves the pull request to you. You switch it on per pull request in the Tasks panel.",
+    suffix: 'tries',
+  },
 ]
 
 const REVIEW_NUMBERS: { key: keyof typeof PR_REVIEW_LIMITS; label: string; hint: string; suffix: string }[] = [

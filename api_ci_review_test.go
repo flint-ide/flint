@@ -95,7 +95,7 @@ func TestCIFailureReadsEachJobsLog(t *testing.T) {
 	root := t.TempDir()
 	f := &fakeCI{run: twoFailedJobs(), logs: map[int64]string{11: logOf("first", "--- FAIL: A"), 12: logOf("second", "--- FAIL: B")}}
 	api, _ := ciAPI(t, f, root)
-	r, err := api.CIFailure(root, 7, nil)
+	r, err := api.ciFailure(t.Context(), root, 7, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestCILogReportsTheCut(t *testing.T) {
 	if err != nil || !l.Truncated {
 		t.Errorf("CILog = %+v, %v; want Truncated", l, err)
 	}
-	r, err := api.CIFailure(root, 7, []int64{11})
+	r, err := api.ciFailure(t.Context(), root, 7, []int64{11})
 	if err != nil || len(r.Jobs) != 1 || !r.Jobs[0].LogCut {
 		t.Errorf("report = %+v, %v; want LogCut", r.Jobs, err)
 	}

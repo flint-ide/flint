@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -74,7 +75,17 @@ type AgentTasks struct {
 	// first (internal/risk): globs relative to the worktree, as an agent's
 	// scope. One with "!" in front takes a path out, built-in ones included.
 	SensitivePaths []string `json:"sensitivePaths"`
+	// PullRequestEvidence adds what Flint recorded about a task (criteria,
+	// results, tests, files to look at) to the description of the pull
+	// request Create PR makes.
+	PullRequestEvidence bool `json:"pullRequestEvidence"`
+	// PrepareMinutes is how long the run configuration that prepares a task's
+	// worktree may take before Flint stops it (0: the default).
+	PrepareMinutes int `json:"prepareMinutes"`
 }
+
+// PrepareLimit is PrepareMinutes with the default filled in.
+func (a AgentTasks) PrepareLimit() int { return cmp.Or(a.PrepareMinutes, defaultPrepareMinutes) }
 
 // MaxSensitivePaths bounds AgentTasks.SensitivePaths.
 const MaxSensitivePaths = 50
@@ -120,10 +131,13 @@ const (
 	// maxMaxParallel bounds the setting: every working task is an agent
 	// process (and usually a language toolchain) on this machine.
 	maxMaxParallel = 32
+	// maxPrepareMinutes: the task's agent does not start before the command
+	// ended.
+	defaultPrepareMinutes, maxPrepareMinutes = 10, 120
 )
 
 func defaultAgentTasks() AgentTasks {
-	return AgentTasks{BranchPrefix: defaultBranchPrefix, MaxParallel: defaultMaxParallel, Sandbox: SandboxDefault, SandboxCaches: CachesSeparate, SandboxWorkspaceChats: SandboxOff, SandboxWritable: []string{}, SandboxNetwork: NetworkOpen, SandboxAllowedHosts: []string{}, SensitivePaths: []string{}}
+	return AgentTasks{BranchPrefix: defaultBranchPrefix, MaxParallel: defaultMaxParallel, Sandbox: SandboxDefault, SandboxCaches: CachesSeparate, SandboxWorkspaceChats: SandboxOff, SandboxWritable: []string{}, SandboxNetwork: NetworkOpen, SandboxAllowedHosts: []string{}, SensitivePaths: []string{}, PullRequestEvidence: true, PrepareMinutes: defaultPrepareMinutes}
 }
 
 // prefixChars are the characters a prefix may use; git allows more, but these
@@ -139,6 +153,9 @@ func CheckAgentTasks(a AgentTasks) error {
 		return err
 	}
 	if err := checkMaxParallel(a.MaxParallel); err != nil {
+		return err
+	}
+	if err := checkPrepareMinutes(a.PrepareMinutes); err != nil {
 		return err
 	}
 	switch a.Sandbox {
@@ -226,6 +243,13 @@ func checkMaxParallel(n int) error {
 	return nil
 }
 
+func checkPrepareMinutes(n int) error {
+	if n < 0 || n > maxPrepareMinutes {
+		return fmt.Errorf("agentTasks.prepareMinutes must be between 1 and %d (0: the default)", maxPrepareMinutes)
+	}
+	return nil
+}
+
 func checkWorktreeDir(dir string) error {
 	switch {
 	case dir == "":
@@ -270,6 +294,10 @@ func normalizeAgentTasks(a AgentTasks) AgentTasks {
 	if checkMaxParallel(a.MaxParallel) != nil {
 		a.MaxParallel = def.MaxParallel
 	}
+	if checkPrepareMinutes(a.PrepareMinutes) != nil {
+		a.PrepareMinutes = def.PrepareMinutes
+	}
+	a.PrepareMinutes = a.PrepareLimit()
 	switch a.Sandbox {
 	case SandboxDefault, SandboxAuto, SandboxOff, SandboxOn:
 	default:

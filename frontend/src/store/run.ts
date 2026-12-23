@@ -224,9 +224,11 @@ export function closeRunConfigDialog(): void {
 export async function saveRunConfig(config: RunConfig, replaces: string | null): Promise<RunConfig> {
   const { root, saved } = useRun.getState()
   if (!root) throw new Error('No folder open')
-  const list = replaces !== null && saved.some((c) => c.id === replaces)
-    ? saved.map((c) => (c.id === replaces ? config : c))
-    : [...saved, config]
+  // One configuration of a file prepares the worktrees of agent tasks: this one takes over.
+  const others = config.preparesWorktree ? saved.map((c) => runconfig.Config.createFrom({ ...c, preparesWorktree: undefined })) : saved
+  const list = replaces !== null && others.some((c) => c.id === replaces)
+    ? others.map((c) => (c.id === replaces ? config : c))
+    : [...others, config]
   const index = replaces !== null ? Math.max(0, list.indexOf(config)) : list.length - 1
   const result = (await RunAPI.SaveConfigs(root, list)) ?? []
   const stored = result[index] ?? result[result.length - 1]

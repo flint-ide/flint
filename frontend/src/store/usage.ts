@@ -1,10 +1,12 @@
 // Budget warnings of the agent chats and the change signal of the Usage panel.
 // Usage is recorded in Go (UsageAPI); this store only follows its events:
-// "usage:changed" after every recorded turn, "usage:alert" once per budget.
+// "usage:changed" after every recorded turn, "usage:alert" once per budget,
+// "usage:plan" once when a window of an engine's plan is nearly used up.
 import { createStore } from '../lib/store'
 import * as UsageAPI from '../../bindings/flint/usageapi'
 import { EventsOn } from '../wails/runtime'
 import { errorMessage } from '../api/backend'
+import { engineTitle, NO_PLAN, planState, type PlanStatus, type PlanWindow } from '../lib/planLimits'
 import { alertText, type BudgetAlert } from '../lib/usageView'
 import { chatLocalId, chatRemoteId, chatTabId, useAgentChat } from './agentChat'
 import { tellUser } from './alerts'
@@ -23,13 +25,25 @@ interface UsageState {
   budgets: Record<string, ChatBudget>
   /** Chats whose warning the user closed, with the alerts it showed then. */
   dismissed: Record<string, string>
+  /** What the engines last reported about their plans. */
+  plan: PlanStatus
 }
 
-export const useUsage = createStore<UsageState>(() => ({ version: 0, budgets: {}, dismissed: {} }))
+export const useUsage = createStore<UsageState>(() => ({ version: 0, budgets: {}, dismissed: {}, plan: NO_PLAN }))
 
 /** Identifies a set of alerts, so a closed warning comes back when a new budget is spent. */
 export const alertsKey = (alerts: BudgetAlert[]): string =>
   alerts.map((a) => `${a.scope}/${a.key}/${a.kind}/${a.limit}/${a.overridden}`).join('|')
+
+/** Reads what the engines last reported about their plans. */
+export async function refreshPlan(): Promise<void> {
+  try {
+    const p = await UsageAPI.Plan()
+    useUsage.setState({ plan: { windows: (p.windows ?? []) as PlanWindow[], silent: p.silent ?? [] } })
+  } catch {
+    // As with the budgets: the last answer stays.
+  }
+}
 
 /** Reads the spent budgets of a chat. */
 export async function refreshBudget(chatId: string): Promise<void> {
@@ -47,6 +61,7 @@ export async function refreshBudget(chatId: string): Promise<void> {
 }
 
 function refreshAll(): void {
+  void refreshPlan()
   for (const id of useAgentChat.getState().order) void refreshBudget(id)
 }
 
@@ -71,6 +86,11 @@ interface UsageAlertEvent {
   taskTitle?: string
 }
 
+interface PlanAlertEvent {
+  sessionId: string
+  window: PlanWindow
+}
+
 const REFRESH_DELAY_MS = 250
 let refreshTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -93,6 +113,10 @@ export function subscribeUsageEvents(): void {
     // user is back, so it is not lost with notifications off.
     tellUser('Agent budget', text, chatTabId(chatId), 'info')
   })
+  EventsOn('usage:plan', (e: PlanAlertEvent) => {
+    tellUser('Plan limit', `${engineTitle(e.window.engine)}, ${planState(e.window, new Date())}`, chatTabId(chatLocalId(e.sessionId)), 'info')
+  })
+  void refreshPlan()
   // New budgets or prices change the warnings and the panel's estimates.
   useSettings.subscribe((s, prev) => {
     if (s.settings.usage === prev.settings.usage) return

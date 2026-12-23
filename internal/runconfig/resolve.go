@@ -44,6 +44,9 @@ type Launch struct {
 	// Python is set for TypePython: the interpreter (Tools.Python) and what
 	// it runs, for debugpy.
 	Python *PythonTarget `json:"python,omitempty"`
+	// Environ, when set, is the steps' whole environment instead of Flint's
+	// own (runner.Spec.Environ).
+	Environ []string `json:"-"`
 	// Terminal: the steps get a pseudo-terminal, for what rewrites them.
 	Terminal bool `json:"-"`
 	// Signal, when set, reaches the steps' processes where signalling the

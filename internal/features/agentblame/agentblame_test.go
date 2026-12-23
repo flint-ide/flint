@@ -299,6 +299,13 @@ func TestRewrittenCommits(t *testing.T) {
 	squashed := gitT(t, f.repo, "rev-parse", "HEAD")
 	f.want("folder(copy)  folder", copied, squashed, two)
 	f.want("folder(copy) ", copied, squashed) // the ids read before
+	repo, err := git.Open(context.Background(), f.repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if made, err := f.api.agentCommits(context.Background(), repo, []string{one, copied, squashed}); err != nil || !made[one] || !made[copied] || made[squashed] {
+		t.Errorf("agents' commits before a push: %v, %v", made, err)
+	}
 
 	if err := f.api.Clear(); err != nil {
 		t.Fatal(err)

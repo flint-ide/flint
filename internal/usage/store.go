@@ -82,6 +82,8 @@ type file struct {
 	// ("day/2026-11-01/usd/5"), so none repeats after a restart.
 	Alerts    []string   `json:"alerts,omitempty"`
 	Overrides []Override `json:"overrides,omitempty"`
+	// Plan is what the engines last said about their plans' windows (plan.go).
+	Plan []planWindow `json:"plan,omitempty"`
 }
 
 // Store is the usage file, loaded once, changed in memory and written a
@@ -310,6 +312,7 @@ func (s *Store) prune(f file, today string) file {
 	if over := len(f.Alerts) - maxAlerts; over > 0 {
 		f.Alerts = f.Alerts[over:]
 	}
+	f.Plan = prunePlan(f.Plan, s.now())
 	tasks := map[string]bool{}
 	for _, r := range f.Rows {
 		tasks[r.Task] = true
@@ -325,6 +328,23 @@ func (s *Store) prune(f file, today string) file {
 		return !tasks[o.Key]
 	})
 	return f
+}
+
+// ChatTotals is what chat (the id it started as) has used over every day
+// kept, with estimates from prices.
+func (s *Store) ChatTotals(chat string, prices Prices) Totals {
+	var out Totals
+	if s == nil || chat == "" {
+		return out
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.f.Rows {
+		if r.Chat == chat {
+			out = out.add(priced(r, prices).t)
+		}
+	}
+	return out
 }
 
 // Turns is how many turns chat (the id it started as) has reported usage

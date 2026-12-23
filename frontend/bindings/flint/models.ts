@@ -46,6 +46,9 @@ import * as runconfig$0 from "./internal/runconfig/models.js";
 import * as settings$0 from "./internal/settings/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as testcheck$0 from "./internal/testcheck/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as testrun$0 from "./internal/testrun/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -354,121 +357,127 @@ export class BudgetStatus {
 }
 
 /**
- * CIFileRef is a file:line reference from a CI log that exists in the workspace.
+ * CIFixPullRequest is the pull request as the page knows it.
  */
-export class CIFileRef {
-    /**
-     * Text is the reference as the log writes it.
-     */
-    "text": string;
-
-    /**
-     * Path is relative to the folder the report was made for.
-     */
-    "path": string;
-    "line": number;
-    "column": number;
-
-    /** Creates a new CIFileRef instance. */
-    constructor($$source: Partial<CIFileRef> = {}) {
-        if (!("text" in $$source)) {
-            this["text"] = "";
-        }
-        if (!("path" in $$source)) {
-            this["path"] = "";
-        }
-        if (!("line" in $$source)) {
-            this["line"] = 0;
-        }
-        if (!("column" in $$source)) {
-            this["column"] = 0;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new CIFileRef instance from a string or object.
-     */
-    static createFrom($$source: any = {}): CIFileRef {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new CIFileRef($$parsedSource as Partial<CIFileRef>);
-    }
-}
-
-/**
- * CIJob is one failed job of a run: its failed step and the relevant lines.
- */
-export class CIJob {
-    "id": number;
-    "name": string;
+export class CIFixPullRequest {
+    "number": number;
+    "title": string;
     "url": string;
-    "step": string;
-    "stepNumber": number;
-    "lines": string[];
-    "omitted": number;
-    "files": CIFileRef[];
 
     /**
-     * NoLog: GitHub returned no log for the job (expired, or still uploading).
+     * CrossRepository: it comes from a fork, whose author wrote the workflow
+     * names and the commands.
      */
-    "noLog": boolean;
+    "crossRepository": boolean;
 
-    /**
-     * LogCut: the log was longer than Flint keeps; only its end was read.
-     */
-    "logCut": boolean;
-
-    /** Creates a new CIJob instance. */
-    constructor($$source: Partial<CIJob> = {}) {
-        if (!("id" in $$source)) {
-            this["id"] = 0;
+    /** Creates a new CIFixPullRequest instance. */
+    constructor($$source: Partial<CIFixPullRequest> = {}) {
+        if (!("number" in $$source)) {
+            this["number"] = 0;
         }
-        if (!("name" in $$source)) {
-            this["name"] = "";
+        if (!("title" in $$source)) {
+            this["title"] = "";
         }
         if (!("url" in $$source)) {
             this["url"] = "";
         }
-        if (!("step" in $$source)) {
-            this["step"] = "";
-        }
-        if (!("stepNumber" in $$source)) {
-            this["stepNumber"] = 0;
-        }
-        if (!("lines" in $$source)) {
-            this["lines"] = [];
-        }
-        if (!("omitted" in $$source)) {
-            this["omitted"] = 0;
-        }
-        if (!("files" in $$source)) {
-            this["files"] = [];
-        }
-        if (!("noLog" in $$source)) {
-            this["noLog"] = false;
-        }
-        if (!("logCut" in $$source)) {
-            this["logCut"] = false;
+        if (!("crossRepository" in $$source)) {
+            this["crossRepository"] = false;
         }
 
         Object.assign(this, $$source);
     }
 
     /**
-     * Creates a new CIJob instance from a string or object.
+     * Creates a new CIFixPullRequest instance from a string or object.
      */
-    static createFrom($$source: any = {}): CIJob {
-        const $$createField5_0 = $$createType2;
-        const $$createField7_0 = $$createType8;
+    static createFrom($$source: any = {}): CIFixPullRequest {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("lines" in $$parsedSource) {
-            $$parsedSource["lines"] = $$createField5_0($$parsedSource["lines"]);
+        return new CIFixPullRequest($$parsedSource as Partial<CIFixPullRequest>);
+    }
+}
+
+/**
+ * CIFixRequest is what Fix with agent works on.
+ */
+export class CIFixRequest {
+    /**
+     * Runs are the failed runs, at most maxCIFixRuns.
+     */
+    "runs": CIFixRun[];
+
+    /**
+     * PR is the pull request, null for a branch without one.
+     */
+    "pr": CIFixPullRequest | null;
+
+    /**
+     * WorkspaceBranch is what the folder has checked out ("" unknown), to warn
+     * when it is not the branch that failed.
+     */
+    "workspaceBranch": string;
+
+    /** Creates a new CIFixRequest instance. */
+    constructor($$source: Partial<CIFixRequest> = {}) {
+        if (!("runs" in $$source)) {
+            this["runs"] = [];
         }
-        if ("files" in $$parsedSource) {
-            $$parsedSource["files"] = $$createField7_0($$parsedSource["files"]);
+        if (!("pr" in $$source)) {
+            this["pr"] = null;
         }
-        return new CIJob($$parsedSource as Partial<CIJob>);
+        if (!("workspaceBranch" in $$source)) {
+            this["workspaceBranch"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CIFixRequest instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CIFixRequest {
+        const $$createField0_0 = $$createType8;
+        const $$createField1_0 = $$createType10;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("runs" in $$parsedSource) {
+            $$parsedSource["runs"] = $$createField0_0($$parsedSource["runs"]);
+        }
+        if ("pr" in $$parsedSource) {
+            $$parsedSource["pr"] = $$createField1_0($$parsedSource["pr"]);
+        }
+        return new CIFixRequest($$parsedSource as Partial<CIFixRequest>);
+    }
+}
+
+/**
+ * CIFixRun is a failed run; no JobIDs means all of its failed jobs.
+ */
+export class CIFixRun {
+    "runId": number;
+    "jobIds": number[];
+
+    /** Creates a new CIFixRun instance. */
+    constructor($$source: Partial<CIFixRun> = {}) {
+        if (!("runId" in $$source)) {
+            this["runId"] = 0;
+        }
+        if (!("jobIds" in $$source)) {
+            this["jobIds"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CIFixRun instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CIFixRun {
+        const $$createField1_0 = $$createType11;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("jobIds" in $$parsedSource) {
+            $$parsedSource["jobIds"] = $$createField1_0($$parsedSource["jobIds"]);
+        }
+        return new CIFixRun($$parsedSource as Partial<CIFixRun>);
     }
 }
 
@@ -508,7 +517,7 @@ export class CILog {
      * Creates a new CILog instance from a string or object.
      */
     static createFrom($$source: any = {}): CILog {
-        const $$createField1_0 = $$createType9;
+        const $$createField1_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField1_0($$parsedSource["files"]);
@@ -518,73 +527,58 @@ export class CILog {
 }
 
 /**
- * CIReport is what Fix with agent puts in the chat draft: redacted, bounded by
- * settings.CI, with references mapped to the workspace. Names come from the
- * workflow file (a fork's author, for cross-repository pull requests): they
- * are one line each, without control characters, and cut to maxCINameRunes.
+ * CIRepairView is a task's repair loop as the panel shows it.
  */
-export class CIReport {
-    "runId": number;
-    "workflow": string;
-    "title": string;
-    "url": string;
-    "branch": string;
-    "sha": string;
-    "event": string;
-    "attempt": number;
-    "jobs": CIJob[];
+export class CIRepairView {
+    /**
+     * State: watching, working, push (a checked commit waits for your yes)
+     * or stopped.
+     */
+    "state": string;
 
     /**
-     * More: failed jobs beyond maxCIJobs that the report leaves out.
+     * Reason says why it stopped, or what to know before the push.
      */
-    "more": number;
+    "reason": string;
+    "green": boolean;
+    "tries": number;
+    "limit": number;
 
-    /** Creates a new CIReport instance. */
-    constructor($$source: Partial<CIReport> = {}) {
-        if (!("runId" in $$source)) {
-            this["runId"] = 0;
+    /**
+     * AutoPush: Flint pushes the agent's commits without asking.
+     */
+    "autoPush": boolean;
+
+    /** Creates a new CIRepairView instance. */
+    constructor($$source: Partial<CIRepairView> = {}) {
+        if (!("state" in $$source)) {
+            this["state"] = "";
         }
-        if (!("workflow" in $$source)) {
-            this["workflow"] = "";
+        if (!("reason" in $$source)) {
+            this["reason"] = "";
         }
-        if (!("title" in $$source)) {
-            this["title"] = "";
+        if (!("green" in $$source)) {
+            this["green"] = false;
         }
-        if (!("url" in $$source)) {
-            this["url"] = "";
+        if (!("tries" in $$source)) {
+            this["tries"] = 0;
         }
-        if (!("branch" in $$source)) {
-            this["branch"] = "";
+        if (!("limit" in $$source)) {
+            this["limit"] = 0;
         }
-        if (!("sha" in $$source)) {
-            this["sha"] = "";
-        }
-        if (!("event" in $$source)) {
-            this["event"] = "";
-        }
-        if (!("attempt" in $$source)) {
-            this["attempt"] = 0;
-        }
-        if (!("jobs" in $$source)) {
-            this["jobs"] = [];
-        }
-        if (!("more" in $$source)) {
-            this["more"] = 0;
+        if (!("autoPush" in $$source)) {
+            this["autoPush"] = false;
         }
 
         Object.assign(this, $$source);
     }
 
     /**
-     * Creates a new CIReport instance from a string or object.
+     * Creates a new CIRepairView instance from a string or object.
      */
-    static createFrom($$source: any = {}): CIReport {
-        const $$createField8_0 = $$createType11;
+    static createFrom($$source: any = {}): CIRepairView {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("jobs" in $$parsedSource) {
-            $$parsedSource["jobs"] = $$createField8_0($$parsedSource["jobs"]);
-        }
-        return new CIReport($$parsedSource as Partial<CIReport>);
+        return new CIRepairView($$parsedSource as Partial<CIRepairView>);
     }
 }
 
@@ -653,7 +647,7 @@ export class ChatContext {
      * Creates a new ChatContext instance from a string or object.
      */
     static createFrom($$source: any = {}): ChatContext {
-        const $$createField1_0 = $$createType13;
+        const $$createField1_0 = $$createType14;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("attachments" in $$parsedSource) {
             $$parsedSource["attachments"] = $$createField1_0($$parsedSource["attachments"]);
@@ -815,7 +809,7 @@ export class ComparedTask {
      * Creates a new ComparedTask instance from a string or object.
      */
     static createFrom($$source: any = {}): ComparedTask {
-        const $$createField0_0 = $$createType14;
+        const $$createField0_0 = $$createType15;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("task" in $$parsedSource) {
             $$parsedSource["task"] = $$createField0_0($$parsedSource["task"]);
@@ -854,7 +848,7 @@ export class CoverageSummary {
      * Creates a new CoverageSummary instance from a string or object.
      */
     static createFrom($$source: any = {}): CoverageSummary {
-        const $$createField0_0 = $$createType16;
+        const $$createField0_0 = $$createType17;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField0_0($$parsedSource["files"]);
@@ -982,7 +976,7 @@ export class DefinedAgent {
      * Creates a new DefinedAgent instance from a string or object.
      */
     static createFrom($$source: any = {}): DefinedAgent {
-        const $$createField7_0 = $$createType18;
+        const $$createField7_0 = $$createType19;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("profile" in $$parsedSource) {
             $$parsedSource["profile"] = $$createField7_0($$parsedSource["profile"]);
@@ -1043,7 +1037,7 @@ export class FileComparison {
      * Creates a new FileComparison instance from a string or object.
      */
     static createFrom($$source: any = {}): FileComparison {
-        const $$createField1_0 = $$createType20;
+        const $$createField1_0 = $$createType21;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tasks" in $$parsedSource) {
             $$parsedSource["tasks"] = $$createField1_0($$parsedSource["tasks"]);
@@ -1075,7 +1069,7 @@ export class FileHistory {
      * Creates a new FileHistory instance from a string or object.
      */
     static createFrom($$source: any = {}): FileHistory {
-        const $$createField1_0 = $$createType22;
+        const $$createField1_0 = $$createType23;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("commits" in $$parsedSource) {
             $$parsedSource["commits"] = $$createField1_0($$parsedSource["commits"]);
@@ -1249,7 +1243,7 @@ export class LiveTerminals {
      * Creates a new LiveTerminals instance from a string or object.
      */
     static createFrom($$source: any = {}): LiveTerminals {
-        const $$createField1_0 = $$createType24;
+        const $$createField1_0 = $$createType25;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("terminals" in $$parsedSource) {
             $$parsedSource["terminals"] = $$createField1_0($$parsedSource["terminals"]);
@@ -1525,6 +1519,50 @@ export class PRReviewDraft {
 }
 
 /**
+ * PlanStatus is what is known of the plans behind the engines.
+ */
+export class PlanStatus {
+    /**
+     * Windows are the usage windows the engines reported during a turn.
+     */
+    "windows": usage$0.PlanWindow[];
+
+    /**
+     * Silent are the installed engines that reported none: on an API key, or
+     * no turn ran yet.
+     */
+    "silent": string[];
+
+    /** Creates a new PlanStatus instance. */
+    constructor($$source: Partial<PlanStatus> = {}) {
+        if (!("windows" in $$source)) {
+            this["windows"] = [];
+        }
+        if (!("silent" in $$source)) {
+            this["silent"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PlanStatus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PlanStatus {
+        const $$createField0_0 = $$createType27;
+        const $$createField1_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("windows" in $$parsedSource) {
+            $$parsedSource["windows"] = $$createField0_0($$parsedSource["windows"]);
+        }
+        if ("silent" in $$parsedSource) {
+            $$parsedSource["silent"] = $$createField1_0($$parsedSource["silent"]);
+        }
+        return new PlanStatus($$parsedSource as Partial<PlanStatus>);
+    }
+}
+
+/**
  * ProfiledTests is a started profiling test run.
  */
 export class ProfiledTests {
@@ -1555,7 +1593,7 @@ export class ProfiledTests {
      * Creates a new ProfiledTests instance from a string or object.
      */
     static createFrom($$source: any = {}): ProfiledTests {
-        const $$createField2_0 = $$createType25;
+        const $$createField2_0 = $$createType28;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField2_0($$parsedSource["files"]);
@@ -1610,7 +1648,7 @@ export class PromptInput {
      * Creates a new PromptInput instance from a string or object.
      */
     static createFrom($$source: any = {}): PromptInput {
-        const $$createField3_0 = $$createType9;
+        const $$createField3_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("args" in $$parsedSource) {
             $$parsedSource["args"] = $$createField3_0($$parsedSource["args"]);
@@ -1674,7 +1712,7 @@ export class PromptLibrary {
      * Creates a new PromptLibrary instance from a string or object.
      */
     static createFrom($$source: any = {}): PromptLibrary {
-        const $$createField0_0 = $$createType27;
+        const $$createField0_0 = $$createType30;
         const $$createField1_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("prompts" in $$parsedSource) {
@@ -1739,12 +1777,56 @@ export class ProviderInfo {
      * Creates a new ProviderInfo instance from a string or object.
      */
     static createFrom($$source: any = {}): ProviderInfo {
-        const $$createField3_0 = $$createType29;
+        const $$createField3_0 = $$createType32;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("account" in $$parsedSource) {
             $$parsedSource["account"] = $$createField3_0($$parsedSource["account"]);
         }
         return new ProviderInfo($$parsedSource as Partial<ProviderInfo>);
+    }
+}
+
+/**
+ * PullRequestText is what Create PR would publish now.
+ */
+export class PullRequestText {
+    "title": string;
+    "body": string;
+
+    /**
+     * Branch is pushed and merges into Base; Commit is its newest commit.
+     */
+    "branch": string;
+    "base": string;
+    "commit": string;
+
+    /** Creates a new PullRequestText instance. */
+    constructor($$source: Partial<PullRequestText> = {}) {
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("body" in $$source)) {
+            this["body"] = "";
+        }
+        if (!("branch" in $$source)) {
+            this["branch"] = "";
+        }
+        if (!("base" in $$source)) {
+            this["base"] = "";
+        }
+        if (!("commit" in $$source)) {
+            this["commit"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PullRequestText instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PullRequestText {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new PullRequestText($$parsedSource as Partial<PullRequestText>);
     }
 }
 
@@ -1950,7 +2032,7 @@ export class RemoteListing {
      * Creates a new RemoteListing instance from a string or object.
      */
     static createFrom($$source: any = {}): RemoteListing {
-        const $$createField0_0 = $$createType31;
+        const $$createField0_0 = $$createType34;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("entries" in $$parsedSource) {
             $$parsedSource["entries"] = $$createField0_0($$parsedSource["entries"]);
@@ -1988,7 +2070,7 @@ export class RemoteLocations {
      * Creates a new RemoteLocations instance from a string or object.
      */
     static createFrom($$source: any = {}): RemoteLocations {
-        const $$createField0_0 = $$createType33;
+        const $$createField0_0 = $$createType36;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("locations" in $$parsedSource) {
             $$parsedSource["locations"] = $$createField0_0($$parsedSource["locations"]);
@@ -2070,7 +2152,7 @@ export class RemoteRunConfigs {
      * Creates a new RemoteRunConfigs instance from a string or object.
      */
     static createFrom($$source: any = {}): RemoteRunConfigs {
-        const $$createField0_0 = $$createType35;
+        const $$createField0_0 = $$createType38;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("configs" in $$parsedSource) {
             $$parsedSource["configs"] = $$createField0_0($$parsedSource["configs"]);
@@ -2248,8 +2330,8 @@ export class RemoteWorkspaceInfo {
      * Creates a new RemoteWorkspaceInfo instance from a string or object.
      */
     static createFrom($$source: any = {}): RemoteWorkspaceInfo {
-        const $$createField3_0 = $$createType37;
-        const $$createField8_0 = $$createType38;
+        const $$createField3_0 = $$createType40;
+        const $$createField8_0 = $$createType41;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("folders" in $$parsedSource) {
             $$parsedSource["folders"] = $$createField3_0($$parsedSource["folders"]);
@@ -2532,7 +2614,7 @@ export class ReviewRequest {
      * Creates a new ReviewRequest instance from a string or object.
      */
     static createFrom($$source: any = {}): ReviewRequest {
-        const $$createField1_0 = $$createType40;
+        const $$createField1_0 = $$createType43;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField1_0($$parsedSource["files"]);
@@ -2574,7 +2656,7 @@ export class ReviewResult {
      */
     static createFrom($$source: any = {}): ReviewResult {
         const $$createField1_0 = $$createType2;
-        const $$createField2_0 = $$createType42;
+        const $$createField2_0 = $$createType45;
         const $$createField3_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
@@ -2640,9 +2722,9 @@ export class RunConfigs {
      * Creates a new RunConfigs instance from a string or object.
      */
     static createFrom($$source: any = {}): RunConfigs {
-        const $$createField0_0 = $$createType44;
-        const $$createField1_0 = $$createType44;
-        const $$createField2_0 = $$createType46;
+        const $$createField0_0 = $$createType47;
+        const $$createField1_0 = $$createType47;
+        const $$createField2_0 = $$createType49;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("saved" in $$parsedSource) {
             $$parsedSource["saved"] = $$createField0_0($$parsedSource["saved"]);
@@ -2811,8 +2893,8 @@ export class SettingsView {
      * Creates a new SettingsView instance from a string or object.
      */
     static createFrom($$source: any = {}): SettingsView {
-        const $$createField2_0 = $$createType48;
-        const $$createField3_0 = $$createType50;
+        const $$createField2_0 = $$createType51;
+        const $$createField3_0 = $$createType53;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("problem" in $$parsedSource) {
             $$parsedSource["problem"] = $$createField2_0($$parsedSource["problem"]);
@@ -2861,6 +2943,59 @@ export class SignInCode {
     static createFrom($$source: any = {}): SignInCode {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new SignInCode($$parsedSource as Partial<SignInCode>);
+    }
+}
+
+/**
+ * StuckChat is a chat whose agent may be stuck.
+ */
+export class StuckChat {
+    "sessionId": string;
+
+    /**
+     * Tasks are the agent tasks the chat works for.
+     */
+    "tasks": string[];
+
+    /**
+     * Text is the fact, after the agent's name or alone: "ran `go test ./x`
+     * 6 times with the same result".
+     */
+    "text": string;
+
+    /**
+     * Since tells one episode from the next (unix milliseconds).
+     */
+    "since": number;
+
+    /** Creates a new StuckChat instance. */
+    constructor($$source: Partial<StuckChat> = {}) {
+        if (!("sessionId" in $$source)) {
+            this["sessionId"] = "";
+        }
+        if (!("tasks" in $$source)) {
+            this["tasks"] = [];
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+        if (!("since" in $$source)) {
+            this["since"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StuckChat instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StuckChat {
+        const $$createField1_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("tasks" in $$parsedSource) {
+            $$parsedSource["tasks"] = $$createField1_0($$parsedSource["tasks"]);
+        }
+        return new StuckChat($$parsedSource as Partial<StuckChat>);
     }
 }
 
@@ -2957,7 +3092,7 @@ export class TaskChanges {
      * Creates a new TaskChanges instance from a string or object.
      */
     static createFrom($$source: any = {}): TaskChanges {
-        const $$createField1_0 = $$createType52;
+        const $$createField1_0 = $$createType55;
         const $$createField6_0 = $$createType2;
         const $$createField8_0 = $$createType2;
         const $$createField9_0 = $$createType2;
@@ -3018,8 +3153,8 @@ export class TaskComparison {
      * Creates a new TaskComparison instance from a string or object.
      */
     static createFrom($$source: any = {}): TaskComparison {
-        const $$createField1_0 = $$createType54;
-        const $$createField2_0 = $$createType56;
+        const $$createField1_0 = $$createType57;
+        const $$createField2_0 = $$createType59;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tasks" in $$parsedSource) {
             $$parsedSource["tasks"] = $$createField1_0($$parsedSource["tasks"]);
@@ -3090,12 +3225,62 @@ export class TaskFileDiff {
      * Creates a new TaskFileDiff instance from a string or object.
      */
     static createFrom($$source: any = {}): TaskFileDiff {
-        const $$createField4_0 = $$createType58;
+        const $$createField4_0 = $$createType61;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("lines" in $$parsedSource) {
             $$parsedSource["lines"] = $$createField4_0($$parsedSource["lines"]);
         }
         return new TaskFileDiff($$parsedSource as Partial<TaskFileDiff>);
+    }
+}
+
+/**
+ * TaskTestCheck is whether the tests a task added or changed fail without its
+ * change.
+ */
+export class TaskTestCheck {
+    "tests": testcheck$0.Shown[];
+
+    /**
+     * Left counts the changed tests past the bound of one check.
+     */
+    "left": number;
+
+    /**
+     * Why says why Flint could tell nothing, Stale why this may no longer
+     * hold; "" otherwise.
+     */
+    "why": string;
+    "stale": string;
+
+    /** Creates a new TaskTestCheck instance. */
+    constructor($$source: Partial<TaskTestCheck> = {}) {
+        if (!("tests" in $$source)) {
+            this["tests"] = [];
+        }
+        if (!("left" in $$source)) {
+            this["left"] = 0;
+        }
+        if (!("why" in $$source)) {
+            this["why"] = "";
+        }
+        if (!("stale" in $$source)) {
+            this["stale"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TaskTestCheck instance from a string or object.
+     */
+    static createFrom($$source: any = {}): TaskTestCheck {
+        const $$createField0_0 = $$createType63;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("tests" in $$parsedSource) {
+            $$parsedSource["tests"] = $$createField0_0($$parsedSource["tests"]);
+        }
+        return new TaskTestCheck($$parsedSource as Partial<TaskTestCheck>);
     }
 }
 
@@ -3179,6 +3364,27 @@ export class TaskView {
     "tokens": number;
     "costUsd": number;
 
+    /**
+     * Ports are the task's own ports ("20010-20019"; "" for none), told to
+     * what runs in its worktree (agenttask.Task.Env).
+     */
+    "ports": string;
+
+    /**
+     * Preparation is where the task stands with the command that prepares its
+     * worktree: agenttask.Prepare…, PrepareRunning, or "" when the repository
+     * has none. The error and the end of the output are those of a failed one.
+     */
+    "preparation": string;
+    "preparationError": string;
+    "preparationOutput": string;
+
+    /**
+     * CIRepair is Keep CI green for the task's pull request, null when it was
+     * never on or was cleared.
+     */
+    "ciRepair": CIRepairView | null;
+
     /** Creates a new TaskView instance. */
     constructor($$source: Partial<TaskView> = {}) {
         if (!("id" in $$source)) {
@@ -3253,6 +3459,21 @@ export class TaskView {
         if (!("costUsd" in $$source)) {
             this["costUsd"] = 0;
         }
+        if (!("ports" in $$source)) {
+            this["ports"] = "";
+        }
+        if (!("preparation" in $$source)) {
+            this["preparation"] = "";
+        }
+        if (!("preparationError" in $$source)) {
+            this["preparationError"] = "";
+        }
+        if (!("preparationOutput" in $$source)) {
+            this["preparationOutput"] = "";
+        }
+        if (!("ciRepair" in $$source)) {
+            this["ciRepair"] = null;
+        }
 
         Object.assign(this, $$source);
     }
@@ -3261,7 +3482,11 @@ export class TaskView {
      * Creates a new TaskView instance from a string or object.
      */
     static createFrom($$source: any = {}): TaskView {
+        const $$createField28_0 = $$createType65;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("ciRepair" in $$parsedSource) {
+            $$parsedSource["ciRepair"] = $$createField28_0($$parsedSource["ciRepair"]);
+        }
         return new TaskView($$parsedSource as Partial<TaskView>);
     }
 }
@@ -3411,7 +3636,7 @@ export class UnconfinedView {
      * Creates a new UnconfinedView instance from a string or object.
      */
     static createFrom($$source: any = {}): UnconfinedView {
-        const $$createField1_0 = $$createType60;
+        const $$createField1_0 = $$createType67;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("kinds" in $$parsedSource) {
             $$parsedSource["kinds"] = $$createField1_0($$parsedSource["kinds"]);
@@ -3479,8 +3704,8 @@ export class UsageView {
      * Creates a new UsageView instance from a string or object.
      */
     static createFrom($$source: any = {}): UsageView {
-        const $$createField0_0 = $$createType61;
-        const $$createField1_0 = $$createType9;
+        const $$createField0_0 = $$createType68;
+        const $$createField1_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("summary" in $$parsedSource) {
             $$parsedSource["summary"] = $$createField0_0($$parsedSource["summary"]);
@@ -3500,58 +3725,65 @@ const $$createType3 = agentdefs$0.Ignored.createFrom;
 const $$createType4 = $Create.Array($$createType3);
 const $$createType5 = usage$0.Alert.createFrom;
 const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = CIFileRef.createFrom;
+const $$createType7 = CIFixRun.createFrom;
 const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = $Create.Map($Create.Any, $Create.Any);
-const $$createType10 = CIJob.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = ChatContextSnippet.createFrom;
-const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = TaskView.createFrom;
-const $$createType15 = coverage$0.File.createFrom;
-const $$createType16 = $Create.Array($$createType15);
-const $$createType17 = agentsession$0.Profile.createFrom;
-const $$createType18 = $Create.Nullable($$createType17);
-const $$createType19 = TaskFileDiff.createFrom;
-const $$createType20 = $Create.Array($$createType19);
-const $$createType21 = git$0.FileCommit.createFrom;
-const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = LiveTerminal.createFrom;
-const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = testrun$0.Profiles.createFrom;
-const $$createType26 = prompts$0.Prompt.createFrom;
+const $$createType9 = CIFixPullRequest.createFrom;
+const $$createType10 = $Create.Nullable($$createType9);
+const $$createType11 = $Create.Array($Create.Any);
+const $$createType12 = $Create.Map($Create.Any, $Create.Any);
+const $$createType13 = ChatContextSnippet.createFrom;
+const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = TaskView.createFrom;
+const $$createType16 = coverage$0.File.createFrom;
+const $$createType17 = $Create.Array($$createType16);
+const $$createType18 = agentsession$0.Profile.createFrom;
+const $$createType19 = $Create.Nullable($$createType18);
+const $$createType20 = TaskFileDiff.createFrom;
+const $$createType21 = $Create.Array($$createType20);
+const $$createType22 = git$0.FileCommit.createFrom;
+const $$createType23 = $Create.Array($$createType22);
+const $$createType24 = LiveTerminal.createFrom;
+const $$createType25 = $Create.Array($$createType24);
+const $$createType26 = usage$0.PlanWindow.createFrom;
 const $$createType27 = $Create.Array($$createType26);
-const $$createType28 = accounts$0.Account.createFrom;
-const $$createType29 = $Create.Nullable($$createType28);
-const $$createType30 = RemoteEntry.createFrom;
-const $$createType31 = $Create.Array($$createType30);
-const $$createType32 = lsp$0.Location.createFrom;
-const $$createType33 = $Create.Array($$createType32);
-const $$createType34 = RemoteRunConfig.createFrom;
-const $$createType35 = $Create.Array($$createType34);
-const $$createType36 = RemoteFolder.createFrom;
-const $$createType37 = $Create.Array($$createType36);
-const $$createType38 = remote$0.WorkspaceStatus.createFrom;
-const $$createType39 = ReviewFile.createFrom;
+const $$createType28 = testrun$0.Profiles.createFrom;
+const $$createType29 = prompts$0.Prompt.createFrom;
+const $$createType30 = $Create.Array($$createType29);
+const $$createType31 = accounts$0.Account.createFrom;
+const $$createType32 = $Create.Nullable($$createType31);
+const $$createType33 = RemoteEntry.createFrom;
+const $$createType34 = $Create.Array($$createType33);
+const $$createType35 = lsp$0.Location.createFrom;
+const $$createType36 = $Create.Array($$createType35);
+const $$createType37 = RemoteRunConfig.createFrom;
+const $$createType38 = $Create.Array($$createType37);
+const $$createType39 = RemoteFolder.createFrom;
 const $$createType40 = $Create.Array($$createType39);
-const $$createType41 = review$0.Finding.createFrom;
-const $$createType42 = $Create.Array($$createType41);
-const $$createType43 = runconfig$0.Config.createFrom;
-const $$createType44 = $Create.Array($$createType43);
-const $$createType45 = runconfig$0.Capabilities.createFrom;
-const $$createType46 = $Create.Map($Create.Any, $$createType45);
-const $$createType47 = settings$0.Problem.createFrom;
-const $$createType48 = $Create.Nullable($$createType47);
-const $$createType49 = SettingsRestart.createFrom;
-const $$createType50 = $Create.Array($$createType49);
-const $$createType51 = git$0.FileStat.createFrom;
-const $$createType52 = $Create.Array($$createType51);
-const $$createType53 = ComparedTask.createFrom;
-const $$createType54 = $Create.Array($$createType53);
-const $$createType55 = agenttask$0.FileRow.createFrom;
-const $$createType56 = $Create.Array($$createType55);
-const $$createType57 = agenttask$0.DiffLine.createFrom;
-const $$createType58 = $Create.Array($$createType57);
-const $$createType59 = UnconfinedKindView.createFrom;
-const $$createType60 = $Create.Array($$createType59);
-const $$createType61 = usage$0.Summary.createFrom;
+const $$createType41 = remote$0.WorkspaceStatus.createFrom;
+const $$createType42 = ReviewFile.createFrom;
+const $$createType43 = $Create.Array($$createType42);
+const $$createType44 = review$0.Finding.createFrom;
+const $$createType45 = $Create.Array($$createType44);
+const $$createType46 = runconfig$0.Config.createFrom;
+const $$createType47 = $Create.Array($$createType46);
+const $$createType48 = runconfig$0.Capabilities.createFrom;
+const $$createType49 = $Create.Map($Create.Any, $$createType48);
+const $$createType50 = settings$0.Problem.createFrom;
+const $$createType51 = $Create.Nullable($$createType50);
+const $$createType52 = SettingsRestart.createFrom;
+const $$createType53 = $Create.Array($$createType52);
+const $$createType54 = git$0.FileStat.createFrom;
+const $$createType55 = $Create.Array($$createType54);
+const $$createType56 = ComparedTask.createFrom;
+const $$createType57 = $Create.Array($$createType56);
+const $$createType58 = agenttask$0.FileRow.createFrom;
+const $$createType59 = $Create.Array($$createType58);
+const $$createType60 = agenttask$0.DiffLine.createFrom;
+const $$createType61 = $Create.Array($$createType60);
+const $$createType62 = testcheck$0.Shown.createFrom;
+const $$createType63 = $Create.Array($$createType62);
+const $$createType64 = CIRepairView.createFrom;
+const $$createType65 = $Create.Nullable($$createType64);
+const $$createType66 = UnconfinedKindView.createFrom;
+const $$createType67 = $Create.Array($$createType66);
+const $$createType68 = usage$0.Summary.createFrom;

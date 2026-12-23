@@ -13,7 +13,7 @@ Apart from the update check, data leaves your Mac only when you do something tha
 | Action | What is sent | Where |
 |---|---|---|
 | Agent chat, Generate message, Review Changes with Agent, Resolve with agent, Diagnose with AI | Your messages, the context you attach, and whatever the agent reads | Your AI provider, through the `claude` or `codex` CLI or a custom ACP agent you added, and your own account |
-| Pull requests, reviews and CI (while a view needs them, and while a check of your pull request runs) | API requests with your GitHub token; your comments, reviews, pull requests and re-runs when you post them | GitHub's API of the configured host (`api.github.com`, or your Enterprise server) |
+| Pull requests, reviews and CI (while a view needs them, and while a check of your pull request runs) | API requests with your GitHub token; your comments, reviews, pull requests and re-runs when you post them (for an agent task's pull request, also [what Flint recorded](../guides/ai-agents.md#what-a-pull-request-says)) | GitHub's API of the configured host (`api.github.com`, or your Enterprise server) |
 | Sign in with GitHub | The OAuth App's client ID and scopes, then a poll for the token | The configured GitHub host (`github.com/login/…`) |
 | Downloading a failed job's log | A request to the short-lived URL GitHub redirects to, **without** your token | The host GitHub names (for example `*.actions.githubusercontent.com` or `*.blob.core.windows.net`) |
 | Settings ▸ Accounts | Your avatar, loaded by the window | `avatars.githubusercontent.com` |
@@ -26,6 +26,8 @@ Apart from the update check, data leaves your Mac only when you do something tha
 | [Clone…](../guides/projects.md#clone-a-repository) on a project's repository, after you confirm the URL and the folder | A `git clone` of an https or ssh URL from the project, with your own git credentials | The git host in that URL |
 | Markdown preview | Requests for remote images, only after you click **Load remote images** | The image hosts |
 | Application updates | One anonymous request for the latest release. Supported macOS builds also request the signed update when a newer version is available. | GitHub's API (`api.github.com`) and GitHub release downloads |
+
+**Images you attach** to a chat go to your AI provider without their metadata (EXIF, GPS), but what they show is not redacted. Claude Code and Codex keep the conversation, images included, in their own folders, as they do in the terminal; Claude Code also writes a copy to its temporary folder. Closing the chat deletes Flint's copies, not theirs.
 
 Agents decide what they read and send to their provider. The [approval policy](../guides/ai-agents.md#what-the-agent-may-do-without-asking) controls what they may do without asking.
 
@@ -52,6 +54,7 @@ Flint looks for a newer release and can download signed updates on supported mac
 - Settings, connections, query history, sessions, local file history and the log are readable only by your user.
 - **Prompts** Flint keeps to show [which agent made a commit](../guides/git-and-github.md#which-agent-made-a-commit) have recognized secrets removed, stay on this computer, and Flint gives them to no agent.
 - **Local file history** leaves out files whose names say they hold credentials and files git ignores. A credential in an ordinary source file is in its earlier versions until they expire or you clear them ([Local history](../guides/local-history.md)).
+- **Going back in a chat** keeps copies of changed files the same way, and leaves out the same files. They stay on this computer until they expire or you clear them in Settings ▸ Going Back.
 
 ## Redaction
 

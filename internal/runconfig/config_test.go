@@ -50,6 +50,7 @@ func TestParseRejects(t *testing.T) {
 		"npm no script":     `{"configurations":[{"name":"a","type":"npm"}]}`,
 		"bad make target":   `{"configurations":[{"name":"a","type":"make","target":"x; rm"}]}`,
 		"duplicate id":      `{"configurations":[{"id":"x","name":"a","type":"make"},{"id":"x","name":"b","type":"make"}]}`,
+		"two prepare":       `{"configurations":[{"name":"a","type":"make","preparesWorktree":true},{"name":"b","type":"make","preparesWorktree":true}]}`,
 		"future version":    `{"version":9,"configurations":[]}`,
 		"bad debugger":      `{"configurations":[{"name":"a","type":"go","package":".","debug":{"adapter":"gdb"}}]}`,
 		"py neither":        `{"configurations":[{"name":"a","type":"python"}]}`,

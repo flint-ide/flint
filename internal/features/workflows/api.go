@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"flint/internal/agenttask"
+	"flint/internal/cli"
 	"flint/internal/feature"
 	"flint/internal/preview"
 	"flint/internal/textsafe"
@@ -34,6 +35,8 @@ type API struct {
 	engine *engine
 	// sched starts the runs of workflows.schedules (schedule_timer.go).
 	sched *scheduler
+	// away are the runs the user left (away.go).
+	away awayRuns
 
 	// askMu asks one question about script steps without a sandbox at a
 	// time; consentMu guards the accepted checkouts (unsandboxed.go).
@@ -142,7 +145,7 @@ func (a *API) Runs() []RunView {
 		if r.Over() {
 			state = ""
 		}
-		out = append(out, withQuestions(withRepos(runView(r, state), r, tasks), a.host.ChatQuestions))
+		out = append(out, withChats(withRepos(runView(r, state), r, tasks), a.host))
 	}
 	slices.SortStableFunc(out, func(x, y RunView) int { return cmp.Compare(y.Created, x.Created) })
 	return out
@@ -282,12 +285,9 @@ type PullRequestResult struct {
 // question, each linking the others (feature.Host.CreatePullRequests). The
 // run must be across several repositories and not taking a step.
 func (a *API) CreatePullRequests(id string) ([]PullRequestResult, error) {
-	r, err := a.run(id)
+	r, err := a.multiRun(id)
 	if err != nil {
 		return nil, err
-	}
-	if !r.multi() {
-		return nil, errors.New("this run works in one repository: create its pull request from the Agent Tasks panel")
 	}
 	if r.State == StateRunning {
 		return nil, errors.New("the run is taking a step: stop or pause it first, or wait until it is done")
@@ -308,6 +308,46 @@ func (a *API) CreatePullRequests(id string) ([]PullRequestResult, error) {
 	}
 	a.host.Emit(EventChanged, "")
 	return out, nil
+}
+
+// multiRun is run id, which must be across several repositories.
+func (a *API) multiRun(id string) (Run, error) {
+	r, err := a.run(id)
+	if err == nil && !r.multi() {
+		err = errors.New("this run works in one repository: create its pull request from the Agent Tasks panel, or with flint task pr " + r.Task)
+	}
+	return r, err
+}
+
+// pullRequestText is one description of run pr --preview.
+type pullRequestText struct {
+	Repo  string `json:"repo"`
+	Title string `json:"title"`
+	Body  string `json:"body"`
+}
+
+// cliPullRequestTexts is run pr --preview: what CreatePullRequests would
+// publish now.
+func (a *API) cliPullRequestTexts(ctx context.Context, id string) (cli.Result, error) {
+	r, err := a.multiRun(id)
+	if err != nil {
+		return cli.Result{}, err
+	}
+	texts, err := a.host.PullRequestTexts(ctx, r.tasks())
+	if err != nil {
+		return cli.Result{}, err
+	}
+	out := make([]pullRequestText, len(texts))
+	var b strings.Builder
+	for i, t := range texts {
+		k := slices.IndexFunc(r.Repos, func(rr RunRepo) bool { return rr.Task == t.Task })
+		out[i] = pullRequestText{Repo: r.Repos[k].Name, Title: r.Title, Body: t.Body}
+		fmt.Fprintf(&b, "==> %s <==\n%s\n\n%s\n\n", out[i].Repo, r.Title, t.Body)
+	}
+	if len(texts) == 0 {
+		b.WriteString("No repository has commits beyond its base without a pull request.\n")
+	}
+	return cli.Result{Text: b.String(), JSON: out}, nil
 }
 
 // prTimeout bounds creating the pull requests of a run: pushes and GitHub

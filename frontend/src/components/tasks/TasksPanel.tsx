@@ -1,8 +1,10 @@
 import { Fragment, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
-import { attemptLabels, formatChanges, formatTaskUsage, groupRows, groupSummary, stateInfo, taskActions, type TaskView } from '../../lib/agentTasks'
+import { attemptLabels, formatChanges, formatTaskUsage, groupRows, groupSummary, preparationNote, stateInfo, taskActions, type TaskView } from '../../lib/agentTasks'
 import {
   askAgentAboutFile,
   askAgentAboutTask,
+  askAgentAboutTest,
+  checkTaskTests,
   createTaskPullRequest,
   followTasks,
   keepTask,
@@ -12,23 +14,30 @@ import {
   openTask,
   openTaskDiffByPath,
   openTaskFileDiff,
+  prepareTask,
+  readPullRequestText,
   removeTask,
   revealTask,
   revertTaskFile,
   setByRisk,
   setFileReviewed,
   startQueuedNow,
+  stopTaskTests,
   toggleChanges,
   useTasks,
+  type PullRequestText,
   type TaskChanges,
 } from '../../store/agentTasks'
 import { BrowserOpenURL } from '../../wails/runtime'
 import type { risk } from '../../wails/models'
 import { NewTaskForm } from './NewTaskForm'
+import { PullRequestTextDialog } from './PullRequestTextDialog'
 import { Icon } from '../ui/Icon'
+import { STUCK_HINT, stuckTask } from '../../lib/stuck'
+import { useStuck } from '../../store/stuck'
 import { fileMarkers, moreFilesText, overlapEntries, overlapNote, type TaskOverlap } from '../../lib/taskOverlap'
 import { MarkerBadge, TaskStateBadge } from './badges'
-import { TaskCIFix, TaskReviewComments, useTaskCIBadge } from './TaskCI'
+import { TaskCIFix, TaskCIRepair, TaskReviewComments, useTaskCIBadge } from './TaskCI'
 import { CompareView } from './CompareView'
 import { groupByScope, scopeWording } from '../../lib/taskScope'
 import { inRiskOrder, riskNotes, riskSections, unmeasuredLabel } from '../../lib/riskOrder'
@@ -52,6 +61,8 @@ import {
   type ContextMenuItems,
 } from '@flint-ide/ui'
 import { Ellipsis, Plus } from '@flint-ide/ui/icons'
+import { TestFact } from './TestFact'
+import { hasTests, taskCheckNote, TEST_CHECK_TITLE } from '../../lib/testCheck'
 import { fileLabel } from '../../lib/taskFiles'
 import { markLabel, reviewLabel, reviewTooltip } from '../../lib/taskReview'
 import { basename, folderName } from '../../lib/paths'
@@ -139,16 +150,18 @@ function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
   const overlap = useTasks((s) => s.overlaps[t.id])
   const tasks = useTasks((s) => s.tasks)
   const note = t.stale || t.merged ? null : overlapNote(overlap, (id) => tasks.find((x) => x.id === id)?.title)
+  const stuck = useStuck((st) => stuckTask(st.stuck, t.id))
   const s = stateInfo(t.state)
   const a = taskActions(t)
   const ci = useTaskCIBadge(t)
   const status = t.stale ? 'worktree gone' : t.merged ? 'merged' : t.state === 'queued' ? '' : formatChanges(changes)
   const usage = formatTaskUsage(t)
+  const preparation = t.stale || t.merged ? null : preparationNote(t)
   const review = t.stale ? '' : reviewLabel(changes, open)
   return (
     <TaskCard
       data-task-id={t.id}
-      tooltip={`${t.prompt}\n\n${t.worktree}`}
+      tooltip={`${t.prompt}\n\n${t.worktree}${t.ports ? `\nPorts ${t.ports} (FLINT_PORT is the first)` : ''}`}
       onOpen={a.diff ? () => toggleChanges(t) : undefined}
       twisty={a.diff ? (open ? 'open' : 'closed') : 'none'}
       status={
@@ -179,8 +192,11 @@ function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
             </span>
           ),
         },
+        !!t.ciRepair && !t.stale && { text: <TaskCIRepair t={t} repair={t.ciRepair} /> },
         t.state === 'failed' && !!t.error && { text: t.error, tone: 'danger' },
+        !!stuck && { text: <span title={STUCK_HINT}>{stuck}</span> },
         t.state === 'queued' && !!t.blocked && { text: t.blocked, tone: 'danger' },
+        !!preparation && { text: preparation.text, tone: preparation.failed ? 'danger' : undefined },
       ]}
       actions={<TaskActions t={t} open={open} busy={busy} keep={!!label} />}
     >
@@ -206,8 +222,10 @@ const rowButton = (open: () => void) => ({
  * How the files are ordered, a click away from the other order, and whether tests ran on this code: what nobody
  * measured is said, not taken as fine.
  */
-function OrderLine({ t, byRisk, order }: { t: TaskView; byRisk: boolean; order: risk.File[] | string | undefined }) {
+function OrderLine({ t, byRisk, order, tests }: { t: TaskView; byRisk: boolean; order: risk.File[] | string | undefined; tests: boolean }) {
+  const testing = useTasks((s) => !!s.testing[t.id])
   const unmeasured = byRisk && Array.isArray(order) ? unmeasuredLabel(order) : ''
+  const [prText, setPrText] = useState<PullRequestText | null>(null)
   return (
     <div className="order-line">
       <Button
@@ -229,6 +247,37 @@ function OrderLine({ t, byRisk, order }: { t: TaskView; byRisk: boolean; order: 
           {unmeasured}
         </Button>
       )}
+      {testing ? (
+        <Button variant="ghost" size="sm" onClick={() => stopTaskTests(t)} title="Flint is running the changed tests with and without the change. Click to stop.">
+          Checking tests… Stop
+        </Button>
+      ) : (
+        tests && <Button variant="ghost" size="sm" onClick={() => void checkTaskTests(t)} title={TEST_CHECK_TITLE}>Check tests</Button>
+      )}
+      {taskActions(t).pr && (
+        <Button variant="ghost" size="sm" onClick={() => void readPullRequestText(t).then(setPrText)} title="Read the title and the description Create PR would publish">
+          PR text
+        </Button>
+      )}
+      {prText && <PullRequestTextDialog text={prText} onClose={() => setPrText(null)} />}
+    </div>
+  )
+}
+
+/** Whether each changed test fails without the change, once the user asked. */
+function TestChecks({ t }: { t: TaskView }) {
+  const check = useTasks((s) => s.testChecks[t.id])
+  if (!check) return null
+  const note = taskCheckNote(check)
+  return (
+    <div className="test-checks" aria-label="Tests without the change">
+      {note && <div className="fui-muted">{note}</div>}
+      {check.tests?.map((c) => (
+        <div key={`${c.file} ${c.test}`}>
+          <div className="test-check-name" title={c.file}>{c.test}</div>
+          <TestFact check={c} onAsk={() => void askAgentAboutTest(t, c)} />
+        </div>
+      ))}
     </div>
   )
 }
@@ -307,7 +356,12 @@ function TaskFileRows({ t, changes, busy }: { t: TaskView; changes: TaskChanges;
         {notes.get(f.path)?.look && <div className="risk-why">{notes.get(f.path)!.look}</div>}
       </Fragment>
     ))
-  const line = <OrderLine t={t} byRisk={byRisk} order={order} />
+  const line = (
+    <>
+      <OrderLine t={t} byRisk={byRisk} order={order} tests={hasTests(changes.files)} />
+      <TestChecks t={t} />
+    </>
+  )
   // Until the order is there the list would only jump.
   if (byRisk && order === undefined) return line
   const inside = ranked && riskSections(g.inside, ranked).map((s) => (
@@ -406,11 +460,12 @@ function TaskActions({ t, open, busy, keep }: { t: TaskView; open: boolean; busy
       {a.startNow && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void startQueuedNow(t)} title="Start this task now, although the limit of working tasks is reached">Start now</Button>}
       {a.open && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void openTask(t)} title={t.joint && !t.lead ? "Open the group's chat (in the lead task's folder)" : 'Open the folder and the agent chat'}>Open</Button>}
       {a.diff && <Button variant="ghost" size="sm" onClick={() => toggleChanges(t)}>{open ? 'Hide diff' : 'Show diff'}</Button>}
+      {a.prepare && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void prepareTask(t)} title="Run the repository's command that prepares the worktree (.flint/run.json)">{a.prepare}</Button>}
       {a.askAgent && <Button variant="ghost" size="sm" onClick={() => void askAgentAboutTask(t)} title="Put the error in the task's chat for the agent">✦ Ask agent</Button>}
       {a.merge && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void (keep ? keepTask(t, 'merge') : mergeTask(t))} title={`Merge into ${t.base} where it is checked out${keep ? ', then offer to remove the other tasks of the comparison' : ''}`}>{keep ? 'Keep: Merge' : 'Merge'}</Button>}
       {a.pr && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void (keep ? keepTask(t, 'pr') : createTaskPullRequest(t))} title={`Push the branch and create a pull request on GitHub (asks first)${keep ? ', then offer to remove the other tasks of the comparison' : ''}`}>{keep ? 'Keep: PR' : 'Create PR'}</Button>}
       {t.pullRequest && <Button variant="ghost" size="sm" onClick={() => BrowserOpenURL(t.pullRequest)} title={t.pullRequest}>PR ↗</Button>}
-      <TaskCIFix t={t} />
+      <TaskCIFix t={t} busy={busy} />
       <TaskReviewComments t={t} />
       <span className="fui-grow" />
       <Button variant="ghost" size="sm" disabled={busy} title="Remove the task" onClick={() => void removeTask(t)}>

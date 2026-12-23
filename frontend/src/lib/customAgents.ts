@@ -29,8 +29,8 @@ export const PRESETS: readonly CustomAgentPreset[] = Object.freeze([
     id: 'gemini',
     name: 'Gemini CLI',
     command: 'gemini',
-    args: ['--experimental-acp'],
-    hint: 'npm install -g @google/gemini-cli, then run gemini once in a terminal to log in.',
+    args: ['--acp'],
+    hint: 'npm install -g @google/gemini-cli, then run gemini once in a terminal to log in. It needs a Gemini API key or a Gemini Code Assist licence.',
   },
   {
     id: 'opencode',

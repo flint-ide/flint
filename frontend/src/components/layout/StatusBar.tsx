@@ -5,6 +5,8 @@ import { useAgentChat } from '../../store/agentChat'
 import { inside } from '../../lib/sessionSnapshot'
 import type { UsageTotals } from '../../lib/agentReducer'
 import { formatCost, formatTokens, hasUsage, sumTotals, usageTooltip } from '../../lib/usage'
+import { engineTitle, planLine } from '../../lib/planLimits'
+import { useUsage } from '../../store/usage'
 import { useWorkspace } from '../../store/workspace'
 import { displayPath, rootLabels, rootOf } from '../../lib/workspaceRoots'
 import { useTerminal } from '../../store/terminal'
@@ -89,7 +91,8 @@ function GitFileActions({ path }: { path: string }) {
 
 /**
  * Tokens and cost of the agent chats in the open folder and its attached folders
- * (hidden until something was used); the tooltip splits it per folder when there are several.
+ * (hidden until something was used); the tooltip splits it per folder when there are several and says what is
+ * used of the engines' plans.
  */
 function AgentUsageWidget({ roots }: { roots: string[] }) {
   // Selects a string, so streaming agent events (which replace sessions) don't
@@ -105,8 +108,11 @@ function AgentUsageWidget({ roots }: { roots: string[] }) {
     }) : []
     return [usageLabel(total), usageTooltip(total), ...perRoot].join('\n')
   })
+  const windows = useUsage((s) => s.plan.windows)
   if (!summary) return null
   const [label, ...details] = summary.split('\n')
+  const now = new Date()
+  details.push(...windows.map((w) => `${engineTitle(w.engine)}, ${planLine(w, now)}`))
   const scope = roots.length > 1 ? 'Agent chats in this workspace' : 'Agent chats in this folder'
   return <span title={`${scope}\n${details.join('\n')}`}>{label}</span>
 }

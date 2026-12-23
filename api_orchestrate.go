@@ -252,6 +252,14 @@ func (o *orchestrator) Start(ctx context.Context, caller, root string, r mcptool
 			o.app.startQueuedTasks()
 		}()
 	}
+	if err := o.app.prepareFolder(ctx, cwd); err != nil {
+		if taskID != "" {
+			return "", fmt.Errorf("the worktree was made (task %s, see the Tasks panel) but the agent was not started: %w", taskID, err)
+		}
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(ctx, agentStartTimeout)
+	defer cancel()
 	origin := as.Origin{SessionID: caller, Agent: node.Agent, Role: node.Role}
 	info, err := o.app.openChat(ctx, ChatRequest{
 		Agent: agent, Cwd: cwd, Prompt: r.Task, Role: r.Role, Parent: caller, Origin: &origin, TaskID: taskID, wrapRegister: slot.register,

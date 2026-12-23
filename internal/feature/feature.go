@@ -33,11 +33,14 @@ import (
 	"flint/internal/agentsession"
 	"flint/internal/cli"
 	"flint/internal/devcontainer"
+	"flint/internal/git"
 	"flint/internal/github"
 	"flint/internal/mcpserver"
+	"flint/internal/prtext"
 	"flint/internal/runconfig"
 	"flint/internal/settings"
 	"flint/internal/terminal"
+	"flint/internal/testcheck"
 	"flint/internal/tools"
 	"flint/internal/usage"
 )
@@ -132,6 +135,14 @@ type Instance struct {
 	// It must return quickly: it is asked for every task Host.AgentTasks
 	// reads.
 	TaskRun func(taskID string) (run TaskRun, ok bool)
+	// TaskEvidence is what that run recorded about the task, judged by the
+	// code as it is now, for the description of the task's pull request; ok
+	// false when no run took the task. It runs git and must not ask the user.
+	TaskEvidence func(ctx context.Context, taskID string) (run prtext.Run, ok bool)
+	// AgentCommits says which of the commits of repo with these hashes agent
+	// chats are known to have made (the feature that remembers it answers).
+	// It runs git and must not ask the user.
+	AgentCommits func(ctx context.Context, repo *git.Repo, hashes []string) (map[string]bool, error)
 	// TaskStartCheck is asked before Flint starts the chat of an agent task
 	// by itself (the queue, Start now, a feature's create, a restart): an
 	// error refuses the start, and the task stays off the queue without a
@@ -165,9 +176,14 @@ type Instance struct {
 	// nil) just after, whether that worked or not. Both run in the save, so
 	// they read at most the files named and leave the rest to a goroutine.
 	FileWrites func(files []FileWrite) (done func())
-	// ChatEvent runs for the turns and the tool calls of every agent chat,
-	// in the order of the chat's events; it must return quickly.
+	// ChatEvent runs for the turns, the tool calls and the permission
+	// questions of every agent chat, in the order of the chat's events; it
+	// must return quickly.
 	ChatEvent func(e ChatEvent)
+	// TurnStarting runs after a turn's start was told (ChatEvent) and before
+	// the agent gets the message, which waits for it: it must bound its time
+	// (ctx ends when the user stops the turn).
+	TurnStarting func(ctx context.Context, turn ChatTurn)
 	// Committed runs after Flint itself made a commit for the user in the
 	// repository of the folder dir (hash is the full one).
 	Committed func(dir, hash string)
@@ -226,6 +242,32 @@ type ChatEvent struct {
 	// Prompt is, for the start of a turn, the message it answers.
 	Prompt string
 	Event  agentsession.Event
+}
+
+// ChatTurn is a turn about to start (Instance.TurnStarting).
+type ChatTurn struct {
+	agentsession.Turn
+	// Continues is the id the chat had when it was reopened, if its agent
+	// gave it another one.
+	Continues string
+}
+
+// ChatInfo is what Flint knows about an open chat (Host.Chat).
+type ChatInfo struct {
+	Busy bool
+	// Continues is ChatTurn.Continues.
+	Continues string
+}
+
+// ChatFork asks for a copy of a conversation that ends at an earlier turn
+// (Host.ForkChat).
+type ChatFork struct {
+	// Chat is the chat the user goes back in, with its agent, that agent's
+	// engine and its folder.
+	Chat, Agent, Engine, Cwd string
+	// Session and Position are where the copy ends: the Event.Position of a
+	// turn's end, and the session that had it.
+	Session, Position string
 }
 
 // ChatRun is the workflow run whose step opened an agent chat (Host.ChatRun).
@@ -364,6 +406,15 @@ type Host interface {
 	// ChatRun is the workflow run whose step opened the agent chat
 	// (Instance.ChatRun), ok false when none did or Flint no longer has it.
 	ChatRun(chat string) (run ChatRun, ok bool)
+	// Chat describes an open chat, ok false when Flint has none with this id.
+	Chat(id string) (info ChatInfo, ok bool)
+	// ForkChat opens a copy of a conversation that ends at an earlier turn,
+	// as a chat of its own; the original stays as it is and nothing is sent.
+	// It fails when the agent cannot, rather than open one that knows more.
+	ForkChat(ctx context.Context, f ChatFork) (agentsession.SessionInfo, error)
+	// FileWrites tells every feature that this one is about to write project
+	// files for the user (Instance.FileWrites); call done after.
+	FileWrites(files ...FileWrite) (done func())
 	// LoadState decodes the feature's state.json key into v (left as is when
 	// the key is absent); SaveState replaces it. Keys must be in Module.State.
 	LoadState(key string, v any) error
@@ -412,6 +463,10 @@ type Host interface {
 	// a pull request keeps it. A failure in one repository is reported for
 	// it and the others go on. title is every pull request's title.
 	CreatePullRequests(ctx context.Context, taskIDs []string, title string) ([]PullRequestResult, error)
+	// PullRequestTexts is what CreatePullRequests would publish for the tasks
+	// now, one for each that would get a pull request. It asks and publishes
+	// nothing.
+	PullRequestTexts(ctx context.Context, taskIDs []string) ([]PullRequestText, error)
 	// AgentTasks returns the tasks with these ids that still exist, by id.
 	AgentTasks(ctx context.Context, ids []string) map[string]AgentTask
 	// Repository describes the git repository dir is in (git.ErrNotRepository
@@ -419,6 +474,11 @@ type Host interface {
 	Repository(ctx context.Context, dir string) (Repository, error)
 	// Agents are the agents that can start now and the default one.
 	Agents() Agents
+	// LowPlan says which usage windows of the plans behind these agents
+	// ("" = the default agent) are nearly used up, one a line, "" for none,
+	// from what the engines last reported. For a feature about to start a
+	// lot of work; it asks nobody and stops nothing.
+	LowPlan(agents []string) string
 	// CheckTaskWorkflow makes every check CreateAgentTasks would make for
 	// req's workflow (Instance.TaskWorkflowCheck of the feature that owns
 	// workflows), creating, planning and asking nothing; ErrWorkflowsOff
@@ -513,6 +573,10 @@ type Host interface {
 	// to answer. Input is redacted and bounded, Title one line; nothing for
 	// an unknown chat or one with none.
 	ChatQuestions(chat string) []ChatQuestion
+	// ChatStuck is a fact about the chat's running turn that may mean that
+	// its agent is stuck ("ran `go test ./x` 6 times with the same
+	// result"), "" for none. To show, not to act on.
+	ChatStuck(chat string) string
 	// RunConfiguration runs the run configuration called name (exactly) in
 	// the worktree of the agent task taskID, shows it in a run tab, waits
 	// for it and returns how it ended. The configuration is read from the
@@ -530,6 +594,14 @@ type Host interface {
 	// it again: what changed is RunResult.Changed. A worktree whose
 	// fingerprint cannot be taken fails the run before it starts.
 	RunConfiguration(ctx context.Context, taskID, name string, opts RunOptions) (RunResult, error)
+	// CheckTest runs the test called name of the agent task taskID in a
+	// copy of its worktree with the task's change and in one without it, and
+	// says whether it notices the difference (internal/testcheck). The
+	// worktree and the checkout are only read. It refuses what
+	// RunConfiguration refuses, and a second check while one runs. Without
+	// opts.Sandbox the tests still run confined when a confined agent works
+	// in the worktree. When ctx ends, so does the check, with ctx's error.
+	CheckTest(ctx context.Context, taskID, name string, opts RunOptions) (testcheck.Result, error)
 	// RunLaunch is what the run configuration called name of the checkout
 	// (a folder inside an open, trusted workspace folder: the repository's
 	// top folder a run's task branches from) would run, resolved as
@@ -553,8 +625,8 @@ type Host interface {
 }
 
 // GitHubIssues is what a feature may do with GitHub issues
-// (*github.Client implements it). Every call is made on the user's request;
-// nothing polls.
+// (*github.Client implements it). Every call is made on the user's request,
+// except the reads of the issues with a label the user asked to be proposed.
 type GitHubIssues interface {
 	// Host is the configured GitHub host ("github.com"), WebURL its site
 	// ("https://github.com"); "" when the settings name none.
@@ -564,6 +636,9 @@ type GitHubIssues interface {
 	IssueURL(owner, name string, number int) (string, error)
 	SearchIssues(ctx context.Context, owner, name string, q github.IssueQuery, limit int) (github.IssuePage, error)
 	Issue(ctx context.Context, owner, name string, number int) (github.Issue, error)
+	LabeledIssues(ctx context.Context, owner, name, label string, limit int) (issues []github.Issue, all bool, err error)
+	IssueLabeler(ctx context.Context, owner, name string, number int, label string) (string, error)
+	Collaborates(ctx context.Context, owner, name, login string) (yes, known bool, err error)
 	CommentIssue(ctx context.Context, owner, name string, number int, body string) error
 	CloseIssue(ctx context.Context, owner, name string, number int) error
 }
@@ -909,6 +984,9 @@ type FileOverlap struct {
 	More  int
 }
 
+// PullRequestText is the description of the pull request of one task.
+type PullRequestText struct{ Task, Body string }
+
 // PullRequestResult is what Host.CreatePullRequests did for one task: its
 // pull request's URL (made now or kept), or Skipped (nothing to offer, with
 // the reason in Error) or the Error it failed with.
@@ -1121,6 +1199,18 @@ func (s *Set) ChatEvent(e ChatEvent) {
 	}
 }
 
+// TurnStarting runs the TurnStarting hooks.
+func (s *Set) TurnStarting(ctx context.Context, turn ChatTurn) {
+	if s == nil {
+		return
+	}
+	for _, p := range s.parts {
+		if p.TurnStarting != nil {
+			p.TurnStarting(ctx, turn)
+		}
+	}
+}
+
 // Committed runs the Committed hooks.
 func (s *Set) Committed(dir, hash string) {
 	if s == nil {
@@ -1326,6 +1416,37 @@ func (s *Set) TaskRun(taskID string) TaskRun {
 		}
 	}
 	return TaskRun{}
+}
+
+// TaskEvidence is what the workflow run that took the task recorded about it
+// (Instance.TaskEvidence), nil when none did.
+func (s *Set) TaskEvidence(ctx context.Context, taskID string) *prtext.Run {
+	if s == nil {
+		return nil
+	}
+	for _, p := range s.parts {
+		if p.TaskEvidence == nil {
+			continue
+		}
+		if r, ok := p.TaskEvidence(ctx, taskID); ok {
+			return &r
+		}
+	}
+	return nil
+}
+
+// AgentCommits says which of the commits agent chats are known to have made
+// (Instance.AgentCommits).
+func (s *Set) AgentCommits(ctx context.Context, repo *git.Repo, hashes []string) (map[string]bool, error) {
+	if s == nil || len(hashes) == 0 {
+		return nil, nil
+	}
+	for _, p := range s.parts {
+		if p.AgentCommits != nil {
+			return p.AgentCommits(ctx, repo, hashes)
+		}
+	}
+	return nil, nil
 }
 
 // Closers are the Close hooks, for the app's parallel shutdown.

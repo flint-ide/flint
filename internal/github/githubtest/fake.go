@@ -44,18 +44,21 @@ type Fake struct {
 	// DevicePolls answer "authorization_pending" until the device is approved.
 	approved bool
 
-	mu          sync.Mutex
-	pulls       []*pull
-	issues      []*Issue
-	comments    []string
-	requests    []Request
-	logRequests []Request
-	mutations   []string
-	created     []map[string]any
-	reruns      int
-	notModified int
-	failNext    map[string]failure
-	nextID      int
+	mu     sync.Mutex
+	pulls  []*pull
+	issues []*Issue
+	builds []Build
+	// collaborators is nil until SetCollaborators.
+	collaborators []string
+	comments      []string
+	requests      []Request
+	logRequests   []Request
+	mutations     []string
+	created       []map[string]any
+	reruns        int
+	notModified   int
+	failNext      map[string]failure
+	nextID        int
 }
 
 type failure struct {
@@ -136,12 +139,19 @@ func (f *Fake) LogHandler() http.Handler {
 		f.mu.Lock()
 		f.logRequests = append(f.logRequests, Request{Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery, Auth: r.Header.Get("Authorization")})
 		f.mu.Unlock()
-		if r.URL.Path != "/logs/"+strconv.Itoa(FailedJob) || r.URL.Query().Get("sig") == "" {
+		id := atoi(strings.TrimPrefix(r.URL.Path, "/logs/"))
+		log := JobLog
+		if _, j, ok := f.buildJob(id); ok {
+			log = j.rawLog()
+		} else if id != FailedJob {
+			log = ""
+		}
+		if log == "" || r.URL.Query().Get("sig") == "" {
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain")
-		_, _ = io.WriteString(w, JobLog)
+		_, _ = io.WriteString(w, log)
 	})
 }
 
@@ -263,7 +273,7 @@ func (f *Fake) rest(w http.ResponseWriter, r *http.Request, body []byte) {
 	}
 	parts := strings.Split(strings.Trim(m[3], "/"), "/")
 	get, post := r.Method == http.MethodGet, r.Method == http.MethodPost
-	if f.issueRoute(w, r, parts, body) {
+	if f.issueRoute(w, r, parts, body) || get && f.buildRoute(w, r, parts) {
 		return
 	}
 	switch {

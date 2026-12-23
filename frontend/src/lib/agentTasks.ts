@@ -1,5 +1,6 @@
 // Agent tasks: an agent on its own branch in its own git worktree (TaskAPI in
 // Go). Pure helpers for the Tasks panel and the settings, testable with node:test.
+import type { CIRepairView } from './ciRepair'
 import { isWithin } from './fileTree'
 import { formatCost, formatTokens } from './usage'
 import { globProblem } from './expectedPaths'
@@ -50,6 +51,18 @@ export interface TaskView {
   costUsd: number
   /** Why a queued task does not start by itself (repository not open, Restricted Mode, budget); '' when it waits for a slot. */
   blocked?: string
+  /** The task's own ports, told to what runs in its worktree ("20010-20019"; '' for none). */
+  ports: string
+  /**
+   * Where the task stands with the repository's command that prepares its worktree: 'asks' (not allowed by
+   * the user), 'pending', 'running', 'done', 'failed', or '' when there is none.
+   */
+  preparation: string
+  preparationError: string
+  /** The end of a failed command's output (redacted by Go). */
+  preparationOutput: string
+  /** Keep CI green for the task's pull request; null when it was never on or was cleared. */
+  ciRepair?: CIRepairView | null
 }
 
 /** The counts of Go's git.DiffStat the panel shows. */
@@ -96,6 +109,8 @@ export interface TaskActions {
   askAgent: boolean
   /** Start a queued task although no slot is free. */
   startNow: boolean
+  /** Run the command that prepares the worktree: the button's text, '' for none. */
+  prepare: string
 }
 
 /** Which row actions make sense now (Go checks again when one runs). */
@@ -111,9 +126,23 @@ export function taskActions(t: TaskView): TaskActions {
     merge: hasWork,
     pr: hasWork && !t.pullRequest,
     remove: true,
-    askAgent: live && (t.state === 'failed' || t.state === 'interrupted'),
+    askAgent: live && !queued && (t.state === 'failed' || t.state === 'interrupted' || t.preparation === 'failed'),
     startNow: live && queued,
+    prepare: !live || busy ? '' : t.preparation === 'asks' ? 'Prepare…' : t.preparation === 'failed' ? 'Prepare again' : '',
   }
+}
+
+/** What the row says about the worktree's preparation; null when there is nothing to say (none, waiting, done). */
+export function preparationNote(t: TaskView): { text: string; failed: boolean } | null {
+  switch (t.preparation) {
+    case 'running':
+      return { text: 'Preparing the worktree (see the run panel)…', failed: false }
+    case 'asks':
+      return { text: 'Worktree not prepared: the command needs your yes', failed: false }
+    case 'failed':
+      return { text: `Worktree not prepared: ${t.preparationError}`, failed: true }
+  }
+  return null
 }
 
 /** "12k tokens · $0.42" of a task's chats; '' when it used nothing yet. */
@@ -291,6 +320,10 @@ export function failurePrompt(t: TaskView): string {
   if (t.state === 'interrupted') {
     return `You were working on this task: "${t.title}". Your last turn was cut off before it ended (Flint quit or the chat closed). Check what is already done in the worktree, then continue the task.`
   }
+  if (t.state !== 'failed' && t.preparation === 'failed') {
+    const output = t.preparationOutput ? `\n\nThe end of its output:\n\n${t.preparationOutput}` : ''
+    return `You are working on this task: "${t.title}". The command that prepares this worktree (the run configuration with "preparesWorktree" in .flint/run.json) failed: ${t.preparationError}.${output}\n\nFind out why, and prepare the worktree yourself if you can. Do not copy secrets such as .env files into it.`
+  }
   const why = t.error ? `It stopped with this error:\n\n${t.error}\n\n` : 'It stopped with an error. '
   return `You were working on this task: "${t.title}". ${why}Find out what went wrong, fix it if you can, and continue the task.`
 }
@@ -377,6 +410,10 @@ export interface AgentTaskSettings {
   sandboxAllowedHosts: string[]
   /** Paths the review of a task puts first, besides the built-in ones: globs; '!' in front takes one out. */
   sensitivePaths: string[]
+  /** Create PR adds what Flint recorded about the task to the description. */
+  pullRequestEvidence: boolean
+  /** How many minutes the command that prepares a task's worktree may take. */
+  prepareMinutes: number
 }
 
 /** Go's settings.MaxSensitivePaths. */
@@ -410,6 +447,8 @@ export const DEFAULT_AGENT_TASKS: AgentTaskSettings = Object.freeze({
   sandboxNetwork: 'open',
   sandboxAllowedHosts: Object.freeze([]) as unknown as string[],
   sensitivePaths: Object.freeze([]) as unknown as string[],
+  pullRequestEvidence: true,
+  prepareMinutes: 10,
 })
 
 /** Go's maxMaxParallel. */
@@ -419,6 +458,9 @@ export const MAX_PARALLEL_LIMIT = 32
 export function validMaxParallel(n: unknown): n is number {
   return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= MAX_PARALLEL_LIMIT
 }
+
+/** Go's settings.maxPrepareMinutes. */
+export const MAX_PREPARE_MINUTES = 120
 
 /** Same rules as Go's checkBranchPrefix. */
 export function validBranchPrefix(p: string): boolean {
@@ -454,5 +496,10 @@ export function coerceAgentTasks(v: unknown): AgentTaskSettings {
     sandboxNetwork: coerceSandboxNetwork(o.sandboxNetwork),
     sandboxAllowedHosts: coerceAllowedHosts(o.sandboxAllowedHosts),
     sensitivePaths: coerceSensitivePaths(o.sensitivePaths),
+    pullRequestEvidence: o.pullRequestEvidence !== false,
+    prepareMinutes:
+      typeof o.prepareMinutes === 'number' && Number.isInteger(o.prepareMinutes) && o.prepareMinutes >= 1 && o.prepareMinutes <= MAX_PREPARE_MINUTES
+        ? o.prepareMinutes
+        : d.prepareMinutes,
   }
 }

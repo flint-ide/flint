@@ -53,6 +53,12 @@ func TextBlock(text string) ContentBlock {
 	return ContentBlock{Type: ContentText, Text: text}
 }
 
+// ImageBlock returns an "image" block with the picture as base64. Requires
+// PromptCapabilities.Image.
+func ImageBlock(mimeType, data string) ContentBlock {
+	return ContentBlock{Type: ContentImage, MimeType: mimeType, Data: data}
+}
+
 // ResourceLinkBlock returns a "resource_link" block referencing uri.
 func ResourceLinkBlock(uri, name string) ContentBlock {
 	return ContentBlock{Type: ContentResourceLink, URI: uri, Name: name}

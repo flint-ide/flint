@@ -49,6 +49,8 @@ export interface StepInfo {
   kept?: ArtifactInfo[]
   /** A running step whose chat waits for the user's answer to a permission question (null or absent for none). */
   question?: QuestionInfo | null
+  /** What may mean that a running step's agent is stuck ('' or absent for nothing). */
+  stuck?: string
   /** A script step in a run: what Flint recognised as failing in its output ('' none); the attempts whose whole output is kept. */
   failures?: string
   outputs?: OutputInfo[]

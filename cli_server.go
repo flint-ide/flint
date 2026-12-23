@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"maps"
+	"slices"
 
 	"flint/internal/agenthost/hostmode"
 	"flint/internal/cli"
@@ -45,11 +46,11 @@ func (a *App) closeCLI() {
 }
 
 // cliCommands are the features' commands, the agent tasks', the agent
-// chats' and the questions about code.
+// chats', the questions about code and the usage.
 func (a *App) cliCommands() []cli.Command {
 	tasks := &TaskAPI{app: a, git: &GitAPI{app: a}, pr: a.github}
 	chats := &AgentChatAPI{app: a}
-	return append(append(a.features.CLI(), tasks.cliCommands()...), append(append(chats.cliCommands(), chats.viewCommands()...), codeCLI{a}.commands()...)...)
+	return slices.Concat(a.features.CLI(), tasks.cliCommands(), chats.cliCommands(), chats.viewCommands(), codeCLI{a}.commands(), (&UsageAPI{app: a}).cliCommands())
 }
 
 // classifyCaller decides whether the process pid, which connected to the

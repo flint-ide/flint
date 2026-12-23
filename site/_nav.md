@@ -18,6 +18,7 @@
 - [Use terminals](how-to/use-terminals.md)
 - [Work with agents](how-to/work-with-agents.md)
 - [Run and test](how-to/run-and-test.md)
+- [Get screenshots at the approval](how-to/screenshots-at-the-approval.md)
 - [Run Flint headless](how-to/run-flint-headless.md)
 - [Work on a remote machine](how-to/work-on-a-remote-machine.md)
 - [Use the HTTP client](how-to/use-the-http-client.md)

@@ -7,20 +7,32 @@ import (
 	"flint/internal/agentsession"
 )
 
-// buildInput turns the prompt and its attachments into UserInput text items.
-func buildInput(text string, atts []agentsession.Attachment) []userInput {
-	items := []userInput{textInput(text)}
+// buildInput turns the prompt and its attachments into UserInput items: text,
+// and pictures as they are.
+func buildInput(text string, atts []agentsession.Attachment) ([]any, error) {
+	var items []any
+	if text != "" || len(atts) == 0 {
+		items = append(items, textItem(text))
+	}
 	for _, a := range atts {
+		if a.Image != nil {
+			data, err := a.Image.Base64()
+			if err != nil {
+				return nil, fmt.Errorf("codex: %w", err)
+			}
+			items = append(items, imageInput{Type: "image", URL: "data:" + a.Image.Mime + ";base64," + data})
+			continue
+		}
 		if a.Path == "" && a.Text == "" {
 			continue
 		}
-		items = append(items, textInput(attachmentText(a)))
+		items = append(items, textItem(attachmentText(a)))
 	}
-	return items
+	return items, nil
 }
 
-func textInput(text string) userInput {
-	return userInput{Type: "text", Text: text, TextElements: []any{}}
+func textItem(text string) textInput {
+	return textInput{Type: "text", Text: text, TextElements: []any{}}
 }
 
 // attachmentText renders an attachment as "path:start-end" plus a fenced

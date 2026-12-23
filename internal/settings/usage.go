@@ -32,6 +32,9 @@ type Usage struct {
 	// CountCacheReads makes token budgets count cached input too (off: a
 	// long Claude conversation re-reads its cache on every call).
 	CountCacheReads bool `json:"countCacheReads"`
+	// PlanWarnPercent is how much of a usage window of the engine's plan is
+	// used when Flint says that it is nearly used up; 0 never says it.
+	PlanWarnPercent int `json:"planWarnPercent"`
 }
 
 // Limits for the usage settings.
@@ -41,10 +44,12 @@ const (
 	maxPrice        = 10_000 // USD per million tokens
 	maxPrices       = 200
 	maxModelNameLen = 200
+
+	defaultPlanWarnPercent = 80
 )
 
 func defaultUsage() Usage {
-	return Usage{RetentionDays: usage.DefaultRetentionDays, Prices: map[string]usage.Price{}}
+	return Usage{RetentionDays: usage.DefaultRetentionDays, Prices: map[string]usage.Price{}, PlanWarnPercent: defaultPlanWarnPercent}
 }
 
 // Limits are the budgets as the usage store takes them.
@@ -83,6 +88,9 @@ func CheckUsage(u Usage) error {
 		if b.v < 0 || b.v > maxBudgetTokens {
 			return fmt.Errorf("%s %d out of range 0–%d", b.name, b.v, int64(maxBudgetTokens))
 		}
+	}
+	if u.PlanWarnPercent < 0 || u.PlanWarnPercent > 100 {
+		return fmt.Errorf("plan warning at %d%% out of range 0–100", u.PlanWarnPercent)
 	}
 	if len(u.Prices) > maxPrices {
 		return fmt.Errorf("too many model prices (max %d)", maxPrices)
@@ -127,6 +135,9 @@ func normalizeUsage(u Usage) Usage {
 	}
 	if u.TaskBudgetTokens < 0 || u.TaskBudgetTokens > maxBudgetTokens {
 		out.TaskBudgetTokens = 0
+	}
+	if u.PlanWarnPercent < 0 || u.PlanWarnPercent > 100 {
+		out.PlanWarnPercent = def.PlanWarnPercent
 	}
 	prices := map[string]usage.Price{}
 	for model, p := range u.Prices {

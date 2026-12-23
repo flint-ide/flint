@@ -101,6 +101,9 @@ func (a *API) cliCommands() []cli.Command {
 					return cli.Result{}, err
 				}
 				text := fmt.Sprintf("Started run %s of %s: %s\nFollow it: flint run wait %s", v.ID, v.Workflow, v.Title, v.ID)
+				if note := a.host.LowPlan(v.agents()); note != "" {
+					text += "\n" + note
+				}
 				return cli.Result{Text: text, JSON: v}, nil
 			},
 		},

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"slices"
+	"time"
 
 	"flint/internal/agentsession"
 )
@@ -63,6 +64,11 @@ func (s *session) handleLine(line []byte) {
 		s.onControlResponse(&m)
 	case msgControlCancel:
 		s.onControlCancel(m.RequestID)
+	case msgRateLimit:
+		if l := planLimits(line); l != nil {
+			l.At = time.Now().Unix()
+			s.emit(agentsession.Event{Kind: agentsession.KindPlanLimits, PlanLimits: l})
+		}
 	case msgSystem:
 		if m.Subtype == subtypeInit && m.Model != "" {
 			s.mu.Lock()

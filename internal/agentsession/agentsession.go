@@ -24,6 +24,7 @@ const (
 	KindNotice            = "notice"             // a note from Flint shown in the chat (a refused connection); never counts as the agent failing
 	KindUsage             = "usage"              // token / cost accounting, if the agent reports it
 	KindUsageCall         = "usage_call"         // tokens of one model call as it streams, an increment (Usage.CostUSD is 0); counted, never shown
+	KindPlanLimits        = "plan_limits"        // what is used of the plan's windows, as the engine reports it (PlanLimits); recorded, never shown in the chat
 )
 
 // Tool kinds (ACP vocabulary) drive the icon and how the UI renders details.
@@ -83,6 +84,8 @@ type Event struct {
 	// at the keyboard but from another chat (orchestration): the UI shows it
 	// as "from <agent>". Messages typed in the chat itself carry none.
 	Origin *Origin `json:"origin,omitempty"`
+	// PlanLimits is set on KindPlanLimits, which never reaches the UI.
+	PlanLimits *PlanLimits `json:"planLimits,omitempty"`
 }
 
 // Origin says which chat sent a message that did not come from the web view.
@@ -183,6 +186,40 @@ type ModelUsage struct {
 	CacheWrite1hTokens int     `json:"cacheWrite1hTokens,omitempty"`
 	CostUSD            float64 `json:"costUsd"`
 }
+
+// PlanLimits is what an engine said about the usage windows of the plan its
+// user is signed in with. Only what it said: a figure it leaves out is
+// unknown, not zero.
+type PlanLimits struct {
+	Engine string `json:"engine"` // the driver's own name
+	// At is when it said so (unix seconds): the background host hands events
+	// on later, when a window opens again.
+	At      int64        `json:"at"`
+	Windows []PlanWindow `json:"windows"`
+}
+
+// PlanWindow is one usage window of a plan ("5 hours", "a week for Opus").
+type PlanWindow struct {
+	// ID names the window to its engine; the next report of it has the same.
+	ID string `json:"id"`
+	// Minutes is how long the window is, 0 when the engine does not say.
+	Minutes int `json:"minutes,omitempty"`
+	// Scope is what a window that is not for everything is for ("Opus").
+	Scope string `json:"scope,omitempty"`
+	// Used is the part used in percent, nil when not reported.
+	Used *float64 `json:"used,omitempty"`
+	// ResetsAt is when it starts again (unix seconds), 0 when not reported.
+	ResetsAt int64 `json:"resetsAt,omitempty"`
+	// Status is the provider's own word on it, "" when it said none or the
+	// window is fine.
+	Status string `json:"status,omitempty"`
+}
+
+// Plan window statuses.
+const (
+	PlanLow     = "low"     // the provider warns that it is nearly used up
+	PlanReached = "reached" // the provider refuses more in it
+)
 
 // Attachment is extra context sent with a prompt (a file or a selection).
 type Attachment struct {

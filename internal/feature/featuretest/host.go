@@ -32,6 +32,9 @@ type Host struct {
 	// Version is what Version reports ("v1.0.0" by default).
 	VersionString string
 
+	// PlanNote is what LowPlan answers.
+	PlanNote string
+
 	// Dir is ConfigDir (a test's temporary folder).
 	Dir string
 	// Answer is what Confirm returns; Choice what Choose returns.
@@ -296,6 +299,8 @@ func (h *Host) Opened() []string {
 }
 
 func (h *Host) Version() string { return h.VersionString }
+
+func (h *Host) LowPlan([]string) string { return h.PlanNote }
 
 // TasksChanged counts the calls (TasksChangedCount).
 func (h *Host) TasksChanged() {

@@ -2,6 +2,8 @@ import { memo, useMemo } from 'react'
 import { ChatContextUsage, ChatFileLink, ChatNotice, ChatPermission, DiffStat, ToolCall, ToolCallOutput, ToolDiff, toolStatus } from '@flint-ide/ui'
 import type { Diff, PermissionRequest, ToolCall as ToolCallData, Usage, UsageTotals } from '../../lib/agentReducer'
 import { formatCost, formatTokens, hasUsage, usageTooltip } from '../../lib/usage'
+import { planLine, planOf, planUsed, tightest } from '../../lib/planLimits'
+import { useUsage } from '../../store/usage'
 import { countLines, previewLines, useHunks } from '../../lib/editDiff'
 import { useEditor } from '../../store/editor'
 import { relativeTo } from '../../lib/paths'
@@ -81,11 +83,19 @@ export const PermissionCard = memo(function PermissionCard(props: {
   )
 })
 
-/** Compact running usage of a chat: tokens and cost, details in the tooltip. The context fill is the ring in the prompt box. */
-export const ChatUsage = memo(function ChatUsage({ totals }: { totals: UsageTotals }) {
-  if (!hasUsage(totals)) return null
+/**
+ * Compact running usage of a chat: tokens and cost, details in the tooltip. The context fill is the ring in the
+ * prompt box. What is used of the engine's plan is in the tooltip too, and beside the tokens only once it is nearly
+ * used up.
+ */
+export const ChatUsage = memo(function ChatUsage({ totals, engine }: { totals: UsageTotals; engine: string }) {
+  const windows = planOf(useUsage((s) => s.plan.windows), engine)
+  const low = tightest(windows)
+  if (!hasUsage(totals) && !low) return null
+  const now = new Date()
   return (
-    <ChatContextUsage percent={null} title={usageTooltip(totals)}>
+    <ChatContextUsage percent={null} title={[usageTooltip(totals), ...windows.map((w) => planLine(w, now))].join('\n')}>
+      {low && <span>{`${low.name} window ${planUsed(low)}`}</span>}
       <span>
         {formatTokens(totals.inputTokens)} in / {formatTokens(totals.outputTokens)} out
       </span>

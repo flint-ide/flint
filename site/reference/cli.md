@@ -19,7 +19,7 @@ Flint must be running: otherwise every command says `flint: Flint is not running
 
 On macOS `flint` is a small script: `flint [folder]` opens a folder as before, and for a command it runs the app's own binary (`flint.app/Contents/MacOS/flint`), which sends the command and exits within milliseconds, without a window or a Dock icon.
 
-A folder whose name is a command word (`workflow`, `run`, `project`, `task`, `chat`, `file`, `code`, `help`) opens with a path: `flint ./task`. A command quoted as one argument, `flint "workflow list"`, is not taken for a folder (unless one of that name exists): `flint` says `flint: "workflow list" is one argument: write flint workflow list` and exits with 2.
+A folder whose name is a command word (`workflow`, `run`, `project`, `task`, `chat`, `file`, `code`, `usage`, `help`) opens with a path: `flint ./task`. A command quoted as one argument, `flint "workflow list"`, is not taken for a folder (unless one of that name exists): `flint` says `flint: "workflow list" is one argument: write flint workflow list` and exits with 2.
 
 ## Conventions
 
@@ -258,6 +258,14 @@ A symbol is a name (`LoadLCOV`), a type and its member (`CoverageAPI.StartTests`
 The folder must be one you trust. For Go and TypeScript Flint starts the language server if none runs, so a first question in a big project takes a while; for other languages, open a file of the language in Flint first. Folders that a sandboxed agent wrote get no answer, because a language server runs outside the sandbox.
 
 To open a folder named `code`, write `flint ./code`.
+
+## Usage
+
+| Command | | What it does |
+|---|---|---|
+| `flint usage show` | reads | Tokens and cost of the agent chats today, in 7 and in 30 days and per agent, and what is used of the [plans behind Claude Code and Codex](../guides/ai-agents.md#what-is-left-of-the-plan): each window's percentage, when it resets and how old the figure is, or "not reported". Flint asks nobody for it. |
+
+`flint task new` and `flint workflow run` add a line when a window of the plan their agents use is nearly used up. They start all the same.
 
 ## Dev containers
 

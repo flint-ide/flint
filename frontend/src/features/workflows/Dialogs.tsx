@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Modal } from '../../components/layout/Modal'
 import { Select } from '../../components/ui/Select'
+import { LowPlanNote } from '../../components/agent/LowPlanNote'
 import { useWorkspace } from '../../store/workspace'
 import { AgentPicker, useDefaultAgent } from './AgentPicker'
 import { ScriptNotice } from './ScriptNotice'
@@ -98,6 +99,7 @@ function CoordinateDialog({ dir }: { dir: string }) {
             ) : (
               <AgentPicker value={chosen} onChange={setAgent} />
             )}
+            <LowPlanNote agents={[chosen].filter(Boolean)} />
           </Field>
           <Field>
             <FieldDescription>{COORDINATE_EXPLAIN} You read the prompt in a chat draft and send it yourself.</FieldDescription>
@@ -234,6 +236,7 @@ function RunDialog({ dir, initial }: { dir: string; initial: string }) {
               <AgentPicker value={chosen} onChange={setAgent} />
             )}
             <FieldDescription>It takes every step that names no agent of its own.</FieldDescription>
+            <LowPlanNote agents={[chosen, ...(workflow?.steps ?? []).map((s) => s.agent)].filter(Boolean)} />
           </Field>
           <Textarea
             label="Expected paths"

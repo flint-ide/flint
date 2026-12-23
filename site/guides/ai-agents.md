@@ -641,6 +641,18 @@ The warning never stops you typing. If you turn on **Pause new turns over budget
 
 Usage is kept for 90 days by default (Settings ▸ Usage ▸ Keep daily totals for) in `usage.json` in Flint's data folder, on your Mac only. It is written a couple of seconds after each model call and when Flint quits; if Flint crashes, at most those last seconds are lost. See [Files and data](../reference/files-and-data.md).
 
+### What is left of the plan
+
+Claude Code and Codex on a subscription work inside usage windows: about five hours, and a week. During a turn they tell Flint how much of a window is used and when it starts again. Flint keeps the last report and shows it:
+
+- in the Usage panel under **Plan limits**: the percentage used, when the window resets and how old the figure is;
+- in the tooltip of the tokens in a chat's header and in the status bar;
+- in a terminal with `flint usage show`.
+
+When a window is used to 80 % (Settings ▸ Usage ▸ **Warn when a plan window is used to**), Flint says so once until that window starts again, the chat header names the window, and **New Agent Task**, **Run Workflow** and **Coordinate with Agent** show it before you start. Nothing is stopped or held back.
+
+The figure is what the agent said, never a guess, so it can be old: work you did outside Flint since then is not in it. *Not reported* means that the agent said nothing yet, or that it is signed in without such windows (an API key, for example). Claude Code often names a percentage only once a window is well used. Flint does not read the agents' login files and does not ask Anthropic or OpenAI.
+
 ## Notifications
 
 Flint tells you when an agent needs you, whoever started it: a chat you wrote in, an [agent task](#agent-tasks-agents-in-parallel) that left the queue, a [project](projects.md) item Flint delegated, an agent another agent started, or an agent CLI in a terminal tab.

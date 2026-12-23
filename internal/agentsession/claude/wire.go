@@ -21,7 +21,8 @@ import (
 //	control_request  the CLI asks the host (subtype "can_use_tool")
 //	control_response the CLI answers a host control_request
 //	control_cancel_request  the CLI withdraws one of its control_requests
-//	rate_limit_event and others, ignored here
+//	rate_limit_event the usage windows of the plan, when one of them moved
+//	(others are ignored)
 const (
 	msgSystem        = "system"
 	msgStreamEvent   = "stream_event"
@@ -31,6 +32,7 @@ const (
 	msgControlReq    = "control_request"
 	msgControlResp   = "control_response"
 	msgControlCancel = "control_cancel_request"
+	msgRateLimit     = "rate_limit_event"
 
 	subtypeInit        = "init"
 	subtypeCanUseTool  = "can_use_tool"

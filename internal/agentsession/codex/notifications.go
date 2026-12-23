@@ -3,6 +3,7 @@ package codex
 import (
 	"encoding/json"
 	"strings"
+	"time"
 
 	"flint/internal/agentsession"
 )
@@ -88,6 +89,14 @@ func (s *session) handleStatusNotification(method string, params json.RawMessage
 		var n errorNotification
 		if decode(params, &n) && n.Error.Message != "" {
 			s.onError(n.Error.Message, n.WillRetry)
+		}
+	case notifRateLimits:
+		var n rateLimitsNotification
+		if decode(params, &n) {
+			if l := planLimits(n); l != nil {
+				l.At = time.Now().Unix()
+				s.emit(agentsession.Event{Kind: agentsession.KindPlanLimits, PlanLimits: l})
+			}
 		}
 	case notifRequestResolved:
 		var n requestResolvedNotification

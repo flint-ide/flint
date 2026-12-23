@@ -5948,6 +5948,24 @@ body.file-drop-target-active::after {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* One line per window (LowPlanNote). */
+.plan-note {
+  white-space: pre-line;
+}
+.usage-plan {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.usage-plan .usage-value {
+  width: auto;
+}
+.usage-when {
+  display: block;
+  white-space: normal;
+  font-size: 11px;
+  color: var(--fg-muted);
+}
 .usage-value {
   width: 1%;
   white-space: nowrap;

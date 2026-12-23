@@ -428,6 +428,11 @@ type Host interface {
 	Repository(ctx context.Context, dir string) (Repository, error)
 	// Agents are the agents that can start now and the default one.
 	Agents() Agents
+	// LowPlan says which usage windows of the plans behind these agents
+	// ("" = the default agent) are nearly used up, one a line, "" for none,
+	// from what the engines last reported. For a feature about to start a
+	// lot of work; it asks nobody and stops nothing.
+	LowPlan(agents []string) string
 	// CheckTaskWorkflow makes every check CreateAgentTasks would make for
 	// req's workflow (Instance.TaskWorkflowCheck of the feature that owns
 	// workflows), creating, planning and asking nothing; ErrWorkflowsOff

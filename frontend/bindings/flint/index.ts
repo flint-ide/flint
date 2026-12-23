@@ -98,6 +98,7 @@ export {
     NewTaskGroup,
     NotificationStatus,
     PRReviewDraft,
+    PlanStatus,
     ProfiledTests,
     PromptInput,
     PromptLibrary,

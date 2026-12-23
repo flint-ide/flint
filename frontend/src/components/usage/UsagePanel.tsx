@@ -10,7 +10,8 @@ import { formatCost, formatTokens } from '../../lib/usage'
 import { chatTabId, useAgentChat } from '../../store/agentChat'
 import { showToast } from '../../store/dialog'
 import { useEditor } from '../../store/editor'
-import { useUsage } from '../../store/usage'
+import { engineTitle, planAge, planLine, planResets, planUsed, type PlanStatus } from '../../lib/planLimits'
+import { refreshPlan, useUsage } from '../../store/usage'
 import { Badge, IconButton, Meter, PanelHeader, Segment, StatTile, StatTiles, Table, TableBody, TableCell, TableRow } from '@flint-ide/ui'
 import { Download } from '@flint-ide/ui/icons'
 
@@ -62,6 +63,7 @@ const RANGE_OPTIONS = RANGES.map((d) => ({ value: String(d), label: `${d}d` }))
 /** Agent usage from usage.json: totals, a daily chart, breakdowns and top chats. */
 export function UsagePanel() {
   const version = useUsage((s) => s.version)
+  const plan = useUsage((s) => s.plan)
   const [filter, setFilter] = useState<Filter>({ project: '', task: '', days: 30 })
   const [view, setView] = useState<View | null>(null)
   const [error, setError] = useState('')
@@ -79,6 +81,13 @@ export function UsagePanel() {
       live = false
     }
   }, [filter, version])
+
+  // The ages of the plan's figures, and a window that starts again, while the panel is open.
+  useEffect(() => {
+    void refreshPlan()
+    const timer = setInterval(() => void refreshPlan(), 60_000)
+    return () => clearInterval(timer)
+  }, [])
 
   const sum = view?.summary
   const titles = view?.taskTitles ?? {}
@@ -136,6 +145,7 @@ export function UsagePanel() {
               <Tile label="7 days" t={sum.week} />
               <Tile label="30 days" t={sum.month} />
             </StatTiles>
+            <PlanLimits plan={plan} />
             <Chart days={sum.days} metric={metric} />
             {(sum.estimated || sum.unpriced || sum.cutTurns > 0 || sum.month.turns > 0) && (
               <p className="muted usage-note">
@@ -173,6 +183,43 @@ function Tile({ label, t }: { label: string; t: UsageTotals }) {
       value={spent > 0 ? `${estimated ? '~' : ''}${formatCost(spent)}` : formatTokens(tokensOf(t))}
       sub={spent > 0 ? `${formatTokens(tokensOf(t))} tokens${estimated ? ' · est.' : ''}` : 'tokens'}
     />
+  )
+}
+
+/** The usage windows of the plans behind the engines, as each last reported them during a turn. */
+function PlanLimits({ plan }: { plan: PlanStatus }) {
+  if (plan.windows.length + plan.silent.length === 0) return null
+  const now = new Date()
+  return (
+    <section className="usage-section">
+      <h4>Plan limits</h4>
+      <Table>
+        <TableBody>
+          {plan.windows.map((w) => (
+            <TableRow key={`${w.engine}/${w.name}`} title={`${engineTitle(w.engine)}, ${planLine(w, now)}`}>
+              <TableCell className="usage-name" colSpan={2}>
+                <span className="usage-plan">
+                  <span className="usage-label">{engineTitle(w.engine)}, {w.name}</span>
+                  {!w.over && <span className="usage-value">{planUsed(w)}</span>}
+                </span>
+                {w.used !== null && !w.over && (
+                  <Meter className="fui-meter-thin" value={Math.min(100, w.used)} aria-label={`Used of the ${w.name} window of ${engineTitle(w.engine)}`} />
+                )}
+                <span className="usage-when">{w.over ? planUsed(w) : [planResets(w, now), `reported ${planAge(w, now)}`].filter(Boolean).join(', ')}</span>
+              </TableCell>
+            </TableRow>
+          ))}
+          {plan.silent.map((engine) => (
+            <TableRow key={engine} title={`${engineTitle(engine)} reports its plan's limits during a turn. None ran yet, or it is signed in without such limits (an API key).`}>
+              <TableCell className="usage-name">
+                <span className="usage-label">{engineTitle(engine)}</span>
+              </TableCell>
+              <TableCell className="usage-value">not reported</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </section>
   )
 }
 

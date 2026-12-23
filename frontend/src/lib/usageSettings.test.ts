@@ -12,6 +12,9 @@ test('coerceUsage keeps valid values and defaults the rest', () => {
   assert.equal(u.dailyBudgetUsd, 5)
   assert.equal(u.taskBudgetTokens, 0)
   assert.equal(u.pauseOverBudget, true)
+  assert.equal(u.planWarnPercent, 80)
+  assert.equal(coerceUsage({ planWarnPercent: 0 }).planWarnPercent, 0)
+  assert.equal(coerceUsage({ planWarnPercent: 101 }).planWarnPercent, 80)
   assert.deepEqual(u.prices, { 'gpt-5': { in: 1.25, out: 10 } })
 })
 

@@ -3,8 +3,10 @@ package main
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	as "flint/internal/agentsession"
 	"flint/internal/pathcmp"
@@ -21,7 +23,8 @@ import (
 const (
 	eventUsageChanged = "usage:changed"
 	eventUsageAlert   = "usage:alert"
-	maxLabelSource    = 2000 // bytes of a first message a chat's name is made from
+	eventPlanLow      = "usage:plan" // a window of an engine's plan is nearly used up (PlanAlert)
+	maxLabelSource    = 2000         // bytes of a first message a chat's name is made from
 )
 
 // UsageAlert tells the UI that a budget was spent by a turn of a chat.
@@ -30,6 +33,13 @@ type UsageAlert struct {
 	Alert     usage.Alert `json:"alert"`
 	// TaskTitle names the task of a task budget.
 	TaskTitle string `json:"taskTitle,omitempty"`
+}
+
+// PlanAlert tells the UI, once per window, that a window of the plan behind a
+// chat's engine is nearly used up.
+type PlanAlert struct {
+	SessionID string           `json:"sessionId"`
+	Window    usage.PlanWindow `json:"window"`
 }
 
 // usageChat is what a chat session's usage is recorded under.
@@ -153,6 +163,7 @@ func (a *App) closeUsage() {
 //	usage_call: one model call's tokens, added as unpriced tokens
 //	usage:      the turn's totals, replacing what its calls added
 //	turn_end:   a turn that got no totals keeps its calls, counted as cut
+//	plan_limits: what is used of the plan's windows, as the engine says
 func (a *App) observeUsage(e as.Event) {
 	switch e.Kind {
 	case as.KindTurnEnd:
@@ -162,7 +173,58 @@ func (a *App) observeUsage(e as.Event) {
 		a.recordUsageCall(e)
 	case as.KindUsage:
 		a.settleUsage(e)
+	case as.KindPlanLimits:
+		a.recordPlan(e)
 	}
+}
+
+// recordPlan keeps what an engine reported about its plan's windows and tells
+// the UI when one becomes nearly used up. Any chat's report counts, also one
+// Flint keeps no usage for: the windows belong to the account.
+func (a *App) recordPlan(e as.Event) {
+	if e.PlanLimits == nil || a.usage == nil {
+		return
+	}
+	low, changed, err := a.usage.ReportPlan(e.PlanLimits, a.currentSettings().Usage.PlanWarnPercent)
+	if err != nil {
+		a.logf("usage: %v", err)
+	}
+	if changed {
+		a.emit(eventUsageChanged)
+	}
+	for _, w := range low {
+		a.emit(eventPlanLow, PlanAlert{SessionID: e.SessionID, Window: w})
+	}
+}
+
+// lowPlanNote says which plan windows behind these agents (names as the user
+// picks them) are nearly used up, "" for none: for what starts a lot of work.
+// A name that is no agent, or one of the user's own programs, has none.
+func (a *App) lowPlanNote(agents ...string) string {
+	if a.usage == nil {
+		return ""
+	}
+	low := slices.DeleteFunc(a.usage.PlanWindows(a.currentSettings().Usage.PlanWarnPercent), func(w usage.PlanWindow) bool { return !w.Low })
+	if len(low) == 0 {
+		return ""
+	}
+	engines := map[string]bool{}
+	view := a.agentView()
+	for _, name := range agents {
+		if name == "" {
+			name = view.preferred
+		}
+		if run, ok, err := view.native(name); ok && err == nil {
+			engines[string(run.kind)] = true
+		}
+	}
+	var lines []string
+	for _, w := range low {
+		if engines[w.Engine] {
+			lines = append(lines, usage.EngineTitle(w.Engine)+", "+usage.PlanLine(w, time.Now()))
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // usageEntry is the entry of chat c's usage u for model: attributed to its

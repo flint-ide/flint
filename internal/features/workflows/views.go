@@ -147,6 +147,17 @@ type ArtifactView struct {
 	Note string `json:"note"`
 }
 
+// agents are the agents that take steps of the run.
+func (v RunView) agents() []string {
+	out := []string{v.Agent}
+	for _, s := range v.Steps {
+		if s.Agent != "" && !slices.Contains(out, s.Agent) {
+			out = append(out, s.Agent)
+		}
+	}
+	return out
+}
+
 // RunView is a run as the run view and the Workflows panel show it.
 type RunView struct {
 	ID       string `json:"id"`

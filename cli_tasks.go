@@ -353,6 +353,9 @@ func (t *TaskAPI) cliNew(_ context.Context, c *cli.Call) (cli.Result, error) {
 		t.startChat(v.ID)
 	}
 	t.app.tasksChanged()
+	if note := t.app.lowPlanNote(v.Agent); note != "" {
+		text += "\n" + note
+	}
 	return cli.Result{Text: text, JSON: v}, nil
 }
 

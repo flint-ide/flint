@@ -1,8 +1,10 @@
 package main
 
 import (
+	"slices"
 	"time"
 
+	"flint/internal/agent"
 	"flint/internal/config"
 	"flint/internal/usage"
 )
@@ -40,6 +42,37 @@ func (u *UsageAPI) Summary(q usage.Query) UsageView {
 	}
 	return UsageView{Summary: sum, TaskTitles: titles}
 }
+
+// PlanStatus is what is known of the plans behind the engines.
+type PlanStatus struct {
+	// Windows are the usage windows the engines reported during a turn.
+	Windows []usage.PlanWindow `json:"windows"`
+	// Silent are the installed engines that reported none: on an API key, or
+	// no turn ran yet.
+	Silent []string `json:"silent"`
+}
+
+// Plan returns the last figures the engines reported about their plans.
+// Nobody is asked: they come with an agent's own turns.
+func (u *UsageAPI) Plan() PlanStatus {
+	s := u.app.currentSettings()
+	st := PlanStatus{Windows: u.app.usage.PlanWindows(s.Usage.PlanWarnPercent), Silent: []string{}}
+	for _, k := range agent.Available(s.AgentConfigs()) {
+		if !slices.ContainsFunc(st.Windows, func(w usage.PlanWindow) bool { return w.Engine == string(k) }) {
+			st.Silent = append(st.Silent, string(k))
+		}
+	}
+	return st
+}
+
+// LowPlan says which plan windows behind these agents are nearly used up, one
+// a line, "" for none: shown before many turns are started.
+func (u *UsageAPI) LowPlan(agents []string) string {
+	return u.app.lowPlanNote(agents[:min(len(agents), maxPlanAgents)]...)
+}
+
+// maxPlanAgents bounds the agents one LowPlan asks about.
+const maxPlanAgents = 100
 
 // BudgetStatus is what a chat's header warns about.
 type BudgetStatus struct {

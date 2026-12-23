@@ -121,7 +121,7 @@ export const AgentChat = memo(function AgentChat({ session, active }: { session:
             <ProfileChip session={session} />
             <SandboxChip view={session.sandbox} />
             <UnconfinedChip unconfined={session.unconfined} notes={session.unconfinedNotes} />
-            <ChatUsage totals={totals} />
+            <ChatUsage totals={totals} engine={session.engine || session.agent} />
           </>
         }
         actions={

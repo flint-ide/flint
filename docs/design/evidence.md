@@ -1,6 +1,6 @@
 # Evidence: acceptance criteria at the gate
 
-Status: implemented (the first slice of idea 1 of [the feature ideas](../discovery/2026-12-16-feature-ideas.md)). At a gate Flint said what a run changed ([What you are approving](workflows.md#what-you-are-approving)), but not whether the change does what was asked: for that you read the whole diff. Now a task can carry acceptance criteria, the agents of a run point each one at its evidence, and the gate shows a list "criterion → evidence" with what is missing first. You read the diff where the evidence is missing.
+Status: implemented (idea 1 of [the feature ideas](../discovery/2026-12-16-feature-ideas.md)). At a gate Flint said what a run changed ([What you are approving](workflows.md#what-you-are-approving)), but not whether the change does what was asked: for that you read the whole diff. Now a task can carry acceptance criteria, the agents of a run point each one at its evidence, and the gate shows a list "criterion → evidence" with what is missing first. You read the diff where the evidence is missing.
 
 ## What the user sees
 
@@ -23,7 +23,7 @@ While the run waits at a gate, the card **What you are approving** opens with th
 | State | Means |
 |---|---|
 | **Missing** | Nothing points at this criterion, or what points at it does not exist, did not run, or did not pass. |
-| **Out of date** | A script step passed, but not on the code you would merge: it changed since, it changed while the script ran, part of it is not committed, or Flint cannot tell. |
+| **Out of date** | A script step or a check passed, but not on the code you would merge: it changed since, it changed while the script ran, part of it is not committed, or Flint cannot tell. |
 | **Claimed by the agent** | The agent says so. Its words are quoted and attributed; Flint checked nothing. |
 | **Checked by Flint** | A script step of this run passed, or a check Flint made itself was as expected, and the code is still the code it ran on. |
 
@@ -33,11 +33,11 @@ Every row leads on: to the step's output or file (**Show step**), and to the dif
 
 ## What Flint trusts
 
-An agent's output is untrusted text. The rule is that **a row's state is computed by Flint, from Flint's own records and the code as it is now, when the gate is read**; what the agent writes only chooses which record to look at. So an agent can make a row worse than it could be, or point it at the wrong check, but it cannot make a row *checked* unless a script of the workflow really passed on this code.
+An agent's output is untrusted text. The rule is that **a row's state is computed by Flint, from Flint's own records and the code as it is now, when the gate is read**; what the agent writes only chooses which record to look at. So an agent can make a row worse than it could be, or point it at the wrong check, but it cannot make a row *checked* unless a script of the workflow, or a check you declared, really passed on this code.
 
-*Checked by Flint* needs all of these:
+For a script step, a file or a test, *checked by Flint* needs all of these (what a [check](#checks-at-the-gate) needs is below):
 
-1. The reference names a **script step of this run** before the gate, or a file such a step declares in `artifacts`. A name is looked up in the run's own frozen steps, so there is no way to write a reference to another run.
+1. The reference names a **script step of this run** before the gate, a file such a step declares in `artifacts`, or a test its output lists. A name is looked up in the run's own frozen steps, so there is no way to write a reference to another run.
 2. The step **passed by its own result** in its latest attempt. One you continued past, one whose condition left it out, one that was sent back and has not run again: missing.
 3. For a file, the script **wrote it while it ran** and Flint kept a copy. A file that was there before the script and was not touched may have been written by the agent, so it is a claim.
 4. **The code is the code the script ran on** (next section), and all of it is committed.
@@ -65,18 +65,34 @@ The result line a step ends with is extended; there is no second protocol. Above
 ```
 EVIDENCE 1: step test
 EVIDENCE 2: file reports/junit.xml
-EVIDENCE 3: claim the limit is read from settings.go, see TestLimitSetting
+EVIDENCE 3: test TestLimit/over the limit
+EVIDENCE 4: claim the limit is read from settings.go
 RESULT: DONE
 ```
 
 - `step <id>` is a script step of the workflow, which may come later in it: usually the tests run after the agent that wrote them.
 - `file <path>` is a file a script step leaves.
+- `test <name>` is one test a script step runs ([below](#tests)).
 - `check <id>` is a check a gate declares ([below](#checks-at-the-gate)).
 - `claim <text>` is the agent's word. So is any line whose word is not one of these.
 
 Flint reads only the unbroken block of such lines directly above the result line it obeyed (blank lines, code fences, bullets, `*` and backticks are ignored), and only when the step passed. An `EVIDENCE` line quoted earlier in the answer, printed by a tool or by a script is not read. Numbers that are not in the list are ignored, the last line for a number counts, and the text becomes one line of at most 300 characters without hidden characters.
 
 Agent steps are asked, when the run has criteria and a gate comes after them; the prompt then has a section with the numbered criteria, the script steps and their files, and these rules. When several steps report on a criterion, the latest one before the gate counts. The messages Flint sends to a chat that ended without a result line, or that is continued after a restart, repeat the request. A step taken again starts without its old evidence.
+
+## Tests
+
+`EVIDENCE 3: test TestLimit/over the limit` says which test covers the criterion, so you read that one instead of all of them. The rules of a script step hold, and Flint reads the step's output (the whole of it, [as it is kept](script-output.md)) for what became of the test:
+
+| The output of the step | The row |
+|---|---|
+| lists the test as passed | *checked by Flint*, "its output says that … passed" |
+| lists it as failed or skipped, also when only one of several of that name did | *missing*, even if the step passed (`go test \|\| true`) |
+| does not list it, or lists no tests at all | *missing*, with the reason |
+
+`testrun.Results` knows the text of `go test -v` and `-json`, `node --test` (spec and TAP), `jest --verbose`, vitest's verbose reporter and `pytest -v`. A plain `go test ./...` prints packages, not tests, so the prompt tells the agent to name the step then. The latest step before the gate that lists the test counts, and only its latest attempt. A name is matched whole: with all of its suites, or for others than Go with the last of them (`over 100` for `limits > over 100`); how suites are joined does not matter.
+
+**That the test fits the criterion stays the agent's word**, and "Chosen by …" in the row says whose. Flint does not read the test. And the output is what the tests print: a test can print a line that looks like another's result, as it can pass without testing anything. The row therefore quotes the output rather than vouching for the test. The output is compared with the SHA-256 Flint wrote it with.
 
 ## Images
 
@@ -177,11 +193,12 @@ All keys are new and left out when empty, so an old run loads and a run without 
 - `Record.code`: a script step's fingerprint, `{base, sum}`, or `{note}` when there is none to compare with and why.
 - `Step.checks`, `Step.server`, `Step.environment`: a gate's checks, each with the fingerprint of the start (`sum`).
 - `Record.checks`: what they gave, `{id, at, why, asks, answer, served, code}`; cleared when the run reaches the gate again.
+- `OutputFile.sha256`: of a kept output. Without it no test is read from the output.
 - `Artifact.written`: the script wrote the file while it ran. A record without it reads as not written, which only ever makes a row weaker.
 
 A stored run is checked like the rest of it (`validate.go`): bounds, known kinds, numbers inside the list, evidence on agent steps only, fingerprints on script steps only, and results only for checks the gate declares. The state of a row is never stored.
 
-The code: `criteria.go` (the list), `evidence.go` (the lines, the prompt section, the rows), `codestate.go` (the fingerprint), `checks.go` (the `request` line and what an answer must hold), `gatecheck.go` (making the checks), `internal/httpfile/check.go` (the request, sent once), `internal/preview/preview.go` (`GivenImage`), `gate.go` and `cli_gate.go` (the summary), `frontend/src/features/workflows/evidence.ts` and `GateEvidence.tsx`.
+The code: `criteria.go` (the list), `evidence.go` (the lines, the prompt section, the rows), `codestate.go` (the fingerprint), `checks.go` (the `request` and `query` lines and what an answer must hold), `gatecheck.go` (making the checks), `internal/httpfile/check.go` (the request, sent once), `internal/preview/preview.go` (`GivenImage`), `internal/testrun/results.go` (the tests in an output), `gate.go` and `cli_gate.go` (the summary), `frontend/src/features/workflows/evidence.ts` and `GateEvidence.tsx`.
 
 ## Limits worth knowing
 
@@ -195,7 +212,7 @@ The code: `criteria.go` (the list), `evidence.go` (the lines, the prompt section
 
 ## Left out
 
-More than one piece of evidence per criterion; a reviewer that judges whether the evidence fits; comparing a screenshot with an earlier one; parameters for a query, and comparing two results; a check on a step other than a gate, and one that stops the run or sends the work back by itself (that is what a script step does); criteria in the front matter or on the project's board; the list in the dialog of `flint run approve`, in the waiting command, in the agents' `get_workflow_runs`, and after the gate was passed.
+More than one piece of evidence per criterion; a reviewer that judges whether the evidence fits; comparing a screenshot with an earlier one; where in the code a named test is, and reading results from a JUnit file; parameters for a query, and comparing two results; a check on a step other than a gate, and one that stops the run or sends the work back by itself (that is what a script step does); criteria in the front matter or on the project's board; the list in the dialog of `flint run approve`, in the waiting command, in the agents' `get_workflow_runs`, and after the gate was passed.
 
 ## The built-in workflows' Test step
 

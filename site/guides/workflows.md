@@ -91,7 +91,7 @@ The agents of the run are told these criteria, and each one says what shows that
 | State | What it means |
 |---|---|
 | **Missing** | Nothing shows this criterion, or the step that should did not run or did not pass. |
-| **Out of date** | A script step passed, but the code changed since, changed while the script ran, or is not all committed. |
+| **Out of date** | A script step or check passed, but the code changed since, changed while the script ran, or is not all committed. |
 | **Claimed by the agent** | The agent says so, in its own words. Flint checked nothing. |
 | **Checked by Flint** | A script step of this run passed, or a [check](#let-flint-ask-your-server-or-database) gave what you expected, and the code is still the code it ran on. |
 
@@ -100,6 +100,7 @@ The agents of the run are told these criteria, and each one says what shows that
 What to know about it:
 
 - **"Checked" means that the step passed, not that it shows the criterion.** The agent chose the step. If you doubt that the tests cover a criterion, look at the tests.
+- **An agent can name the one test that covers a criterion** when the step lists its tests: `go test -v`, `node --test`, `jest --verbose`, `vitest --reporter=verbose` or `pytest -v`. The row then says what the step's output says of that test. A test that failed or was skipped shows nothing, even when the step passed.
 - **Only a [script step](#add-a-test-step) or a [check](#let-flint-ask-your-server-or-database) can be checked.** In the built-in workflows that is the [Test step](#which-tests-the-test-step-runs); in a project without it, every criterion is claimed or missing. A reviewer's verdict and a file an agent wrote count as claims.
 - **A file counts when the script wrote it**: name it under [`artifacts`](#ask-a-step-for-a-file), and delete an old copy or write it anew each time.
 - **A script that leaves new files makes its own result out of date**, because the code is no longer what it started with. Add such files to `.gitignore`, or name them under `artifacts`.

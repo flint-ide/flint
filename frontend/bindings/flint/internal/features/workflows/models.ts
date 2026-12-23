@@ -948,6 +948,11 @@ export class OutputFile {
      */
     "kept": boolean;
 
+    /**
+     * SHA256 is of the file as Flint wrote it ("" in an older run).
+     */
+    "sha256"?: string;
+
     /** Creates a new OutputFile instance. */
     constructor($$source: Partial<OutputFile> = {}) {
         if (!("attempt" in $$source)) {

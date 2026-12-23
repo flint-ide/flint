@@ -23,7 +23,7 @@ Ideas 1 and 2 save the most reading, and review is the bottleneck when working w
 
 The code and `docs/design` were read for each idea on 18 December 2026. What stands in the way of each:
 
-- **Idea 1:** Flint trusts a script step's result and the files it writes ([the design](../design/evidence.md)), and shows neither a picture nor a query as such. Which test covers which criterion is the agent's word.
+- **Idea 1:** Flint trusts a script step's result and the files it writes ([the design](../design/evidence.md)), and a gate can declare HTTP requests and queries that Flint makes itself. A screenshot a step wrote is shown, and a named test is looked up in the step's output. Whether a picture is right, and whether a test fits its criterion, remains the agent's word.
 - **Idea 2:** Flint has no test coverage data and no notion of a public API or of sensitive paths to sort by.
 - **Idea 3:** what a person read is recorded only as per-file "reviewed" marks on an agent task's changes (the person's own, cleared when the file changes again, counted at a workflow's gate). Nothing records which lines or which code outside a task's change list a person read, so there is no map of unread code across the repository. The tour needs a dependency graph and a narrative written by an agent.
 - **Idea 4:** agents commit with their own git, so no commit is tied to a run, a step or a chat, and an approval records a time but no person.

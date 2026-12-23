@@ -1,6 +1,8 @@
 package workflows
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -39,6 +41,8 @@ type OutputFile struct {
 	Cut bool `json:"cut"`
 	// Kept: the file is kept; false when it did not fit the run's bound.
 	Kept bool `json:"kept"`
+	// SHA256 is of the file as Flint wrote it ("" in an older run).
+	SHA256 string `json:"sha256,omitempty"`
 }
 
 // outputPath is the kept output of step's attempt n in run id.
@@ -162,7 +166,8 @@ func (e *engine) keepOutput(r Run, m, n int, text string, cut bool) (OutputFile,
 	if text == "" || n <= 0 {
 		return OutputFile{}, func() {}
 	}
-	o := OutputFile{Attempt: n, Size: int64(len(text)), Cut: cut}
+	sum := sha256.Sum256([]byte(text))
+	o := OutputFile{Attempt: n, Size: int64(len(text)), Cut: cut, SHA256: hex.EncodeToString(sum[:])}
 	if root == "" {
 		return o, func() {}
 	}
@@ -243,6 +248,35 @@ func (e *engine) output(r Run, step string, n int) (OutputContent, error) {
 	// changed since is read bounded and its invalid bytes replaced.
 	o := rec.Outputs[k]
 	return OutputContent{Step: r.Steps[i].ID, Attempt: n, Size: o.Size, Cut: o.Cut, Text: strings.ToValidUTF8(string(data), "�")}, nil
+}
+
+// testsRead is which tests the output of a script step names, and how each
+// ended. note says why there may be more than it holds.
+type testsRead struct {
+	results []testrun.Result
+	note    string
+}
+
+// stepTests reads the tests in the kept output of the latest attempt of
+// script step m of r, unless the file is not what Flint wrote.
+func (e *engine) stepTests(r Run, m int) testsRead {
+	rec := r.Records[m]
+	k := slices.IndexFunc(rec.Outputs, func(o OutputFile) bool { return o.Attempt == rec.Attempts && o.Kept })
+	if k < 0 {
+		return testsRead{note: "Flint kept no output of it"}
+	}
+	c, err := e.output(r, r.Steps[m].ID, rec.Attempts)
+	if err != nil {
+		return testsRead{note: err.Error()}
+	}
+	if sum := sha256.Sum256([]byte(c.Text)); hex.EncodeToString(sum[:]) != rec.Outputs[k].SHA256 {
+		return testsRead{note: "the kept output was changed"}
+	}
+	t := testsRead{results: testrun.Results(c.Text)}
+	if c.Cut {
+		t.note = "Flint kept only a part of it"
+	}
+	return t
 }
 
 // outputStep is the step whose output `flint run log` reads: step's index

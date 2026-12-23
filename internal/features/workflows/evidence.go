@@ -13,6 +13,7 @@ import (
 	"flint/internal/agenttask"
 	"flint/internal/cli"
 	"flint/internal/preview"
+	"flint/internal/testrun"
 	"flint/internal/textsafe"
 )
 
@@ -22,16 +23,17 @@ import (
 // row's state is computed from those records and the code as it is now, so
 // no text an agent writes makes a claim look checked.
 
-// The kinds of evidence: a script step, a file one leaves, a check a gate
-// declares, the agent's word.
+// The kinds of evidence: a script step, a file one leaves, a test one runs, a
+// check a gate declares, the agent's word.
 const (
 	evidenceStep  = "step"
+	evidenceTest  = "test"
 	evidenceFile  = "file"
 	evidenceCheck = "check"
 	evidenceClaim = "claim"
 )
 
-var evidenceKinds = []string{evidenceStep, evidenceFile, evidenceCheck, evidenceClaim}
+var evidenceKinds = []string{evidenceStep, evidenceFile, evidenceTest, evidenceCheck, evidenceClaim}
 
 // The states of a criterion at a gate, the first to look at first.
 const (
@@ -51,7 +53,8 @@ type Evidence struct {
 	// Criterion is its number in Run.Criteria, from 1.
 	Criterion int    `json:"criterion"`
 	Kind      string `json:"kind"`
-	// Text is the step's id, the file's path, the check's id or the claim.
+	// Text is the step's id, the file's path, the test's name, the check's id
+	// or the claim.
 	Text string `json:"text"`
 }
 
@@ -97,7 +100,7 @@ func readEvidence(s string) (Evidence, bool) {
 	s = cli.Cut(oneLine(textsafe.Plain(s)), maxEvidence)
 	word, rest, _ := strings.Cut(s, " ")
 	switch kind := strings.ToLower(strings.TrimSuffix(word, ":")); kind {
-	case evidenceStep, evidenceFile, evidenceCheck:
+	case evidenceStep, evidenceFile, evidenceTest, evidenceCheck:
 		if rest = strings.Trim(rest, "\"'*` "); rest != "" {
 			return Evidence{Kind: kind, Text: rest}, true
 		}
@@ -165,6 +168,9 @@ func criteriaBlock(r Run, m int) string {
 	if len(files) > 0 {
 		b.WriteString("- \"EVIDENCE <number>: file <path>\" names a file such a step writes that shows it. The files: " + textsafe.FenceSafe(strings.Join(files, ", ")) + "\n")
 	}
+	if len(scripts) > 0 {
+		b.WriteString("- \"EVIDENCE <number>: test <name>\" names one test that shows it, by its full name, such as TestLimit/over or limits > over 100. Only when such a step prints the name of each test it runs, as go test -v does; else name the step.\n")
+	}
 	if len(checks) > 0 {
 		b.WriteString("- \"EVIDENCE <number>: check <id>\" names a check Flint makes when the work waits for approval. You cannot add or change one. The checks:\n" + textsafe.FenceSafe(strings.Join(checks, "\n")) + "\n")
 	}
@@ -205,10 +211,19 @@ type GateEvidence struct {
 	Task string `json:"task"`
 }
 
+// sources is what the rows of a gate are judged by, besides the run.
+type sources struct {
+	// making: the gate's checks are being made now.
+	making bool
+	// code reads the code of step m's worktree against a commit.
+	code func(m int, base string) (codeRead, error)
+	// tests reads the tests in the output of script step m.
+	tests func(m int) testsRead
+}
+
 // evidenceRows is every criterion of a run that waits at a gate, those that
-// need the person first. read reads the code of step m's worktree against a
-// commit; making: the gate's checks are being made now.
-func evidenceRows(r Run, making bool, read func(m int, base string) (codeRead, error)) []GateEvidence {
+// need the person first.
+func evidenceRows(r Run, src sources) []GateEvidence {
 	out := make([]GateEvidence, 0, len(r.Criteria))
 	for i, text := range r.Criteria {
 		g := GateEvidence{Criterion: i + 1, Text: text, Index: -1, Task: r.Task}
@@ -223,7 +238,7 @@ func evidenceRows(r Run, making bool, read func(m int, base string) (codeRead, e
 			g.State, g.Claim, g.Detail = EvidenceClaimed, ev.Text, "Flint checked nothing."
 			g.show(r, by)
 		} else {
-			g.judge(r, ev, making, read)
+			g.judge(r, ev, src)
 		}
 		out = append(out, g)
 	}
@@ -262,7 +277,7 @@ func (g *GateEvidence) file(rec Record, path string) int {
 
 // judge decides the row of a step or a file an agent named, from what Flint
 // recorded of it. Only its last line says checked.
-func (g *GateEvidence) judge(r Run, ev Evidence, making bool, read func(int, string) (codeRead, error)) {
+func (g *GateEvidence) judge(r Run, ev Evidence, src sources) {
 	// Every reason names the step that chose the evidence: whether it fits
 	// the criterion is that step's word, whatever its state.
 	set := func(state, format string, a ...any) {
@@ -283,12 +298,22 @@ func (g *GateEvidence) judge(r Run, ev Evidence, making bool, read func(int, str
 			g.show(r, m)
 			g.Task, g.Check = r.workTask(m), r.Steps[m].Checks[k].ID
 			var why string
-			g.State, why, g.Answer = r.checkState(m, k, making && m == r.Current, read)
+			g.State, why, g.Answer = r.checkState(m, k, src)
 			set(g.State, "%s", why)
 		}
 		return
 	}
-	m := r.namedStep(ev)
+	var m int
+	var tests []testrun.Result
+	if ev.Kind == evidenceTest {
+		var why string
+		if m, tests, why = r.namedTest(ev.Text, src.tests); m < 0 {
+			unknown("the test %q, %s.", ev.Text, why)
+			return
+		}
+	} else {
+		m = r.namedStep(ev)
+	}
 	if m < 0 {
 		what := "a step of this run"
 		if ev.Kind == evidenceFile {
@@ -336,7 +361,13 @@ func (g *GateEvidence) judge(r Run, ev Evidence, making bool, read func(int, str
 			return
 		}
 	}
-	if why := staleCode(rec.Code, func(base string) (codeRead, error) { return read(m, base) }); why != "" {
+	for _, t := range tests {
+		if t.Status != testrun.Passed {
+			set(EvidenceMissing, "The output of %s says that %s %s.", title, testName(t), map[bool]string{true: "was skipped", false: "failed"}[t.Status == testrun.Skipped])
+			return
+		}
+	}
+	if why := staleCode(rec.Code, func(base string) (codeRead, error) { return src.code(m, base) }); why != "" {
 		set(EvidenceStale, "%s passed, but %s.", title, why)
 		return
 	}
@@ -352,7 +383,45 @@ func (g *GateEvidence) judge(r Run, ev Evidence, making bool, read func(int, str
 		set(EvidenceChecked, "%s wrote %s and passed on the code as it is now%s.%s", title, g.Path, in, look)
 		return
 	}
+	if len(tests) > 0 {
+		more := ""
+		if len(tests) > 1 {
+			more = fmt.Sprintf(" (%d tests of that name)", len(tests))
+		}
+		set(EvidenceChecked, "%s passed on the code as it is now%s, and its output says that %s passed%s.", title, in, testName(tests[0]), more)
+		return
+	}
 	set(EvidenceChecked, "%s passed on the code as it is now%s.", title, in)
+}
+
+// testName is a test's name in a reason, quoted: the code under test chose it.
+func testName(t testrun.Result) string {
+	return strconv.Quote(cli.Cut(oneLine(strings.Join(t.Parts, " > ")), gateName))
+}
+
+// namedTest is the script step before the gate whose output lists the test
+// an agent named, the last one first, and its results there. m is -1 when no
+// step does; why says so.
+func (r Run) namedTest(name string, read func(int) testsRead) (m int, tests []testrun.Result, why string) {
+	listed, notes := false, ""
+	for i := min(r.Current, len(r.Steps)) - 1; i >= 0; i-- {
+		s := r.Steps[i]
+		if out := r.stepOutcome(s.ID); s.Kind != KindScript || out != OutcomePassed && out != OutcomeContinued {
+			continue
+		}
+		t := read(i)
+		if named := testrun.Named(t.results, name); len(named) > 0 {
+			return i, named, ""
+		}
+		listed = listed || len(t.results) > 0
+		if t.note != "" {
+			notes += fmt.Sprintf(" (%s: %s)", cli.Cut(s.Title, gateName), t.note)
+		}
+	}
+	if !listed {
+		return -1, nil, "but no script step before this approval lists its tests in its output, as go test -v does" + notes
+	}
+	return -1, nil, "which no script step before this approval lists in its output" + notes
 }
 
 // namedCheck is the gate and the place in it of the check an agent named: the
@@ -377,13 +446,13 @@ func (r Run) namedCheck(name string) (m, k int) {
 	return -1, -1
 }
 
-// checkState is what check k of the gate m is worth now, and why. making:
-// Flint is making it. Only a query's line and the last one say checked.
-func (r Run) checkState(m, k int, making bool, read func(int, string) (codeRead, error)) (state, why, answer string) {
+// checkState is what check k of the gate m is worth now, and why. Only
+// a query's line and the last one say checked.
+func (r Run) checkState(m, k int, src sources) (state, why, answer string) {
 	c := r.Steps[m].Checks[k]
 	i := slices.IndexFunc(r.Records[m].Checks, func(o CheckResult) bool { return o.ID == c.ID })
 	switch {
-	case making:
+	case src.making && m == r.Current:
 		return EvidenceMissing, "Flint is making this check.", ""
 	case i < 0:
 		return EvidenceMissing, "Flint has not made this check.", ""
@@ -397,7 +466,7 @@ func (r Run) checkState(m, k int, making bool, read func(int, string) (codeRead,
 	case res.Why != "":
 		return EvidenceMissing, "Not as expected: " + res.Why + ".", res.Answer
 	}
-	if stale := staleCode(res.Code, func(base string) (codeRead, error) { return read(m, base) }); stale != "" {
+	if stale := staleCode(res.Code, func(base string) (codeRead, error) { return src.code(m, base) }); stale != "" {
 		return EvidenceStale, "It was as expected, but " + stale + ".", res.Answer
 	}
 	if c.Kind == checkQuery {
@@ -484,8 +553,8 @@ func (a *API) evidence(ctx context.Context, r Run) ([]GateEvidence, []GateCheck)
 		}
 		return got.code, got.err
 	}
-	making := a.engine.checkingNow(r.ID)
-	return evidenceRows(r, making, read), checkRows(r, making, read)
+	src := sources{making: a.engine.checkingNow(r.ID), code: read, tests: func(m int) testsRead { return a.engine.stepTests(r, m) }}
+	return evidenceRows(r, src), checkRows(r, src)
 }
 
 // GateCheck is one check of the gate a run waits at.
@@ -505,15 +574,15 @@ type GateCheck struct {
 }
 
 // checkRows is every check of the gate r waits at, in the file's order.
-func checkRows(r Run, making bool, read func(m int, base string) (codeRead, error)) []GateCheck {
+func checkRows(r Run, src sources) []GateCheck {
 	out := []GateCheck{}
 	for k, c := range r.Steps[r.Current].Checks {
 		g := GateCheck{ID: c.ID, Title: c.Name, Expects: c.expects(), File: c.File}
 		if c.On != "" {
 			g.File += " on " + c.On
 		}
-		g.State, g.Detail, g.Answer = r.checkState(r.Current, k, making, read)
-		g.Asks = !making && slices.ContainsFunc(r.Records[r.Current].Checks, func(o CheckResult) bool { return o.ID == c.ID && o.Asks })
+		g.State, g.Detail, g.Answer = r.checkState(r.Current, k, src)
+		g.Asks = !src.making && slices.ContainsFunc(r.Records[r.Current].Checks, func(o CheckResult) bool { return o.ID == c.ID && o.Asks })
 		out = append(out, g)
 	}
 	return out

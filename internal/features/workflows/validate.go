@@ -334,7 +334,7 @@ func validRecord(rec Record) error {
 	last := 0
 	for _, o := range rec.Outputs {
 		// Oldest first: increasing attempts, none past the record's.
-		if o.Attempt <= last || o.Attempt > rec.Attempts || o.Size < 0 || o.Size > maxOutputFile {
+		if o.Attempt <= last || o.Attempt > rec.Attempts || o.SHA256 != "" && !sha256Hex.MatchString(o.SHA256) || o.Size < 0 || o.Size > maxOutputFile {
 			return errors.New("invalid output")
 		}
 		last = o.Attempt

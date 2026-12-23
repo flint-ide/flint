@@ -129,10 +129,14 @@ func TestTruncateAndClip(t *testing.T) {
 }
 
 func TestToolResultText(t *testing.T) {
-	if toolResultText(nil) != "" || toolResultText(json.RawMessage(`{"weird":1}`)) != "" {
+	resultText := func(raw string) string {
+		text, _ := toolResultText(json.RawMessage(raw))
+		return text
+	}
+	if resultText("") != "" || resultText(`{"weird":1}`) != "" {
 		t.Error("unexpected text for empty/odd content")
 	}
-	if got := toolResultText(json.RawMessage(`[{"type":"text","text":"a"},{"type":"other"},{"type":"text","text":"b"}]`)); got != "a\nb" {
+	if got := resultText(`[{"type":"text","text":"a"},{"type":"other"},{"type":"text","text":"b"}]`); got != "a\nb" {
 		t.Errorf("got %q", got)
 	}
 }
@@ -163,6 +167,36 @@ func TestBuildUserMessage(t *testing.T) {
 	data, _ := json.Marshal(msg)
 	if !strings.Contains(string(data), `"parent_tool_use_id":null`) || !strings.Contains(string(data), `"session_id":""`) {
 		t.Errorf("wire shape = %s", data)
+	}
+}
+
+func TestImagesInAUserMessage(t *testing.T) {
+	pic := agentsession.Attachment{Path: "a.png", Image: &agentsession.Image{Mime: "image/png", Data: []byte("png")}}
+	const block = `{"type":"image","source":{"type":"base64","media_type":"image/png","data":"cG5n"}}`
+	for text, want := range map[string]string{
+		"look": `[{"type":"text","text":"look"},` + block + `]`,
+		"":     `[` + block + `]`,
+	} {
+		msg, err := buildUserMessage(text, []agentsession.Attachment{pic})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := json.Marshal(msg.Message.Content); string(got) != want {
+			t.Errorf("%q: content = %s, want %s", text, got, want)
+		}
+	}
+	// A picture whose bytes were lost on the way is an error, not a message without it.
+	if _, err := buildUserMessage("look", []agentsession.Attachment{{Path: "a.png", Image: &agentsession.Image{ID: "x"}}}); err == nil {
+		t.Error("a picture without its data was left out silently")
+	}
+}
+
+func TestImagesOfAToolResult(t *testing.T) {
+	text, images := toolResultText(json.RawMessage(`[{"type":"text","text":"shot"},
+		{"type":"image","source":{"type":"base64","media_type":"image/png","data":"cG5n"}},
+		{"type":"image","source":{"type":"url","url":"https://example.com/a.png"}}]`))
+	if text != "shot\n[image]\n[image]" || len(images) != 1 || string(images[0].Data) != "png" {
+		t.Errorf("text %q, images %+v", text, images)
 	}
 }
 

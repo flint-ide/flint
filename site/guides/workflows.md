@@ -197,6 +197,8 @@ A script step is also what Flint checks your [acceptance criteria](#see-the-evid
 
 ### See a screenshot at the approval
 
+A ready recipe with the project's own Playwright, step by step: [Get screenshots at the approval](../how-to/screenshots-at-the-approval.md).
+
 Let the script step that takes the screenshot leave it: `artifacts: shots/limit.png` ([Ask a step for a file](#ask-a-step-for-a-file)). When an agent names it as evidence for a criterion (`file shots/limit.png`), the picture is in that criterion's row. Click it to see it large, and once more for its actual size.
 
 Flint knows which step made the picture and on which code. Whether it shows what it should is yours to judge. An SVG, WebP or BMP appears after you click **Show**. A file may have up to 1 MiB unless you raise **`workflows.artifactMaxKiB`**.

@@ -324,6 +324,10 @@ func (a *App) promptChat(id, text string, attachments []as.Attachment, fromWeb b
 	if err := a.usageGate(id); err != nil {
 		return err
 	}
+	attachments, err := a.withImages(id, attachments)
+	if err != nil {
+		return err
+	}
 	busy := a.agents.Busy(id)
 	charged := false
 	if fromWeb {
@@ -353,7 +357,7 @@ func (a *App) promptChat(id, text string, attachments []as.Attachment, fromWeb b
 		a.orch.Prompted(id)
 	}
 	a.notePrompt(id, text)
-	err := a.agents.Prompt(id, text, attachments)
+	err = a.agents.Prompt(id, text, attachments)
 	if err != nil && charged {
 		a.orchGrants.refundTurn(id)
 	}

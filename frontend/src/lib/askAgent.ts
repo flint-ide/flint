@@ -1,6 +1,7 @@
 import { useEditor } from '../store/editor'
 import { activeRoot, rootFor } from '../store/activeRoot'
 import { chatTabId, useAgentChat } from '../store/agentChat'
+import { attachPath } from '../store/chatImages'
 import { useAgent } from '../store/agent'
 import { showToast } from '../store/dialog'
 import type { Attachment } from './agentReducer'
@@ -47,7 +48,10 @@ export async function askAgent({ prompt: raw, attachments: rawAttachments = [], 
   const session = store.sessions[id]
   if (!session) return null
   store.setDraft(id, appendToDraft(session.draft, prompt))
-  attachments.forEach((a) => store.attach(id, a))
+  for (const a of attachments) {
+    if (a.text === undefined && !a.startLine) await attachPath(id, a.path) // an image goes as one
+    else store.attach(id, a)
+  }
   useEditor.getState().setActive(chatTabId(id))
   if (!send) return id
   if (session.chat.busy) showToast(`${session.agent} is still working — your message waits in the draft`)

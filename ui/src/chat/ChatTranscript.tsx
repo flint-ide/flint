@@ -34,6 +34,16 @@ export function ChatTranscript({ follow, busy, children, className, 'aria-label'
     })
   }, [follow])
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
+  // The message box grows with its attachments and takes the room from here: the last line stays in view.
+  useEffect(() => {
+    const el = scroller.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const resized = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight
+    })
+    resized.observe(el)
+    return () => resized.disconnect()
+  }, [])
 
   return (
     <div

@@ -170,6 +170,16 @@ func (a *App) pickSaveFile(title, filename string) (string, error) {
 // eventFilesDropped carries folders and files dragged into the window.
 const eventFilesDropped = "files:dropped"
 
+// chatDropAttribute marks a chat's message box in the page, with the chat's id.
+const chatDropAttribute = "data-chat-drop"
+
+// FilesDropped is the payload of "files:dropped".
+type FilesDropped struct {
+	Paths []DroppedPath `json:"paths"`
+	// Chat is the chat on whose message box they were dropped, "" elsewhere.
+	Chat string `json:"chat"`
+}
+
 // DroppedPath is one path dragged from Finder.
 type DroppedPath struct {
 	Path string `json:"path"`

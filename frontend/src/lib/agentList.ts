@@ -8,7 +8,7 @@
 // reducer built from the same session events onto the same rules (agenttask.Next).
 import type { ChatState } from './agentReducer'
 import type { TaskView } from './agentTasks'
-import { folderName } from './paths'
+import { basename, folderName } from './paths'
 
 export type AgentRunState = 'waiting' | 'failed' | 'finished-unseen' | 'working' | 'queued' | 'idle'
 
@@ -61,7 +61,7 @@ const MAX_TITLE = 60
 /** What a chat is about: its first message on one line. */
 export function chatTitle(chat: ChatState): string {
   const first = chat.items.find((it) => it.type === 'user')
-  const text = first?.type === 'user' ? first.text.replace(/\s+/g, ' ').trim() : ''
+  const text = first?.type === 'user' ? first.text.replace(/\s+/g, ' ').trim() || basename(first.attachments[0]?.path ?? '') : ''
   if (!text) return 'New chat'
   return text.length > MAX_TITLE ? `${text.slice(0, MAX_TITLE - 1)}…` : text
 }

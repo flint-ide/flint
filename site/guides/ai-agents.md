@@ -225,6 +225,8 @@ Open chats are part of the window's session. After a restart you see the transcr
 | `⌘L` in an editor | The selection, or the current file when nothing is selected |
 | `⌘L` in a terminal, or right-click ▸ **Send to agent** | The selected output, as a code block |
 | **＋ current file** in the chat | The file open in the editor |
+| `@` in the message box | A file of the folder |
+| Paste, drop or **image** in the message box | [Images](#images) |
 | File tree ▸ **Add to Agent Chat** | The file |
 | **Fix with agent** on a language server problem | Path, line and column, severity, source, message and the surrounding lines |
 | **Fix all N in file** (`⌥⇧⌘L`) | Every problem in the file |
@@ -238,6 +240,26 @@ Open chats are part of the window's session. After a restart you see the transcr
 Context goes to the chat of the folder it belongs to: the active or most recently used chat there, or a new chat with the default agent if there is none. It lands in the draft so you can add your own words before sending. `⌥`-click sends it immediately. Each action has a palette command you can bind a key to in Settings ▸ Keybindings.
 
 Everything Flint adds to the draft this way is redacted first, in one place: tokens, keys, passwords and your home folder are replaced, and from a credentials file (`.env`, keys, kubeconfig) only the path goes along. If redaction fails, nothing is added. What you type yourself is left alone.
+
+### Images
+
+Show the agent what you see: a screenshot of the bug, a mock-up, a photo of a sketch. In an agent chat:
+
+- **Paste** it with `⌘V` (`Ctrl+V`). When the clipboard also holds text, as from a spreadsheet, the text is pasted.
+- **Drop** image files on the message box. Anywhere else in the window a dropped file opens in a tab.
+- Click **image** and choose files.
+- Attach an image of the project as you attach any file: `@`, **＋ current file**, or **Add to Agent Chat** in the file tree.
+
+It appears small above the message box, with ✕ to remove it. You can send images without any text. In the transcript, click one to see it large, and again for its actual size. They are still there after a restart. An image that a tool of the agent returned, such as a screenshot or an image file it read, is in the tool call's details.
+
+- **Formats:** PNG, JPEG, GIF and WebP, told by the content of the file and not by its name. SVG is text to an agent: attach it as a file.
+- **Size:** up to 10 images per message. A large one is scaled down to 2000 pixels on its longer side, and the message box says so. An animation that is scaled down keeps its first frame only.
+- **Metadata is removed:** EXIF with its GPS position, comments and the like. What the picture *shows* goes to your AI provider as it is. Flint cannot redact it, so look for passwords and personal data before you send a screenshot.
+- **Which agents:** Claude Code takes images. So does Codex, unless the model it uses reads only text, and any [ACP agent](#other-agents-acp) that says it does. For the others the message box says so as soon as you attach one, or, in a chat restored after a restart, when you send the message. The message then stays in the box; it is never sent without its image. An image file of the project is attached by its name instead.
+
+Flint keeps the images of open chats in a private folder of its own and deletes them when you close the chat ([Files and data](../reference/files-and-data.md)). They are not sent to a chat in a [remote workspace](../how-to/work-on-a-remote-machine.md): put the file in the project on that machine and name it in the message.
+
+To have screenshots of *your app* in front of you when you approve a workflow run, see [Get screenshots at the approval](../how-to/screenshots-at-the-approval.md).
 
 ## Prompt library
 

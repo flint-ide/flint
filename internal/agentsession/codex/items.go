@@ -201,29 +201,46 @@ func fillToolInvocation(tc *agentsession.ToolCall, it threadItem) {
 	}
 	tc.Input = prettyJSON(it.Arguments)
 	var texts []string
-	if it.Result != nil {
-		texts = textContent(it.Result.Content)
+	for _, items := range [][]json.RawMessage{it.resultContent(), it.ContentItems} {
+		more, images := blockContent(items)
+		texts, tc.Images = append(texts, more...), append(tc.Images, images...)
 	}
-	texts = append(texts, textContent(it.ContentItems)...)
 	if it.ItemError != nil && it.ItemError.Message != "" {
 		texts = append(texts, it.ItemError.Message)
 	}
 	tc.Output = truncateOutput(strings.Join(texts, "\n"))
 }
 
-// textContent extracts the text of MCP content blocks / dynamic tool items.
-func textContent(items []json.RawMessage) []string {
-	var out []string
+// blockContent extracts the text and the images of MCP content blocks
+// (base64) and dynamic tool items (a data URL; never an address to load).
+func blockContent(items []json.RawMessage) (texts []string, images []agentsession.Image) {
 	for _, raw := range items {
 		var block struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
+			Type     string `json:"type"`
+			Text     string `json:"text"`
+			Data     string `json:"data"`
+			ImageURL string `json:"imageUrl"`
 		}
-		if json.Unmarshal(raw, &block) == nil && block.Text != "" {
-			out = append(out, block.Text)
+		if json.Unmarshal(raw, &block) != nil {
+			continue
+		}
+		if block.Text != "" {
+			texts = append(texts, block.Text)
+		}
+		data := ""
+		switch block.Type {
+		case "image":
+			data = block.Data
+		case "inputImage":
+			if head, rest, ok := strings.Cut(block.ImageURL, ";base64,"); ok && strings.HasPrefix(head, "data:image/") {
+				data = rest
+			}
+		}
+		if img, ok := agentsession.ToolImage(data); ok {
+			images = append(images, img)
 		}
 	}
-	return out
+	return texts, images
 }
 
 func prettyJSON(raw json.RawMessage) string {

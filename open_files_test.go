@@ -64,7 +64,7 @@ func TestOpenFilesWaitsForTheFrontendThenEmits(t *testing.T) {
 	}
 
 	a.openFiles([]string{second})
-	want := []any{[]DroppedPath{{Path: second}}}
+	want := []any{FilesDropped{Paths: []DroppedPath{{Path: second}}}}
 	if !reflect.DeepEqual(emitted, want) {
 		t.Fatalf("emitted = %+v, want %+v", emitted, want)
 	}

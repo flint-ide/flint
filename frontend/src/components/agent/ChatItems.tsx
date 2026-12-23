@@ -5,6 +5,8 @@ import { formatCost, formatTokens, hasUsage, usageTooltip } from '../../lib/usag
 import { countLines, previewLines, useHunks } from '../../lib/editDiff'
 import { useEditor } from '../../store/editor'
 import { relativeTo } from '../../lib/paths'
+import { withoutImageMarks } from '../../lib/chatImages'
+import { ChatImage } from './ChatImage'
 
 // The transcript's items bound to Flint's data and stores; the look is the kit's (ui/src/chat).
 // memo: streaming appends to one item; the rest must not re-render.
@@ -12,7 +14,9 @@ import { relativeTo } from '../../lib/paths'
 /** One tool call as a compact row; click to see input, output and diffs. */
 export const ToolCallRow = memo(function ToolCallRow({ call, root, live }: { call: ToolCallData; root: string; live: boolean }) {
   const hasDiffs = (call.diffs?.length ?? 0) > 0
-  const hasDetails = !!(call.input || call.output || hasDiffs)
+  const images = call.images ?? []
+  const output = images.length > 0 ? withoutImageMarks(call.output) : call.output
+  const hasDetails = !!(call.input || call.output || hasDiffs || images.length > 0)
   return (
     <ToolCall
       kind={call.kind}
@@ -26,7 +30,14 @@ export const ToolCallRow = memo(function ToolCallRow({ call, root, live }: { cal
         <>
           {call.diffs?.map((d) => <DiffPreview key={d.path} diff={d} root={root} />)}
           {call.input && !hasDiffs && <ToolCallOutput>{call.input}</ToolCallOutput>}
-          {call.output && <ToolCallOutput muted>{call.output}</ToolCallOutput>}
+          {output && <ToolCallOutput muted>{output}</ToolCallOutput>}
+          {images.length > 0 && (
+            <div className="fui-chat-chips">
+              {images.map((image, i) => (
+                <ChatImage key={i} image={image} name={call.title || 'image'} />
+              ))}
+            </div>
+          )}
         </>
       )}
     </ToolCall>

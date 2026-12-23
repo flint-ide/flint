@@ -4,6 +4,7 @@ package acpdriver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -187,13 +188,63 @@ func TestMCPServersInNewSession(t *testing.T) {
 
 func TestPromptBlocksWithoutEmbeddedContext(t *testing.T) {
 	att := []as.Attachment{{Path: "/p/a.go", Text: "x := 1", StartLine: 3, EndLine: 4}, {Path: "/p/b.go"}}
-	embedded := promptBlocks("hi", att, true)
+	embedded, _ := promptBlocks("hi", att, true)
 	if embedded[1].Type != "resource" || embedded[2].Type != "resource_link" {
 		t.Errorf("with embedded context: %+v", embedded)
 	}
-	plain := promptBlocks("hi", att, false)
+	plain, _ := promptBlocks("hi", att, false)
 	if plain[1].Type != "text" || plain[1].Text != "/p/a.go (lines 3–4):\nx := 1" {
 		t.Errorf("without embedded context: %+v", plain[1])
+	}
+}
+
+func TestImages(t *testing.T) {
+	pic := []as.Attachment{{Path: "a.png", Image: &as.Image{Mime: "image/png", Data: []byte("png")}}}
+	d := New(fakeOpts(t, ""))
+	defer d.Close()
+	rec := &recorder{}
+	info, err := d.Start(testCtx(t), t.TempDir(), rec.sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if why := d.RefusesImages(testCtx(t), info.ID); why != "" {
+		t.Errorf("refused by an agent that takes images: %s", why)
+	}
+	if _, err := d.Prompt(testCtx(t), info.ID, "", pic); err != nil {
+		t.Fatal(err)
+	}
+	rec.mu.Lock()
+	var said string
+	for _, e := range rec.events {
+		if e.Kind == as.KindMessageChunk {
+			said += e.Text
+		}
+	}
+	rec.mu.Unlock()
+	if said != "image:image/png:cG5n" {
+		t.Errorf("the agent got %q", said)
+	}
+	if _, err := promptBlocks("hi", []as.Attachment{{Path: "a.png", Image: &as.Image{ID: "x"}}}, true); err == nil {
+		t.Error("a picture without its data was left out silently")
+	}
+
+	plain := New(fakeOpts(t, acptest.ModeTextOnly))
+	defer plain.Close()
+	info, err = plain.Start(testCtx(t), t.TempDir(), rec.sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if why := plain.RefusesImages(testCtx(t), info.ID); why != "fake takes no images" {
+		t.Errorf("RefusesImages = %q", why)
+	}
+}
+
+func TestToolCallImages(t *testing.T) {
+	tc := toolCallFromRaw(json.RawMessage(`{"toolCallId":"1","content":[
+		{"type":"content","content":{"type":"text","text":"shot"}},
+		{"type":"content","content":{"type":"image","mimeType":"image/png","data":"cG5n"}}]}`))
+	if tc.Output != "shot" || len(tc.Images) != 1 || string(tc.Images[0].Data) != "png" {
+		t.Errorf("call = %+v", tc)
 	}
 }
 

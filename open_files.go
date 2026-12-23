@@ -34,7 +34,7 @@ func (a *App) openFiles(paths []string) {
 	}
 	a.opened.mu.Unlock()
 	if dropped := droppedPaths(paths); len(dropped) > 0 {
-		a.emit(eventFilesDropped, dropped)
+		a.emit(eventFilesDropped, FilesDropped{Paths: dropped})
 	}
 }
 

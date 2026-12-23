@@ -12,6 +12,7 @@ const maxOutput = 16 << 10
 type contentBlock struct {
 	Type string `json:"type"`
 	Text string `json:"text"`
+	Data string `json:"data"` // image, as base64
 }
 
 // toolCallContent is ToolCallContent: {type:"content",content} | {type:"diff",path,oldText,newText}.
@@ -103,8 +104,14 @@ func toolCallFromRaw(raw json.RawMessage) as.ToolCall {
 			}
 			tc.Diffs = append(tc.Diffs, d)
 		case "content":
-			if c.Content != nil && c.Content.Type == "text" {
+			switch {
+			case c.Content == nil:
+			case c.Content.Type == "text":
 				out.WriteString(c.Content.Text)
+			case c.Content.Type == "image":
+				if img, ok := as.ToolImage(c.Content.Data); ok {
+					tc.Images = append(tc.Images, img)
+				}
 			}
 		}
 	}

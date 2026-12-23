@@ -4,6 +4,7 @@ export { ChatChangedFiles, type ChatChangedFilesProps, ChatComposer, type ChatCo
 export { ChatCodeBlock, ChatMarkdown } from './ChatMarkdown'
 export { ChatPermission, type ChatPermissionOption, type ChatPermissionProps } from './ChatPermission'
 export { ChatPlan, type ChatPlanEntry, type ChatPlanProps } from './ChatPlan'
+export { ChatThumb, type ChatThumbProps } from './ChatThumb'
 export {
   ChatMessage,
   type ChatMessageProps,

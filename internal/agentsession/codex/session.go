@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -40,8 +41,11 @@ type session struct {
 	usageKnown bool
 	ctxLast    int // input tokens of the latest model call (context fill)
 	ctxWin     int // model context window, 0 when not reported
-	exited     bool
-	exitErr    error
+	model      string
+	// noImages is the answer of refusesImages, once Codex gave one.
+	noImages *string
+	exited   bool
+	exitErr  error
 }
 
 // turn is the state of the running prompt turn.
@@ -132,16 +136,63 @@ func (s *session) handshake(ctx context.Context, opts Options, resumeID string, 
 	}
 	id := res.Thread.ID
 	s.sid.Store(&id)
+	s.mu.Lock()
+	s.model = res.Model
+	s.mu.Unlock()
 	return agentsession.SessionInfo{ID: id, Agent: "codex", Model: res.Model, Cwd: s.cwd}, nil
+}
+
+// maxModelPages bounds how far refusesImages reads the model list.
+const maxModelPages = 10
+
+// refusesImages asks Codex whether the thread's model reads pictures: for one
+// that does not, Codex itself would leave them out of the message without a
+// word to Flint. A model Codex does not list, or lists without its input
+// kinds (an older Codex), gets the pictures, as Codex gives them to it.
+func (s *session) refusesImages(ctx context.Context) string {
+	s.mu.Lock()
+	model, known := s.model, s.noImages
+	s.mu.Unlock()
+	if known != nil {
+		return *known
+	}
+	why := ""
+	c := s.conn()
+	if c == nil {
+		return ""
+	}
+	params := modelListParams{Limit: 100, IncludeHidden: true}
+	for range maxModelPages {
+		var res modelListResponse
+		if err := c.call(ctx, methodModelList, params, &res); err != nil {
+			return "" // asked again with the next picture
+		}
+		for _, m := range res.Data {
+			if (m.Model == model || m.ID == model) && len(m.InputModalities) > 0 && !slices.Contains(m.InputModalities, "image") {
+				why = "Codex's model " + model + " takes no images"
+			}
+		}
+		if params.Cursor = res.NextCursor; params.Cursor == "" {
+			break
+		}
+	}
+	s.mu.Lock()
+	s.noImages = &why
+	s.mu.Unlock()
+	return why
 }
 
 // prompt runs one turn and blocks until it ends.
 func (s *session) prompt(ctx context.Context, text string, atts []agentsession.Attachment) (string, error) {
+	input, err := buildInput(text, atts)
+	if err != nil {
+		return "", err
+	}
 	t, err := s.beginTurn()
 	if err != nil {
 		return "", err
 	}
-	params := turnStartParams{ThreadID: s.threadID(), Input: buildInput(text, atts)}
+	params := turnStartParams{ThreadID: s.threadID(), Input: input}
 	var res turnStartResponse
 	callCtx, cancel := context.WithTimeout(context.Background(), turnStartTimeout)
 	err = s.conn().call(callCtx, methodTurnStart, params, &res)

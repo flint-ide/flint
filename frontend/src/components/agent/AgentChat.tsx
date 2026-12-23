@@ -19,10 +19,12 @@ import {
   type MentionItem,
   useMentionPicker,
 } from '@flint-ide/ui'
-import { Plus, Square } from '@flint-ide/ui/icons'
+import { Image, Plus, Square } from '@flint-ide/ui/icons'
 import { Workspace } from '../../api/backend'
-import { useAgentChat, type ChatSession } from '../../store/agentChat'
-import { editedFiles } from '../../lib/agentReducer'
+import { canSend, useAgentChat, type ChatSession } from '../../store/agentChat'
+import { attachImages, attachPath } from '../../store/chatImages'
+import { IMAGE_ACCEPT, pastedImages } from '../../lib/chatImages'
+import { editedFiles, type Attachment } from '../../lib/agentReducer'
 import { totalsOf } from '../../lib/usage'
 import { FILE_MENTION_LIMIT, fileMentionItems } from '../../lib/fileMentions'
 import { FileIcon } from '../icons/FileIcon'
@@ -30,6 +32,7 @@ import { focusSoon } from '../../lib/focusSoon'
 import { useEditor } from '../../store/editor'
 import { useWorkspace } from '../../store/workspace'
 import { rootOf } from '../../lib/workspaceRoots'
+import { ChatImage, DraftImage } from './ChatImage'
 import { FileLink, PermissionCard, ToolCallRow, UsageLine, ChatUsage } from './ChatItems'
 import { Dropdown, type DropdownItem } from '../ui/Dropdown'
 import { BudgetWarning } from './BudgetWarning'
@@ -68,11 +71,11 @@ export const AgentChat = memo(function AgentChat({ session, active }: { session:
   const respond = useAgentChat((s) => s.respond)
   const setDraft = useAgentChat((s) => s.setDraft)
   const detach = useAgentChat((s) => s.detach)
-  const attach = useAgentChat((s) => s.attach)
   // Paths are shown relative to the chat's own workspace folder.
   const root = useWorkspace((s) => rootOf(s.roots, session.cwd)) ?? session.cwd
   const [showThoughts, setShowThoughts] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
+  const imagePicker = useRef<HTMLInputElement>(null)
   const picker = usePromptPicker(session, input)
   // "@" lists the folder's files; picking one attaches it and takes the typed "@query" out of the message.
   const findFiles = useCallback(
@@ -88,7 +91,7 @@ export const AgentChat = memo(function AgentChat({ session, active }: { session:
     onChange: (text) => setDraft(session.id, text),
     search: findFiles,
     onSelect: (item) => {
-      attach(session.id, { path: item.id })
+      void attachPath(session.id, item.id)
       return ''
     },
     ref: input,
@@ -104,7 +107,7 @@ export const AgentChat = memo(function AgentChat({ session, active }: { session:
   const attachActiveFile = () => {
     const { tabs, activeId } = useEditor.getState()
     const tab = tabs.find((t) => t.id === activeId)
-    if (tab?.kind === 'file') attach(session.id, { path: tab.path })
+    if (tab?.kind === 'file') void attachPath(session.id, tab.path)
   }
 
   // Shown only between turns: no need to rescan the transcript for every streamed token.
@@ -167,14 +170,18 @@ export const AgentChat = memo(function AgentChat({ session, active }: { session:
                   from={it.from}
                   attachments={
                     it.attachments.length > 0 &&
-                    it.attachments.map((a, j) => (
-                      <Badge key={j} color="grey" badgeStyle="light_border" size="sm">
-                        {label(a, root)}
-                      </Badge>
-                    ))
+                    it.attachments.map((a, j) =>
+                      a.image ? (
+                        <ChatImage key={j} image={a.image} name={a.path} />
+                      ) : (
+                        <Badge key={j} color="grey" badgeStyle="light_border" size="sm">
+                          {label(a, root)}
+                        </Badge>
+                      ),
+                    )
                   }
                 >
-                  <ChatMarkdown text={it.text} />
+                  {it.text && <ChatMarkdown text={it.text} />}
                 </ChatMessage>
               )
             case 'assistant':
@@ -224,65 +231,99 @@ export const AgentChat = memo(function AgentChat({ session, active }: { session:
           ))}
         </ChatChangedFiles>
       )}
-      <ChatComposer
-        attachments={
-          session.attachments.length > 0 &&
-          session.attachments.map((a, i) => (
-            <Badge key={i} color="grey" badgeStyle="light_border" size="sm" onRemove={() => detach(session.id, i)} removeLabel="Remove attachment">
-              {label(a, root)}
-            </Badge>
-          ))
-        }
-        {...mention.textareaProps}
-        above={
-          <>
-            {picker.element}
-            <MentionPicker picker={mention} anchor={input} emptyText="No matching files" />
-          </>
-        }
-        placeholder={chat.busy ? `${session.agent} is working… (Esc to stop)` : `Message ${session.agent} (Enter to send, ${isMac() ? '⇧Enter' : 'Shift+Enter'} newline, / for prompts, @ for files)`}
-        spellCheck={false}
-        onKeyDown={(e) => {
-          if (mention.onKeyDown(e)) return
-          if (picker.onKeyDown(e)) return
-          const ime = isImeKey({ key: e.key, keyCode: e.keyCode, isComposing: e.nativeEvent.isComposing })
-          if (e.key === 'Enter' && !e.shiftKey && !ime) {
-            e.preventDefault()
-            void send(session.id)
-          } else if (e.key === 'Escape' && chat.busy) {
-            e.preventDefault()
-            cancel(session.id)
+      <div
+        className="chat-box"
+        data-file-drop-target
+        data-chat-drop={session.id}
+        // Where the window's own drop has no paths (WebView2 hands both: the same picture is attached once).
+        onDrop={(e) => void attachImages(session.id, [...e.dataTransfer.files].filter((f) => f.type.startsWith('image/')))}
+      >
+        <ChatComposer
+          attachments={
+            session.attachments.length > 0 &&
+            session.attachments.map((a, i) =>
+              a.image ? (
+                <DraftImage key={a.image.id} image={a.image} name={a.path} onRemove={() => detach(session.id, i)} />
+              ) : (
+                <Badge key={i} color="grey" badgeStyle="light_border" size="sm" onRemove={() => detach(session.id, i)} removeLabel="Remove attachment">
+                  {label(a, root)}
+                </Badge>
+              ),
+            )
           }
-        }}
-        toolbar={
-          <>
-            <Button variant="ghost" size="sm" onClick={attachActiveFile} title={`Attach the file open in the editor (${formatKeys('Mod+L')} attaches the selection)`}>
-              <Plus data-icon="inline-start" />
-              current file
-            </Button>
-            <ContextMeter used={totals.contextTokens} limit={totals.contextWindow} />
-          </>
-        }
-        actions={
-          chat.busy ? (
-            <Button variant="destructive" size="sm" onClick={() => cancel(session.id)}>
-              <Square data-icon="inline-start" />
-              Stop
-            </Button>
-          ) : (
-            <Button variant="primary" size="sm" disabled={!session.draft.trim()} onClick={() => void send(session.id)}>
-              Send
-            </Button>
-          )
-        }
-      />
+          note={session.imageNotes?.length ? session.imageNotes.map((n) => <div key={n}>{n}</div>) : null}
+          {...mention.textareaProps}
+          onPaste={(e) => {
+            const images = pastedImages([...e.clipboardData.files], e.clipboardData.getData('text/plain'))
+            if (images.length === 0) return
+            e.preventDefault()
+            void attachImages(session.id, images)
+          }}
+          above={
+            <>
+              {picker.element}
+              <MentionPicker picker={mention} anchor={input} emptyText="No matching files" />
+            </>
+          }
+          placeholder={chat.busy ? `${session.agent} is working… (Esc to stop)` : `Message ${session.agent} (Enter to send, ${isMac() ? '⇧Enter' : 'Shift+Enter'} newline, / for prompts, @ for files)`}
+          spellCheck={false}
+          onKeyDown={(e) => {
+            if (mention.onKeyDown(e)) return
+            if (picker.onKeyDown(e)) return
+            const ime = isImeKey({ key: e.key, keyCode: e.keyCode, isComposing: e.nativeEvent.isComposing })
+            if (e.key === 'Enter' && !e.shiftKey && !ime) {
+              e.preventDefault()
+              void send(session.id)
+            } else if (e.key === 'Escape' && chat.busy) {
+              e.preventDefault()
+              cancel(session.id)
+            }
+          }}
+          toolbar={
+            <>
+              <Button variant="ghost" size="sm" onClick={attachActiveFile} title={`Attach the file open in the editor (${formatKeys('Mod+L')} attaches the selection)`}>
+                <Plus data-icon="inline-start" />
+                current file
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => imagePicker.current?.click()} title={`Attach images (or paste them with ${formatKeys('Mod+V')}, or drop them here)`}>
+                <Image data-icon="inline-start" />
+                image
+              </Button>
+              <input
+                ref={imagePicker}
+                type="file"
+                accept={IMAGE_ACCEPT}
+                multiple
+                hidden
+                onChange={(e) => {
+                  void attachImages(session.id, [...(e.target.files ?? [])])
+                  e.target.value = '' // the same file can be picked again
+                }}
+              />
+              <ContextMeter used={totals.contextTokens} limit={totals.contextWindow} />
+            </>
+          }
+          actions={
+            chat.busy ? (
+              <Button variant="destructive" size="sm" onClick={() => cancel(session.id)}>
+                <Square data-icon="inline-start" />
+                Stop
+              </Button>
+            ) : (
+              <Button variant="primary" size="sm" disabled={!canSend(session)} onClick={() => void send(session.id)}>
+                Send
+              </Button>
+            )
+          }
+        />
+      </div>
     </ChatView>
   )
 })
 
 const NONE: string[] = []
 
-function label(a: { path: string; startLine?: number; endLine?: number }, root: string): string {
+function label(a: Attachment, root: string): string {
   const rel = relativeTo(root, a.path) || a.path
   return a.startLine ? `${rel}:${a.startLine}${a.endLine && a.endLine !== a.startLine ? `-${a.endLine}` : ''}` : rel
 }

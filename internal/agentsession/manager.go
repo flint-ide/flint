@@ -672,6 +672,20 @@ func (m *Manager) Prompt(sessionID, text string, attachments []Attachment) error
 	return nil
 }
 
+// RefusesImages says why the chat's engine takes no pictures, "" when it
+// does (ImageTaker). It may ask the engine, which ctx bounds.
+func (m *Manager) RefusesImages(ctx context.Context, sessionID string) string {
+	s, err := m.get(sessionID)
+	if err != nil {
+		return err.Error()
+	}
+	t, ok := s.driver.(ImageTaker)
+	if !ok {
+		return s.agent + " takes no images"
+	}
+	return t.RefusesImages(ctx, sessionID)
+}
+
 // Live lists the open chats, by id, with whether a turn runs in each.
 func (m *Manager) Live() map[string]bool {
 	m.mu.Lock()

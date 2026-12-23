@@ -8,6 +8,7 @@ const (
 	methodInitialized   = "initialized"
 	methodThreadStart   = "thread/start"
 	methodThreadResume  = "thread/resume"
+	methodModelList     = "model/list"
 	methodTurnStart     = "turn/start"
 	methodTurnInterrupt = "turn/interrupt"
 
@@ -108,16 +109,39 @@ type threadStartResponse struct {
 	Cwd   string `json:"cwd"`
 }
 
-// userInput is one UserInput item; only the text variant is used.
-type userInput struct {
-	Type         string `json:"type"`
+// textInput is a UserInput item of text.
+type textInput struct {
+	Type         string `json:"type"` // "text"
 	Text         string `json:"text"`
 	TextElements []any  `json:"text_elements"`
 }
 
+// imageInput is a picture as a data URL. The localImage variant would name a
+// file the app-server reads itself, which a confined one may not.
+type imageInput struct {
+	Type string `json:"type"` // "image"
+	URL  string `json:"url"`
+}
+
+type modelListParams struct {
+	Cursor        string `json:"cursor,omitempty"`
+	Limit         int    `json:"limit"`
+	IncludeHidden bool   `json:"includeHidden"`
+}
+
+type modelListResponse struct {
+	Data []struct {
+		ID    string `json:"id"`
+		Model string `json:"model"`
+		// InputModalities is absent before Codex reported it.
+		InputModalities []string `json:"inputModalities"`
+	} `json:"data"`
+	NextCursor string `json:"nextCursor"`
+}
+
 type turnStartParams struct {
-	ThreadID string      `json:"threadId"`
-	Input    []userInput `json:"input"`
+	ThreadID string `json:"threadId"`
+	Input    []any  `json:"input"` // UserInput: textInput or imageInput
 }
 
 type turnInfo struct {
@@ -251,6 +275,14 @@ type threadItem struct {
 	Query string `json:"query"`
 	// imageView
 	Path string `json:"path"`
+}
+
+// resultContent are the content blocks of an MCP call's result.
+func (it threadItem) resultContent() []json.RawMessage {
+	if it.Result == nil {
+		return nil
+	}
+	return it.Result.Content
 }
 
 type commandAction struct {

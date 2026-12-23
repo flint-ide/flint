@@ -20,13 +20,24 @@ import * as agentsession$0 from "./internal/agentsession/models.js";
 import * as $models from "./models.js";
 
 /**
+ * AddImage keeps a picture the user attaches in chat (the id the window
+ * knows it by) and returns its reference. The content decides what it is; its
+ * metadata is taken out.
+ */
+export function AddImage(chat: string, data: string): $CancellablePromise<agentsession$0.Image> {
+    return $Call.ByID(426897847, chat, data).then(($result: any) => {
+        return $$createType0($result);
+    });
+}
+
+/**
  * Agents lists the agents available for chat sessions: the native CLIs found,
  * then the custom ACP agents whose command resolves, then the defined agents
  * whose engine is installed.
  */
 export function Agents(): $CancellablePromise<string[]> {
     return $Call.ByID(2156074381).then(($result: any) => {
-        return $$createType0($result);
+        return $$createType1($result);
     });
 }
 
@@ -47,12 +58,19 @@ export function DraftChanged(sessionID: string, open: boolean): $CancellableProm
 }
 
 /**
+ * ForgetImages deletes the pictures of chats whose tab was closed.
+ */
+export function ForgetImages(chats: string[]): $CancellablePromise<void> {
+    return $Call.ByID(3089797952, chats);
+}
+
+/**
  * Live lists the chats open in this process and whether each works, so a
  * page restores a chat that is still open as live instead of dormant.
  */
 export function Live(): $CancellablePromise<$models.LiveChat[]> {
     return $Call.ByID(2109943309).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType3($result);
     });
 }
 
@@ -61,7 +79,7 @@ export function Live(): $CancellablePromise<$models.LiveChat[]> {
  */
 export function Policy(): $CancellablePromise<agentsession$0.Policy> {
     return $Call.ByID(818634841).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType4($result);
     });
 }
 
@@ -79,7 +97,7 @@ export function Prompt(sessionID: string, text: string, attachments: agentsessio
  */
 export function Questions(): $CancellablePromise<agentsession$0.Question[]> {
     return $Call.ByID(3885292480).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType6($result);
     });
 }
 
@@ -90,8 +108,24 @@ export function Questions(): $CancellablePromise<agentsession$0.Question[]> {
  */
 export function RedactContext($in: $models.ChatContext): $CancellablePromise<$models.ChatContext> {
     return $Call.ByID(988007957, $in).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType7($result);
     });
+}
+
+/**
+ * RefusesImages says why the chat's agent takes no pictures, for the message
+ * box to say before anything is sent; "" when it takes them. A chat that is
+ * not connected yet (restored after a restart) is asked when it is.
+ */
+export function RefusesImages(sessionID: string): $CancellablePromise<string> {
+    return $Call.ByID(1084523394, sessionID);
+}
+
+/**
+ * RemoveImage deletes a picture that was taken out of a message before it was sent.
+ */
+export function RemoveImage(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2094510064, id);
 }
 
 /**
@@ -109,7 +143,7 @@ export function Respond(sessionID: string, requestID: string, optionID: string):
  */
 export function Resume(agent: string, cwd: string, sessionID: string, engine: string): $CancellablePromise<agentsession$0.SessionInfo> {
     return $Call.ByID(2087199420, agent, cwd, sessionID, engine).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType8($result);
     });
 }
 
@@ -129,7 +163,7 @@ export function SetPolicy(p: agentsession$0.Policy): $CancellablePromise<void> {
  */
 export function Start(agent: string, cwd: string): $CancellablePromise<agentsession$0.SessionInfo> {
     return $Call.ByID(3723444173, agent, cwd).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType8($result);
     });
 }
 
@@ -142,11 +176,12 @@ export function Stop(sessionID: string): $CancellablePromise<void> {
 }
 
 // Private type creation functions
-const $$createType0 = $Create.Array($Create.Any);
-const $$createType1 = $models.LiveChat.createFrom;
-const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = agentsession$0.Policy.createFrom;
-const $$createType4 = agentsession$0.Question.createFrom;
-const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = $models.ChatContext.createFrom;
-const $$createType7 = agentsession$0.SessionInfo.createFrom;
+const $$createType0 = agentsession$0.Image.createFrom;
+const $$createType1 = $Create.Array($Create.Any);
+const $$createType2 = $models.LiveChat.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = agentsession$0.Policy.createFrom;
+const $$createType5 = agentsession$0.Question.createFrom;
+const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = $models.ChatContext.createFrom;
+const $$createType8 = agentsession$0.SessionInfo.createFrom;

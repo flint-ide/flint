@@ -5,6 +5,7 @@ export {
     Attachment,
     Diff,
     Event,
+    Image,
     ModelUsage,
     Origin,
     PermissionOption,

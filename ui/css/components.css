@@ -503,6 +503,17 @@ button.fui-twisty { cursor: pointer; }
 .fui-chat-error { font-family: var(--font-mono); font-size: 12px; user-select: text; -webkit-user-select: text; white-space: pre-wrap; }
 .fui-chat-from { font-size: 11px; margin-bottom: 2px; color: var(--fg-muted); }
 .fui-chat-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.fui-chat-thumb { position: relative; display: block; flex: none; }
+.fui-chat-composer .fui-chat-thumb { margin-right: 4px; }
+.fui-chat-thumb-open, .fui-chat-thumb-gone { box-sizing: border-box; width: 100%; height: 100%; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-raised); }
+.fui-chat-thumb-open { display: block; cursor: zoom-in; }
+.fui-chat-thumb-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fui-chat-thumb-open > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fui-chat-thumb-gone { display: flex; align-items: center; justify-content: center; color: var(--fg-faint); }
+.fui-chat-thumb-gone svg { width: 16px; height: 16px; }
+.fui-chat-thumb-remove { position: absolute; top: -5px; right: -5px; display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--bg-raised); color: var(--fg-muted); cursor: pointer; }
+.fui-chat-thumb-remove:hover { color: var(--fg); background: var(--bg-hover); }
+.fui-chat-thumb-remove svg { width: 10px; height: 10px; }
 .fui-chat-notice { display: flex; flex-direction: column; gap: 6px; font-size: 11px; text-align: center; color: var(--fg-muted); }
 .fui-chat-notice[data-variant='divider'] { padding-bottom: 6px; }
 .fui-chat-notice[data-variant='placeholder'] { padding: 12px; font-size: 12px; text-align: left; }
@@ -563,6 +574,7 @@ button.fui-twisty { cursor: pointer; }
 .fui-chat-changed { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 12px; border-top: 1px solid var(--border); font-size: 11px; }
 .fui-chat-composer { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border); }
 .fui-chat-composer .fui-chat-chips { margin-top: 0; }
+.fui-chat-composer-note { font-size: 11px; color: var(--fg-muted); overflow-wrap: anywhere; }
 .fui-chat-composer textarea { min-height: 56px; max-height: 200px; user-select: text; -webkit-user-select: text; }
 .fui-chat-composer-bar { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 /* Items keep their height: the log scrolls instead of squeezing cards (Card clips its overflow). */

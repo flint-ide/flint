@@ -140,6 +140,7 @@ type contentBlock struct {
 	Content   json.RawMessage `json:"content"` // tool_result: string or []block
 	IsError   bool            `json:"is_error"`
 	ToolName  string          `json:"tool_name"` // tool_reference
+	Source    *imageSource    `json:"source"`    // image
 }
 
 // resultMsg is a "result" line.
@@ -222,13 +223,21 @@ type outUserMessage struct {
 }
 
 type userContent struct {
-	Role    string      `json:"role"` // "user"
-	Content []textBlock `json:"content"`
+	Role    string     `json:"role"` // "user"
+	Content []outBlock `json:"content"`
 }
 
-type textBlock struct {
-	Type string `json:"type"` // "text"
-	Text string `json:"text"`
+// outBlock is a content block of the Messages API: text, or a picture.
+type outBlock struct {
+	Type   string       `json:"type"` // "text" | "image"
+	Text   string       `json:"text,omitempty"`
+	Source *imageSource `json:"source,omitempty"`
+}
+
+type imageSource struct {
+	Type      string `json:"type"` // "base64"
+	MediaType string `json:"media_type"`
+	Data      string `json:"data"`
 }
 
 type outControlRequest struct {
@@ -269,17 +278,26 @@ type permissionDeny struct {
 const rejectMessage = "The user rejected this tool call."
 
 // buildUserMessage renders a prompt and its attachments as a stream-json user
-// message: the prompt first, then one text block per attachment.
+// message: the prompt first, then one block per attachment: text, or the
+// picture itself.
 func buildUserMessage(text string, attachments []agentsession.Attachment) (outUserMessage, error) {
-	var blocks []textBlock
+	var blocks []outBlock
 	if strings.TrimSpace(text) != "" {
-		blocks = append(blocks, textBlock{Type: "text", Text: text})
+		blocks = append(blocks, outBlock{Type: "text", Text: text})
 	}
 	for _, a := range attachments {
+		if a.Image != nil {
+			data, err := a.Image.Base64()
+			if err != nil {
+				return outUserMessage{}, fmt.Errorf("claude: %w", err)
+			}
+			blocks = append(blocks, outBlock{Type: "image", Source: &imageSource{Type: "base64", MediaType: a.Image.Mime, Data: data}})
+			continue
+		}
 		if a.Path == "" && a.Text == "" {
 			continue
 		}
-		blocks = append(blocks, textBlock{Type: "text", Text: formatAttachment(a)})
+		blocks = append(blocks, outBlock{Type: "text", Text: formatAttachment(a)})
 	}
 	if len(blocks) == 0 {
 		return outUserMessage{}, fmt.Errorf("claude: empty prompt")

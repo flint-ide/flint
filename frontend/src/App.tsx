@@ -24,6 +24,7 @@ import { subscribeEditorContext } from './store/editorContext'
 import { subscribeTrail, useTrailPopup } from './store/trail'
 import { activeRoot } from './store/activeRoot'
 import { openDropped, openInitialFiles } from './store/drop'
+import { dropOnChat } from './store/chatImages'
 import { refreshTrust, useTrust } from './store/trust'
 import { TrustBanner } from './components/layout/TrustBanner'
 import { copyDiagnostics, reportIssue, showLogs } from './store/diagnostics'
@@ -35,7 +36,7 @@ import { subscribeMachineEvents, useMachines } from './store/machines'
 import { useVSCodeImport } from './store/vscodeImport'
 import { usePrompts } from './store/prompts'
 import { useAgentDefs } from './store/agentDefs'
-import type { DroppedPath } from './lib/drop'
+import type { FilesDropped } from './lib/drop'
 import { CallPathModal } from './components/lsp/CallPathModal'
 import { CallsModal } from './components/lsp/CallsModal'
 import { UsagesModal } from './components/lsp/UsagesModal'
@@ -127,7 +128,7 @@ subscribeUsageEvents()
     EventsOn('menu:copy-diagnostics', () => void copyDiagnostics())
     EventsOn('menu:show-logs', showLogs)
     EventsOn('menu:check-tools', openToolCheck)
-    EventsOn('files:dropped', (dropped: DroppedPath[]) => void openDropped(dropped))
+    EventsOn('files:dropped', (e: FilesDropped) => void (e.chat ? dropOnChat(e.chat, e.paths ?? []) : openDropped(e.paths)))
     void useScratch.getState().load()
     void useWorkspace.getState().init().then(openInitialFiles)
     void openToolCheckOnFirstRun()

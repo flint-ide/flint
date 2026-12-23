@@ -308,18 +308,20 @@ func readSmallFile(path string) string {
 
 // toolResultText flattens tool_result content (a string or an array of
 // text / tool_reference / image blocks).
-func toolResultText(raw json.RawMessage) string {
+// The images are returned next to it.
+func toolResultText(raw json.RawMessage) (string, []agentsession.Image) {
 	if len(raw) == 0 {
-		return ""
+		return "", nil
 	}
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
-		return s
+		return s, nil
 	}
 	var blocks []contentBlock
 	if json.Unmarshal(raw, &blocks) != nil {
-		return ""
+		return "", nil
 	}
+	var images []agentsession.Image
 	parts := make([]string, 0, len(blocks))
 	for _, b := range blocks {
 		switch b.Type {
@@ -329,9 +331,14 @@ func toolResultText(raw json.RawMessage) string {
 			parts = append(parts, "Loaded tool "+b.ToolName)
 		case "image":
 			parts = append(parts, "[image]")
+			if b.Source != nil && b.Source.Type == "base64" { // never an address to load
+				if img, ok := agentsession.ToolImage(b.Source.Data); ok {
+					images = append(images, img)
+				}
+			}
 		}
 	}
-	return strings.Join(parts, "\n")
+	return strings.Join(parts, "\n"), images
 }
 
 // writeOriginal extracts the authoritative "before" text of a Write from its

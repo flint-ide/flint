@@ -4,9 +4,12 @@
 // The shapes deliberately mirror ACP's session/update so ACP maps 1:1.
 package agentsession
 
-import "encoding/json"
-
-import "context"
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+)
 
 // Event kinds.
 const (
@@ -83,6 +86,8 @@ type Event struct {
 	// at the keyboard but from another chat (orchestration): the UI shows it
 	// as "from <agent>". Messages typed in the chat itself carry none.
 	Origin *Origin `json:"origin,omitempty"`
+	// Attachments are what a KindUserMessage was sent with, when Flint says.
+	Attachments []Attachment `json:"attachments,omitempty"`
 }
 
 // Origin says which chat sent a message that did not come from the web view.
@@ -104,6 +109,8 @@ type ToolCall struct {
 	Input string `json:"input,omitempty"`
 	// Output is (possibly truncated) textual output, e.g. a command's stdout.
 	Output string `json:"output,omitempty"`
+	// Images are pictures the call returned (a screenshot, an image file).
+	Images []Image `json:"images,omitempty"`
 	// Diffs are file edits proposed or made by the call.
 	Diffs []Diff `json:"diffs,omitempty"`
 	// Grants are the tool sets (ToolSetEdit, ToolSetWeb) a permission
@@ -192,6 +199,48 @@ type Attachment struct {
 	Text      string `json:"text,omitempty"`
 	StartLine int    `json:"startLine,omitempty"` // 1-based, for selections
 	EndLine   int    `json:"endLine,omitempty"`
+	// Image makes the attachment a picture the model sees; Path is then only
+	// its name and Text is not used.
+	Image *Image `json:"image,omitempty"`
+}
+
+// Image is a picture in a chat: one the user sent, or one a tool returned.
+type Image struct {
+	// ID names it in Flint's store (internal/chatimage), which the window
+	// reads it from; "" when Flint did not keep it.
+	ID     string `json:"id"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+	// Mime and Data are the picture itself, for the engine. They stay in Go:
+	// events, saved sessions and the wire carry the ID alone.
+	Mime string `json:"-"`
+	Data []byte `json:"-"`
+}
+
+// Base64 is the picture as every engine's protocol takes it. A picture
+// without its data is an error, never a message sent without it.
+func (i *Image) Base64() (string, error) {
+	if len(i.Data) == 0 || i.Mime == "" {
+		return "", errors.New("the image could not be read, so the message was not sent")
+	}
+	return base64.StdEncoding.EncodeToString(i.Data), nil
+}
+
+// ImageTaker is implemented by drivers whose engine can take pictures.
+type ImageTaker interface {
+	// RefusesImages says why the session's engine, its version or its model
+	// takes no pictures; "" when it does.
+	RefusesImages(ctx context.Context, sessionID string) string
+}
+
+// ToolImage is a picture a tool returned, from the base64 its protocol
+// carries; ok is false for anything that is none.
+func ToolImage(data string) (img Image, ok bool) {
+	raw, err := base64.StdEncoding.DecodeString(data)
+	if err != nil || len(raw) == 0 {
+		return Image{}, false
+	}
+	return Image{Data: raw}, true
 }
 
 // SessionInfo is returned when a session starts.

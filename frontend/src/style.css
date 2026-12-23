@@ -4959,7 +4959,7 @@ button.wf-node:focus-visible {
 }
 /* An image a step left: small under its row, large in a dialog. */
 .wf-shot,
-.wf-shot-stage {
+.image-large-stage {
   display: block;
   padding: 0;
   border: 0;
@@ -4980,19 +4980,19 @@ button.wf-node:focus-visible {
 .wf-shot-ask {
   margin-top: 4px;
 }
-.modal.wf-shot-large {
+.modal.image-large {
   top: 5vh;
   width: fit-content;
   min-width: min(320px, 94vw);
   max-width: 94vw;
 }
-.wf-shot-stage {
+.image-large-stage {
   max-width: 100%;
   max-height: 78vh;
   margin: 0 auto;
   overflow: auto;
 }
-.wf-shot-stage > img {
+.image-large-stage > img {
   display: block;
   box-sizing: border-box;
   max-width: calc(94vw - 34px);
@@ -5000,10 +5000,10 @@ button.wf-node:focus-visible {
   border: 1px solid var(--border);
   background: #fff;
 }
-.wf-shot-stage[data-full] {
+.image-large-stage[data-full] {
   cursor: zoom-out;
 }
-.wf-shot-stage[data-full] > img {
+.image-large-stage[data-full] > img {
   max-width: none;
   max-height: none;
 }
@@ -5819,6 +5819,26 @@ button.pr-request {
 /* ---------- Dropping from Finder ---------- */
 
 /* Wails marks the drop target while files are dragged over the window. */
+/* A chat's message box is a target of its own. */
+.chat-box {
+  position: relative;
+  flex: none;
+}
+.chat-box.file-drop-target-active::after {
+  content: 'Drop images to attach them';
+  position: absolute;
+  inset: 4px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  color: var(--fg);
+  font-size: 12px;
+  pointer-events: none;
+}
 body.file-drop-target-active::after {
   content: 'Drop folders to open them as projects, files to edit them';
   position: fixed;

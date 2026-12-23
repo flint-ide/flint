@@ -474,6 +474,7 @@ Paths are the macOS ones. On Linux, `~/Library/Application Support/flint` is `$X
 | Coverage profiles | `$TMPDIR/flint-profile-*/` | removed once the run ended and Flint read them; the report itself is kept in memory only |
 | Profiles (CPU, memory) and profiled test binaries | `$TMPDIR/flint-profile-*/` | removed when the profile tab closes and on exit; directories older than a day (after a crash) are removed on the next profiling run. Files opened from disk are left alone |
 | Files deleted from the tree | the Trash (`~/.Trash` on macOS, `~/.local/share/Trash` on Linux) | "Put Back" in Finder, "Restore" in a Linux file manager |
+| jest and vitest programs (`internal/testrun/js`) | `<os.UserCacheDir()>/Flint/testrun/`: Flint's launchers and reporters, written again when they differ from the running Flint's | |
 | LSP server caches | the servers' own directories, for example `~/Library/Caches/gopls` | |
 | HTTP client environments | `http-client.env.json` (commit it) and `http-client.private.env.json` (secrets; add to `.gitignore`) next to the `.http` file | the selected environment is remembered only until Flint quits |
 | GitHub token | OS keyring, service `flint-accounts`, account `github:<host>` (`GH_TOKEN` from the environment is never stored) | deleted on Sign Out; the account's login, avatar, host and scopes are in `state.json` |
@@ -538,7 +539,7 @@ internal/vscodeimport       Import from VS Code / Cursor / VSCodium: JSONC, sett
 internal/terminal           PTY, output coalescing, shell cwd (proc_pidinfo); stream-backed sessions (feature.Host.StartStream; no built-in user since Docker moved to an extension)
 internal/runconfig          .flint/run.json: schema, validation, save, detection (Go main, make, npm), which configurations debug (DebugTargetOf)
 internal/runner             configuration and test processes: steps, PTY or pipes, process group, Stop
-internal/testrun            test run plans, go test -json and TAP parsers, tests in a file (gutter)
+internal/testrun            test run plans, go test -json and TAP parsers, jest and vitest programs (js/), tests in a file (gutter)
 internal/dap                Debug Adapter Protocol client: Delve (dlv dap), debugpy and js-debug (child sessions over TCP), extensions' adapters
 internal/coverage           go test -coverprofile: line coverage that follows edits
 internal/profiling          pprof profiles: call tree and top for the flame graph, fetching from net/http/pprof, temp dirs

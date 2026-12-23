@@ -135,6 +135,7 @@ export interface TestRequestInfo {
   lang: string
   dirs: string[]
   file?: string
+  files?: string[]
   tests?: string[]
 }
 
@@ -142,7 +143,7 @@ const LANG_NAMES: Record<string, string> = { go: 'Go', js: 'JavaScript', ext: "a
 
 /** "Go tests in internal/db (TestOpen, TestClose)". */
 export function describeTestRequest(r: TestRequestInfo, root: string): string {
-  const where = r.file ? relativePath(r.file, root) : r.dirs.map((d) => relativePath(d, root) || '.').join(', ')
+  const where = r.file ? relativePath(r.file, root) : (r.files?.length ? r.files : r.dirs).map((d) => relativePath(d, root) || '.').join(', ')
   const names = r.tests?.length ? ` (${r.tests.slice(0, 10).join(', ')}${r.tests.length > 10 ? `, …${r.tests.length - 10} more` : ''})` : ''
   const lang = LANG_NAMES[r.lang] ?? r.lang
   return r.lang === 'ext' ? `tests of ${where} with ${lang}${names}` : `${lang} tests in ${where}${names}`

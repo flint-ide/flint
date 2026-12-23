@@ -30,6 +30,7 @@ export function parseRunAdoption(v: unknown): RunAdoption | null {
     if (!isObject(r) || (r.lang !== 'go' && r.lang !== 'js' && r.lang !== 'ext') || !strings(r.dirs) || r.dirs.length === 0) return null
     const request: TestRequest = { lang: r.lang, dirs: r.dirs }
     if (text(r.file)) request.file = r.file
+    if (strings(r.files) && r.files.length > 0) request.files = r.files
     if (strings(r.tests) && r.tests.length > 0) request.tests = r.tests
     return { kind: 'tests', ...base, request }
   }

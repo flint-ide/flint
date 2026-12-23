@@ -118,6 +118,7 @@ describe('runExitPrompt', () => {
   it('words a test run that failed without a failed test', () => {
     const command = describeTestRequest({ lang: 'go', dirs: ['/p/internal/db'], tests: ['TestOpen'] }, '/p')
     assert.equal(command, 'Go tests in internal/db (TestOpen)')
+    assert.equal(describeTestRequest({ lang: 'js', dirs: ['/p'], files: ['/p/a.test.ts', '/p/b.test.ts'] }, '/p'), 'JavaScript tests in a.test.ts, b.test.ts')
     const p = runExitPrompt({ ...base, kind: 'tests', title: 'Tests', command, cwd: '', envNames: [], output: 'db.go:3: undefined: x' }, '/p')
     assert.match(p, /^The test run \(Go tests in internal\/db \(TestOpen\)\) exited with code 2 before any test reported a failure/)
     assert.ok(!/Command/.test(p))

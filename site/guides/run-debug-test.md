@@ -87,7 +87,7 @@ After a run, each test shows ✓ (passed), ✗ (failed) or ↷ (skipped) next to
 
 ### The Tests tab
 
-Results open in the **Tests** tab of the run panel: a tree of packages and tests with status and duration, failure output with clickable locations, **Rerun failed tests**, rerun of a single test, and **Fix with agent**, which sends the failures to the agent chat. When the run fails without a failing test (the package doesn't compile, `TestMain` panics), **Fix with agent** sends the test run, how it ended and the end of its output instead.
+Results open in the **Tests** tab of the run panel: a tree of packages or test files, suites and tests with status and duration, failure output with clickable locations, **Rerun failed tests**, rerun of a single test, and **Fix with agent**, which sends the failures to the agent chat. When the run fails without a failing test (the package doesn't compile, `TestMain` panics), **Fix with agent** sends the test run, how it ended and the end of its output instead.
 
 Command palette entries: "Run Tests in File", "Run Package Tests", "Rerun Failed Tests", "Fix Failed Tests with Agent" and "Fix Failed Run with Agent".
 
@@ -97,7 +97,10 @@ Command palette entries: "Run Tests in File", "Run Package Tests", "Rerun Failed
 |---|---|---|
 | Go | `go test -json` | Yes |
 | JavaScript / TypeScript | `node --test` (also through the repository's `test` script) | Yes |
-| Other runners (jest, vitest) | Through the `test` script | Exit code only |
+| jest 27 or later, vitest 1.6 or later | The version in your `node_modules`, with your configuration, reporters and the `test` script's arguments | Yes |
+| Other runners | Through the `test` script | Exit code only |
+
+For jest and vitest, Flint reads your `test` script to find the runner. A script with shell variables, pipes, globs or a wrapper Flint doesn't know (`react-scripts test`) runs as it is and reports only the exit code. Flint writes nothing into your project. Rerunning one test, a file or the failed tests runs only those, without coverage. With jest before 29.2, reporters from your own configuration don't run in Flint.
 
 ## Test coverage (Go)
 
@@ -136,7 +139,7 @@ Settings ▸ Debugger shows, under each field, which program Flint would use now
 ### Starting a debug session
 
 - The bug button next to ▶ in the title bar, or `⌃D`, debugs the selected configuration. Configurations that can be debugged: `go`; `python`; `npm`; and `command` configurations that run `python` (or `python3`, a virtualenv's `python`) with a script or `-m module`, or `node` with its arguments. A `command` written as a shell line counts only when it is plain words, without quotes, variables or operators like `&&`. Other configurations run but can't be debugged; the configuration editor says which debugger a configuration uses.
-- `⇧`-click the gutter ▶ next to a Go or JavaScript test to debug that test. For node:test Flint picks the test by name; jest and vitest run the whole file, as their test runs do.
+- `⇧`-click the gutter ▶ next to a Go or JavaScript test to debug that test. Flint picks the test by name; jest and vitest run without their time limits, so a test doesn't fail while you look at it.
 - "Debug Tests in File" in the palette, or **Debug Tests** in the file tree menu, for Go and JavaScript test files.
 - **Debug File** in the palette, the file tree menu or the ▶ menu: a Python file runs as a script, or under pytest when it is a test file (`test_*.py`, `*_test.py`); a JavaScript or TypeScript file runs with `node <file>`. If an extension adds a debugger for the language, Debug File uses that one.
 

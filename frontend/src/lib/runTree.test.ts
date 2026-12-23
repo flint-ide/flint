@@ -56,6 +56,19 @@ describe('runTree', () => {
     assert.deepEqual(nodeRequest(js.nodes['s › t'], last), { ...last, tests: ['s t'] })
   })
 
+  it('limits a rerun to the files the runner named', () => {
+    const inFile = (file: string, id: string, status: TestNode['status']): TestNode => ({ id: `${file}/${id}`, name: id, kind: 'test', test: id, file, status, dir: '/w' })
+    const tree = applyNodes(emptyTree, [inFile('/w/a.test.ts', 'adds', 'failed'), inFile('/w/b.test.ts', 'adds', 'passed')])
+    const last = { lang: 'js' as const, dirs: ['/w'] }
+    assert.deepEqual(rerunFailedRequest(tree, last), { lang: 'js', dirs: ['/w'], file: '/w/a.test.ts', tests: ['adds'] })
+    const two = applyNodes(tree, [inFile('/w/b.test.ts', 'adds', 'failed')])
+    assert.deepEqual(rerunFailedRequest(two, { ...last, file: '/w/c.test.ts' }), { lang: 'js', dirs: ['/w'], files: ['/w/a.test.ts', '/w/b.test.ts'], tests: ['adds'] })
+    assert.deepEqual(nodeRequest(tree.nodes['/w/b.test.ts/adds'], last), { lang: 'js', dirs: ['/w'], file: '/w/b.test.ts', tests: ['adds'] })
+    assert.equal(statusOf(tree, '/w/a.test.ts', 'adds'), 'failed')
+    assert.equal(statusOf(tree, '/w/b.test.ts', 'adds'), 'passed')
+    assert.equal(statusOf(tree, '/w/c.test.ts', 'adds'), undefined)
+  })
+
   it('finds a test status for a file in its package', () => {
     assert.equal(statusOf(tree, '/p/calc/calc_test.go', 'TestA/one'), 'failed')
     assert.equal(statusOf(tree, '/p/other/x_test.go', 'TestA/one'), undefined)

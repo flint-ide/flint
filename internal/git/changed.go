@@ -30,7 +30,13 @@ func (r *Repo) ChangedPaths(ctx context.Context, base string, max int) ([]string
 	if !ok || !objectName.MatchString(mb) {
 		return nil, fmt.Errorf("no merge base with %s", base)
 	}
-	diff, err := r.git(ctx, "diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", mb, "--")
+	return r.changedFrom(ctx, mb, max)
+}
+
+// changedFrom lists what of the work tree differs from commit, as
+// ChangedPaths does.
+func (r *Repo) changedFrom(ctx context.Context, commit string, max int) ([]string, error) {
+	diff, err := r.git(ctx, "diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", commit, "--")
 	if err != nil {
 		return nil, err
 	}

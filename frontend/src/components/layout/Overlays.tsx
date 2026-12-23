@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Button, FormActions, IconButton } from '@flint-ide/ui'
 import { X } from '@flint-ide/ui/icons'
 import { useGit } from '../../store/git'
 import { PullProjectPopup } from '../git/PullProjectPopup'
+import { lazyPreload } from '../../lib/lazyPreload'
+import { useCodePeek } from '../../store/codePeek'
 import { Modal } from './Modal'
 import { AgentPeek } from '../agents/AgentPeek'
 import { ContextMenu } from '../ui/ContextMenu'
@@ -16,10 +18,13 @@ import { Toasts } from './Toasts'
 import * as SettingsAPI from '../../../bindings/flint/settingsapi'
 import { AGENT_SANDBOX_TEXT } from '../../lib/agentSandbox'
 
-/** Global confirm dialog, Sign in with GitHub, the Update Repository picker, context menu, toasts and the agent attention notice. */
+const CodePeek = lazyPreload(() => import('../editor/CodePeek').then((m) => ({ default: m.CodePeek })))
+
+/** Global confirm dialog, Sign in with GitHub, the Update Repository picker, context menu, toasts, the peeks and the agent attention notice. */
 export function Overlays() {
   const signIn = useAccounts((s) => s.dialog)
   const pullPicker = useGit((s) => s.pullPicker)
+  const peek = useCodePeek((s) => s.peek)
 
   return (
     <>
@@ -34,6 +39,7 @@ export function Overlays() {
       )}
       {pullPicker && <PullProjectPopup />}
       <AgentPeek />
+      <Suspense fallback={null}>{peek && <CodePeek key={peek.id} peek={peek} />}</Suspense>
       <ContextMenu />
       <Toasts />
       <div className="toast-stack">

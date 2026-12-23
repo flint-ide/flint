@@ -170,15 +170,17 @@ var errOutOfDate = errors.New("that is out of date: the file or its list changed
 
 // Implementation returns the implementations of the symbol at pos.
 func (m *Manager) Implementation(ctx context.Context, path string, pos Position) ([]Location, error) {
-	return m.locations(ctx, path, pos, "textDocument/implementation", "implementationProvider", "find implementations")
+	return m.locations(ctx, path, "textDocument/implementation", positionParams(path, pos), "implementationProvider", "find implementations")
 }
 
 // TypeDefinition returns where the type of the symbol at pos is defined.
 func (m *Manager) TypeDefinition(ctx context.Context, path string, pos Position) ([]Location, error) {
-	return m.locations(ctx, path, pos, "textDocument/typeDefinition", "typeDefinitionProvider", "go to a type's definition")
+	return m.locations(ctx, path, "textDocument/typeDefinition", positionParams(path, pos), "typeDefinitionProvider", "go to a type's definition")
 }
 
-func (m *Manager) locations(ctx context.Context, path string, pos Position, method, capability, what string) ([]Location, error) {
+// locations asks for places, when the server announced that it finds them:
+// one that didn't may answer with an error of its own, or never.
+func (m *Manager) locations(ctx context.Context, path, method string, params any, capability, what string) ([]Location, error) {
 	srv, err := m.serverFor(ctx, path)
 	if err != nil {
 		return []Location{}, err
@@ -187,7 +189,7 @@ func (m *Manager) locations(ctx context.Context, path string, pos Position, meth
 		return []Location{}, unsupported(srv.language, what)
 	}
 	var raw json.RawMessage
-	if err := m.request(ctx, path, method, positionParams(path, pos), &raw); err != nil {
+	if err := m.request(ctx, path, method, params, &raw); err != nil {
 		return []Location{}, err
 	}
 	return m.withPreviews(decodeLocations(raw)), nil

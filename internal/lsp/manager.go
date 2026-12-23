@@ -230,22 +230,14 @@ func (m *Manager) Hover(ctx context.Context, path string, pos Position) (string,
 
 // Definition returns where the symbol at pos is defined.
 func (m *Manager) Definition(ctx context.Context, path string, pos Position) ([]Location, error) {
-	var raw json.RawMessage
-	if err := m.request(ctx, path, "textDocument/definition", positionParams(path, pos), &raw); err != nil {
-		return []Location{}, err
-	}
-	return m.withPreviews(decodeLocations(raw)), nil
+	return m.locations(ctx, path, "textDocument/definition", positionParams(path, pos), "definitionProvider", "go to a definition")
 }
 
 // References returns usages of the symbol at pos (declaration excluded).
 func (m *Manager) References(ctx context.Context, path string, pos Position) ([]Location, error) {
 	params := positionParams(path, pos)
 	params["context"] = map[string]any{"includeDeclaration": false}
-	var raw json.RawMessage
-	if err := m.request(ctx, path, "textDocument/references", params, &raw); err != nil {
-		return []Location{}, err
-	}
-	return m.withPreviews(decodeLocations(raw)), nil
+	return m.locations(ctx, path, "textDocument/references", params, "referencesProvider", "find usages")
 }
 
 // Statuses lists every server Flint started or tried to start.

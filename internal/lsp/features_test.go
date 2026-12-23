@@ -55,6 +55,8 @@ func runFakeServer() {
 				"documentFormattingProvider":true,
 				"documentSymbolProvider":true,
 				"workspaceSymbolProvider":true,
+				"definitionProvider":true,
+				"referencesProvider":{},
 				"implementationProvider":true,
 				"typeDefinitionProvider":false,
 				"signatureHelpProvider":{"triggerCharacters":["(",","],"retriggerCharacters":[",","xx"]}}}`)
@@ -148,6 +150,19 @@ func runFakeServer() {
 				{"name":"nofile","kind":12,"location":{"uri":"untitled:1"}}]`)
 		case "textDocument/signatureHelp":
 			return raw(`{"signatures":[{"label":"f(a int, a string)","documentation":{"kind":"markdown","value":"docs"},"parameters":[{"label":"a int"},{"label":[9,17],"documentation":"second"}]}],"activeSignature":0,"activeParameter":1}`)
+		case "textDocument/definition":
+			return raw(`{"uri":"file:///w/def.go","range":{"start":{"line":1,"character":0},"end":{"line":1,"character":4}}}`)
+		case "textDocument/references":
+			var p struct {
+				Context struct {
+					IncludeDeclaration bool `json:"includeDeclaration"`
+				} `json:"context"`
+			}
+			_ = json.Unmarshal(params, &p)
+			if p.Context.IncludeDeclaration {
+				return raw(`[]`)
+			}
+			return raw(`[{"uri":"file:///w/use.go","range":{"start":{"line":2,"character":0},"end":{"line":2,"character":4}}}]`)
 		case "textDocument/implementation":
 			return raw(`[{"uri":"file:///w/impl.go","range":{"start":{"line":3,"character":0},"end":{"line":3,"character":4}}}]`)
 		case "shutdown":
@@ -351,9 +366,12 @@ func TestSymbolsAndSignatures(t *testing.T) {
 		t.Errorf("triggers = %q", got)
 	}
 
-	impl, err := m.Implementation(ctx, path, Position{})
-	if err != nil || len(impl) != 1 || impl[0].Path != "/w/impl.go" {
-		t.Errorf("implementation = %+v, %v", impl, err)
+	for want, find := range map[string]func(context.Context, string, Position) ([]Location, error){
+		"/w/def.go": m.Definition, "/w/use.go": m.References, "/w/impl.go": m.Implementation,
+	} {
+		if got, err := find(ctx, path, Position{}); err != nil || len(got) != 1 || got[0].Path != want {
+			t.Errorf("%s: got %+v, %v", want, got, err)
+		}
 	}
 	if _, err := m.TypeDefinition(ctx, path, Position{}); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("type definition with the capability off: %v", err)
@@ -363,6 +381,12 @@ func TestSymbolsAndSignatures(t *testing.T) {
 func TestServerWithoutCapabilities(t *testing.T) {
 	m, root, path := fakeManager(t, "bare")
 	ctx := testCtx(t)
+	if _, err := m.Definition(ctx, path, Position{}); !errors.Is(err, ErrUnsupported) {
+		t.Errorf("definition: %v", err)
+	}
+	if _, err := m.References(ctx, path, Position{}); !errors.Is(err, ErrUnsupported) {
+		t.Errorf("references: %v", err)
+	}
 	if _, err := m.Rename(ctx, path, Position{}, "x"); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("rename: %v", err)
 	}

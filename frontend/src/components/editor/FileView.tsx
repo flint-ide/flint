@@ -5,7 +5,7 @@ import { EditorState, type Extension } from '@codemirror/state'
 import type { EditorView, KeyBinding } from '@codemirror/view'
 import { Workspace, errorMessage, type FileContent } from '../../api/backend'
 import { languageFor } from '../../lib/language'
-import { registerSaver, registerView, useEditor, type FileTab } from '../../store/editor'
+import { registerProblem, registerSaver, registerView, useEditor, type FileTab } from '../../store/editor'
 import { confirmAction, showToast } from '../../store/dialog'
 import { onFileChanged } from '../../store/fsEvents'
 import { minimalChange } from '../../lib/textDiff'
@@ -28,6 +28,7 @@ import { Git, useGit, useHeadVersion } from '../../store/git'
 import { localLspClient } from '../../lib/lspLocal'
 import { lspActions, lspExtension, lspSupported, type LspHooks } from '../../lib/lsp'
 import { useLsp } from '../../store/lsp'
+import { openPeek, openPlace } from '../../store/codePeek'
 import { applyWorkspaceEdit } from '../../store/lspEdits'
 import { openContextMenu } from '../../store/contextMenu'
 import { indentUnit } from '@codemirror/language'
@@ -114,13 +115,9 @@ export function FileView({ tab, active }: Props) {
   const lsp = useMemo(() => {
     if (!root || !lspSupported(tab.path)) return []
     const hooks: LspHooks = {
-      goTo: (loc) =>
-        useEditor.getState().openFile(loc.path, {
-          line: loc.range.start.line + 1,
-          from: loc.range.start.character,
-          to: loc.range.end.line === loc.range.start.line ? loc.range.end.character : loc.range.start.character,
-        }),
-      showUsages: (locs, symbol) => useLsp.getState().showUsages(symbol, locs),
+      goTo: openPlace,
+      showTargets: (targets) => useLsp.getState().showTargets(targets),
+      peek: openPeek,
       notify: (message) => showToast(message),
       applyEdit: applyWorkspaceEdit,
       menu: (x, y, items, onClose) =>
@@ -305,10 +302,12 @@ export function FileView({ tab, active }: Props) {
     }
   }, [mdMode, editorReady])
 
-  if (error) return <div className="placeholder error">{error}</div>
+  const problem =
+    error ??
+    (file?.binary ? `Binary or non-UTF-8 file (${formatSize(file.size)}) — not shown.` : file?.tooLarge ? `File too large to edit (${formatSize(file.size)}).` : null)
+  useEffect(() => (problem === null ? undefined : registerProblem(tab.id, problem)), [tab.id, problem])
+  if (problem !== null) return <div className={`placeholder${error ? ' error' : ''}`}>{problem}</div>
   if (!file) return <div className="placeholder">Loading…</div>
-  if (file.binary) return <div className="placeholder">Binary or non-UTF-8 file ({formatSize(file.size)}) — not shown.</div>
-  if (file.tooLarge) return <div className="placeholder">File too large to edit ({formatSize(file.size)}).</div>
 
   const editor = (
     <CodeEditor

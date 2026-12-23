@@ -66,3 +66,12 @@ export function lspFeatures(c: LspClient): Record<'implementation' | 'typeDefini
     callHierarchy: !!c.callHierarchy,
   }
 }
+
+/**
+ * The client of a second view of a document whose editor already keeps the server in step: it opens and closes nothing,
+ * and `flush` sends the editor's edits. `draws` is false while that editor is shown too: a server answers what an editor
+ * draws by itself (hints, colors) once per document, and two views would cancel each other's requests.
+ */
+export function secondClient(c: LspClient, flush: () => Promise<unknown>, draws: boolean): LspClient {
+  return { ...c, open: () => undefined, close: () => undefined, change: flush, ...(draws ? {} : { inlayHints: undefined, codeLenses: undefined, semanticTokens: undefined }) }
+}

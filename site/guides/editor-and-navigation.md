@@ -95,7 +95,11 @@ Breadcrumbs and sticky headers each have a switch in Settings ▸ Editor.
 
 ### What the language server adds
 
-You get completion, hover information, go to definition (`⌘`-click, `⌘B` or `F12`), find usages (`⌥F7` or `⇧F12`) and live diagnostics. `⇧⌘M` opens the problems list and `F8` jumps to the next problem.
+You get completion, hover information, go to declaration (`⌘`-click, `⌘B` or `F12`), find usages (`⌥F7` or `⇧F12`) and live diagnostics. `⇧⌘M` opens the problems list and `F8` jumps to the next problem.
+
+**Go to Declaration** works in both directions. On a use of a name it goes to its definition. On the definition itself it goes to the only usage or lists all of them, and says so when there are none. On an interface or one of its methods, the list starts with the implementations.
+
+**Peek** (`⌥F12`; on macOS also `⌥Space`) opens the definition under the current line instead of leaving the file. It is a real editor of that file: you can scroll, edit and save it with `⌘S`, and it shows the same text as the file's tab, unsaved changes included. If the file wasn't open, your first edit gives it a tab. `⇧⌥F12` peeks at the usages and `⇧⌘F12` at the implementations, with a list next to the code when there are several. Peek or go to a declaration inside the peek to follow the code further; the header shows the way you came, and `⌘[` goes back. `⌘↵` opens the place in a tab, `Esc` closes the peek and puts you back where you were.
 
 The language server also does the work behind these:
 
@@ -121,7 +125,7 @@ To format every file as you save it, turn on **Format on save** (and **Organize 
 
 **Code lenses** (Settings ▸ Editor; on by default) are what the server offers for a line, small and muted after its end, for example `run go generate` after a `//go:generate` comment. Click one to have the server do it; a lens that counts references opens their list. In [Restricted Mode](restricted-mode.md) they are shown but don't run.
 
-Files on a [remote machine](../how-to/work-on-a-remote-machine.md) have completion, hover, go to definition, find usages, formatting and diagnostics; the rest of this section works in files on this computer.
+Files on a [remote machine](../how-to/work-on-a-remote-machine.md) have completion, hover, go to declaration, find usages, Peek for both, formatting and diagnostics; the rest of this section works in files on this computer.
 
 The status bar shows each server's state. If a server isn't installed, it shows the command to install it.
 

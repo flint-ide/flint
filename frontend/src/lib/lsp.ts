@@ -4,8 +4,9 @@ import type { Completion, CompletionContext, CompletionResult } from '@codemirro
 import { EditorState } from '@codemirror/state'
 import { lintGutter, lintKeymap, setDiagnostics, type Action, type Diagnostic as CMDiagnostic } from '@codemirror/lint'
 import type { lsp } from '../wails/models'
-import { lspFeatures, type ClientLocation, type LspClient } from './lspClient'
+import { lspFeatures, type LspClient } from './lspClient'
 import { agentActions, fixFileProblemsWithAgent } from './lspAgent'
+import { decide, declarationTargets, type Targets } from './declaration'
 import { modKey } from './platform'
 import { fileTypeFor } from './fileTypes'
 import { extensionQuickFixes } from './editorDecorations'
@@ -26,10 +27,12 @@ export function lspSupported(path: string): boolean {
 }
 
 export interface LspHooks {
-  /** Jump to a definition (opens another file when needed). */
-  goTo: (loc: Location) => void
-  /** Show usages of a symbol. */
-  showUsages: (locs: Location[], symbol: string) => void
+  /** Jump to the only place of the targets (opens another file when needed). */
+  goTo: (loc: Location, targets: Targets) => void
+  /** List the places of a symbol (usages, implementations, several definitions). */
+  showTargets: (targets: Targets) => void
+  /** Show the places inside the editor, under the line of pos. */
+  peek: (view: EditorView, pos: number, targets: Targets) => void
   /** Report a user-facing problem (no server, request failed). */
   notify: (message: string) => void
   /** Apply a change across files (rename, a code action); resolves to false when it failed. */
@@ -56,6 +59,11 @@ export interface LspActions {
   /** Formats the document; false when nothing was done (no formatter, a failure). */
   format: (quiet?: boolean) => Promise<boolean>
   organizeImports: (quiet?: boolean) => Promise<boolean>
+  /** Sends pending edits to the server now. */
+  flush: () => Promise<unknown>
+  /** What the session was made of, for a second view of the document (the peek). */
+  client: LspClient
+  hooks: LspHooks
 }
 
 const actionsByView = new WeakMap<EditorView, LspActions>()
@@ -154,7 +162,13 @@ export function lspExtension(client: LspClient, hooks: LspHooks): Extension {
         void Promise.resolve(client.open(docText(view))).catch(() => undefined)
         this.unsubscribe = client.subscribeDiagnostics(() => this.applyDiagnostics())
         this.applyDiagnostics()
-        actionsByView.set(view, { format: (quiet) => format(view, quiet), organizeImports: (quiet) => organizeImports(view, quiet) })
+        actionsByView.set(view, {
+          format: (quiet) => format(view, quiet),
+          organizeImports: (quiet) => organizeImports(view, quiet),
+          flush: () => this.flush(),
+          client,
+          hooks,
+        })
       }
       update(u: ViewUpdate) {
         if (features.signatureHelp && (u.docChanged || u.selectionSet)) this.signature(u)
@@ -223,19 +237,30 @@ export function lspExtension(client: LspClient, hooks: LspHooks): Extension {
 
   const flushed = async (view: EditorView) => view.plugin(sync)?.flush()
 
-  /** Runs a request that answers with locations and shows them (one: jump; several: a list). */
-  const navigate = async (view: EditorView, request: ((line: number, character: number) => Promise<ClientLocation[]>) | undefined, nothing: string) => {
-    if (!request) return
-    const pos = view.state.selection.main.head
+  type Find = (at: { line: number; character: number }, symbol: string) => Promise<Targets>
+  const found = (what: Targets['what'], request: NonNullable<LspClient['implementation']>): Find => async (at, symbol) => ({
+    what, symbol, locations: await request(at.line, at.character),
+  })
+  const declaration: Find = (at, symbol) => declarationTargets(client, at, symbol)
+  const usages = found('usages', client.references)
+
+  let asked = 0
+  /** Finds places and goes to the only one, lists several, or shows them in a peek. The newest request wins. */
+  const navigate = async (view: EditorView, find: Find, opts: { pos?: number; peek?: boolean; list?: boolean } = {}) => {
+    const pos = opts.pos ?? view.state.selection.main.head
+    const mine = ++asked
     await flushed(view)
-    const { line, character } = toLsp(view.state.doc, pos)
+    const { doc } = view.state
     try {
-      const locs = await request(line, character)
-      if (locs.length === 0) hooks.notify(nothing)
-      else if (locs.length === 1) hooks.goTo(locs[0])
-      else hooks.showUsages(locs, symbolAt(view.state, pos))
+      const targets = await find(toLsp(doc, pos), symbolAt(view.state, pos))
+      if (mine !== asked || !view.dom.isConnected) return
+      const next = decide(targets)
+      if (next !== 'list' && 'say' in next) hooks.notify(next.say)
+      else if (opts.peek) hooks.peek(view, Math.min(pos, view.state.doc.length), targets)
+      else if (next === 'list' || opts.list) hooks.showTargets(targets)
+      else hooks.goTo(next.go, targets)
     } catch (err) {
-      hooks.notify(errorText(err))
+      if (mine === asked) hooks.notify(errorText(err))
     }
   }
 
@@ -376,7 +401,10 @@ export function lspExtension(client: LspClient, hooks: LspHooks): Extension {
   const openLens = async (view: EditorView, lens: lsp.CodeLens) => {
     const doc = view.state.doc
     try {
-      if (lens.action === 'usages') return hooks.showUsages(await client.codeLensUsages!(lens.id), symbolAt(view.state, fromLsp(doc, lens.position)))
+      if (lens.action === 'usages') {
+        const locations = await client.codeLensUsages!(lens.id)
+        return hooks.showTargets({ what: 'usages', symbol: symbolAt(view.state, fromLsp(doc, lens.position)), locations })
+      }
       const { edit, running } = await client.runCodeLens!(lens.id)
       if (running) hooks.notify(`${lens.title}: started`)
       if (!edit.files?.length) return
@@ -479,32 +507,6 @@ export function lspExtension(client: LspClient, hooks: LspHooks): Extension {
     return { from, options, validFor: list.incomplete ? undefined : /^[\w$]*$/ }
   }
 
-  const goToDefinition = async (view: EditorView, pos: number) => {
-    await flushed(view)
-    const { line, character } = toLsp(view.state.doc, pos)
-    try {
-      const locs = await client.definition(line, character)
-      if (locs.length === 0) hooks.notify('No definition found')
-      else if (locs.length === 1) hooks.goTo(locs[0])
-      else hooks.showUsages(locs, symbolAt(view.state, pos))
-    } catch (err) {
-      hooks.notify(errorText(err))
-    }
-  }
-
-  const findUsages = async (view: EditorView) => {
-    const pos = view.state.selection.main.head
-    await flushed(view)
-    const { line, character } = toLsp(view.state.doc, pos)
-    try {
-      const locs = await client.references(line, character)
-      if (locs.length === 0) hooks.notify('No usages found')
-      else hooks.showUsages(locs, symbolAt(view.state, pos))
-    } catch (err) {
-      hooks.notify(errorText(err))
-    }
-  }
-
   const callHierarchy = async (view: EditorView) => {
     const pos = view.state.selection.main.head
     await flushed(view)
@@ -592,8 +594,8 @@ export function lspExtension(client: LspClient, hooks: LspHooks): Extension {
       { key: 'Shift-Alt-f', run: (v) => (void format(v), true) },
       ...(features.organizeImports ? [{ key: 'Shift-Alt-o', run: (v: EditorView) => (void organizeImports(v), true) }] : []),
       // IntelliJ ⌥⌘B implementations, ⇧⌘B type declaration, ⌘F12 file structure.
-      ...(features.implementation ? [{ key: 'Mod-Alt-b', run: (v: EditorView) => (void navigate(v, client.implementation, 'No implementations found'), true) }] : []),
-      ...(features.typeDefinition ? [{ key: 'Mod-Shift-b', run: (v: EditorView) => (void navigate(v, client.typeDefinition, 'No type definition found'), true) }] : []),
+      ...(features.implementation ? [{ key: 'Mod-Alt-b', run: (v: EditorView) => (void navigate(v, found('implementations', client.implementation!)), true) }] : []),
+      ...(features.typeDefinition ? [{ key: 'Mod-Shift-b', run: (v: EditorView) => (void navigate(v, found('type definition', client.typeDefinition!)), true) }] : []),
       ...(features.documentSymbols ? [{ key: 'Mod-F12', run: (v: EditorView) => (void outline(v), true) }] : []),
       ...(features.signatureHelp ? [{ key: 'Mod-Shift-Space', run: (v: EditorView) => (void showSignature(v, true), true) }] : []),
       // IntelliJ ⌃⌥H / VS Code ⇧⌥H: who calls this function, and what it calls.
@@ -606,11 +608,16 @@ export function lspExtension(client: LspClient, hooks: LspHooks): Extension {
       ...lintKeymap, // ⇧⌘M problems panel, F8 next problem
       // ⌥⇧⌘L: fix all problems in the file with the agent (a local file's: it never reaches an agent from a remote one).
       ...(local ? [{ key: 'Mod-Alt-Shift-l', run: (v: EditorView) => fixFileProblemsWithAgent(v, path) }] : []),
-      // IntelliJ: ⌘B / F12 go to declaration, ⌥F7 / ⇧F12 find usages.
-      { key: 'Mod-b', run: (v) => (void goToDefinition(v, v.state.selection.main.head), true) },
-      { key: 'F12', run: (v) => (void goToDefinition(v, v.state.selection.main.head), true) },
-      { key: 'Alt-F7', run: (v) => (void findUsages(v), true) },
-      { key: 'Shift-F12', run: (v) => (void findUsages(v), true) },
+      // IntelliJ: ⌘B / F12 go to declaration (from it, to its usages), ⌥F7 / ⇧F12 find usages.
+      { key: 'Mod-b', run: (v) => (void navigate(v, declaration), true) },
+      { key: 'F12', run: (v) => (void navigate(v, declaration), true) },
+      { key: 'Alt-F7', run: (v) => (void navigate(v, usages, { list: true }), true) },
+      { key: 'Shift-F12', run: (v) => (void navigate(v, usages, { list: true }), true) },
+      // The same places without leaving the file. VS Code: ⌥F12, ⇧⌥F12, ⇧⌘F12; IntelliJ on macOS: ⌥Space, which types a no-break space there.
+      { key: 'Alt-F12', run: (v) => (void navigate(v, declaration, { peek: true }), true) },
+      { mac: 'Alt-\u00a0', run: (v) => (void navigate(v, declaration, { peek: true }), true) },
+      { key: 'Shift-Alt-F12', run: (v) => (void navigate(v, usages, { peek: true }), true) },
+      ...(features.implementation ? [{ key: 'Mod-Shift-F12', run: (v: EditorView) => (void navigate(v, found('implementations', client.implementation!), { peek: true }), true) }] : []),
     ]),
     EditorView.domEventHandlers({
       mousedown(e, view) {
@@ -618,7 +625,7 @@ export function lspExtension(client: LspClient, hooks: LspHooks): Extension {
         const pos = view.posAtCoords({ x: e.clientX, y: e.clientY })
         if (pos === null) return false
         e.preventDefault()
-        void goToDefinition(view, pos)
+        void navigate(view, declaration, { pos })
         return true
       },
     }),

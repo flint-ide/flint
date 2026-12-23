@@ -10,7 +10,7 @@ import {
   binaryNotice, changedNotice, conflictDecision, goneNotice, reportedFromStat, unavailableNotice, isNotConnected, readOnlyNotice, saveFailure, saveOutcome, type Reported,
 } from '../../lib/remoteFiles'
 import { workspaceLine } from '../../lib/remoteWorkspace'
-import { registerSaver, registerView, useEditor, type RemoteFileTab } from '../../store/editor'
+import { registerProblem, registerSaver, registerView, useEditor, type RemoteFileTab } from '../../store/editor'
 import { tabHas } from '../../lib/editorKinds'
 import { lspActions, lspExtension, type LspHooks } from '../../lib/lsp'
 import { breakpointGutter } from '../../lib/breakpointGutter'
@@ -20,6 +20,7 @@ import { remoteUri } from '../../lib/remoteUri'
 import { breakpointHooks } from '../../store/debug'
 import { breakpointMenu } from '../../store/breakpointMenu'
 import { useLsp } from '../../store/lsp'
+import { openPeek } from '../../store/codePeek'
 import { openContextMenu } from '../../store/contextMenu'
 import { confirmAction, showToast } from '../../store/dialog'
 import { useSettings } from '../../store/settings'
@@ -103,7 +104,8 @@ export function RemoteFileView({ tab, active }: { tab: RemoteFileTab; active: bo
         const a = locationAddress(loc.path, tab.machine, tab.folder)
         if (a) useEditor.getState().openRemoteFile(a, loc.range.start.line + 1)
       },
-      showUsages: (locs, symbol) => useLsp.getState().showUsages(symbol, locs),
+      showTargets: (targets) => useLsp.getState().showTargets(targets),
+      peek: openPeek,
       notify: (message) => showToast(message),
       applyEdit: async () => false, // no multi-file edit is relayed from a machine yet
       menu: (x, y, items, onClose) => openContextMenu(x, y, items.map((it, i) => ({ key: String(i), ...it })), { minWidth: 260, onClose }),
@@ -255,6 +257,10 @@ export function RemoteFileView({ tab, active }: { tab: RemoteFileTab; active: bo
     const length = state.doc.length + (state.doc.lines - 1) * (state.lineBreak.length - 1)
     setDirty(tab.id, !(length === saved.current.length && state.sliceDoc() === saved.current))
   }, [tab.id, setDirty])
+
+  // Said in the tab below; a peek of this file says it too.
+  const problem = !known || (!file && !connected) ? `Not connected to ${machine}` : !file ? error : file.binary ? binaryNotice(machine) : null
+  useEffect(() => (problem === null ? undefined : registerProblem(tab.id, problem)), [tab.id, problem])
 
   if (!known) return <div className="placeholder error">{tab.machine} is no longer in Settings ▸ Machines.</div>
   if (!file) {

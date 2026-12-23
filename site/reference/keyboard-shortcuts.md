@@ -17,7 +17,7 @@ The keys below are the macOS ones. On Linux, read Ctrl for ⌘ and Alt for ⌥ (
 | `⌘P` | Go to file |
 | `⇧⌘F` | Find in files |
 | `⇧⌘R` | Replace in files |
-| `⌘B` | Toggle sidebar (in an editor: go to definition) |
+| `⌘B` | Toggle sidebar (in an editor: go to declaration) |
 | `⌘W` | Close tab |
 | `⌘S` | Save |
 
@@ -42,7 +42,9 @@ The keys below are the macOS ones. On Linux, read Ctrl for ⌘ and Alt for ⌥ (
 |---|---|
 | `⌘F` | Find in file |
 | `⌥⌘G` | Go to line |
-| `⌘B` / `F12` / `⌘`-click | Go to definition |
+| `⌘B` / `F12` / `⌘`-click | Go to declaration; on a declaration, its usages |
+| `⌥F12` / `⌥Space` (macOS only) | Peek definition |
+| `⇧⌥F12` / `⇧⌘F12` | Peek usages / implementations |
 | `⌥F7` / `⇧F12` | Find usages |
 | `⇧⌥H` / `⌃⌥H` | Call hierarchy |
 | `⌥⌘B` / `⇧⌘B` | Go to implementation / type declaration |
@@ -59,6 +61,16 @@ The keys below are the macOS ones. On Linux, read Ctrl for ⌘ and Alt for ⌥ (
 | `⇧⌘M` | Problems list |
 | `F8` | Next problem (when not debugging) |
 | `⇧⌘V` | Markdown preview |
+
+### In a peek
+
+| Shortcut | Action |
+|---|---|
+| `⌘↵` | Open the place in a tab |
+| `⌘S` | Save the file |
+| `⌘[` | Back to the previous place |
+| `↑` / `↓`, `↵`, `Tab` | In the list: show a place, open it in a tab, go to the code |
+| `Esc` | Close the peek |
 
 ### Vim mode
 

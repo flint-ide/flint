@@ -228,7 +228,7 @@ interface EditorState {
   forwardStack: string[]
   /** The functions gone to or worked in, newest first (lib/trail.ts; store/trail.ts records them). Not saved. */
   trail: readonly Place[]
-  /** Tabs kept but not drawn in the tab strip (settled agent chats); activating one draws it again. */
+  /** Tabs kept but not drawn in the tab strip (settled agent chats, a file a peek reads); activating one draws it again. */
   hidden: string[]
   /** background: add the tab without switching to it (session restore). */
   openTerminal: (termId: string, title: string, background?: boolean) => void
@@ -247,6 +247,8 @@ interface EditorState {
   openRemoteFile: (address: RemoteAddress, line?: number) => void
   /** Appends a tab without switching to it; no-op when it is already open. */
   addTab: (tab: Tab) => void
+  /** Appends a tab that is not drawn: the file a peek shows (store/codePeek.ts). No-op when it is already open. */
+  addHidden: (tab: Tab) => void
   openScratch: (sc: ScratchPad) => void
   openDiff: (repoRoot: string, path: string, basePath?: string) => void
   openRevisionDiff: (d: RevisionDiff) => void
@@ -388,7 +390,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
         const tabs = s.tabs.map((t) => (t.id === id && nextReveal ? { ...t, reveal: nextReveal } : t))
         return { tabs, ...activate(s, id) }
       }
-      const tab: FileTab = { id, kind: 'file', path, openedIn: useWorkspace.getState().root ?? '', title: basename(path), dirty: false, reveal: nextReveal }
+      const tab: FileTab = { ...fileTab(path), reveal: nextReveal }
       return { tabs: insertAfterActive(s.tabs, s.activeId, tab), ...activate(s, id) }
     }),
 
@@ -402,7 +404,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
         const tabs = s.tabs.map((t) => (t.id === id && reveal ? { ...t, reveal } : t))
         return { tabs, ...activate(s, id) }
       }
-      const tab: RemoteFileTab = { id, kind: 'remote-file', ...address, title: addressName(address), dirty: false, reveal }
+      const tab: RemoteFileTab = { ...remoteFileTab(uri, address), reveal }
       return { tabs: insertAfterActive(s.tabs, s.activeId, tab), ...activate(s, id) }
     }),
 
@@ -412,6 +414,9 @@ export const useEditor = createStore<EditorState>((set, get) => ({
       const withNonce = (tab.kind === 'file' || tab.kind === 'remote-file') && tab.reveal ? { ...tab, reveal: { ...tab.reveal, nonce: ++revealSeq } } : tab
       return { tabs: [...s.tabs, withNonce] }
     }),
+
+  addHidden: (tab) =>
+    set((s) => (s.tabs.some((t) => t.id === tab.id) ? {} : { tabs: insertAfterActive(s.tabs, s.activeId, tab), hidden: [...s.hidden, tab.id] })),
 
   openScratch: (sc) =>
     set((s) => {
@@ -542,6 +547,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
         activeId: s.activeId && remap(s.activeId),
         backStack: s.backStack.map(remap),
         forwardStack: s.forwardStack.map(remap),
+        hidden: s.hidden.map(remap),
       }
     }),
 
@@ -582,9 +588,23 @@ export const useEditor = createStore<EditorState>((set, get) => ({
     set((s) => {
       const tab = s.tabs.find((t) => t.id === id)
       if (!tab || tab.dirty === dirty) return {}
-      return { tabs: s.tabs.map((t) => (t.id === id ? { ...t, dirty } : t)) }
+      // Unsaved text always has a tab to see it in: an edit made in a peek draws the file's.
+      return { tabs: s.tabs.map((t) => (t.id === id ? { ...t, dirty } : t)), ...(dirty && s.hidden.includes(id) ? { hidden: s.hidden.filter((x) => x !== id) } : {}) }
     }),
 }))
+
+/** The tab of a local file, as openFile makes it. */
+export function fileTab(path: string): FileTab {
+  return { id: fileTabId(path), kind: 'file', path, openedIn: useWorkspace.getState().root ?? '', title: basename(path), dirty: false }
+}
+
+/** The tab of a file at a remote address (uri: the same address, remoteUri). */
+export function remoteFileTab(uri: string, address: RemoteAddress): RemoteFileTab {
+  return { id: remoteFileTabId(uri), kind: 'remote-file', ...address, title: addressName(address), dirty: false }
+}
+
+/** Whether a tab is only there for a peek to read its file: not something the user opened. */
+export const isPeeked = (hidden: readonly string[], tab: Tab): boolean => (tab.kind === 'file' || tab.kind === 'remote-file') && hidden.includes(tab.id)
 
 /** A file, diff or history tab after a rename of from → to on disk; null when unaffected. */
 function movedTab(t: Tab, from: string, to: string): Tab | null {
@@ -613,7 +633,7 @@ function insertAfterActive(tabs: Tab[], activeId: string | null, tab: Tab): Tab[
 function removeTab(s: EditorState, id: string): Partial<EditorState> {
   const idx = s.tabs.findIndex((t) => t.id === id)
   if (idx < 0) return {}
-  const tabs = s.tabs.filter((t) => t.id !== id)
+  let tabs = s.tabs.filter((t) => t.id !== id)
   const backStack = s.backStack.filter((x) => x !== id)
   const forwardStack = s.forwardStack.filter((x) => x !== id)
   const hidden = s.hidden.filter((x) => x !== id)
@@ -621,8 +641,11 @@ function removeTab(s: EditorState, id: string): Partial<EditorState> {
   // Closing a tab must not bring a settled one back by accident: prefer tabs that are drawn.
   const drawn = (x: string) => !hidden.includes(x) && tabs.some((t) => t.id === x)
   const previous = [...backStack].reverse().find(drawn)
-  const activeId = previous ?? neighbourTab(s.tabs.map((t) => t.id), new Set(hidden), id) ?? tabs[Math.min(idx, tabs.length - 1)]?.id ?? null
-  return { tabs, activeId, backStack: backStack.filter((x) => x !== activeId), forwardStack, hidden: hidden.filter((x) => x !== activeId) }
+  const next = previous ?? neighbourTab(s.tabs.map((t) => t.id), new Set(hidden), id)
+  // With nothing else to show, the file a peek in this tab read goes with it instead of taking its place.
+  if (!next && tabs.some((t) => isPeeked(hidden, t))) tabs = tabs.filter((t) => !isPeeked(hidden, t))
+  const activeId = next ?? tabs[Math.min(idx, tabs.length - 1)]?.id ?? null
+  return { tabs, activeId, backStack: backStack.filter((x) => x !== activeId), forwardStack, hidden: hidden.filter((x) => x !== activeId && tabs.some((t) => t.id === x)) }
 }
 
 /** Save callbacks registered by mounted editors, keyed by tab id. */
@@ -641,14 +664,44 @@ export async function saveTab(tabId: string): Promise<void> {
 
 /** Live editor views by tab id, for features that need the real selection (⌘L). */
 const views = new Map<string, EditorView>()
+/** Why a file tab has no editor (binary, too large, unreadable), by tab id. */
+const problems = new Map<string, string>()
+const watchers = new Set<() => void>()
 
-export function registerView(tabId: string, view: EditorView): () => void {
-  views.set(tabId, view)
+function register<T>(map: Map<string, T>, tabId: string, value: T): () => void {
+  map.set(tabId, value)
+  watchers.forEach((fn) => fn())
   return () => {
-    if (views.get(tabId) === view) views.delete(tabId)
+    if (map.get(tabId) !== value) return
+    map.delete(tabId)
+    watchers.forEach((fn) => fn())
   }
 }
 
+export const registerView = (tabId: string, view: EditorView): (() => void) => register(views, tabId, view)
+export const registerProblem = (tabId: string, problem: string): (() => void) => register(problems, tabId, problem)
+
 export function viewFor(tabId: string): EditorView | undefined {
   return views.get(tabId)
+}
+
+export const problemFor = (tabId: string): string | undefined => problems.get(tabId)
+
+/** Hears that an editor or its problem appeared or went away. */
+export function watchViews(fn: () => void): () => void {
+  watchers.add(fn)
+  return () => void watchers.delete(fn)
+}
+
+let front: { view: EditorView; tabId: string } | null = null
+
+/** A second editor inside a tab (a peek's) got the focus; null when the tab's own editor has it again. */
+export function setFrontView(at: typeof front): void {
+  front = at
+}
+
+/** The editor an editor command acts on. */
+export function commandView(): EditorView | undefined {
+  const id = useEditor.getState().activeId
+  return front?.tabId === id ? front.view : viewFor(id ?? '')
 }

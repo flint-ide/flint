@@ -191,6 +191,18 @@ func (l *LSPAPI) DocumentSymbols(path string) ([]lsp.Symbol, error) {
 	return l.app.lsp.DocumentSymbols(ctx, path)
 }
 
+// Outline returns the symbols of an open document for the breadcrumbs and
+// sticky headers, nil when its server offers none. Cancelled like InlayHints.
+func (l *LSPAPI) Outline(path string) ([]lsp.Symbol, error) {
+	ctx, cancel := context.WithTimeout(l.app.ctx, lspTimeout)
+	defer cancel()
+	symbols, ok, err := l.app.lsp.Outline(ctx, path)
+	if !ok {
+		return nil, err
+	}
+	return symbols, nil
+}
+
 // WorkspaceSymbols searches the declarations of the open folders' running
 // language servers.
 func (l *LSPAPI) WorkspaceSymbols(query string) ([]lsp.WorkspaceSymbol, error) {

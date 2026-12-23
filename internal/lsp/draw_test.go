@@ -371,3 +371,20 @@ func TestTokenStyles(t *testing.T) {
 		t.Errorf("half a token = %v", got)
 	}
 }
+
+func TestOutline(t *testing.T) {
+	m, _, path := fakeManager(t, "full")
+	symbols, ok, err := m.Outline(testCtx(t), path)
+	if err != nil || !ok || len(symbols) != 3 || symbols[1].Container != "T" {
+		t.Errorf("outline = %+v, %v, %v", symbols, ok, err)
+	}
+
+	// No server for the document, or one without outlines, is nothing to report.
+	if symbols, ok, err := m.Outline(testCtx(t), "/elsewhere/main.go"); ok || err != nil {
+		t.Errorf("a file that is not open: %+v, %v, %v", symbols, ok, err)
+	}
+	m, _, path = fakeManager(t, "bare")
+	if symbols, ok, err := m.Outline(testCtx(t), path); ok || err != nil {
+		t.Errorf("a server without outlines: %+v, %v, %v", symbols, ok, err)
+	}
+}

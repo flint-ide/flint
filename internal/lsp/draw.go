@@ -9,11 +9,12 @@ import (
 )
 
 // Kinds of what the editor draws by itself from a server's answers, for the
-// lines the user sees. They also name what a Refresh is about.
+// lines the user sees (the outline: for the file). They also name what a Refresh is about.
 const (
 	KindInlayHints     = "inlayHint"
 	KindSemanticTokens = "semanticTokens"
 	KindCodeLens       = "codeLens"
+	KindOutline        = "documentSymbol"
 )
 
 // Refresh says that the answers of a kind from a language's server in a
@@ -221,4 +222,16 @@ func decodeInlayHints(raw []json.RawMessage, resolve bool) ([]InlayHint, []json.
 		items = append(items, item)
 	}
 	return hints, items
+}
+
+// Outline returns the document's symbols for the breadcrumbs and sticky
+// headers, in the server's order. Unlike DocumentSymbols, which answers a
+// command, it is asked again after every pause in typing, so an edit cancels
+// it and a server that has none to offer is no error (ok is false).
+func (m *Manager) Outline(ctx context.Context, path string) (symbols []Symbol, ok bool, err error) {
+	ok, err = m.draw(ctx, path, KindOutline, "documentSymbolProvider", func(ctx context.Context, _ *server) (err error) {
+		symbols, err = m.documentSymbols(ctx, path)
+		return err
+	})
+	return symbols, ok, err
 }

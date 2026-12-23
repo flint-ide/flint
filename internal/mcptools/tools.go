@@ -1,7 +1,8 @@
 // Package mcptools is what Flint's MCP server (internal/mcpserver) tells the
 // agents it starts: language-server diagnostics, the open editors and the
-// selection, recent terminal and run output and the last test run. The stores here are fed by Flint as things happen (no
-// polling); the tools read them for one project at a time.
+// selection, recent terminal and run output and the last test run. The stores
+// here are fed by Flint as things happen (no polling); the tools read them for
+// one project at a time. The code tools (code.go) ask the language servers.
 package mcptools
 
 import (
@@ -24,12 +25,12 @@ const (
 )
 
 // Names lists every tool Flint can offer.
-var Names = []string{ToolDiagnostics, ToolEditor, ToolTerminals, ToolTests}
+var Names = append([]string{ToolDiagnostics, ToolEditor, ToolTerminals, ToolTests}, CodeNames...)
 
 // Instructions are sent to the agent with initialize.
 const Instructions = "You are running inside Flint, the user's IDE. The get_ tools are read-only and show what Flint sees and a terminal doesn't: " +
 	"language-server diagnostics, the files open in the editor and the user's selection, recent output of the user's terminals and run consoles, " +
-	"and the results of the last test run. Use them to find out what the user is looking at or what is failing before you ask. " +
+	"and the results of the last test run. query_code and find_call_path, where offered, ask the language server about the code. Use them to find out what the user is looking at or what is failing before you ask. " +
 	"When the user switched them on, there are also tools that act in Flint (run_tests, run_configuration, send_http_request, run_sql_query): " +
 	"their results show in Flint's own tabs too, and the user is asked before each call, so call them only when the task needs it. " +
 	"If the user allowed orchestration, list_agents, start_agent, send_prompt, wait_for_agent, read_agent_output and stop_agent let you start and direct other agents in this folder; " +
@@ -38,6 +39,8 @@ const Instructions = "You are running inside Flint, the user's IDE. The get_ too
 // Config selects the tools offered (settings.json "mcpServer").
 type Config struct {
 	Diagnostics, Editor, Terminals, Tests bool
+	// Code offers the questions about code (code.go); they need Sources.Code.
+	Code bool
 	// TerminalLines is the most lines get_terminal_output and get_run_output
 	// return per console.
 	TerminalLines int
@@ -59,6 +62,8 @@ type Sources struct {
 	Editor      *Editor
 	Terminals   *Terminals
 	Tests       *Tests
+	// Code answers the questions about code; nil offers none.
+	Code Coder
 	// Actor does what the acting tools ask; nil offers none of them.
 	Actor Actor
 	// RunTools are the user's programs a run configuration of root runs with
@@ -134,6 +139,9 @@ func (s *Sources) Tools(cfg Config) []mcpserver.Tool {
 			InputSchema: json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
 			Call:        s.tests,
 		})
+	}
+	if cfg.Code && s.Code != nil {
+		out = append(out, s.codeTools()...)
 	}
 	out = append(out, s.actionTools(cfg)...)
 	return append(out, s.orchestrationTools(cfg)...)

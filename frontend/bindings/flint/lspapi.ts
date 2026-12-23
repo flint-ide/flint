@@ -12,7 +12,14 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as codenav$0 from "./internal/codenav/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as lsp$0 from "./internal/lsp/models.js";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as $models from "./models.js";
 
 /**
  * ApplyCodeAction returns the edits of an action CodeActions listed.
@@ -50,6 +57,13 @@ export function Calls(path: string, id: number, outgoing: boolean): $Cancellable
     return $Call.ByID(1459702692, path, id, outgoing).then(($result: any) => {
         return $$createType3($result);
     });
+}
+
+/**
+ * CancelCallPath stops the running search, if any.
+ */
+export function CancelCallPath(): $CancellablePromise<void> {
+    return $Call.ByID(2350229582);
 }
 
 /**
@@ -145,11 +159,23 @@ export function FileTypes(): $CancellablePromise<lsp$0.FileType[]> {
 }
 
 /**
+ * FindCallPath looks for the chains of calls that lead from the function at
+ * one position to the one at another, both in the same open folder. The caller
+ * picks the id its progress (eventCallPath) comes with; a new search cancels
+ * the one before. The servers are those the editor uses.
+ */
+export function FindCallPath(id: string, $from: $models.CodePosition, to: $models.CodePosition): $CancellablePromise<codenav$0.Path> {
+    return $Call.ByID(1692019971, id, $from, to).then(($result: any) => {
+        return $$createType16($result);
+    });
+}
+
+/**
  * Format returns the edits that format the document.
  */
 export function Format(path: string, tabSize: number, insertSpaces: boolean): $CancellablePromise<lsp$0.TextEdit[]> {
     return $Call.ByID(4151516088, path, tabSize, insertSpaces).then(($result: any) => {
-        return $$createType17($result);
+        return $$createType18($result);
     });
 }
 
@@ -183,7 +209,7 @@ export function InlayHintTooltip(path: string, id: number): $CancellablePromise<
  */
 export function InlayHints(path: string, rng: lsp$0.Range): $CancellablePromise<lsp$0.InlayHint[]> {
     return $Call.ByID(1092681008, path, rng).then(($result: any) => {
-        return $$createType19($result);
+        return $$createType20($result);
     });
 }
 
@@ -193,7 +219,7 @@ export function InlayHints(path: string, rng: lsp$0.Range): $CancellablePromise<
  */
 export function Languages(): $CancellablePromise<lsp$0.LanguageInfo[]> {
     return $Call.ByID(1292416102).then(($result: any) => {
-        return $$createType21($result);
+        return $$createType22($result);
     });
 }
 
@@ -221,7 +247,7 @@ export function OrganizeImports(path: string): $CancellablePromise<lsp$0.Workspa
  */
 export function PrepareRename(path: string, line: number, character: number): $CancellablePromise<lsp$0.RenameTarget> {
     return $Call.ByID(4172261940, path, line, character).then(($result: any) => {
-        return $$createType22($result);
+        return $$createType23($result);
     });
 }
 
@@ -251,7 +277,7 @@ export function Rename(path: string, line: number, character: number, newName: s
  */
 export function RunCodeLens(path: string, id: number): $CancellablePromise<lsp$0.LensResult> {
     return $Call.ByID(994906837, path, id).then(($result: any) => {
-        return $$createType23($result);
+        return $$createType24($result);
     });
 }
 
@@ -268,7 +294,7 @@ export function Saved(path: string): $CancellablePromise<void> {
  */
 export function SemanticTokens(path: string, rng: lsp$0.Range): $CancellablePromise<lsp$0.SemanticTokens | null> {
     return $Call.ByID(1521308661, path, rng).then(($result: any) => {
-        return $$createType25($result);
+        return $$createType26($result);
     });
 }
 
@@ -277,7 +303,7 @@ export function SemanticTokens(path: string, rng: lsp$0.Range): $CancellableProm
  */
 export function SignatureHelp(path: string, line: number, character: number): $CancellablePromise<lsp$0.SignatureHelp> {
     return $Call.ByID(1280627696, path, line, character).then(($result: any) => {
-        return $$createType26($result);
+        return $$createType27($result);
     });
 }
 
@@ -286,7 +312,7 @@ export function SignatureHelp(path: string, line: number, character: number): $C
  */
 export function SignatureTriggers(path: string): $CancellablePromise<string[]> {
     return $Call.ByID(208068234, path).then(($result: any) => {
-        return $$createType27($result);
+        return $$createType28($result);
     });
 }
 
@@ -295,7 +321,7 @@ export function SignatureTriggers(path: string): $CancellablePromise<string[]> {
  */
 export function Statuses(): $CancellablePromise<lsp$0.Status[]> {
     return $Call.ByID(211971877).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType29($result);
     });
 }
 
@@ -321,7 +347,7 @@ export function TypeDefinition(path: string, line: number, character: number): $
  */
 export function WorkspaceSymbols(query: string): $CancellablePromise<lsp$0.WorkspaceSymbol[]> {
     return $Call.ByID(1146387065, query).then(($result: any) => {
-        return $$createType30($result);
+        return $$createType31($result);
     });
 }
 
@@ -342,18 +368,19 @@ const $$createType12 = $Create.Array($$createType11);
 const $$createType13 = lsp$0.Status.createFrom;
 const $$createType14 = lsp$0.FileType.createFrom;
 const $$createType15 = $Create.Array($$createType14);
-const $$createType16 = lsp$0.TextEdit.createFrom;
-const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = lsp$0.InlayHint.createFrom;
-const $$createType19 = $Create.Array($$createType18);
-const $$createType20 = lsp$0.LanguageInfo.createFrom;
-const $$createType21 = $Create.Array($$createType20);
-const $$createType22 = lsp$0.RenameTarget.createFrom;
-const $$createType23 = lsp$0.LensResult.createFrom;
-const $$createType24 = lsp$0.SemanticTokens.createFrom;
-const $$createType25 = $Create.Nullable($$createType24);
-const $$createType26 = lsp$0.SignatureHelp.createFrom;
-const $$createType27 = $Create.Array($Create.Any);
-const $$createType28 = $Create.Array($$createType13);
-const $$createType29 = lsp$0.WorkspaceSymbol.createFrom;
-const $$createType30 = $Create.Array($$createType29);
+const $$createType16 = codenav$0.Path.createFrom;
+const $$createType17 = lsp$0.TextEdit.createFrom;
+const $$createType18 = $Create.Array($$createType17);
+const $$createType19 = lsp$0.InlayHint.createFrom;
+const $$createType20 = $Create.Array($$createType19);
+const $$createType21 = lsp$0.LanguageInfo.createFrom;
+const $$createType22 = $Create.Array($$createType21);
+const $$createType23 = lsp$0.RenameTarget.createFrom;
+const $$createType24 = lsp$0.LensResult.createFrom;
+const $$createType25 = lsp$0.SemanticTokens.createFrom;
+const $$createType26 = $Create.Nullable($$createType25);
+const $$createType27 = lsp$0.SignatureHelp.createFrom;
+const $$createType28 = $Create.Array($Create.Any);
+const $$createType29 = $Create.Array($$createType13);
+const $$createType30 = lsp$0.WorkspaceSymbol.createFrom;
+const $$createType31 = $Create.Array($$createType30);

@@ -696,6 +696,43 @@ export class ChatContextSnippet {
 }
 
 /**
+ * CodePosition is where a function is, as the language servers count. Name is
+ * that of a symbol search's answer ("" for the name at the position itself).
+ */
+export class CodePosition {
+    "path": string;
+    "line": number;
+    "character": number;
+    "name": string;
+
+    /** Creates a new CodePosition instance. */
+    constructor($$source: Partial<CodePosition> = {}) {
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("line" in $$source)) {
+            this["line"] = 0;
+        }
+        if (!("character" in $$source)) {
+            this["character"] = 0;
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CodePosition instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CodePosition {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CodePosition($$parsedSource as Partial<CodePosition>);
+    }
+}
+
+/**
  * Collected is a profile recorded from a running program.
  */
 export class Collected {

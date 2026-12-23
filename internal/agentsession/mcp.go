@@ -18,11 +18,11 @@ const MCPServerName = "flint"
 const MCPTokenEnv = "FLINT_MCP_TOKEN"
 
 // MCPReadTools are the tools of Flint's server that only show the project's
-// own state (problems, the editor, test results). With the reads policy they
+// own state (problems, the editor, test results, the code of its folder). With the reads policy they
 // run without asking; the others (terminal output, cluster status) can show
 // anything the user saw, so they always ask. The tools that act (run_tests,
 // run_configuration, ...) are never in this list: see actions.go.
-var MCPReadTools = []string{"get_diagnostics", "get_editor_state", "get_test_results"}
+var MCPReadTools = []string{"get_diagnostics", "get_editor_state", "get_test_results", "query_code", "find_call_path"}
 
 // MCPReviewTools are the tools of Flint's server through which a reviewer
 // chat reads git (mcptools.ReviewTools): Flint runs a hardened git for it,

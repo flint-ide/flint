@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"flint/internal/feature"
@@ -29,6 +30,9 @@ type LSPDiagnostics struct {
 // LSPAPI exposes language-server features to the editor.
 type LSPAPI struct {
 	app *App
+
+	pathMu     sync.Mutex
+	pathCancel context.CancelFunc // of the running FindCallPath
 }
 
 func (l *LSPAPI) wire() {

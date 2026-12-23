@@ -26,6 +26,7 @@ import (
 func newMCP(a *App) (*mcpserver.Server, *mcptools.Sources) {
 	sources := mcptools.NewSources()
 	sources.Actor = mcpActor{a}
+	sources.Code = agentCode{a}
 	sources.RunTools = a.runTools
 	sources.Orchestrator = &orchestrator{app: a}
 	server := mcpserver.New(mcpserver.Options{
@@ -46,7 +47,7 @@ func mcpToolConfig(s settings.Settings) mcptools.Config {
 	return mcptools.Config{
 		Orchestration: o.Enabled, OrchMaxWait: time.Duration(o.MaxWaitSeconds) * time.Second, OrchOutputLines: o.OutputLines,
 		Diagnostics: m.Tools.Diagnostics, Editor: m.Tools.Editor, Terminals: m.Tools.Terminals,
-		Tests: m.Tools.Tests, TerminalLines: m.TerminalLines,
+		Tests: m.Tools.Tests, Code: m.Tools.Code, TerminalLines: m.TerminalLines,
 		RunTests: m.Actions.Tests, RunConfigs: m.Actions.Run, HTTP: m.Actions.HTTP,
 		TestWait: time.Duration(m.TestWaitSeconds) * time.Second,
 	}
@@ -62,7 +63,8 @@ func (a *App) allowMCP(root string) bool {
 // defined agent's session (its profile travels in ctx) gets a token offered
 // only its flint-tools; one whose profile allows none gets no server. A
 // reviewer chat's token is offered the review tools and the tools that read
-// (mcpToolFilter, api_mcp_review.go).
+// (mcpToolFilter, api_mcp_review.go). The code tools are left out where no
+// language server could answer (offerCode, api_code.go).
 func (a *App) offerMCP(ctx context.Context, cwd string) (as.MCPServer, bool) {
 	if !filepath.IsAbs(cwd) || !a.allowMCP(cwd) {
 		return as.MCPServer{}, false
@@ -70,6 +72,9 @@ func (a *App) offerMCP(ctx context.Context, cwd string) (as.MCPServer, bool) {
 	allow, ok := mcpToolFilter(ctx)
 	if !ok {
 		return as.MCPServer{}, false
+	}
+	if !a.offerCode(ctx, cwd) {
+		allow = withoutCode(allow)
 	}
 	url, token, revoke, err := a.mcp.EndpointFor(filepath.Clean(cwd), as.CallerSlotFrom(ctx).ID, allow)
 	if err != nil {

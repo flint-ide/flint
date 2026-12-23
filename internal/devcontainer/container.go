@@ -2,6 +2,7 @@ package devcontainer
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -242,7 +243,9 @@ func (c *Container) args(o ExecOptions, argv ...string) []string {
 		args = append(args, "--tty", "--env", "TERM=xterm-256color", "--env", "COLORTERM=truecolor")
 	}
 	for _, v := range o.Env {
-		args = append(args, "--env", c.variable(v))
+		if strings.Contains(v, "=") { // a bare name would pass this computer's value
+			args = append(args, "--env", c.variable(v))
+		}
 	}
 	if o.Mark != "" {
 		args = append(args, "--env", execVariable+"="+o.Mark)
@@ -281,6 +284,15 @@ func (c *Container) Command(step runconfig.Command, o ExecOptions) runconfig.Com
 	return runconfig.Command{Label: step.Label, Program: c.Docker, Args: c.args(o, argv...)}
 }
 
+// Running reports ErrNotRunning when the container was stopped or removed.
+func (c *Container) Running(ctx context.Context) error {
+	out, err := output(ctx, nil, nil, c.Docker, "inspect", "--type", "container", "--format", "{{.State.Running}}", c.ID)
+	if err != nil || strings.TrimSpace(string(out)) != "true" {
+		return cmp.Or(ctx.Err(), ErrNotRunning)
+	}
+	return nil
+}
+
 // Shell is the user's login shell in the container.
 func (c *Container) Shell(mark string) runconfig.Command {
 	const script = `s=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f7)
@@ -309,7 +321,9 @@ func (c *Container) Signal(ctx context.Context, mark, signal string) error {
 	const script = `for p in /proc/[0-9]*; do
   tr '\0' '\n' <"$p/environ" 2>/dev/null | grep -qxF "$1" && kill -"$2" "${p#/proc/}" 2>/dev/null
 done; :`
-	_, err := output(ctx, nil, nil, c.Docker, c.args(ExecOptions{}, "sh", "-c", script, "sh", execVariable+"="+mark, signal)...)
+	plain := *c
+	plain.EnvFile = "" // it may be gone already (Forget), and nothing here needs it
+	_, err := output(ctx, nil, nil, c.Docker, plain.args(ExecOptions{}, "sh", "-c", script, "sh", execVariable+"="+mark, signal)...)
 	return err
 }
 
@@ -331,9 +345,9 @@ func (c *Container) WriteFile(ctx context.Context, name string, data []byte) err
 }
 
 // TakeFile reads at most limit bytes of a file of the container and removes
-// it.
+// it, with its folder when that is empty then.
 func (c *Container) TakeFile(ctx context.Context, name string, limit int) ([]byte, error) {
-	data, err := output(ctx, nil, nil, c.Docker, c.args(ExecOptions{}, "sh", "-c", `head -c "$2" "$1"; e=$?; rm -f "$1"; exit $e`, "sh", name, fmt.Sprint(limit+1))...)
+	data, err := output(ctx, nil, nil, c.Docker, c.args(ExecOptions{}, "sh", "-c", `head -c "$2" "$1"; e=$?; rm -f "$1"; rmdir "$(dirname "$1")" 2>/dev/null; exit $e`, "sh", name, fmt.Sprint(limit+1))...)
 	if err == nil && len(data) > limit {
 		err = fmt.Errorf("%s is larger than %d MB", name, limit>>20)
 	}

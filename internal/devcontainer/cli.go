@@ -133,7 +133,11 @@ func ParseUp(line []byte) (s Started, ok bool, err error) {
 		if why == "" {
 			why = "the container did not start"
 		}
-		return Started{}, true, errors.New(oneLine(why+" "+res.Message, 400))
+		// A whole docker command line says nothing the output doesn't.
+		if !strings.HasPrefix(res.Message, "Command failed:") {
+			why += " " + res.Message
+		}
+		return Started{}, true, errors.New(oneLine(why, 400))
 	}
 	s = Started{ID: res.ContainerID, User: res.User, Folder: res.Folder}
 	return s, true, s.check()

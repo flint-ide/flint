@@ -32,7 +32,7 @@ echo "docker $*" >>"$here/log"
 case "$1" in
 inspect)
   [ -f "$here/running" ] || { echo "no such container" >&2; exit 1; }
-  cat "$here/inspect.json" ;;
+  case "$*" in *--format*) echo true ;; *) cat "$here/inspect.json" ;; esac ;;
 stop) rm -f "$here/running" ;;
 ps) ;;
 exec)

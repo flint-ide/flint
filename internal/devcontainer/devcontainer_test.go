@@ -239,6 +239,7 @@ func TestParseUp(t *testing.T) {
 		{"a log line", "[1 ms] building", false, ""},
 		{"other JSON", `{"type":"x"}`, false, ""},
 		{"failure", `{"outcome":"error","message":"exit 1","description":"An error occurred."}`, true, "An error occurred. exit 1"},
+		{"failed command", `{"outcome":"error","message":"Command failed: docker build --x y","description":"An error occurred building the image."}`, true, "An error occurred building the image."},
 		{"an id that is a flag", strings.Replace(good, id, "--privileged", 1), true, "unusable container"},
 		{"a user that is a flag", strings.Replace(good, "vscode", "-u", 1), true, "unusable name"},
 		{"a relative folder", strings.Replace(good, "/workspaces/app", "x", 1), true, "folder"},

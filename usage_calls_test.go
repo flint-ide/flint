@@ -174,3 +174,21 @@ func TestEstimateUsesSettingsAndLeavesUnknownModelsUnpriced(t *testing.T) {
 		t.Errorf("unknown model: %+v", sum)
 	}
 }
+
+// The chat waits for every number in an event's sequence: a gap delays what
+// follows it, so a counted-only event still sends its number.
+func TestUsageCallLeavesNoGapInTheChat(t *testing.T) {
+	f, _ := usageFakeApp(t, func(*settings.Usage) {})
+	var got []as.Event
+	f.a.emitHook = func(name string, data ...any) {
+		if name == eventAgentEvent {
+			got = append(got, data[0].(as.Event))
+		}
+	}
+	f.a.agentEvent(as.Event{SessionID: "s", Seq: 1, Kind: as.KindMessageChunk, Text: "a"})
+	f.a.agentEvent(as.Event{SessionID: "s", Seq: 2, Kind: as.KindUsageCall, Usage: &as.Usage{InputTokens: 5, Model: "claude-haiku-5-5"}})
+	f.a.agentEvent(as.Event{SessionID: "s", Seq: 3, Kind: as.KindMessageChunk, Text: "b"})
+	if len(got) != 3 || got[0].Seq != 1 || got[1].Seq != 2 || got[2].Seq != 3 || got[1].Kind != "" || got[1].Usage != nil {
+		t.Errorf("the chat got %+v", got)
+	}
+}

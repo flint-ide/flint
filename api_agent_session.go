@@ -46,7 +46,10 @@ func (a *App) agentEvent(e as.Event) {
 	// max-turns be passed by one.
 	a.observeUsage(e)
 	if e.Kind == as.KindUsageCall {
-		return // only counted: nothing else needs it, and a transcript stays as it is
+		// Only counted: nothing else needs it, and a transcript stays as it is. The window gets
+		// just its number, or the chat would wait for it as for a lost event (lib/reorder.ts).
+		a.emit(eventAgentEvent, as.Event{SessionID: e.SessionID, Seq: e.Seq})
+		return
 	}
 	a.emit(eventAgentEvent, e)
 	a.observeTaskStart(e)          // before the tracker moves the queue (tasks_queue.go)

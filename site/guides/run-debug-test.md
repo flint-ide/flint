@@ -106,7 +106,7 @@ For jest and vitest, Flint reads your `test` script to find the runner. A script
 
 Coverage shows which lines your tests ran, which is most useful for code an agent has just written. It works for Go, JavaScript and TypeScript with jest or vitest, and Python with pytest.
 
-1. Open a diff from the Commit panel and click **Coverage**, or choose "Run Tests of Changes with Coverage" in the palette. For a single file, right-click it in the file tree, or use the ▶ menu in the title bar. Right-click a gutter ▶ for a single test.
+1. Open a diff from the Commit panel and click **Coverage**, or choose "Run Tests of Changes with Coverage" in the palette, which runs each project with changes. For a single file, right-click it in the file tree, or use the ▶ menu in the title bar. Right-click a gutter ▶ for a single test.
 2. When the run ends, a bar appears next to the line numbers, in the editor and in the diff: thin green for lines the tests ran, wide red for lines they didn't, wide yellow for lines that ran only in part.
 3. The diff's toolbar says how many of the changed lines were tested. **✦ Add tests** writes a request for the missing tests into the agent chat; you review it before you send it.
 

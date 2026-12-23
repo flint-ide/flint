@@ -3,7 +3,6 @@ package testrun
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -42,7 +41,6 @@ type Tools struct {
 // coverer is what coverage needs from a language. Everything after the run
 // (the lines, the editor, the diffs) is the same for all of them.
 type coverer interface {
-	name() string
 	// project is the folder whose tests run as one for a source file of the
 	// language, "" when Flint knows no tests for it.
 	project(file string) string
@@ -89,11 +87,11 @@ func SourceLang(path string) string {
 // with coverage.
 var ErrNothingToCover = errors.New("no changed file has tests Flint can run with coverage (Go, jest, vitest or pytest)")
 
-// CoverChanged returns the test run that covers the changed files
+// CoverChanged returns the test runs that cover the changed files
 // (slash-separated, relative to top). A run covers one project (a Go module, a
 // package.json, a Python project): that of front, the changed file someone
-// looks at, or with front "" the only one with changes.
-func CoverChanged(top string, files []string, front string) (Request, error) {
+// looks at, or with front "" each one with changes.
+func CoverChanged(top string, files []string, front string) ([]Request, error) {
 	type key struct{ lang, project string }
 	abs := func(file string) string { return filepath.Join(top, filepath.FromSlash(file)) }
 	keyOf := func(file string) key {
@@ -119,20 +117,17 @@ func CoverChanged(top string, files []string, front string) (Request, error) {
 	switch {
 	case pick.lang != "" && pick.project == "":
 		// Planning it says what is missing.
-		return coverers[pick.lang].changed(filepath.Dir(abs(front)), []string{abs(front)}), nil
+		return []Request{coverers[pick.lang].changed(filepath.Dir(abs(front)), []string{abs(front)})}, nil
 	case byProject[pick] != nil:
+		order = []key{pick}
 	case len(order) == 0:
-		return Request{}, ErrNothingToCover
-	case len(order) > 1:
-		name := func(k key) string {
-			rel, _ := filepath.Rel(top, k.project)
-			return coverers[k.lang].name() + " in " + filepath.Join(filepath.Base(top), rel)
-		}
-		return Request{}, fmt.Errorf("the changes are in several projects (%s, %s): open the diff of a file and run its coverage", name(order[0]), name(order[1]))
-	default:
-		pick = order[0]
+		return nil, ErrNothingToCover
 	}
-	return coverers[pick.lang].changed(pick.project, byProject[pick]), nil
+	var out []Request
+	for _, k := range order {
+		out = append(out, coverers[k.lang].changed(k.project, byProject[k]))
+	}
+	return out, nil
 }
 
 // outsideProject: files that are not the project's own code. ./... also skips
@@ -150,8 +145,6 @@ func outsideProject(file string) bool {
 // goCoverage covers Go with `go test -coverprofile`: each package by its own
 // tests, as `go test -cover` counts it.
 type goCoverage struct{}
-
-func (goCoverage) name() string { return "Go" }
 
 func (goCoverage) project(file string) string {
 	if dir := filepath.Dir(file); strings.HasSuffix(file, ".go") && hasGoFiles(dir) {

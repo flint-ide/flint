@@ -34,9 +34,15 @@ type CoverageAPI struct {
 	app *App
 	git *GitAPI
 
-	mu      sync.Mutex
-	runs    map[string]coverageRun // started, not loaded or discarded yet
-	reports []coverageReport       // the latest first
+	mu   sync.Mutex
+	runs map[string]coverageRun // started, not loaded or discarded yet
+}
+
+// coverageReports are the reports kept (App.coverage), for the editors and for
+// the order of a task's changes.
+type coverageReports struct {
+	mu   sync.Mutex
+	list []coverageReport // the latest first
 }
 
 type coverageRun struct {
@@ -211,17 +217,17 @@ func isRepository(dir string) bool {
 	return err == nil
 }
 
-// Changed returns the test run that covers the changes in the work tree at dir
+// Changed returns the test runs that cover the changes in the work tree at dir
 // since base ("": since HEAD), for StartTests. file is the changed file a diff
 // shows, "" for all of them (testrun.CoverChanged).
-func (c *CoverageAPI) Changed(dir, base, file string) (testrun.Request, error) {
+func (c *CoverageAPI) Changed(dir, base, file string) ([]testrun.Request, error) {
 	if base == "" {
 		base = "HEAD"
 	}
-	return with(c.git, dir, gitTimeout, func(ctx context.Context, r *git.Repo) (testrun.Request, error) {
+	return with(c.git, dir, gitTimeout, func(ctx context.Context, r *git.Repo) ([]testrun.Request, error) {
 		files, err := r.ChangedPaths(ctx, base, maxCoverageChanges)
 		if err != nil {
-			return testrun.Request{}, err
+			return nil, err
 		}
 		front, _ := pathcmp.Rel(cleanFolder(r.Root), filepath.Join(cleanFolder(filepath.Dir(file)), filepath.Base(file)))
 		return testrun.CoverChanged(r.Root, files, front)
@@ -260,7 +266,7 @@ func (c *CoverageAPI) Load(id string) (CoverageSummary, error) {
 	if err != nil {
 		return CoverageSummary{}, err
 	}
-	c.keep(coverageReport{Report: report, lang: run.lang, root: run.Plan.Root, partial: run.Partial})
+	c.app.coverage.keep(coverageReport{Report: report, lang: run.lang, root: run.Plan.Root, partial: run.Partial})
 	sum := CoverageSummary{Files: report.Files()}
 	for _, f := range sum.Files {
 		sum.Statements += f.Statements
@@ -270,11 +276,11 @@ func (c *CoverageAPI) Load(id string) (CoverageSummary, error) {
 }
 
 // keep puts r first and drops what it replaces and what no longer fits.
-func (c *CoverageAPI) keep(r coverageReport) {
+func (c *coverageReports) keep(r coverageReport) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	kept, size := []coverageReport{r}, r.Size()
-	for _, old := range c.reports {
+	for _, old := range c.list {
 		if old.lang == r.lang && old.root == r.root {
 			continue
 		}
@@ -283,7 +289,7 @@ func (c *CoverageAPI) keep(r coverageReport) {
 		}
 		kept = append(kept, old)
 	}
-	c.reports = kept
+	c.list = kept
 }
 
 // Discard drops run id without reading it (it was stopped or did not start).
@@ -294,10 +300,10 @@ func (c *CoverageAPI) Discard(id string) {
 	}
 }
 
-// reportOf is the latest report with lines of path.
-func (c *CoverageAPI) reportOf(path string) (coverageReport, bool) {
+// of is the latest report with lines of path.
+func (c *coverageReports) of(path string) (coverageReport, bool) {
 	c.mu.Lock()
-	reports := c.reports
+	reports := c.list
 	c.mu.Unlock()
 	for _, r := range reports {
 		if r.Has(path) {
@@ -310,7 +316,7 @@ func (c *CoverageAPI) reportOf(path string) (coverageReport, bool) {
 // Marks returns the coverage of path's lines in content, its current text.
 // Lines changed since the tests ran have none.
 func (c *CoverageAPI) Marks(path, content string) []coverage.Mark {
-	if r, ok := c.reportOf(path); ok {
+	if r, ok := c.app.coverage.of(path); ok {
 		return r.Marks(path, content)
 	}
 	return []coverage.Mark{}
@@ -318,7 +324,7 @@ func (c *CoverageAPI) Marks(path, content string) []coverage.Mark {
 
 // Clear forgets the reports.
 func (c *CoverageAPI) Clear() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.reports = nil
+	c.app.coverage.mu.Lock()
+	defer c.app.coverage.mu.Unlock()
+	c.app.coverage.list = nil
 }

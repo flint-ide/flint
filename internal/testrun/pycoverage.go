@@ -19,8 +19,6 @@ import (
 // both run by the project's interpreter.
 type pyCoverage struct{}
 
-func (pyCoverage) name() string { return "Python" }
-
 // pyProjectFiles mark the folder pytest runs in.
 var pyProjectFiles = []string{"pyproject.toml", "pytest.ini", "pytest.toml", "setup.cfg", "setup.py", "tox.ini"}
 

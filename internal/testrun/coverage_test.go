@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -86,23 +85,24 @@ func TestCoverChanged(t *testing.T) {
 	for name, c := range map[string]struct {
 		files []string
 		front string
-		want  Request
+		want  []Request
 	}{
-		"each package once":        {[]string{"b/b.go", "a/a.go", "a/a_test.go", "docs/x.md"}, "", golang("a", "b")},
-		"the root package":         {[]string{"main.go"}, "", golang(".")},
-		"another module":           {[]string{"tools/t.go"}, "", golang("tools")},
-		"a deleted package":        {[]string{"gone/g.go", "a/deleted.go"}, "", golang("a")},
-		"ignored by go":            {[]string{"a/testdata/t.go", "vendor/v/v.go", "_old/o.go", "a/a.go"}, "", golang("a")},
-		"outside the folder":       {[]string{"../x/y.go", "a/a.go"}, "", golang("a")},
-		"vitest":                   {[]string{"web/src/_cart.ts", "web/src/cart.test.ts", "web/types.d.ts", "web/gone.ts", "web/node_modules/x/x.js"}, "", js("web/src/_cart.ts", "web/src/cart.test.ts")},
-		"not a runner for it":      {[]string{"plain/a.js", "scripts/lone.py", "a/a.go"}, "", golang("a")},
-		"configured pytest":        {[]string{"api/src/_app.py"}, "", py("api", "api/src/_app.py")},
-		"a folder of Python tests": {[]string{"lib/x.py", "lib/gone.py"}, "", py("lib", "lib/x.py")},
-		"the file in front":        {[]string{"a/a.go", "web/src/_cart.ts", "lib/x.py"}, "web/src/_cart.ts", js("web/src/_cart.ts")},
-		"its module":               {[]string{"a/a.go", "tools/t.go"}, "tools/t.go", golang("tools")},
-		"a text file in front":     {[]string{"a/a.go", "docs/x.md"}, "docs/x.md", golang("a")},
+		"each package once":        {[]string{"b/b.go", "a/a.go", "a/a_test.go", "docs/x.md"}, "", []Request{golang("a", "b")}},
+		"the root package":         {[]string{"main.go"}, "", []Request{golang(".")}},
+		"another module":           {[]string{"tools/t.go"}, "", []Request{golang("tools")}},
+		"a deleted package":        {[]string{"gone/g.go", "a/deleted.go"}, "", []Request{golang("a")}},
+		"ignored by go":            {[]string{"a/testdata/t.go", "vendor/v/v.go", "_old/o.go", "a/a.go"}, "", []Request{golang("a")}},
+		"outside the folder":       {[]string{"../x/y.go", "a/a.go"}, "", []Request{golang("a")}},
+		"vitest":                   {[]string{"web/src/_cart.ts", "web/src/cart.test.ts", "web/types.d.ts", "web/gone.ts", "web/node_modules/x/x.js"}, "", []Request{js("web/src/_cart.ts", "web/src/cart.test.ts")}},
+		"not a runner for it":      {[]string{"plain/a.js", "scripts/lone.py", "a/a.go"}, "", []Request{golang("a")}},
+		"configured pytest":        {[]string{"api/src/_app.py"}, "", []Request{py("api", "api/src/_app.py")}},
+		"a folder of Python tests": {[]string{"lib/x.py", "lib/gone.py"}, "", []Request{py("lib", "lib/x.py")}},
+		"the file in front":        {[]string{"a/a.go", "web/src/_cart.ts", "lib/x.py"}, "web/src/_cart.ts", []Request{js("web/src/_cart.ts")}},
+		"its module":               {[]string{"a/a.go", "tools/t.go"}, "tools/t.go", []Request{golang("tools")}},
+		"a text file in front":     {[]string{"a/a.go", "docs/x.md"}, "docs/x.md", []Request{golang("a")}},
 		// Planning it says what is missing.
-		"in front without a runner": {[]string{"a/a.go", "plain/a.js"}, "plain/a.js", Request{Lang: LangJS, Dirs: in("plain"), Related: in("plain/a.js")}},
+		"in front without a runner": {[]string{"a/a.go", "plain/a.js"}, "plain/a.js", []Request{{Lang: LangJS, Dirs: in("plain"), Related: in("plain/a.js")}}},
+		"every project":             {[]string{"web/src/_cart.ts", "a/a.go", "tools/t.go"}, "", []Request{js("web/src/_cart.ts"), golang("a"), golang("tools")}},
 	} {
 		got, err := CoverChanged(root, c.files, c.front)
 		if err != nil || !reflect.DeepEqual(got, c.want) {
@@ -111,14 +111,5 @@ func TestCoverChanged(t *testing.T) {
 	}
 	if _, err := CoverChanged(root, []string{"docs/x.md"}, ""); !errors.Is(err, ErrNothingToCover) {
 		t.Errorf("nothing to cover: %v", err)
-	}
-	base := filepath.Base(root)
-	for want, files := range map[string][]string{
-		"(Go in " + base + ", Go in " + filepath.Join(base, "tools") + ")":       {"a/a.go", "tools/t.go"},
-		"(Go in " + base + ", JavaScript in " + filepath.Join(base, "web") + ")": {"a/a.go", "web/src/_cart.ts"},
-	} {
-		if _, err := CoverChanged(root, files, ""); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("two projects: %v, want %s", err, want)
-		}
 	}
 }

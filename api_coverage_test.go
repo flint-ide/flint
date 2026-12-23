@@ -153,7 +153,7 @@ func TestCoverageChanged(t *testing.T) {
 			want.Dirs = append(want.Dirs, filepath.Join(root, dir))
 		}
 		got, err := c.Changed(root, tc.base, tc.file)
-		if err != nil || !reflect.DeepEqual(got, want) {
+		if err != nil || !reflect.DeepEqual(got, []testrun.Request{want}) {
 			t.Errorf("base %q, file %q: %+v, %v, want %+v", tc.base, tc.file, got, err, want)
 		}
 	}
@@ -202,8 +202,8 @@ func TestCoverageKeepsAReportPerProject(t *testing.T) {
 	for range maxCoverageReports {
 		loadLCOV(t, c, testrun.LangJS, t.TempDir(), "x.js", false)
 	}
-	if len(c.reports) != maxCoverageReports || len(c.Marks(py, "a = 1\n")) != 0 {
-		t.Errorf("%d reports kept", len(c.reports))
+	if len(c.app.coverage.list) != maxCoverageReports || len(c.Marks(py, "a = 1\n")) != 0 {
+		t.Errorf("%d reports kept", len(c.app.coverage.list))
 	}
 }
 

@@ -114,6 +114,7 @@ type App struct {
 	debugs             *dap.Manager      // debug sessions (dlv dap)
 	debugEvents        *debugEvents
 	profiles           *profiles // temporary profiles and recordings in progress
+	coverage           coverageReports
 	lsp                *lsp.Manager
 	agents             sessions.Agents
 	// agentMgr is the in-process manager behind agents, for what only it can

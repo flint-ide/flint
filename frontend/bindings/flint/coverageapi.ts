@@ -23,13 +23,13 @@ import * as testrun$0 from "./internal/testrun/models.js";
 import * as $models from "./models.js";
 
 /**
- * Changed returns the test run that covers the changes in the work tree at dir
+ * Changed returns the test runs that cover the changes in the work tree at dir
  * since base ("": since HEAD), for StartTests. file is the changed file a diff
  * shows, "" for all of them (testrun.CoverChanged).
  */
-export function Changed(dir: string, base: string, file: string): $CancellablePromise<testrun$0.Request> {
+export function Changed(dir: string, base: string, file: string): $CancellablePromise<testrun$0.Request[]> {
     return $Call.ByID(3619945598, dir, base, file).then(($result: any) => {
-        return $$createType0($result);
+        return $$createType1($result);
     });
 }
 
@@ -53,7 +53,7 @@ export function Discard(id: string): $CancellablePromise<void> {
  */
 export function Load(id: string): $CancellablePromise<$models.CoverageSummary> {
     return $Call.ByID(2959413394, id).then(($result: any) => {
-        return $$createType1($result);
+        return $$createType2($result);
     });
 }
 
@@ -63,7 +63,7 @@ export function Load(id: string): $CancellablePromise<$models.CoverageSummary> {
  */
 export function Marks(path: string, content: string): $CancellablePromise<coverage$0.Mark[]> {
     return $Call.ByID(1895481632, path, content).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType4($result);
     });
 }
 
@@ -78,6 +78,7 @@ export function StartTests(id: string, req: testrun$0.Request): $CancellableProm
 
 // Private type creation functions
 const $$createType0 = testrun$0.Request.createFrom;
-const $$createType1 = $models.CoverageSummary.createFrom;
-const $$createType2 = coverage$0.Mark.createFrom;
-const $$createType3 = $Create.Array($$createType2);
+const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = $models.CoverageSummary.createFrom;
+const $$createType3 = coverage$0.Mark.createFrom;
+const $$createType4 = $Create.Array($$createType3);

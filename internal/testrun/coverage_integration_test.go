@@ -152,11 +152,11 @@ func TestRealJSCoverage(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			req, err := testrun.CoverChanged(root, []string{"src/cart.js", "src/un[used].js", "package.json"}, "")
+			reqs, err := testrun.CoverChanged(root, []string{"src/cart.js", "src/un[used].js", "package.json"}, "")
 			if err != nil {
 				t.Fatal(err)
 			}
-			report, nodes, console := cover(t, root, req, testrun.Tools{})
+			report, nodes, console := cover(t, root, reqs[0], testrun.Tools{})
 			if nodes["src/cart.test.js › cart · adds"].Status != testrun.Passed || nodes["src/cart.test.js › cart · breaks"].Status != testrun.Failed {
 				t.Errorf("results: %+v\n%s", nodes, console)
 			}
@@ -211,7 +211,7 @@ func TestRealPytestCoverage(t *testing.T) {
 		"tests/test_cart.py":    "import pytest\nfrom shop.cart import total\n\n\nclass TestCart:\n    @pytest.mark.parametrize('n', [1, 2], ids=['a::b', 'c'])\n    def test_adds(self, n):\n        assert total([n, 2]) == n + 2\n\n    def test_breaks(self):\n        assert total([1]) == 9\n\n\n@pytest.mark.skip(reason='later')\ndef test_later():\n    pass\n",
 		"tests/test_missing.py": "import nothing_like_it\n",
 	})
-	req, err := testrun.CoverChanged(root, []string{"src/shop/cart.py", "src/shop/unused.py", "src/shop/omitted.py"}, "")
+	reqs, err := testrun.CoverChanged(root, []string{"src/shop/cart.py", "src/shop/unused.py", "src/shop/omitted.py"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func TestRealPytestCoverage(t *testing.T) {
 	if err := os.Remove(broken); err != nil {
 		t.Fatal(err)
 	}
-	report, nodes, console := cover(t, root, req, tools)
+	report, nodes, console := cover(t, root, reqs[0], tools)
 	cart := "tests/test_cart.py › TestCart"
 	for id, status := range map[string]testrun.Status{
 		"tests/test_cart.py": testrun.Failed, cart: testrun.Failed, cart + " · test_adds[a::b]": testrun.Passed, cart + " · test_adds[c]": testrun.Passed,

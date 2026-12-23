@@ -21,25 +21,30 @@ interface CoverageState {
 
 export const useCoverage = createStore<CoverageState>(() => ({ summary: null }))
 
-/** Runs tests in the Tests tab with coverage, then marks the lines they ran. */
-export async function coverTests(req: TestRequest): Promise<void> {
+/** Runs tests in the Tests tab with coverage, then marks the lines they ran. loaded: their report was read. */
+export async function coverTests(req: TestRequest, loaded?: () => void): Promise<void> {
   let id = ''
   await runTests(req, {
     start: (runId) => {
       id = runId
       return CoverageAPI.StartTests(runId, testrun.Request.createFrom(req))
     },
-    onExit: (exit) => void loadCoverage(id, exit),
+    onExit: (exit) => void loadCoverage(id, exit).then((ok) => ok && loaded?.()),
     again: () => coverTests(req),
   })
 }
 
-async function loadCoverage(id: string, exit: RunExit | null): Promise<void> {
-  if (!exit || exit.stopped || exit.error) return void CoverageAPI.Discard(id).catch(() => undefined)
+async function loadCoverage(id: string, exit: RunExit | null): Promise<boolean> {
+  if (!exit || exit.stopped || exit.error) {
+    void CoverageAPI.Discard(id).catch(() => undefined)
+    return false
+  }
   try {
     useCoverage.setState({ summary: await CoverageAPI.Load(id) })
+    return true
   } catch {
     showToast('No coverage was written (did the tests start?)', 'error')
+    return false
   }
 }
 
@@ -68,17 +73,21 @@ export function coverTestsInPackage(path: string): Promise<void> {
 
 /**
  * Runs the tests of what changed in repo's work tree since base ('': HEAD): of the
- * project of file, the changed file someone looks at, or of the only one with changes.
+ * project of file, the changed file someone looks at, or of each one with changes,
+ * one after the other. A run that fails to start or is stopped ends it.
  */
 export async function coverChanges(repo: string, base = '', file = ''): Promise<void> {
-  let req: TestRequest
+  let runs: TestRequest[]
   try {
-    const r = await CoverageAPI.Changed(repo, base, file)
-    req = { lang: r.lang as CoverageLang, dirs: r.dirs ?? [], related: r.related ?? undefined }
+    runs = (await CoverageAPI.Changed(repo, base, file)).map((r) => ({ lang: r.lang as CoverageLang, dirs: r.dirs ?? [], related: r.related ?? undefined }))
   } catch (err) {
     return showToast(`Coverage: ${errorMessage(err)}`, 'error')
   }
-  await coverTests(req)
+  const next = async (): Promise<void> => {
+    const req = runs.shift()
+    if (req) await coverTests(req, () => void next())
+  }
+  await next()
 }
 
 /** Asks the agent for tests of a file's changed lines that no test ran (draft, or sent right away). */

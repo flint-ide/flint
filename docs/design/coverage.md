@@ -10,6 +10,7 @@ The question a reviewer of an agent's work has is "did anything run this line?".
 
 - **One model.** `internal/coverage` holds a report: per file the text the tests saw and a mark per line (covered, partly, not). Editors and diffs ask for the marks of the text they show; lines edited since get none. The languages differ only in how a report is read: Go's profile (`goprofile.go`) or LCOV (`lcov.go`), which jest, vitest and coverage.py all write.
 - **One small interface.** `testrun.coverer` is what a language provides: the project a file belongs to, the request that covers changed files, and the plan of a run. Everything after that is shared.
+- **One project per run.** A diff's file picks its project. For all of a change, each project with changes is run in turn; the latest report of each is kept.
 - **The project's own tools.** jest and vitest run through the programs plain test runs use, with coverage options added. pytest runs inside coverage.py's API (`py/pytest_run.py`), not through pytest-cov, whose options in a project's configuration write reports into the project.
 - **Honest gaps.** A run limited to a file or a test proves which lines ran, not which have no test (`CoverageRun.Partial`). A run for changed files reports only those, since other files' own tests did not run. A Python module imported from another checkout (an editable install) is reported as not measured, never as not covered.
 

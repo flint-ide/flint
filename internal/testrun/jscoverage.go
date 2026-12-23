@@ -14,8 +14,6 @@ import (
 // project's own jest or vitest, written as LCOV.
 type jsCoverage struct{}
 
-func (jsCoverage) name() string { return "JavaScript" }
-
 func (jsCoverage) project(file string) string {
 	pkgDir := findUp(filepath.Dir(file), "package.json")
 	if _, err := os.Stat(file); err != nil || pkgDir == "" || strings.HasSuffix(file, ".d.ts") {

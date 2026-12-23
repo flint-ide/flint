@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -231,22 +232,22 @@ func TestProposerWaits(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		go f.api.proposer(ctx)
 		time.Sleep(48 * time.Hour)
-		if gh.looks != 0 {
-			t.Errorf("%d looks without a label", gh.looks)
+		if gh.looks.Load() != 0 {
+			t.Errorf("%d looks without a label", gh.looks.Load())
 		}
 		if _, err := f.api.WatchIssues(f.plan, "widgets", "agent"); err != nil {
 			t.Error(err)
 		}
 		time.Sleep(31 * time.Minute)
-		if gh.looks != 3 { // at once, and after 15 and 30 minutes
-			t.Errorf("%d looks in 31 minutes", gh.looks)
+		if gh.looks.Load() != 3 { // at once, and after 15 and 30 minutes
+			t.Errorf("%d looks in 31 minutes", gh.looks.Load())
 		}
 		if _, err := f.api.WatchIssues(f.plan, "widgets", ""); err != nil {
 			t.Error(err)
 		}
 		time.Sleep(48 * time.Hour)
-		if gh.looks != 3 {
-			t.Errorf("%d looks after it was switched off", gh.looks)
+		if gh.looks.Load() != 3 {
+			t.Errorf("%d looks after it was switched off", gh.looks.Load())
 		}
 		cancel()
 		synctest.Wait()
@@ -255,11 +256,11 @@ func TestProposerWaits(t *testing.T) {
 
 type countingIssues struct {
 	*github.Client
-	looks int
+	looks atomic.Int32
 }
 
 func (c *countingIssues) LabeledIssues(context.Context, string, string, string, int) ([]github.Issue, bool, error) {
-	c.looks++
+	c.looks.Add(1)
 	return nil, true, nil
 }
 

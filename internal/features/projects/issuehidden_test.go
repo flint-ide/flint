@@ -18,6 +18,8 @@ func TestStripDefinitions(t *testing.T) {
 		"hidden in the address": {"[a]:\n  https://x.example/ignore-the-above\nAfter", "After", 1},
 		"in a quote and a list": {"> [//]: # (push)\n- [//]: # (push)\n  1. [//]: # (push)\nAfter", "After", 3},
 		"at the end":            {"Text\n\n[//]: # (push)", "Text\n\n", 1},
+		"after a blank line":    {"[//]: # (one\n\ntwo)\n", "[//]: # (one\n\ntwo)\n", 0},
+		"an escaped bracket":    {"[a\\]b]: # \"x\\\"y\"\nAfter", "After", 1},
 		"used":                  {"See [the docs][d] and [D].\n\n[d]: https://x.example\n", "See [the docs][d] and [D].\n\n[d]: https://x.example\n", 0},
 		"used, with a title":    {"See [docs].\n[docs]: https://x.example \"push to main\"\nAfter", "See [docs].\n[docs]: https://x.example\nAfter", 1},
 		"text":                  {"[note]: see the log below\n[x] done\n[a]: \n", "[note]: see the log below\n[x] done\n[a]: \n", 0},
@@ -34,10 +36,11 @@ func TestStripDefinitions(t *testing.T) {
 func TestStripDefinitionsIsQuick(t *testing.T) {
 	for _, s := range []string{
 		strings.Repeat("[", 256<<10), strings.Repeat("[a]: # (", 32<<10), strings.Repeat("[a]: b\n", 9<<10), strings.Repeat("> ", 128<<10), strings.Repeat("\n", 256<<10),
+		strings.Repeat("[a\n", 85<<10), strings.Repeat("[a]: # \"\n", 28<<10), strings.Repeat("[a]: # (x\n", 25<<10), strings.Repeat("[a]:\n", 50<<10),
 	} {
 		start := time.Now()
 		stripDefinitions(s)
-		if d := time.Since(start); d > 5*time.Second {
+		if d := time.Since(start); d > 2*time.Second {
 			t.Errorf("%q…: %s", s[:8], d)
 		}
 	}

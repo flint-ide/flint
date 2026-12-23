@@ -180,7 +180,7 @@ func (r Run) testCriteria(n int) []int {
 func (a *API) testCheckCommand() cli.Command {
 	return cli.Command{
 		Path: "run testcheck", Summary: "Check whether the tests named as evidence fail without the change", Kind: cli.Acts, Waits: true,
-		Args: []cli.Arg{{Name: "run", Max: 64}, {Name: "criterion", Optional: true, Max: 3}},
+		Args: []cli.Arg{{Name: "run", Max: 64}, {Name: "criterion", Optional: true, Max: 64}},
 		Help: "For a run that waits at an approval: runs the test an agent named for a criterion (all of them without a\n" +
 			"number) in a copy of the worktree, once with the task's change and once with its code back as it was, and\n" +
 			"shows the run. The result stands beside the criterion and approves or blocks nothing.",

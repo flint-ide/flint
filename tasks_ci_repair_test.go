@@ -405,6 +405,28 @@ func TestCIRepairAsksAlthoughAllowedToPush(t *testing.T) {
 	}
 }
 
+// The question before a push names what seems to be a credential.
+func TestCIRepairPushQuestionWarns(t *testing.T) {
+	f := newRepairFixture(t)
+	f.build(f.tip(), "failure", failLog...)
+	f.acts(f.fixes("conf.go", "package a\n\nconst t = \"ghp_0123456789abcdefghijABCDEFGHIJ012345\"\n"))
+	f.start()
+	f.wait(agenttask.RepairPush)
+	f.app.ask = func(_, message, _ string) bool {
+		if !strings.Contains(message, "Look first: conf.go seems to hold a credential") {
+			t.Errorf("the question = %s", message)
+		}
+		return false
+	}
+	before := f.remoteTip()
+	if err := f.api.PushCIRepair(f.task.ID); err == nil || f.remoteTip() != before {
+		t.Errorf("pushed without a yes: %v", err)
+	}
+	if l := f.loop(); l.State != agenttask.RepairPush {
+		t.Errorf("after a no: %+v", l)
+	}
+}
+
 // Failures that say nothing about the change never reach the agent.
 func TestCIRepairLeavesForeignFailuresAlone(t *testing.T) {
 	for name, tc := range map[string]struct {

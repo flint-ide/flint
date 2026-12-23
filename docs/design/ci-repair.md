@@ -51,7 +51,7 @@ A failed job next to a cancelled one (a matrix with fail-fast) is handed over wi
 
 - **Switching it on** and **each push** are the user's: a native dialog, no agent tool, and the commands are human decisions (`Human`): refused to every agent before any dialog.
 - **The trade-off.** PRINCIPLES.md 4 says nothing goes to an AI provider without the user seeing it. Here the failed log is sent unseen. The user agrees to exactly that, for one pull request and a number of messages, in the question that switches it on; each message is in the chat, marked as Flint's.
-- **Push without asking** is the user's explicit choice for one pull request, never a setting, and ends with the loop. It publishes text nobody read, and CI runs it with what the workflows hold. Therefore it is offered only while agents of tasks run in the sandbox, and applies only when the chat that worked was confined; and a commit that seems to hold a credential (`redact.HasSecretValue`, `SecretFile`) waits for the user.
+- **Push without asking** is the user's explicit choice for one pull request, never a setting, and ends with the loop. It publishes text nobody read, and CI runs it with what the workflows hold. Therefore it is offered only while agents of tasks run in the sandbox, and applies only when the chat that worked was confined; and a commit that seems to hold a credential (`redact.HasSecretValue`, `SecretFile`) waits for the user. The question before every push names such a file too.
 - Flint never merges, approves, re-runs or comments.
 
 ## Untrusted text

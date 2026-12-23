@@ -473,7 +473,7 @@ func (a *App) offerCIRepair(ctx context.Context, task agenttask.Task, l agenttas
 			return "", nil
 		}
 		why = cirepair.NeedsUser(files, a.scopeChanges(task, git.DiffStat{Files: files}).Outside)
-		if why == "" && l.AutoPush {
+		if why == "" {
 			look, err = a.lookBeforePush(ctx, r, l, tip, files)
 		}
 		return tip, err
@@ -502,10 +502,10 @@ func (a *App) offerCIRepair(ctx context.Context, task agenttask.Task, l agenttas
 	}
 }
 
-// lookBeforePush says why a commit the user allowed to be pushed unseen waits
-// for them after all.
+// lookBeforePush says what the user should know before the commit is pushed;
+// one they allowed to be pushed unseen then waits for them after all.
 func (a *App) lookBeforePush(ctx context.Context, r *git.Repo, l agenttask.CIRepair, commit string, files []git.FileStat) (string, error) {
-	if on, _ := a.tasksConfined(); !on || a.chatSandboxes.sandbox(l.Chat) == nil {
+	if on, _ := a.tasksConfined(); l.AutoPush && (!on || a.chatSandboxes.sandbox(l.Chat) == nil) {
 		return "the agent did not run in the sandbox", nil
 	}
 	texts, err := r.CommitTexts(ctx, l.Head, commit, files)

@@ -1,7 +1,7 @@
 import { it as test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Text } from '@codemirror/state'
-import { editSummary, editsToChanges, filterSymbols, fromLsp, linesToAsk, signatureParts, sortCodeActions, symbolKindName, toLsp, tokenRanges } from './lspText'
+import { editSummary, editsToChanges, filterSymbols, fromLsp, lensLines, linesToAsk, signatureParts, sortCodeActions, symbolKindName, toLsp, tokenRanges } from './lspText'
 
 const doc = Text.of(['func main() {', '\tprintln("hi")', '}'])
 const range = (l1: number, c1: number, l2: number, c2: number) => ({ start: { line: l1, character: c1 }, end: { line: l2, character: c2 } })
@@ -15,16 +15,16 @@ test('positions round-trip and clamp', () => {
 })
 
 test('a server is asked for whole lines around the viewport', () => {
-  const long = Text.of(Array.from({ length: 200 }, (_, i) => `line ${i + 1}`))
+  const long = Text.of(Array.from({ length: 400 }, (_, i) => `line ${i + 1}`))
   const lines = (from: number, to: number) => {
     const r = linesToAsk(long, { from: long.line(from).from + 2, to: long.line(to).from + 1 })
     assert.equal(r.from, long.lineAt(r.from).from)
     assert.equal(r.to, long.lineAt(r.to).to)
     return [long.lineAt(r.from).number, long.lineAt(r.to).number]
   }
-  assert.deepEqual(lines(100, 120), [60, 160])
-  assert.deepEqual(lines(1, 30), [1, 70])
-  assert.deepEqual(lines(190, 200), [150, 200])
+  assert.deepEqual(lines(150, 170), [50, 270])
+  assert.deepEqual(lines(1, 30), [1, 130])
+  assert.deepEqual(lines(390, 400), [290, 400])
   assert.deepEqual(linesToAsk(Text.empty, { from: 0, to: 0 }), { from: 0, to: 0 })
 })
 
@@ -36,6 +36,12 @@ test('semantic tokens become ranges inside their lines', () => {
     [['main', 1], ['println', 0], ['")', 2]],
   )
   assert.deepEqual(tokenRanges(doc, []), [])
+})
+
+test('code lenses are grouped by line, at its end', () => {
+  const lens = (line: number, title: string) => ({ title, position: { line, character: 3 } })
+  const lines = lensLines(doc, [lens(1, 'b'), lens(0, 'a'), lens(1, 'c'), lens(9, 'gone')])
+  assert.deepEqual(lines.map(({ to, items }) => [to, items.map((l) => l.title)]), [[13, ['a']], [28, ['b', 'c']]])
 })
 
 test('edits become changes against the current document', () => {

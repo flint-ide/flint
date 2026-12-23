@@ -13,6 +13,7 @@ const (
 	eventLSPStatus      = "lsp:status"
 	eventLSPApplyEdit   = "lsp:applyEdit"
 	eventLSPRefresh     = "lsp:refresh"
+	eventLSPMessage     = "lsp:message"
 	// lspWorkspaceTimeout is for requests that search or change the whole
 	// workspace (references, rename, symbols, code actions with commands).
 	lspWorkspaceTimeout = 60 * time.Second
@@ -42,6 +43,9 @@ func (l *LSPAPI) wire() {
 	}
 	l.app.lsp.OnRefresh = func(r lsp.Refresh) {
 		l.app.emit(eventLSPRefresh, r)
+	}
+	l.app.lsp.OnMessage = func(msg lsp.Message) {
+		l.app.emit(eventLSPMessage, msg)
 	}
 }
 
@@ -238,6 +242,31 @@ func (l *LSPAPI) SemanticTokens(path string, rng lsp.Range) (*lsp.SemanticTokens
 		return nil, err
 	}
 	return &tokens, nil
+}
+
+// CodeLenses returns the lenses of a range (the lines the editor shows), nil
+// when the document's server offers none. Cancelled like InlayHints.
+func (l *LSPAPI) CodeLenses(path string, rng lsp.Range) ([]lsp.CodeLens, error) {
+	ctx, cancel := context.WithTimeout(l.app.ctx, lspTimeout)
+	defer cancel()
+	lenses, ok, err := l.app.lsp.CodeLenses(ctx, path, rng)
+	if !ok {
+		return nil, err
+	}
+	return lenses, nil
+}
+
+// CodeLensUsages returns the places a lens CodeLenses listed counts.
+func (l *LSPAPI) CodeLensUsages(path string, id int) ([]lsp.Location, error) {
+	return l.app.lsp.CodeLensUsages(path, id)
+}
+
+// RunCodeLens has the language server run the command of a lens CodeLenses
+// listed and returns the edits it asked for. Refused in Restricted Mode.
+func (l *LSPAPI) RunCodeLens(path string, id int) (lsp.LensResult, error) {
+	ctx, cancel := context.WithTimeout(l.app.ctx, lspWorkspaceTimeout)
+	defer cancel()
+	return l.app.lsp.RunCodeLens(ctx, path, id)
 }
 
 // CallHierarchy returns the function at a position, whose callers and calls

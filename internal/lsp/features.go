@@ -386,18 +386,30 @@ func (m *Manager) ApplyCodeAction(ctx context.Context, path string, id int) (Wor
 	if err := json.Unmarshal(command, &cmd); err != nil || cmd.Command == "" {
 		return edit, nil
 	}
-	// The command's own changes arrive as workspace/applyEdit requests while
-	// it runs; they are collected and applied after the action's edit.
-	collected := a.srv.collectEdits()
-	params := map[string]any{"command": cmd.Command}
-	if !isNull(cmd.Arguments) {
-		params["arguments"] = cmd.Arguments
+	more, err := m.runCommand(ctx, a.srv, cmd.Command, cmd.Arguments)
+	if err != nil {
+		return none, err
 	}
-	err = a.srv.conn.Call(ctx, "workspace/executeCommand", params, nil)
+	edit.Files = append(edit.Files, more.Files...)
+	return edit, nil
+}
+
+// runCommand has the server run one of its commands. The command's changes
+// arrive as workspace/applyEdit requests while it runs; they are collected
+// and returned.
+func (m *Manager) runCommand(ctx context.Context, srv *server, name string, arguments json.RawMessage) (WorkspaceEdit, error) {
+	none := WorkspaceEdit{Files: []FileEdit{}}
+	params := map[string]any{"command": name}
+	if !isNull(arguments) {
+		params["arguments"] = arguments
+	}
+	collected := srv.collectEdits()
+	err := srv.conn.Call(ctx, "workspace/executeCommand", params, nil)
 	raws := collected()
 	if err != nil {
 		return none, err
 	}
+	edit := none
 	for _, raw := range raws {
 		more, err := decodeWorkspaceEdit(raw, m.docVersion)
 		if err != nil {

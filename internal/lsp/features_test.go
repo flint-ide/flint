@@ -46,6 +46,8 @@ func runFakeServer() {
 			}
 			return raw(`{"capabilities":{
 				"callHierarchyProvider":true,
+				"codeLensProvider":{"resolveProvider":true},
+				"executeCommandProvider":{"commands":["fake.edit","fake.later","fake.fail"]},
 				"inlayHintProvider":{"resolveProvider":true},
 				"semanticTokensProvider":{"legend":{"tokenTypes":["function","variable","type"]},"range":{},"full":true},
 				"renameProvider":{"prepareProvider":true},
@@ -121,6 +123,9 @@ func runFakeServer() {
 			_ = json.Unmarshal(p.Data, &d)
 			return raw(`{"title":"Needs resolve","edit":{"changes":{"` + d.URI + `":[` + fakeEdit + `]}}}`)
 		case "workspace/executeCommand":
+			if done, err := fakeLensCommand(c, params); done {
+				return nil, err
+			}
 			var p struct {
 				Arguments []string `json:"arguments"`
 			}
@@ -152,6 +157,9 @@ func runFakeServer() {
 		}
 		if strings.Contains(method, "allHierarchy") {
 			return fakeCalls(method, params)
+		}
+		if strings.Contains(strings.ToLower(method), "codelens") {
+			return fakeLenses(method, params)
 		}
 		return fakeDrawing(c, method, params)
 	}

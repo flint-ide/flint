@@ -40,6 +40,7 @@ type server struct {
 	// collecting, while a code action's command runs, receives the edits the
 	// server asks Flint to apply.
 	collecting *[]json.RawMessage
+	lens       *lensRun // nil when no message is expected (see message)
 
 	stderrMu sync.Mutex
 	stderr   bytes.Buffer // last bytes of stderr, for error messages
@@ -64,6 +65,77 @@ type serverHooks struct {
 	applyEdit func(raw json.RawMessage) error
 	// refresh says that answers of a kind (KindInlayHints, …) are out of date.
 	refresh func(kind string)
+	// message says how the command of a code lens went (see lensRun).
+	message func(Message)
+}
+
+// Message is what a server says about a command that went on after its
+// request.
+type Message struct {
+	// Title is the code lens that started it.
+	Title string `json:"title"`
+	Text  string `json:"text"`
+	Error bool   `json:"error"`
+}
+
+const maxMessageText = 500
+
+// lensRun is the last code lens whose command ran, until the server has said
+// how it went. Without one its messages are dropped: servers use them for
+// news of their own too.
+type lensRun struct {
+	title string
+	// answered is set once the request is over; a message before that is kept
+	// in said, as the request's own error may say it better.
+	answered bool
+	said     *Message
+}
+
+// startLens expects the messages about a code lens whose command runs now.
+// The returned function ends its request: it returns what the server said so
+// far and whether it is still expected to say something.
+func (s *server) startLens(title string) (finish func(done bool) (said *Message, running bool)) {
+	run := &lensRun{title: title}
+	s.stateMu.Lock()
+	s.lens = run
+	s.stateMu.Unlock()
+	return func(done bool) (*Message, bool) {
+		s.stateMu.Lock()
+		defer s.stateMu.Unlock()
+		run.answered = true
+		if s.lens == run && (done || run.said != nil) {
+			s.lens = nil
+		}
+		return run.said, s.lens == run
+	}
+}
+
+// message handles window/showMessage.
+func (s *server) message(params json.RawMessage) {
+	var p struct {
+		Type    int    `json:"type"` // 1 error, 2 warning, 3 info, 4 log
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(params, &p) != nil || p.Message == "" || p.Type > 3 {
+		return
+	}
+	s.stateMu.Lock()
+	run := s.lens
+	if run == nil {
+		s.stateMu.Unlock()
+		return
+	}
+	msg := Message{Title: run.title, Text: clip(p.Message, maxMessageText), Error: p.Type == 1}
+	if !run.answered {
+		run.said = &msg
+		s.stateMu.Unlock()
+		return
+	}
+	s.lens = nil
+	s.stateMu.Unlock()
+	if s.hooks.message != nil {
+		s.hooks.message(msg)
+	}
 }
 
 // startServer spawns argv in root, on this computer or in place, and performs
@@ -178,6 +250,7 @@ func (s *server) initialize(ctx context.Context) error {
 					"resolveSupport":      map[string]any{"properties": []string{"tooltip", "label.tooltip"}},
 				},
 				"callHierarchy": map[string]any{"dynamicRegistration": true},
+				"codeLens":      map[string]any{"dynamicRegistration": true},
 				"semanticTokens": map[string]any{
 					"dynamicRegistration":  true,
 					"requests":             map[string]any{"range": true, "full": map[string]any{"delta": true}},
@@ -197,6 +270,7 @@ func (s *server) initialize(ctx context.Context) error {
 				"workspaceEdit":  map[string]any{"documentChanges": true},
 				"symbol":         map[string]any{},
 				"executeCommand": map[string]any{"dynamicRegistration": true},
+				"codeLens":       map[string]any{"refreshSupport": true},
 				"inlayHint":      map[string]any{"refreshSupport": true},
 				"semanticTokens": map[string]any{"refreshSupport": true},
 			},
@@ -278,12 +352,18 @@ func (s *server) handle(method string, params json.RawMessage) (any, error) {
 	case "workspace/inlayHint/refresh":
 		s.refresh(KindInlayHints)
 		return nil, nil
+	case "workspace/codeLens/refresh":
+		s.refresh(KindCodeLens)
+		return nil, nil
 	case "workspace/semanticTokens/refresh":
 		s.refresh(KindSemanticTokens)
 		return nil, nil
 	case "window/workDoneProgress/create", "window/showMessageRequest":
 		return nil, nil
-	case "window/logMessage", "window/showMessage", "$/progress", "telemetry/event", "$/logTrace":
+	case "window/showMessage":
+		s.message(params)
+		return nil, nil
+	case "window/logMessage", "$/progress", "telemetry/event", "$/logTrace":
 		return nil, nil
 	}
 	return nil, fmt.Errorf("method not supported: %s", method)

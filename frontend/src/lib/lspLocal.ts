@@ -30,6 +30,9 @@ export function localLspClient(root: string, path: string): LspClient {
     callHierarchy: (l, c) => LSP.CallHierarchy(path, l, c),
     inlayHints: (range) => LSP.InlayHints(path, range),
     inlayHintTooltip: (id) => LSP.InlayHintTooltip(path, id),
+    codeLenses: (range) => LSP.CodeLenses(path, range),
+    codeLensUsages: (id) => LSP.CodeLensUsages(path, id),
+    runCodeLens: (id) => LSP.RunCodeLens(path, id),
     semanticTokens: (range) => LSP.SemanticTokens(path, range),
     subscribeRefresh: (fn) => onRefresh(root, path, fn),
   }

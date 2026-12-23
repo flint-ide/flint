@@ -371,6 +371,21 @@ export function lspExtension(client: LspClient, hooks: LspHooks): Extension {
     }
   }
 
+  /** A click on a code lens: its usages, or its command, which only the server runs. */
+  const openLens = async (view: EditorView, lens: lsp.CodeLens) => {
+    const doc = view.state.doc
+    try {
+      if (lens.action === 'usages') return hooks.showUsages(await client.codeLensUsages!(lens.id), symbolAt(view.state, fromLsp(doc, lens.position)))
+      const { edit, running } = await client.runCodeLens!(lens.id)
+      if (running) hooks.notify(`${lens.title}: started`)
+      if (!edit.files?.length) return
+      if (view.state.doc !== doc) return hooks.notify('The file changed while the language server was working. Try again')
+      await applyHere(view, edit, lens.title)
+    } catch (err) {
+      hooks.notify(errorText(err))
+    }
+  }
+
   async function format(view: EditorView, quiet = false): Promise<boolean> {
     await flushed(view)
     const doc = view.state.doc
@@ -539,7 +554,7 @@ export function lspExtension(client: LspClient, hooks: LspHooks): Extension {
   return [
     sync,
     triggers,
-    lspDrawings(client, flushed),
+    lspDrawings(client, flushed, (v, lens) => void openLens(v, lens)),
     renameField,
     renameTooltip,
     signatureField,

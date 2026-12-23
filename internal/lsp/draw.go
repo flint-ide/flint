@@ -13,6 +13,7 @@ import (
 const (
 	KindInlayHints     = "inlayHint"
 	KindSemanticTokens = "semanticTokens"
+	KindCodeLens       = "codeLens"
 )
 
 // Refresh says that the answers of a kind from a language's server in a

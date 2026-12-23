@@ -102,6 +102,8 @@ To format every file as you save it, turn on **Format on save** (and **Organize 
 
 **Inlay hints** (Settings ▸ Editor, or "Toggle Inlay Hints" in the palette; off by default) show the server's hints inside the lines, small and muted: the names of parameters at a call's arguments, the types of variables that don't state one, the values of constants. They are not part of the text, so they are never copied or saved. Hover one that ends in `…` to read all of it.
 
+**Code lenses** (Settings ▸ Editor; on by default) are what the server offers for a line, small and muted after its end, for example `run go generate` after a `//go:generate` comment. Click one to have the server do it; a lens that counts references opens their list. In [Restricted Mode](restricted-mode.md) they are shown but don't run.
+
 Files on a [remote machine](../how-to/work-on-a-remote-machine.md) have completion, hover, go to definition, find usages, formatting and diagnostics; the rest of this section works in files on this computer.
 
 The status bar shows each server's state. If a server isn't installed, it shows the command to install it.

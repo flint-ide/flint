@@ -32,7 +32,7 @@ export function fromLsp(doc: Text, p: LspPosition): number {
 }
 
 /** Lines asked for above and below the drawn ones, so a short scroll needs no new answer. */
-const LINES_AROUND = 40
+const LINES_AROUND = 100
 
 /** The whole lines to ask a server about for a viewport: its own and some around it. */
 export function linesToAsk(doc: Text, viewport: { from: number; to: number }): { from: number; to: number } {
@@ -58,6 +58,19 @@ export function tokenRanges(doc: Text, data: readonly number[]): TokenRange[] {
     if (to > from) out.push({ from, to, style: data[i + 3] })
   }
   return out
+}
+
+/** Code lenses by the line they belong to, with the end of that line, in document order. */
+export function lensLines<T extends { position: { line: number } }>(doc: Text, lenses: readonly T[]): { to: number; items: T[] }[] {
+  const lines = new Map<number, T[]>()
+  for (const lens of lenses) {
+    const { line } = lens.position
+    if (line < 0 || line >= doc.lines) continue
+    const items = lines.get(line)
+    if (items) items.push(lens)
+    else lines.set(line, [lens])
+  }
+  return [...lines].sort(([a], [b]) => a - b).map(([line, items]) => ({ to: doc.line(line + 1).to, items }))
 }
 
 export interface DocChange {

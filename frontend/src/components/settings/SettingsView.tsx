@@ -187,6 +187,9 @@ function EditorSection() {
       <Row label="Inlay hints" hint="The language server's hints inside the lines: parameter names at arguments, and the types of variables that don't state one.">
         <Switch checked={editor.inlayHints} onCheckedChange={(checked) => update({ editor: { ...editor, inlayHints: checked } })} />
       </Row>
+      <Row label="Code lenses" hint="What the language server offers for a line, shown after it: run go generate, 3 references.">
+        <Switch checked={editor.codeLens} onCheckedChange={(checked) => update({ editor: { ...editor, codeLens: checked } })} />
+      </Row>
       <h3>Keys</h3>
       <Row label="Vim mode" hint={`Vim key bindings in every editor; :w saves, :q closes the tab. ${isMac() ? "A focused Vim editor keeps Vim's ⌃ keys (⌃R redo, not Run)" : 'A focused Vim editor keeps Ctrl+R, Ctrl+D, Ctrl+U, Ctrl+V, Ctrl+A, Ctrl+X and Ctrl+['}; other Flint shortcuts keep working.`}>
         <Switch checked={editor.vimMode} onCheckedChange={(checked) => update({ editor: { ...editor, vimMode: checked } })} />

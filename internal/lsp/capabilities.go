@@ -20,6 +20,7 @@ const maxRegistrations = 500
 // language only, and answers with nothing for one it doesn't handle.
 var methodCapability = map[string]string{
 	"textDocument/codeAction":           "codeActionProvider",
+	"textDocument/codeLens":             "codeLensProvider",
 	"textDocument/prepareCallHierarchy": "callHierarchyProvider",
 	"textDocument/documentSymbol":       "documentSymbolProvider",
 	"textDocument/formatting":           "documentFormattingProvider",
@@ -36,6 +37,7 @@ var methodCapability = map[string]string{
 // refreshKind is what the editor asks for again when a capability appears or
 // goes away.
 var refreshKind = map[string]string{
+	"codeLensProvider":       KindCodeLens,
 	"inlayHintProvider":      KindInlayHints,
 	"semanticTokensProvider": KindSemanticTokens,
 }
@@ -119,6 +121,27 @@ func (s *server) canSub(name, field string) bool {
 		return false
 	}
 	return string(opts[field]) == "true" || strings.HasPrefix(string(opts[field]), "{")
+}
+
+// commands are the ones the server runs itself (workspace/executeCommand).
+func (s *server) commands() []string {
+	s.stateMu.Lock()
+	options := []json.RawMessage{s.caps["executeCommandProvider"]}
+	for _, r := range s.registered {
+		if r.capability == "executeCommandProvider" {
+			options = append(options, r.options)
+		}
+	}
+	s.stateMu.Unlock()
+	var out []string
+	for _, raw := range options {
+		var o struct {
+			Commands []string `json:"commands"`
+		}
+		_ = json.Unmarshal(raw, &o)
+		out = append(out, o.Commands...)
+	}
+	return out
 }
 
 // settingsSection finds a dotted section in settings; "" is all of them and

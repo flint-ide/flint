@@ -149,6 +149,54 @@ export class CodeAction {
 }
 
 /**
+ * CodeLens is a line of text a server shows next to a declaration, with
+ * something to do when it is clicked.
+ */
+export class CodeLens {
+    /**
+     * ID names it in RunCodeLens and CodeLensUsages; 0 for one that is only text.
+     */
+    "id": number;
+    "position": Position;
+    "title": string;
+
+    /**
+     * Action is what a click does: LensRun, LensUsages or nothing.
+     */
+    "action": string;
+
+    /** Creates a new CodeLens instance. */
+    constructor($$source: Partial<CodeLens> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = 0;
+        }
+        if (!("position" in $$source)) {
+            this["position"] = (new Position());
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("action" in $$source)) {
+            this["action"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CodeLens instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CodeLens {
+        const $$createField1_0 = $$createType4;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("position" in $$parsedSource) {
+            $$parsedSource["position"] = $$createField1_0($$parsedSource["position"]);
+        }
+        return new CodeLens($$parsedSource as Partial<CodeLens>);
+    }
+}
+
+/**
  * CompletionItem is the subset of LSP completion data the editor uses.
  */
 export class CompletionItem {
@@ -196,7 +244,7 @@ export class CompletionItem {
      * Creates a new CompletionItem instance from a string or object.
      */
     static createFrom($$source: any = {}): CompletionItem {
-        const $$createField7_0 = $$createType5;
+        const $$createField7_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("edit" in $$parsedSource) {
             $$parsedSource["edit"] = $$createField7_0($$parsedSource["edit"]);
@@ -228,7 +276,7 @@ export class CompletionList {
      * Creates a new CompletionList instance from a string or object.
      */
     static createFrom($$source: any = {}): CompletionList {
-        const $$createField1_0 = $$createType7;
+        const $$createField1_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("items" in $$parsedSource) {
             $$parsedSource["items"] = $$createField1_0($$parsedSource["items"]);
@@ -270,7 +318,7 @@ export class FileEdit {
      * Creates a new FileEdit instance from a string or object.
      */
     static createFrom($$source: any = {}): FileEdit {
-        const $$createField1_0 = $$createType8;
+        const $$createField1_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("edits" in $$parsedSource) {
             $$parsedSource["edits"] = $$createField1_0($$parsedSource["edits"]);
@@ -335,8 +383,8 @@ export class FileType {
      * Creates a new FileType instance from a string or object.
      */
     static createFrom($$source: any = {}): FileType {
-        const $$createField2_0 = $$createType9;
-        const $$createField3_0 = $$createType9;
+        const $$createField2_0 = $$createType10;
+        const $$createField3_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("extensions" in $$parsedSource) {
             $$parsedSource["extensions"] = $$createField2_0($$parsedSource["extensions"]);
@@ -395,7 +443,7 @@ export class InlayHint {
      * Creates a new InlayHint instance from a string or object.
      */
     static createFrom($$source: any = {}): InlayHint {
-        const $$createField1_0 = $$createType10;
+        const $$createField1_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("position" in $$parsedSource) {
             $$parsedSource["position"] = $$createField1_0($$parsedSource["position"]);
@@ -452,12 +500,49 @@ export class LanguageInfo {
      * Creates a new LanguageInfo instance from a string or object.
      */
     static createFrom($$source: any = {}): LanguageInfo {
-        const $$createField2_0 = $$createType9;
+        const $$createField2_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("servers" in $$parsedSource) {
             $$parsedSource["servers"] = $$createField2_0($$parsedSource["servers"]);
         }
         return new LanguageInfo($$parsedSource as Partial<LanguageInfo>);
+    }
+}
+
+/**
+ * LensResult is how the command of a code lens ended.
+ */
+export class LensResult {
+    "edit": WorkspaceEdit;
+
+    /**
+     * Running: the server answered without a word about it, so the command may
+     * go on; OnMessage hears the server's next one.
+     */
+    "running": boolean;
+
+    /** Creates a new LensResult instance. */
+    constructor($$source: Partial<LensResult> = {}) {
+        if (!("edit" in $$source)) {
+            this["edit"] = (new WorkspaceEdit());
+        }
+        if (!("running" in $$source)) {
+            this["running"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LensResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LensResult {
+        const $$createField0_0 = $$createType11;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("edit" in $$parsedSource) {
+            $$parsedSource["edit"] = $$createField0_0($$parsedSource["edit"]);
+        }
+        return new LensResult($$parsedSource as Partial<LensResult>);
     }
 }
 
@@ -488,7 +573,7 @@ export class Location {
      * Creates a new Location instance from a string or object.
      */
     static createFrom($$source: any = {}): Location {
-        const $$createField1_0 = $$createType11;
+        const $$createField1_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("range" in $$parsedSource) {
             $$parsedSource["range"] = $$createField1_0($$parsedSource["range"]);
@@ -581,8 +666,8 @@ export class Range {
      * Creates a new Range instance from a string or object.
      */
     static createFrom($$source: any = {}): Range {
-        const $$createField0_0 = $$createType10;
-        const $$createField1_0 = $$createType10;
+        const $$createField0_0 = $$createType4;
+        const $$createField1_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("start" in $$parsedSource) {
             $$parsedSource["start"] = $$createField0_0($$parsedSource["start"]);
@@ -626,7 +711,7 @@ export class RenameTarget {
      * Creates a new RenameTarget instance from a string or object.
      */
     static createFrom($$source: any = {}): RenameTarget {
-        const $$createField0_0 = $$createType11;
+        const $$createField0_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("range" in $$parsedSource) {
             $$parsedSource["range"] = $$createField0_0($$parsedSource["range"]);
@@ -660,8 +745,8 @@ export class SemanticTokens {
      * Creates a new SemanticTokens instance from a string or object.
      */
     static createFrom($$source: any = {}): SemanticTokens {
-        const $$createField0_0 = $$createType9;
-        const $$createField1_0 = $$createType12;
+        const $$createField0_0 = $$createType10;
+        const $$createField1_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("styles" in $$parsedSource) {
             $$parsedSource["styles"] = $$createField0_0($$parsedSource["styles"]);
@@ -701,7 +786,7 @@ export class Signature {
      * Creates a new Signature instance from a string or object.
      */
     static createFrom($$source: any = {}): Signature {
-        const $$createField2_0 = $$createType14;
+        const $$createField2_0 = $$createType15;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("parameters" in $$parsedSource) {
             $$parsedSource["parameters"] = $$createField2_0($$parsedSource["parameters"]);
@@ -737,7 +822,7 @@ export class SignatureHelp {
      * Creates a new SignatureHelp instance from a string or object.
      */
     static createFrom($$source: any = {}): SignatureHelp {
-        const $$createField0_0 = $$createType16;
+        const $$createField0_0 = $$createType17;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("signatures" in $$parsedSource) {
             $$parsedSource["signatures"] = $$createField0_0($$parsedSource["signatures"]);
@@ -838,8 +923,8 @@ export class Symbol {
      * Creates a new Symbol instance from a string or object.
      */
     static createFrom($$source: any = {}): Symbol {
-        const $$createField5_0 = $$createType11;
-        const $$createField6_0 = $$createType11;
+        const $$createField5_0 = $$createType12;
+        const $$createField6_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("range" in $$parsedSource) {
             $$parsedSource["range"] = $$createField5_0($$parsedSource["range"]);
@@ -874,7 +959,7 @@ export class TextEdit {
      * Creates a new TextEdit instance from a string or object.
      */
     static createFrom($$source: any = {}): TextEdit {
-        const $$createField0_0 = $$createType11;
+        const $$createField0_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("range" in $$parsedSource) {
             $$parsedSource["range"] = $$createField0_0($$parsedSource["range"]);
@@ -904,7 +989,7 @@ export class WorkspaceEdit {
      * Creates a new WorkspaceEdit instance from a string or object.
      */
     static createFrom($$source: any = {}): WorkspaceEdit {
-        const $$createField0_0 = $$createType18;
+        const $$createField0_0 = $$createType19;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField0_0($$parsedSource["files"]);
@@ -948,7 +1033,7 @@ export class WorkspaceSymbol {
      * Creates a new WorkspaceSymbol instance from a string or object.
      */
     static createFrom($$source: any = {}): WorkspaceSymbol {
-        const $$createField4_0 = $$createType11;
+        const $$createField4_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("range" in $$parsedSource) {
             $$parsedSource["range"] = $$createField4_0($$parsedSource["range"]);
@@ -962,18 +1047,19 @@ const $$createType0 = Location.createFrom;
 const $$createType1 = $Create.Array($$createType0);
 const $$createType2 = CallItem.createFrom;
 const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = TextEdit.createFrom;
-const $$createType5 = $Create.Nullable($$createType4);
-const $$createType6 = CompletionItem.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = $Create.Array($$createType4);
-const $$createType9 = $Create.Array($Create.Any);
-const $$createType10 = Position.createFrom;
-const $$createType11 = Range.createFrom;
-const $$createType12 = $Create.Array($Create.Any);
-const $$createType13 = Parameter.createFrom;
-const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = Signature.createFrom;
-const $$createType16 = $Create.Array($$createType15);
-const $$createType17 = FileEdit.createFrom;
-const $$createType18 = $Create.Array($$createType17);
+const $$createType4 = Position.createFrom;
+const $$createType5 = TextEdit.createFrom;
+const $$createType6 = $Create.Nullable($$createType5);
+const $$createType7 = CompletionItem.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = $Create.Array($$createType5);
+const $$createType10 = $Create.Array($Create.Any);
+const $$createType11 = WorkspaceEdit.createFrom;
+const $$createType12 = Range.createFrom;
+const $$createType13 = $Create.Array($Create.Any);
+const $$createType14 = Parameter.createFrom;
+const $$createType15 = $Create.Array($$createType14);
+const $$createType16 = Signature.createFrom;
+const $$createType17 = $Create.Array($$createType16);
+const $$createType18 = FileEdit.createFrom;
+const $$createType19 = $Create.Array($$createType18);

@@ -567,7 +567,7 @@ internal/orchestrate        chat tree, per-chat state and output, draft guard, r
 internal/agent              claude / codex: headless runs and interactive commands
 internal/shellenv           PATH from the login shell (git hooks, brew, nvm inside a GUI app), and its variables for extensions' run.env
 internal/watcher            FSEvents (macOS) / inotify (Linux) + debounce
-internal/lsp                LSP client (JSON-RPC, Content-Length), server manager, workspace edits (rename, code actions, formatting)
+internal/lsp                LSP client (JSON-RPC, Content-Length), server manager, workspace edits (rename, code actions, formatting), what the editor draws (hints, semantic tokens, lenses)
 internal/acp                Agent Client Protocol client (newline-delimited JSON-RPC); acptest: a fake agent for tests
 internal/agentsession       shared agent event model, approval policy, session manager
   claude/ codex/            native agent drivers

@@ -1,17 +1,18 @@
 // What the editor draws by itself from a language server's answers (inlay
-// hints, semantic colors): one view plugin asks for the lines around the viewport and draws
-// the answer. It never holds up typing or scrolling: requests start after a
-// pause, only for an editor that is shown, and an answer for a text that has
-// changed since is dropped. Between answers what is drawn moves with the text.
+// hints, semantic colors, code lenses): one view plugin per kind asks for the
+// lines around the viewport and draws the answer. It never holds up typing or
+// scrolling: requests start after a pause, only for an editor that is shown,
+// and an answer for a text that has changed since is dropped. Between answers
+// what is drawn moves with the text.
 import { Prec, StateEffect, StateField, type Extension, type Text } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import type { lsp } from '../wails/models'
 import { useSettings } from '../store/settings'
 import type { EditorSettings } from './settings'
 import type { LspClient } from './lspClient'
-import { fromLsp, linesToAsk, toLsp, tokenRanges } from './lspText'
+import { fromLsp, lensLines, linesToAsk, toLsp, tokenRanges } from './lspText'
 
-/** The pause in typing before asking again, and the shortest time between two requests of one scroll. */
+/** The pause in typing and in scrolling before asking again. */
 const TYPING_MS = 350
 const SCROLL_MS = 80
 
@@ -19,7 +20,7 @@ interface Drawing<T> {
   /** The kind Go names in lsp:refresh. */
   kind: string
   /** The editor setting that turns it on. */
-  setting: 'inlayHints' | 'semanticHighlighting'
+  setting: 'inlayHints' | 'semanticHighlighting' | 'codeLens'
   /** The answer for a range; null when the server has none to give (it is asked again once it says so). */
   load: (range: lsp.Range) => Promise<T | null>
   draw: (doc: Text, answer: T) => DecorationSet
@@ -70,9 +71,9 @@ function drawing<T>(client: LspClient, flush: (view: EditorView) => Promise<unkn
       update(u: ViewUpdate) {
         if (u.docChanged) {
           this.covered = null
-          this.ask(TYPING_MS, true)
+          this.ask(TYPING_MS)
         } else if ((u.viewportChanged || u.geometryChanged) && !this.isCovered()) {
-          this.ask(SCROLL_MS, false)
+          this.ask(SCROLL_MS)
         } else if (u.focusChanged && u.view.hasFocus) {
           this.again() // another file may have changed what is right here
         }
@@ -83,16 +84,12 @@ function drawing<T>(client: LspClient, flush: (view: EditorView) => Promise<unkn
       }
       again() {
         this.covered = null
-        this.ask(SCROLL_MS, false)
+        this.ask(SCROLL_MS)
       }
-      ask(delay: number, restart: boolean) {
+      ask(delay: number) {
         if (!this.on || this.idle) return
-        if (this.timer !== undefined && !restart) return
         clearTimeout(this.timer)
-        this.timer = setTimeout(() => {
-          this.timer = undefined
-          void this.load()
-        }, delay)
+        this.timer = setTimeout(() => void this.load(), delay)
       }
       async load() {
         const { view } = this
@@ -118,7 +115,6 @@ function drawing<T>(client: LspClient, flush: (view: EditorView) => Promise<unkn
       clear() {
         this.seq++
         clearTimeout(this.timer)
-        this.timer = undefined
         this.show(Decoration.none)
       }
       show(value: DecorationSet) {
@@ -187,6 +183,58 @@ function drawHints(doc: Text, hints: readonly lsp.InlayHint[], tooltip: (id: num
   )
 }
 
+class LensWidget extends WidgetType {
+  constructor(
+    readonly lenses: readonly lsp.CodeLens[],
+    readonly run: LensRunner,
+  ) {
+    super()
+  }
+  eq(other: LensWidget) {
+    return this.sameLook(other) && this.lenses.every((l, i) => l.id === other.lenses[i].id)
+  }
+  sameLook(other: LensWidget) {
+    return this.lenses.length === other.lenses.length && this.lenses.every((l, i) => l.title === other.lenses[i].title && l.action === other.lenses[i].action)
+  }
+  toDOM(view: EditorView) {
+    const el = document.createElement('span')
+    el.className = 'cm-lsp-lens'
+    this.lenses.forEach((lens, i) => {
+      if (i) el.append(' · ')
+      const item = el.appendChild(document.createElement('span'))
+      item.textContent = lens.title
+      if (!lens.action) return
+      item.className = 'cm-lsp-lens-action'
+      item.onmousedown = (e) => e.preventDefault() // the cursor stays where it is
+      // The click reads the widget of the last answer, whose ids are the ones that work.
+      item.onclick = () => this.run(view, shownLenses.get(el)![i])
+    })
+    shownLenses.set(el, this.lenses)
+    return el
+  }
+  /** Each answer numbers its lenses anew: the same ones keep their element. */
+  updateDOM(dom: HTMLElement, _view: EditorView, from: WidgetType) {
+    if (!(from instanceof LensWidget) || !from.sameLook(this)) return false
+    shownLenses.set(dom, this.lenses)
+    return true
+  }
+  ignoreEvent() {
+    return true
+  }
+}
+
+const shownLenses = new WeakMap<HTMLElement, readonly lsp.CodeLens[]>()
+
+export type LensRunner = (view: EditorView, lens: lsp.CodeLens) => void
+
+/** Lenses go after their line, not above it: a line of their own would move the text whenever an answer comes. */
+function drawLenses(doc: Text, lenses: readonly lsp.CodeLens[], run: LensRunner): DecorationSet {
+  return Decoration.set(
+    lensLines(doc, lenses).map(({ to, items }) => Decoration.widget({ widget: new LensWidget(items, run), side: 2 }).range(to)),
+    true,
+  )
+}
+
 const TOKEN_MARKS = new Map<string, Decoration>()
 
 /** The mark of a syntax color (Go: tokenStyles). */
@@ -204,8 +252,8 @@ function drawTokens(doc: Text, { styles, data }: lsp.SemanticTokens): Decoration
 }
 
 /** Everything the client's server can draw by itself; nothing for a client that lacks the requests. */
-export function lspDrawings(client: LspClient, flush: (view: EditorView) => Promise<unknown>): Extension {
-  const { inlayHints, inlayHintTooltip, semanticTokens } = client
+export function lspDrawings(client: LspClient, flush: (view: EditorView) => Promise<unknown>, runLens: LensRunner): Extension {
+  const { codeLenses, inlayHints, inlayHintTooltip, semanticTokens } = client
   return [
     inlayHints
       ? drawing(client, flush, {
@@ -215,6 +263,7 @@ export function lspDrawings(client: LspClient, flush: (view: EditorView) => Prom
           draw: (doc, hints) => drawHints(doc, hints, inlayHintTooltip ?? (async () => '')),
         })
       : [],
+    codeLenses ? drawing(client, flush, { kind: 'codeLens', setting: 'codeLens', load: codeLenses, draw: (doc, lenses) => drawLenses(doc, lenses, runLens) }) : [],
     semanticTokens
       ? // Marks of the highest precedence are innermost, so their color wins over the grammar's.
         Prec.highest(drawing(client, flush, { kind: 'semanticTokens', setting: 'semanticHighlighting', load: semanticTokens, draw: drawTokens }))

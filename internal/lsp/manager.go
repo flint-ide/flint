@@ -51,6 +51,7 @@ type document struct {
 	// by kind (see Manager.draw).
 	drawing map[string]*drawRequest
 	tokens  *fullTokens // nil unless the server can't be asked for a range
+	lenses  *documentLenses
 }
 
 // Manager starts servers lazily (on the first opened file of a language) and keeps
@@ -65,6 +66,9 @@ type Manager struct {
 	// OnRefresh hears that what the editor drew from a server's answers (hints,
 	// colors, …) is out of date although the document didn't change.
 	OnRefresh func(Refresh)
+	// OnMessage hears what a server says about a command of a code lens that
+	// went on after the request (RunCodeLens).
+	OnMessage func(Message)
 	// Trusted reports whether a workspace folder is trusted; servers that run
 	// the project's code (a spec with a Trust reason) start only in trusted folders. Nil
 	// trusts everything (tests).
@@ -413,6 +417,11 @@ func (m *Manager) start(k key, e *entry) {
 			diagnostics: m.diagnostics,
 			applyEdit:   m.applyEdit,
 			refresh:     func(kind string) { m.refresh(k, kind) },
+			message: func(msg Message) {
+				if m.OnMessage != nil {
+					m.OnMessage(msg)
+				}
+			},
 		}); srv != nil {
 			srv.note = note
 		}
@@ -598,9 +607,13 @@ func (m *Manager) diagnostics(path string, diags []Diagnostic) {
 func (m *Manager) refresh(k key, kind string) {
 	m.mu.Lock()
 	for _, d := range m.docs {
-		if d.key == k && kind == KindSemanticTokens && d.tokens != nil {
+		switch {
+		case d.key != k:
+		case kind == KindSemanticTokens && d.tokens != nil:
 			// Not changed in place: a request may be reading them.
 			d.tokens = &fullTokens{srv: d.tokens.srv, resultID: d.tokens.resultID, data: d.tokens.data}
+		case kind == KindCodeLens:
+			d.lenses = nil
 		}
 	}
 	m.mu.Unlock()

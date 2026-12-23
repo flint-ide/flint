@@ -176,7 +176,7 @@ jobs:
     name: Build (macOS universal)
     needs: plan
     if: needs.plan.outputs.release == 'true'
-    runs-on: macos-latest
+    runs-on: macos-26-intel # see ci.yml; builds both architectures
     timeout-minutes: 45
     env:
       VERSION: ${{ needs.plan.outputs.version }}
@@ -455,7 +455,7 @@ jobs:
       always() &&
       ((github.event_name == 'release' && !github.event.release.prerelease) ||
        needs.publish.result == 'success')
-    runs-on: macos-latest # stapler and codesign check the notarization
+    runs-on: macos-26-intel # see ci.yml; stapler and codesign check the notarization
     timeout-minutes: 15
     permissions:
       contents: read # read the release assets

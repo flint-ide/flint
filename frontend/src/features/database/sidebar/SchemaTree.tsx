@@ -1,11 +1,12 @@
-import { Badge, TreeRow } from '@flint-ide/ui'
+import { TreeRow } from '@flint-ide/ui'
 import { useState } from 'react'
 import type { Connection, SchemaObject, Table } from '../../../api/backend'
 import { previewQuery } from '../lib/databases'
 import { hasSchemas } from '../lib/drivers'
-import { columnMarks, groupSchemas, type ObjectGroup } from '../lib/schemaTree'
+import { columnRole, groupSchemas, keyHint, keyRole, ownIndexes, type ObjectGroup } from '../lib/schemaTree'
 import { callStatement, isCallable } from '../lib/sqlScripts'
 import { useScratch } from '../../../store/scratch'
+import { RoleIcon } from './RoleIcon'
 import { columnMenu, objectMenu, schemaMenu, tableMenu } from './databaseMenu'
 import { copyText, onMenu } from './menuActions'
 
@@ -37,28 +38,31 @@ export function SchemaTree({ conn, database, tables, objects, onRefresh }: Props
     return { open, twisty: open ? ('open' as const) : ('closed' as const), onClick: () => setToggled({ ...toggled, [key]: !open }) }
   }
 
-  const columnRows = (t: Table, depth: number) =>
-    t.columns.map((c) => (
-      <TreeRow
-        key={c.name}
-        depth={depth}
-        className="column-row"
-        onContextMenu={onMenu(() => columnMenu(conn.driver, t, c, { query, copy: copyText }))}
-        label={<span className="col-name">{c.name}</span>}
-      >
-        {columnMarks(t, c.name).map((m) => (
-          <Badge key={m.label} size="sm" title={m.title}>
-            {m.label}
-          </Badge>
-        ))}
-        <span className="col-type">{c.type}</span>
-      </TreeRow>
-    ))
+  const columnRows = (t: Table, depth: number) => {
+    const marked = t.keys.length + t.indexes.length > 0
+    return t.columns.map((c) => {
+      const is = columnRole(t, c.name)
+      return (
+        <TreeRow
+          key={c.name}
+          depth={depth}
+          className="column-row"
+          title={is?.title}
+          icon={marked && <RoleIcon role={is?.role} />}
+          onContextMenu={onMenu(() => columnMenu(conn.driver, t, c, { query, copy: copyText }))}
+          label={<span className="col-name">{c.name}</span>}
+        >
+          <span className="col-type">{c.type}</span>
+        </TreeRow>
+      )
+    })
+  }
 
   const tableDetails = (t: Table, key: string, depth: number) => {
     // A view has neither keys nor indexes: a lone "Columns" group would only add a click.
     if (t.kind !== 'table' && t.keys.length === 0 && t.indexes.length === 0) return columnRows(t, depth)
 
+    const indexes = ownIndexes(t)
     const section = (label: string, count: number, rows: () => React.ReactNode) => {
       if (count === 0) return null
       const row = expandable(`${key}\0${label}`, true)
@@ -69,16 +73,35 @@ export function SchemaTree({ conn, database, tables, objects, onRefresh }: Props
         </div>
       )
     }
-    const detailRow = (id: number, name: string, columns: string[], note: string, title: string) => (
-      <TreeRow key={id} depth={depth + 1} className="column-row" title={title} label={name} hint={`(${columns.join(', ')})`}>
-        {note && <span className="col-type">{note}</span>}
-      </TreeRow>
-    )
     return (
       <>
         {section('Columns', t.columns.length, () => columnRows(t, depth + 1))}
-        {section('Keys', t.keys.length, () => t.keys.map((k, id) => detailRow(id, k.name, k.columns, k.kind, k.definition)))}
-        {section('Indexes', t.indexes.length, () => t.indexes.map((i, id) => detailRow(id, i.name, i.columns, i.unique ? 'unique' : '', i.definition)))}
+        {section('Keys', t.keys.length, () =>
+          t.keys.map((k, i) => (
+            <TreeRow
+              key={i} // SQLite's constraints have no names, so two of them may read alike.
+              depth={depth + 1}
+              className="column-row"
+              title={[k.name, k.definition].filter(Boolean).join('\n')}
+              icon={<RoleIcon role={keyRole(k)} />}
+              label={k.columns.join(', ')}
+              hint={keyHint(k)}
+            />
+          )),
+        )}
+        {section('Indexes', indexes.length, () =>
+          indexes.map((x) => (
+            <TreeRow
+              key={x.name}
+              depth={depth + 1}
+              className="column-row"
+              title={x.definition}
+              icon={<RoleIcon role={x.unique ? 'unique' : 'index'} />}
+              label={x.name}
+              hint={x.columns.join(', ')}
+            />
+          )),
+        )}
       </>
     )
   }

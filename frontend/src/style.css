@@ -781,6 +781,18 @@ kbd:where(:not([data-slot], [data-slot] *), .modal :not([data-slot], .modal [dat
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* What a column, key or index is; the primary key has the same icon as a unique one, in color. */
+.role-icon {
+  display: inline-flex;
+  width: 12px;
+  color: var(--fg-faint);
+}
+.role-icon[data-role='primary'] {
+  color: var(--warn);
+}
+.role-icon[data-role='foreign'] {
+  color: var(--fg-muted);
+}
 /* Kit Input squeezed into a 22px tree row. */
 .inline-input {
   flex: 1;

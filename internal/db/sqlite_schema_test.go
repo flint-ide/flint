@@ -58,8 +58,8 @@ func TestSQLiteKeysAndIndexes(t *testing.T) {
 		"order items": {
 			Keys: []TableKey{
 				{"primary key", "primary key", []string{"order", "line"}, "PRIMARY KEY (order, line)"},
-				{"→ users", "foreign key", []string{"buyer"}, "FOREIGN KEY (buyer) REFERENCES users"},
-				{"→ users", "foreign key", []string{"seller"}, "FOREIGN KEY (seller) REFERENCES users (id) ON UPDATE CASCADE ON DELETE SET NULL"},
+				{"", "foreign key", []string{"buyer"}, "FOREIGN KEY (buyer) REFERENCES users"},
+				{"", "foreign key", []string{"seller"}, "FOREIGN KEY (seller) REFERENCES users (id) ON UPDATE CASCADE ON DELETE SET NULL"},
 			},
 			Indexes: []TableIndex{
 				{Name: "sqlite_autoindex_order items_1", Columns: []string{"order", "line"}, Unique: true, Primary: true, Definition: "PRIMARY KEY (order, line)"},
@@ -67,7 +67,7 @@ func TestSQLiteKeysAndIndexes(t *testing.T) {
 		},
 		"parts": {
 			Keys: []TableKey{
-				{"→ order items", "foreign key", []string{"a", "b"}, `FOREIGN KEY (a, b) REFERENCES "order items" (order, line)`},
+				{"", "foreign key", []string{"a", "b"}, `FOREIGN KEY (a, b) REFERENCES "order items" (order, line)`},
 			},
 			Indexes: []TableIndex{},
 		},

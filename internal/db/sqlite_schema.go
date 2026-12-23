@@ -147,15 +147,14 @@ func sqliteIndexes(ctx context.Context, conn *sql.Conn, t *Table) error {
 	return nil
 }
 
-// sqliteForeignKeys adds the foreign keys, named after the table they reference: SQLite
-// doesn't tell the name of a constraint.
+// sqliteForeignKeys adds the foreign keys, without names: SQLite doesn't tell them.
 func sqliteForeignKeys(ctx context.Context, conn *sql.Conn, t *Table) error {
 	var parts []foreignKeyPart
 	err := sqliteEach(ctx, conn, sqliteForeignKeysSQL, []any{t.Name}, func(rows *sql.Rows) error {
 		p := foreignKeyPart{tableRef: tableRef{t.Schema, t.Name}}
 		var target string
 		err := rows.Scan(&p.id, &p.column, &target, &p.targetColumn, &p.onUpdate, &p.onDelete)
-		p.name, p.target = "→ "+target, sqliteName(target)
+		p.target = sqliteName(target)
 		parts = append(parts, p)
 		return err
 	})

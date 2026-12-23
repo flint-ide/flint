@@ -98,6 +98,7 @@ Agent steps are asked, when the run has criteria and a gate comes after them; th
 
 A script step that takes a screenshot leaves it like any other file, `artifacts: shots/limit.png`, and an agent names it with `EVIDENCE 2: file shots/limit.png`. There is no kind of its own, so all of the rules for files hold: the script must have written it, on the code as it is now, and Flint keeps a copy. At the gate the row then shows the image, and its reason ends with "What it shows is yours to judge": Flint knows which step made it and on which code, not that the picture is right.
 
+- A ready workflow that takes screenshots with the project's own Playwright is in `examples/workflows/screenshots`, described in [site/how-to/screenshots-at-the-approval.md](../../site/how-to/screenshots-at-the-approval.md). Flint brings no browser and no package.
 - The image is small under the row and opens large on a click. An image an agent's step left is shown too, as *claimed by the agent*.
 - What is shown is Flint's copy, compared with the SHA-256 of when the step passed. A copy that was changed is refused; so is its text.
 - An image comes to the page as a data URL for an `<img>`, as in the image tab (`preview.GivenImage`). An SVG there runs no script and loads nothing.

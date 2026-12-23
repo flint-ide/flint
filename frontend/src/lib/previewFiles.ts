@@ -62,3 +62,20 @@ export function headingAt(headings: readonly number[], line: number): number {
   }
   return found
 }
+
+/**
+ * Where the preview scrolls so that it shows what the editor shows from `line`
+ * (1-based) on: a heading lines up with its rendering, and the lines between two
+ * headings map evenly onto the text between them, so a long section (or a file
+ * without headings) still follows. `tops` are the rendered headings' offsets,
+ * `height` the full height of the rendering.
+ */
+export function previewScroll(headings: readonly number[], tops: readonly number[], line: number, lineCount: number, height: number): number {
+  if (line <= 1) return 0
+  const known = Math.min(headings.length, tops.length)
+  const k = Math.min(headingAt(headings, line), known - 1)
+  const from = k < 0 ? { line: 1, top: 0 } : { line: headings[k], top: tops[k] }
+  const to = k + 1 < known ? { line: headings[k + 1], top: tops[k + 1] } : { line: lineCount + 1, top: height }
+  const share = to.line > from.line ? Math.min(1, (line - from.line) / (to.line - from.line)) : 0
+  return from.top + share * (to.top - from.top)
+}

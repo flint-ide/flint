@@ -4,7 +4,7 @@ import { coerceIssueSettings, DEFAULT_ISSUE_SETTINGS, type ProjectIssueSettings 
 
 declare module '../../lib/settingsSections' {
   interface FeatureSettings {
-    /** Issues of projects: Report to Issue… (off by default) and the size of an import. */
+    /** Issues of projects: Report to Issue… (off by default), the size of an import and how often labels are looked at. */
     projectIssues: ProjectIssueSettings
   }
 }

@@ -169,6 +169,35 @@ func (t *TaskAPI) cliCommands() []cli.Command {
 			},
 		},
 		{
+			Path: "task repair", Summary: "Keep CI green: let the task's agent repair its pull request's CI", Kind: cli.Acts, Args: idArg,
+			Flags: []cli.Flag{{Name: "push-without-asking", Usage: "let Flint push the agent's commits to this pull request without asking you each time"}},
+			Human: true,
+			Help: "When the checks of the task's pull request fail, Flint sends the failed step's log to the task's agent,\n" +
+				"which fixes and commits, at most ci.repairAttempts times. Then Flint waits for your yes to push the commit\n" +
+				"(flint task repair-push). It stops by itself when CI is green or when something needs you, and says why in\n" +
+				"flint task show. --push-without-asking needs the sandbox for agent tasks.\n" +
+				"Flint asks you first in its own dialog; agents, and processes that did not come from a terminal, are refused.",
+			Ask: t.cliRepairQuestion,
+			Run: t.cliRepair,
+		},
+		{
+			Path: "task repair-push", Summary: "Push the CI fix that waits for you", Kind: cli.Acts, Args: idArg, Human: true,
+			Help: "Flint names the commit and its files in its own dialog first. It pushes to the task's branch, never with\n" +
+				"force, and goes on watching CI.",
+			Ask: t.cliRepairPushQuestion,
+			Run: t.cliRepairPush,
+		},
+		{
+			Path: "task repair-stop", Summary: "Stop repairing CI, with the agent's turn Flint started for it", Kind: cli.Acts, Args: idArg,
+			Help: "What the agent committed stays on the branch, not pushed.",
+			Run: func(_ context.Context, c *cli.Call) (cli.Result, error) {
+				if err := t.StopCIRepair(c.Arg(0)); err != nil {
+					return cli.Result{}, err
+				}
+				return cli.Result{Text: "Flint does not repair this task's CI.", JSON: map[string]any{"ciRepair": nil}}, nil
+			},
+		},
+		{
 			Path: "task reviewed", Summary: "Mark a file of the task's changes as reviewed by you (or --unmark it)", Kind: cli.Acts,
 			Args:  []cli.Arg{{Name: "task", Max: 128}, {Name: "path", Max: compareMaxPath}},
 			Flags: []cli.Flag{{Name: "unmark", Usage: "remove your mark instead"}},
@@ -355,6 +384,9 @@ func taskText(v TaskView) string {
 	}
 	if v.PullRequest != "" {
 		fmt.Fprintf(&b, "PR:       %s\n", v.PullRequest)
+	}
+	if v.CIRepair != nil {
+		fmt.Fprintf(&b, "CI:       %s\n", ciRepairText(*v.CIRepair, v.ID))
 	}
 	if v.Group != "" {
 		fmt.Fprintf(&b, "Group:    %s (flint task compare %s)\n", v.Group, v.Group)

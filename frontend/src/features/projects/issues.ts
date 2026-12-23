@@ -16,6 +16,18 @@ export interface IssueView {
   conflict: string
   /** Report to Issue… applies. */
   report: boolean
+  /** Why Flint proposed the item from the issue ('' for an imported one), and who had a part in that without working on the repository. */
+  proposed: string
+  outside: string
+}
+
+/** A label whose issues Flint proposes (Go: projects.IssueWatchView). */
+export interface IssueWatchInfo {
+  repo: string
+  label: string
+  /** When Flint last looked (RFC 3339, '' not yet), and why that did not work. */
+  checked: string
+  problem: string
 }
 
 /** A repository of the project as the tracker sees it (Go: projects.Source). */
@@ -165,11 +177,25 @@ export function refreshSummary(r: RefreshResultInfo): { text: string; details: s
   return { text: `Checked ${r.checked} linked item${r.checked === 1 ? '' : 's'}: ${bits.join(', ')}.`, details }
 }
 
+/** What the dialog says about a watched label: the last look, or why it did not work. */
+export function watchNote(watch: IssueWatchInfo | undefined, minutes: number): { text: string; problem: boolean } {
+  if (!watch) return { text: '', problem: false }
+  if (watch.problem) return { text: watch.problem, problem: true }
+  const every = minutes % 60 === 0 ? (minutes === 60 ? 'hour' : `${minutes / 60} hours`) : `${minutes} minutes`
+  const last = watch.checked ? `, last at ${new Date(watch.checked).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''
+  return { text: `Looks for “${watch.label}” every ${every}${last}.`, problem: false }
+}
+
+/** The line under an item Flint proposed: where its text comes from, and who had a part in it from outside. */
+export const proposedNote = (issue: IssueView): string =>
+  issue.proposed || issue.outside ? [`Proposed from ${issue.tracker} issue ${issue.ref}`, issue.outside].filter(Boolean).join(' · ') : ''
+
 /** The link's tooltip on a row or card. */
 export function issueHint(issue: IssueView): string {
   if (issue.problem) return `${issue.ref}: ${issue.problem}`
   const state = issue.state ? ` (${issue.state} at the last refresh)` : ''
   const lines = [`Open ${issue.ref} on ${issue.tracker}${state}. Its title and text came from the tracker.`]
+  if (issue.proposed) lines.push(`Flint proposed it: ${issue.proposed}.`)
   if (issue.conflict) lines.push(`The issue's title is now "${issue.conflict}": Use Issue Title takes it.`)
   return lines.join('\n')
 }
@@ -178,13 +204,19 @@ export function issueHint(issue: IssueView): string {
 export interface ProjectIssueSettings {
   writeBack: boolean
   maxResults: number
+  /** How often Flint looks for the labels it proposes issues of. */
+  watchMinutes: number
 }
 
-export const DEFAULT_ISSUE_SETTINGS: ProjectIssueSettings = { writeBack: false, maxResults: 50 }
+export const DEFAULT_ISSUE_SETTINGS: ProjectIssueSettings = { writeBack: false, maxResults: 50, watchMinutes: 15 }
 
 /** The section as read from settings.json: anything malformed falls back to the default. */
 export function coerceIssueSettings(raw: unknown): ProjectIssueSettings {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
-  const max = typeof o.maxResults === 'number' && Number.isInteger(o.maxResults) && o.maxResults >= 1 && o.maxResults <= 100 ? o.maxResults : 50
-  return { writeBack: o.writeBack === true, maxResults: max }
+  const within = (v: unknown, min: number, max: number, or: number) => (typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : or)
+  return {
+    writeBack: o.writeBack === true,
+    maxResults: within(o.maxResults, 1, 100, DEFAULT_ISSUE_SETTINGS.maxResults),
+    watchMinutes: within(o.watchMinutes, 5, 1440, DEFAULT_ISSUE_SETTINGS.watchMinutes),
+  }
 }

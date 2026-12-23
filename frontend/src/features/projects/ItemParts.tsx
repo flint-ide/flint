@@ -28,9 +28,10 @@ import {
 } from './projects'
 import { dependencyNotes, priorityColor } from './cardParts'
 import { addContext, cancelStart, delegateItem, itemKey, openContext, openIssue, openItemFile, openItemTask, openWorkflowRun, renameOldConfig, reportToIssue, setStatus, takeIssueTitle, useProjects } from './store'
-import { issueHint } from './issues'
+import { issueHint, proposedNote } from './issues'
 import { Badge, Button, ListGroup, ListItem, TaskCard } from '@flint-ide/ui'
 import { MarkerBadge, TaskStateBadge } from '../../components/tasks/badges'
+import { CircleDot, UserRoundX } from '@flint-ide/ui/icons'
 import { runStateText, runStateTone } from '../../lib/workflowRuns'
 
 /** The note on a project in the Backlog preview's format, with its one action (the panel and the board). */
@@ -96,7 +97,17 @@ export function ItemCard({ project, item, ...rest }: ItemCardProps) {
         item.issue && <IssueLink folder={project.path} item={item} />,
         ...(item.labels ?? []).map((l) => <MarkerBadge key={`label:${l}`} title="A label of the item">{l}</MarkerBadge>),
       ]}
-      notes={dependencyNotes(dependencyLines(item, project.items))}
+      notes={[
+        !!item.issue && !!proposedNote(item.issue) && {
+          text: (
+            <span className="item-proposed" title={issueHint(item.issue)}>
+              {item.issue.outside ? <UserRoundX size={12} aria-hidden="true" /> : <CircleDot size={12} aria-hidden="true" />}
+              <span>{proposedNote(item.issue)}</span>
+            </span>
+          ),
+        },
+        ...dependencyNotes(dependencyLines(item, project.items)),
+      ]}
       actions={<ItemActions project={project} item={item} />}
     >
       {item.tasks.length > 0 && <ItemTasks tasks={item.tasks} />}

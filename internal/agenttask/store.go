@@ -104,6 +104,9 @@ type Task struct {
 	// file changed since no longer counts and is dropped. Empty for none, and
 	// in state files written before marks; removed with the task.
 	Reviewed map[string]string `json:"reviewed,omitempty"`
+	// CIRepair is the loop that repairs the pull request's CI, or how it
+	// ended; nil when the user never switched it on, or cleared it.
+	CIRepair *CIRepair `json:"ciRepair,omitempty"`
 }
 
 // Preparation is the repository's command that prepares the task's worktree
@@ -260,4 +263,19 @@ func (s Store) SetReviewed(id string, marks map[string]string) Store {
 		m = maps.Clone(marks)
 	}
 	return s.Update(id, func(t Task) Task { t.Reviewed = m; return t })
+}
+
+// SetCIRepair replaces the repair loop of the task with id by next (nil:
+// none), when it still is was; ok is false when the task is gone or its loop
+// changed meanwhile (the user stopped it).
+func (s Store) SetCIRepair(id string, was, next *CIRepair) (out Store, ok bool) {
+	_, t, found := s.Find(id)
+	if !found || (t.CIRepair == nil) != (was == nil) || was != nil && *t.CIRepair != *was {
+		return s, false
+	}
+	if next != nil {
+		c := *next
+		next = &c
+	}
+	return s.Update(id, func(t Task) Task { t.CIRepair = next; return t }), true
 }

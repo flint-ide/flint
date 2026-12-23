@@ -150,3 +150,27 @@ func TestStoreReviewedMarks(t *testing.T) {
 		t.Errorf("an old file loads marks: %v", task.Reviewed)
 	}
 }
+
+func TestSetCIRepairOnlyFromTheStateItWasDecidedOn(t *testing.T) {
+	s := Store{"/r/.git": {{ID: "a"}, {ID: "b"}}}
+	on := &CIRepair{State: RepairWatching, Limit: 3}
+	next, ok := s.SetCIRepair("a", nil, on)
+	if !ok || s["/r/.git"][0].CIRepair != nil {
+		t.Fatal("not set, or the old store changed")
+	}
+	if _, ok := next.SetCIRepair("a", nil, on); ok {
+		t.Error("set over a loop that was not expected")
+	}
+	if _, ok := next.SetCIRepair("a", &CIRepair{State: RepairWorking, Limit: 3}, nil); ok {
+		t.Error("changed from another state")
+	}
+	same := *on
+	if off, ok := next.SetCIRepair("a", &same, nil); !ok {
+		t.Error("an equal state was refused")
+	} else if _, task, _ := off.Find("a"); task.CIRepair != nil {
+		t.Error("still on")
+	}
+	if _, ok := next.SetCIRepair("gone", nil, on); ok {
+		t.Error("set on a task that is gone")
+	}
+}

@@ -28,6 +28,12 @@ type Tracker interface {
 	Sources(c Config) []Source
 	Search(ctx context.Context, src Source, q IssueQuery, limit int) (IssuePage, error)
 	Issue(ctx context.Context, ref IssueRef) (TrackerIssue, error)
+	// Labeled are the open issues of src with label, newest first, bounded;
+	// all says there are no more. A read that finds nothing new is cheap.
+	Labeled(ctx context.Context, src Source, label string) (issues []TrackerIssue, all bool, err error)
+	// Vouch fills in an issue's Proposed and Outside: who set the label, and
+	// who of them and the author does not work on the repository.
+	Vouch(ctx context.Context, is TrackerIssue, label string) (TrackerIssue, error)
 	Comment(ctx context.Context, ref IssueRef, body string) error
 	Close(ctx context.Context, ref IssueRef) error
 	// IssueURL is the page of an issue, built from the reference.
@@ -147,6 +153,10 @@ type TrackerIssue struct {
 	Author  string
 	URL     string
 	Updated time.Time
+	// AuthorWorksHere: the tracker says the author works on the repository.
+	AuthorWorksHere bool
+	// Proposed and Outside are the item's keys of these names (Vouch).
+	Proposed, Outside string
 }
 
 // IssuePage is one search's answer.
@@ -221,7 +231,76 @@ func fromGitHub(is github.Issue) TrackerIssue {
 	return TrackerIssue{
 		Ref:   IssueRef{Provider: providerGitHub, Space: is.Owner + "/" + is.Repo, ID: strconv.Itoa(is.Number)},
 		Title: is.Title, Body: is.Body, BodyCut: is.BodyCut, State: is.State, Reason: is.StateReason, Labels: is.Labels, Author: is.Author, URL: is.URL, Updated: is.Updated,
+		AuthorWorksHere: is.AuthorCollaborates(),
 	}
+}
+
+// maxLabeled is the most issues with a watched label one look reads.
+const maxLabeled = github.MaxSearchResults
+
+func (g githubTracker) Labeled(ctx context.Context, src Source, label string) ([]TrackerIssue, bool, error) {
+	owner, name, _ := strings.Cut(src.Space, "/")
+	list, all, err := g.gh.LabeledIssues(ctx, owner, name, label, maxLabeled)
+	if err != nil {
+		return nil, false, err
+	}
+	out := make([]TrackerIssue, len(list))
+	for i, is := range list {
+		out[i] = fromGitHub(is)
+	}
+	return out, all, nil
+}
+
+func (g githubTracker) Vouch(ctx context.Context, is TrackerIssue, label string) (TrackerIssue, error) {
+	owner, name := is.Ref.OwnerRepo()
+	setter, err := g.gh.IssueLabeler(ctx, owner, name, is.Ref.Number(), label)
+	if err != nil {
+		return is, err
+	}
+	works, known := map[string]bool{}, map[string]bool{}
+	for _, who := range []string{is.Author, setter} {
+		if who == is.Author && is.AuthorWorksHere {
+			works[who], known[who] = true, true
+		} else if !known[who] && who != "" {
+			// A member whose membership is private answers as a stranger in
+			// the issue itself: ask before saying so.
+			if works[who], known[who], err = g.gh.Collaborates(ctx, owner, name, who); err != nil {
+				return is, err
+			}
+		}
+	}
+	is.Proposed, is.Outside = vouchText(is.Author, setter, label, works, known)
+	return is, nil
+}
+
+// vouchText are the proposed and outside keys for an issue by author whose
+// label was set by setter ("" when the tracker does not say). An author the
+// tracker's own answer does not vouch for counts as outside, asked or not.
+func vouchText(author, setter, label string, works, known map[string]bool) (proposed, outside string) {
+	proposed = fmt.Sprintf("the label %q", label)
+	if setter != "" {
+		proposed += ", set by " + setter
+	}
+	var notes []string
+	switch {
+	case author == "":
+		notes = append(notes, "GitHub does not say who wrote the issue")
+	case works[author]:
+	case author == setter:
+		return proposed, author + ", who wrote the issue and set the label, is not a collaborator"
+	default:
+		notes = append(notes, author+", who wrote the issue, is not a collaborator")
+	}
+	switch {
+	case setter == "":
+		notes = append(notes, "GitHub does not say who set the label")
+	case works[setter]:
+	case known[setter]:
+		notes = append(notes, setter+", who set the label, is not a collaborator")
+	default:
+		notes = append(notes, "Flint could not check whether "+setter+", who set the label, is a collaborator")
+	}
+	return proposed, strings.Join(notes, "; ")
 }
 
 func (g githubTracker) Issue(ctx context.Context, ref IssueRef) (TrackerIssue, error) {

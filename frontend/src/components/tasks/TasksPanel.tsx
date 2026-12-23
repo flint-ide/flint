@@ -37,7 +37,7 @@ import { STUCK_HINT, stuckTask } from '../../lib/stuck'
 import { useStuck } from '../../store/stuck'
 import { fileMarkers, moreFilesText, overlapEntries, overlapNote, type TaskOverlap } from '../../lib/taskOverlap'
 import { MarkerBadge, TaskStateBadge } from './badges'
-import { TaskCIFix, TaskReviewComments, useTaskCIBadge } from './TaskCI'
+import { TaskCIFix, TaskCIRepair, TaskReviewComments, useTaskCIBadge } from './TaskCI'
 import { CompareView } from './CompareView'
 import { groupByScope, scopeWording } from '../../lib/taskScope'
 import { inRiskOrder, riskNotes, riskSections, unmeasuredLabel } from '../../lib/riskOrder'
@@ -192,6 +192,7 @@ function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
             </span>
           ),
         },
+        !!t.ciRepair && !t.stale && { text: <TaskCIRepair t={t} repair={t.ciRepair} /> },
         t.state === 'failed' && !!t.error && { text: t.error, tone: 'danger' },
         !!stuck && { text: <span title={STUCK_HINT}>{stuck}</span> },
         t.state === 'queued' && !!t.blocked && { text: t.blocked, tone: 'danger' },
@@ -464,7 +465,7 @@ function TaskActions({ t, open, busy, keep }: { t: TaskView; open: boolean; busy
       {a.merge && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void (keep ? keepTask(t, 'merge') : mergeTask(t))} title={`Merge into ${t.base} where it is checked out${keep ? ', then offer to remove the other tasks of the comparison' : ''}`}>{keep ? 'Keep: Merge' : 'Merge'}</Button>}
       {a.pr && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void (keep ? keepTask(t, 'pr') : createTaskPullRequest(t))} title={`Push the branch and create a pull request on GitHub (asks first)${keep ? ', then offer to remove the other tasks of the comparison' : ''}`}>{keep ? 'Keep: PR' : 'Create PR'}</Button>}
       {t.pullRequest && <Button variant="ghost" size="sm" onClick={() => BrowserOpenURL(t.pullRequest)} title={t.pullRequest}>PR ↗</Button>}
-      <TaskCIFix t={t} />
+      <TaskCIFix t={t} busy={busy} />
       <TaskReviewComments t={t} />
       <span className="fui-grow" />
       <Button variant="ghost" size="sm" disabled={busy} title="Remove the task" onClick={() => void removeTask(t)}>

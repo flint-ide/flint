@@ -182,6 +182,14 @@ export function PullRequestText(id: string): $CancellablePromise<$models.PullReq
 }
 
 /**
+ * PushCIRepair pushes the commit that waits, after the user's yes in a native
+ * question that names it and its files; the loop then watches it.
+ */
+export function PushCIRepair(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2664547180, id);
+}
+
+/**
  * Remove stops the task's chats, deletes its worktree and forgets it. The
  * branch goes too when base has all of its commits, or when the user said
  * so; uncommitted work is only deleted when the user said so.
@@ -251,6 +259,14 @@ export function SetReviewed(id: string, paths: string[], reviewed: boolean): $Ca
 }
 
 /**
+ * StartCIRepair switches Keep CI green on for a task's pull request after the
+ * user chose in a native question whether Flint asks before each push.
+ */
+export function StartCIRepair(id: string): $CancellablePromise<void> {
+    return $Call.ByID(4026391018, id);
+}
+
+/**
  * StartDone is the UI's report that it finished starting a task's chat,
  * whether the turn began or not: the slot held for the start is released (a
  * running turn holds it from here on), and the queue moves on.
@@ -282,6 +298,15 @@ export function StartNow(id: string): $CancellablePromise<$models.TaskView> {
  */
 export function StartQueued(): $CancellablePromise<void> {
     return $Call.ByID(956752322);
+}
+
+/**
+ * StopCIRepair ends a task's loop now, with the agent's turn if Flint started
+ * one, or clears the line of a loop that has stopped. A commit that was ready
+ * stays on the branch, not pushed.
+ */
+export function StopCIRepair(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2461301276, id);
 }
 
 /**

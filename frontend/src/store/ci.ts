@@ -8,7 +8,7 @@
 import { createStore } from '../lib/store'
 import { GitHub, errorMessage } from '../api/backend'
 import type { github } from '../wails/models'
-import { ciFixPrompt, ciNotice, ciState, ciTransition, checkName, failedRuns, pollDelay, type CIState, type FailedRun } from '../lib/ci'
+import { ciNotice, ciState, ciTransition, checkName, failedRuns, pollDelay, type CIState, type FailedRun } from '../lib/ci'
 import { askAgent } from '../lib/askAgent'
 import { alertDone } from './alerts'
 import { showToast } from './dialog'
@@ -236,10 +236,10 @@ export async function fixCIWithAgent(target: FixTarget, only?: { runId: number; 
   const busyKey = `${target.root}#fix`
   set((s) => ({ busy: { ...s.busy, [busyKey]: 'fix' } }))
   try {
-    const reports = await Promise.all(runs.map((r) => GitHub.CIFailure(target.root, r.runId, r.jobIds)))
     const git = useGit.getState()
     const workspaceBranch = target.task ? target.task.branch : git.root === target.root ? git.status?.branch : undefined
-    const prompt = ciFixPrompt(reports, { pr: target.pr ?? undefined, workspaceBranch })
+    const pr = target.pr && { number: target.pr.number, title: target.pr.title, url: target.pr.url, crossRepository: !!target.pr.crossRepository }
+    const prompt = await GitHub.CIFixPrompt(target.root, { runs: runs.map(({ runId, jobIds }) => ({ runId, jobIds })), pr, workspaceBranch: workspaceBranch ?? '' })
     if (target.task && !(await showFolder(target.task.worktree))) return
     await askAgent({ prompt, root: target.root })
   } catch (err) {

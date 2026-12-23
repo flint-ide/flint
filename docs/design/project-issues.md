@@ -6,11 +6,13 @@ Status: implemented (first version: GitHub Issues). This document extends [proje
 
 A team's work often starts as issues in a tracker. Without this, a user who wants an agent to work on issue #123 copies its title and text into a new item by hand, and nothing tells the item or the issue about each other afterwards: a renamed or closed issue goes unnoticed, and the issue never hears that a pull request was made for it.
 
-This first version links project items to **GitHub issues** (github.com, `<name>.ghe.com` and GitHub Enterprise Server: the host Flint is configured for), in three parts:
+This first version links project items to **GitHub issues** (github.com, `<name>.ghe.com` and GitHub Enterprise Server: the host Flint is configured for), in four parts:
 
 1. **Import**: pick one of the project's repositories and a filter, preview the matching issues, and make an item from each chosen one, linked to its issue. Importing again never makes a second item for an issue.
 2. **Refresh**: update linked items from their issues (title, closed state) without overwriting what the user changed, with one rule for conflicts.
 3. **Report to issue** (write-back): off by default. When it is on and an item's work is done, the user can comment on the issue with the pull requests, and optionally close it, each time after a native confirmation.
+
+4. **Proposals**: off by default. The user names one label per repository, and every open issue that carries it becomes an item in `todo`, by itself. Nothing starts by itself.
 
 The data model and a small `Tracker` interface leave room for Linear and Jira; only GitHub is built now.
 
@@ -22,6 +24,7 @@ The data model and a small `Tracker` interface leave room for Linear and Jira; o
 | Linked item | An item whose front matter has an `issue` key. |
 | Issue reference | The value of `issue`: `owner/repo#123` for GitHub. |
 | Sync base | What the item's title and the issue's state were at the last import or refresh (`issue-sync`); refresh compares against it to tell the user's edits from the tracker's. |
+| Proposal | An item Flint made by itself from an issue with the label the user named. |
 | Report | The write-back: a comment on the issue, and optionally closing it. |
 
 ## The item file
@@ -45,6 +48,7 @@ Limit POST /checkout to 10 requests a minute per customer.
 |---|---|
 | `issue` | Optional. `owner/repo#N`: owner and repository with GitHub's name rule (`github.validName`: `[A-Za-z0-9_.-]{1,100}`, not `.`/`..`, not starting with `-`), `N` a number from 1 to 2³¹−1 without leading zeros. Another value is a problem of the file (it is not shown), as for every key. A value with a provider prefix (`linear:…`, `jira:…`, `github:…`; any `<word>:` before the reference) is a problem too, "only GitHub issues (owner/repo#123) can be linked so far": the prefix is kept free for the providers to come, and a GitHub reference never has one. The issue must belong to one of the project's repositories on the configured GitHub host ([Which repositories](#which-repositories)); one that does not keeps the item listed with `issueProblem` ("acme/web is not a repository of this project on github.com"), and refresh and report skip it. |
 | `issue-sync` | Written by Flint only: the issue's state at the last import or refresh (`open` or `closed`), a space, and the first 12 hex digits of the SHA-256 of the issue's title then (made plain as on import, so equal to the item's title when Flint wrote it). Refresh tells an edit of the item's title by comparing the item's title with this hash. Anything else, or the key missing, means "no sync base" ([Refresh](#refresh)); it is never a problem. |
+| `proposed`, `outside` | Written by Flint only, for a [proposal](#proposals): how it came to be (`the label "agent", set by alice`), and who had a part in it without working on the repository (`mallory, who wrote the issue, is not a collaborator`; missing when nobody). One plain line of at most 300 characters each; never a problem of the file. |
 | `labels` | Optional, for every item: comma-separated names, at most 20, each at most 50 characters after trimming, with the item's character rule, none twice. More, longer or repeated is a problem of the file. Import writes the issue's labels; the user may write them on any item. Shown on rows and cards; not synced back. |
 
 `Item` gets `Issue IssueRef` (zero when none), `IssueSync` (parsed base: state and hash, `ok`) and `Labels []string`. Unknown keys stay as they are when Flint rewrites a file, as before.
@@ -74,7 +78,7 @@ The search index lags a little behind GitHub: an issue opened a moment ago may b
 Issue text is untrusted input: anyone who can open an issue on the repository wrote it, and it becomes an agent's task. Import makes it plain text that the item parser accepts and an agent reads as it is shown:
 
 - **Title**: `textsafe.Plain` (control, invisible and bidirectional characters become spaces), `redact.Secrets` (as the body; the preview's titles too), spaces collapsed, trimmed, cut to `MaxTitle` (120) characters with `…`, quoted for front matter like every title (`titleValue`). An empty result becomes "Issue #123".
-- **Body**: `\r\n` → `\n`, HTML comments (`<!-- … -->`, also unclosed to the end) removed, because GitHub hides them from the person reading the issue while an agent would read them; a note "(Flint removed N HTML comments from the issue's text: GitHub doesn't show them.)" is added at the end when there were any. Then `textsafe.Plain`, `redact.Secrets` (a token pasted into an issue does not land in a file that may be committed; the description is redacted again when it becomes an agent task, as today), `textsafe.FenceSafe` (no line can imitate the `=====` delimiters of Flint's blocks), and cut so that title and body stay within `MaxDescription` (8,000 bytes), at a line end where possible, with "[…the issue's text is longer: <issue URL>]".
+- **Body**: `\r\n` → `\n`, HTML comments (`<!-- … -->`, also unclosed to the end) removed, because GitHub hides them from the person reading the issue while an agent would read them; a note "(Flint removed N HTML comments from the issue's text: GitHub doesn't show them.)" is added at the end when there were any. The same goes for Markdown link definitions (`[//]: # (text)`, `[label]: address "title"`, also over two lines and inside quotes and lists; not in fenced code), which the page shows nowhere: one whose label nothing in the text uses goes, a used one keeps its label and address and loses its title (`issuehidden.go`). What is left, such as the attributes of raw HTML, is text the item shows as written. Then `textsafe.Plain`, `redact.Secrets` (a token pasted into an issue does not land in a file that may be committed; the description is redacted again when it becomes an agent task, as today), `textsafe.FenceSafe` (no line can imitate the `=====` delimiters of Flint's blocks), and cut so that title and body stay within `MaxDescription` (8,000 bytes), at a line end where possible, with "[…the issue's text is longer: <issue URL>]".
 - **Labels**: each made plain, commas replaced by spaces, cut to 50 characters, at most 20 (the rest dropped, the answer says so).
 - The body is written as Markdown text. Nothing of it is ever rendered as HTML: the panel and board show titles and labels as text and the body only in a text tooltip; the file opens in the editor; the Markdown preview renders without raw HTML, as for every Markdown file.
 
@@ -110,6 +114,17 @@ Writes go through one rewriting function, `SetFields(data, fields)`, the general
 An issue that is gone (404, or transferred: the answer's repository differs) is reported ("acme/api#123 was not found: deleted, transferred or not visible to your account") and the item is left alone. Errors that concern the tracker as a whole (not signed in, a rate limit, the refresh's time running out) stop the refresh with the client's message before anything is written. Any other error reading one issue (a server error, a refused request) is that item's entry in `errors` ("acme/api#123: …"), and the other items are refreshed.
 
 The answer, `RefreshResult`: `updated` (id, what changed), `conflicts`, `notes` (the reported differences), `errors` (per item), and counts. The panel shows it in a toast with **Show details**; the CLI prints it.
+
+## Proposals
+
+**Propose issues with the label** (below the filter in the Import Issues… dialog; `flint project watch-issues`) names **one label** for one of the project's repositories. From then on every open issue that carries it becomes an item in `todo`. Whoever may set labels on the repository decides what is proposed; the user decides what is started.
+
+- **Nothing starts.** A proposal is an imported item: the same cleaning, the same `Delegate`, the same words to the agent about whose text it is. No tool lets an agent switch it on or off, and the command is refused to agents.
+- **Looking.** GitHub cannot call a desktop app, and Flint opens no port, so it asks: `GET /repos/{o}/{r}/issues?labels=…&state=open` (at most 100, newest first), conditional, at once when the label is set, when a project or folder is opened, and every `projectIssues.watchMinutes` (15; 5 to 1440). An answer without news costs no rate limit. It looks only for projects that are open in Flint and trusted; without a label nothing is read and no timer runs. A look that fails says so in the dialog and is repeated at the next one.
+- **Once per issue.** An issue already linked by an item is left alone. The numbers handled are remembered while the issue is open and has the label, so an item the user deleted does not come back; taking the label off and setting it again is a new wish.
+- **Bounds.** At most `projectIssues.maxResults` items of a repository wait in `todo`; further issues wait on GitHub, and the dialog says how many. At most 20 repositories a project.
+- **Who.** For each new issue Flint reads its history (`…/issues/{n}/events`) for who last set the label. An issue template can set labels, so with a public repository that may be the stranger who wrote the issue. The author counts as working on the repository when the issue's `author_association` says owner, member or collaborator, or when `GET …/collaborators/{login}` does, which is also asked about the person who set the label. Whoever does not is named in `outside`, and so is someone Flint could not check (a bot, or an account that may not ask). The row and the card say it in one muted line, and the question before an agent's `delegate_project_item` repeats it.
+- **Where the label is kept.** In `state.json` (`projectIssueWatches`: project folder → repository, `owner/repo`, label, issues handled), not in `flint-project.json`: an agent or a pull could change that file. If the project's file later gives the repository another address, Flint stops looking until the user names the label again. Close Project forgets it.
 
 ## Report to issue
 
@@ -148,6 +163,7 @@ Everything the dialog does, through the same functions, with `--json`:
 | `flint project import-issues --repo <name> <number>… [--project …]` | `ImportIssues`; prints created and skipped. Acts. |
 | `flint project refresh-issues [project]` | `RefreshIssues`; prints updated, conflicts and notes. Acts. |
 | `flint project use-issue-title <item> [--project …]` | `TakeIssueTitle`. Acts. |
+| `flint project watch-issues [project] [--repo <name> (--label <label> \| --off)]` | `WatchIssues`; prints the labels Flint looks for. Acts, refused to agents. |
 | `flint project report <item> [--project …]` | `ReportToIssue`; waits for the native question. Acts, refused to agents. |
 
 `flint project items` gets an `issue` column (and `issue`, `labels` and `issueProblem` in `--json`), and `flint project show` the number of linked items.
@@ -157,7 +173,7 @@ Everything the dialog does, through the same functions, with `--json`:
 - `ItemView` gains `issue` (`IssueView`: `ref` "acme/api#123", `state` as of the sync base, `problem`, `conflict`, `report` (true when Report to Issue… applies)) and `labels`. A row and a card show the reference as a link and the labels as small tags (text only); the link calls `API.OpenIssue(folder, id)`, which builds the URL in Go from the reference and the configured host and opens it with `Host.OpenURL`, so the UI never passes a URL.
 - The Import Issues… dialog (above): a repository picker, the filter fields, Preview, the list with check boxes and Import. Its pure logic (query fields to `IssueQuery`, the list's selection rules) lives in `frontend/src/features/projects/issues.ts` with tests.
 - Errors of the GitHub client keep their wording; "not signed in" offers **Sign in with GitHub** (Settings ▸ Accounts), as the Pull Requests view does.
-- A Settings page "Projects" (contributed by the module) with `writeBack` and `maxResults`.
+- A Settings page "Projects" (contributed by the module) with `writeBack`, `maxResults` and `watchMinutes`.
 
 ## How it is built
 
@@ -196,9 +212,9 @@ Everything the dialog does, through the same functions, with `--json`:
 
 - **Tokens** stay where they are: the keyring (or the environment), read only by `githubAuth` in Go and attached only to requests to the configured API origin. No binding returns one; the feature never sees one.
 - **Trust**: import, refresh, Use Issue Title and report are refused for a project whose folder is not trusted ("trust the project's folder first: its repositories decide which issues Flint reads and writes with your account"), and for a project in the old format (read-only). The repositories, and so the issues reached, are only those `flint-project.json` declares, on the configured host.
-- **Untrusted text**: issue titles, bodies and labels are made plain, stripped of HTML comments, redacted, fence-safe and bounded before they are written ([What is written](#what-is-written)); never rendered as HTML; labelled as the tracker's when they reach an agent. The UI passes numbers and ids only, never issue text or URLs: Go fetches and builds everything it writes or sends.
-- **Writes to GitHub** only through Report to Issue…, only with `writeBack` on, only after the native question for that issue showing the exact comment; never by an agent, never in the background. The comment is Flint's text with Flint's own links, in a JSON body.
-- **Network**: GitHub is called only on the user's Preview, Import, Refresh, Use Issue Title and Report, with the client's timeouts, size caps, pagination limits and rate-limit handling. Nothing polls.
+- **Untrusted text**: issue titles, bodies and labels are made plain, stripped of what GitHub hides (HTML comments, link definitions), redacted, fence-safe and bounded before they are written ([What is written](#what-is-written)); never rendered as HTML; labelled as the tracker's when they reach an agent. The UI passes numbers and ids only, never issue text or URLs: Go fetches and builds everything it writes or sends.
+- **Writes to GitHub** only through Report to Issue…, only with `writeBack` on, only after the native question for that issue showing the exact comment; never by an agent, never in the background. Proposals only read. The comment is Flint's text with Flint's own links, in a JSON body.
+- **Network**: GitHub is called only on the user's Preview, Import, Refresh, Use Issue Title and Report, with the client's timeouts, size caps, pagination limits and rate-limit handling; and, only for a repository whose label the user named, on the interval of [Proposals](#proposals).
 - **Search scope**: the repository qualifier is Flint's, qualifiers that widen a search are refused, and answers from another repository or that are pull requests are dropped.
 
 ## Tests
@@ -230,5 +246,5 @@ Where the code goes beyond or differs from the text above:
 - Linear, Jira and other trackers (the `Tracker` interface and the reserved `<provider>:` prefix are ready for them); issues of a repository that is not in the project; a GitHub host other than the configured one.
 - Refreshing the body, labels, assignees and milestones; pushing local edits (title, status, labels) to the issue; reopening an issue; creating an issue from an item.
 - Editing the report's comment before it is sent; reporting automatically; an agent tool or command that reports.
-- Refresh on a schedule or by webhook; importing more than one page of search results; GitHub Projects (the boards), sub-issues and issue dependencies as `after`.
+- Refresh on a schedule; anything by webhook (it would need a public address); more than one label per repository; proposing pull requests; importing more than one page of search results; GitHub Projects (the boards), sub-issues and issue dependencies as `after`.
 - Neutralizing remote images in an imported body (the Markdown preview loads `https:` images, as it does for every Markdown file).

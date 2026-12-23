@@ -166,7 +166,23 @@ Each failed check (in the pull request tab under **Checks**, and in the Pull Req
 - **Log**: the failed steps' log in a tab (the last 1,000 lines first, earlier ones on request), with `file:line` references that open the file at that line, even when CI printed a runner path (`/home/runner/work/…`) or a bare test file name (`review_test.go:316`). Links only open files inside the workspace folders.
 - **Rerun**: re-runs the run's failed jobs on GitHub, after you confirm in a dialog that names the repository and the workflow.
 
-GitHub can't notify a desktop app, so Flint reads the checks when you open the folder, switch branches, push or fetch, and return to the window, and polls only while some check is still running, with conditional requests that cost none of your API rate limit while nothing changed (every 30 seconds by default, less often while nothing changes or reading fails, and not at all after three failures in a row until you return to the window). When CI fails or turns green while Flint is in the background, you get a notification. The interval, the size of the excerpt and the notification are in [Settings ▸ CI](settings.md#ci).
+#### Keep CI green
+
+For the open pull request of an [agent task](ai-agents.md#agent-tasks-agents-in-parallel), **Keep CI green…** on the task's row lets Flint repeat those steps for you, a few times:
+
+1. When a check fails, Flint sends the same draft to the task's agent. You do not see it before it is sent; it is in the task's chat, marked as Flint's.
+2. The agent fixes the cause and commits. Flint looks at the commit itself: nothing left uncommitted, no commit rewritten, no CI or tool configuration changed, nothing outside where the task was meant to work.
+3. The row says **CI fix ready**. **Push…** names the commit and its files, and pushes after your yes. Then Flint watches the checks again.
+
+Flint asks how before it starts, in its own dialog. **Ask Before Each Push** is what the steps above describe. **Push Without Asking** sends the agent's commits to this pull request at once, for others to see and without anyone having read them, and CI runs them with the secrets its workflows have. It is offered only while agent tasks run in [the sandbox](ai-agents.md#the-sandbox-for-agent-tasks), counts for this one pull request, and a commit that seems to hold a credential still waits for you.
+
+It never merges, approves, comments or force-pushes. It stops by itself and says why on the row: CI is green, the tries are used up (**Settings ▸ CI ▸ Keep CI green: tries**, 3 by default, 5 at most), the same failure came back, the agent changed nothing, a changed file needs you, someone pushed to the branch (you too), the pull request was closed, a [budget](ai-agents.md#budgets) is spent, or the failure is not the change's: a cancelled run, a lost runner, another service's check. **Stop** ends it at any time, with the agent's turn it started; what the agent committed stays on the branch, not pushed.
+
+It works while the repository is open in Flint. If Flint quits while the agent works, the repair ends and says so; a failure is never sent twice.
+
+A CI log is text that others can influence. Read what the agent committed before you push it.
+
+GitHub can't notify a desktop app, so Flint reads the checks when you open the folder, switch branches, push or fetch, and return to the window, and polls only while some check is still running (and while Keep CI green is on), with conditional requests that cost none of your API rate limit while nothing changed (every 30 seconds by default, less often while nothing changes or reading fails, and not at all after three failures in a row until you return to the window). When CI fails or turns green while Flint is in the background, you get a notification. The interval, the size of the excerpt and the notification are in [Settings ▸ CI](settings.md#ci).
 
 ### Refreshing
 

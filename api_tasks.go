@@ -101,6 +101,9 @@ type TaskView struct {
 	Preparation       string `json:"preparation"`
 	PreparationError  string `json:"preparationError"`
 	PreparationOutput string `json:"preparationOutput"`
+	// CIRepair is Keep CI green for the task's pull request, null when it was
+	// never on or was cleared.
+	CIRepair *CIRepairView `json:"ciRepair"`
 }
 
 // PrepareRunning is TaskView.Preparation while the command runs.
@@ -266,7 +269,7 @@ func (t *TaskAPI) view(ctx context.Context, r *git.Repo, task agenttask.Task) Ta
 		Worktree: task.Worktree, Checkout: task.Checkout, CreatedAt: task.CreatedAt, PullRequest: task.PullRequest,
 		State: live.State, Error: live.Error, Stale: !isDir(task.Worktree), Group: task.Group,
 		Joint: task.Joint, Lead: task.Lead, FlintStarts: flintStarts(task),
-		Session: task.Session, Engine: task.Engine, Ports: task.PortRange(),
+		Session: task.Session, Engine: task.Engine, Ports: task.PortRange(), CIRepair: ciRepairView(task.CIRepair),
 	}
 	if p := task.Preparation; p != nil {
 		v.Preparation, v.PreparationError, v.PreparationOutput = p.State, p.Error, p.Output
@@ -788,6 +791,9 @@ func (t *TaskAPI) Remove(id string, opts RemoveOptions) (RemoveResult, error) {
 	if info.Changes+info.Ignored > 0 && !opts.DiscardChanges {
 		return RemoveResult{}, fmt.Errorf("%s has %d uncommitted change(s) or new file(s) and %d ignored file(s) or folder(s)",
 			task.Worktree, info.Changes, info.Ignored)
+	}
+	if err := t.StopCIRepair(id); err != nil {
+		return RemoveResult{}, err
 	}
 	// A chat shared with the other tasks of a joint group works in this
 	// worktree too: it stops once, for all of them, and is forgotten, so the

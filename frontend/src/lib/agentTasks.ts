@@ -1,5 +1,6 @@
 // Agent tasks: an agent on its own branch in its own git worktree (TaskAPI in
 // Go). Pure helpers for the Tasks panel and the settings, testable with node:test.
+import type { CIRepairView } from './ciRepair'
 import { isWithin } from './fileTree'
 import { formatCost, formatTokens } from './usage'
 import { globProblem } from './expectedPaths'
@@ -60,6 +61,8 @@ export interface TaskView {
   preparationError: string
   /** The end of a failed command's output (redacted by Go). */
   preparationOutput: string
+  /** Keep CI green for the task's pull request; null when it was never on or was cleared. */
+  ciRepair?: CIRepairView | null
 }
 
 /** The counts of Go's git.DiffStat the panel shows. */

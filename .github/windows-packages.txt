@@ -41,6 +41,7 @@ test flint/internal/agenttask
 skip flint/internal/away - not yet tried on Windows
 test flint/internal/chatimage
 test flint/internal/cilog
+test flint/internal/cirepair
 skip flint/internal/cli b tests assert Unix paths (/home/u/proj)
 test flint/internal/cli/clisock
 test flint/internal/clickhouse

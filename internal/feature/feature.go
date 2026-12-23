@@ -625,8 +625,8 @@ type Host interface {
 }
 
 // GitHubIssues is what a feature may do with GitHub issues
-// (*github.Client implements it). Every call is made on the user's request;
-// nothing polls.
+// (*github.Client implements it). Every call is made on the user's request,
+// except the reads of the issues with a label the user asked to be proposed.
 type GitHubIssues interface {
 	// Host is the configured GitHub host ("github.com"), WebURL its site
 	// ("https://github.com"); "" when the settings name none.
@@ -636,6 +636,9 @@ type GitHubIssues interface {
 	IssueURL(owner, name string, number int) (string, error)
 	SearchIssues(ctx context.Context, owner, name string, q github.IssueQuery, limit int) (github.IssuePage, error)
 	Issue(ctx context.Context, owner, name string, number int) (github.Issue, error)
+	LabeledIssues(ctx context.Context, owner, name, label string, limit int) (issues []github.Issue, all bool, err error)
+	IssueLabeler(ctx context.Context, owner, name string, number int, label string) (string, error)
+	Collaborates(ctx context.Context, owner, name, login string) (yes, known bool, err error)
 	CommentIssue(ctx context.Context, owner, name string, number int, body string) error
 	CloseIssue(ctx context.Context, owner, name string, number int) error
 }

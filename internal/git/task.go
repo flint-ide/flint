@@ -407,6 +407,45 @@ func (r *Repo) PushBranch(ctx context.Context, branch string) error {
 	return err
 }
 
+// PushCommit pushes commit, and nothing newer, to branch on the default
+// remote, never with force: ErrNotFastForward when the branch there has
+// commits that commit lacks.
+func (r *Repo) PushCommit(ctx context.Context, commit, branch string) error {
+	if !objectName.MatchString(commit) {
+		return fmt.Errorf("invalid commit %q", commit)
+	}
+	if !r.BranchExists(ctx, branch) {
+		return errors.New("no local branch " + branch)
+	}
+	remote, err := r.defaultRemote(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = r.git(ctx, "push", "--no-force", remote, commit+":"+HeadRef(branch))
+	if err != nil && (strings.Contains(err.Error(), "(fetch first)") || strings.Contains(err.Error(), "(non-fast-forward)")) {
+		return ErrNotFastForward
+	}
+	return err
+}
+
+// ErrNotFastForward: the remote branch has commits the pushed one lacks.
+var ErrNotFastForward = errors.New("the branch on the remote has commits this one lacks")
+
+// StatBetween lists what commit to changed since its ancestor from, with
+// line counts. A renamed file is listed under both its names.
+func (r *Repo) StatBetween(ctx context.Context, from, to string) ([]FileStat, error) {
+	for _, c := range []string{from, to} {
+		if !objectName.MatchString(c) {
+			return nil, fmt.Errorf("invalid commit %q", c)
+		}
+	}
+	out, err := r.git(ctx, "diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", from, to, "--")
+	if err != nil {
+		return nil, err
+	}
+	return parseNumstat(out), nil
+}
+
 // IgnoredFiles counts the ignored files and folders in the work tree (.env,
 // build output): git leaves them out of status, but deleting the worktree
 // deletes them too.

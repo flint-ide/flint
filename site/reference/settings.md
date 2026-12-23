@@ -100,7 +100,7 @@ The file is readable only by your user. It never contains secrets: database pass
     "prices": { "gpt-5-codex": { "in": 1.25, "out": 10, "cacheRead": 0.125 } }
   },
   "agentReview": { "scope": "selected", "maxDiffKB": 128, "agent": "", "timeoutSeconds": 300 },
-  "ci": { "pollSeconds": 60, "logTailLines": 80, "logErrorLines": 40, "notify": true },
+  "ci": { "pollSeconds": 60, "logTailLines": 80, "logErrorLines": 40, "repairAttempts": 3, "notify": true },
   "prReview": { "maxThreads": 20, "contextLines": 8 },
   "github": { "host": "github.com", "clientId": "", "scopes": ["repo", "read:org", "workflow"], "maxRetryWaitSeconds": 60 },
   "sessions": { "background": false, "replayKiB": 1024 },
@@ -457,6 +457,7 @@ Used by [When CI fails](../guides/git-and-github.md#when-ci-fails).
 | `pollSeconds` | integer (s) | 10–3600 | `30` | How often a pull request's checks are re-read while some are still running; the wait grows by half each time nothing changed (up to 8×, at most 30 minutes) and doubles while Flint is in the background. Nothing is polled while no check runs. |
 | `logTailLines` | integer | 5–1000 | `60` | Lines from the end of the failed step that **Fix with agent** puts in the draft. |
 | `logErrorLines` | integer | 0–500 | `40` | Error lines (test failures, compiler errors, `file:line` references) picked from the rest of the failed step. |
+| `repairAttempts` | integer | 1–5 | `3` | How often Keep CI green, switched on per pull request, hands a failure to the task's agent before it stops. Read when you switch it on. |
 | `notify` | boolean | | `true` | A notification when your pull request's CI fails or turns green while Flint is in the background. Also needs `notifyInBackground`. |
 
 Flint keeps at most the last 8 MB of each failed job's log (and says when it cut one), describes at most 4 failed jobs per run, cuts log lines at 2,000 characters and workflow, job and step names at 120, and the Log tab keeps the last 20,000 lines; these limits are not settings.

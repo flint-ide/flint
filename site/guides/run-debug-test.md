@@ -213,4 +213,5 @@ When a run or test run finishes while Flint isn't the active app, you get a desk
 ## Related
 
 - [Run and test](../how-to/run-and-test.md)
+- [Dev containers](dev-containers.md)
 - [Debug a Go service](../use-cases/debug-a-go-service.md)

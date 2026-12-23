@@ -487,6 +487,18 @@ PR review inside the IDE through GitHub's REST and GraphQL APIs (`internal/githu
 - The *Top* view is a table of functions (flat, cum, %, sortable). "Raw .pprof" copies the path or reveals the file in Finder (for example for `go tool pprof`).
 - Colors come from the theme (`--flame-*` in `style.css`).
 
+### Dev containers
+
+[Design](design/dev-containers.md). A built-in extension (**Settings ▸ Extensions ▸ Built-in**), on macOS and Linux; needs `docker` (or `podman`) and the official `devcontainer` CLI, without which Flint says what to install.
+
+- A folder with `.devcontainer/devcontainer.json`, `.devcontainer.json` or `.devcontainer/<name>/devcontainer.json` has a muted **Dev container** in the status bar, about the active tab's folder. Nothing starts by itself. Its menu, the command palette and `flint devcontainer` start, rebuild and stop the container; the CLI's output is a tab in the run panel, whose Stop cancels the start.
+- **Consent**: before the first start, and again when the configuration, its Dockerfile or Compose files or the scripts its `initializeCommand` names changed, a native dialog lists the commands that run on the computer, what the container is made from, the options that weaken its isolation (privileged, capabilities, security options, mounts of the computer, the Docker socket, `runArgs`, published ports) and the environment variables it reads. Restricted Mode refuses it, and so does `flint devcontainer start` for every agent.
+- **In the container**: **New Terminal in Container**, run configurations, tests (with coverage) and language servers. Paths are mapped in both directions: results and clicked paths open the project's files. A language server the container lacks runs on the computer, and its status says so. Stop ends everything the run started in the container.
+- **On the computer, as before**: files, Git, **New Terminal**, agents, agent tasks, workflows and their sandbox, the debugger (its console says so) and the profiler. An agent's `run_tests` and `run_configuration` run where the buttons do.
+- Hovering the item shows what the container has beyond a usual one, read from Docker, and whether the configuration changed since it was made. A project folder that is not mounted from the computer gets terminals only.
+- The container keeps running when Flint quits, and is used again when it still runs at the next start.
+- Out of scope: debugging and profiling in the container, `forwardPorts`, `customizations.vscode`, files that exist only in the container, Windows.
+
 ## Databases
 
 ### Connections and browsing
@@ -667,6 +679,7 @@ A folder opened for the first time is untrusted until you click **Trust Folder**
 - loads no repository agent definitions (`.flint/agents`) and only counts them, so Settings ▸ Agents can say how many were ignored;
 - refuses the Projects feature's **Delegate** for a repository checkout in the folder (reading a project is not restricted), so no agent starts there until you trust it; a project in the folder is left out of `get_project`, refused by Plan with Agent…, Add Project Context… and `add_project_item`, and Delegate of its items (also a waiting start, with its own wording) asks first in a native dialog that shows what will be sent, its `PROJECT.md` included; its agents get only what that dialog showed; a joint group needs every repository and worktree trusted; a clone into an untrusted folder is untrusted until trusted, and a clone into a trusted folder (trusted at once) is refused for an untrusted project and announced for a trusted one;
 - does not start Python or Node debugging (debugpy runs the folder's `.venv` interpreter and scripts; js-debug runs its npm scripts and programs) nor an extension's debugger; Go debugging is unchanged;
+- starts no dev container and uses none that runs;
 - runs Git without hooks, even on commit and push (`core.hooksPath=/dev/null`).
 
 Regardless of trust:

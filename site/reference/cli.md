@@ -211,6 +211,17 @@ flint chat questions
 flint chat deny 7c1e0a92 toolu_01
 ```
 
+## Dev containers
+
+The [dev container](../guides/dev-containers.md) of the folder you are in. The commands do what the status bar's menu does; agents can only use `status`.
+
+| Command | | What it does |
+|---|---|---|
+| `flint devcontainer status` | folder | The configurations, whether a container runs, what it has beyond a usual one, and the command that opens a shell in it. |
+| `flint devcontainer start [--config <path>]` | acts, folder | Starts the container and waits until it is ready. `--config` is a configuration as `status` lists it (default: the one in use, else the first). When it is new or changed, Flint shows in its own dialog first what it runs on your computer. The output is in the run panel. |
+| `flint devcontainer rebuild [--config <path>]` | acts, folder | Replaces the container with a new one, with the same question. What only the old container holds is lost. |
+| `flint devcontainer stop` | acts, folder | Stops the container. |
+
 ## On Windows
 
 `build\bin\flint.com` is the program a terminal runs for `flint`: put `build\bin` on your `PATH` (`flint.exe` has no console of its own, so a terminal could not show its answers). `flint .` and `flint C:\src\app` open a folder in the app and return at once. Commands that only read work from any terminal. Commands that change something are accepted from Flint's own terminal tabs only: on Windows Flint cannot tell Windows Terminal or another console from a program running in the background, so it refuses them with "this command did not come from one of Flint's terminal tabs", and you run them in a Flint tab. Agents still follow the rules above.

@@ -43,8 +43,9 @@ See [Git and GitHub](guides/git-and-github.md).
 ### Run, test, debug and profile
 
 - Run configurations, gutter buttons for Go and JavaScript tests, a debugger for Go, Python and JavaScript/TypeScript, and a CPU/memory flame graph.
+- Projects with a `devcontainer.json`: terminals, runs, tests and language servers in the container it describes.
 
-See [Run, debug and test](guides/run-debug-test.md).
+See [Run, debug and test](guides/run-debug-test.md) and [Dev containers](guides/dev-containers.md).
 
 ### Databases and APIs
 

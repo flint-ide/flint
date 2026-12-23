@@ -71,6 +71,7 @@ The full reference, with every detail and all keyboard shortcuts, is in [docs/FE
 - Debugger for Go (Delve), Python (debugpy, scripts and pytest) and JavaScript/TypeScript (js-debug), through Flint's own DAP client
 - Go test coverage in the editor and in diffs: see which changed lines no test runs, and ask the agent for the tests
 - Go CPU and memory profiling with a flame graph
+- Dev containers: a project's terminals, runs, tests and language servers in the container its `devcontainer.json` describes, after Flint showed what it runs on your computer
 
 **Databases**
 - PostgreSQL, MySQL/MariaDB, SQLite and ClickHouse with passwords in the system keyring (macOS Keychain, Secret Service on Linux), schema browsing and SQL autocompletion
@@ -143,6 +144,7 @@ Optional tools, used by the features that need them:
 
 - `ripgrep` (`brew install ripgrep`): fast search and `⌘P` (a slower Go fallback is used without it)
 - `docker`, `kubectl`, `aws` (and `saml2aws` if you use it): the Docker, Kubernetes and AWS Profiles extensions
+- `docker` and `devcontainer` (`npm install -g @devcontainers/cli`): dev containers
 - `dlv` (Go), `debugpy` (Python), js-debug (Node), language servers, `claude` / `codex`: debugging, LSP and agents
 
 Flint uses the tools already installed on your machine and launches them with your login shell's `PATH`, so authentication and configuration work the same as in your terminal.

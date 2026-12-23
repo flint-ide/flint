@@ -33,6 +33,7 @@
 - [Workflows](guides/workflows.md)
 - [Git and GitHub](guides/git-and-github.md)
 - [Run, debug and test](guides/run-debug-test.md)
+- [Dev containers](guides/dev-containers.md)
 - [Databases](guides/databases.md)
 - [HTTP client](guides/http-client.md)
 - [Terminals](guides/terminals.md)

@@ -4440,6 +4440,55 @@ button.wf-node:focus-visible {
 .wf-gate-go {
   flex: none;
 }
+.wf-evidence {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.wf-evidence-head {
+  font-weight: 600;
+}
+.wf-evidence-head .muted {
+  margin-left: 4px;
+  font-weight: 400;
+}
+.wf-evidence-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+.wf-evidence-rows li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 12px;
+  min-width: 0;
+}
+.wf-evidence-state {
+  flex: 0 0 12.5em;
+}
+.wf-evidence-body {
+  flex: 1 1 18em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wf-evidence-why,
+.wf-evidence-note {
+  margin: 2px 0 0;
+  color: var(--fg-muted);
+  font-size: 12.5px;
+}
+.wf-evidence-go {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
 .wf-detail-head {
   display: flex;
   flex-wrap: wrap;

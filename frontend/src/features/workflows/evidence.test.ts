@@ -1,0 +1,29 @@
+import { describe, it } from 'node:test'
+import assert from 'node:assert/strict'
+import { evidenceCounts, evidenceState, evidenceTargets, EVIDENCE_STATES, type GateEvidenceInfo } from './evidence'
+
+const row = (over: Partial<GateEvidenceInfo> = {}): GateEvidenceInfo => ({
+  criterion: 1, text: 'It works', state: 'checked', detail: '', claim: '', by: 'Implement', index: 2, task: 't1', ...over,
+})
+
+describe('evidence at a gate', () => {
+  it('counts the states in the order of the rows', () => {
+    assert.equal(evidenceCounts([row(), row({ state: 'claimed' }), row({ state: 'missing' }), row({ state: 'missing' })]), '2 missing, 1 claimed by the agent, 1 checked by Flint')
+    assert.equal(evidenceCounts([row({ state: 'stale' })]), '1 out of date')
+  })
+
+  it('never shows a state it does not know as checked', () => {
+    for (const s of ['', 'Checked', 'verified', 'constructor', '__proto__']) assert.equal(evidenceState(s), 'missing')
+    // Only one state has the colour of success.
+    assert.deepEqual(Object.values(EVIDENCE_STATES).filter((s) => s.tone === 'green').map((s) => s.label), ['Checked by Flint'])
+  })
+
+  it('leads to the evidence, and to the changes unless Flint checked it', () => {
+    const step = { kind: 'step', index: 2 }
+    const changes = { kind: 'changes', task: 't1' }
+    assert.deepEqual(evidenceTargets(row()), [step])
+    assert.deepEqual(evidenceTargets(row({ state: 'stale' })), [step, changes])
+    assert.deepEqual(evidenceTargets(row({ state: 'claimed' })), [step, changes])
+    assert.deepEqual(evidenceTargets(row({ state: 'missing', index: -1 })), [changes])
+  })
+})

@@ -150,12 +150,12 @@ func criteriaBlock(r Run, m int) string {
 		}
 	}
 	if len(scripts) > 0 {
-		b.WriteString("EVIDENCE <number>: step <id>: a script step of this workflow that fails when the criterion is not met. It may run after your step. The script steps: " + strings.Join(scripts, ", ") + "\n")
+		b.WriteString("- \"EVIDENCE <number>: step <id>\" names a script step of this workflow that fails when the criterion is not met. It may run after your step. The script steps: " + strings.Join(scripts, ", ") + "\n")
 	}
 	if len(files) > 0 {
-		b.WriteString("EVIDENCE <number>: file <path>: a file such a step writes that shows it. The files: " + textsafe.FenceSafe(strings.Join(files, ", ")) + "\n")
+		b.WriteString("- \"EVIDENCE <number>: file <path>\" names a file such a step writes that shows it. The files: " + textsafe.FenceSafe(strings.Join(files, ", ")) + "\n")
 	}
-	b.WriteString("EVIDENCE <number>: claim <one line>: anything else, in your own words. It is shown to the person as your claim, not as proof.\n")
+	b.WriteString("- \"EVIDENCE <number>: claim <one line>\" is anything else, in your own words. It is shown to the person as your claim, not as proof.\n")
 	if len(scripts) > 0 {
 		b.WriteString("Flint checks steps and files itself. Name one only when it really shows the criterion, else write a claim. ")
 	}

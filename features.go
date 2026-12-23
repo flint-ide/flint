@@ -15,6 +15,7 @@ import (
 	"flint/internal/diag"
 	"flint/internal/feature"
 	"flint/internal/features/database"
+	"flint/internal/features/devcontainer"
 	"flint/internal/features/extensions"
 	"flint/internal/features/projects"
 	"flint/internal/features/todo"
@@ -35,6 +36,7 @@ var features = []feature.Module{
 	extensions.Module,
 	projects.Module,
 	workflows.Module,
+	devcontainer.Module,
 }
 
 // registerFeatures registers the modules' settings sections and tools, once

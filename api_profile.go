@@ -66,7 +66,7 @@ func (p *ProfileAPI) StartTests(id string, req testrun.Request, mem bool) (Profi
 	}
 	plan, files, err := testrun.PlanProfile(req, dir, mem)
 	if err == nil {
-		err = p.app.startTestPlan(id, plan)
+		err = p.app.startTestPlan(id, plan, testsHere)
 	}
 	if err != nil {
 		_ = dirs.Remove(dir)

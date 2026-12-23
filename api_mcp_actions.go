@@ -54,10 +54,11 @@ const (
 	eventHTTPAgent = "http:agent-response"
 )
 
-// RunAdopt describes a run started for an agent, sent before its first event.
+// RunAdopt describes a run started for an agent or by a feature, sent before its first event.
 type RunAdopt struct {
 	ID string `json:"id"`
-	// Kind is "tests" or "config".
+	// Kind is "tests", "config" or "tool" (a feature's program, which only
+	// the feature starts again: Host.RunTool).
 	Kind  string `json:"kind"`
 	Title string `json:"title"`
 	// Root is the project folder the run belongs to.
@@ -241,7 +242,7 @@ func (m mcpActor) StartTests(root string, req testrun.Request, plan testrun.Plan
 	id := "agent-" + randomID()
 	done := a.runEvents.watch(id)
 	a.emit(eventRunAdopt, RunAdopt{ID: id, Kind: "tests", Title: plan.Title, Root: root, Request: &req})
-	if err := a.startTestPlan(id, plan); err != nil {
+	if err := a.startTestPlan(id, plan, testsInContainer); err != nil {
 		a.runEvents.failed(id, err)
 		return "", nil, err
 	}

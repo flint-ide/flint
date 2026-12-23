@@ -3,10 +3,14 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
 	"flint/internal/coverage"
+	"flint/internal/devcontainer"
 	"flint/internal/git"
 	"flint/internal/testrun"
 )
@@ -27,8 +31,11 @@ type CoverageAPI struct {
 
 type coverageRun struct {
 	dir, profile string
-	plan         testrun.Plan
-	started      time.Time
+	// container has the profile at containerProfile; nil: it is at profile.
+	container        *devcontainer.Container
+	containerProfile string
+	plan             testrun.Plan
+	started          time.Time
 }
 
 // CoverageSummary is what the last run covered.
@@ -48,6 +55,15 @@ func (c *CoverageAPI) StartTests(id string, req testrun.Request) (string, error)
 		return "", err
 	}
 	plan, profile, err := testrun.PlanCoverage(req, dir)
+	run := coverageRun{dir: dir, profile: profile, plan: plan}
+	if err == nil {
+		if run.container, err = c.app.containerFor(plan.Cwd); err == nil && run.container != nil {
+			run.plan, run.containerProfile, err = testrun.PlanCoverage(req, containerTemp+"/"+filepath.Base(dir))
+			if err == nil {
+				err = run.makeProfile()
+			}
+		}
+	}
 	if err != nil {
 		_ = dirs.Remove(dir)
 		return "", err
@@ -56,13 +72,35 @@ func (c *CoverageAPI) StartTests(id string, req testrun.Request) (string, error)
 	if c.runs == nil {
 		c.runs = map[string]coverageRun{}
 	}
-	c.runs[id] = coverageRun{dir: dir, profile: profile, plan: plan, started: time.Now()}
+	run.started = time.Now()
+	c.runs[id] = run
 	c.mu.Unlock()
-	if err := c.app.startTestPlan(id, plan); err != nil {
+	if err := c.app.startTestPlanIn(id, run.plan, testsInContainer, run.container); err != nil {
 		c.Discard(id)
 		return "", err
 	}
 	return plan.Title, nil
+}
+
+// makeProfile creates the profile's folder in the container.
+func (r coverageRun) makeProfile() error {
+	ctx, cancel := context.WithTimeout(context.Background(), containerCopyTimeout)
+	defer cancel()
+	return r.container.WriteFile(ctx, r.containerProfile, nil)
+}
+
+// fetch brings the profile from the container, which keeps nothing of it.
+func (r coverageRun) fetch() error {
+	if r.container == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), containerCopyTimeout)
+	defer cancel()
+	data, err := r.container.TakeFile(ctx, r.containerProfile, maxCoverProfile)
+	if err != nil {
+		return fmt.Errorf("read the coverage from the dev container: %w", err)
+	}
+	return os.WriteFile(r.profile, data, 0o600)
 }
 
 // ChangedPackages lists the directories of the Go packages with changes in
@@ -97,6 +135,9 @@ func (c *CoverageAPI) Load(id string) (CoverageSummary, error) {
 		return CoverageSummary{}, errors.New("this run has no coverage")
 	}
 	defer func() { _ = c.app.profiles.dirs.Remove(run.dir) }()
+	if err := run.fetch(); err != nil {
+		return CoverageSummary{}, err
+	}
 	report, err := coverage.Load(run.profile, run.plan.Root, run.started, run.plan.PackageDir)
 	if err != nil {
 		return CoverageSummary{}, err
@@ -115,6 +156,7 @@ func (c *CoverageAPI) Load(id string) (CoverageSummary, error) {
 // Discard drops run id without reading it (it was stopped or did not start).
 func (c *CoverageAPI) Discard(id string) {
 	if run, ok := c.take(id); ok {
+		_ = run.fetch() // removes it in the container
 		_ = c.app.profiles.dirs.Remove(run.dir)
 	}
 }

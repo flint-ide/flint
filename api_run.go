@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"flint/internal/devcontainer"
 	"flint/internal/mcptools"
 	"flint/internal/runconfig"
 	"flint/internal/runner"
@@ -241,11 +242,23 @@ func (r *RunAPI) Start(id, root string, cfg runconfig.Config, cols, rows int) er
 // startConfig runs a configuration under id (also for an agent's
 // run_configuration, api_mcp_actions.go).
 func (a *App) startConfig(id, root string, cfg runconfig.Config, cols, rows int) error {
-	return a.startConfigWith(id, root, cfg, a.toolsFor(root, cfg), cols, rows, nil)
+	c, err := a.containerFor(root)
+	if err != nil {
+		return err
+	}
+	if c == nil {
+		return a.startConfigWith(id, root, cfg, a.toolsFor(root, cfg), cols, rows, nil)
+	}
+	return a.startConfigWith(id, root, cfg, runconfig.Tools{Container: true}, cols, rows, func(l runconfig.Launch) (runconfig.Launch, string, error) {
+		l.Terminal = true
+		l, err := inContainer(c, l)
+		return l, containerBanner, err
+	})
 }
 
-// startConfigWith is startConfig whose resolved launch confine, when set,
-// rewrites (a workflow's sandboxed script step, features_steps_sandbox.go)
+// startConfigWith runs a configuration whose resolved launch confine, when
+// set, rewrites (a workflow's sandboxed script step, features_steps_sandbox.go,
+// or a run in the dev container)
 // and whose run tab shows confine's banner first. A confine error starts
 // nothing. cfg runs with tools, which the caller found (toolsFor): a
 // workflow step runs in a worktree with the tools of its checkout.
@@ -265,7 +278,7 @@ func (a *App) startConfigWith(id, root string, cfg runconfig.Config, tools runco
 	}
 	opened := a.mcpSources.Terminals.OpenNew(id, mcptools.KindRun, cfg.Name, launch.Cwd)
 	err = a.runs.Start(id, runner.Spec{
-		Steps: launch.Steps, Cwd: launch.Cwd, Env: launch.Env, PTY: true, Cols: cols, Rows: rows, Banner: banner,
+		Steps: launch.Steps, Cwd: launch.Cwd, Env: launch.Env, PTY: true, Cols: cols, Rows: rows, Banner: banner, Signal: launch.Signal,
 	})
 	if err != nil {
 		if opened {
@@ -282,24 +295,60 @@ func (a *App) startConfigWith(id, root string, cfg runconfig.Config, tools runco
 func (r *RunAPI) StartTests(id string, req testrun.Request) (string, error) {
 	var plan testrun.Plan
 	var err error
+	where := testsHere
 	if req.Lang == testrun.LangExt {
 		shellenv.Wait() // PATH from the login shell, to find the runner
 		plan, err = r.app.planExtensionTests(req)
 	} else {
+		where = testsInContainer
 		plan, err = testrun.PlanRun(req)
 	}
 	if err != nil {
 		return "", err
 	}
-	if err := r.app.startTestPlan(id, plan); err != nil {
+	if err := r.app.startTestPlan(id, plan, where); err != nil {
 		return "", err
 	}
 	return plan.Title, nil
 }
 
+// testsWhere says where startTestPlan runs a plan.
+type testsWhere int
+
+const (
+	// testsInContainer: in the project's dev container when it uses one.
+	testsInContainer testsWhere = iota
+	// testsHere: on this computer, whose files or programs the plan names.
+	testsHere
+)
+
 // startTestPlan runs a planned test run under id, parsing its output into
 // RunEvent.Tests (also used by profiled test runs, see ProfileAPI).
-func (a *App) startTestPlan(id string, plan testrun.Plan) error {
+func (a *App) startTestPlan(id string, plan testrun.Plan, where testsWhere) error {
+	c, err := a.containerFor(plan.Cwd)
+	if err != nil {
+		return err
+	}
+	return a.startTestPlanIn(id, plan, where, c)
+}
+
+// startTestPlanIn is startTestPlan with the dev container of the plan's
+// folder, nil for none.
+func (a *App) startTestPlanIn(id string, plan testrun.Plan, where testsWhere, c *devcontainer.Container) error {
+	banner := ""
+	var signal func(kill bool)
+	run := plan
+	switch {
+	case c == nil:
+	case where == testsHere:
+		banner, c = "On this computer, not in the dev container", nil
+	default:
+		var err error
+		if run, signal, err = a.planInContainer(c, plan); err != nil {
+			return err
+		}
+		banner = containerBanner
+	}
 	sink := &testSink{parser: plan.NewParser()}
 	a.runEvents.mu.Lock()
 	a.runEvents.tests[id] = sink
@@ -309,8 +358,11 @@ func (a *App) startTestPlan(id string, plan testrun.Plan) error {
 		a.mcpSources.Tests.Begin(id, plan.Title, plan.Cwd)
 	}
 	err := a.runs.Start(id, runner.Spec{
-		Steps: plan.Steps, Cwd: plan.Cwd, Env: plan.Env,
+		Steps: run.Steps, Cwd: run.Cwd, Env: run.Env, Banner: banner, Signal: signal,
 		Filter: func(line []byte) []byte {
+			if c != nil {
+				line = []byte(c.ToHost(string(line)))
+			}
 			shown, nodes := sink.parser.Line(line)
 			sink.add(nodes)
 			if shown == nil {

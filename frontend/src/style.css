@@ -4185,6 +4185,30 @@ button.keymap-chord:hover {
   color: var(--fg-muted);
   font-weight: normal;
 }
+/* Whether a test fails without the change: a quiet line in the panel and at a gate, never a colour. */
+.test-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 8px 8px 36px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.test-fact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+.test-fact > [data-slot='button'] {
+  color: var(--fg-muted);
+  font-weight: normal;
+}
+.test-fact-output {
+  flex-basis: 100%;
+}
 /* Why a person should look at a file: under its row, where it can wrap. */
 .risk-why {
   padding: 0 8px 4px 74px;

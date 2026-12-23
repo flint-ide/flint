@@ -3,6 +3,8 @@ import { attemptLabels, formatChanges, formatTaskUsage, groupRows, groupSummary,
 import {
   askAgentAboutFile,
   askAgentAboutTask,
+  askAgentAboutTest,
+  checkTaskTests,
   createTaskPullRequest,
   followTasks,
   keepTask,
@@ -18,6 +20,7 @@ import {
   setByRisk,
   setFileReviewed,
   startQueuedNow,
+  stopTaskTests,
   toggleChanges,
   useTasks,
   type TaskChanges,
@@ -52,6 +55,8 @@ import {
   type ContextMenuItems,
 } from '@flint-ide/ui'
 import { Ellipsis, Plus } from '@flint-ide/ui/icons'
+import { TestFact } from './TestFact'
+import { hasTests, taskCheckNote, TEST_CHECK_TITLE } from '../../lib/testCheck'
 import { fileLabel } from '../../lib/taskFiles'
 import { markLabel, reviewLabel, reviewTooltip } from '../../lib/taskReview'
 import { basename, folderName } from '../../lib/paths'
@@ -206,7 +211,8 @@ const rowButton = (open: () => void) => ({
  * How the files are ordered, a click away from the other order, and whether tests ran on this code: what nobody
  * measured is said, not taken as fine.
  */
-function OrderLine({ t, byRisk, order }: { t: TaskView; byRisk: boolean; order: risk.File[] | string | undefined }) {
+function OrderLine({ t, byRisk, order, tests }: { t: TaskView; byRisk: boolean; order: risk.File[] | string | undefined; tests: boolean }) {
+  const testing = useTasks((s) => !!s.testing[t.id])
   const unmeasured = byRisk && Array.isArray(order) ? unmeasuredLabel(order) : ''
   return (
     <div className="order-line">
@@ -229,6 +235,31 @@ function OrderLine({ t, byRisk, order }: { t: TaskView; byRisk: boolean; order: 
           {unmeasured}
         </Button>
       )}
+      {testing ? (
+        <Button variant="ghost" size="sm" onClick={() => stopTaskTests(t)} title="Flint is running the changed tests with and without the change. Click to stop.">
+          Checking tests… Stop
+        </Button>
+      ) : (
+        tests && <Button variant="ghost" size="sm" onClick={() => void checkTaskTests(t)} title={TEST_CHECK_TITLE}>Check tests</Button>
+      )}
+    </div>
+  )
+}
+
+/** Whether each changed test fails without the change, once the user asked. */
+function TestChecks({ t }: { t: TaskView }) {
+  const check = useTasks((s) => s.testChecks[t.id])
+  if (!check) return null
+  const note = taskCheckNote(check)
+  return (
+    <div className="test-checks" aria-label="Tests without the change">
+      {note && <div className="fui-muted">{note}</div>}
+      {check.tests?.map((c) => (
+        <div key={`${c.file} ${c.test}`}>
+          <div className="test-check-name" title={c.file}>{c.test}</div>
+          <TestFact check={c} onAsk={() => void askAgentAboutTest(t, c)} />
+        </div>
+      ))}
     </div>
   )
 }
@@ -307,7 +338,12 @@ function TaskFileRows({ t, changes, busy }: { t: TaskView; changes: TaskChanges;
         {notes.get(f.path)?.look && <div className="risk-why">{notes.get(f.path)!.look}</div>}
       </Fragment>
     ))
-  const line = <OrderLine t={t} byRisk={byRisk} order={order} />
+  const line = (
+    <>
+      <OrderLine t={t} byRisk={byRisk} order={order} tests={hasTests(changes.files)} />
+      <TestChecks t={t} />
+    </>
+  )
   // Until the order is there the list would only jump.
   if (byRisk && order === undefined) return line
   const inside = ranked && riskSections(g.inside, ranked).map((s) => (

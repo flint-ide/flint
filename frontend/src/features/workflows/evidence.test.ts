@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { checkAgainLabel, evidenceCounts, evidenceState, evidenceTargets, EVIDENCE_STATES, otherChecks, showsAtOnce, type GateCheckInfo, type GateEvidenceInfo } from './evidence'
 
 const row = (over: Partial<GateEvidenceInfo> = {}): GateEvidenceInfo => ({
-  criterion: 1, text: 'It works', state: 'checked', detail: '', claim: '', by: 'Implement', index: 2, task: 't1', step: 'test', path: '', image: false, check: '', answer: '', ...over,
+  criterion: 1, text: 'It works', state: 'checked', detail: '', claim: '', by: 'Implement', index: 2, task: 't1', step: 'test', path: '', image: false, check: '', answer: '', test: '', testing: false, testCheck: null, ...over,
 })
 
 describe('evidence at a gate', () => {

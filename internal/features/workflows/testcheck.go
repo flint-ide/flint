@@ -154,7 +154,11 @@ func (g *GateEvidence) tested(r Run, by int, ev Evidence, src sources) {
 // waits at fails without the run's change. It returns when the check is over;
 // StopTestCheck ends it.
 func (a *API) CheckTest(id string, criterion int) error {
-	return a.engine.checkTest(a.engine.baseCtx(), id, criterion)
+	err := a.engine.checkTest(a.engine.baseCtx(), id, criterion)
+	if errors.Is(err, errLeftGate) {
+		return nil // the user's own doing, and nothing to say
+	}
+	return err
 }
 
 // StopTestCheck ends the check CheckTest makes for run id.

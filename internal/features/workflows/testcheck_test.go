@@ -157,8 +157,8 @@ func TestCheckOfANamedTestIsStopped(t *testing.T) {
 			go func() { done <- f.api.CheckTest(id, 1) }()
 			<-started
 			stop(f, id)
-			if err := <-done; !errors.Is(err, errLeftGate) {
-				t.Errorf("err = %v", err)
+			if err := <-done; err != nil {
+				t.Errorf("stopping is no error to show: %v", err)
 			}
 			if r, _ := f.e.get(id); r.Records[0].Evidence[0].TestCheck != nil {
 				t.Error("a stopped check left a result")

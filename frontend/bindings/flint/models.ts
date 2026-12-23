@@ -46,6 +46,9 @@ import * as runconfig$0 from "./internal/runconfig/models.js";
 import * as settings$0 from "./internal/settings/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as testcheck$0 from "./internal/testcheck/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as testrun$0 from "./internal/testrun/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -3100,6 +3103,56 @@ export class TaskFileDiff {
 }
 
 /**
+ * TaskTestCheck is whether the tests a task added or changed fail without its
+ * change.
+ */
+export class TaskTestCheck {
+    "tests": testcheck$0.Shown[];
+
+    /**
+     * Left counts the changed tests past the bound of one check.
+     */
+    "left": number;
+
+    /**
+     * Why says why Flint could tell nothing, Stale why this may no longer
+     * hold; "" otherwise.
+     */
+    "why": string;
+    "stale": string;
+
+    /** Creates a new TaskTestCheck instance. */
+    constructor($$source: Partial<TaskTestCheck> = {}) {
+        if (!("tests" in $$source)) {
+            this["tests"] = [];
+        }
+        if (!("left" in $$source)) {
+            this["left"] = 0;
+        }
+        if (!("why" in $$source)) {
+            this["why"] = "";
+        }
+        if (!("stale" in $$source)) {
+            this["stale"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TaskTestCheck instance from a string or object.
+     */
+    static createFrom($$source: any = {}): TaskTestCheck {
+        const $$createField0_0 = $$createType60;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("tests" in $$parsedSource) {
+            $$parsedSource["tests"] = $$createField0_0($$parsedSource["tests"]);
+        }
+        return new TaskTestCheck($$parsedSource as Partial<TaskTestCheck>);
+    }
+}
+
+/**
  * TaskView is a task as the panel shows it.
  */
 export class TaskView {
@@ -3411,7 +3464,7 @@ export class UnconfinedView {
      * Creates a new UnconfinedView instance from a string or object.
      */
     static createFrom($$source: any = {}): UnconfinedView {
-        const $$createField1_0 = $$createType60;
+        const $$createField1_0 = $$createType62;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("kinds" in $$parsedSource) {
             $$parsedSource["kinds"] = $$createField1_0($$parsedSource["kinds"]);
@@ -3479,7 +3532,7 @@ export class UsageView {
      * Creates a new UsageView instance from a string or object.
      */
     static createFrom($$source: any = {}): UsageView {
-        const $$createField0_0 = $$createType61;
+        const $$createField0_0 = $$createType63;
         const $$createField1_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("summary" in $$parsedSource) {
@@ -3552,6 +3605,8 @@ const $$createType55 = agenttask$0.FileRow.createFrom;
 const $$createType56 = $Create.Array($$createType55);
 const $$createType57 = agenttask$0.DiffLine.createFrom;
 const $$createType58 = $Create.Array($$createType57);
-const $$createType59 = UnconfinedKindView.createFrom;
+const $$createType59 = testcheck$0.Shown.createFrom;
 const $$createType60 = $Create.Array($$createType59);
-const $$createType61 = usage$0.Summary.createFrom;
+const $$createType61 = UnconfinedKindView.createFrom;
+const $$createType62 = $Create.Array($$createType61);
+const $$createType63 = usage$0.Summary.createFrom;

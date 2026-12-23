@@ -13,6 +13,7 @@ import (
 	"flint/internal/agenttask"
 	"flint/internal/cli"
 	"flint/internal/preview"
+	"flint/internal/testcheck"
 	"flint/internal/testrun"
 	"flint/internal/textsafe"
 )
@@ -56,6 +57,9 @@ type Evidence struct {
 	// Text is the step's id, the file's path, the test's name, the check's id
 	// or the claim.
 	Text string `json:"text"`
+	// TestCheck is Flint's own check of a named test (testcheck.go). No
+	// answer of an agent sets it; a new report of the step starts without.
+	TestCheck *TestCheck `json:"testCheck,omitempty"`
 }
 
 // evidenceLine is a line of the block above the result line, without the
@@ -209,12 +213,21 @@ type GateEvidence struct {
 	Answer string `json:"answer"`
 	// Task is the agent task whose changes to read instead.
 	Task string `json:"task"`
+	// Test is the test it names, "" for other evidence. The user can ask Flint
+	// whether it fails without the change (API.CheckTest): Testing says that
+	// Flint is finding out, TestCheck what the last check gave (nil: none).
+	// It is a fact beside the state, never a part of it.
+	Test      string           `json:"test"`
+	Testing   bool             `json:"testing"`
+	TestCheck *testcheck.Shown `json:"testCheck"`
 }
 
 // sources is what the rows of a gate are judged by, besides the run.
 type sources struct {
 	// making: the gate's checks are being made now.
 	making bool
+	// testing is the criterion whose test is being checked now, 0: none.
+	testing int
 	// code reads the code of step m's worktree against a commit.
 	code func(m int, base string) (codeRead, error)
 	// tests reads the tests in the output of script step m.
@@ -239,6 +252,7 @@ func evidenceRows(r Run, src sources) []GateEvidence {
 			g.show(r, by)
 		} else {
 			g.judge(r, ev, src)
+			g.tested(r, by, ev, src)
 		}
 		out = append(out, g)
 	}
@@ -553,7 +567,7 @@ func (a *API) evidence(ctx context.Context, r Run) ([]GateEvidence, []GateCheck)
 		}
 		return got.code, got.err
 	}
-	src := sources{making: a.engine.checkingNow(r.ID), code: read, tests: func(m int) testsRead { return a.engine.stepTests(r, m) }}
+	src := sources{making: a.engine.checkingNow(r.ID), testing: a.engine.testing(r.ID), code: read, tests: func(m int) testsRead { return a.engine.stepTests(r, m) }}
 	return evidenceRows(r, src), checkRows(r, src)
 }
 

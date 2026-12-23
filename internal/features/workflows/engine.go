@@ -92,6 +92,9 @@ type engine struct {
 	// whose checks are made now, by run id (gatecheck.go).
 	client   *httpfile.Client
 	checking map[string]*gateVisit
+	// testChecks are the checks of named tests being made, by run id
+	// (testcheck.go).
+	testChecks map[string]*testVisit
 
 	// waiting runs the user's command when a run starts waiting for them
 	// (waithook.go).
@@ -129,6 +132,8 @@ func newEngine(h feature.Host) *engine {
 
 		client:   httpfile.NewClient(),
 		checking: map[string]*gateVisit{},
+
+		testChecks: map[string]*testVisit{},
 
 		waiting:      newWaitHook(),
 		changedPaths: gitChangedPaths,
@@ -226,6 +231,10 @@ func (e *engine) change(id string, fn func(Run) (Run, error)) (Run, error) {
 	if v := e.checking[id]; v != nil && (!atGate(next) || next.Current != prev.Current) {
 		v.cancel()
 		delete(e.checking, id)
+	}
+	if v := e.testChecks[id]; v != nil && (!atGate(next) || next.Current != prev.Current) {
+		v.cancel()
+		delete(e.testChecks, id)
 	}
 	runs := slices.Clone(e.runs)
 	runs[i] = next

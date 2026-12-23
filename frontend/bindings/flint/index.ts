@@ -131,6 +131,7 @@ export {
     TaskChanges,
     TaskComparison,
     TaskFileDiff,
+    TaskTestCheck,
     TaskView,
     TitlebarMetrics,
     UnconfinedKindView,

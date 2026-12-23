@@ -183,6 +183,9 @@ func validEvidence(r Run, i int) error {
 			!slices.Contains(evidenceKinds, ev.Kind) {
 			return errors.New("invalid evidence")
 		}
+		if err := validTestCheck(ev); err != nil {
+			return err
+		}
 	}
 	if rec.Code != nil && kind != KindScript {
 		return errors.New("unexpected code state")

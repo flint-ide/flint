@@ -38,6 +38,7 @@ import (
 	"flint/internal/runconfig"
 	"flint/internal/settings"
 	"flint/internal/terminal"
+	"flint/internal/testcheck"
 	"flint/internal/tools"
 	"flint/internal/usage"
 )
@@ -530,6 +531,14 @@ type Host interface {
 	// it again: what changed is RunResult.Changed. A worktree whose
 	// fingerprint cannot be taken fails the run before it starts.
 	RunConfiguration(ctx context.Context, taskID, name string, opts RunOptions) (RunResult, error)
+	// CheckTest runs the test called name of the agent task taskID in a
+	// copy of its worktree with the task's change and in one without it, and
+	// says whether it notices the difference (internal/testcheck). The
+	// worktree and the checkout are only read. It refuses what
+	// RunConfiguration refuses, and a second check while one runs. Without
+	// opts.Sandbox the tests still run confined when a confined agent works
+	// in the worktree. When ctx ends, so does the check, with ctx's error.
+	CheckTest(ctx context.Context, taskID, name string, opts RunOptions) (testcheck.Result, error)
 	// RunLaunch is what the run configuration called name of the checkout
 	// (a folder inside an open, trusted workspace folder: the repository's
 	// top folder a run's task branches from) would run, resolved as

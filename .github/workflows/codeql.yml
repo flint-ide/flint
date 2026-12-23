@@ -27,7 +27,7 @@ jobs:
       matrix:
         include:
           - language: go
-            runner: macos-latest
+            runner: macos-26-intel # see ci.yml
             build-mode: manual
           - language: javascript-typescript
             runner: ubuntu-latest

@@ -6,7 +6,7 @@ import { sessionSaver } from '../lib/sessionSave'
 import * as Diagnostics from '../../bindings/flint/diagnosticsapi'
 import { tabKind } from '../lib/contributions'
 import { tabKeyOf, webviewTabId } from '../features/extensions/webviewEvents'
-import { diffTabId, fileTabId, historyTabId, remoteFileTabId, revisionDiffTabId, scratchTabId, useEditor, viewFor, type Tab } from './editor'
+import { diffTabId, fileTabId, historyTabId, isPeeked, remoteFileTabId, revisionDiffTabId, scratchTabId, useEditor, viewFor, type Tab } from './editor'
 import { addressName, remoteUri } from '../lib/remoteUri'
 import { recentOutput, terminalTabId, TerminalBackend, useTerminal } from './terminal'
 import { chatTabId, useAgentChat } from './agentChat'
@@ -59,7 +59,8 @@ async function capture(root: string): Promise<Fit> {
 
 async function captureAll(root: string): Promise<Snapshot> {
   const roots = root ? (workspaceRoots[0] === root ? workspaceRoots : [root]) : []
-  const { tabs, activeId } = useEditor.getState()
+  const { tabs: all, activeId, hidden } = useEditor.getState()
+  const tabs = all.filter((t) => !isPeeked(hidden, t))
   const saved: (SavedTab | null)[] = await Promise.all(tabs.map((t) => captureTab(t, roots)))
   const kept = tabs.flatMap((t, i) => (saved[i] ? [{ id: t.id, tab: saved[i]! }] : []))
   const { selected } = useRun.getState()

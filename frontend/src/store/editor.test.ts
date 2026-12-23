@@ -1,6 +1,6 @@
 import { beforeEach, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { useEditor } from './editor'
+import { commandView, fileTab, isPeeked, registerView, setFrontView, useEditor } from './editor'
 import { useWorkspace } from './workspace'
 
 const st = () => useEditor.getState()
@@ -324,5 +324,57 @@ describe('cycling through tabs', () => {
     st().openFile('/p/a.go')
     st().cycleTab(-1)
     assert.equal(st().activeId, 'file:/p/a.go')
+  })
+})
+
+describe('a tab that is only there for a peek', () => {
+  const b = 'file:/p/b.go'
+  beforeEach(() => {
+    st().openFile('/p/a.go')
+    st().addHidden(fileTab('/p/b.go'))
+  })
+
+  it('is not drawn and does not take the focus', () => {
+    assert.deepEqual([st().activeId, st().hidden, st().tabs.map((t) => isPeeked(st().hidden, t))], ['file:/p/a.go', [b], [false, true]])
+    st().addHidden(fileTab('/p/a.go'))
+    assert.deepEqual(st().hidden, [b], 'an open file stays as it is')
+  })
+
+  it('is drawn once it has unsaved text, and stays so after saving', () => {
+    st().setDirty(b, true)
+    st().setDirty(b, false)
+    assert.deepEqual([st().hidden, st().activeId], [[], 'file:/p/a.go'])
+  })
+
+  it('stays hidden when its file is renamed', () => {
+    st().renamePath('/p/b.go', '/p/c.go')
+    assert.deepEqual(st().hidden, ['file:/p/c.go'])
+  })
+
+  it('never takes the place of the last tab that is closed', () => {
+    st().closeTab('file:/p/a.go')
+    assert.deepEqual([st().tabs, st().activeId, st().hidden], [[], null, []])
+  })
+
+  it('gives the place to a tab the user opened', () => {
+    st().openTerminal('t1', 'zsh', true)
+    st().closeTab('file:/p/a.go')
+    assert.equal(st().activeId, 'term:t1')
+  })
+})
+
+describe('the editor a command acts on', () => {
+  it("is the second one while it has the focus, in its own tab only", () => {
+    const [own, second] = [{}, {}] as never[]
+    st().openFile('/p/a.go')
+    const off = registerView('file:/p/a.go', own)
+    setFrontView({ view: second, tabId: 'file:/p/a.go' })
+    assert.equal(commandView(), second)
+    st().openFile('/p/b.go')
+    assert.equal(commandView(), undefined)
+    st().openFile('/p/a.go')
+    setFrontView(null)
+    assert.equal(commandView(), own)
+    off()
   })
 })

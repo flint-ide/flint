@@ -2500,9 +2500,148 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   color: var(--fg-muted);
   cursor: default;
 }
+.usages-heading {
+  padding: 6px 10px 2px;
+  font-size: 11px;
+  color: var(--fg-muted);
+}
 .usage-preview {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- peek in the editor ---------- */
+
+/* Over the line numbers and the text of the editor it is in (lib/peekFrame.ts). */
+.cm-code-peek {
+  position: absolute;
+  z-index: 201;
+}
+.code-peek {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border: solid var(--accent-dim);
+  border-width: 1px 0;
+  background: var(--bg-editor);
+  color: var(--fg);
+  font: 12px/1.45 var(--font-ui);
+  outline: none;
+  cursor: default;
+}
+.code-peek-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 6px 0 12px;
+  background: var(--bg-sidebar);
+  white-space: nowrap;
+}
+.code-peek-head nav {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg-muted);
+}
+.code-peek-head nav [aria-current] {
+  color: var(--fg);
+}
+.code-peek-head nav button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.code-peek-head nav button:hover {
+  color: var(--accent);
+}
+.code-peek-place {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg-faint);
+}
+.code-peek-body {
+  display: flex;
+  flex-direction: row-reverse; /* the list is first for Tab */
+  flex: 1;
+  min-height: 0;
+}
+.code-peek-code {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.code-peek-code p {
+  margin: 10px 14px;
+}
+.code-peek .cm-scroller {
+  overscroll-behavior: contain;
+}
+.cm-peek-place {
+  background: var(--selection-match);
+  border-radius: 2px;
+}
+.code-peek-list {
+  flex: none;
+  width: 300px;
+  padding: 2px 4px 4px;
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+.code-peek.narrow .code-peek-body {
+  flex-direction: column;
+}
+.code-peek.narrow .code-peek-list {
+  width: auto;
+  max-height: 40%;
+  border-left: none;
+  border-bottom: 1px solid var(--border);
+}
+.code-peek-list .usages-heading {
+  padding: 5px 6px 1px;
+}
+.code-peek-file {
+  padding: 3px 6px 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.code-peek-file span {
+  color: var(--fg-faint);
+}
+.code-peek-row {
+  display: flex;
+  gap: 8px;
+  padding: 1px 6px 1px 14px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.code-peek-row:hover {
+  background: var(--bg-hover);
+}
+.code-peek-row.selected {
+  background: var(--bg-active);
+}
+.code-peek-row span {
+  flex: none;
+  min-width: 3ch;
+  text-align: right;
+  color: var(--fg-faint);
+  font-family: var(--font-mono);
+}
+.code-peek-row code {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

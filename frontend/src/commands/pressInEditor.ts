@@ -1,5 +1,5 @@
 import { parseKeys } from '../lib/commands'
-import { useEditor, viewFor } from '../store/editor'
+import { commandView } from '../store/editor'
 
 /**
  * Runs the active editor's own key binding (LSP, search, ⌘↵ in SQL consoles), so a
@@ -7,8 +7,7 @@ import { useEditor, viewFor } from '../store/editor'
  * it's already loaded whenever an editor exists.
  */
 export async function pressInEditor(keys: string): Promise<void> {
-  const id = useEditor.getState().activeId
-  const view = id ? viewFor(id) : undefined
+  const view = commandView()
   if (!view) return
   const { runScopeHandlers } = await import('@codemirror/view')
   const chord = parseKeys(keys)

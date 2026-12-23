@@ -54,6 +54,8 @@ const hasEditor = () => {
 }
 /** The active tab is a file in an editor (the commands below are its language server's own keys there). */
 const hasLanguageServer = () => activeTab()?.kind === 'file' && hasEditor()
+/** Definitions and usages, which the server of a remote file's machine gives too. */
+const hasNavigation = () => ['file', 'remote-file'].includes(activeTab()?.kind ?? '') && hasEditor()
 /** Registers everything below; returns the matching unregister. */
 export function registerAppCommands(): () => void {
   const offStatic = registerCommands(appCommands())
@@ -143,12 +145,24 @@ function appCommands(): Command[] {
     { id: 'nav.nextTab', title: 'Next Tab', category: 'Navigate', keys: 'Ctrl+Tab', keywords: 'switch cycle window terminal editor', run: () => useEditor.getState().cycleTab(1) },
     { id: 'nav.previousTab', title: 'Previous Tab', category: 'Navigate', keys: 'Ctrl+Shift+Tab', keywords: 'switch cycle window terminal editor', run: () => useEditor.getState().cycleTab(-1) },
     {
-      id: 'nav.goToDeclaration', title: 'Go to Declaration', category: 'Navigate', hintKeys: 'Mod+B', keywords: 'definition lsp',
-      when: () => activeTab()?.kind === 'file' && hasEditor(), run: () => pressInEditor('Mod+B'),
+      id: 'nav.goToDeclaration', title: 'Go to Declaration', category: 'Navigate', hintKeys: 'Mod+B', keywords: 'definition usages lsp',
+      when: hasNavigation, run: () => pressInEditor('Mod+B'),
     },
     {
       id: 'nav.findUsages', title: 'Find Usages', category: 'Navigate', hintKeys: 'Alt+F7', keywords: 'references lsp',
-      when: () => activeTab()?.kind === 'file' && hasEditor(), run: () => pressInEditor('Alt+F7'),
+      when: hasNavigation, run: () => pressInEditor('Alt+F7'),
+    },
+    {
+      id: 'nav.peekDefinition', title: 'Peek Definition', category: 'Navigate', hintKeys: 'Alt+F12', keywords: 'quick definition inline declaration lsp',
+      when: hasNavigation, run: () => pressInEditor('Alt+F12'),
+    },
+    {
+      id: 'nav.peekUsages', title: 'Peek Usages', category: 'Navigate', hintKeys: 'Shift+Alt+F12', keywords: 'references inline lsp',
+      when: hasNavigation, run: () => pressInEditor('Shift+Alt+F12'),
+    },
+    {
+      id: 'nav.peekImplementations', title: 'Peek Implementations', category: 'Navigate', hintKeys: 'Mod+Shift+F12', keywords: 'inline interface lsp',
+      when: hasLanguageServer, run: () => pressInEditor('Mod+Shift+F12'),
     },
     {
       id: 'nav.goToImplementation', title: 'Go to Implementation', category: 'Navigate', hintKeys: 'Mod+Alt+B', keywords: 'implementations lsp',

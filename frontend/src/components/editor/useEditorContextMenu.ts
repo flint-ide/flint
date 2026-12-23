@@ -39,8 +39,14 @@ function placeCaret(v: EditorView, e: MouseEvent): void {
   v.dispatch({ selection: EditorSelection.cursor(pos) })
 }
 
-/** The editor's right-click menu on the text (gutters keep their own menus: tests, ▶, blame). */
-export function useEditorContextMenu(view: RefObject<EditorView | null>, path: string, ready: boolean): void {
+/** Commands that act on the editor that was clicked; the others act on the active tab. */
+const EDITOR_COMMAND = /^(nav|editor)\./
+
+/**
+ * The editor's right-click menu on the text (gutters keep their own menus: tests, ▶, blame).
+ * second: the editor is a peek's, so what acts on the active tab's file is left out.
+ */
+export function useEditorContextMenu(view: RefObject<EditorView | null>, path: string, ready: boolean, second = false): void {
   useEffect(() => {
     const v = view.current
     if (!v || !ready) return
@@ -52,12 +58,12 @@ export function useEditorContextMenu(view: RefObject<EditorView | null>, path: s
       e.preventDefault()
       v.focus()
       placeCaret(v, e)
-      const program = isGoProgramFile(path) && goMainLine(v.state.doc.toString()) !== null ? mainItems(path) : []
+      const program = !second && isGoProgramFile(path) && goMainLine(v.state.doc.toString()) !== null ? mainItems(path) : []
       const items = editorContextMenu({
         hasSelection: v.state.selection.ranges.some((r) => !r.empty),
         command: (id) => {
           const cmd = getCommand(id)
-          if (!cmd || !isAvailable(cmd)) return null
+          if (!cmd || !isAvailable(cmd) || (second && !EDITOR_COMMAND.test(id))) return null
           const keys = shownKeys(cmd)
           return { title: cmd.title, kbd: keys ? formatKeys(keys) : undefined }
         },
@@ -78,5 +84,5 @@ export function useEditorContextMenu(view: RefObject<EditorView | null>, path: s
     }
     v.dom.addEventListener('contextmenu', onContextMenu)
     return () => v.dom.removeEventListener('contextmenu', onContextMenu)
-  }, [view, path, ready])
+  }, [view, path, ready, second])
 }

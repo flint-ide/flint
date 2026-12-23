@@ -2,6 +2,7 @@ import { createStore } from '../lib/store'
 import { EventsOn } from '../wails/runtime'
 import * as LSP from '../../bindings/flint/lspapi'
 import type { lsp } from '../wails/models'
+import type { Targets } from '../lib/declaration'
 import { currentFileTypes, fileTypeFor, sameFileTypes, setFileTypes } from '../lib/fileTypes'
 
 // Event payload, not part of a bound method signature, so Wails doesn't generate it.
@@ -17,9 +18,9 @@ interface LspState {
   statuses: Record<string, lsp.Status>
   /** Counts loads of the file-type table, so an open editor attaches its client when a language server appears. */
   fileTypesVersion: number
-  /** Usages popup content (null = closed). */
-  usages: { symbol: string; locations: lsp.Location[] } | null
-  showUsages: (symbol: string, locations: lsp.Location[]) => void
+  /** Usages popup content: usages, implementations or several definitions (null = closed). */
+  usages: Targets | null
+  showTargets: (targets: Targets) => void
   closeUsages: () => void
   /** Call hierarchy: the function it starts at, in the file it was asked for in (null = closed). */
   calls: { path: string; roots: lsp.CallItem[] } | null
@@ -36,7 +37,7 @@ export const useLsp = createStore<LspState>((set) => ({
   statuses: {},
   fileTypesVersion: 0,
   usages: null,
-  showUsages: (symbol, locations) => set({ usages: { symbol, locations } }),
+  showTargets: (usages) => set({ usages }),
   closeUsages: () => set({ usages: null }),
   calls: null,
   showCalls: (path, roots) => set({ calls: { path, roots } }),

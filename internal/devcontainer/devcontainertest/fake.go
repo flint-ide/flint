@@ -40,7 +40,7 @@ exec)
   unset $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p')
   export PATH=/usr/bin:/bin
   while :; do case "$1" in
-    --workdir) cd "$2" || exit 126; shift 2 ;;
+    --workdir) cd "$2" || exit 126; export PWD; shift 2 ;; # bash (macOS) no longer exports it once unset
     --user) shift 2 ;;
     --interactive|--tty) shift ;;
     --env-file) while IFS= read -r v; do export "$v"; done <"$2"; shift 2 ;;

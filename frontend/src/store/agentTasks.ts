@@ -409,6 +409,15 @@ async function withBusy<T>(t: TaskView, fn: () => Promise<T>): Promise<T | undef
   }
 }
 
+/** Keep CI green for the task's pull request: Go asks how in a native dialog. */
+export const startCIRepair = (t: TaskView) => withBusy(t, () => TaskAPI.StartCIRepair(t.id))
+
+/** Pushes the checked CI fix that waits, after Go's native question. */
+export const pushCIRepair = (t: TaskView) => withBusy(t, () => TaskAPI.PushCIRepair(t.id))
+
+/** Ends the task's CI repair, or clears the line of one that has stopped. */
+export const stopCIRepair = (t: TaskView) => TaskAPI.StopCIRepair(t.id).catch((err) => showToast(errorMessage(err), 'error'))
+
 /** Merges the task into its base checkout; on conflicts offers the agent hand-off. True when it was merged. */
 export async function mergeTask(t: TaskView): Promise<boolean> {
   if (!(await confirmAction(`Merge ${t.branch} (${t.ahead} commit(s)) into ${t.base}?`, 'Merge'))) return false

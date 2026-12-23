@@ -4076,6 +4076,36 @@ button.keymap-chord:hover {
   align-items: center;
   gap: 4px;
 }
+/* Keep CI green: one muted line that wraps, its small buttons at the end. */
+.task-repair {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--fg-muted);
+}
+.task-repair-text {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.task-repair > svg {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.task-repair > [data-slot='button'] {
+  flex: none;
+  height: auto;
+  padding: 0 4px;
+  color: var(--fg-muted);
+  font-size: inherit;
+  font-weight: normal;
+}
+.task-repair > [data-slot='button']:hover {
+  color: var(--fg);
+}
+.task-repair > .task-repair-push {
+  color: var(--accent);
+}
 .overlap-badge {
   display: inline-flex;
   padding: 0;

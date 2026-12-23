@@ -52,6 +52,7 @@ func TestCLICommandKinds(t *testing.T) {
 		"project cancel-clone", "project rename-config",
 		"project import-issues", "project refresh-issues", "project use-issue-title", "project report",
 		"task new", "task start", "task update", "task merge", "task pr", "task remove", "task revert", "task stop", "task reviewed", "task coverage",
+		"task repair", "task repair-push", "task repair-stop",
 		"chat questions", "chat allow", "chat deny", "chat list", "chat show", "chat send", "chat stop",
 	}
 	reads := []string{
@@ -80,7 +81,7 @@ func TestCLICommandKinds(t *testing.T) {
 	// in its own dialog first, and every agent is refused with no dialog.
 	// "task reviewed" says that the user read a file's change: an agent's
 	// mark would be a false statement in the user's name.
-	human := []string{"run approve", "run continue", "run evidence", "chat allow", "task reviewed"}
+	human := []string{"run approve", "run continue", "run evidence", "chat allow", "task reviewed", "task repair", "task repair-push"}
 	var got []string
 	for _, c := range reg.Commands() {
 		got = append(got, c.Path)
@@ -146,7 +147,7 @@ func TestCLIRefusesAgentsEveryCommandThatActs(t *testing.T) {
 			t.Errorf("%q for an agent = %+v", args, res)
 		}
 	}
-	for _, path := range []string{"run approve", "run continue", "task reviewed", "task reviewed --unmark"} {
+	for _, path := range []string{"run approve", "run continue", "task reviewed", "task reviewed --unmark", "task repair", "task repair-push"} {
 		args := append(strings.Fields(path), "0123456789abcdef")
 		if strings.HasPrefix(path, "task reviewed") {
 			args = append(args, "a.txt")

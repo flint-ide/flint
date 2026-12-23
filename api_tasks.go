@@ -92,6 +92,9 @@ type TaskView struct {
 	// output tokens; reported cost plus estimates from settings prices).
 	Tokens  int64   `json:"tokens"`
 	CostUSD float64 `json:"costUsd"`
+	// CIRepair is Keep CI green for the task's pull request, null when it was
+	// never on or was cleared.
+	CIRepair *CIRepairView `json:"ciRepair"`
 }
 
 // MergeResult tells whether a task was merged or which files conflict.
@@ -254,7 +257,7 @@ func (t *TaskAPI) view(ctx context.Context, r *git.Repo, task agenttask.Task) Ta
 		Worktree: task.Worktree, Checkout: task.Checkout, CreatedAt: task.CreatedAt, PullRequest: task.PullRequest,
 		State: live.State, Error: live.Error, Stale: !isDir(task.Worktree), Group: task.Group,
 		Joint: task.Joint, Lead: task.Lead, FlintStarts: flintStarts(task),
-		Session: task.Session, Engine: task.Engine,
+		Session: task.Session, Engine: task.Engine, CIRepair: ciRepairView(task.CIRepair),
 	}
 	if task.Queued && !agenttask.Busy(live.State) {
 		v.State, v.Error = agenttask.Queued, ""
@@ -692,11 +695,14 @@ func (a *App) askNow(title, message, ok string) bool {
 }
 
 // chooseUser asks a native question with buttons, one dialog at a time;
-// "" when dismissed (or in tests, which have a.ask only).
+// "" when dismissed (or in tests that have a.ask only).
 func (a *App) chooseUser(title, message string, buttons []string) string {
 	a.confirmMu.Lock()
 	defer a.confirmMu.Unlock()
 	defer a.attn.shown(title)()
+	if a.choose != nil {
+		return a.choose(title, message, buttons)
+	}
 	if a.ask != nil {
 		return ""
 	}
@@ -762,6 +768,9 @@ func (t *TaskAPI) Remove(id string, opts RemoveOptions) (RemoveResult, error) {
 	if info.Changes+info.Ignored > 0 && !opts.DiscardChanges {
 		return RemoveResult{}, fmt.Errorf("%s has %d uncommitted change(s) or new file(s) and %d ignored file(s) or folder(s)",
 			task.Worktree, info.Changes, info.Ignored)
+	}
+	if err := t.StopCIRepair(id); err != nil {
+		return RemoveResult{}, err
 	}
 	// A chat shared with the other tasks of a joint group works in this
 	// worktree too: it stops once, for all of them, and is forgotten, so the

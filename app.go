@@ -130,6 +130,7 @@ type App struct {
 	orchGrants    orchGrants            // what the user allowed each chat to orchestrate (orch_grant.go)
 	notices       orchestrate.Notices   // what a chat's children have to tell it (chat_notify.go)
 	tasks         *agenttask.Tracker    // state of agent tasks from their chats
+	ciRepairs     ciRepairs             // the running loops that keep a task's CI green (tasks_ci_repair.go)
 	orch          *orchestrate.Registry // every chat's place in the tree, state and output (chat_open.go)
 	sessions      *restore.Store
 	chatImages    *chatimage.Store // pictures of agent chats (chat_images.go)
@@ -196,6 +197,8 @@ type App struct {
 	emitHook func(name string, data ...any)
 	// ask replaces the native confirmation dialog (askNativeAnswered) in tests.
 	ask func(title, message, ok string) bool
+	// choose replaces chooseUser's dialog in tests.
+	choose func(title, message string, buttons []string) string
 	// attn follows the foreground and Flint's open questions (attention.go);
 	// alerts sends desktop notifications (AlertsAPI; a fake in tests).
 	attn   *attention

@@ -26,6 +26,7 @@ func (a *App) openProject(root string, w *watcher.Watcher) {
 	a.files.Retain([]string{root})
 	a.forgetMCPRoots(slices.DeleteFunc(slices.Clone(prevRoots), func(r string) bool { return r == root }))
 	a.features.RootsChanged()
+	a.wakeCIRepairs()
 }
 
 // addRoot attaches root to the workspace; nested or duplicate folders are rejected.
@@ -45,6 +46,7 @@ func (a *App) addRoot(root string, w *watcher.Watcher) error {
 	}
 	a.projMu.Unlock()
 	a.features.RootsChanged()
+	a.wakeCIRepairs()
 	return nil
 }
 

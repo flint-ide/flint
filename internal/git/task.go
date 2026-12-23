@@ -160,6 +160,31 @@ func (r *Repo) DiffStat(ctx context.Context, base string, max int) (DiffStat, er
 	return st, nil
 }
 
+// CommitStat is DiffStat for a commit instead of the work tree: what commit
+// changed since it left base branch.
+func (r *Repo) CommitStat(ctx context.Context, base, commit string, max int) (DiffStat, error) {
+	if !objectName.MatchString(commit) {
+		return DiffStat{}, fmt.Errorf("invalid commit %q", commit)
+	}
+	mb, ok := r.MergeBase(ctx, HeadRef(base), commit)
+	if !ok {
+		return DiffStat{}, fmt.Errorf("%s and %s have no common commit", base, commit)
+	}
+	out, err := r.git(ctx, "diff", "--numstat", "-z", "-M", "--no-ext-diff", mb, commit, "--")
+	if err != nil {
+		return DiffStat{}, err
+	}
+	files := parseNumstat(out)
+	st := DiffStat{MergeBase: mb, Files: []FileStat{}, Count: len(files)}
+	for _, f := range files {
+		st.Added += f.Added
+		st.Deleted += f.Deleted
+	}
+	st.Files = append(st.Files, files[:min(len(files), max)]...)
+	st.Truncated = len(st.Files) < st.Count
+	return st, nil
+}
+
 // parseNumstat reads `git diff --numstat -z`: "added\tdeleted\tpath\0", or
 // "added\tdeleted\t\0old\0new\0" for a rename; binary files show "-".
 func parseNumstat(out []byte) []FileStat {

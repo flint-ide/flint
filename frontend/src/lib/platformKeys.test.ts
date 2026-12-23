@@ -90,6 +90,7 @@ describe('platform conventions', () => {
     assert.ok(vimOwnsKey(key('p', { ctrlKey: true })))
     setMac(false)
     assert.ok(vimOwnsKey(key('r', { ctrlKey: true })))
+    assert.ok(vimOwnsKey(key('e', { ctrlKey: true }))) // scrolls a line; Recent Functions elsewhere
     assert.ok(vimOwnsKey(key('[', { ctrlKey: true })))
     assert.ok(!vimOwnsKey(key('p', { ctrlKey: true })))
     const off = registerCommand({ id: 't.save', title: 'Save', keys: 'Mod+S', run: noop })

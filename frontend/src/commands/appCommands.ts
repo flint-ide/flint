@@ -36,6 +36,7 @@ import { useSettings } from '../store/settings'
 import { useLsp } from '../store/lsp'
 import { openVSCodeImport } from '../store/vscodeImport'
 import { fileManagerName } from '../lib/platform'
+import { useTrailPopup } from '../store/trail'
 
 // Where a global shortcut belongs to the focused widget instead: ⌘B in an editor is
 // "go to declaration" (IntelliJ), ⌘K in a terminal clears the screen.
@@ -169,6 +170,10 @@ function appCommands(): Command[] {
     {
       id: 'nav.goToSymbol', title: 'Go to Symbol in Workspace…', category: 'Navigate', keys: 'Mod+Alt+O', keywords: 'class function type lsp',
       when: () => !!ws().root, run: () => useLsp.getState().showWorkspaceSymbols(),
+    },
+    {
+      id: 'nav.recentFunctions', title: 'Recent Functions…', category: 'Navigate', keys: 'Mod+E', keywords: 'trail history visited methods jump back',
+      run: () => useTrailPopup.setState((s) => ({ open: !s.open })),
     },
     { id: 'nav.goToLine', title: 'Go to Line…', category: 'Navigate', hintKeys: 'Mod+Alt+G', when: hasEditor, run: () => pressInEditor('Mod+Alt+G') },
 

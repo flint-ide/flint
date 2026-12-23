@@ -7,6 +7,7 @@ import { isWithin, remapPath } from '../lib/fileTree'
 import type { ContributedTab } from '../lib/features'
 import { remoteUri, addressName, type RemoteAddress } from '../lib/remoteUri'
 import { basename } from '../lib/paths'
+import { addVisit, type Place } from '../lib/trail'
 
 export interface Reveal {
   line: number // 1-based
@@ -225,6 +226,8 @@ interface EditorState {
   /** Previously active tabs (most recent last), for ⌘[ like IntelliJ's Back. */
   backStack: string[]
   forwardStack: string[]
+  /** The functions gone to or worked in, newest first (lib/trail.ts; store/trail.ts records them). Not saved. */
+  trail: readonly Place[]
   /** Tabs kept but not drawn in the tab strip (settled agent chats); activating one draws it again. */
   hidden: string[]
   /** background: add the tab without switching to it (session restore). */
@@ -237,6 +240,8 @@ interface EditorState {
   openSettings: (page?: string) => void
   back: () => void
   forward: () => void
+  /** Puts a function on top of the trail. */
+  visit: (place: Place) => void
   openFile: (path: string, reveal?: Omit<Reveal, 'nonce'>) => void
   /** Opens a file of a remote workspace's folder; line: 1-based. */
   openRemoteFile: (address: RemoteAddress, line?: number) => void
@@ -307,6 +312,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
   activeId: null,
   backStack: [],
   forwardStack: [],
+  trail: [],
   hidden: [],
 
   openTerminal: (termId, title, background) =>
@@ -370,6 +376,8 @@ export const useEditor = createStore<EditorState>((set, get) => ({
       if (!target) return {}
       return { activeId: target, forwardStack: stack, backStack: s.activeId ? [...s.backStack, s.activeId] : s.backStack }
     }),
+
+  visit: (place) => set((s) => ({ trail: addVisit(s.trail, place) })),
 
   openFile: (path, reveal) =>
     set((s) => {
@@ -525,10 +533,12 @@ export const useEditor = createStore<EditorState>((set, get) => ({
         ids.set(t.id, moved.id)
         return moved
       })
-      if (ids.size === 0) return {}
+      const trail = s.trail.some((p) => isWithin(from, p.path)) ? s.trail.map((p) => (isWithin(from, p.path) ? { ...p, path: remapPath(p.path, from, to) } : p)) : s.trail
+      if (ids.size === 0) return { trail }
       const remap = (id: string) => ids.get(id) ?? id
       return {
         tabs,
+        trail,
         activeId: s.activeId && remap(s.activeId),
         backStack: s.backStack.map(remap),
         forwardStack: s.forwardStack.map(remap),
@@ -543,7 +553,8 @@ export const useEditor = createStore<EditorState>((set, get) => ({
           // Pull requests belong to a project: they go when it leaves the workspace.
           ((t.kind === 'pr' || t.kind === 'prdiff' || t.kind === 'cilog') && paths.some((p) => isWithin(p, t.root))),
       )
-      return gone.reduce<Partial<EditorState>>((acc, t) => ({ ...acc, ...removeTab({ ...s, ...acc } as EditorState, t.id) }), {})
+      const trail = s.trail.filter((p) => !paths.some((x) => isWithin(x, p.path)))
+      return gone.reduce<Partial<EditorState>>((acc, t) => ({ ...acc, ...removeTab({ ...s, ...acc } as EditorState, t.id) }), trail.length < s.trail.length ? { trail } : {})
     }),
 
   setActive: (id) => set((s) => activate(s, id)),

@@ -36,6 +36,9 @@ import { useWorkspace } from '../../store/workspace'
 import { rootOf } from '../../lib/workspaceRoots'
 import { isHttpFile } from '../../lib/httpFiles'
 import * as LSP from '../../../bindings/flint/lspapi'
+import { outlineExtension } from '../../lib/outlineField'
+import { hasTreeOutline } from '../../lib/outlineTree'
+import { trailRecorder } from '../../store/trail'
 import { CodeEditor } from './CodeEditor'
 import { useBlame } from './useBlame'
 import { useEditorContextMenu } from './useEditorContextMenu'
@@ -143,9 +146,12 @@ export function FileView({ tab, active }: Props) {
   const ai = useMemo(() => editorAi(tab.path), [tab.path])
   // Marks from features and extensions (gutter markers, underlines, hints, quick fixes).
   const decorations = useMemo(() => editorDecorations(tab.path), [tab.path])
+  // The file's functions and types, for the trail.
+  const outlined = hasTreeOutline(tab.path) || lspSupported(tab.path)
+  const orientation = useMemo(() => [outlineExtension, trailRecorder(tab.path)], [tab.path])
   const extensions = useMemo(
-    () => [language, indentation, breakpoints, coverage, gitGutter(), blameGutter(), tests, program, http, lsp, ai, decorations, crlf ? EditorState.lineSeparator.of('\r\n') : []],
-    [crlf, language, indentation, breakpoints, coverage, tests, program, http, lsp, ai, decorations],
+    () => [language, indentation, breakpoints, coverage, gitGutter(), blameGutter(), tests, program, http, lsp, ai, decorations, outlined ? orientation : [], crlf ? EditorState.lineSeparator.of('\r\n') : []],
+    [crlf, language, indentation, breakpoints, coverage, tests, program, http, lsp, ai, decorations, outlined, orientation],
   )
 
   // Gutter baseline: the file at HEAD of the work tree that contains it (which may be

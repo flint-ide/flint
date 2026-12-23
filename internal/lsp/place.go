@@ -19,7 +19,7 @@ type Place struct {
 	LookPath func(name string) (string, error)
 	// Command is argv started there with its standard streams connected.
 	// stop ends what killing the command's own process would leave; it may
-	// take a moment and is called at most once.
+	// take a moment (it must end by itself) and is called at most once.
 	Command func(argv []string) (cmd *exec.Cmd, stop func())
 	// There and Here translate absolute paths: this computer's to the
 	// place's and back. ok is false for a file the other side does not have.

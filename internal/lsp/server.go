@@ -49,6 +49,7 @@ type server struct {
 	place     *Place
 	stopThere func()
 	stopOnce  sync.Once
+	goneThere chan struct{} // closed when stopThere returned
 	// note is said about a server that is ready ("" for nothing).
 	note string
 }
@@ -81,7 +82,7 @@ func startServer(ctx context.Context, language, root string, argv []string, plac
 			return nil, err
 		}
 	}
-	s := &server{place: place, stopThere: stopThere, language: language, root: root, cmd: cmd, onDiag: onDiag, onApplyEdit: onApplyEdit, initOptions: initOptions, rawDiags: map[string][]rawDiagnostic{}}
+	s := &server{place: place, stopThere: stopThere, goneThere: make(chan struct{}), language: language, root: root, cmd: cmd, onDiag: onDiag, onApplyEdit: onApplyEdit, initOptions: initOptions, rawDiags: map[string][]rawDiagnostic{}}
 	cmd.Stderr = (*tailWriter)(s)
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("couldn't start the language server %s (%w). Check that it is installed and runs from a terminal, then reopen the file", argv[0], err)
@@ -342,11 +343,16 @@ func (s *server) shutdown() {
 		_ = s.conn.Notify("exit", nil)
 	}
 	s.kill()
+	if s.stopThere != nil {
+		<-s.goneThere
+	}
 }
 
 func (s *server) kill() {
 	if s.stopThere != nil {
-		s.stopOnce.Do(func() { go s.stopThere() }) // callers may hold the manager's lock
+		s.stopOnce.Do(func() {
+			go func() { defer close(s.goneThere); s.stopThere() }() // callers may hold the manager's lock
+		})
 	}
 	if s.cmd.Process != nil {
 		_ = proctree.Kill(s.cmd.Process)

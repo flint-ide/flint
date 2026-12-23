@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"flint/internal/shellenv"
 )
@@ -39,6 +40,11 @@ type entry struct {
 	ready chan struct{} // closed once srv or err is set
 	srv   *server
 	err   error
+	// quiet: started for a Reader and not (yet) used by an editor. The editor
+	// hears nothing of such a server, and it stops when nobody reads for a
+	// while (idle).
+	quiet bool
+	idle  *time.Timer
 }
 
 type document struct {
@@ -47,6 +53,8 @@ type document struct {
 	version    int
 	text       string
 	opened     bool // didOpen sent to the current server process
+	editor     bool // open in an editor
+	readers    int  // Readers that look at it (reader.go)
 	// drawing are the requests in flight for what the editor draws by itself,
 	// by kind (see Manager.draw).
 	drawing map[string]*drawRequest
@@ -92,6 +100,8 @@ type Manager struct {
 	servers  map[key]*entry
 	docs     map[string]*document
 	restarts map[key]int // crash restarts per server, to stop a crash loop
+	// quietFor is how long a server started for a Reader runs on unused.
+	quietFor time.Duration
 	// kept are the server's objects behind the last list per document and kind
 	// (code actions, hints, …), by the id the UI knows each by.
 	kept     map[string]map[string]map[int]keptItem
@@ -108,6 +118,7 @@ const maxRestarts = 3
 func NewManager() *Manager {
 	m := &Manager{
 		lookPath: defaultLookPath, servers: map[key]*entry{}, docs: map[string]*document{}, restarts: map[key]int{},
+		quietFor: readerIdle,
 	}
 	// An extension installed, updated, turned off or removed: its languages'
 	// servers restart (or stop) for the documents open in them.
@@ -133,14 +144,25 @@ func (m *Manager) Open(root, path, text string) Status {
 	}
 	k := key{root: root, language: language}
 	m.mu.Lock()
-	doc := &document{key: k, languageID: languageID, version: 1, text: text}
-	if old, exists := m.docs[path]; exists {
-		doc.version = old.version + 1
-		doc.opened = old.opened && old.key == k
+	doc := &document{key: k, languageID: languageID, version: 1, text: text, editor: true}
+	old := m.docs[path]
+	if old != nil {
+		doc.version, doc.readers = old.version+1, old.readers
 		old.stopDrawing()
+		if old.key == k {
+			doc.opened = old.opened
+		} else {
+			m.sendCloseLocked(path, old) // a Reader of another folder opened it
+		}
 	}
 	m.docs[path] = doc
 	e := m.ensureServerLocked(k)
+	if old != nil && !old.editor || e.quiet {
+		m.takeOverLocked(e, path)
+	}
+	if doc.opened && old.text != text {
+		m.sendTextLocked(e, path, doc)
+	}
 	m.mu.Unlock()
 
 	select {
@@ -168,10 +190,14 @@ func (m *Manager) Change(path, text string) {
 	doc.version++
 	doc.text = text
 	doc.stopDrawing() // answers about the old text are of no use
-	if e := m.servers[doc.key]; e != nil && doc.opened && e.srv != nil {
+	m.sendTextLocked(m.servers[doc.key], path, doc)
+}
+
+func (m *Manager) sendTextLocked(e *entry, path string, doc *document) {
+	if e != nil && doc.opened && e.srv != nil {
 		e.srv.out.notifyLatest("change:"+path, "textDocument/didChange", map[string]any{
 			"textDocument":   map[string]any{"uri": PathToURI(path), "version": doc.version},
-			"contentChanges": []map[string]any{{"text": text}},
+			"contentChanges": []map[string]any{{"text": doc.text}},
 		})
 	}
 }
@@ -194,12 +220,26 @@ func (m *Manager) Close(path string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	doc := m.docs[path]
-	delete(m.docs, path)
-	delete(m.kept, path)
 	if doc == nil {
 		return
 	}
+	if doc.readers > 0 { // the last Reader forgets it (giveBack)
+		doc.editor = false
+		doc.stopDrawing()
+		delete(m.kept, path)
+		return
+	}
+	m.forgetLocked(path, doc)
+}
+
+func (m *Manager) forgetLocked(path string, doc *document) {
+	delete(m.docs, path)
+	delete(m.kept, path)
 	doc.stopDrawing()
+	m.sendCloseLocked(path, doc)
+}
+
+func (m *Manager) sendCloseLocked(path string, doc *document) {
 	if !doc.opened {
 		return
 	}
@@ -248,13 +288,15 @@ func (m *Manager) References(ctx context.Context, path string, pos Position) ([]
 	return m.withPreviews(decodeLocations(raw)), nil
 }
 
-// Statuses lists every server Flint started or tried to start.
+// Statuses lists every server Flint started or tried to start for an editor.
 func (m *Manager) Statuses() []Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := make([]Status, 0, len(m.servers))
 	for k, e := range m.servers {
-		out = append(out, m.statusFor(k, e))
+		if !e.quiet {
+			out = append(out, m.statusFor(k, e))
+		}
 	}
 	return out
 }
@@ -391,9 +433,11 @@ func (m *Manager) ensureServerLocked(k key) *entry {
 			return e // still starting
 		}
 	}
-	e := &entry{ready: make(chan struct{})}
+	e := &entry{ready: make(chan struct{}), quiet: !m.usedLocked(k, true)}
 	m.servers[k] = e
-	m.emit(Status{Language: k.language, Root: k.root, State: StateStarting})
+	if !e.quiet {
+		m.emit(Status{Language: k.language, Root: k.root, State: StateStarting})
+	}
 	go m.start(k, e)
 	return e
 }
@@ -414,11 +458,20 @@ func (m *Manager) start(k key, e *entry) {
 	}
 	if err == nil {
 		if srv, err = startServer(context.Background(), k.language, k.root, argv, place, serverHooks{
-			diagnostics: m.diagnostics,
-			applyEdit:   m.applyEdit,
-			refresh:     func(kind string) { m.refresh(k, kind) },
+			diagnostics: func(path string, diags []Diagnostic) {
+				if !m.isQuiet(e) && !m.onlyRead(k.language, path) {
+					m.diagnostics(path, diags)
+				}
+			},
+			applyEdit: func(raw json.RawMessage) error {
+				if m.isQuiet(e) {
+					return errNoEditor
+				}
+				return m.applyEdit(raw)
+			},
+			refresh: func(kind string) { m.refresh(k, kind) },
 			message: func(msg Message) {
-				if m.OnMessage != nil {
+				if m.OnMessage != nil && !m.isQuiet(e) {
 					m.OnMessage(msg)
 				}
 			},
@@ -452,9 +505,11 @@ func (m *Manager) start(k key, e *entry) {
 		}
 	}
 	close(e.ready)
-	status := m.statusFor(k, e)
+	status, quiet := m.statusFor(k, e), e.quiet
 	m.mu.Unlock()
-	m.emit(status)
+	if !quiet {
+		m.emit(status)
+	}
 }
 
 // commandFor is the command line of k's server under the user's settings and
@@ -532,17 +587,7 @@ func (m *Manager) restart(which func(key) bool) {
 		if !which(k) {
 			continue
 		}
-		delete(m.servers, k)
-		delete(m.restarts, k)
-		select {
-		case <-e.ready:
-			if e.srv != nil {
-				m.stopping.Add(1)
-				go func(s *server) { defer m.stopping.Done(); s.shutdown() }(e.srv)
-			}
-		default:
-			// Still starting: start() sees the entry was replaced and stops it.
-		}
+		m.dropLocked(k, e)
 	}
 	for _, d := range m.docs {
 		if which(d.key) {
@@ -555,6 +600,21 @@ func (m *Manager) restart(which func(key) bool) {
 				m.ensureServerLocked(d.key)
 			}
 		}
+	}
+}
+
+// dropLocked forgets k's server and stops it in the background.
+func (m *Manager) dropLocked(k key, e *entry) {
+	delete(m.servers, k)
+	delete(m.restarts, k)
+	select {
+	case <-e.ready:
+		if e.srv != nil {
+			m.stopping.Add(1)
+			go func() { defer m.stopping.Done(); e.srv.shutdown() }()
+		}
+	default:
+		// Still starting: start() sees the entry was replaced and stops it.
 	}
 }
 

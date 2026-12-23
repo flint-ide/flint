@@ -224,6 +224,7 @@ The versions of [local history](../guides/local-history.md), and blame with the 
 | `flint file show <path> <version>` | reads | Prints a version. Without `--json` control characters are left out. |
 | `flint file restore <path> <version>` | acts | Writes a version back to disk, also of a deleted file; the text it replaces becomes a version first. An open tab with unsaved edits keeps them and says that the file changed on disk. |
 | `flint file deleted` | reads, folder | Lists the deleted files `file restore` can bring back. |
+| `flint file instructions [<path>]` | reads | What `CLAUDE.md`, `AGENTS.md` and other [agent instructions](../guides/ai-agents.md#instructions-that-no-longer-fit) name that the repository does not have: paths, links and commands. Without a path, all of them in the open folders. The exit code is 0 also when something is listed. |
 | `flint file blame <path> [<line>]` | reads | Git blame of the file on disk, with the [agent that made the commit](../guides/git-and-github.md#which-agent-made-a-commit) where Flint recorded one. |
 | `flint file prompt <path> <line>` | | The prompt the agent was answering when it committed that line. Only a person in a terminal. |
 | `flint file clear` | your decision | Deletes the local history of every file, after Flint asked you in its own dialog. |

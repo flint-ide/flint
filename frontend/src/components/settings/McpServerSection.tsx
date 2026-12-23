@@ -1,6 +1,7 @@
 import { useSettings } from '../../store/settings'
 import { DEFAULT_MCP_SERVER, TERMINAL_LINES, TEST_WAIT_SECONDS, type McpActionKey, type McpToolKey } from '../../lib/mcpSettings'
 import { isFeatureActive } from '../../lib/activeFeatures'
+import { InstructionRows } from '../../features/instructions/InstructionRows'
 import { NumberField, Row } from './fields'
 import { Button, Switch } from '@flint-ide/ui'
 
@@ -75,6 +76,7 @@ export function McpServerSection() {
         Answers are bounded and credentials are redacted. Folders in Restricted Mode get no access. Turning the server or a tool off applies at
         once. Commit messages and other one-shot runs don't use it.
       </p>
+      <InstructionRows />
     </section>
   )
 }

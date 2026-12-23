@@ -69,6 +69,7 @@ test flint/internal/extensions/vars
 test flint/internal/feature
 test flint/internal/feature/featuretest
 skip flint/internal/features/agentblame - tests not yet run on Windows (candidates for a later widening)
+skip flint/internal/features/instructions - tests not yet run on Windows (candidates for a later widening)
 test flint/internal/features/database
 skip flint/internal/features/devcontainer - dev containers are not offered on Windows yet; tests drive fake docker scripts written for sh
 skip flint/internal/features/extensions - tests not yet run on Windows (candidates for a later widening)
@@ -83,6 +84,7 @@ skip flint/internal/git - tests drive fake git scripts written for sh
 skip flint/internal/github - tests drive fake gh scripts written for sh
 test flint/internal/github/githubtest
 skip flint/internal/httpfile - tests not yet run on Windows (candidates for a later widening)
+skip flint/internal/instructions - tests not yet run on Windows (candidates for a later widening)
 test flint/internal/jsonrpc
 skip flint/internal/lsp - tests run sh language servers
 skip flint/internal/mcpserver - tests not yet run on Windows (candidates for a later widening)

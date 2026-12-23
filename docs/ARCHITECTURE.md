@@ -507,7 +507,7 @@ main.go, app.go, api_*.go   Wails services (thin layer over internal/*)
 features.go                 the feature modules list and the Host they get from App
 menu.go, wails_app.go       application menu, window and event wiring
 internal/feature            the feature-module contract: Module, Instance, Host; featuretest: a fake Host
-internal/features/<id>      feature modules: database, devcontainer, todo, localhistory, agentblame, update, extensions, projects (service, settings sections, tools, hooks)
+internal/features/<id>      feature modules: database, devcontainer, todo, localhistory, agentblame, instructions, update, extensions, projects (service, settings sections, tools, hooks)
 internal/devcontainer       dev containers: configurations, the consent text, the fingerprint, the devcontainer CLI, commands in a container
                             (docker exec) and path mapping; devcontainertest: fake docker and devcontainer programs
 dev_containers.go           runs, tests and language servers of a folder in its running container
@@ -535,6 +535,7 @@ internal/search             ripgrep + fallback, streaming results
 internal/ripgrep            locating the rg binary
 internal/preview            Markdown rendering (goldmark) and image reading for preview tabs
 internal/filehistory        local file history's store: versions, texts by hash, cross-process lock, cleanup
+internal/instructions       what the agents' instruction files name that the repository doesn't have
 internal/todo               TODO / FIXME / HACK / XXX / BUG markers
 internal/httpfile           .http files: parser, variables and environments, sending (net/http), response history, curl
 internal/clickhouse         ClickHouse HTTP client on net/http: streaming rows, exact types, errors, KILL QUERY

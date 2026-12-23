@@ -239,6 +239,18 @@ Context goes to the chat of the folder it belongs to: the active or most recentl
 
 Everything Flint adds to the draft this way is redacted first, in one place: tokens, keys, passwords and your home folder are replaced, and from a credentials file (`.env`, keys, kubeconfig) only the path goes along. If redaction fails, nothing is added. What you type yourself is left alone.
 
+### Instructions that no longer fit
+
+An agent reads `CLAUDE.md` or `AGENTS.md` in every session, also the parts that are out of date. Flint checks whether the paths, links and commands these files name are still there: `docs/old.md`, `make lint`, `npm run build`, `task deploy`, `go run ./cmd/tool`.
+
+- When you open or save such a file, what is missing is underlined. Hover over it to see what is wrong, with **✦ Ask agent**.
+- "Check Agent Instructions" in the command palette checks all of them in the open folders and lists the findings in Settings (`⌘,`) ▸ **Agent Context** ▸ **Instruction files**. Click one to go to the line.
+- In a terminal: `flint file instructions` ([Command line](../reference/cli.md#files)).
+
+**✦ Ask agent** puts a request to correct the file in the chat draft. Flint changes nothing by itself.
+
+It checks `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `AGENTS.override.md` in any folder, and the Markdown files in `.claude/rules` and `.flint/agents`. It looks the names up, runs nothing and asks no model. Whatever is not clearly a path or a command of the repository (an example, a placeholder, something a build makes) is left alone, so it can miss something.
+
 ## Prompt library
 
 Prompts you use again and again live in Markdown files, and every agent chat offers them the same way: type `/` in the chat box and a list opens with each prompt's name, description and where it comes from (**repo**, **personal** or **built-in**). Keep typing to filter it; `↑`/`↓` move, `↵` or `Tab` chooses. The chosen prompt replaces the draft with its text, placeholders filled in, so you can read and change it before you press `↵` to send. Nothing is sent on its own.

@@ -3945,6 +3945,19 @@ input.breakpoint-expression {
   margin: 10px 0;
 }
 /* A kit link-variant Button inside a sentence: sized and aligned like the text around it. */
+.instruction-findings {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin: 4px 0 8px;
+}
+.instruction-finding {
+  max-width: 100%;
+  height: auto;
+  gap: 8px;
+  white-space: normal;
+  text-align: left;
+}
 .settings-link {
   display: inline;
   height: auto;

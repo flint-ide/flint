@@ -96,18 +96,18 @@ func TestPostgresIntegration(t *testing.T) {
 		if res.Affected != 2 {
 			t.Errorf("affected = %d (%s)", res.Affected, res.Command)
 		}
-		tables, err := m.Schema(context.Background(), conn.ID, "", true)
+		schema, err := m.Schema(context.Background(), conn.ID, "", true)
 		if err != nil {
 			t.Fatal(err)
 		}
 		found := false
-		for _, tb := range tables {
+		for _, tb := range schema.Tables {
 			if tb.Name == "flint_it" && tb.Schema == "public" && len(tb.Columns) == 2 {
 				found = true
 			}
 		}
 		if !found {
-			t.Errorf("flint_it not in schema: %+v", tables)
+			t.Errorf("flint_it not in schema: %+v", schema.Tables)
 		}
 	})
 
@@ -180,18 +180,18 @@ func TestClickHouseIntegration(t *testing.T) {
 		query(t, m, conn.ID, "CREATE TABLE IF NOT EXISTS flint_it (id UInt32, name String) ENGINE = Memory", 10)
 		t.Cleanup(func() { query(t, m, conn.ID, "DROP TABLE IF EXISTS flint_it", 10) })
 		query(t, m, conn.ID, "INSERT INTO flint_it VALUES (1, 'a')", 10)
-		tables, err := m.Schema(context.Background(), conn.ID, "", true)
+		schema, err := m.Schema(context.Background(), conn.ID, "", true)
 		if err != nil {
 			t.Fatal(err)
 		}
 		found := false
-		for _, tb := range tables {
+		for _, tb := range schema.Tables {
 			if tb.Name == "flint_it" && tb.Schema == "default" && len(tb.Columns) == 2 {
 				found = true
 			}
 		}
 		if !found {
-			t.Errorf("flint_it not in schema: %+v", tables)
+			t.Errorf("flint_it not in schema: %+v", schema.Tables)
 		}
 	})
 }

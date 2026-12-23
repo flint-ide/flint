@@ -263,37 +263,37 @@ FROM pragma_table_list
 WHERE schema = 'main' AND type <> 'shadow' AND name NOT LIKE 'sqlite\_%' ESCAPE '\'
 ORDER BY name`
 
-func (s *sqliteSession) Schema(ctx context.Context) ([]Table, error) {
+func (s *sqliteSession) Schema(ctx context.Context) (Schema, error) {
 	conn, err := s.conn(ctx)
 	if err != nil {
-		return nil, err
+		return Schema{}, err
 	}
 	defer conn.Close()
 	rows, err := conn.QueryContext(ctx, sqliteTablesSQL)
 	if err != nil {
-		return nil, fmt.Errorf("sqlite schema: %w", err)
+		return Schema{}, fmt.Errorf("sqlite schema: %w", err)
 	}
 	defer rows.Close()
 	var tables []Table
 	for rows.Next() {
 		t := Table{Schema: sqliteMain}
 		if err := rows.Scan(&t.Name, &t.Kind); err != nil {
-			return nil, err
+			return Schema{}, err
 		}
 		tables = append(tables, t)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("sqlite schema: %w", err)
+		return Schema{}, fmt.Errorf("sqlite schema: %w", err)
 	}
 	for i := range tables {
 		// One by one: a view of a dropped table, or a virtual table of an unknown module,
 		// fails to describe itself and would take the whole list down with it.
 		tables[i].Columns, err = sqliteColumns(ctx, conn, tables[i].Name)
 		if err != nil && ctx.Err() != nil {
-			return nil, ctx.Err()
+			return Schema{}, ctx.Err()
 		}
 	}
-	return tables, nil
+	return Schema{Tables: tables}, nil
 }
 
 // sqliteColumns lists a table's columns, generated ones included; never nil.

@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  callStatement,
   databaseSizeQuery,
   ddlStatement,
   deleteStatement,
@@ -94,5 +95,69 @@ describe('row statements', () => {
   it('builds an INSERT of a result row and an IN list without duplicates', () => {
     assert.equal(insertRowStatement('postgres', 'users', ['id', 'Name'], [1, null]), 'INSERT INTO users (id, "Name") VALUES (1, NULL);')
     assert.equal(inList('postgres', [1, 'a', 1, null]), "(1, 'a')")
+  })
+})
+
+describe('callStatement', () => {
+  const param = (name: string, type: string, extra: { hasDefault?: boolean; variadic?: boolean } = {}) => ({
+    name,
+    type,
+    hasDefault: false,
+    variadic: false,
+    ...extra,
+  })
+  const call = (parameters: ReturnType<typeof param>[], kind = 'function', name = 'f') =>
+    callStatement({ schema: 'flint_it_call', name, kind, parameters })
+  const optional = { hasDefault: true }
+
+  // The Go integration test (TestPostgresCallParameters) runs these shapes on a server.
+  it('names each argument and comments out the ones with a default', () => {
+    assert.equal(
+      call([param('p_id', 'bigint'), param('p_limit', 'integer', optional), param('p_note', 'text', optional)], 'function', 'defaults'),
+      'SELECT *\nFROM flint_it_call.defaults(\n    p_id => NULL::bigint\n    -- , p_limit => NULL::integer -- optional\n    -- , p_note => NULL::text -- optional\n);\n',
+    )
+  })
+
+  it('has no leading comma when every argument is optional', () => {
+    assert.equal(
+      call([param('a', 'integer', optional), param('b', 'integer', optional)]),
+      'SELECT *\nFROM flint_it_call.f(\n    -- a => NULL::integer -- optional\n    -- , b => NULL::integer -- optional\n);\n',
+    )
+  })
+
+  it('calls with empty parentheses when there is nothing to pass', () => {
+    assert.equal(call([], 'function', 'none'), 'SELECT *\nFROM flint_it_call.none();\n')
+  })
+
+  it('uses CALL for a procedure', () => {
+    assert.equal(call([param('p_out', 'integer')], 'procedure'), 'CALL flint_it_call.f(\n    p_out => NULL::integer\n);\n')
+  })
+
+  it('goes positional when any argument is unnamed, keeping the names as comments', () => {
+    assert.equal(
+      call([param('p_a', 'integer'), param('', 'text', optional), param('p_c', 'text', optional)]),
+      'SELECT *\nFROM flint_it_call.f(\n    NULL::integer -- p_a\n    -- , NULL::text -- optional\n    -- , NULL::text -- optional: p_c\n);\n',
+    )
+  })
+
+  it('marks a VARIADIC argument and passes it as an array', () => {
+    assert.equal(
+      call([param('p_values', 'integer[]', { variadic: true })], 'function', 'sum_all'),
+      'SELECT *\nFROM flint_it_call.sum_all(\n    VARIADIC p_values => NULL::integer[]\n);\n',
+    )
+  })
+
+  it('does not cast to a pseudo-type', () => {
+    assert.equal(
+      call([param('a', 'anyelement'), param('b', '"any"'), param('c', 'anycompatiblearray'), param('d', 'anything')]),
+      'SELECT *\nFROM flint_it_call.f(\n    a => NULL\n    , b => NULL\n    , c => NULL\n    , d => NULL::anything\n);\n',
+    )
+  })
+
+  it('quotes identifiers and keeps a multi-line name inside its comment', () => {
+    assert.equal(
+      callStatement({ schema: 'My', name: 'do"it', kind: 'function', parameters: [param('User', 'text'), param('a\nb', 'text', optional)] }),
+      'SELECT *\nFROM "My"."do""it"(\n    "User" => NULL::text\n    -- , "a\n    -- b" => NULL::text -- optional\n);\n',
+    )
   })
 })

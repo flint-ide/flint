@@ -774,6 +774,13 @@ kbd:where(:not([data-slot], [data-slot] *), .modal :not([data-slot], .modal [dat
   font-size: 11px;
   margin-left: 6px;
 }
+/* A long return type (TABLE(…)) must not push the name out of the row. */
+.column-row .col-type {
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* Kit Input squeezed into a 22px tree row. */
 .inline-input {
   flex: 1;

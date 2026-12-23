@@ -219,7 +219,7 @@ INNER JOIN information_schema.TABLES AS t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND
 WHERE c.TABLE_SCHEMA = DATABASE()
 ORDER BY c.TABLE_NAME, BINARY c.TABLE_NAME, c.ORDINAL_POSITION`
 
-func (s *mysqlSession) Schema(ctx context.Context) ([]Table, error) {
+func (s *mysqlSession) Schema(ctx context.Context) (Schema, error) {
 	var collected []schemaRow
 	err := s.introspect(ctx, mysqlSchemaSQL, func(row []any) {
 		collected = append(collected, schemaRow{
@@ -227,9 +227,9 @@ func (s *mysqlSession) Schema(ctx context.Context) ([]Table, error) {
 		})
 	})
 	if err != nil {
-		return nil, fmt.Errorf("mysql schema: %w", err)
+		return Schema{}, fmt.Errorf("mysql schema: %w", err)
 	}
-	return groupTables(collected), nil
+	return Schema{Tables: groupTables(collected)}, nil
 }
 
 // mysqlDatabasesSQL is SHOW DATABASES: the server hides what the user can't see.

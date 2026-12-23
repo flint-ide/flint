@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import type { DropdownItem } from '../../../components/ui/Dropdown'
-import { columnMenu, connectionMenu, databaseMenu, schemaMenu, tableMenu } from './databaseMenu'
+import { columnMenu, connectionMenu, databaseMenu, objectMenu, schemaMenu, tableMenu } from './databaseMenu'
 
 type Item = Extract<DropdownItem, { onSelect: unknown }>
 
@@ -98,7 +98,7 @@ describe('schemaMenu', () => {
 })
 
 describe('tableMenu', () => {
-  const table = { schema: 'public', name: 'Order', kind: 'table', columns: [{ name: 'id', type: 'int' }, { name: 'Total', type: 'numeric' }] }
+  const table = { schema: 'public', name: 'Order', kind: 'table', columns: [{ name: 'id', type: 'int' }, { name: 'Total', type: 'numeric' }], keys: [], indexes: [] }
 
   it('offers data, scripts, information, copying and (last, dangerous) truncate and drop', () => {
     const { actions } = recorder()
@@ -163,5 +163,26 @@ describe('columnMenu', () => {
       'copy:public."Order".created_at',
       'copy:created_at timestamptz',
     ])
+  })
+})
+
+describe('objectMenu', () => {
+  const object = (kind: string, returns = 'integer') => ({ schema: 'api', name: 'Ping', kind, arguments: '', returns, parameters: [] })
+
+  it('opens a call of a function or procedure in a console', () => {
+    for (const [kind, sql] of [['function', 'SELECT *\nFROM api."Ping"();\n'], ['procedure', 'CALL api."Ping"();\n']]) {
+      const { calls, actions } = recorder()
+      const menu = objectMenu('postgres', object(kind), actions)
+      assert.deepEqual(labels(menu), ['Call…', 'Copy Name', 'Copy Qualified Name'])
+      for (const label of labels(menu)) pick(menu, label)
+      assert.deepEqual(calls, [`query:${sql}`, 'copy:Ping', 'copy:api."Ping"'])
+    }
+  })
+
+  it('only copies the name of what cannot be called', () => {
+    const others = [object('function', 'trigger'), object('function', 'event_trigger'), object('aggregate'), object('sequence', '')]
+    for (const o of others) {
+      assert.deepEqual(labels(objectMenu('postgres', o, recorder().actions)), ['Copy Name', 'Copy Qualified Name'], `${o.kind} ${o.returns}`)
+    }
   })
 })

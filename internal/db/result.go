@@ -37,10 +37,12 @@ type QueryResult struct {
 
 // Table is a schema-introspection entry used for autocomplete and the schema tree.
 type Table struct {
-	Schema  string   `json:"schema"`
-	Name    string   `json:"name"`
-	Kind    string   `json:"kind"` // "table", "view", ...
-	Columns []Column `json:"columns"`
+	Schema  string       `json:"schema"`
+	Name    string       `json:"name"`
+	Kind    string       `json:"kind"` // "table", "view", ...
+	Columns []Column     `json:"columns"`
+	Keys    []TableKey   `json:"keys"`
+	Indexes []TableIndex `json:"indexes"`
 }
 
 // maxSafeInt is the largest integer a JS number represents exactly.

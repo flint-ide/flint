@@ -268,7 +268,7 @@ func TestSQLiteSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := map[string][]Column{}
-	for _, tb := range tables {
+	for _, tb := range tables.Tables {
 		if tb.Schema != "main" || tb.Columns == nil {
 			t.Errorf("table %+v", tb)
 		}

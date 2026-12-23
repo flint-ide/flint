@@ -1,6 +1,6 @@
 // Statements generated from schema metadata for the Databases panel's menus and the
 // result grid's "Copy as …" items. Pure strings; nothing here runs SQL.
-import type { Table } from '../../../api/backend'
+import type { SchemaObject, Table } from '../../../api/backend'
 import { qualifiedTable, quoteIdent } from './databases'
 
 type TableRef = Pick<Table, 'schema' | 'name'>
@@ -143,6 +143,32 @@ function dropKind(driver: string, kind: string): string {
   if (kind.includes('view')) return 'VIEW'
   if (kind === 'dictionary') return 'DICTIONARY'
   return 'TABLE'
+}
+
+/** Whether callStatement can call the object: trigger functions only run from a trigger. */
+export function isCallable(o: Pick<SchemaObject, 'kind' | 'returns'>): boolean {
+  return (o.kind === 'function' || o.kind === 'procedure') && o.returns !== 'trigger' && o.returns !== 'event_trigger'
+}
+
+// Casting to a pseudo-type is an error.
+const PSEUDO_TYPE = /^("any"|any(element|array|nonarray|enum|range|multirange)|anycompatible(array|nonarray|range|multirange)?|record(\[\])?)$/
+
+/**
+ * Call template of a Postgres function or procedure, NULL for every argument. Arguments with
+ * a default are commented out; commas lead so uncommenting them from the top stays valid.
+ */
+export function callStatement(o: Pick<SchemaObject, 'schema' | 'name' | 'kind' | 'parameters'>): string {
+  const named = o.parameters.every((p) => p.name)
+  const lines = o.parameters.map((p, i) => {
+    const value = PSEUDO_TYPE.test(p.type) ? 'NULL' : `NULL::${p.type}`
+    const argument = named ? `${quoteIdent('postgres', p.name)} => ${value}` : value
+    const notes = [p.hasDefault ? 'optional' : '', named ? '' : p.name.replace(/\s+/g, ' ')].filter(Boolean).join(': ')
+    const line = `${i ? ', ' : ''}${p.variadic ? 'VARIADIC ' : ''}${argument}${notes ? ` -- ${notes}` : ''}`
+    // A quoted name may span lines: each one needs its own comment marker.
+    return `    ${p.hasDefault ? `-- ${line.replace(/\r\n?|\n/g, '\n    -- ')}` : line}`
+  })
+  const call = `${qualifiedTable('postgres', o)}(${lines.length ? `\n${lines.join('\n')}\n` : ''})`
+  return o.kind === 'procedure' ? `CALL ${call};\n` : `SELECT *\nFROM ${call};\n`
 }
 
 /** INSERT of one result row with its values; table is already qualified/quoted. */

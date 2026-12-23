@@ -193,12 +193,12 @@ func (d *API) CancelQuery(queryID string) {
 	}
 }
 
-// Schema returns tables and columns of one database ("" = the profile's default)
+// Schema returns the tables and other objects of one database ("" = the profile's default)
 // for autocomplete and the schema browser.
-func (d *API) Schema(connID, database string, refresh bool) ([]db.Table, error) {
+func (d *API) Schema(connID, database string, refresh bool) (db.Schema, error) {
 	m, err := d.open()
 	if err != nil {
-		return nil, err
+		return db.Schema{}, err
 	}
 	ctx, cancel := context.WithTimeout(d.ctx(), schemaTimeout)
 	defer cancel()

@@ -43,7 +43,11 @@ In MySQL this mode protects tables, not the server's files or settings. Flint re
 
 Under each connection, a **Databases (N)** node lists every database on the server, as in pgAdmin. Postgres leaves out templates and marks databases you can't connect to with a red cross. ClickHouse and MySQL list what `SHOW DATABASES` returns. A SQLite file has one database, `main`.
 
-Expanding a database opens a separate connection to it (same host, user and password) and shows its schemas and tables. Flint closes connections to non-default databases after a minute of inactivity, and right before a statement that modifies the server (such as `DROP DATABASE`), so its own idle connections don't block it.
+Expanding a database opens a separate connection to it (same host, user and password) and shows its schemas and their objects. Flint closes connections to non-default databases after a minute of inactivity, and right before a statement that modifies the server (such as `DROP DATABASE`), so its own idle connections don't block it.
+
+Inside a schema, objects are grouped by type (Tables, Views, Materialized Views, Foreign Tables, Functions, Procedures, Aggregates, Sequences), each with a count; a schema that holds only functions is listed too. ClickHouse, MySQL and SQLite have no schema level: their groups hang directly under the database. An expanded table shows Columns, Keys and Indexes (on ClickHouse, the primary key and data skipping indexes), and columns are marked PK, FK and IX (indexed), with the definition or index names on hover. On PostgreSQL older than 11 the tree lists tables and views only, and MySQL and SQLite tables show their columns only.
+
+Double-click a function or procedure (or choose **Call…** from its context menu) to open a SQL console with a call template: fill in the arguments and run it yourself.
 
 ## SQL consoles
 

@@ -206,13 +206,13 @@ func TestMySQLSchema(t *testing.T) {
 	onMySQL(t, func(t *testing.T, env string) {
 		m, conn := mysqlFixture(t, env, Connection{})
 		tables, err := m.Schema(context.Background(), conn.ID, "", false)
-		if err != nil || len(tables) != 3 {
+		if err != nil || len(tables.Tables) != 3 {
 			t.Fatalf("tables = %+v, %v", tables, err)
 		}
-		if v := tables[0]; v.Name != "emails" || v.Kind != "view" || v.Schema != "flint_it" {
+		if v := tables.Tables[0]; v.Name != "emails" || v.Kind != "view" || v.Schema != "flint_it" {
 			t.Errorf("view = %+v", v)
 		}
-		if u := tables[2]; u.Name != "users" || u.Kind != "table" || len(u.Columns) != 3 || u.Columns[1] != (Column{"email", "varchar(100)"}) {
+		if u := tables.Tables[2]; u.Name != "users" || u.Kind != "table" || len(u.Columns) != 3 || u.Columns[1] != (Column{"email", "varchar(100)"}) {
 			t.Errorf("users = %+v", u)
 		}
 		if name := defaultDatabaseOf(t, m, conn.ID); name != "flint_it" {
@@ -224,10 +224,10 @@ func TestMySQLSchema(t *testing.T) {
 		if name := defaultDatabaseOf(t, m, conn.ID); name != "" {
 			t.Errorf("default database = %q", name)
 		}
-		if tables, err := m.Schema(context.Background(), conn.ID, "", false); err != nil || len(tables) != 0 {
+		if tables, err := m.Schema(context.Background(), conn.ID, "", false); err != nil || len(tables.Tables) != 0 {
 			t.Errorf("schema without a database = %+v, %v", tables, err)
 		}
-		if tables, err := m.Schema(context.Background(), conn.ID, "flint_it", false); err != nil || len(tables) != 3 {
+		if tables, err := m.Schema(context.Background(), conn.ID, "flint_it", false); err != nil || len(tables.Tables) != 3 {
 			t.Errorf("schema of flint_it = %+v, %v", tables, err)
 		}
 	})

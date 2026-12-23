@@ -129,12 +129,12 @@ export function SaveConnection(c: db$0.Connection, password: string, updatePassw
 }
 
 /**
- * Schema returns tables and columns of one database ("" = the profile's default)
+ * Schema returns the tables and other objects of one database ("" = the profile's default)
  * for autocomplete and the schema browser.
  */
-export function Schema(connID: string, database: string, refresh: boolean): $CancellablePromise<db$0.Table[]> {
+export function Schema(connID: string, database: string, refresh: boolean): $CancellablePromise<db$0.Schema> {
     return $Call.ByID(2184181865, connID, database, refresh).then(($result: any) => {
-        return $$createType15($result);
+        return $$createType14($result);
     });
 }
 
@@ -160,5 +160,4 @@ const $$createType10 = db$0.HistoryEntry.createFrom;
 const $$createType11 = $Create.Array($$createType10);
 const $$createType12 = db$0.QueryResult.createFrom;
 const $$createType13 = $Create.Nullable($$createType12);
-const $$createType14 = db$0.Table.createFrom;
-const $$createType15 = $Create.Array($$createType14);
+const $$createType14 = db$0.Schema.createFrom;

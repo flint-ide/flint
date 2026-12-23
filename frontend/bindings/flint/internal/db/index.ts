@@ -15,9 +15,14 @@ export {
     ExplainResult,
     HistoryEntry,
     HistoryFilter,
+    Parameter,
     PlanDetail,
     PlanNode,
     QueryResult,
     RowEdit,
-    Table
+    Schema,
+    SchemaObject,
+    Table,
+    TableIndex,
+    TableKey
 } from "./models.js";

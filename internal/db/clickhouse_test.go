@@ -214,6 +214,11 @@ func TestChFinishedQueryIsNotKilled(t *testing.T) {
 
 func TestChSchemaAndDatabases(t *testing.T) {
 	s, _ := newCH(t, func(w http.ResponseWriter, r *http.Request, sql string) {
+		if strings.Contains(sql, "data_skipping_indices") {
+			io.WriteString(w, "[\"a\",\"b\",\"c\",\"d\",\"e\",\"f\"]\n[\"String\",\"String\",\"String\",\"String\",\"String\",\"UInt64\"]\n"+
+				"[\"default\",\"t\",\"ix\",\"bloom_filter\",\"v\",\"4\"]\n")
+			return
+		}
 		if strings.Contains(sql, "system.columns") {
 			io.WriteString(w, "[\"a\",\"b\",\"c\",\"d\",\"e\"]\n[\"String\",\"String\",\"String\",\"String\",\"String\"]\n"+
 				"[\"default\",\"t\",\"MergeTree\",\"id\",\"UInt64\"]\n[\"default\",\"t\",\"MergeTree\",\"v\",\"Array(String)\"]\n"+
@@ -222,9 +227,13 @@ func TestChSchemaAndDatabases(t *testing.T) {
 		}
 		io.WriteString(w, "[\"name\",\"equals(name, currentDatabase())\"]\n[\"String\",\"UInt8\"]\n[\"default\",1]\n[\"system\",0]\n")
 	})
-	tables, err := s.Schema(context.Background())
+	schema, err := s.Schema(context.Background())
+	tables := schema.Tables
 	if err != nil || len(tables) != 2 || tables[0].Name != "t" || len(tables[0].Columns) != 2 || tables[1].Kind != "materialized view" {
 		t.Fatalf("schema = %+v, %v", tables, err)
+	}
+	if ix := tables[0].Indexes; len(ix) != 1 || ix[0].Definition != "INDEX ix v TYPE bloom_filter GRANULARITY 4" {
+		t.Errorf("indexes = %+v", ix)
 	}
 	dbs, err := s.Databases(context.Background())
 	if err != nil || len(dbs) != 2 || !dbs[0].Default || dbs[1].Default || !dbs[1].CanConnect {

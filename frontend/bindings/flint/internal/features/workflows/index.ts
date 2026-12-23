@@ -10,6 +10,7 @@ export {
     ArtifactContent,
     ArtifactView,
     CoordinatePrompt,
+    GateCheck,
     GateCost,
     GateEvidence,
     GateOverlap,

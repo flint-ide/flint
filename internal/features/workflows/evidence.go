@@ -21,12 +21,16 @@ import (
 // row's state is computed from those records and the code as it is now, so
 // no text an agent writes makes a claim look checked.
 
-// The kinds of evidence: a script step, a file one leaves, the agent's word.
+// The kinds of evidence: a script step, a file one leaves, a check a gate
+// declares, the agent's word.
 const (
 	evidenceStep  = "step"
 	evidenceFile  = "file"
+	evidenceCheck = "check"
 	evidenceClaim = "claim"
 )
+
+var evidenceKinds = []string{evidenceStep, evidenceFile, evidenceCheck, evidenceClaim}
 
 // The states of a criterion at a gate, the first to look at first.
 const (
@@ -46,7 +50,7 @@ type Evidence struct {
 	// Criterion is its number in Run.Criteria, from 1.
 	Criterion int    `json:"criterion"`
 	Kind      string `json:"kind"`
-	// Text is the step's id, the file's path or the claim.
+	// Text is the step's id, the file's path, the check's id or the claim.
 	Text string `json:"text"`
 }
 
@@ -87,12 +91,12 @@ func parseEvidence(output string, n int) []Evidence {
 }
 
 // readEvidence reads what stands after the number. A line that does not
-// start with one of the three words is a claim.
+// start with one of the words is a claim.
 func readEvidence(s string) (Evidence, bool) {
 	s = cli.Cut(oneLine(textsafe.Plain(s)), maxEvidence)
 	word, rest, _ := strings.Cut(s, " ")
 	switch kind := strings.ToLower(strings.TrimSuffix(word, ":")); kind {
-	case evidenceStep, evidenceFile:
+	case evidenceStep, evidenceFile, evidenceCheck:
 		if rest = strings.Trim(rest, "\"'*` "); rest != "" {
 			return Evidence{Kind: kind, Text: rest}, true
 		}
@@ -142,11 +146,16 @@ func criteriaBlock(r Run, m int) string {
 		fmt.Fprintf(&b, "%d. %s\n", i+1, textsafe.FenceSafe(c))
 	}
 	b.WriteString("For each criterion you worked on in this step, write one line directly above the RESULT line, with no other text in between, that says what shows it is met:\n")
-	var scripts, files []string
-	for _, s := range r.Steps[:r.lastGate()] {
+	var scripts, files, checks []string
+	for i, s := range r.Steps[:r.lastGate()+1] {
 		if s.Kind == KindScript {
 			scripts = append(scripts, s.ID)
 			files = append(files, s.Artifacts...)
+		}
+		for _, c := range s.Checks {
+			if i > m {
+				checks = append(checks, "  - "+c.ID+": "+c.String())
+			}
 		}
 	}
 	if len(scripts) > 0 {
@@ -155,9 +164,12 @@ func criteriaBlock(r Run, m int) string {
 	if len(files) > 0 {
 		b.WriteString("- \"EVIDENCE <number>: file <path>\" names a file such a step writes that shows it. The files: " + textsafe.FenceSafe(strings.Join(files, ", ")) + "\n")
 	}
+	if len(checks) > 0 {
+		b.WriteString("- \"EVIDENCE <number>: check <id>\" names a check Flint makes when the work waits for approval. You cannot add or change one. The checks:\n" + textsafe.FenceSafe(strings.Join(checks, "\n")) + "\n")
+	}
 	b.WriteString("- \"EVIDENCE <number>: claim <one line>\" is anything else, in your own words. It is shown to the person as your claim, not as proof.\n")
-	if len(scripts) > 0 {
-		b.WriteString("Flint checks steps and files itself. Name one only when it really shows the criterion, else write a claim. ")
+	if len(scripts)+len(checks) > 0 {
+		b.WriteString("Flint checks these itself. Name one only when it really shows the criterion, else write a claim. ")
 	}
 	b.WriteString("Leave out the criteria you did not work on.\n")
 	return b.String()
@@ -174,22 +186,26 @@ type GateEvidence struct {
 	// why, in Flint's words.
 	State  string `json:"state"`
 	Detail string `json:"detail"`
-	// Claim is what the agent said, in its words ("" when it named a step
-	// or a file), and By the title of the step that reported ("": none).
+	// Claim is what the agent said, in its words ("" when it named something
+	// Flint has a record of), and By the title of the step that reported ("": none).
 	Claim string `json:"claim"`
 	By    string `json:"by"`
 	// Index is the step the evidence is in (-1: none), Path the file.
 	Index int    `json:"index"`
 	Step  string `json:"step"`
 	Path  string `json:"path"`
+	// Check is the id of the check it names, Answer the start of what that
+	// check got.
+	Check  string `json:"check"`
+	Answer string `json:"answer"`
 	// Task is the agent task whose changes to read instead.
 	Task string `json:"task"`
 }
 
 // evidenceRows is every criterion of a run that waits at a gate, those that
 // need the person first. read reads the code of step m's worktree against a
-// commit.
-func evidenceRows(r Run, read func(m int, base string) (codeRead, error)) []GateEvidence {
+// commit; making: the gate's checks are being made now.
+func evidenceRows(r Run, making bool, read func(m int, base string) (codeRead, error)) []GateEvidence {
 	out := make([]GateEvidence, 0, len(r.Criteria))
 	for i, text := range r.Criteria {
 		g := GateEvidence{Criterion: i + 1, Text: text, Index: -1, Task: r.Task}
@@ -204,7 +220,7 @@ func evidenceRows(r Run, read func(m int, base string) (codeRead, error)) []Gate
 			g.State, g.Claim, g.Detail = EvidenceClaimed, ev.Text, "Flint checked nothing."
 			g.show(r, by)
 		} else {
-			g.judge(r, ev, read)
+			g.judge(r, ev, making, read)
 		}
 		out = append(out, g)
 	}
@@ -235,7 +251,7 @@ func (g *GateEvidence) show(r Run, m int) { g.Index, g.Step = m, r.Steps[m].ID }
 
 // judge decides the row of a step or a file an agent named, from what Flint
 // recorded of it. Only its last line says checked.
-func (g *GateEvidence) judge(r Run, ev Evidence, read func(int, string) (codeRead, error)) {
+func (g *GateEvidence) judge(r Run, ev Evidence, making bool, read func(int, string) (codeRead, error)) {
 	// Every reason names the step that chose the evidence: whether it fits
 	// the criterion is that step's word, whatever its state.
 	set := func(state, format string, a ...any) {
@@ -243,6 +259,23 @@ func (g *GateEvidence) judge(r Run, ev Evidence, read func(int, string) (codeRea
 	}
 	unknown := func(format string, a ...any) {
 		g.State, g.Detail = EvidenceMissing, cli.Cut(g.By+" names "+fmt.Sprintf(format, a...), gateNote+gateName)
+	}
+	if ev.Kind == evidenceCheck {
+		m, k := r.namedCheck(ev.Text)
+		switch {
+		case m < 0:
+			unknown("%q, which is not a check of this run.", ev.Text)
+		case m > r.Current:
+			g.show(r, m)
+			unknown("%s, which Flint checks at a later approval.", r.Steps[m].Checks[k].Name)
+		default:
+			g.show(r, m)
+			g.Task, g.Check = r.workTask(m), r.Steps[m].Checks[k].ID
+			var why string
+			g.State, why, g.Answer = r.checkState(m, k, making && m == r.Current, read)
+			set(g.State, "%s", why)
+		}
+		return
 	}
 	m := r.namedStep(ev)
 	if m < 0 {
@@ -308,6 +341,57 @@ func (g *GateEvidence) judge(r Run, ev Evidence, read func(int, string) (codeRea
 	set(EvidenceChecked, "%s passed on the code as it is now%s.", title, in)
 }
 
+// namedCheck is the gate and the place in it of the check an agent named: the
+// one this run waits at before an earlier or a later one. -1 when there is none.
+func (r Run) namedCheck(name string) (m, k int) {
+	order := []int{r.Current}
+	for i := range r.Steps {
+		if i != r.Current {
+			order = append(order, i)
+		}
+	}
+	for _, i := range order {
+		if i >= len(r.Steps) {
+			continue
+		}
+		for _, id := range []string{name, agenttask.Slug(name)} {
+			if k := slices.IndexFunc(r.Steps[i].Checks, func(c Check) bool { return c.ID == id }); k >= 0 {
+				return i, k
+			}
+		}
+	}
+	return -1, -1
+}
+
+// checkState is what check k of the gate m is worth now, and why. making:
+// Flint is making it. Only its last line says checked.
+func (r Run) checkState(m, k int, making bool, read func(int, string) (codeRead, error)) (state, why, answer string) {
+	c := r.Steps[m].Checks[k]
+	i := slices.IndexFunc(r.Records[m].Checks, func(o CheckResult) bool { return o.ID == c.ID })
+	switch {
+	case making:
+		return EvidenceMissing, "Flint is making this check.", ""
+	case i < 0:
+		return EvidenceMissing, "Flint has not made this check.", ""
+	}
+	res := r.Records[m].Checks[i]
+	switch {
+	case res.Asks:
+		return EvidenceMissing, "Not sent: this run added or changed it, so Flint asks you first.", ""
+	case res.Why != "" && res.Answer == "":
+		return EvidenceMissing, "Not checked: " + res.Why + ".", ""
+	case res.Why != "":
+		return EvidenceMissing, "Not as expected: " + res.Why + ".", res.Answer
+	}
+	if stale := staleCode(res.Code, func(base string) (codeRead, error) { return read(m, base) }); stale != "" {
+		return EvidenceStale, "It was as expected, but " + stale + ".", res.Answer
+	}
+	if !res.Served {
+		return EvidenceStale, "It was as expected, but Flint did not start what answered, so it cannot tell which code that runs.", res.Answer
+	}
+	return EvidenceChecked, r.Steps[m].Server + " answered as expected on the code as it is now.", res.Answer
+}
+
 // staleCode says why the code a script ran on is not known to be the code
 // that would be merged now; "" when it is.
 func staleCode(ran *CodeState, read func(base string) (codeRead, error)) string {
@@ -364,16 +448,17 @@ func (r Run) namedStep(ev Evidence) int {
 // namedFile is the path an agent named, as artifacts are written.
 func namedFile(p string) string { return path.Clean(strings.TrimPrefix(p, "./")) }
 
-// evidence is the criteria of a run that waits at a gate. It reads each
-// repository's code once per commit the scripts ran on.
-func (a *API) evidence(ctx context.Context, r Run) []GateEvidence {
+// evidence is the criteria of a run that waits at a gate, and the gate's
+// checks. It reads each repository's code once per commit the scripts and
+// the checks ran on.
+func (a *API) evidence(ctx context.Context, r Run) ([]GateEvidence, []GateCheck) {
 	type key struct{ task, base string }
 	type result struct {
 		code codeRead
 		err  error
 	}
 	reads := map[key]result{}
-	return evidenceRows(r, func(m int, base string) (codeRead, error) {
+	read := func(m int, base string) (codeRead, error) {
 		k := key{r.workTask(m), base}
 		got, ok := reads[k]
 		if !ok {
@@ -381,5 +466,35 @@ func (a *API) evidence(ctx context.Context, r Run) []GateEvidence {
 			reads[k] = got
 		}
 		return got.code, got.err
-	})
+	}
+	making := a.engine.checkingNow(r.ID)
+	return evidenceRows(r, making, read), checkRows(r, making, read)
+}
+
+// GateCheck is one check of the gate a run waits at.
+type GateCheck struct {
+	ID string `json:"id"`
+	// Title is the request's name, Expects what its answer must hold and
+	// File where it is.
+	Title   string `json:"title"`
+	Expects string `json:"expects"`
+	File    string `json:"file"`
+	// State, Detail and Answer are a criterion's (GateEvidence).
+	State  string `json:"state"`
+	Detail string `json:"detail"`
+	Answer string `json:"answer"`
+	// Asks: Flint makes it only after the user's yes (CheckGate).
+	Asks bool `json:"asks"`
+}
+
+// checkRows is every check of the gate r waits at, in the file's order.
+func checkRows(r Run, making bool, read func(m int, base string) (codeRead, error)) []GateCheck {
+	out := []GateCheck{}
+	for k, c := range r.Steps[r.Current].Checks {
+		g := GateCheck{ID: c.ID, Title: c.Name, Expects: c.expects(), File: c.File}
+		g.State, g.Detail, g.Answer = r.checkState(r.Current, k, making, read)
+		g.Asks = !making && slices.ContainsFunc(r.Records[r.Current].Checks, func(o CheckResult) bool { return o.ID == c.ID && o.Asks })
+		out = append(out, g)
+	}
+	return out
 }

@@ -46,7 +46,7 @@ func TestCLICommandKinds(t *testing.T) {
 	_, reg := cliApp(t)
 	acts := []string{
 		"workflow new", "workflow run",
-		"run approve", "run send-back", "run check", "run retry", "run continue", "run pause", "run resume", "run stop", "run remove", "run pr",
+		"run approve", "run send-back", "run check", "run evidence", "run retry", "run continue", "run pause", "run resume", "run stop", "run remove", "run pr",
 		"project open", "project new", "project close", "project add", "project status", "project delegate",
 		"project start-when-ready", "project cancel-start", "project context", "project locate", "project clone",
 		"project cancel-clone", "project rename-config",
@@ -62,7 +62,7 @@ func TestCLICommandKinds(t *testing.T) {
 	}
 	// The commands that act which an agent outside Flint may run after the
 	// user's yes in Flint; every other one is refused to every agent. Not
-	// here, on purpose: the user's decisions (run approve, run continue,
+	// here, on purpose: the user's decisions (run approve, run continue, run evidence,
 	// run check), starting an item when ready (an agent never delegates a
 	// waiting item), a clone (trusted at once inside a trusted folder) and
 	// run remove (no agent tool removes runs), and project report (it writes
@@ -79,7 +79,7 @@ func TestCLICommandKinds(t *testing.T) {
 	// in its own dialog first, and every agent is refused with no dialog.
 	// "task reviewed" says that the user read a file's change: an agent's
 	// mark would be a false statement in the user's name.
-	human := []string{"run approve", "run continue", "chat allow", "task reviewed"}
+	human := []string{"run approve", "run continue", "run evidence", "chat allow", "task reviewed"}
 	var got []string
 	for _, c := range reg.Commands() {
 		got = append(got, c.Path)

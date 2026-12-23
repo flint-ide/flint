@@ -19,6 +19,22 @@ export interface GateEvidenceInfo {
   /** The step the evidence is in (-1: none), and the task whose changes to read instead. */
   index: number
   task: string
+  /** The gate's check it names ('' none), and the start of what that check got back. */
+  check: string
+  answer: string
+}
+
+/** One check a gate declares (Go: GateCheck): a request Flint sends itself, and what came back. */
+export interface GateCheckInfo {
+  id: string
+  title: string
+  expects: string
+  file: string
+  state: string
+  detail: string
+  answer: string
+  /** Flint makes it only after the user's yes, in a native dialog that shows it (API.CheckGate). */
+  asks: boolean
 }
 
 export const EVIDENCE_STATES: Record<EvidenceState, { label: string; tone: Tone }> = {
@@ -32,7 +48,7 @@ export const EVIDENCE_STATES: Record<EvidenceState, { label: string; tone: Tone 
 export const evidenceState = (state: string): EvidenceState => (Object.hasOwn(EVIDENCE_STATES, state) ? (state as EvidenceState) : 'missing')
 
 /** What Flint cannot check, said under a list that has a checked row. */
-export const EVIDENCE_NOTE = 'Flint checks that a step passed on this code, not that the step shows the criterion.'
+export const EVIDENCE_NOTE = 'Flint checks what a step or a check gave on this code, not that it shows the criterion.'
 
 /** "2 missing, 1 checked by Flint", in the order of the rows. */
 export function evidenceCounts(rows: Pick<GateEvidenceInfo, 'state'>[]): string {
@@ -43,10 +59,17 @@ export function evidenceCounts(rows: Pick<GateEvidenceInfo, 'state'>[]): string 
     .join(', ')
 }
 
-/** Where a row leads: to its evidence, and to the changes unless Flint checked it. */
+/** The checks no criterion names: those have their rows above. */
+export const otherChecks = (checks: GateCheckInfo[], rows: Pick<GateEvidenceInfo, 'check'>[]): GateCheckInfo[] => checks.filter((c) => !rows.some((r) => r.check === c.id))
+
+/** The button that makes the checks again: "…" when Flint has something to ask first. */
+export const checkAgainLabel = (checks: Pick<GateCheckInfo, 'asks'>[], checking: boolean): string =>
+  checking ? 'Checking…' : checks.some((c) => c.asks) ? 'Check again…' : 'Check again'
+
+/** Where a row leads: to its evidence (a check is of the gate itself: its answer is in the row), and to the changes unless Flint checked it. */
 export function evidenceTargets(row: GateEvidenceInfo): GateTarget[] {
   const targets: GateTarget[] = []
-  if (row.index >= 0) targets.push({ kind: 'step', index: row.index })
+  if (row.index >= 0 && !row.check) targets.push({ kind: 'step', index: row.index })
   if (evidenceState(row.state) !== 'checked') targets.push({ kind: 'changes', task: row.task })
   return targets
 }

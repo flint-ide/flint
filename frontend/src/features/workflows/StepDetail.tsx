@@ -1,6 +1,6 @@
 import { useState, type ReactNode, type Ref } from 'react'
 import { Button } from '@flint-ide/ui'
-import { CircleX, FileText, Files, Hand, SquareTerminal } from '@flint-ide/ui/icons'
+import { CircleX, FileText, Files, Hand, ListChecks, SquareTerminal } from '@flint-ide/ui/icons'
 import { KindLabel, KindTile, LookBadge, ReworkNote } from './StepParts'
 import type { StepLook } from './stepLook'
 import {
@@ -105,6 +105,20 @@ export function StepDetail({ ref, step, index, steps, defaultAgent, look, action
           </div>
           {step.text ? <p className="wf-prose">{step.text}</p> : <p className="wf-prose muted">{noTextNote(step.kind)}</p>}
         </div>
+        {(step.checks?.length ?? 0) > 0 && (
+          <div className="wf-pane">
+            <div className="wf-pane-head">
+              <ListChecks aria-hidden />
+              Flint checks here
+            </div>
+            <ul className="wf-files">
+              {step.checks!.map((c) => (
+                <li key={c} className="wf-file fui-mono">{c}</li>
+              ))}
+            </ul>
+            {step.server && <p className="wf-prose muted">Asked of the run configuration “{step.server}”, which Flint starts for it.</p>}
+          </div>
+        )}
         {step.failures && (
           <div className="wf-pane">
             <div className="wf-pane-head">

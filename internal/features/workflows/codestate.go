@@ -180,6 +180,11 @@ func (e *engine) watchCode(ctx context.Context, r Run, m int) func() *CodeState 
 	if len(r.Criteria) == 0 {
 		return func() *CodeState { return nil }
 	}
+	return e.watchWorktree(ctx, r, m)
+}
+
+// watchWorktree is watchCode for any step and run.
+func (e *engine) watchWorktree(ctx context.Context, r Run, m int) func() *CodeState {
 	before, errBefore := e.readCode(ctx, r, m, "")
 	return func() *CodeState {
 		after, errAfter := e.readCode(ctx, r, m, "")

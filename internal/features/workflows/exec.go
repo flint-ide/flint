@@ -419,10 +419,7 @@ func (e *engine) dropChat(id string, s stepStart, chat string) {
 // workflows.sandbox is on, and its exit code is the step's end.
 func (e *engine) takeScript(ctx context.Context, r Run, s stepStart) {
 	id := r.ID
-	opts := scriptOptions(Section.Get(e.host.Settings()), userHome())
-	if sup := e.host.ScriptSandbox(); opts.Sandbox != nil && !sup.Available && sup.Unconfined {
-		opts.Sandbox, opts.Unconfined = nil, true // Windows, allowed: no sandbox to give
-	}
+	opts := e.scriptOptions()
 	codeRan, wrote := e.watchCode(ctx, r, s.member), e.watchFiles(ctx, r, s.member)
 	res, err := e.host.RunConfiguration(ctx, r.workTask(s.member), r.Steps[s.member].Run, opts)
 	if len(res.Changed) > 0 && e.alive(id, s) {
@@ -478,6 +475,15 @@ func changedReason(paths []string) string {
 		named = append(slices.Clone(named[:maxChangedNamed]), fmt.Sprintf("and %d more", len(paths)-maxChangedNamed))
 	}
 	return fmt.Sprintf("the script changed %s, which later steps would run: the run stopped", strings.Join(named, ", "))
+}
+
+// scriptOptions are how what a step runs is run now.
+func (e *engine) scriptOptions() feature.RunOptions {
+	opts := scriptOptions(Section.Get(e.host.Settings()), userHome())
+	if sup := e.host.ScriptSandbox(); opts.Sandbox != nil && !sup.Available && sup.Unconfined {
+		opts.Sandbox, opts.Unconfined = nil, true // Windows, allowed: no sandbox to give
+	}
+	return opts
 }
 
 // scriptOptions are how a script step runs under the settings s: in the

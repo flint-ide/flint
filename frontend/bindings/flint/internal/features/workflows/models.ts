@@ -141,6 +141,71 @@ export class CoordinatePrompt {
 }
 
 /**
+ * GateCheck is one check of the gate a run waits at.
+ */
+export class GateCheck {
+    "id": string;
+
+    /**
+     * Title is the request's name, Expects what its answer must hold and
+     * File where it is.
+     */
+    "title": string;
+    "expects": string;
+    "file": string;
+
+    /**
+     * State, Detail and Answer are a criterion's (GateEvidence).
+     */
+    "state": string;
+    "detail": string;
+    "answer": string;
+
+    /**
+     * Asks: Flint makes it only after the user's yes (CheckGate).
+     */
+    "asks": boolean;
+
+    /** Creates a new GateCheck instance. */
+    constructor($$source: Partial<GateCheck> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("expects" in $$source)) {
+            this["expects"] = "";
+        }
+        if (!("file" in $$source)) {
+            this["file"] = "";
+        }
+        if (!("state" in $$source)) {
+            this["state"] = "";
+        }
+        if (!("detail" in $$source)) {
+            this["detail"] = "";
+        }
+        if (!("answer" in $$source)) {
+            this["answer"] = "";
+        }
+        if (!("asks" in $$source)) {
+            this["asks"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GateCheck instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GateCheck {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GateCheck($$parsedSource as Partial<GateCheck>);
+    }
+}
+
+/**
  * GateCost is what the run cost so far (RunCost's total).
  */
 export class GateCost {
@@ -198,8 +263,8 @@ export class GateEvidence {
     "detail": string;
 
     /**
-     * Claim is what the agent said, in its words ("" when it named a step
-     * or a file), and By the title of the step that reported ("": none).
+     * Claim is what the agent said, in its words ("" when it named something
+     * Flint has a record of), and By the title of the step that reported ("": none).
      */
     "claim": string;
     "by": string;
@@ -210,6 +275,13 @@ export class GateEvidence {
     "index": number;
     "step": string;
     "path": string;
+
+    /**
+     * Check is the id of the check it names, Answer the start of what that
+     * check got.
+     */
+    "check": string;
+    "answer": string;
 
     /**
      * Task is the agent task whose changes to read instead.
@@ -244,6 +316,12 @@ export class GateEvidence {
         }
         if (!("path" in $$source)) {
             this["path"] = "";
+        }
+        if (!("check" in $$source)) {
+            this["check"] = "";
+        }
+        if (!("answer" in $$source)) {
+            this["answer"] = "";
         }
         if (!("task" in $$source)) {
             this["task"] = "";
@@ -502,6 +580,13 @@ export class GateSummary {
     "criteriaCut": number;
 
     /**
+     * Checks are the gate's own checks (gatecheck.go), whether a criterion
+     * names them or not; Checking: Flint is making them now.
+     */
+    "checks": GateCheck[];
+    "checking": boolean;
+
+    /**
      * Repos has one entry per repository (one, with Repo "", for a run in
      * one repository).
      */
@@ -541,6 +626,12 @@ export class GateSummary {
         if (!("criteriaCut" in $$source)) {
             this["criteriaCut"] = 0;
         }
+        if (!("checks" in $$source)) {
+            this["checks"] = [];
+        }
+        if (!("checking" in $$source)) {
+            this["checking"] = false;
+        }
         if (!("repos" in $$source)) {
             this["repos"] = [];
         }
@@ -572,36 +663,40 @@ export class GateSummary {
     static createFrom($$source: any = {}): GateSummary {
         const $$createField1_0 = $$createType5;
         const $$createField3_0 = $$createType7;
-        const $$createField4_0 = $$createType9;
-        const $$createField5_0 = $$createType11;
+        const $$createField5_0 = $$createType9;
         const $$createField6_0 = $$createType11;
-        const $$createField7_0 = $$createType11;
-        const $$createField8_0 = $$createType11;
-        const $$createField9_0 = $$createType12;
+        const $$createField7_0 = $$createType13;
+        const $$createField8_0 = $$createType13;
+        const $$createField9_0 = $$createType13;
+        const $$createField10_0 = $$createType13;
+        const $$createField11_0 = $$createType14;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("evidence" in $$parsedSource) {
             $$parsedSource["evidence"] = $$createField1_0($$parsedSource["evidence"]);
         }
+        if ("checks" in $$parsedSource) {
+            $$parsedSource["checks"] = $$createField3_0($$parsedSource["checks"]);
+        }
         if ("repos" in $$parsedSource) {
-            $$parsedSource["repos"] = $$createField3_0($$parsedSource["repos"]);
+            $$parsedSource["repos"] = $$createField5_0($$parsedSource["repos"]);
         }
         if ("reviews" in $$parsedSource) {
-            $$parsedSource["reviews"] = $$createField4_0($$parsedSource["reviews"]);
+            $$parsedSource["reviews"] = $$createField6_0($$parsedSource["reviews"]);
         }
         if ("sentBack" in $$parsedSource) {
-            $$parsedSource["sentBack"] = $$createField5_0($$parsedSource["sentBack"]);
+            $$parsedSource["sentBack"] = $$createField7_0($$parsedSource["sentBack"]);
         }
         if ("continued" in $$parsedSource) {
-            $$parsedSource["continued"] = $$createField6_0($$parsedSource["continued"]);
+            $$parsedSource["continued"] = $$createField8_0($$parsedSource["continued"]);
         }
         if ("notRun" in $$parsedSource) {
-            $$parsedSource["notRun"] = $$createField7_0($$parsedSource["notRun"]);
+            $$parsedSource["notRun"] = $$createField9_0($$parsedSource["notRun"]);
         }
         if ("artifacts" in $$parsedSource) {
-            $$parsedSource["artifacts"] = $$createField8_0($$parsedSource["artifacts"]);
+            $$parsedSource["artifacts"] = $$createField10_0($$parsedSource["artifacts"]);
         }
         if ("cost" in $$parsedSource) {
-            $$parsedSource["cost"] = $$createField9_0($$parsedSource["cost"]);
+            $$parsedSource["cost"] = $$createField11_0($$parsedSource["cost"]);
         }
         return new GateSummary($$parsedSource as Partial<GateSummary>);
     }
@@ -711,7 +806,7 @@ export class Listing {
      * Creates a new Listing instance from a string or object.
      */
     static createFrom($$source: any = {}): Listing {
-        const $$createField0_0 = $$createType14;
+        const $$createField0_0 = $$createType16;
         const $$createField1_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("workflows" in $$parsedSource) {
@@ -779,7 +874,7 @@ export class Metrics {
      * Creates a new Metrics instance from a string or object.
      */
     static createFrom($$source: any = {}): Metrics {
-        const $$createField1_0 = $$createType16;
+        const $$createField1_0 = $$createType18;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("rows" in $$parsedSource) {
             $$parsedSource["rows"] = $$createField1_0($$parsedSource["rows"]);
@@ -955,7 +1050,7 @@ export class QuestionView {
      * Creates a new QuestionView instance from a string or object.
      */
     static createFrom($$source: any = {}): QuestionView {
-        const $$createField6_0 = $$createType18;
+        const $$createField6_0 = $$createType20;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("options" in $$parsedSource) {
             $$parsedSource["options"] = $$createField6_0($$parsedSource["options"]);
@@ -1137,7 +1232,7 @@ export class RunCost {
      * Creates a new RunCost instance from a string or object.
      */
     static createFrom($$source: any = {}): RunCost {
-        const $$createField0_0 = $$createType20;
+        const $$createField0_0 = $$createType22;
         const $$createField1_0 = $$createType0;
         const $$createField2_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
@@ -1321,11 +1416,11 @@ export class RunView {
      * Creates a new RunView instance from a string or object.
      */
     static createFrom($$source: any = {}): RunView {
-        const $$createField16_0 = $$createType22;
+        const $$createField16_0 = $$createType24;
         const $$createField17_0 = $$createType1;
-        const $$createField18_0 = $$createType24;
-        const $$createField19_0 = $$createType26;
-        const $$createField20_0 = $$createType28;
+        const $$createField18_0 = $$createType26;
+        const $$createField19_0 = $$createType28;
+        const $$createField20_0 = $$createType30;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("hold" in $$parsedSource) {
             $$parsedSource["hold"] = $$createField16_0($$parsedSource["hold"]);
@@ -1809,6 +1904,13 @@ export class StepView {
     "if": string;
 
     /**
+     * Checks are what Flint checks itself at a gate, as the workflow file
+     * writes them, and Server the run configuration that serves the requests.
+     */
+    "checks": string[];
+    "server": string;
+
+    /**
      * NotRun: in a run, the step's condition did not hold (Output says
      * why). Kept are the files its latest attempt left.
      */
@@ -1830,7 +1932,7 @@ export class StepView {
     "outputs": OutputFile[];
 
     /**
-     * Command is what a script step runs, as the folder's checkout
+     * Command is what a script step, or the server of a gate, runs, as the folder's checkout
      * resolves its run configuration ("npm run test"); CommandProblem why
      * it cannot be resolved. Set by List only (scripts.go).
      */
@@ -1902,6 +2004,12 @@ export class StepView {
         if (!("if" in $$source)) {
             this["if"] = "";
         }
+        if (!("checks" in $$source)) {
+            this["checks"] = [];
+        }
+        if (!("server" in $$source)) {
+            this["server"] = "";
+        }
         if (!("notRun" in $$source)) {
             this["notRun"] = false;
         }
@@ -1927,9 +2035,10 @@ export class StepView {
     static createFrom($$source: any = {}): StepView {
         const $$createField8_0 = $$createType1;
         const $$createField19_0 = $$createType1;
-        const $$createField22_0 = $$createType30;
-        const $$createField23_0 = $$createType32;
+        const $$createField21_0 = $$createType1;
+        const $$createField24_0 = $$createType32;
         const $$createField25_0 = $$createType34;
+        const $$createField27_0 = $$createType36;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("repos" in $$parsedSource) {
             $$parsedSource["repos"] = $$createField8_0($$parsedSource["repos"]);
@@ -1937,14 +2046,17 @@ export class StepView {
         if ("artifacts" in $$parsedSource) {
             $$parsedSource["artifacts"] = $$createField19_0($$parsedSource["artifacts"]);
         }
+        if ("checks" in $$parsedSource) {
+            $$parsedSource["checks"] = $$createField21_0($$parsedSource["checks"]);
+        }
         if ("kept" in $$parsedSource) {
-            $$parsedSource["kept"] = $$createField22_0($$parsedSource["kept"]);
+            $$parsedSource["kept"] = $$createField24_0($$parsedSource["kept"]);
         }
         if ("question" in $$parsedSource) {
-            $$parsedSource["question"] = $$createField23_0($$parsedSource["question"]);
+            $$parsedSource["question"] = $$createField25_0($$parsedSource["question"]);
         }
         if ("outputs" in $$parsedSource) {
-            $$parsedSource["outputs"] = $$createField25_0($$parsedSource["outputs"]);
+            $$parsedSource["outputs"] = $$createField27_0($$parsedSource["outputs"]);
         }
         return new StepView($$parsedSource as Partial<StepView>);
     }
@@ -2012,7 +2124,7 @@ export class WorkflowView {
      * Creates a new WorkflowView instance from a string or object.
      */
     static createFrom($$source: any = {}): WorkflowView {
-        const $$createField4_0 = $$createType26;
+        const $$createField4_0 = $$createType28;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField4_0($$parsedSource["steps"]);
@@ -2028,32 +2140,34 @@ const $$createType2 = GateOverlap.createFrom;
 const $$createType3 = $Create.Array($$createType2);
 const $$createType4 = GateEvidence.createFrom;
 const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = GateRepo.createFrom;
+const $$createType6 = GateCheck.createFrom;
 const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = GateReview.createFrom;
+const $$createType8 = GateRepo.createFrom;
 const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = GateStep.createFrom;
+const $$createType10 = GateReview.createFrom;
 const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = GateCost.createFrom;
-const $$createType13 = WorkflowView.createFrom;
-const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = StepMetrics.createFrom;
+const $$createType12 = GateStep.createFrom;
+const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = GateCost.createFrom;
+const $$createType15 = WorkflowView.createFrom;
 const $$createType16 = $Create.Array($$createType15);
-const $$createType17 = feature$0.ChatQuestionOption.createFrom;
+const $$createType17 = StepMetrics.createFrom;
 const $$createType18 = $Create.Array($$createType17);
-const $$createType19 = StepCost.createFrom;
+const $$createType19 = feature$0.ChatQuestionOption.createFrom;
 const $$createType20 = $Create.Array($$createType19);
-const $$createType21 = Hold.createFrom;
-const $$createType22 = $Create.Nullable($$createType21);
-const $$createType23 = RepoView.createFrom;
-const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = StepView.createFrom;
+const $$createType21 = StepCost.createFrom;
+const $$createType22 = $Create.Array($$createType21);
+const $$createType23 = Hold.createFrom;
+const $$createType24 = $Create.Nullable($$createType23);
+const $$createType25 = RepoView.createFrom;
 const $$createType26 = $Create.Array($$createType25);
-const $$createType27 = LogEntry.createFrom;
+const $$createType27 = StepView.createFrom;
 const $$createType28 = $Create.Array($$createType27);
-const $$createType29 = ArtifactView.createFrom;
+const $$createType29 = LogEntry.createFrom;
 const $$createType30 = $Create.Array($$createType29);
-const $$createType31 = QuestionView.createFrom;
-const $$createType32 = $Create.Nullable($$createType31);
-const $$createType33 = OutputFile.createFrom;
-const $$createType34 = $Create.Array($$createType33);
+const $$createType31 = ArtifactView.createFrom;
+const $$createType32 = $Create.Array($$createType31);
+const $$createType33 = QuestionView.createFrom;
+const $$createType34 = $Create.Nullable($$createType33);
+const $$createType35 = OutputFile.createFrom;
+const $$createType36 = $Create.Array($$createType35);

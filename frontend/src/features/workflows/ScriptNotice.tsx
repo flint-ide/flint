@@ -27,7 +27,7 @@ export function ScriptNotice({
 }) {
   const notice = scriptNotice(steps, sandbox)
   if (!notice) return leftOut ? <Alert size="inline" variant="plain" role="note">{leftOut}</Alert> : null
-  const consent = consentText(sandbox, allowed)
+  const consent = notice.sandbox && consentText(sandbox, allowed)
   return (
     <Alert size="inline" variant={notice.warn ? 'warning' : 'plain'} role="note">
       {notice.lines.map((l) => (
@@ -38,7 +38,7 @@ export function ScriptNotice({
         </span>
       ))}
       {leftOut && <span>{leftOut}</span>}
-      <span>{notice.sandbox}</span>
+      {notice.sandbox && <span>{notice.sandbox}</span>}
       {consent && <span>{consent}</span>}
       {notice.warn && (
         <span className="wf-buttons">

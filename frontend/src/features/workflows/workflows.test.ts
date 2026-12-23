@@ -441,6 +441,19 @@ describe('script steps before a run', () => {
   it('keeps a command with markup as text', () => {
     assert.equal(scriptNotice([script({ command: '<b>x</b> && echo' })], 'on')?.lines[0].command, '<b>x</b> && echo')
   })
+  it('says what a gate starts and sends', () => {
+    const gate = step({ id: 'ok', title: 'Approve', kind: 'gate', server: 'dev', command: 'node server.js', checks: ['a.http#x expects 200'] })
+    assert.deepEqual(scriptNotice([gate], 'off'), {
+      lines: [
+        { key: 'ok:0', before: 'Approve runs ', command: 'node server.js', after: ' on the code the agent wrote.' },
+        { key: 'ok:0:0', before: 'At Approve, Flint sends ', command: 'a.http#x expects 200', after: '' },
+      ],
+      sandbox: sandboxText('off'), warn: true,
+    })
+    assert.deepEqual(scriptNotice([{ ...gate, server: '', command: '' }], 'off'), {
+      lines: [{ key: 'ok:0:0', before: 'At Approve, Flint sends ', command: 'a.http#x expects 200', after: '' }], sandbox: '', warn: false,
+    })
+  })
   it('warns when the sandbox is not on', () => {
     assert.equal(scriptNotice([script()], 'off')?.warn, true)
     assert.equal(scriptNotice([script()], 'unavailable')?.warn, true)

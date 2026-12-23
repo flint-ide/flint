@@ -4511,6 +4511,12 @@ button.wf-node:focus-visible {
   margin-left: 4px;
   font-weight: 400;
 }
+.wf-evidence-again {
+  float: right;
+}
+.wf-evidence-answer {
+  flex-basis: 100%;
+}
 .wf-evidence-rows {
   display: flex;
   flex-direction: column;

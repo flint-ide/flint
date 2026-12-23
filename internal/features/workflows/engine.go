@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"flint/internal/feature"
+	"flint/internal/httpfile"
 )
 
 // EventChanged is emitted after a run was added, changed or removed; its
@@ -87,6 +88,11 @@ type engine struct {
 	// In memory only: chats do not outlive Flint.
 	chats map[string][]string
 
+	// client sends the requests of a gate's checks; checking are the gates
+	// whose checks are made now, by run id (gatecheck.go).
+	client   *httpfile.Client
+	checking map[string]*gateVisit
+
 	// waiting runs the user's command when a run starts waiting for them
 	// (waithook.go).
 	waiting *waitHook
@@ -120,6 +126,9 @@ func newEngine(h feature.Host) *engine {
 		execs:  map[string][]execution{},
 		timers: map[string]resumeTimer{},
 		chats:  map[string][]string{},
+
+		client:   httpfile.NewClient(),
+		checking: map[string]*gateVisit{},
 
 		waiting:      newWaitHook(),
 		changedPaths: gitChangedPaths,
@@ -213,6 +222,10 @@ func (e *engine) change(id string, fn func(Run) (Run, error)) (Run, error) {
 	started, from := false, next.Exec
 	if _, ok := next.Next(); ok && next.Task != "" && !e.closed {
 		next, started = next.Started(now), true
+	}
+	if v := e.checking[id]; v != nil && (!atGate(next) || next.Current != prev.Current) {
+		v.cancel()
+		delete(e.checking, id)
 	}
 	runs := slices.Clone(e.runs)
 	runs[i] = next

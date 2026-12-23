@@ -31,6 +31,10 @@ type GateSummary struct {
 	// past MaxCriteria, which are not listed.
 	Evidence    []GateEvidence `json:"evidence"`
 	CriteriaCut int            `json:"criteriaCut"`
+	// Checks are the gate's own checks (gatecheck.go), whether a criterion
+	// names them or not; Checking: Flint is making them now.
+	Checks   []GateCheck `json:"checks"`
+	Checking bool        `json:"checking"`
 	// Repos has one entry per repository (one, with Repo "", for a run in
 	// one repository).
 	Repos []GateRepo `json:"repos"`
@@ -132,7 +136,9 @@ func (a *API) GateSummary(id string) (GateSummary, error) {
 	ctx, cancel := a.ctx(requestTimeout)
 	defer cancel()
 	s := gateSummary(r, a.gateRepos(ctx, r), runCost(r, a.runUsage(r)))
-	s.Evidence, s.CriteriaCut = a.evidence(ctx, r), r.CriteriaCut
+	s.Checking = a.engine.checkingNow(r.ID)
+	s.Evidence, s.Checks = a.evidence(ctx, r)
+	s.CriteriaCut = r.CriteriaCut
 	return s, nil
 }
 
@@ -177,7 +183,7 @@ func gateRepo(name, task string, c feature.ChangedFiles, err error) GateRepo {
 // Only the steps before the gate count: those after it have not run.
 func gateSummary(r Run, repos []GateRepo, cost RunCost) GateSummary {
 	s := GateSummary{
-		Evidence: []GateEvidence{}, Repos: repos, Reviews: []GateReview{}, SentBack: []GateStep{}, Continued: []GateStep{}, NotRun: []GateStep{}, Artifacts: []GateStep{},
+		Evidence: []GateEvidence{}, Checks: []GateCheck{}, Repos: repos, Reviews: []GateReview{}, SentBack: []GateStep{}, Continued: []GateStep{}, NotRun: []GateStep{}, Artifacts: []GateStep{},
 		Cost: GateCost{Total: cost.Total, Estimated: cost.Estimated, Unpriced: cost.Unpriced, Partial: cost.Partial},
 	}
 	if r.valid() {

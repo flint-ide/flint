@@ -159,9 +159,12 @@ func restarted(r Run, now int64) Run {
 // no step starts (change, track).
 func (e *engine) close() {
 	e.mu.Lock()
-	execs, timers := e.execs, e.timers
-	e.execs, e.timers, e.closed = map[string][]execution{}, map[string]resumeTimer{}, true
+	execs, timers, checking := e.execs, e.timers, e.checking
+	e.execs, e.timers, e.checking, e.closed = map[string][]execution{}, map[string]resumeTimer{}, map[string]*gateVisit{}, true
 	e.mu.Unlock()
+	for _, v := range checking {
+		v.cancel()
+	}
 	for _, list := range execs {
 		for _, x := range list {
 			x.cancel()

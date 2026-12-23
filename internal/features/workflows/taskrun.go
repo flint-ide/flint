@@ -72,7 +72,7 @@ func (c checkedRun) stepCheckout(s Step) string {
 func (c checkedRun) scriptCheckouts() []string {
 	var out []string
 	for _, s := range c.steps {
-		if s.Kind != KindScript {
+		if s.runs() == "" {
 			continue
 		}
 		if co := c.stepCheckout(s); !slices.Contains(out, co) {
@@ -115,7 +115,7 @@ func (a *API) checkRun(req runRequest) (checkedRun, error) {
 	// Script steps that would be sandboxed where there is no sandbox to ask
 	// for, and the user has not allowed them without one: refused as a
 	// whole, before a run exists, with the way to allow them (Windows).
-	if slices.ContainsFunc(steps, func(s Step) bool { return s.Kind == KindScript }) {
+	if slices.ContainsFunc(steps, func(s Step) bool { return s.runs() != "" }) {
 		if state, why := a.sandboxStateWhy(); state == SandboxUnavailable && why != "" {
 			return checkedRun{}, errors.New(why)
 		}
@@ -228,7 +228,7 @@ func (a *API) planRun(req runRequest) (checkedRun, string, error) {
 		id = e.newID()
 	}
 	now := e.now()
-	r := NewRun(id, c.workflow.Name, c.steps, c.desc, c.agent, c.checkout, now)
+	r := NewRun(id, c.workflow.Name, a.withSums(c), c.desc, c.agent, c.checkout, now)
 	for _, cr := range c.repos {
 		r.Repos = append(r.Repos, RunRepo{Name: cr.name, Dir: cr.checkout})
 	}

@@ -45,6 +45,46 @@ func (a *API) humanCommand(path, summary, help string, d decision, fn func(id st
 	}
 }
 
+// checkGateCommand is Check again of the gate summary: whoever runs it,
+// Flint asks first, with what a run added or changed spelled out.
+func (a *API) checkGateCommand() cli.Command {
+	return cli.Command{
+		Path: "run evidence", Summary: "Make the checks of the approval the run waits at again", Kind: cli.Acts, Args: []cli.Arg{{Name: "run", Max: 64}},
+		Help:  "Sends the gate's requests once more and shows the run. Only you can: agents cannot run this command.",
+		Human: true, Waits: true,
+		Ask: func(_ context.Context, c *cli.Call) (cli.Question, error) {
+			r, plans, err := a.atChecks(c.Arg(0))
+			if err != nil {
+				return cli.Question{}, err
+			}
+			message, sums := askChecks(plans)
+			if message == "" {
+				message = "Flint sends the requests of this approval again."
+			}
+			return cli.Question{
+				Title: "Make the checks again?", OK: "Check",
+				Message: fmt.Sprintf("Run: %s\nStep: %s\n\n%s", cut(r.Title, maxRunTitle), r.title(r.Current), message),
+				Key:     strings.Join(append([]string{r.ID, fmt.Sprint(r.Current, r.Exec)}, sums...), "/"),
+			}, nil
+		},
+		Run: func(ctx context.Context, c *cli.Call) (cli.Result, error) {
+			id := c.Arg(0)
+			r, plans, err := a.atChecks(id)
+			if err != nil {
+				return cli.Result{}, err
+			}
+			_, sums := askChecks(plans) // what the question's Key held
+			if !a.engine.startChecks(r, sums) {
+				return cli.Result{}, errNotAtGate
+			}
+			if _, err := a.engine.waitRun(ctx, id, func(Run) bool { return a.engine.checking[id] == nil }); err != nil {
+				return cli.Result{}, err
+			}
+			return a.runShow(ctx, c)
+		},
+	}
+}
+
 // question describes deciding d on run id now, or says why it cannot be
 // decided.
 func (a *API) question(id string, d decision) (cli.Question, error) {

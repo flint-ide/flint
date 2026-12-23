@@ -99,7 +99,7 @@ type Host struct {
 	stopped      []string
 	runResults   map[string]runScript
 	runs         []RunCall
-	onRun        map[string]func()
+	onRun        map[string]func(context.Context)
 	// launches answer RunLaunch, by checkout and name; sandbox answers
 	// ScriptSandbox.
 	launches map[string]feature.RunLaunch
@@ -1182,11 +1182,11 @@ func (h *Host) RunConfiguration(ctx context.Context, taskID, name string, opts f
 	h.runs = append(h.runs, call)
 	if fn := h.onRun[name]; fn != nil {
 		h.mu.Unlock()
-		fn()
+		fn(ctx)
 		h.mu.Lock()
 	}
 	if err := ctx.Err(); err != nil {
-		return feature.RunResult{}, err
+		return feature.RunResult{Changed: h.runResults[name].res.Changed}, err
 	}
 	if _, ok := h.tasks[taskID]; !ok {
 		return feature.RunResult{}, fmt.Errorf("no agent task %s (it was removed)", taskID)
@@ -1236,10 +1236,16 @@ func (h *Host) SetRunResult(name string, res feature.RunResult, err error) {
 
 // OnRun makes fn what the configuration name does while it runs.
 func (h *Host) OnRun(name string, fn func()) {
+	h.OnRunUntil(name, func(context.Context) { fn() })
+}
+
+// OnRunUntil is OnRun for a configuration that runs until it is stopped: fn
+// returns when its context ends.
+func (h *Host) OnRunUntil(name string, fn func(context.Context)) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.onRun == nil {
-		h.onRun = map[string]func(){}
+		h.onRun = map[string]func(context.Context){}
 	}
 	h.onRun[name] = fn
 }

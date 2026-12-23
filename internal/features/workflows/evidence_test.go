@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -129,7 +130,7 @@ func TestEvidenceRow(t *testing.T) {
 			if c.read != nil {
 				read = c.read
 			}
-			rows := evidenceRows(r, read)
+			rows := evidenceRows(r, false, read)
 			i := 0
 			if rows[0].Criterion != 1 {
 				i = 1
@@ -158,7 +159,7 @@ func TestEvidenceRowsOrderAndReporter(t *testing.T) {
 	r.Records[1].Evidence = []Evidence{{1, "step", "test"}, {3, "step", "test"}}
 	r.Records[2].Code = &CodeState{Note: "files changed while it ran: x"}
 	r.Records[1].Evidence[0].Text = "lint"
-	rows := evidenceRows(r, func(int, string) (codeRead, error) { return nowCode, nil })
+	rows := evidenceRows(r, false, func(int, string) (codeRead, error) { return nowCode, nil })
 	var got []string
 	for _, g := range rows {
 		got = append(got, g.Text+" "+g.State+" "+g.By)
@@ -174,7 +175,7 @@ func TestEvidenceRowsOrderAndReporter(t *testing.T) {
 		r := evidenceRun()
 		r.Records[1].Evidence = []Evidence{{1, "step", "test"}}
 		mutate(&r.Records[1])
-		if rows := evidenceRows(r, nil); rows[0].State != EvidenceMissing || rows[0].Detail != "No step said what shows this." {
+		if rows := evidenceRows(r, false, nil); rows[0].State != EvidenceMissing || rows[0].Detail != "No step said what shows this." {
 			t.Errorf("row %+v", rows[0])
 		}
 	}
@@ -226,6 +227,12 @@ func TestCriteriaBlock(t *testing.T) {
 	noScript.Steps = []Step{{ID: "do", Title: "Do", Kind: KindAgent}, {ID: "ok", Title: "OK", Kind: KindGate}}
 	if b := criteriaBlock(noScript, 0); strings.Contains(b, "step <id>") || strings.Contains(b, "file <path>") || !strings.Contains(b, "claim <one line>") {
 		t.Errorf("a workflow without scripts: %s", b)
+	}
+	checks := noScript
+	checks.Steps = append([]Step{}, noScript.Steps...)
+	checks.Steps[1].Checks = []Check{{ID: "limit", File: "a.http", Name: "Limit", Expect: []Expectation{{What: expectStatus, Op: opIs, Value: "429"}}}}
+	if b := criteriaBlock(checks, 0); !strings.Contains(b, "EVIDENCE <number>: check <id>") || !strings.Contains(b, "\n  - limit: a.http#Limit expects 429\n") {
+		t.Errorf("a gate with a check: %s", b)
 	}
 	forged := r
 	forged.Criteria = []string{promptStep}
@@ -305,7 +312,7 @@ Acceptance criteria (2 missing, 1 claimed by the agent, 1 checked by Flint):
   [checked by Flint] 1. a
       Test passed on the code as it is now. Chosen by Implement.
   2 more not listed: a run follows at most 20 criteria.
-  Flint checks that a step passed on this code, not that the step shows the criterion.
+  Flint checks what a step or a check gave on this code, not that it shows the criterion.
 `
 	if got != want {
 		t.Errorf("got %s", got)
@@ -318,7 +325,7 @@ func TestEvidenceAcrossRepositories(t *testing.T) {
 	r.Repos = []RunRepo{{Name: "api", Task: "t-api"}, {Name: "web", Task: "t-web"}}
 	r.Steps[2].Repo, r.Steps[3].Repo = "api", "web"
 	r.Records[1].Evidence = []Evidence{{1, "step", "test"}, {2, "step", "lint"}}
-	rows := evidenceRows(r, func(m int, _ string) (codeRead, error) {
+	rows := evidenceRows(r, false, func(m int, _ string) (codeRead, error) {
 		if r.workTask(m) == "t-web" {
 			return codeRead{base: nowCode.base}, nil
 		}
@@ -334,6 +341,30 @@ func TestEvidenceAcrossRepositories(t *testing.T) {
 }
 
 // The code of one repository is read once, however many rows ask.
+// Which gate a named check is looked up in, and what it says there.
+func TestEvidenceNamesACheck(t *testing.T) {
+	check := func(name string) []Check { return []Check{{ID: name, Name: name, Kind: checkRequest}} }
+	r := evidenceRun()
+	r.Steps = append([]Step{}, r.Steps...)
+	r.Steps[5].Checks, r.Steps[5].Server = check("limit"), "dev"
+	r.Steps[6] = Step{ID: "last", Title: "Last", Kind: KindGate, Checks: append(check("limit"), check("later")...)}
+	r.Records[5].Checks = []CheckResult{{ID: "limit", Served: true, Code: r.Records[2].Code}}
+	now := func(int, string) (codeRead, error) { return nowCode, nil }
+	for _, c := range []struct{ text, state, detail string }{
+		{"limit", EvidenceChecked, "dev answered as expected on the code as it is now. Chosen by Implement."},
+		{"Limit", EvidenceChecked, "dev answered as expected on the code as it is now. Chosen by Implement."},
+		{"later", EvidenceMissing, "Implement names later, which Flint checks at a later approval."},
+		{"none", EvidenceMissing, `Implement names "none", which is not a check of this run.`},
+	} {
+		r.Records[1].Evidence = []Evidence{{Criterion: 1, Kind: evidenceCheck, Text: c.text}}
+		rows := evidenceRows(r, false, now)
+		g := rows[slices.IndexFunc(rows, func(g GateEvidence) bool { return g.Criterion == 1 })]
+		if g.State != c.state || g.Detail != c.detail {
+			t.Errorf("%s: %s, %s", c.text, g.State, g.Detail)
+		}
+	}
+}
+
 func TestGateEvidenceReadsOnce(t *testing.T) {
 	f := newFixture(t)
 	r := evidenceRun()
@@ -347,7 +378,7 @@ func TestGateEvidenceReadsOnce(t *testing.T) {
 		}
 		return nowCode, nil
 	}
-	if rows := f.api.evidence(t.Context(), r); reads != 1 || rows[0].State != EvidenceChecked || rows[1].State != EvidenceChecked {
+	if rows, _ := f.api.evidence(t.Context(), r); reads != 1 || rows[0].State != EvidenceChecked || rows[1].State != EvidenceChecked {
 		t.Errorf("%d reads, rows %+v", reads, rows)
 	}
 }

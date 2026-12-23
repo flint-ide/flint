@@ -385,6 +385,17 @@ const CALLS: Record<string, (id: string) => Promise<void>> = {
   },
 }
 
+/** Makes the checks of the gate a run waits at again; Go asks natively first for what the run added or changed. */
+export async function checkGate(id: string): Promise<void> {
+  await withBusy(id, async () => {
+    try {
+      await API.CheckGate(id)
+    } catch (err) {
+      showToast(errorMessage(err), 'error')
+    }
+  })
+}
+
 /**
  * Does what a button of a run says: asks first when the action ends or overrides something, then calls Go,
  * whose refusal is shown as it is. Send back… opens its dialog instead. Removing a run closes its tab.
@@ -545,7 +556,7 @@ export function followGateSummary(runId: string, onRead: (summary: GateSummaryIn
       (s) => {
         if (done || mine !== seq) return
         const summary = s as GateSummaryInfo
-        checked = summary.evidence.some((e) => evidenceState(e.state) === 'checked')
+        checked = [...summary.evidence, ...summary.checks].some((e) => evidenceState(e.state) === 'checked')
         onRead(summary, '')
       },
       (e) => !done && mine === seq && onRead(null, errorMessage(e)),

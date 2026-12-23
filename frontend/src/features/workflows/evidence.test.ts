@@ -1,9 +1,9 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { evidenceCounts, evidenceState, evidenceTargets, EVIDENCE_STATES, type GateEvidenceInfo } from './evidence'
+import { checkAgainLabel, evidenceCounts, evidenceState, evidenceTargets, EVIDENCE_STATES, otherChecks, type GateCheckInfo, type GateEvidenceInfo } from './evidence'
 
 const row = (over: Partial<GateEvidenceInfo> = {}): GateEvidenceInfo => ({
-  criterion: 1, text: 'It works', state: 'checked', detail: '', claim: '', by: 'Implement', index: 2, task: 't1', ...over,
+  criterion: 1, text: 'It works', state: 'checked', detail: '', claim: '', by: 'Implement', index: 2, task: 't1', check: '', answer: '', ...over,
 })
 
 describe('evidence at a gate', () => {
@@ -25,5 +25,14 @@ describe('evidence at a gate', () => {
     assert.deepEqual(evidenceTargets(row({ state: 'stale' })), [step, changes])
     assert.deepEqual(evidenceTargets(row({ state: 'claimed' })), [step, changes])
     assert.deepEqual(evidenceTargets(row({ state: 'missing', index: -1 })), [changes])
+    assert.deepEqual(evidenceTargets(row({ check: 'limit' })), [])
+  })
+
+  it('lists the checks no criterion names, and says when Flint asks first', () => {
+    const check = (id: string, asks = false): GateCheckInfo => ({ id, title: id, expects: 'expects 200', file: 'a.http', state: 'missing', detail: '', answer: '', asks })
+    assert.deepEqual(otherChecks([check('a'), check('b')], [row({ check: 'b' }), row()]).map((c) => c.id), ['a'])
+    assert.equal(checkAgainLabel([check('a')], false), 'Check again')
+    assert.equal(checkAgainLabel([check('a'), check('b', true)], false), 'Check again…')
+    assert.equal(checkAgainLabel([check('a', true)], true), 'Checking…')
   })
 })

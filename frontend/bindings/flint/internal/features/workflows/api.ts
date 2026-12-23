@@ -46,6 +46,15 @@ export function Artifact(id: string, step: string, path: string): $CancellablePr
 }
 
 /**
+ * CheckGate makes the checks of the gate run id waits at again. For what the
+ * run added or changed since it started, Flint asks first, in a native
+ * dialog that shows it; a no leaves only those out.
+ */
+export function CheckGate(id: string): $CancellablePromise<void> {
+    return $Call.ByID(3222244600, id);
+}
+
+/**
  * CoordinatePrompt builds the prompt that asks an agent to coordinate
  * workflow runs for goal in the workspace folder dir: read the project when
  * there is one, list the workflows, start runs for the goal, wait for them,

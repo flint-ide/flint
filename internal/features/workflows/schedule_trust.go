@@ -92,10 +92,13 @@ func (a *API) fingerprint(sc Schedule) (string, error) {
 		if len(st.Repos) > 0 || st.Repo != "" {
 			field(append([]string{"step-repos", st.Repo}, st.Repos...)...)
 		}
-		if st.Kind != KindScript {
+		for _, c := range st.Checks {
+			field("check", c.Kind, c.File, c.Name, c.expects(), st.Environment, a.checkSum(repo.Root, st, c))
+		}
+		if st.runs() == "" {
 			continue
 		}
-		l, err := a.host.RunLaunch(repo.Root, st.Run)
+		l, err := a.host.RunLaunch(repo.Root, st.runs())
 		if err != nil {
 			return "", fmt.Errorf("the step %q: %w", st.Title, err)
 		}

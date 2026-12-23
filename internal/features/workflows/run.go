@@ -101,6 +101,9 @@ type Record struct {
 	// (codestate.go).
 	Evidence []Evidence `json:"evidence,omitempty"`
 	Code     *CodeState `json:"code,omitempty"`
+	// Checks are what Flint's checks at a gate gave, since the run last
+	// reached it (gatecheck.go).
+	Checks []CheckResult `json:"checks,omitempty"`
 	// Restarts counts how many times this attempt's chat was continued
 	// after Flint restarted (Continuing); a new attempt starts at 0.
 	Restarts int `json:"restarts,omitempty"`
@@ -359,6 +362,7 @@ func (r Run) Started(now int64) Run {
 	r = r.clone()
 	if r.Steps[r.Current].Kind == KindGate {
 		r.State = StateWaiting
+		r.Records[r.Current].Checks = nil
 		return r.logged(now, r.Current, "Waiting for your approval: "+r.title(r.Current))
 	}
 	if r.grouped() {

@@ -102,6 +102,10 @@ type StepView struct {
 	Parallel  string   `json:"parallel"`
 	Artifacts []string `json:"artifacts"`
 	If        string   `json:"if"`
+	// Checks are what Flint checks itself at a gate, as the workflow file
+	// writes them, and Server the run configuration that serves the requests.
+	Checks []string `json:"checks"`
+	Server string   `json:"server"`
 	// NotRun: in a run, the step's condition did not hold (Output says
 	// why). Kept are the files its latest attempt left.
 	NotRun bool           `json:"notRun"`
@@ -114,7 +118,7 @@ type StepView struct {
 	// kept (API.StepOutput reads it), oldest first.
 	Failures string       `json:"failures"`
 	Outputs  []OutputFile `json:"outputs"`
-	// Command is what a script step runs, as the folder's checkout
+	// Command is what a script step, or the server of a gate, runs, as the folder's checkout
 	// resolves its run configuration ("npm run test"); CommandProblem why
 	// it cannot be resolved. Set by List only (scripts.go).
 	Command        string `json:"command,omitempty"`
@@ -216,7 +220,10 @@ func stepView(s Step, steps []Step) StepView {
 	v := StepView{
 		ID: s.ID, Title: s.Title, Kind: string(s.Kind), Agent: s.Agent, Run: s.Run, OnFail: s.OnFail, Text: s.Text, Model: s.Model,
 		Parallel: s.Parallel, Artifacts: slices.Clone(s.Artifacts), Kept: []ArtifactView{}, Outputs: []OutputFile{},
-		Repos: slices.Clone(s.stepRepoNames()),
+		Repos: slices.Clone(s.stepRepoNames()), Checks: []string{}, Server: s.Server,
+	}
+	for _, c := range s.Checks {
+		v.Checks = append(v.Checks, c.String())
 	}
 	if v.Repos == nil {
 		v.Repos = []string{}

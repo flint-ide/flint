@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@flint-ide/ui'
 import { GateEvidence } from './GateEvidence'
 import { gateLines, gateTargetLabel, type GateSummaryInfo, type GateTarget } from './gate'
-import { followGateSummary, showTaskChanges } from './store'
+import { checkGate, followGateSummary, showTaskChanges } from './store'
 import type { RunInfo } from './workflows'
 
 /**
@@ -26,7 +26,7 @@ export function GateSummary({ run, active, onStep }: { run: RunInfo; active: boo
       <div className="wf-pane-head">What you are approving</div>
       {error && <p className="wf-prose muted">This summary could not be read: {error}</p>}
       {!error && !summary && <p className="wf-prose muted">Reading the changes…</p>}
-      {summary && summary.evidence.length > 0 && <GateEvidence rows={summary.evidence} cut={summary.criteriaCut} onOpen={open} />}
+      {summary && <GateEvidence summary={summary} onOpen={open} onCheck={() => void checkGate(run.id)} />}
       {summary && (
         <ul className="wf-gate-lines">
           {gateLines(summary).map((l) => (

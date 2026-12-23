@@ -214,11 +214,21 @@ export function Saved(path: string): $CancellablePromise<void> {
 }
 
 /**
+ * SemanticTokens returns the tokens of a range (the lines the editor shows),
+ * nil when the document's server offers none. Cancelled like InlayHints.
+ */
+export function SemanticTokens(path: string, rng: lsp$0.Range): $CancellablePromise<lsp$0.SemanticTokens | null> {
+    return $Call.ByID(1521308661, path, rng).then(($result: any) => {
+        return $$createType19($result);
+    });
+}
+
+/**
  * SignatureHelp describes the call around a position.
  */
 export function SignatureHelp(path: string, line: number, character: number): $CancellablePromise<lsp$0.SignatureHelp> {
     return $Call.ByID(1280627696, path, line, character).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType20($result);
     });
 }
 
@@ -227,7 +237,7 @@ export function SignatureHelp(path: string, line: number, character: number): $C
  */
 export function SignatureTriggers(path: string): $CancellablePromise<string[]> {
     return $Call.ByID(208068234, path).then(($result: any) => {
-        return $$createType19($result);
+        return $$createType21($result);
     });
 }
 
@@ -236,7 +246,7 @@ export function SignatureTriggers(path: string): $CancellablePromise<string[]> {
  */
 export function Statuses(): $CancellablePromise<lsp$0.Status[]> {
     return $Call.ByID(211971877).then(($result: any) => {
-        return $$createType20($result);
+        return $$createType22($result);
     });
 }
 
@@ -262,7 +272,7 @@ export function TypeDefinition(path: string, line: number, character: number): $
  */
 export function WorkspaceSymbols(query: string): $CancellablePromise<lsp$0.WorkspaceSymbol[]> {
     return $Call.ByID(1146387065, query).then(($result: any) => {
-        return $$createType22($result);
+        return $$createType24($result);
     });
 }
 
@@ -285,8 +295,10 @@ const $$createType14 = $Create.Array($$createType13);
 const $$createType15 = lsp$0.LanguageInfo.createFrom;
 const $$createType16 = $Create.Array($$createType15);
 const $$createType17 = lsp$0.RenameTarget.createFrom;
-const $$createType18 = lsp$0.SignatureHelp.createFrom;
-const $$createType19 = $Create.Array($Create.Any);
-const $$createType20 = $Create.Array($$createType8);
-const $$createType21 = lsp$0.WorkspaceSymbol.createFrom;
-const $$createType22 = $Create.Array($$createType21);
+const $$createType18 = lsp$0.SemanticTokens.createFrom;
+const $$createType19 = $Create.Nullable($$createType18);
+const $$createType20 = lsp$0.SignatureHelp.createFrom;
+const $$createType21 = $Create.Array($Create.Any);
+const $$createType22 = $Create.Array($$createType8);
+const $$createType23 = lsp$0.WorkspaceSymbol.createFrom;
+const $$createType24 = $Create.Array($$createType23);

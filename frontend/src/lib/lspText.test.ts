@@ -1,7 +1,7 @@
 import { it as test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Text } from '@codemirror/state'
-import { editSummary, editsToChanges, filterSymbols, fromLsp, linesToAsk, signatureParts, sortCodeActions, symbolKindName, toLsp } from './lspText'
+import { editSummary, editsToChanges, filterSymbols, fromLsp, linesToAsk, signatureParts, sortCodeActions, symbolKindName, toLsp, tokenRanges } from './lspText'
 
 const doc = Text.of(['func main() {', '\tprintln("hi")', '}'])
 const range = (l1: number, c1: number, l2: number, c2: number) => ({ start: { line: l1, character: c1 }, end: { line: l2, character: c2 } })
@@ -26,6 +26,16 @@ test('a server is asked for whole lines around the viewport', () => {
   assert.deepEqual(lines(1, 30), [1, 70])
   assert.deepEqual(lines(190, 200), [150, 200])
   assert.deepEqual(linesToAsk(Text.empty, { from: 0, to: 0 }), { from: 0, to: 0 })
+})
+
+test('semantic tokens become ranges inside their lines', () => {
+  // `main` and `println`; a token past its line's end is cut, one outside the text dropped.
+  const data = [0, 5, 4, 1, 1, 1, 7, 0, 1, 12, 99, 2, 2, 5, 3, 0, 7, 0, 3, 0]
+  assert.deepEqual(
+    tokenRanges(doc, data).map((t) => [doc.sliceString(t.from, t.to), t.style]),
+    [['main', 1], ['println', 0], ['")', 2]],
+  )
+  assert.deepEqual(tokenRanges(doc, []), [])
 })
 
 test('edits become changes against the current document', () => {

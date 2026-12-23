@@ -41,9 +41,12 @@ func runFakeServer() {
 			switch os.Getenv("FLINT_FAKE_LSP") {
 			case "bare", "dynamic":
 				return raw(`{"capabilities":{}}`)
+			case "delta": // tokens of whole documents only
+				return raw(`{"capabilities":{"semanticTokensProvider":{"legend":{"tokenTypes":["function","variable","type"]},"full":{"delta":true}}}}`)
 			}
 			return raw(`{"capabilities":{
 				"inlayHintProvider":{"resolveProvider":true},
+				"semanticTokensProvider":{"legend":{"tokenTypes":["function","variable","type"]},"range":{},"full":true},
 				"renameProvider":{"prepareProvider":true},
 				"codeActionProvider":{"resolveProvider":true},
 				"documentFormattingProvider":true,

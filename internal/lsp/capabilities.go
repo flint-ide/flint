@@ -25,6 +25,7 @@ var methodCapability = map[string]string{
 	"textDocument/implementation": "implementationProvider",
 	"textDocument/inlayHint":      "inlayHintProvider",
 	"textDocument/rename":         "renameProvider",
+	"textDocument/semanticTokens": "semanticTokensProvider",
 	"textDocument/signatureHelp":  "signatureHelpProvider",
 	"textDocument/typeDefinition": "typeDefinitionProvider",
 	"workspace/executeCommand":    "executeCommandProvider",
@@ -34,7 +35,8 @@ var methodCapability = map[string]string{
 // refreshKind is what the editor asks for again when a capability appears or
 // goes away.
 var refreshKind = map[string]string{
-	"inlayHintProvider": KindInlayHints,
+	"inlayHintProvider":      KindInlayHints,
+	"semanticTokensProvider": KindSemanticTokens,
 }
 
 // register handles client/registerCapability.

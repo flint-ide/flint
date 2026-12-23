@@ -1,15 +1,15 @@
 // What the editor draws by itself from a language server's answers (inlay
-// hints, …): one view plugin asks for the lines around the viewport and draws
+// hints, semantic colors): one view plugin asks for the lines around the viewport and draws
 // the answer. It never holds up typing or scrolling: requests start after a
 // pause, only for an editor that is shown, and an answer for a text that has
 // changed since is dropped. Between answers what is drawn moves with the text.
-import { StateEffect, StateField, type Extension, type Text } from '@codemirror/state'
+import { Prec, StateEffect, StateField, type Extension, type Text } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view'
 import type { lsp } from '../wails/models'
 import { useSettings } from '../store/settings'
 import type { EditorSettings } from './settings'
 import type { LspClient } from './lspClient'
-import { fromLsp, linesToAsk, toLsp } from './lspText'
+import { fromLsp, linesToAsk, toLsp, tokenRanges } from './lspText'
 
 /** The pause in typing before asking again, and the shortest time between two requests of one scroll. */
 const TYPING_MS = 350
@@ -19,10 +19,10 @@ interface Drawing<T> {
   /** The kind Go names in lsp:refresh. */
   kind: string
   /** The editor setting that turns it on. */
-  setting: 'inlayHints'
+  setting: 'inlayHints' | 'semanticHighlighting'
   /** The answer for a range; null when the server has none to give (it is asked again once it says so). */
-  load: (range: lsp.Range) => Promise<T[] | null>
-  draw: (doc: Text, items: readonly T[]) => DecorationSet
+  load: (range: lsp.Range) => Promise<T | null>
+  draw: (doc: Text, answer: T) => DecorationSet
 }
 
 /** Asks for one kind of answer and draws it; `flush` sends pending edits first. */
@@ -101,10 +101,10 @@ function drawing<T>(client: LspClient, flush: (view: EditorView) => Promise<unkn
         const seq = ++this.seq
         const doc = view.state.doc
         const range = linesToAsk(doc, view.viewport)
-        let items: T[] | null
+        let answer: T | null
         try {
           await flush(view)
-          items = await d.load({ start: toLsp(doc, range.from), end: toLsp(doc, range.to) })
+          answer = await d.load({ start: toLsp(doc, range.from), end: toLsp(doc, range.to) })
         } catch {
           // Not ready, or it failed: what is drawn stays, and the next edit or refresh asks again.
           if (seq === this.seq && view.state.doc === doc) this.covered = range
@@ -112,8 +112,8 @@ function drawing<T>(client: LspClient, flush: (view: EditorView) => Promise<unkn
         }
         if (seq !== this.seq || view.state.doc !== doc || !this.on) return
         this.covered = range
-        this.idle = items === null
-        this.show(items?.length ? d.draw(doc, items) : Decoration.none)
+        this.idle = answer === null
+        this.show(answer === null ? Decoration.none : d.draw(doc, answer))
       }
       clear() {
         this.seq++
@@ -187,9 +187,25 @@ function drawHints(doc: Text, hints: readonly lsp.InlayHint[], tooltip: (id: num
   )
 }
 
+const TOKEN_MARKS = new Map<string, Decoration>()
+
+/** The mark of a syntax color (Go: tokenStyles). */
+function tokenMark(style: string): Decoration {
+  let mark = TOKEN_MARKS.get(style)
+  if (!mark) TOKEN_MARKS.set(style, (mark = Decoration.mark({ class: `cm-lsp-token-${style}` })))
+  return mark
+}
+
+function drawTokens(doc: Text, { styles, data }: lsp.SemanticTokens): DecorationSet {
+  return Decoration.set(
+    tokenRanges(doc, data ?? []).map((t) => tokenMark(styles![t.style]).range(t.from, t.to)),
+    true,
+  )
+}
+
 /** Everything the client's server can draw by itself; nothing for a client that lacks the requests. */
 export function lspDrawings(client: LspClient, flush: (view: EditorView) => Promise<unknown>): Extension {
-  const { inlayHints, inlayHintTooltip } = client
+  const { inlayHints, inlayHintTooltip, semanticTokens } = client
   return [
     inlayHints
       ? drawing(client, flush, {
@@ -198,6 +214,10 @@ export function lspDrawings(client: LspClient, flush: (view: EditorView) => Prom
           load: inlayHints,
           draw: (doc, hints) => drawHints(doc, hints, inlayHintTooltip ?? (async () => '')),
         })
+      : [],
+    semanticTokens
+      ? // Marks of the highest precedence are innermost, so their color wins over the grammar's.
+        Prec.highest(drawing(client, flush, { kind: 'semanticTokens', setting: 'semanticHighlighting', load: semanticTokens, draw: drawTokens }))
       : [],
   ]
 }

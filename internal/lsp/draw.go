@@ -11,7 +11,8 @@ import (
 // Kinds of what the editor draws by itself from a server's answers, for the
 // lines the user sees. They also name what a Refresh is about.
 const (
-	KindInlayHints = "inlayHint"
+	KindInlayHints     = "inlayHint"
+	KindSemanticTokens = "semanticTokens"
 )
 
 // Refresh says that the answers of a kind from a language's server in a

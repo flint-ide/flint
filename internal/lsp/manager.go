@@ -50,6 +50,7 @@ type document struct {
 	// drawing are the requests in flight for what the editor draws by itself,
 	// by kind (see Manager.draw).
 	drawing map[string]*drawRequest
+	tokens  *fullTokens // nil unless the server can't be asked for a range
 }
 
 // Manager starts servers lazily (on the first opened file of a language) and keeps
@@ -595,6 +596,14 @@ func (m *Manager) diagnostics(path string, diags []Diagnostic) {
 
 // refresh tells the editor that answers of a kind from k's server are out of date.
 func (m *Manager) refresh(k key, kind string) {
+	m.mu.Lock()
+	for _, d := range m.docs {
+		if d.key == k && kind == KindSemanticTokens && d.tokens != nil {
+			// Not changed in place: a request may be reading them.
+			d.tokens = &fullTokens{srv: d.tokens.srv, resultID: d.tokens.resultID, data: d.tokens.data}
+		}
+	}
+	m.mu.Unlock()
 	if m.OnRefresh != nil {
 		m.OnRefresh(Refresh{Language: k.language, Root: k.root, Kind: kind})
 	}

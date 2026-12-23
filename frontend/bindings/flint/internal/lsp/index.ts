@@ -14,6 +14,7 @@ export {
     Position,
     Range,
     RenameTarget,
+    SemanticTokens,
     Signature,
     SignatureHelp,
     Status,

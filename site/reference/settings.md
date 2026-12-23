@@ -33,7 +33,8 @@ The file is readable only by your user. It never contains secrets: database pass
     "vimMode": false,
     "formatOnSave": false,
     "organizeImportsOnSave": false,
-    "inlayHints": false
+    "inlayHints": false,
+    "semanticHighlighting": true
   },
   "terminal": {
     "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
@@ -160,6 +161,7 @@ What the file's language server draws in the text (booleans; see [Language serve
 | Key | Default | Meaning |
 |---|---|---|
 | `editor.inlayHints` | `false` | Hints inside the lines: parameter names at arguments, the types of variables that don't state one. |
+| `editor.semanticHighlighting` | `true` | The server refines the syntax colors, so a type, a function or a package is colored as one wherever it is used. |
 
 ### terminal shell
 

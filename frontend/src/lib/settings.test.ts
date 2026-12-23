@@ -29,7 +29,7 @@ describe('theme resolution', () => {
 
 describe('editor variables', () => {
   it('maps the editor font to CSS custom properties', () => {
-    const s = { ...DEFAULT_SETTINGS, editor: { fontFamily: 'Menlo', fontSize: 15, lineHeight: 1.4, vimMode: false, formatOnSave: false, organizeImportsOnSave: false, inlayHints: true } }
+    const s = { ...DEFAULT_SETTINGS, editor: { fontFamily: 'Menlo', fontSize: 15, lineHeight: 1.4, vimMode: false, formatOnSave: false, organizeImportsOnSave: false, inlayHints: true, semanticHighlighting: false } }
     assert.deepEqual(editorCssVars(s), {
       '--editor-font': 'Menlo',
       '--editor-font-size': '15px',
@@ -136,6 +136,8 @@ describe('vim mode', () => {
     assert.equal(coerceSettings({}).editor.inlayHints, false)
     assert.equal(coerceSettings({ editor: { inlayHints: true } }).editor.inlayHints, true)
     assert.equal(coerceSettings({ editor: { inlayHints: 'yes' } }).editor.inlayHints, false)
+    assert.equal(coerceSettings({}).editor.semanticHighlighting, true)
+    assert.equal(coerceSettings({ editor: { semanticHighlighting: false } }).editor.semanticHighlighting, false)
   })
 })
 

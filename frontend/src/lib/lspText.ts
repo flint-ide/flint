@@ -41,6 +41,25 @@ export function linesToAsk(doc: Text, viewport: { from: number; to: number }): {
   return { from: doc.line(first).from, to: doc.line(last).to }
 }
 
+export interface TokenRange {
+  from: number
+  to: number
+  style: number
+}
+
+/** Semantic tokens (four numbers each: line, character, length, style) as ranges of the document; what lies outside a line is dropped. */
+export function tokenRanges(doc: Text, data: readonly number[]): TokenRange[] {
+  const out: TokenRange[] = []
+  for (let i = 0; i + 3 < data.length; i += 4) {
+    if (data[i] >= doc.lines) break
+    const line = doc.line(data[i] + 1)
+    const from = line.from + data[i + 1]
+    const to = Math.min(from + data[i + 2], line.to)
+    if (to > from) out.push({ from, to, style: data[i + 3] })
+  }
+  return out
+}
+
 export interface DocChange {
   from: number
   to: number

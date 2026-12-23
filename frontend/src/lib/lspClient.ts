@@ -42,6 +42,7 @@ export interface LspClient {
   // What the editor draws by itself for the visible lines (lib/lspDraw.ts); null means the server offers none.
   inlayHints?(range: lsp.Range): Promise<lsp.InlayHint[] | null>
   inlayHintTooltip?(id: number): Promise<string>
+  semanticTokens?(range: lsp.Range): Promise<lsp.SemanticTokens | null>
   /** Hears that answers of a kind (all kinds: '') are out of date although the document is the same. */
   subscribeRefresh?(fn: (kind: string) => void): () => void
 }

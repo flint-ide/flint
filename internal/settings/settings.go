@@ -74,6 +74,9 @@ type EditorSettings struct {
 	// InlayHints shows the language server's hints (parameter names, types)
 	// inside the lines.
 	InlayHints bool `json:"inlayHints"`
+	// SemanticHighlighting lets the language server refine the grammar's
+	// syntax colors.
+	SemanticHighlighting bool `json:"semanticHighlighting"`
 }
 
 // Settings is the whole settings.json document.
@@ -158,7 +161,7 @@ func Default() Settings {
 			FontFamily: `'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace`,
 			FontSize:   13,
 			LineHeight: 1.55,
-		}},
+		}, SemanticHighlighting: true},
 		Terminal: TerminalSettings{Font: Font{
 			FontFamily: `"JetBrains Mono", "SF Mono", Menlo, monospace`,
 			FontSize:   13,

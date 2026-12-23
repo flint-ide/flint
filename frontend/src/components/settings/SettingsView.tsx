@@ -181,6 +181,9 @@ function EditorSection() {
         <Switch checked={editor.organizeImportsOnSave} onCheckedChange={(checked) => update({ editor: { ...editor, organizeImportsOnSave: checked } })} />
       </Row>
       <h3>In the text</h3>
+      <Row label="Semantic highlighting" hint="The language server refines the syntax colors: a type, a function or a package is colored as one wherever it is used.">
+        <Switch checked={editor.semanticHighlighting} onCheckedChange={(checked) => update({ editor: { ...editor, semanticHighlighting: checked } })} />
+      </Row>
       <Row label="Inlay hints" hint="The language server's hints inside the lines: parameter names at arguments, and the types of variables that don't state one.">
         <Switch checked={editor.inlayHints} onCheckedChange={(checked) => update({ editor: { ...editor, inlayHints: checked } })} />
       </Row>

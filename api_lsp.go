@@ -228,6 +228,18 @@ func (l *LSPAPI) InlayHintTooltip(path string, id int) (string, error) {
 	return l.app.lsp.InlayHintTooltip(ctx, path, id)
 }
 
+// SemanticTokens returns the tokens of a range (the lines the editor shows),
+// nil when the document's server offers none. Cancelled like InlayHints.
+func (l *LSPAPI) SemanticTokens(path string, rng lsp.Range) (*lsp.SemanticTokens, error) {
+	ctx, cancel := context.WithTimeout(l.app.ctx, lspTimeout)
+	defer cancel()
+	tokens, ok, err := l.app.lsp.SemanticTokens(ctx, path, rng)
+	if !ok {
+		return nil, err
+	}
+	return &tokens, nil
+}
+
 // ApplyToDisk applies a language server's edits to a file that is not open
 // in an editor (the other files of a rename). Only files inside an open
 // folder with a running language server are written.

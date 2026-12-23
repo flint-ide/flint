@@ -538,6 +538,44 @@ export class RenameTarget {
 }
 
 /**
+ * SemanticTokens are the names of a range the server knows more about than
+ * the grammar does. Data holds four numbers per token: line, character,
+ * length (UTF-16) and the index of its style in Styles.
+ */
+export class SemanticTokens {
+    "styles": string[];
+    "data": number[];
+
+    /** Creates a new SemanticTokens instance. */
+    constructor($$source: Partial<SemanticTokens> = {}) {
+        if (!("styles" in $$source)) {
+            this["styles"] = [];
+        }
+        if (!("data" in $$source)) {
+            this["data"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SemanticTokens instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SemanticTokens {
+        const $$createField0_0 = $$createType5;
+        const $$createField1_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("styles" in $$parsedSource) {
+            $$parsedSource["styles"] = $$createField0_0($$parsedSource["styles"]);
+        }
+        if ("data" in $$parsedSource) {
+            $$parsedSource["data"] = $$createField1_0($$parsedSource["data"]);
+        }
+        return new SemanticTokens($$parsedSource as Partial<SemanticTokens>);
+    }
+}
+
+/**
  * Signature is one overload; a parameter's Start and End are UTF-16 offsets
  * into Label (both zero when the server didn't say where it is).
  */
@@ -565,7 +603,7 @@ export class Signature {
      * Creates a new Signature instance from a string or object.
      */
     static createFrom($$source: any = {}): Signature {
-        const $$createField2_0 = $$createType9;
+        const $$createField2_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("parameters" in $$parsedSource) {
             $$parsedSource["parameters"] = $$createField2_0($$parsedSource["parameters"]);
@@ -601,7 +639,7 @@ export class SignatureHelp {
      * Creates a new SignatureHelp instance from a string or object.
      */
     static createFrom($$source: any = {}): SignatureHelp {
-        const $$createField0_0 = $$createType11;
+        const $$createField0_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("signatures" in $$parsedSource) {
             $$parsedSource["signatures"] = $$createField0_0($$parsedSource["signatures"]);
@@ -768,7 +806,7 @@ export class WorkspaceEdit {
      * Creates a new WorkspaceEdit instance from a string or object.
      */
     static createFrom($$source: any = {}): WorkspaceEdit {
-        const $$createField0_0 = $$createType13;
+        const $$createField0_0 = $$createType14;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField0_0($$parsedSource["files"]);
@@ -830,9 +868,10 @@ const $$createType4 = $Create.Array($$createType0);
 const $$createType5 = $Create.Array($Create.Any);
 const $$createType6 = Position.createFrom;
 const $$createType7 = Range.createFrom;
-const $$createType8 = Parameter.createFrom;
-const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = Signature.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = FileEdit.createFrom;
-const $$createType13 = $Create.Array($$createType12);
+const $$createType8 = $Create.Array($Create.Any);
+const $$createType9 = Parameter.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = Signature.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = FileEdit.createFrom;
+const $$createType14 = $Create.Array($$createType13);

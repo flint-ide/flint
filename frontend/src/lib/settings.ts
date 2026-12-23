@@ -46,6 +46,8 @@ export interface EditorSettings extends FontSettings {
   organizeImportsOnSave: boolean
   /** Show the language server's hints (parameter names, types) inside the lines. */
   inlayHints: boolean
+  /** Let the language server refine the grammar's syntax colors. */
+  semanticHighlighting: boolean
 }
 
 /** A palette laid over the dark or light one (Theme "custom"), e.g. imported from VS Code. */
@@ -131,7 +133,7 @@ export type AppSettings = CoreSettings & FeatureSettings
 export const DEFAULT_SETTINGS: CoreSettings = Object.freeze({
   version: 1,
   theme: 'dark',
-  editor: Object.freeze({ fontFamily: `'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace`, fontSize: 13, lineHeight: 1.55, vimMode: false, formatOnSave: false, organizeImportsOnSave: false, inlayHints: false }),
+  editor: Object.freeze({ fontFamily: `'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace`, fontSize: 13, lineHeight: 1.55, vimMode: false, formatOnSave: false, organizeImportsOnSave: false, inlayHints: false, semanticHighlighting: true }),
   terminal: Object.freeze({ fontFamily: `"JetBrains Mono", "SF Mono", Menlo, monospace`, fontSize: 13, lineHeight: 1.2, shell: '', shellArgs: [] as string[] }),
   customTheme: Object.freeze({
     name: '', base: 'dark', colors: Object.freeze({}) as Record<string, string>, terminal: Object.freeze({}) as Record<string, string>, source: '',
@@ -288,6 +290,8 @@ function coerceCore(v: Record<string, unknown>): CoreSettings {
       organizeImportsOnSave:
         isObject(v.editor) && typeof v.editor.organizeImportsOnSave === 'boolean' ? v.editor.organizeImportsOnSave : d.editor.organizeImportsOnSave,
       inlayHints: isObject(v.editor) && typeof v.editor.inlayHints === 'boolean' ? v.editor.inlayHints : d.editor.inlayHints,
+      semanticHighlighting:
+        isObject(v.editor) && typeof v.editor.semanticHighlighting === 'boolean' ? v.editor.semanticHighlighting : d.editor.semanticHighlighting,
     },
     terminal: coerceTerminal(v.terminal, d.terminal),
     customTheme: coerceCustomTheme(v.customTheme, d.customTheme),

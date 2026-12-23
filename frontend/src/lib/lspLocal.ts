@@ -29,6 +29,7 @@ export function localLspClient(root: string, path: string): LspClient {
     documentSymbols: () => LSP.DocumentSymbols(path),
     inlayHints: (range) => LSP.InlayHints(path, range),
     inlayHintTooltip: (id) => LSP.InlayHintTooltip(path, id),
+    semanticTokens: (range) => LSP.SemanticTokens(path, range),
     subscribeRefresh: (fn) => onRefresh(root, path, fn),
   }
 }

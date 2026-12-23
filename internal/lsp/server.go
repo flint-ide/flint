@@ -177,6 +177,15 @@ func (s *server) initialize(ctx context.Context) error {
 					"dynamicRegistration": true,
 					"resolveSupport":      map[string]any{"properties": []string{"tooltip", "label.tooltip"}},
 				},
+				"semanticTokens": map[string]any{
+					"dynamicRegistration":  true,
+					"requests":             map[string]any{"range": true, "full": map[string]any{"delta": true}},
+					"tokenTypes":           announcedTokenTypes,
+					"tokenModifiers":       []string{},
+					"formats":              []string{"relative"},
+					"augmentsSyntaxTokens": true,
+					"serverCancelSupport":  true,
+				},
 			},
 			"workspace": map[string]any{
 				"workspaceFolders": true,
@@ -188,6 +197,7 @@ func (s *server) initialize(ctx context.Context) error {
 				"symbol":         map[string]any{},
 				"executeCommand": map[string]any{"dynamicRegistration": true},
 				"inlayHint":      map[string]any{"refreshSupport": true},
+				"semanticTokens": map[string]any{"refreshSupport": true},
 			},
 			"window": map[string]any{"workDoneProgress": false},
 		},
@@ -266,6 +276,9 @@ func (s *server) handle(method string, params json.RawMessage) (any, error) {
 		return nil, nil
 	case "workspace/inlayHint/refresh":
 		s.refresh(KindInlayHints)
+		return nil, nil
+	case "workspace/semanticTokens/refresh":
+		s.refresh(KindSemanticTokens)
 		return nil, nil
 	case "window/workDoneProgress/create", "window/showMessageRequest":
 		return nil, nil

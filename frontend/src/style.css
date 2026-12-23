@@ -2323,6 +2323,28 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
 .cm-lsp-inlay.pad-right {
   margin-right: 0.5ch;
 }
+/* Semantic tokens (Go: tokenStyles) take the grammar's colors. */
+.cm-lsp-token-keyword {
+  color: var(--syn-keyword);
+}
+.cm-lsp-token-string {
+  color: var(--syn-string);
+}
+.cm-lsp-token-number {
+  color: var(--syn-number);
+}
+.cm-lsp-token-comment {
+  color: var(--syn-comment);
+}
+.cm-lsp-token-function {
+  color: var(--syn-function);
+}
+.cm-lsp-token-type {
+  color: var(--syn-type);
+}
+.cm-lsp-token-property {
+  color: var(--syn-property);
+}
 .cm-lsp-signature {
   max-width: 640px;
   padding: 5px 10px;

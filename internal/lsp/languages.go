@@ -78,6 +78,7 @@ var specs = []serverSpec{
 
 // goSettings turn on what gopls has but leaves off.
 var goSettings = map[string]any{"gopls": map[string]any{
+	"semanticTokens": true, // on by default only in newer versions
 	"hints": map[string]any{
 		"assignVariableTypes":    true,
 		"compositeLiteralFields": true,

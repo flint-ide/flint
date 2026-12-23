@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"flint/internal/agentsession"
 	"flint/internal/agenttask"
 	"flint/internal/feature"
 	"flint/internal/settings"
@@ -41,15 +42,21 @@ type Host struct {
 	// host's lock): what happens while the user reads the question.
 	OnConfirm func()
 
-	mu       sync.Mutex
-	settings settings.Settings
-	roots    []string
-	trusted  map[string]bool
-	asked    []string
-	state    map[string]json.RawMessage
-	events   []Event
-	opened   []string
-	streams  map[string]terminal.Stream
+	// ForkErr is what ForkChat fails with.
+	ForkErr error
+
+	mu        sync.Mutex
+	chatInfos map[string]feature.ChatInfo
+	forks     []feature.ChatFork
+	written   []feature.FileWrite
+	settings  settings.Settings
+	roots     []string
+	trusted   map[string]bool
+	asked     []string
+	state     map[string]json.RawMessage
+	events    []Event
+	opened    []string
+	streams   map[string]terminal.Stream
 
 	// The agent tasks part: tasks by id, repositories by folder, agents, the
 	// requests CreateAgentTasks got, and an error it fails with.
@@ -320,6 +327,58 @@ func (h *Host) SetChatRun(chat string, run feature.ChatRun) {
 		h.chatRuns = map[string]feature.ChatRun{}
 	}
 	h.chatRuns[chat] = run
+}
+
+// Chat answers with what SetChatInfo gave the chat.
+func (h *Host) Chat(id string) (feature.ChatInfo, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	info, ok := h.chatInfos[id]
+	return info, ok
+}
+
+// SetChatInfo makes id an open chat that Chat describes with info.
+func (h *Host) SetChatInfo(id string, info feature.ChatInfo) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.chatInfos == nil {
+		h.chatInfos = map[string]feature.ChatInfo{}
+	}
+	h.chatInfos[id] = info
+}
+
+// ForkChat records the request (Forks) and answers with a chat "fork-1",
+// "fork-2", … or, when set, ForkErr.
+func (h *Host) ForkChat(_ context.Context, f feature.ChatFork) (agentsession.SessionInfo, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.ForkErr != nil {
+		return agentsession.SessionInfo{}, h.ForkErr
+	}
+	h.forks = append(h.forks, f)
+	return agentsession.SessionInfo{ID: fmt.Sprintf("fork-%d", len(h.forks)), Agent: f.Agent, Engine: f.Engine, Cwd: f.Cwd}, nil
+}
+
+// Forks are the copies ForkChat was asked for.
+func (h *Host) Forks() []feature.ChatFork {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.forks)
+}
+
+// FileWrites records the files (Written).
+func (h *Host) FileWrites(files ...feature.FileWrite) func() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.written = append(h.written, files...)
+	return func() {}
+}
+
+// Written are the files FileWrites was told about.
+func (h *Host) Written() []feature.FileWrite {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.written)
 }
 
 // TasksChangedCount is how many times TasksChanged was called.

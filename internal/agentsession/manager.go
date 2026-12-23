@@ -3,6 +3,8 @@ package agentsession
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
@@ -169,11 +171,15 @@ type Manager struct {
 	// (questions.go); questionSeq orders them.
 	questionsHook func()
 	questionSeq   uint64
+	// turnHook runs before a turn's prompt goes to the agent (SetTurnHook).
+	turnHook func(context.Context, Turn)
 }
 
 type managed struct {
 	agent string
-	cwd   string
+	// engine is SessionInfo.Engine.
+	engine string
+	cwd    string
 	// folders are the session's additional folders (WithFolders): edits and
 	// reads there are auto-approved as in cwd.
 	folders []string
@@ -181,6 +187,10 @@ type managed struct {
 	cancel  context.CancelFunc // non-nil while a turn runs
 	// turn: a turn_start was emitted and its turn_end not yet (Prompt).
 	turn bool
+	// preparing: the turn hook runs; the driver has no turn to cancel yet.
+	preparing bool
+	// empty: the conversation has had no turn (it was not resumed or forked).
+	empty bool
 	// reviewer: the chat reviews another agent's code (WithReviewer);
 	// Flint answers its requests with the reviewer policy (reviewer.go), or
 	// the user answers every one when asks is set (WithReviewerAsks).
@@ -320,9 +330,15 @@ func (m *Manager) Resume(ctx context.Context, agent, cwd, sessionID string) (Ses
 // that nothing registered in between can change what starts. A nil d is the
 // driver registered under agent.
 func (m *Manager) StartWith(ctx context.Context, agent, cwd string, d Driver) (SessionInfo, error) {
-	return m.open(ctx, agent, d, cwd, func(ctx context.Context, d Driver, sink Sink) (SessionInfo, error) {
+	info, err := m.open(ctx, agent, d, cwd, func(ctx context.Context, d Driver, sink Sink) (SessionInfo, error) {
 		return d.Start(ctx, cwd, sink)
 	})
+	m.mu.Lock()
+	if s := m.sessions[info.ID]; err == nil && s != nil {
+		s.empty = true
+	}
+	m.mu.Unlock()
+	return info, err
 }
 
 // ResumeWith is Resume on driver d (nil: the one registered under agent), as
@@ -336,6 +352,28 @@ func (m *Manager) ResumeWith(ctx context.Context, agent, cwd, sessionID string, 
 		return r.Resume(ctx, cwd, sessionID, sink)
 	})
 }
+
+// ErrNoFork is returned by ForkWith for agents that cannot open a copy of a
+// conversation at an earlier point.
+var ErrNoFork = errors.New("this agent cannot go back in a conversation")
+
+// ForkWith opens a copy of conversation sessionID that ends at position
+// (Forker) on driver d (nil: the one registered under agent), as ResumeWith.
+func (m *Manager) ForkWith(ctx context.Context, agent, cwd, sessionID, position string, d Driver) (SessionInfo, error) {
+	return m.open(ctx, agent, d, cwd, func(ctx context.Context, d Driver, sink Sink) (SessionInfo, error) {
+		f, ok := d.(Forker)
+		if !ok {
+			return SessionInfo{}, ErrNoFork
+		}
+		return f.Fork(ctx, cwd, sessionID, position, sink)
+	})
+}
+
+// SetTurnHook sets what runs before the prompt of every turn goes to the
+// agent, after its turn_start: the agent waits for it, so it must bound its
+// own time. Its context ends when the turn is cancelled. Set before any chat
+// opens.
+func (m *Manager) SetTurnHook(hook func(context.Context, Turn)) { m.turnHook = hook }
 
 // open starts or resumes a session on d (nil: the driver registered under
 // agent) through fn and registers it. fn gets a context carrying a
@@ -419,6 +457,7 @@ func (m *Manager) open(ctx context.Context, agent string, d Driver, cwd string, 
 		_ = d.Stop(info.ID)
 		return SessionInfo{}, fmt.Errorf("%s reused the id of an open chat (%s)", agent, info.ID)
 	}
+	s.engine = info.Engine
 	m.sessions[info.ID] = s
 	// The driver may have been replaced while the session started, or was
 	// never registered (StartWith); keep it for Close, or its process would
@@ -634,17 +673,27 @@ func (m *Manager) Prompt(sessionID, text string, attachments []Attachment) error
 		return ErrBusy
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s.cancel, s.turn = cancel, true
+	turn := Turn{ID: newTurnID(), Session: sessionID, Agent: s.agent, Engine: s.engine, Cwd: s.cwd, Folders: s.folders, First: s.empty}
+	s.cancel, s.turn, s.empty, s.preparing = cancel, true, false, m.turnHook != nil
 	m.mu.Unlock()
 	// Every turn starts here, whoever sent the prompt (the web view, the task
 	// queue, another agent, Flint's notice), so this event is what tells the
 	// UI that a turn runs. A resumed chat's replayed history comes before any
 	// turn_start: it is history, not work waiting for the user.
-	m.emit(Event{SessionID: sessionID, Kind: KindTurnStart})
+	m.emit(Event{SessionID: sessionID, Kind: KindTurnStart, Turn: turn.ID})
 
 	go func() {
 		defer cancel()
-		_, err := s.driver.Prompt(ctx, sessionID, text, attachments)
+		if m.turnHook != nil {
+			m.turnHook(ctx, turn)
+			m.mu.Lock()
+			s.preparing = false
+			m.mu.Unlock()
+		}
+		err := ctx.Err() // cancelled before the agent got the message
+		if err == nil {
+			_, err = s.driver.Prompt(ctx, sessionID, text, attachments)
+		}
 		m.mu.Lock()
 		s.cancel = nil
 		// Drivers end their turns themselves (KindError, then KindTurnEnd,
@@ -711,7 +760,21 @@ func (m *Manager) Cancel(sessionID string) error {
 	if err != nil {
 		return err
 	}
+	m.mu.Lock()
+	if s.preparing {
+		s.cancel()
+		m.mu.Unlock()
+		return nil
+	}
+	m.mu.Unlock()
 	return s.driver.Cancel(sessionID)
+}
+
+// newTurnID is a random id, unique also among the turns of earlier runs.
+func newTurnID() string {
+	var b [8]byte
+	_, _ = rand.Read(b[:]) // never fails (crypto/rand)
+	return hex.EncodeToString(b[:])
 }
 
 // Respond answers a permission request the user saw.

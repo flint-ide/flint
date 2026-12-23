@@ -14,12 +14,13 @@ import {
   ChatWorking,
   Checkbox,
   ContextMeter,
+  IconButton,
   isImeKey,
   MentionPicker,
   type MentionItem,
   useMentionPicker,
 } from '@flint-ide/ui'
-import { Image, Plus, Square } from '@flint-ide/ui/icons'
+import { Image, Plus, Square, Undo2 } from '@flint-ide/ui/icons'
 import { Workspace } from '../../api/backend'
 import { canSend, useAgentChat, type ChatSession } from '../../store/agentChat'
 import { attachImages, attachPath } from '../../store/chatImages'
@@ -40,6 +41,7 @@ import { SandboxChip, UnconfinedChip } from './SandboxChip'
 import { usePromptPicker } from './PromptPicker'
 import { formatKeys } from '../../lib/commands'
 import { definitionOf, profileDetails, profileSummary } from '../../lib/agentDefs'
+import { goBackTo } from '../../features/rewind/store'
 import { useAgentDefs } from '../../store/agentDefs'
 import { isMac } from '../../lib/platform'
 import { folderName, relativeTo } from '../../lib/paths'
@@ -180,6 +182,7 @@ export const AgentChat = memo(function AgentChat({ session, active }: { session:
                       ),
                     )
                   }
+                  action={it.turn && !chat.busy && <GoBackButton chat={session.id} turn={it.turn} />}
                 >
                   {it.text && <ChatMarkdown text={it.text} />}
                 </ChatMessage>
@@ -322,6 +325,15 @@ export const AgentChat = memo(function AgentChat({ session, active }: { session:
 })
 
 const NONE: string[] = []
+
+/** Beside each message of the user's: the files, the conversation or both as they were before it. */
+function GoBackButton({ chat, turn }: { chat: string; turn: string }) {
+  return (
+    <IconButton variant="ghost" size="sm" aria-label="Go Back to Here…" title="Go Back to Here…: files, conversation or both as they were before this message" onClick={() => goBackTo(chat, turn)}>
+      <Undo2 />
+    </IconButton>
+  )
+}
 
 function label(a: Attachment, root: string): string {
   const rel = relativeTo(root, a.path) || a.path

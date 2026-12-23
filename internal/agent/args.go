@@ -48,7 +48,7 @@ var reservedFlags = map[Kind][]string{
 	Claude: {
 		"-p", "--print", "--input-format", "--output-format", "--include-partial-messages", "--replay-user-messages",
 		"--permission-prompt-tool", "--permission-mode", "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions",
-		"--session-id", "-r", "--resume", "-c", "--continue", "--fork-session",
+		"--session-id", "-r", "--resume", "-c", "--continue", "--fork-session", "--resume-session-at", "--resume-drops-turn",
 		"--setting-sources", "--settings", "--model",
 		// Pre-approved tools would skip Flint's permission prompt.
 		"--allowedTools", "--allowed-tools", "--disallowedTools", "--disallowed-tools",

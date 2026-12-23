@@ -42,6 +42,8 @@ Changes made while Flint was closed are noticed when you open the folder again, 
 
 The versions are in [Flint's data folder](../reference/files-and-data.md), readable only by your user, never in your repository, and never sent anywhere. A credential you typed into an ordinary source file is in its versions too; **Clear…** deletes them all.
 
+To take back everything an agent did since one of your messages at once, use [Go Back to Here…](ai-agents.md#go-back-to-an-earlier-message) in its chat.
+
 Local history also works in [Restricted Mode](restricted-mode.md): it reads files as text and runs nothing from the folder.
 
 ## From the command line

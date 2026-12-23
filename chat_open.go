@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	as "flint/internal/agentsession"
+	"flint/internal/feature"
 	"flint/internal/orchestrate"
 	"flint/internal/redact"
 )
@@ -204,6 +205,37 @@ func (a *App) resumeChat(ctx context.Context, agent, cwd, sessionID, engine stri
 	a.usageChats.bind(info.ID, usageChat{chat: sessionID, agent: info.Agent, cwd: cwd, model: info.Model, profile: info.Profile, turnsBefore: a.usage.Turns(sessionID)})
 	a.adoptChat(info, cwd)
 	a.reopened.set(sessionID, info)
+	return info, nil
+}
+
+// chatInfo is feature.Host.Chat.
+func (a *App) chatInfo(id string) (feature.ChatInfo, bool) {
+	if _, open := a.orch.Get(id); !open {
+		return feature.ChatInfo{}, false
+	}
+	info := feature.ChatInfo{Busy: a.agents.Busy(id)}
+	if c, ok := a.usageChats.get(id); ok && c.chat != id {
+		info.Continues = c.chat
+	}
+	return info, true
+}
+
+// forkChat opens a copy of a conversation as it was at an earlier turn
+// (feature.Host.ForkChat) and makes it known as a chat the user reopens is.
+// The chat it is a copy of stays open.
+func (a *App) forkChat(ctx context.Context, f feature.ChatFork) (as.SessionInfo, error) {
+	if f.Position == "" {
+		return as.SessionInfo{}, as.ErrNoFork
+	}
+	ctx, cancel := context.WithTimeout(ctx, agentStartTimeout)
+	defer cancel()
+	info, err := a.reopenChat(ctx, a.loadDefinedAgents(), f.Agent, f.Cwd, f.Session, f.Engine, f.Position)
+	if err != nil {
+		return info, errors.New(redact.Secrets(err.Error()))
+	}
+	a.bindTaskChat(info, f.Cwd, true, f.Chat)
+	a.usageChats.bind(info.ID, usageChat{chat: info.ID, agent: info.Agent, cwd: f.Cwd, model: info.Model, profile: info.Profile, turnsBefore: a.usage.Turns(info.ID)})
+	a.adoptChat(info, f.Cwd)
 	return info, nil
 }
 

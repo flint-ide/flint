@@ -97,6 +97,17 @@ func (s *Store) Read(id string) ([]byte, string, error) {
 	return data, mimes[strings.TrimPrefix(filepath.Ext(id), ".")], nil
 }
 
+// Copy keeps the picture id names for chat as well and returns its reference
+// there: each chat deletes its own when it is closed.
+func (s *Store) Copy(id, chat string) (string, error) {
+	data, _, err := s.Read(id)
+	if err != nil {
+		return "", err
+	}
+	img, err := s.Add(chat, data)
+	return img.ID, err
+}
+
 // Remove deletes one picture.
 func (s *Store) Remove(id string) error {
 	if !ids.MatchString(id) {

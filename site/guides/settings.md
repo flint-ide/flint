@@ -8,7 +8,7 @@ Flint's settings open in a tab. Every change applies immediately, without a rest
 - **flint ▸ Settings…** in the menu bar
 - "Settings…" in the command palette
 
-The tab has these sections: Appearance, Editor, Terminal, Accounts, Agents, Agent Context, Usage, AI in the Editor, Language Servers, File Watching (Linux only), Local History, CI, TODO List, Keymap, Updates, Extensions and Import, followed by a page for each installed extension that has settings (for example Docker, Kubernetes or AWS Profiles).
+The tab has these sections: Appearance, Editor, Terminal, Accounts, Agents, Agent Context, Usage, AI in the Editor, Language Servers, File Watching (Linux only), Local History, Going Back, CI, TODO List, Keymap, Updates, Extensions and Import, followed by a page for each installed extension that has settings (for example Docker, Kubernetes or AWS Profiles).
 
 ## Appearance
 
@@ -107,6 +107,10 @@ On Linux, the folders the file watcher skips (`watchExclude`), one name per line
 ## Local History
 
 Whether Flint keeps [earlier versions of files](local-history.md), for how long, how many and how much, and what is stored now. **Clear…** deletes every version, in all folders.
+
+## Going Back
+
+Whether Flint notes the files before each message to an agent, so you can [go back in a chat](ai-agents.md#go-back-to-an-earlier-message), for how long, how much and up to which file size, and what is stored now. **Clear…** forgets it for every chat; your files are not touched.
 
 ## CI
 

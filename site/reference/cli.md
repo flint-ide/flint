@@ -42,7 +42,7 @@ A folder whose name is a command word (`workflow`, `run`, `project`, `task`, `ch
 
 ## Your decisions are asked in Flint
 
-Approving a step (`flint run approve`), continuing past a failed step (`flint run continue`) and allowing an agent's permission question (`flint chat allow`) are decisions only you take. Whoever runs these two commands, you in a terminal included, Flint first asks in a dialog in its own window: "Approve this step?" or "Continue past the failed step?", with the run's title, the workflow, the step, and which process asked ("Asked from the command line (pid 4242, zsh)"). Cancel is the default button. The command waits for your answer; when you cancel, it changes nothing and exits with status 1:
+Approving a step (`flint run approve`), continuing past a failed step (`flint run continue`) allowing an agent's permission question (`flint chat allow`) and going back in a chat (`flint chat back`, `flint chat undo`) are decisions only you take. Whoever runs these two commands, you in a terminal included, Flint first asks in a dialog in its own window: "Approve this step?" or "Continue past the failed step?", with the run's title, the workflow, the step, and which process asked ("Asked from the command line (pid 4242, zsh)"). Cancel is the default button. The command waits for your answer; when you cancel, it changes nothing and exits with status 1:
 
 ```text
 flint: not approved in Flint
@@ -205,6 +205,10 @@ The permission questions agents wait on (a step of a run, a chat in a window you
 | `flint chat show <chat> [--after <n>]` | | The chat's events (the assistant's text and the tools' titles; `--json`: the events, the newest number, and whether the transcript was reset or cut). The headless daemon keeps the newest 2,000 events of each chat in memory when it was started with `--allow-desktop`, and nothing from before it started. Only a person in a terminal. |
 | `flint chat send <chat> --text <text> [--image <path>]` | file | Sends a message, as typing in the chat, with an image if you name one (PNG, JPEG, GIF or WebP, up to 3.75 MB and 8000 pixels a side; it is not scaled down, and its metadata is removed). Refused while the chat waits for a permission answer or works on the previous message. Only a person in a terminal. |
 | `flint chat stop <chat>` | | Ends the chat and the agents it started. Only a person in a terminal. |
+| `flint chat points <chat>` | acts | The messages you can go back to: id, time, how many files the turn changed, text. Not for agents. |
+| `flint chat changes <chat> <point>` | acts | What going back to that message would do to the files, and which are left alone and why. Changes nothing. Not for agents. |
+| `flint chat back <chat> <point> [--all]` | your decision | Brings the files back to what they were before the message. Files someone else may have changed stay, unless you add `--all`. The conversation is not changed: that is in the chat's own *Go Back to Here…*. |
+| `flint chat undo <chat>` | your decision | Undoes the last `flint chat back` or *Go Back*, in the files nobody changed since. |
 
 `<chat>` and `<request>` are the ids or unique prefixes of at least 8 characters, as `flint chat questions` prints them. No agent can list or answer questions, through the command line or Flint's tools.
 

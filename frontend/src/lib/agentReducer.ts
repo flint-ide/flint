@@ -83,6 +83,8 @@ export interface AgentEvent {
   requestId?: string
   stopReason?: string
   usage?: Usage
+  /** On a `turn_start`: the turn's id (Go: agentsession.Event.Turn). */
+  turn?: string
   /** On a `user_message`: the chat that sent it, when it was not typed here. */
   origin?: Origin
 }
@@ -108,7 +110,7 @@ export const showsImage = (chat: ChatState, id: string): boolean =>
   chat.items.some((it) => (it.type === 'user' ? it.attachments.some((a) => a.image?.id === id) : it.type === 'tool' && !!it.call.images?.some((i) => i.id === id)))
 
 export type ChatItem =
-  | { type: 'user'; text: string; attachments: Attachment[]; /** Who sent it, when another agent did. */ from?: string }
+  | { type: 'user'; text: string; attachments: Attachment[]; /** Who sent it, when another agent did. */ from?: string; /** The turn it started; none when no turn did. */ turn?: string }
   | { type: 'assistant'; text: string }
   | { type: 'thought'; text: string }
   | { type: 'tool'; call: ToolCall }
@@ -157,7 +159,7 @@ export function applyEvent(state: ChatState, e: AgentEvent): ChatState {
     case 'turn_start':
       // A turn runs, whoever started it (a message typed here, a task Go
       // queued, another agent): the one sign of it for every chat.
-      return state.busy ? state : { ...state, busy: true }
+      return markTurn(state.busy ? state : { ...state, busy: true }, e.turn)
     case 'tool_call':
       return e.toolCall ? upsertTool(state, e.toolCall) : state
     case 'tool_call_update':
@@ -187,6 +189,17 @@ export function applyEvent(state: ChatState, e: AgentEvent): ChatState {
     }
   }
   return state
+}
+
+/** Gives the message a turn answers the turn's id: the last one, unless a turn ended after it. */
+function markTurn(state: ChatState, turn: string | undefined): ChatState {
+  if (!turn) return state
+  const idx = state.items.findLastIndex((it) => it.type === 'user' || it.type === 'end')
+  const item = state.items[idx]
+  if (item?.type !== 'user' || item.turn) return state
+  const items = state.items.slice()
+  items[idx] = { ...item, turn }
+  return { ...state, items }
 }
 
 /**
@@ -278,4 +291,27 @@ export function editedFiles(state: ChatState): string[] {
     if (it.call.kind === 'edit') for (const p of it.call.paths ?? []) files.add(p)
   }
   return [...files]
+}
+
+/** The user's message a turn answers and what was in the chat before it; null when the transcript has no such message. */
+export function messageOfTurn(items: readonly ChatItem[], turn: string): { message: Extract<ChatItem, { type: 'user' }>; earlier: ChatItem[] } | null {
+  const idx = items.findIndex((it) => it.type === 'user' && it.turn === turn)
+  const message = items[idx]
+  return message?.type === 'user' ? { message, earlier: items.slice(0, idx) } : null
+}
+
+/** The pictures the items name, each once. */
+export function imageIds(items: readonly ChatItem[]): string[] {
+  const all = items.flatMap((it) => (it.type === 'user' ? it.attachments.map((a) => a.image) : it.type === 'tool' ? (it.call.images ?? []) : []))
+  return [...new Set(all.flatMap((i) => (i ? [i.id] : [])))]
+}
+
+/** The items with their pictures named by the copies another chat has of them; one without a copy keeps its name. */
+export function withImageCopies<T extends ChatItem>(items: readonly T[], copies: Record<string, string | undefined>): T[] {
+  const own = (image: ChatImageRef): ChatImageRef => ({ ...image, id: copies[image.id] ?? image.id })
+  return items.map((it) => {
+    if (it.type === 'user' && it.attachments.some((a) => a.image)) return { ...it, attachments: it.attachments.map((a) => (a.image ? { ...a, image: own(a.image) } : a)) }
+    if (it.type === 'tool' && it.call.images?.length) return { ...it, call: { ...it.call, images: it.call.images.map(own) } }
+    return it
+  })
 }

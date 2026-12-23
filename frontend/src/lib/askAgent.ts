@@ -63,7 +63,7 @@ export async function askAgent({ prompt: raw, attachments: rawAttachments = [], 
  * The one redaction step every hand-off passes through (AgentChatAPI.RedactContext
  * over Go's internal/redact). Fails closed: when it fails, nothing goes in the draft.
  */
-async function redactForAgent(ctx: { prompt: string; attachments: Attachment[] }) {
+export async function redactForAgent(ctx: { prompt: string; attachments: Attachment[] }) {
   try {
     const answer = await Chat.RedactContext(ChatContext.createFrom(toChatContext(ctx)))
     const out = fromChatContext(ctx, answer)

@@ -170,9 +170,14 @@ type Instance struct {
 	// nil) just after, whether that worked or not. Both run in the save, so
 	// they read at most the files named and leave the rest to a goroutine.
 	FileWrites func(files []FileWrite) (done func())
-	// ChatEvent runs for the turns and the tool calls of every agent chat,
-	// in the order of the chat's events; it must return quickly.
+	// ChatEvent runs for the turns, the tool calls and the permission
+	// questions of every agent chat, in the order of the chat's events; it
+	// must return quickly.
 	ChatEvent func(e ChatEvent)
+	// TurnStarting runs after a turn's start was told (ChatEvent) and before
+	// the agent gets the message, which waits for it: it must bound its time
+	// (ctx ends when the user stops the turn).
+	TurnStarting func(ctx context.Context, turn ChatTurn)
 	// Committed runs after Flint itself made a commit for the user in the
 	// repository of the folder dir (hash is the full one).
 	Committed func(dir, hash string)
@@ -231,6 +236,32 @@ type ChatEvent struct {
 	// Prompt is, for the start of a turn, the message it answers.
 	Prompt string
 	Event  agentsession.Event
+}
+
+// ChatTurn is a turn about to start (Instance.TurnStarting).
+type ChatTurn struct {
+	agentsession.Turn
+	// Continues is the id the chat had when it was reopened, if its agent
+	// gave it another one.
+	Continues string
+}
+
+// ChatInfo is what Flint knows about an open chat (Host.Chat).
+type ChatInfo struct {
+	Busy bool
+	// Continues is ChatTurn.Continues.
+	Continues string
+}
+
+// ChatFork asks for a copy of a conversation that ends at an earlier turn
+// (Host.ForkChat).
+type ChatFork struct {
+	// Chat is the chat the user goes back in, with its agent, that agent's
+	// engine and its folder.
+	Chat, Agent, Engine, Cwd string
+	// Session and Position are where the copy ends: the Event.Position of a
+	// turn's end, and the session that had it.
+	Session, Position string
 }
 
 // ChatRun is the workflow run whose step opened an agent chat (Host.ChatRun).
@@ -369,6 +400,15 @@ type Host interface {
 	// ChatRun is the workflow run whose step opened the agent chat
 	// (Instance.ChatRun), ok false when none did or Flint no longer has it.
 	ChatRun(chat string) (run ChatRun, ok bool)
+	// Chat describes an open chat, ok false when Flint has none with this id.
+	Chat(id string) (info ChatInfo, ok bool)
+	// ForkChat opens a copy of a conversation that ends at an earlier turn,
+	// as a chat of its own; the original stays as it is and nothing is sent.
+	// It fails when the agent cannot, rather than open one that knows more.
+	ForkChat(ctx context.Context, f ChatFork) (agentsession.SessionInfo, error)
+	// FileWrites tells every feature that this one is about to write project
+	// files for the user (Instance.FileWrites); call done after.
+	FileWrites(files ...FileWrite) (done func())
 	// LoadState decodes the feature's state.json key into v (left as is when
 	// the key is absent); SaveState replaces it. Keys must be in Module.State.
 	LoadState(key string, v any) error
@@ -1129,6 +1169,18 @@ func (s *Set) ChatEvent(e ChatEvent) {
 	for _, p := range s.parts {
 		if p.ChatEvent != nil {
 			p.ChatEvent(e)
+		}
+	}
+}
+
+// TurnStarting runs the TurnStarting hooks.
+func (s *Set) TurnStarting(ctx context.Context, turn ChatTurn) {
+	if s == nil {
+		return
+	}
+	for _, p := range s.parts {
+		if p.TurnStarting != nil {
+			p.TurnStarting(ctx, turn)
 		}
 	}
 }

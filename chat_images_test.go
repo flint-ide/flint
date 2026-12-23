@@ -129,6 +129,28 @@ func TestAMessageIsNotSentWithoutItsImage(t *testing.T) {
 	}
 }
 
+// A chat opened as a copy of another has pictures of its own: closing the
+// first takes nothing from it.
+func TestACopiedChatKeepsItsImages(t *testing.T) {
+	c, _, id := newSeeingApp(t)
+	api := &AgentChatAPI{app: c.App}
+	img, err := api.AddImage("tab-1", testPNG(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	copies, err := api.CopyImages(id, []string{img.ID, "../settings.json"})
+	if err != nil || len(copies) != 1 || copies[img.ID] == "" {
+		t.Fatalf("CopyImages = %v, %v", copies, err)
+	}
+	if err := api.ForgetImages([]string{"tab-1"}); err != nil {
+		t.Fatal(err)
+	}
+	img.ID = copies[img.ID]
+	if err := api.Prompt(id, "look", []as.Attachment{{Path: "a.png", Image: &img}}); err != nil {
+		t.Errorf("the copy's picture went with the first chat: %v", err)
+	}
+}
+
 func TestRefusesImagesBeforeSending(t *testing.T) {
 	c, d, id := newSeeingApp(t)
 	api := &AgentChatAPI{app: c.App}

@@ -9,10 +9,14 @@ import {
   applyEvent,
   applyEvents,
   emptyChat,
+  imageIds,
+  messageOfTurn,
   settleItems,
   showsImage,
+  withImageCopies,
   type AgentEvent,
   type Attachment,
+  type ChatItem,
   type ChatState,
 } from '../lib/agentReducer'
 import { showToast } from './dialog'
@@ -71,6 +75,8 @@ interface AgentChatState {
    * `background` the tab opens without taking focus.
    */
   adopt: (info: agentsession.SessionInfo, opts?: { background?: boolean; parent?: string }) => void
+  /** Adds the chat Go opened as a copy of `from` up to the message of `turn`; the message is its draft. */
+  adoptCopy: (info: agentsession.SessionInfo, from: string, turn: string) => Promise<void>
   send: (id: string) => Promise<void>
   cancel: (id: string) => void
   respond: (id: string, requestId: string, optionId: string, optionName: string) => Promise<void>
@@ -154,6 +160,18 @@ export const useAgentChat = createStore<AgentChatState>((set, get) => ({
     }
     set((s) => ({ sessions: { ...s.sessions, [info.id]: session }, order: [...s.order, info.id] }))
     useEditor.getState().openChat(info.id, session.agent, opts?.background)
+  },
+
+  adoptCopy: async (info, from, turn) => {
+    const source = get().sessions[from]
+    const found = source && messageOfTurn(source.chat.items, turn)
+    const before = found && (await ownImages(info.id, found))
+    get().adopt(info)
+    if (!before) return
+    update(info.id, (cs) => ({
+      ...cs, chat: { ...emptyChat, items: before.earlier }, draft: before.message.text, attachments: before.message.attachments,
+      ...(source.shortened ? { shortened: source.shortened } : {}),
+    }))
   },
 
   send: async (id) => {
@@ -243,6 +261,15 @@ export const useAgentChat = createStore<AgentChatState>((set, get) => ({
     }
   },
 }))
+
+/** What another chat says, with copies of its pictures in chat id: each chat deletes its own when it is closed. */
+export async function ownImages<T extends { message: ChatItem; earlier: ChatItem[] }>(id: string, said: T): Promise<T> {
+  const ids = imageIds([said.message, ...said.earlier])
+  if (ids.length === 0) return said
+  // Without copies (a full disk) the chat still opens, and shows them as long as the first keeps them.
+  const copies = await Chat.CopyImages(id, ids).catch(() => ({}))
+  return { ...said, message: withImageCopies([said.message], copies)[0], earlier: withImageCopies(said.earlier, copies) }
+}
 
 /** A message can go: something was written or a picture is attached, and the agent is idle. */
 export function canSend(s: ChatSession | undefined): s is ChatSession {

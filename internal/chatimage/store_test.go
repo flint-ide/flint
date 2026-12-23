@@ -38,11 +38,24 @@ func TestStoreKeepsPicturesPerChat(t *testing.T) {
 			}
 		}
 	}
+	copied, err := s.Copy(img.ID, "copy of a")
+	if err != nil || copied == img.ID {
+		t.Fatalf("Copy = %q, %v", copied, err)
+	}
 	if err := s.Forget("../chat a"); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := s.Read(img.ID); !errors.Is(err, ErrGone) {
 		t.Errorf("after Forget: %v", err)
+	}
+	if _, err := s.Copy(img.ID, "chat b"); !errors.Is(err, ErrGone) {
+		t.Errorf("a copy of a picture that is gone: %v", err)
+	}
+	if got, _, err := s.Read(copied); err != nil || !bytes.Equal(got, data) {
+		t.Errorf("the copy went with the chat it came from: %v", err)
+	}
+	if err := s.Remove(copied); err != nil {
+		t.Fatal(err)
 	}
 	if _, _, err := s.Read(other.ID); err != nil {
 		t.Errorf("the other chat's picture went too: %v", err)

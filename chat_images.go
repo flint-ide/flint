@@ -59,6 +59,24 @@ func (c *AgentChatAPI) AddImage(chat string, data []byte) (as.Image, error) {
 	return c.app.chatImages.Add(chat, data)
 }
 
+// CopyImages keeps pictures of other chats for chat too, which was opened as a
+// copy of one, and returns the new reference by the old. One that is no
+// longer kept is left out.
+func (c *AgentChatAPI) CopyImages(chat string, ids []string) (map[string]string, error) {
+	copies := map[string]string{}
+	for _, id := range ids {
+		own, err := c.app.chatImages.Copy(id, chat)
+		if errors.Is(err, chatimage.ErrGone) {
+			continue
+		}
+		if err != nil {
+			return copies, err
+		}
+		copies[id] = own
+	}
+	return copies, nil
+}
+
 // RemoveImage deletes a picture that was taken out of a message before it was sent.
 func (c *AgentChatAPI) RemoveImage(id string) error { return c.app.chatImages.Remove(id) }
 

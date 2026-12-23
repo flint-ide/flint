@@ -16,15 +16,19 @@ import { inAppNotice } from '../../lib/attention'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Toasts } from './Toasts'
 import * as SettingsAPI from '../../../bindings/flint/settingsapi'
+import { useRewind } from '../../features/rewind/store'
 import { AGENT_SANDBOX_TEXT } from '../../lib/agentSandbox'
 
 const CodePeek = lazyPreload(() => import('../editor/CodePeek').then((m) => ({ default: m.CodePeek })))
 
-/** Global confirm dialog, Sign in with GitHub, the Update Repository picker, context menu, toasts, the peeks and the agent attention notice. */
+const RewindDialog = lazyPreload(() => import('../../features/rewind/RewindDialog').then((m) => ({ default: m.RewindDialog })))
+
+/** Global confirm dialog, Sign in with GitHub, the Update Repository picker, context menu, toasts, the peeks, Go Back to Here and the agent attention notice. */
 export function Overlays() {
   const signIn = useAccounts((s) => s.dialog)
   const pullPicker = useGit((s) => s.pullPicker)
   const peek = useCodePeek((s) => s.peek)
+  const rewinding = useRewind((s) => s.open !== null)
 
   return (
     <>
@@ -40,6 +44,7 @@ export function Overlays() {
       {pullPicker && <PullProjectPopup />}
       <AgentPeek />
       <Suspense fallback={null}>{peek && <CodePeek key={peek.id} peek={peek} />}</Suspense>
+      <Suspense fallback={null}>{rewinding && <RewindDialog />}</Suspense>
       <ContextMenu />
       <Toasts />
       <div className="toast-stack">

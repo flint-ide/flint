@@ -7,9 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"flint/internal/config"
@@ -70,7 +68,7 @@ func (s *Store) Prune(ctx context.Context, l Limits, now time.Time) error {
 		f.trim(cutoff, l.Versions)
 	}
 
-	sizes, err := s.blobSizes()
+	sizes, err := s.blobs.Sizes()
 	if err != nil {
 		return err
 	}
@@ -90,12 +88,13 @@ func (s *Store) Prune(ctx context.Context, l Limits, now time.Time) error {
 	}
 	for hash := range sizes {
 		if !used[hash] {
-			if err := os.Remove(s.blobPath(hash)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			if err := s.blobs.Remove(hash); err != nil {
 				return err
 			}
 		}
 	}
 	s.added.Store(0)
+	s.blobs.ResetAdded()
 	return nil
 }
 
@@ -198,28 +197,4 @@ func (f *fileList) write() error {
 		data = append(append(data, line...), '\n')
 	}
 	return config.WriteFileAtomic(f.path, data, 0o600)
-}
-
-// blobSizes are the stored texts and what they take on disk; it deletes the
-// temporary files a crash left behind.
-func (s *Store) blobSizes() (map[string]int64, error) {
-	out := map[string]int64{}
-	err := filepath.WalkDir(filepath.Join(s.dir, "blobs"), func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		if strings.HasPrefix(d.Name(), "tmp-") {
-			return os.Remove(p)
-		}
-		if !validHash(d.Name()) {
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		out[d.Name()] = max(info.Size(), block)
-		return nil
-	})
-	return out, err
 }

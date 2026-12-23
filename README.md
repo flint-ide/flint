@@ -59,6 +59,7 @@ The full reference, with every detail and all keyboard shortcuts, is in [docs/FE
 - `⌘P` go to file and workspace-wide search and replace, powered by ripgrep, with no up-front indexing
 - Language servers for Go, TypeScript/JavaScript, Python and Rust (gopls, vtsls / typescript-language-server, basedpyright / pyright, rust-analyzer) out of the box; other languages come as extensions from the catalog (Flint suggests the right one when you open a file it doesn't know), and any other server can be set in Settings: completion, hover and parameter info, go to declaration, implementations and symbols, find usages, Peek (read and edit a definition or usages under the current line), call hierarchy, rename, quick fixes and refactorings, semantic highlighting, inlay hints and code lenses, formatting (also on save), live diagnostics
 - Files edited by agents reload in place as they change
+- Go back to any of your messages in an agent chat: the files as they were, with diffs first, the conversation, or both
 - Local history: earlier versions of every file, with who or what changed it, to restore whole, line by line, or after a deletion
 - `⌘I` *Edit with Agent* on the selection, optional ghost-text completions and next-edit predictions from a local model (Ollama or any OpenAI-compatible server), and a Vim mode
 

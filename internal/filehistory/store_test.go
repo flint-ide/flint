@@ -164,13 +164,13 @@ func TestDamage(t *testing.T) {
 	v, _ := s.Last(a)
 	for name, data := range map[string]string{"empty": "", "cut off": "\x1f\x8b", "another text": ""} {
 		if name == "another text" {
-			b, err := os.ReadFile(s.blobPath(Hash([]byte("one"))))
+			b, err := os.ReadFile(s.blobs.path(Hash([]byte("one"))))
 			if err != nil {
 				t.Fatal(err)
 			}
 			data = string(b)
 		}
-		if err := os.WriteFile(s.blobPath(v.Hash), []byte(data), 0o600); err != nil {
+		if err := os.WriteFile(s.blobs.path(v.Hash), []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if got, err := s.Text(v); !errors.Is(err, ErrDamaged) {
@@ -228,7 +228,7 @@ func TestPrune(t *testing.T) {
 		add(t, s, a, "3", at(5)) // "2" was there until 5 days ago
 		prune(t, s, limits)
 		want(t, texts(t, s, a), "3", "2")
-		if _, err := os.Stat(s.blobPath(Hash([]byte("1")))); !errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Stat(s.blobs.path(Hash([]byte("1")))); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("the text of a dropped version is still there: %v", err)
 		}
 	})

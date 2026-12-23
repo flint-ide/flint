@@ -88,6 +88,12 @@ type Event struct {
 	Origin *Origin `json:"origin,omitempty"`
 	// Attachments are what a KindUserMessage was sent with, when Flint says.
 	Attachments []Attachment `json:"attachments,omitempty"`
+	// Turn is, on a KindTurnStart, the id Flint gives the turn: the UI keeps
+	// it with the message the turn answers (Turn.ID).
+	Turn string `json:"turn,omitempty"`
+	// Position is set by a Forker on KindTurnEnd: the point the conversation
+	// is at now, which Fork takes. "" when the agent did not say.
+	Position string `json:"-"`
 }
 
 // Origin says which chat sent a message that did not come from the web view.
@@ -294,4 +300,24 @@ type Resumer interface {
 	// Resume reopens session sessionID in cwd. The returned ID may differ when
 	// the agent forks the conversation.
 	Resume(ctx context.Context, cwd, sessionID string, sink Sink) (SessionInfo, error)
+}
+
+// Forker is implemented by drivers that can open a copy of a conversation
+// that ends at an earlier point. The conversation it copies stays as it is.
+type Forker interface {
+	// Fork opens a new conversation in cwd that holds what sessionID held at
+	// position (the Event.Position of one of its turn ends), and nothing
+	// after it. It fails rather than open one that holds more.
+	Fork(ctx context.Context, cwd, sessionID, position string, sink Sink) (SessionInfo, error)
+}
+
+// Turn is a turn about to start (Manager.SetTurnHook).
+type Turn struct {
+	// ID is Event.Turn of its turn_start.
+	ID string
+	// Session is the chat, with its agent's name, engine and folders.
+	Session, Agent, Engine, Cwd string
+	Folders                     []string
+	// First: the conversation is empty before it.
+	First bool
 }

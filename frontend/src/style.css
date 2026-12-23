@@ -5356,6 +5356,113 @@ button.wf-node:focus-visible {
   gap: 4px;
   justify-content: center;
 }
+/* Go Back to Here… (features/rewind). */
+.modal.rewind-dialog {
+  width: min(680px, 94vw);
+}
+.rewind-dialog p {
+  margin: 0;
+}
+.rewind-message {
+  margin: 0 0 12px !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-muted);
+}
+.rewind-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+/* The files scroll, so the conversation's choice stays in sight. */
+.rewind-files {
+  max-height: 42vh;
+  overflow: auto;
+}
+.rewind-files > * {
+  flex: none;
+}
+.rewind-part {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 10px 24px;
+  font-size: 12px;
+}
+.rewind-part > p {
+  padding: 2px 0;
+}
+.rewind-part > .rewind-group {
+  padding-top: 8px;
+}
+.rewind-group {
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+.rewind-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
+.rewind-head {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: 12px var(--font-ui);
+  text-align: left;
+}
+button.rewind-head:hover {
+  background: var(--bg-hover);
+}
+.rewind-name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rewind-dir,
+.rewind-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+.rewind-dir {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.rewind-note {
+  flex: 1 1 0;
+  min-width: 40%;
+  text-align: right;
+}
+.rewind-head > svg:last-child {
+  flex: none;
+  color: var(--fg-muted);
+}
+.rewind-head > .rewind-dir:nth-last-child(2),
+.rewind-head > .rewind-name:nth-last-child(2) {
+  margin-right: auto;
+}
+.rewind-diff {
+  margin: 0 0 6px 22px;
+}
+.rewind-dialog .rewind-error {
+  margin: 4px 0 12px;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
 .modal.compare-tasks {
   width: min(1500px, 96vw);
   height: min(860px, 80vh);

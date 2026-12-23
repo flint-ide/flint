@@ -75,6 +75,7 @@ skip flint/internal/features/devcontainer - dev containers are not offered on Wi
 skip flint/internal/features/extensions - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/features/localhistory - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/features/projects - tests not yet run on Windows (candidates for a later widening)
+skip flint/internal/features/rewind - tests not yet run on Windows (candidates for a later widening)
 test flint/internal/features/todo
 test flint/internal/features/update
 skip flint/internal/features/workflows - newCLIFixture and the fixtures are darwin || linux; the code runs on Windows, its tests move in a later widening

@@ -49,6 +49,7 @@ const (
 type inbound struct {
 	Type            string          `json:"type"`
 	Subtype         string          `json:"subtype"`
+	UUID            string          `json:"uuid"` // assistant, user: the transcript entry's id
 	ParentToolUseID *string         `json:"parent_tool_use_id"`
 	Model           string          `json:"model"`          // system/init
 	APIMessageID    string          `json:"api_message_id"` // stream_event

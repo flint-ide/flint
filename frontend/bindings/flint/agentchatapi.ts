@@ -49,6 +49,17 @@ export function Cancel(sessionID: string): $CancellablePromise<void> {
 }
 
 /**
+ * CopyImages keeps pictures of other chats for chat too, which was opened as a
+ * copy of one, and returns the new reference by the old. One that is no
+ * longer kept is left out.
+ */
+export function CopyImages(chat: string, ids: string[]): $CancellablePromise<{ [_ in string]?: string }> {
+    return $Call.ByID(1228860664, chat, ids).then(($result: any) => {
+        return $$createType2($result);
+    });
+}
+
+/**
  * DraftChanged records whether the user has an unfinished message in a chat's
  * input. It only flips a flag that makes Flint refuse messages other agents
  * send to that chat; the id must name a chat Flint knows.
@@ -70,7 +81,7 @@ export function ForgetImages(chats: string[]): $CancellablePromise<void> {
  */
 export function Live(): $CancellablePromise<$models.LiveChat[]> {
     return $Call.ByID(2109943309).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType4($result);
     });
 }
 
@@ -79,7 +90,7 @@ export function Live(): $CancellablePromise<$models.LiveChat[]> {
  */
 export function Policy(): $CancellablePromise<agentsession$0.Policy> {
     return $Call.ByID(818634841).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
@@ -97,7 +108,7 @@ export function Prompt(sessionID: string, text: string, attachments: agentsessio
  */
 export function Questions(): $CancellablePromise<agentsession$0.Question[]> {
     return $Call.ByID(3885292480).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType7($result);
     });
 }
 
@@ -108,7 +119,7 @@ export function Questions(): $CancellablePromise<agentsession$0.Question[]> {
  */
 export function RedactContext($in: $models.ChatContext): $CancellablePromise<$models.ChatContext> {
     return $Call.ByID(988007957, $in).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType8($result);
     });
 }
 
@@ -143,7 +154,7 @@ export function Respond(sessionID: string, requestID: string, optionID: string):
  */
 export function Resume(agent: string, cwd: string, sessionID: string, engine: string): $CancellablePromise<agentsession$0.SessionInfo> {
     return $Call.ByID(2087199420, agent, cwd, sessionID, engine).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
     });
 }
 
@@ -163,7 +174,7 @@ export function SetPolicy(p: agentsession$0.Policy): $CancellablePromise<void> {
  */
 export function Start(agent: string, cwd: string): $CancellablePromise<agentsession$0.SessionInfo> {
     return $Call.ByID(3723444173, agent, cwd).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
     });
 }
 
@@ -178,10 +189,11 @@ export function Stop(sessionID: string): $CancellablePromise<void> {
 // Private type creation functions
 const $$createType0 = agentsession$0.Image.createFrom;
 const $$createType1 = $Create.Array($Create.Any);
-const $$createType2 = $models.LiveChat.createFrom;
-const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = agentsession$0.Policy.createFrom;
-const $$createType5 = agentsession$0.Question.createFrom;
-const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = $models.ChatContext.createFrom;
-const $$createType8 = agentsession$0.SessionInfo.createFrom;
+const $$createType2 = $Create.Map($Create.Any, $Create.Any);
+const $$createType3 = $models.LiveChat.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = agentsession$0.Policy.createFrom;
+const $$createType6 = agentsession$0.Question.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = $models.ChatContext.createFrom;
+const $$createType9 = agentsession$0.SessionInfo.createFrom;

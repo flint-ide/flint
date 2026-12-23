@@ -9,6 +9,7 @@ const (
 	methodThreadStart   = "thread/start"
 	methodThreadResume  = "thread/resume"
 	methodModelList     = "model/list"
+	methodThreadFork    = "thread/fork"
 	methodTurnStart     = "turn/start"
 	methodTurnInterrupt = "turn/interrupt"
 
@@ -100,10 +101,28 @@ type threadResumeParams struct {
 	ExcludeTurns bool `json:"excludeTurns,omitempty"`
 }
 
-// threadStartResponse is also the thread/resume response.
+// threadForkParams copies a stored thread through LastTurnID, inclusive, into
+// a new one. An app-server from before lastTurnId ignores it and copies the
+// whole thread, so the answer's turns are checked (handshake); ExcludeTurns
+// is therefore left out.
+type threadForkParams struct {
+	ThreadID              string `json:"threadId"`
+	LastTurnID            string `json:"lastTurnId"`
+	Cwd                   string `json:"cwd"`
+	Model                 string `json:"model,omitempty"`
+	ApprovalPolicy        string `json:"approvalPolicy,omitempty"`
+	Sandbox               string `json:"sandbox,omitempty"`
+	DeveloperInstructions string `json:"developerInstructions,omitempty"`
+}
+
+// threadStartResponse is also the thread/resume and thread/fork response.
 type threadStartResponse struct {
 	Thread struct {
 		ID string `json:"id"`
+		// Turns are the thread's stored turns, on thread/fork.
+		Turns []struct {
+			ID string `json:"id"`
+		} `json:"turns"`
 	} `json:"thread"`
 	Model string `json:"model"`
 	Cwd   string `json:"cwd"`

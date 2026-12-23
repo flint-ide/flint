@@ -378,9 +378,10 @@ func (s *session) endTurn(t *turn, stop string, err error) {
 }
 
 // deliverTurnEnd emits KindTurnEnd and releases Prompt once it was delivered.
+// It runs on the reader goroutine, or after that ended (finish).
 func (s *session) deliverTurnEnd(t *turn, stop string, err error) {
 	t.stop, t.err = stop, err
-	ev := agentsession.Event{SessionID: s.id, Kind: agentsession.KindTurnEnd, StopReason: stop}
+	ev := agentsession.Event{SessionID: s.id, Kind: agentsession.KindTurnEnd, StopReason: stop, Position: s.tr.last}
 	if !s.events.push(ev, func() { close(t.done) }) {
 		close(t.done)
 	}

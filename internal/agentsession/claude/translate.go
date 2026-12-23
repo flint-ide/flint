@@ -27,6 +27,9 @@ type translator struct {
 	// calls is, per API message id, the most each usage field was seen at
 	// in this turn (see observeCall); reset by every result.
 	calls map[string]*callUsage
+	// last is the newest entry of the conversation, where Fork can end a
+	// copy of it (Event.Position).
+	last string
 	// callOrder lists the ids in calls oldest first, to cap its size.
 	callOrder []string
 }
@@ -123,6 +126,7 @@ func (s *session) onAssistant(m *inbound) {
 	if m.fromSubagent() {
 		return
 	}
+	s.tr.last = firstNonEmpty(m.UUID, s.tr.last)
 	streamed := s.tr.streamed[msg.ID]
 	for _, b := range msg.blocks() {
 		switch b.Type {
@@ -163,6 +167,7 @@ func (s *session) onUser(m *inbound) {
 	if m.fromSubagent() {
 		return
 	}
+	s.tr.last = firstNonEmpty(m.UUID, s.tr.last)
 	var msg apiMessage
 	if json.Unmarshal(m.Message, &msg) != nil {
 		return

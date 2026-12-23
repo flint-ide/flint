@@ -12,6 +12,11 @@
 // (agentsession.WithFolders) gets one "--add-dir <folder>" pair per folder,
 // on start and on resume alike.
 //
+// Fork adds --fork-session, --session-id with the new id and
+// --resume-session-at <uuid>, the last transcript entry the copy keeps: the
+// flags behind the Agent SDK's forkSession and resumeSessionAt options. Claude
+// Code exits when the entry is not in the conversation.
+//
 // Each Prompt writes one stream-json user message to stdin; the turn ends
 // with a "result" line. Permission prompts arrive as control_request
 // can_use_tool and are answered with control_response; Cancel sends an
@@ -109,6 +114,8 @@ type Options struct {
 	// reviewer: the session is a reviewer chat (agentsession.Reviewer);
 	// set per session by start, never by a caller.
 	reviewer bool
+	// fork: the session starts as a copy; set per session by start.
+	fork forkPoint
 }
 
 // disallowedTools are Claude Code's tools of each tool set a profile can
@@ -159,7 +166,10 @@ type Driver struct {
 	closed   bool
 }
 
-var _ agentsession.Driver = (*Driver)(nil)
+var (
+	_ agentsession.Driver = (*Driver)(nil)
+	_ agentsession.Forker = (*Driver)(nil)
+)
 
 // New returns a driver; no process is started until Start.
 func New(opts Options) *Driver {
@@ -173,7 +183,7 @@ func (d *Driver) Start(ctx context.Context, cwd string, sink agentsession.Sink) 
 	if err != nil {
 		return agentsession.SessionInfo{}, err
 	}
-	return d.start(ctx, cwd, id, false, sink)
+	return d.start(ctx, cwd, id, false, forkPoint{}, sink)
 }
 
 // Resume reopens an earlier conversation (claude --resume) under the same id.
@@ -181,10 +191,26 @@ func (d *Driver) Resume(ctx context.Context, cwd, sessionID string, sink agentse
 	if !isSessionID(sessionID) {
 		return agentsession.SessionInfo{}, fmt.Errorf("claude: invalid session id %q", sessionID)
 	}
-	return d.start(ctx, cwd, sessionID, true, sink)
+	return d.start(ctx, cwd, sessionID, true, forkPoint{}, sink)
 }
 
-func (d *Driver) start(ctx context.Context, cwd, id string, resume bool, sink agentsession.Sink) (agentsession.SessionInfo, error) {
+// forkPoint is where a forked conversation comes from: the session and the
+// last entry of its transcript to keep.
+type forkPoint struct{ session, at string }
+
+// Fork implements agentsession.Forker.
+func (d *Driver) Fork(ctx context.Context, cwd, sessionID, position string, sink agentsession.Sink) (agentsession.SessionInfo, error) {
+	if !isSessionID(sessionID) || !isSessionID(position) {
+		return agentsession.SessionInfo{}, fmt.Errorf("claude: invalid point %q of session %q", position, sessionID)
+	}
+	id, err := newSessionID()
+	if err != nil {
+		return agentsession.SessionInfo{}, err
+	}
+	return d.start(ctx, cwd, id, true, forkPoint{session: sessionID, at: position}, sink)
+}
+
+func (d *Driver) start(ctx context.Context, cwd, id string, resume bool, fork forkPoint, sink agentsession.Sink) (agentsession.SessionInfo, error) {
 	if sink == nil {
 		return agentsession.SessionInfo{}, errors.New("claude: nil sink")
 	}
@@ -198,6 +224,7 @@ func (d *Driver) start(ctx context.Context, cwd, id string, resume bool, sink ag
 		return agentsession.SessionInfo{}, ErrClosed
 	}
 	opts := d.opts.current()
+	opts.fork = fork
 	if m := agentsession.Model(ctx); m != "" {
 		opts.Model = m
 	}
@@ -476,9 +503,12 @@ func buildArgs(sessionID string, resume bool, opts Options, untrusted bool, mcp 
 		// --mcp-config is variadic: the next argument must be a flag.
 		args = append(args, "--mcp-config", mcpConfig(mcp.URL))
 	}
-	if resume {
+	switch {
+	case opts.fork.session != "":
+		args = append(args, "--resume", opts.fork.session, "--fork-session", "--session-id", sessionID, "--resume-session-at", opts.fork.at)
+	case resume:
 		args = append(args, "--resume", sessionID)
-	} else {
+	default:
 		args = append(args, "--session-id", sessionID)
 	}
 	if opts.Model != "" {

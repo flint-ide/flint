@@ -61,6 +61,10 @@ type turn struct {
 	lastTextItem    string // agent message item that last produced text
 }
 
+// errForkPoint refuses a fork whose answer does not show that it ends at the
+// turn asked for: the agent would still know what came after.
+var errForkPoint = errors.New("codex: this version of Codex cannot copy a conversation up to an earlier message; update it")
+
 func newSession(cwd string, sink agentsession.Sink) *session {
 	s := &session{
 		cwd:     cwd,
@@ -98,10 +102,11 @@ func (s *session) barrier(ch chan struct{}) {
 	}
 }
 
-// handshake runs initialize / initialized and then thread/start, or
-// thread/resume when resumeID names a stored thread. confined: the process
+// handshake runs initialize / initialized and then thread/start,
+// thread/resume when resumeID names a stored thread, or thread/fork when
+// forkAt names its last turn to keep. confined: the process
 // runs in Flint's sandbox (innerSandbox).
-func (s *session) handshake(ctx context.Context, opts Options, resumeID string, confined bool) (agentsession.SessionInfo, error) {
+func (s *session) handshake(ctx context.Context, opts Options, resumeID, forkAt string, confined bool) (agentsession.SessionInfo, error) {
 	c := s.conn()
 	init := initializeParams{
 		ClientInfo:   clientInfo{Name: orDefault(opts.ClientName, "flint"), Title: "Flint", Version: orDefault(opts.ClientVersion, "0.0.0")},
@@ -119,7 +124,11 @@ func (s *session) handshake(ctx context.Context, opts Options, resumeID string, 
 	sandbox, approval = innerSandbox(goos, confined, sandbox, approval)
 	method := methodThreadStart
 	var params any = threadStartParams{Cwd: s.cwd, Model: opts.Model, ApprovalPolicy: approval, Sandbox: sandbox, DeveloperInstructions: opts.Instructions}
-	if resumeID != "" {
+	switch {
+	case forkAt != "":
+		method = methodThreadFork
+		params = threadForkParams{ThreadID: resumeID, LastTurnID: forkAt, Cwd: s.cwd, Model: opts.Model, ApprovalPolicy: approval, Sandbox: sandbox, DeveloperInstructions: opts.Instructions}
+	case resumeID != "":
 		method = methodThreadResume
 		params = threadResumeParams{ThreadID: resumeID, Cwd: s.cwd, Model: opts.Model, ApprovalPolicy: approval, Sandbox: sandbox, DeveloperInstructions: opts.Instructions, ExcludeTurns: true}
 	}
@@ -129,6 +138,9 @@ func (s *session) handshake(ctx context.Context, opts Options, resumeID string, 
 	}
 	if res.Thread.ID == "" {
 		return agentsession.SessionInfo{}, fmt.Errorf("codex: %s returned no thread id", method)
+	}
+	if turns := res.Thread.Turns; forkAt != "" && (len(turns) == 0 || turns[len(turns)-1].ID != forkAt) {
+		return agentsession.SessionInfo{}, errForkPoint
 	}
 	id := res.Thread.ID
 	s.sid.Store(&id)
@@ -243,6 +255,7 @@ func (s *session) finishTurn(t *turn, stop string, err error, errText string) {
 		return
 	}
 	t.ended, t.stop, t.err = true, stop, err
+	id := t.id
 	if s.turn == t {
 		s.turn = nil
 	}
@@ -267,7 +280,7 @@ func (s *session) finishTurn(t *turn, stop string, err error, errText string) {
 	if usage != nil {
 		s.emit(agentsession.Event{Kind: agentsession.KindUsage, Usage: usage})
 	}
-	s.emit(agentsession.Event{Kind: agentsession.KindTurnEnd, StopReason: stop})
+	s.emit(agentsession.Event{Kind: agentsession.KindTurnEnd, StopReason: stop, Position: id})
 	s.barrier(t.done)
 }
 

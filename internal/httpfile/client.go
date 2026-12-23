@@ -102,19 +102,9 @@ func (c *Client) Send(ctx context.Context, id, file string, p Prepared, opts Opt
 	}
 	defer c.finish(id)
 
-	req, err := http.NewRequestWithContext(ctx, p.Method, p.URL, bytes.NewReader(p.Body))
+	req, err := newRequest(ctx, p)
 	if err != nil {
-		return nil, fmt.Errorf("invalid request: %w", err)
-	}
-	for _, h := range p.Headers {
-		if http.CanonicalHeaderKey(h.Name) == "Host" {
-			req.Host = h.Value
-			continue
-		}
-		req.Header.Add(h.Name, h.Value)
-	}
-	if req.Header.Get("User-Agent") == "" {
-		req.Header.Set("User-Agent", userAgent)
+		return nil, err
 	}
 	client := &http.Client{Transport: c.transport}
 	if !opts.FollowRedirects || p.NoRedirect {
@@ -155,6 +145,25 @@ func (c *Client) Send(ctx context.Context, id, file string, p Prepared, opts Opt
 	c.history = c.history.add(entry{resp: out, raw: raw, curl: Curl(p, opts.FollowRedirects && !p.NoRedirect)})
 	c.mu.Unlock()
 	return out, nil
+}
+
+// newRequest is p as net/http sends it.
+func newRequest(ctx context.Context, p Prepared) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, p.Method, p.URL, bytes.NewReader(p.Body))
+	if err != nil {
+		return nil, fmt.Errorf("invalid request: %w", err)
+	}
+	for _, h := range p.Headers {
+		if http.CanonicalHeaderKey(h.Name) == "Host" {
+			req.Host = h.Value
+			continue
+		}
+		req.Header.Add(h.Name, h.Value)
+	}
+	if req.Header.Get("User-Agent") == "" {
+		req.Header.Set("User-Agent", userAgent)
+	}
+	return req, nil
 }
 
 // cmpDuration returns the first positive duration.

@@ -43,12 +43,27 @@ type server struct {
 
 	stderrMu sync.Mutex
 	stderr   bytes.Buffer // last bytes of stderr, for error messages
+
+	// place is where it runs when not on this computer; stopThere ends it
+	// there (nil on this computer).
+	place     *Place
+	stopThere func()
+	stopOnce  sync.Once
+	// note is said about a server that is ready ("" for nothing).
+	note string
 }
 
-// startServer spawns argv in root and performs the initialize handshake.
-func startServer(ctx context.Context, language, root string, argv []string, onDiag func(string, []Diagnostic), onApplyEdit func(json.RawMessage) error) (*server, error) {
-	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Dir = root
+// startServer spawns argv in root, on this computer or in place, and performs
+// the initialize handshake.
+func startServer(ctx context.Context, language, root string, argv []string, place *Place, onDiag func(string, []Diagnostic), onApplyEdit func(json.RawMessage) error) (*server, error) {
+	var cmd *exec.Cmd
+	var stopThere func()
+	if place != nil {
+		cmd, stopThere = place.Command(argv)
+	} else {
+		cmd = exec.Command(argv[0], argv[1:]...)
+		cmd.Dir = root
+	}
 	cmd.Env = os.Environ()
 	proctree.Isolate(cmd)       // kill helper processes with it
 	cmd.WaitDelay = time.Second // a helper holding stderr must not keep Wait (and the pipes) open
@@ -60,16 +75,18 @@ func startServer(ctx context.Context, language, root string, argv []string, onDi
 	if err != nil {
 		return nil, err
 	}
-	initOptions, err := initializationOptions(argv[0])
-	if err != nil {
-		return nil, err
+	var initOptions map[string]any
+	if place == nil { // they name files next to the server's program
+		if initOptions, err = initializationOptions(argv[0]); err != nil {
+			return nil, err
+		}
 	}
-	s := &server{language: language, root: root, cmd: cmd, onDiag: onDiag, onApplyEdit: onApplyEdit, initOptions: initOptions, rawDiags: map[string][]rawDiagnostic{}}
+	s := &server{place: place, stopThere: stopThere, language: language, root: root, cmd: cmd, onDiag: onDiag, onApplyEdit: onApplyEdit, initOptions: initOptions, rawDiags: map[string][]rawDiagnostic{}}
 	cmd.Stderr = (*tailWriter)(s)
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("couldn't start the language server %s (%w). Check that it is installed and runs from a terminal, then reopen the file", argv[0], err)
 	}
-	s.conn = newConn(stdout, stdin, s.handle)
+	s.conn = newConn(stdout, stdin, s.handle, place)
 	go func() { _ = cmd.Wait() }()
 
 	ctx, cancel := context.WithTimeout(ctx, initTimeout)
@@ -84,8 +101,12 @@ func startServer(ctx context.Context, language, root string, argv []string, onDi
 
 func (s *server) initialize(ctx context.Context) error {
 	rootURI := PathToURI(s.root)
+	var pid any = os.Getpid()
+	if s.place != nil {
+		pid = nil // a server ends when it finds no such process
+	}
 	params := map[string]any{
-		"processId":  os.Getpid(),
+		"processId":  pid,
 		"clientInfo": map[string]any{"name": "flint"},
 		"rootUri":    rootURI,
 		"workspaceFolders": []map[string]any{
@@ -324,6 +345,9 @@ func (s *server) shutdown() {
 }
 
 func (s *server) kill() {
+	if s.stopThere != nil {
+		s.stopOnce.Do(func() { go s.stopThere() }) // callers may hold the manager's lock
+	}
 	if s.cmd.Process != nil {
 		_ = proctree.Kill(s.cmd.Process)
 	}

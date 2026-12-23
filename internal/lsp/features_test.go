@@ -143,7 +143,7 @@ func runFakeServer() {
 		}
 		return nil, nil
 	}
-	c = newConn(os.Stdin, os.Stdout, handle)
+	c = newConn(os.Stdin, os.Stdout, handle, nil)
 	close(ready)
 	<-c.done
 }
@@ -153,6 +153,14 @@ func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }
 // fakeManager starts a manager whose Go server is the fake above, with
 // main.go open in a temporary folder.
 func fakeManager(t *testing.T, mode string) (m *Manager, root, path string) {
+	t.Helper()
+	m, root, path = closedManager(t, mode)
+	m.Open(root, path, "old text\nline two\n")
+	return m, root, path
+}
+
+// closedManager is fakeManager before the file is opened.
+func closedManager(t *testing.T, mode string) (m *Manager, root, path string) {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
@@ -173,7 +181,6 @@ func fakeManager(t *testing.T, mode string) (m *Manager, root, path string) {
 		return "", os.ErrNotExist
 	}
 	t.Cleanup(m.Shutdown)
-	m.Open(root, path, "old text\nline two\n")
 	return m, root, path
 }
 

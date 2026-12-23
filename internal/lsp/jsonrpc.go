@@ -48,6 +48,9 @@ type incoming func(method string, params json.RawMessage) (any, error)
 type conn struct {
 	w      io.Writer
 	handle incoming
+	// place translates the messages of a server that runs elsewhere; nil
+	// for one on this computer.
+	place *Place
 
 	writeMu sync.Mutex
 	nextID  atomic.Int64
@@ -58,8 +61,8 @@ type conn struct {
 	done    chan struct{}
 }
 
-func newConn(r io.Reader, w io.Writer, handle incoming) *conn {
-	c := &conn{w: w, handle: handle, pending: map[int64]chan *message{}, done: make(chan struct{})}
+func newConn(r io.Reader, w io.Writer, handle incoming, place *Place) *conn {
+	c := &conn{w: w, handle: handle, place: place, pending: map[int64]chan *message{}, done: make(chan struct{})}
 	go c.readLoop(bufio.NewReaderSize(r, 64<<10))
 	return c
 }
@@ -116,6 +119,9 @@ func (c *conn) send(m message) error {
 	if err != nil {
 		return fmt.Errorf("encode %s: %w", m.Method, err)
 	}
+	if c.place != nil {
+		body = c.place.toPlace(body)
+	}
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	if _, err := fmt.Fprintf(c.w, "Content-Length: %d\r\n\r\n", len(body)); err != nil {
@@ -133,6 +139,9 @@ func (c *conn) readLoop(r *bufio.Reader) {
 		body, err := readMessage(r)
 		if err != nil {
 			return
+		}
+		if c.place != nil {
+			body = c.place.fromPlace(body)
 		}
 		var m message
 		if err := json.Unmarshal(body, &m); err != nil {

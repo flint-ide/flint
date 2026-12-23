@@ -65,6 +65,10 @@ type Manager struct {
 	// Config returns the user's settings for a language's server; it is read
 	// on every start, and Reconfigure applies a change. Nil uses the defaults.
 	Config func(language string) ServerConfig
+	// Place, when set, says where the servers of root run instead of on this
+	// computer (nil: here); it is read on every start, and Relocate applies a
+	// change. A server the place does not have runs here.
+	Place func(root string) *Place
 	// PreviewAllowed, when set, says which files a location's preview may be
 	// read from; a location in another file gets no preview and its file is
 	// not opened. A remote workspace's daemon uses it so that no line of a
@@ -134,7 +138,7 @@ func (m *Manager) Open(root, path, text string) Status {
 		m.mu.Lock()
 		m.openDocLocked(e.srv, path, doc)
 		m.mu.Unlock()
-		return Status{Language: language, Root: root, State: StateReady}
+		return m.statusFor(k, e)
 	default:
 		return Status{Language: language, Root: root, State: StateStarting}
 	}
@@ -379,9 +383,21 @@ func (m *Manager) ensureServerLocked(k key) *entry {
 func (m *Manager) start(k key, e *entry) {
 	shellenv.Wait() // servers live on the login-shell PATH (~/go/bin, ~/.cargo/bin, ...)
 	var srv *server
-	argv, err := m.commandFor(k)
+	var place *Place
+	if m.Place != nil {
+		place = m.Place(k.root)
+	}
+	argv, err := m.commandFor(k, place)
+	note := ""
+	if place != nil && errors.Is(err, ErrNotInstalled) {
+		note = fmt.Sprintf("The %s language server isn't installed in %s, so this computer's is used.", displayName(k.language), place.Name)
+		place = nil
+		argv, err = m.commandFor(k, nil)
+	}
 	if err == nil {
-		srv, err = startServer(context.Background(), k.language, k.root, argv, m.diagnostics, m.applyEdit)
+		if srv, err = startServer(context.Background(), k.language, k.root, argv, place, m.diagnostics, m.applyEdit); srv != nil {
+			srv.note = note
+		}
 	}
 
 	m.mu.Lock()
@@ -417,8 +433,13 @@ func (m *Manager) start(k key, e *entry) {
 // commandFor is the command line of k's server under the user's settings and
 // Restricted Mode: servers that run the project's code (a spec with a Trust reason) and
 // servers Flint doesn't know stay off in untrusted folders, and the extra
-// arguments apply only in trusted ones.
-func (m *Manager) commandFor(k key) ([]string, error) {
+// arguments apply only in trusted ones. The program is looked up in place,
+// nil for this computer.
+func (m *Manager) commandFor(k key, place *Place) ([]string, error) {
+	lookPath := m.lookPath
+	if place != nil {
+		lookPath = place.LookPath
+	}
 	spec, _ := specFor(k.language)
 	var cfg ServerConfig
 	if m.Config != nil {
@@ -428,7 +449,7 @@ func (m *Manager) commandFor(k key) ([]string, error) {
 		return nil, fmt.Errorf("the %s %w. Turn it on there to get completion and go to definition", displayName(k.language), ErrDisabled)
 	}
 	trusted := m.Trusted == nil || m.Trusted(k.root)
-	argv, custom, ok := spec.command(cfg, m.lookPath)
+	argv, custom, ok := spec.command(cfg, lookPath)
 	var reason string
 	var gated, customLang bool
 	if _, builtin := builtinSpec(k.language); builtin {
@@ -466,13 +487,22 @@ func (m *Manager) commandFor(k key) ([]string, error) {
 // Reconfigure restarts language's servers after its settings changed, for
 // the documents open in them; a disabled server just stops.
 func (m *Manager) Reconfigure(language string) {
+	m.restart(func(k key) bool { return k.language == language })
+}
+
+// Relocate restarts root's servers after its Place changed.
+func (m *Manager) Relocate(root string) {
+	m.restart(func(k key) bool { return k.root == root })
+}
+
+func (m *Manager) restart(which func(key) bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed {
 		return
 	}
 	for k, e := range m.servers {
-		if k.language != language {
+		if !which(k) {
 			continue
 		}
 		delete(m.servers, k)
@@ -488,12 +518,12 @@ func (m *Manager) Reconfigure(language string) {
 		}
 	}
 	for _, d := range m.docs {
-		if d.key.language == language {
+		if which(d.key) {
 			d.opened = false
 		}
 	}
 	for _, d := range m.docs {
-		if d.key.language == language {
+		if which(d.key) {
 			if _, running := m.servers[d.key]; !running {
 				m.ensureServerLocked(d.key)
 			}
@@ -535,7 +565,7 @@ func (m *Manager) statusFor(k key, e *entry) Status {
 	case !e.srv.alive():
 		st.State, st.Message = StateFailed, "server exited"+e.srv.stderrTail()
 	default:
-		st.State = StateReady
+		st.State, st.Message = StateReady, e.srv.note
 	}
 	return st
 }

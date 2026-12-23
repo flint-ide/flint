@@ -135,7 +135,7 @@ func TestCustomServerTrustRule(t *testing.T) {
 				return "", os.ErrNotExist
 			}
 			m.Trusted = func(string) bool { return tt.trusted }
-			argv, err := m.commandFor(key{root: "/r", language: tt.language})
+			argv, err := m.commandFor(key{root: "/r", language: tt.language}, nil)
 			if tt.wantErr != nil {
 				if !errors.Is(err, tt.wantErr) || !strings.Contains(err.Error(), tt.wantText) {
 					t.Fatalf("err = %v, want %v containing %q", err, tt.wantErr, tt.wantText)
@@ -156,7 +156,7 @@ func TestCustomServerNotFoundNamesSettings(t *testing.T) {
 	setCustom(t, CustomLanguage{Language: "elixir", Label: "Elixir", Extensions: []string{".ex"}, Command: []string{"elixir-ls"}})
 	m := NewManager()
 	m.lookPath = func(string) (string, error) { return "", os.ErrNotExist }
-	_, err := m.commandFor(key{root: "/r", language: "elixir"})
+	_, err := m.commandFor(key{root: "/r", language: "elixir"}, nil)
 	if !errors.Is(err, ErrNotInstalled) {
 		t.Fatalf("err = %v, want ErrNotInstalled", err)
 	}

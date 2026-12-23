@@ -47,16 +47,33 @@ const (
 // is binary is decided from its bytes, not from .gitattributes, which the
 // change may edit. Links are not followed.
 func (r *Repo) ChangeTexts(ctx context.Context, mergeBase string, files []FileStat) (map[string]ChangeText, error) {
-	if !objectName.MatchString(mergeBase) {
-		return nil, fmt.Errorf("invalid commit %q", mergeBase)
+	return r.changeTexts(ctx, files, mergeBase)
+}
+
+// CommitTexts is ChangeTexts for the files of a CommitStat: their texts at
+// mergeBase and in commit.
+func (r *Repo) CommitTexts(ctx context.Context, mergeBase, commit string, files []FileStat) (map[string]ChangeText, error) {
+	return r.changeTexts(ctx, files, mergeBase, commit)
+}
+
+// changeTexts compares the first commit of revs with the second, or with the
+// work tree when there is none.
+func (r *Repo) changeTexts(ctx context.Context, files []FileStat, revs ...string) (map[string]ChangeText, error) {
+	for _, rev := range revs {
+		if !objectName.MatchString(rev) {
+			return nil, fmt.Errorf("invalid commit %q", rev)
+		}
 	}
-	raw, err := r.git(ctx, "diff", "--raw", "-z", "-M", "--no-abbrev", "--no-ext-diff", "--no-textconv", mergeBase, "--")
+	args := []string{"diff", "--raw", "-z", "-M", "--no-abbrev", "--no-ext-diff", "--no-textconv"}
+	raw, err := r.git(ctx, append(append(args, revs...), "--")...)
 	if err != nil {
 		return nil, err
 	}
 	entries := parseRaw(raw)
 	out := make(map[string]ChangeText, len(files))
-	blobs := map[string]string{} // the old side of each path that has one to read
+	committed := len(revs) > 1
+	blobs := map[string]string{}  // the old side of each path that has one to read
+	latest := map[string]string{} // the new side, when it is a commit's
 	for _, f := range files {
 		e, tracked := entries[f.Path]
 		switch {
@@ -70,12 +87,17 @@ func (r *Repo) ChangeTexts(ctx context.Context, mergeBase string, files []FileSt
 		t.ModeChanged = !t.New && !t.Deleted && e.oldMode != e.newMode
 		if !t.New && !strings.HasPrefix(e.oldMode, fileMode) || !t.Deleted && !strings.HasPrefix(e.newMode, fileMode) {
 			t.Unread = unreadOther
-		} else if !t.New {
-			blobs[f.Path] = e.oldBlob
+		} else {
+			if !t.New {
+				blobs[f.Path] = e.oldBlob
+			}
+			if committed && !t.Deleted {
+				latest[f.Path] = e.newBlob
+			}
 		}
 		out[f.Path] = t
 	}
-	sizes, err := r.blobSizes(ctx, blobs)
+	sizes, err := r.blobSizes(ctx, blobs, latest)
 	if err != nil {
 		return nil, err
 	}
@@ -89,19 +111,22 @@ func (r *Repo) ChangeTexts(ctx context.Context, mergeBase string, files []FileSt
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		size := sizes[blobs[f.Path]]
+		size, after := sizes[blobs[f.Path]], sizes[latest[f.Path]]
 		switch {
-		case size > maxChangeText:
+		case max(size, after) > maxChangeText:
 			t.Unread = unreadLarge
-		case size > budget:
+		case size+after > budget:
 			t.Unread = unreadMany
-		case !t.Deleted:
+		case !t.Deleted && !committed:
 			t.After, t.Unread = r.workText(f.Path, budget-size)
 		}
 		if t.Unread == "" {
-			budget -= size + len(t.After)
+			budget -= size + after + len(t.After)
 			if !t.New {
 				read = append(read, blobs[f.Path])
+			}
+			if b, ok := latest[f.Path]; ok {
+				read = append(read, b)
 			}
 		}
 		out[f.Path] = t
@@ -111,16 +136,24 @@ func (r *Repo) ChangeTexts(ctx context.Context, mergeBase string, files []FileSt
 		return nil, err
 	}
 	for p, t := range out {
-		if t.Unread != "" || t.New {
+		if t.Unread != "" {
 			continue
 		}
-		if t.Before = texts[blobs[p]]; isBinary([]byte(t.Before[:min(len(t.Before), 8000)])) {
-			t = ChangeText{Deleted: t.Deleted, ModeChanged: t.ModeChanged, Unread: unreadBinary}
+		if !t.New {
+			t.Before = texts[blobs[p]]
+		}
+		if committed && !t.Deleted {
+			t.After = texts[latest[p]]
+		}
+		if binaryText(t.Before) || committed && binaryText(t.After) {
+			t = ChangeText{New: t.New, Deleted: t.Deleted, ModeChanged: t.ModeChanged, Unread: unreadBinary}
 		}
 		out[p] = t
 	}
 	return out, nil
 }
+
+func binaryText(s string) bool { return isBinary([]byte(s[:min(len(s), 8000)])) }
 
 // workText reads at most limit bytes of a regular file of the work tree, and
 // says why it did not.
@@ -150,7 +183,7 @@ func (r *Repo) workText(rel string, limit int) (text, unread string) {
 	return string(b), ""
 }
 
-type rawEntry struct{ oldMode, newMode, oldBlob string }
+type rawEntry struct{ oldMode, newMode, oldBlob, newBlob string }
 
 // parseRaw reads `git diff --raw -z`: ":oldmode newmode oldblob newblob
 // status\0path\0", with two paths for a rename.
@@ -166,20 +199,22 @@ func parseRaw(out []byte) map[string]rawEntry {
 		if (head[4][0] == 'R' || head[4][0] == 'C') && i+1 < len(fields) {
 			i++
 		}
-		entries[fields[i]] = rawEntry{oldMode: head[0], newMode: head[1], oldBlob: head[2]}
+		entries[fields[i]] = rawEntry{oldMode: head[0], newMode: head[1], oldBlob: head[2], newBlob: head[3]}
 	}
 	return entries
 }
 
 // blobSizes maps the blobs of paths to their sizes.
-func (r *Repo) blobSizes(ctx context.Context, blobs map[string]string) (map[string]int, error) {
+func (r *Repo) blobSizes(ctx context.Context, sides ...map[string]string) (map[string]int, error) {
 	sizes := map[string]int{}
-	if len(blobs) == 0 {
-		return sizes, nil
-	}
 	var names []string
-	for _, b := range blobs {
-		names = append(names, b)
+	for _, blobs := range sides {
+		for _, b := range blobs {
+			names = append(names, b)
+		}
+	}
+	if len(names) == 0 {
+		return sizes, nil
 	}
 	slices.Sort(names)
 	out, err := r.gitInput(ctx, []byte(strings.Join(slices.Compact(names), "\n")+"\n"), "cat-file", "--batch-check=%(objectname) %(objectsize)")

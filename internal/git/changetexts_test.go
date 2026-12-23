@@ -74,6 +74,58 @@ func TestChangeTexts(t *testing.T) {
 	}
 }
 
+// A commit's change is what a clean work tree shows, whatever the work tree
+// holds afterwards.
+func TestCommitTexts(t *testing.T) {
+	ctx := context.Background()
+	main, wt := newTaskRepo(t)
+	commitFile(t, wt.Root, "bin", "\x00", "binary")
+	commitFile(t, wt.Root, "big.txt", strings.Repeat("x\n", maxChangeText/2+1), "big")
+	commitFile(t, wt.Root, "a.txt", "changed\n", "text")
+	mustGit(t, wt.Root, "mv", "a.txt", "b.txt")
+	mustGit(t, wt.Root, "commit", "-qm", "rename")
+	head, err := wt.Resolve(ctx, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(r *Repo) (DiffStat, map[string]ChangeText) {
+		t.Helper()
+		st, err := r.CommitStat(ctx, "main", head, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		texts, err := r.CommitTexts(ctx, st.MergeBase, head, st.Files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st, texts
+	}
+	want, err := wt.DiffStat(ctx, "main", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTexts, err := wt.ChangeTexts(ctx, want.MergeBase, want.Files)
+	if err != nil || len(wantTexts) < 3 {
+		t.Fatalf("%d texts, %v", len(wantTexts), err)
+	}
+	writeFile(t, wt.Root, "b.txt", "edited since\n")
+	writeFile(t, wt.Root, "new.txt", "not committed\n")
+	for _, r := range []*Repo{wt, main} { // main has another branch checked out
+		if st, texts := read(r); !reflect.DeepEqual(st, want) || !reflect.DeepEqual(texts, wantTexts) {
+			t.Errorf("in %s: %+v\n%+v\nwant %+v\n%+v", r.Root, st, texts, want, wantTexts)
+		}
+	}
+	if st, err := wt.CommitStat(ctx, "main", head, 1); err != nil || len(st.Files) != 1 || !st.Truncated || st.Count != want.Count {
+		t.Errorf("one file listed: %+v, %v", st, err)
+	}
+	if _, err := wt.CommitStat(ctx, "main", "--output=x", 1); err == nil {
+		t.Error("a commit that reads as a flag was accepted")
+	}
+	if _, err := wt.CommitTexts(ctx, want.MergeBase, "HEAD", nil); err == nil {
+		t.Error("a commit that is not a hash was accepted")
+	}
+}
+
 func TestChangeTextsStopsAtItsBudget(t *testing.T) {
 	r, _ := newTaskRepo(t)
 	var files []FileStat

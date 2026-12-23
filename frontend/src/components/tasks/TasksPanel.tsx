@@ -12,6 +12,7 @@ import {
   openTask,
   openTaskDiffByPath,
   openTaskFileDiff,
+  readPullRequestText,
   removeTask,
   revealTask,
   revertTaskFile,
@@ -20,11 +21,13 @@ import {
   startQueuedNow,
   toggleChanges,
   useTasks,
+  type PullRequestText,
   type TaskChanges,
 } from '../../store/agentTasks'
 import { BrowserOpenURL } from '../../wails/runtime'
 import type { risk } from '../../wails/models'
 import { NewTaskForm } from './NewTaskForm'
+import { PullRequestTextDialog } from './PullRequestTextDialog'
 import { Icon } from '../ui/Icon'
 import { fileMarkers, moreFilesText, overlapEntries, overlapNote, type TaskOverlap } from '../../lib/taskOverlap'
 import { MarkerBadge, TaskStateBadge } from './badges'
@@ -208,6 +211,7 @@ const rowButton = (open: () => void) => ({
  */
 function OrderLine({ t, byRisk, order }: { t: TaskView; byRisk: boolean; order: risk.File[] | string | undefined }) {
   const unmeasured = byRisk && Array.isArray(order) ? unmeasuredLabel(order) : ''
+  const [prText, setPrText] = useState<PullRequestText | null>(null)
   return (
     <div className="order-line">
       <Button
@@ -229,6 +233,12 @@ function OrderLine({ t, byRisk, order }: { t: TaskView; byRisk: boolean; order: 
           {unmeasured}
         </Button>
       )}
+      {taskActions(t).pr && (
+        <Button variant="ghost" size="sm" onClick={() => void readPullRequestText(t).then(setPrText)} title="Read the title and the description Create PR would publish">
+          PR text
+        </Button>
+      )}
+      {prText && <PullRequestTextDialog text={prText} onClose={() => setPrText(null)} />}
     </div>
   )
 }

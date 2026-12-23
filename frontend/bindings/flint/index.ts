@@ -102,6 +102,7 @@ export {
     PromptInput,
     PromptLibrary,
     ProviderInfo,
+    PullRequestText,
     RemoteEntry,
     RemoteFile,
     RemoteFolder,

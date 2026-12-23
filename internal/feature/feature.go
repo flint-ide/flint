@@ -35,6 +35,7 @@ import (
 	"flint/internal/devcontainer"
 	"flint/internal/github"
 	"flint/internal/mcpserver"
+	"flint/internal/prtext"
 	"flint/internal/runconfig"
 	"flint/internal/settings"
 	"flint/internal/terminal"
@@ -132,6 +133,10 @@ type Instance struct {
 	// It must return quickly: it is asked for every task Host.AgentTasks
 	// reads.
 	TaskRun func(taskID string) (run TaskRun, ok bool)
+	// TaskEvidence is what that run recorded about the task, judged by the
+	// code as it is now, for the description of the task's pull request; ok
+	// false when no run took the task. It runs git and must not ask the user.
+	TaskEvidence func(ctx context.Context, taskID string) (run prtext.Run, ok bool)
 	// TaskStartCheck is asked before Flint starts the chat of an agent task
 	// by itself (the queue, Start now, a feature's create, a restart): an
 	// error refuses the start, and the task stays off the queue without a
@@ -412,6 +417,10 @@ type Host interface {
 	// a pull request keeps it. A failure in one repository is reported for
 	// it and the others go on. title is every pull request's title.
 	CreatePullRequests(ctx context.Context, taskIDs []string, title string) ([]PullRequestResult, error)
+	// PullRequestTexts is what CreatePullRequests would publish for the tasks
+	// now, one for each that would get a pull request. It asks and publishes
+	// nothing.
+	PullRequestTexts(ctx context.Context, taskIDs []string) ([]PullRequestText, error)
 	// AgentTasks returns the tasks with these ids that still exist, by id.
 	AgentTasks(ctx context.Context, ids []string) map[string]AgentTask
 	// Repository describes the git repository dir is in (git.ErrNotRepository
@@ -909,6 +918,9 @@ type FileOverlap struct {
 	More  int
 }
 
+// PullRequestText is the description of the pull request of one task.
+type PullRequestText struct{ Task, Body string }
+
 // PullRequestResult is what Host.CreatePullRequests did for one task: its
 // pull request's URL (made now or kept), or Skipped (nothing to offer, with
 // the reason in Error) or the Error it failed with.
@@ -1326,6 +1338,23 @@ func (s *Set) TaskRun(taskID string) TaskRun {
 		}
 	}
 	return TaskRun{}
+}
+
+// TaskEvidence is what the workflow run that took the task recorded about it
+// (Instance.TaskEvidence), nil when none did.
+func (s *Set) TaskEvidence(ctx context.Context, taskID string) *prtext.Run {
+	if s == nil {
+		return nil
+	}
+	for _, p := range s.parts {
+		if p.TaskEvidence == nil {
+			continue
+		}
+		if r, ok := p.TaskEvidence(ctx, taskID); ok {
+			return &r
+		}
+	}
+	return nil
 }
 
 // Closers are the Close hooks, for the app's parallel shutdown.

@@ -377,6 +377,8 @@ export interface AgentTaskSettings {
   sandboxAllowedHosts: string[]
   /** Paths the review of a task puts first, besides the built-in ones: globs; '!' in front takes one out. */
   sensitivePaths: string[]
+  /** Create PR adds what Flint recorded about the task to the description. */
+  pullRequestEvidence: boolean
 }
 
 /** Go's settings.MaxSensitivePaths. */
@@ -410,6 +412,7 @@ export const DEFAULT_AGENT_TASKS: AgentTaskSettings = Object.freeze({
   sandboxNetwork: 'open',
   sandboxAllowedHosts: Object.freeze([]) as unknown as string[],
   sensitivePaths: Object.freeze([]) as unknown as string[],
+  pullRequestEvidence: true,
 })
 
 /** Go's maxMaxParallel. */
@@ -454,5 +457,6 @@ export function coerceAgentTasks(v: unknown): AgentTaskSettings {
     sandboxNetwork: coerceSandboxNetwork(o.sandboxNetwork),
     sandboxAllowedHosts: coerceAllowedHosts(o.sandboxAllowedHosts),
     sensitivePaths: coerceSensitivePaths(o.sensitivePaths),
+    pullRequestEvidence: o.pullRequestEvidence !== false,
   }
 }

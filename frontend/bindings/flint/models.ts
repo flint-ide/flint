@@ -1749,6 +1749,50 @@ export class ProviderInfo {
 }
 
 /**
+ * PullRequestText is what Create PR would publish now.
+ */
+export class PullRequestText {
+    "title": string;
+    "body": string;
+
+    /**
+     * Branch is pushed and merges into Base; Commit is its newest commit.
+     */
+    "branch": string;
+    "base": string;
+    "commit": string;
+
+    /** Creates a new PullRequestText instance. */
+    constructor($$source: Partial<PullRequestText> = {}) {
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("body" in $$source)) {
+            this["body"] = "";
+        }
+        if (!("branch" in $$source)) {
+            this["branch"] = "";
+        }
+        if (!("base" in $$source)) {
+            this["base"] = "";
+        }
+        if (!("commit" in $$source)) {
+            this["commit"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PullRequestText instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PullRequestText {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new PullRequestText($$parsedSource as Partial<PullRequestText>);
+    }
+}
+
+/**
  * RemoteEntry is one entry of a remote directory.
  */
 export class RemoteEntry {

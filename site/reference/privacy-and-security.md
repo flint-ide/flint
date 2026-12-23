@@ -13,7 +13,7 @@ Apart from the update check, data leaves your Mac only when you do something tha
 | Action | What is sent | Where |
 |---|---|---|
 | Agent chat, Generate message, Review Changes with Agent, Resolve with agent, Diagnose with AI | Your messages, the context you attach, and whatever the agent reads | Your AI provider, through the `claude` or `codex` CLI or a custom ACP agent you added, and your own account |
-| Pull requests, reviews and CI (while a view needs them, and while a check of your pull request runs) | API requests with your GitHub token; your comments, reviews, pull requests and re-runs when you post them | GitHub's API of the configured host (`api.github.com`, or your Enterprise server) |
+| Pull requests, reviews and CI (while a view needs them, and while a check of your pull request runs) | API requests with your GitHub token; your comments, reviews, pull requests and re-runs when you post them (for an agent task's pull request, also [what Flint recorded](../guides/ai-agents.md#what-a-pull-request-says)) | GitHub's API of the configured host (`api.github.com`, or your Enterprise server) |
 | Sign in with GitHub | The OAuth App's client ID and scopes, then a poll for the token | The configured GitHub host (`github.com/login/…`) |
 | Downloading a failed job's log | A request to the short-lived URL GitHub redirects to, **without** your token | The host GitHub names (for example `*.actions.githubusercontent.com` or `*.blob.core.windows.net`) |
 | Settings ▸ Accounts | Your avatar, loaded by the window | `avatars.githubusercontent.com` |

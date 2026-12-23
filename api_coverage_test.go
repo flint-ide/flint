@@ -165,8 +165,14 @@ func TestCoverageChanged(t *testing.T) {
 // loadLCOV puts the report of one file, whose first line ran, into c.
 func loadLCOV(t *testing.T, c *CoverageAPI, lang, root, name string, partial bool) string {
 	t.Helper()
+	return loadLCOVOf(t, c, lang, root, name, "a = 1\n", partial)
+}
+
+// loadLCOVOf is loadLCOV for a file with this text.
+func loadLCOVOf(t *testing.T, c *CoverageAPI, lang, root, name, text string, partial bool) string {
+	t.Helper()
 	file := filepath.Join(root, name)
-	writeT(t, file, "a = 1\n")
+	writeT(t, file, text)
 	tracefile := filepath.Join(t.TempDir(), "lcov.info")
 	writeT(t, tracefile, "SF:"+file+"\nDA:1,1\nend_of_record\n")
 	started := time.Now().Add(time.Second)

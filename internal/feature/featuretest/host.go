@@ -633,6 +633,15 @@ func (h *Host) PullRequestCalls() []PullRequestCall {
 	return slices.Clone(h.prCalls)
 }
 
+// PullRequestTexts is a text for each of the tasks: "description of <id>".
+func (h *Host) PullRequestTexts(_ context.Context, ids []string) ([]feature.PullRequestText, error) {
+	out := make([]feature.PullRequestText, len(ids))
+	for i, id := range ids {
+		out[i] = feature.PullRequestText{Task: id, Body: "description of " + id}
+	}
+	return out, nil
+}
+
 // CreatePullRequests records the call and returns what SetPullRequests set.
 func (h *Host) CreatePullRequests(_ context.Context, ids []string, title string) ([]feature.PullRequestResult, error) {
 	h.mu.Lock()

@@ -455,7 +455,7 @@ The actions:
 - **Show diff** lists the changed files, first [those a person should look at](#what-to-look-at-first); click one for a side-by-side diff against the point where the branch started.
 - **✦ Ask agent** (failed tasks) puts the error into the task's chat draft, so you can add a hint and send it.
 - **Merge** merges the branch into its base, in the checkout where the base is checked out. Flint refuses while the task or that checkout has uncommitted changes, or while the agent is working. When the merge would conflict, nothing is changed: Flint offers to merge the base into the task's branch instead (always with a merge commit) and let an agent resolve the conflicts there, in a terminal (as **Resolve with claude** does); then merge again.
-- **Create PR** pushes the task's branch (whatever the worktree has checked out at the moment) and creates a pull request into its base on GitHub (with your [GitHub account](git-and-github.md#signing-in); a branch pushed to your fork becomes `you:branch`), titled with the task's first line and described by its text. Flint asks first, because it publishes the branch. **PR ↗** opens it afterwards.
+- **Create PR** pushes the task's branch (whatever the worktree has checked out at the moment) and creates a pull request into its base on GitHub (with your [GitHub account](git-and-github.md#signing-in); a branch pushed to your fork becomes `you:branch`), titled with the task's first line and described by its text and [what Flint recorded](#what-a-pull-request-says). Flint asks first, because it publishes both. **PR ↗** opens it afterwards.
 - **✕** removes the task: it stops the task's chats, closes its folder and deletes the worktree. Uncommitted work, new files, ignored files such as `.env` or build output, and a branch with commits its base doesn't have are deleted only if you confirm; otherwise the branch is kept.
 
 ### What to look at first
@@ -480,6 +480,19 @@ Files outside the task's expected paths, or outside its agent's scope, stay abov
 The rules are fixed; no model is asked. They say where to start, not that the rest is fine: "tests ran this line" doesn't say that a test checks it. To add paths of your own or take some out, use **Sensitive paths** in Settings ▸ Agents ▸ Agent tasks ([`sensitivePaths`](../reference/settings.md#agenttasks)).
 
 On the command line, `flint task diff` prints the same order and `flint task coverage` runs the tests.
+
+### What a pull request says
+
+**Create PR** ends the description with what Flint recorded about the commit it pushes, so a reviewer without Flint sees it too:
+
+- the task's [acceptance criteria](workflows.md#see-the-evidence-for-each-criterion), when a workflow ran it: missing, out of date, claimed by the agent (quoted, never shown as checked) or checked by Flint
+- the workflow's script steps and checks, and whether they passed on this code
+- how many of the changed lines the tests ran; "not measured" where Flint doesn't know
+- up to ten files to look at first, each with the reason
+
+Scripts' output, answers of checks and paths on your computer stay with you. Names and texts from the task, the agent and the code are quoted as code, so an `@name` in them notifies nobody.
+
+Flint's question shows the counts. To read the whole text first, choose **PR text** above the task's changed files, or run `flint task pr <task> --preview`. If the branch gets new commits while the question is open, nothing is pushed: click **Create PR** again. To publish only the task's text, turn off **Evidence in pull requests** in Settings ▸ Agents ▸ Agent tasks ([`pullRequestEvidence`](../reference/settings.md#agenttasks)).
 
 ### Compare agents
 

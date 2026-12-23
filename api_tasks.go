@@ -20,8 +20,6 @@ import (
 // taskChangesLimit bounds the files listed for one task (the counts cover all).
 const taskChangesLimit = 500
 
-var errPRDeclined = errors.New("pull request not created: cancelled")
-
 // prCreator opens pull requests (github.Client; a fake in tests).
 type prCreator interface {
 	CreatePullRequest(ctx context.Context, dir string, p github.NewPullRequest) (string, error)
@@ -659,59 +657,6 @@ func (t *TaskAPI) UpdateFromBase(id string) ([]string, error) {
 	}
 	t.app.tasksChanged()
 	return append([]string{}, files...), nil
-}
-
-// CreatePullRequest pushes the task's branch and opens a pull request into
-// its base through the GitHub API, after the user confirmed in a native dialog (it
-// publishes the branch and the description). It returns the URL.
-func (t *TaskAPI) CreatePullRequest(id string) (string, error) {
-	task, err := t.liveTask(id)
-	if err != nil {
-		return "", err
-	}
-	ctx, cancel := t.ctx(gitRemoteTimeout)
-	defer cancel()
-	wr, err := t.git.repo(ctx, task.Worktree)
-	if err != nil {
-		return "", err
-	}
-	ahead, err := wr.Ahead(ctx, task.Base, task.Branch)
-	if err != nil {
-		return "", err
-	}
-	if ahead == 0 {
-		return "", fmt.Errorf("%s has no commits beyond %s yet: commit the agent's work first", task.Branch, task.Base)
-	}
-	note := ""
-	if dirty, _ := wr.Dirty(ctx); dirty {
-		note = "\n\nUncommitted changes in the worktree are not included."
-	}
-	msg := fmt.Sprintf("Flint will push the branch %s (%d commit(s)) and open a pull request into %s on GitHub titled:\n\n%s\n\nIts description is the task's text.%s",
-		task.Branch, ahead, task.Base, task.Title, note)
-	if !t.app.askUser("Create a pull request?", msg, "Push and Create") {
-		return "", errPRDeclined
-	}
-	remote, err := wr.PushRemote(ctx)
-	if err != nil {
-		return "", err
-	}
-	if err := wr.PushBranch(ctx, task.Branch); err != nil {
-		return "", err
-	}
-	url, err := t.pr.CreatePullRequest(ctx, task.Worktree, github.NewPullRequest{
-		Base: task.Base, Head: task.Branch, Title: task.Title, Body: task.Prompt, HeadRemote: remote,
-	})
-	if err != nil {
-		return "", err
-	}
-	err = t.app.saveTasks(func(s agenttask.Store) (agenttask.Store, error) {
-		return s.Update(id, func(x agenttask.Task) agenttask.Task { x.PullRequest = url; return x }), nil
-	})
-	if err != nil {
-		t.app.logf("save pull request of task: %v", err)
-	}
-	t.app.tasksChanged()
-	return url, nil
 }
 
 // askUser asks in a native dialog (a.ask in tests), one dialog at a time.

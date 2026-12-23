@@ -6,18 +6,28 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 )
 
+// abs is an absolute path of this system for one written the Unix way.
+func abs(path string) string {
+	if runtime.GOOS == "windows" {
+		return "C:" + filepath.FromSlash(path)
+	}
+	return path
+}
+
 func predictRequest() PredictRequest {
 	return PredictRequest{
-		Root: "/home/me/shop", Path: "/home/me/shop/cart/cart.go",
+		Root: abs("/home/me/shop"), Path: abs("/home/me/shop/cart/cart.go"),
 		Before: "package cart\n", Head: "func total(items []Item) int {\n\tsum", Tail: " := 0\n}", After: "\n\nfunc other() {}\n",
 		Edits: []Edit{
-			{Path: "/home/me/shop/item.go", Diff: "@@ -1,1 +1,1 @@\n-type Thing struct{}\n+type Item struct{}\n"},
-			{Path: "/home/me/shop/cart/cart.go", Diff: "@@ -3,1 +3,1 @@\n-func total() int {\n+func total(items []Item) int {"},
+			{Path: abs("/home/me/shop/item.go"), Diff: "@@ -1,1 +1,1 @@\n-type Thing struct{}\n+type Item struct{}\n"},
+			{Path: abs("/home/me/shop/cart/cart.go"), Diff: "@@ -3,1 +3,1 @@\n-func total() int {\n+func total(items []Item) int {"},
 		},
 	}
 }
@@ -52,7 +62,7 @@ func TestZetaPrompt(t *testing.T) {
 		t.Errorf("prompt:\n%s\nwant:\n%s", got, wantPrompt)
 	}
 	// Nothing around the lines, no edits, no workspace folder: no private path.
-	got := zetaPrompt(PredictRequest{Path: "/home/me/x.py", Head: "a", Tail: "b"}, false)
+	got := zetaPrompt(PredictRequest{Path: abs("/home/me/x.py"), Head: "a", Tail: "b"}, false)
 	want := "<[fim-suffix]>\n<[fim-prefix]><filename>x.py\n<<<<<<< CURRENT\na<|user_cursor|>b\n=======\n<[fim-middle]>"
 	if got != want {
 		t.Errorf("prompt: %q, want %q", got, want)
@@ -81,17 +91,17 @@ func TestEditHistoryLeavesOutAndBounds(t *testing.T) {
 	same := func(s string) string { return s }
 	r := predictRequest()
 	r.Edits = []Edit{
-		{Path: "/home/me/shop/.env", Diff: "+SECRET\n"},
-		{Path: "/home/me/other/a.go", Diff: "+OUTSIDE\n"},
-		{Path: "/home/me/shop/doc.md", Diff: "+=======\n"},
-		{Path: "/home/me/shop/a.go", Diff: ""},
-		{Path: "/home/me/shop/a.go", Diff: "+kept\n"},
+		{Path: abs("/home/me/shop/.env"), Diff: "+SECRET\n"},
+		{Path: abs("/home/me/other/a.go"), Diff: "+OUTSIDE\n"},
+		{Path: abs("/home/me/shop/doc.md"), Diff: "+=======\n"},
+		{Path: abs("/home/me/shop/a.go"), Diff: ""},
+		{Path: abs("/home/me/shop/a.go"), Diff: "+kept\n"},
 	}
 	if got, want := editHistory(r, same), "--- a/a.go\n+++ b/a.go\n+kept\n"; got != want {
 		t.Errorf("history = %q, want %q", got, want)
 	}
 	// Without a workspace folder only the file's own edits are used.
-	alone := PredictRequest{Path: "/tmp/a.go", Edits: []Edit{{Path: "/tmp/b.go", Diff: "+b\n"}, {Path: "/tmp/a.go", Diff: "+a\n"}}}
+	alone := PredictRequest{Path: abs("/tmp/a.go"), Edits: []Edit{{Path: abs("/tmp/b.go"), Diff: "+b\n"}, {Path: abs("/tmp/a.go"), Diff: "+a\n"}}}
 	if got, want := editHistory(alone, same), "--- a/a.go\n+++ b/a.go\n+a\n"; got != want {
 		t.Errorf("history = %q, want %q", got, want)
 	}
@@ -187,7 +197,7 @@ func TestPredictSendsNoSecrets(t *testing.T) {
 	if _, err := c.Predict(context.Background(), cfg, "", r); err != nil {
 		t.Fatal(err)
 	}
-	if len(prompts) != 1 || strings.Contains(prompts[0], "ghp_") || strings.Contains(prompts[0], "/home/me") {
+	if len(prompts) != 1 || strings.Contains(prompts[0], "ghp_") || strings.Contains(prompts[0], "home") {
 		t.Errorf("sent to a remote endpoint: %q", prompts)
 	}
 
@@ -199,7 +209,7 @@ func TestPredictSendsNoSecrets(t *testing.T) {
 	key.Before = "-----BEGIN RSA PRIVATE KEY-----\n"
 	key.Head, key.Tail = "MIIEow", "IBAAKCAQEA"
 	env := predictRequest()
-	env.Path = "/home/me/shop/.env"
+	env.Path = abs("/home/me/shop/.env")
 	for name, r := range map[string]PredictRequest{"token": inLines, "private key": key, "secret file": env} {
 		if text, err := c.Predict(context.Background(), cfg, "", r); text != "" || err != nil {
 			t.Errorf("%s: %q, %v", name, text, err)

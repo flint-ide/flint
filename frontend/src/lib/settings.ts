@@ -9,8 +9,8 @@ import { coerceCustomAgents, type CustomAgent } from './customAgents'
 import { coerceCustomLanguageServers, type CustomLanguageServer } from './customLanguageServers'
 import { coerceMcpServer, DEFAULT_MCP_SERVER, type McpServerSettings } from './mcpSettings'
 import {
-  coerceCompletions, coerceInlineEdit, DEFAULT_COMPLETIONS, DEFAULT_INLINE_EDIT,
-  type CompletionSettings, type InlineEditSettings,
+  coerceCompletions, coerceInlineEdit, coercePredictions, DEFAULT_COMPLETIONS, DEFAULT_INLINE_EDIT, DEFAULT_PREDICTIONS,
+  type CompletionSettings, type InlineEditSettings, type PredictionSettings,
 } from './editorAiSettings'
 import { coerceAgentTasks, DEFAULT_AGENT_TASKS, type AgentTaskSettings } from './agentTasks'
 import { coerceUsage, DEFAULT_USAGE, type UsageSettings } from './usageSettings'
@@ -101,6 +101,8 @@ export interface CoreSettings {
   mcpServer: McpServerSettings
   /** Inline suggestions from a code model (lib/editorAiSettings.ts). */
   completions: CompletionSettings
+  /** Next-edit predictions (off by default). */
+  predictions: PredictionSettings
   /** Edit with Agent on the selection. */
   inlineEdit: InlineEditSettings
   /** Where agent task worktrees go and how their branches start. */
@@ -152,6 +154,7 @@ export const DEFAULT_SETTINGS: CoreSettings = Object.freeze({
   languageServers: Object.freeze({}) as Record<string, LanguageServerSettings>,
   mcpServer: DEFAULT_MCP_SERVER,
   completions: DEFAULT_COMPLETIONS,
+  predictions: DEFAULT_PREDICTIONS,
   inlineEdit: DEFAULT_INLINE_EDIT,
   agentTasks: DEFAULT_AGENT_TASKS,
   usage: DEFAULT_USAGE,
@@ -310,6 +313,7 @@ function coerceCore(v: Record<string, unknown>): CoreSettings {
     languageServers: coerceServers(v.languageServers),
     mcpServer: coerceMcpServer(v.mcpServer),
     completions: coerceCompletions(v.completions),
+    predictions: coercePredictions(v.predictions),
     inlineEdit: coerceInlineEdit(v.inlineEdit),
     agentTasks: coerceAgentTasks(v.agentTasks),
     usage: coerceUsage(v.usage),

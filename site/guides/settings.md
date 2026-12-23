@@ -83,7 +83,8 @@ Agent usage and budgets (see [Usage and budgets](ai-agents.md#usage-and-budgets)
 - **Endpoint**: the server's base URL; plain `http` only for `localhost`.
 - **Model**: a fill-in-the-middle code model (default `qwen2.5-coder:1.5b-base`).
 - **Typing pause** (default 300 ms), **Longest suggestion** (default 64 tokens) and **Context lines** (default 100).
-- **API key**: only if the endpoint needs one. It is stored in the macOS Keychain, never in `settings.json`; **Remove** deletes it.
+- **Predict my next edit**: [edit predictions](editor-and-navigation.md#ai-in-the-editor) from a next-edit model, with a **Provider**, **Endpoint**, **Model** (default `zeta2`) and **Typing pause** of their own. Off by default.
+- **API key** (one for each of the two): only if the endpoint needs one. It is stored in the macOS Keychain, never in `settings.json`; **Remove** deletes it.
 
 See [AI in the editor](editor-and-navigation.md#ai-in-the-editor).
 

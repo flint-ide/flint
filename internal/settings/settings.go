@@ -120,6 +120,8 @@ type Settings struct {
 	MCPServer MCPServer `json:"mcpServer"`
 	// Completions configures inline suggestions from a code model (editorai.go).
 	Completions Completions `json:"completions"`
+	// Predictions configures next-edit predictions (editorai.go).
+	Predictions Predictions `json:"predictions"`
 	// InlineEdit configures "Edit with Agent" on the selection (editorai.go).
 	InlineEdit InlineEdit `json:"inlineEdit"`
 	// AgentTasks configures agent tasks (worktree folder, branch prefix).
@@ -179,6 +181,7 @@ func Default() Settings {
 		LanguageServers:       map[string]LanguageServerSettings{},
 		MCPServer:             defaultMCPServer(),
 		Completions:           defaultCompletions(),
+		Predictions:           defaultPredictions(),
 		InlineEdit:            defaultInlineEdit(),
 		AgentTasks:            defaultAgentTasks(),
 		Usage:                 defaultUsage(),
@@ -257,6 +260,7 @@ func Normalize(s Settings) Settings {
 	out.CustomLanguageServers = normalizeCustomLanguageServers(s.CustomLanguageServers)
 	out.MCPServer = normalizeMCPServer(s.MCPServer)
 	out.Completions = normalizeCompletions(s.Completions)
+	out.Predictions = normalizePredictions(s.Predictions)
 	out.InlineEdit = normalizeInlineEdit(s.InlineEdit)
 	out.AgentTasks = normalizeAgentTasks(s.AgentTasks)
 	out.Usage = normalizeUsage(s.Usage)
@@ -354,6 +358,7 @@ var checks = []struct {
 	{"customLanguageServers", func(s Settings) error { return validateCustomLanguageServers(s.CustomLanguageServers) }},
 	{"mcpServer", func(s Settings) error { return validateMCPServer(s.MCPServer) }},
 	{"completions", func(s Settings) error { return validateCompletions(s.Completions) }},
+	{"predictions", func(s Settings) error { return validatePredictions(s.Predictions) }},
 	{"inlineEdit", func(s Settings) error { return validateInlineEdit(s.InlineEdit) }},
 	{"agentTasks", func(s Settings) error { return CheckAgentTasks(s.AgentTasks) }},
 	{"usage", func(s Settings) error { return CheckUsage(s.Usage) }},

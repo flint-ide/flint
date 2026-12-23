@@ -1,4 +1,4 @@
-// The completions and inline edit parts of settings.json (Go:
+// The completions, predictions and inline edit parts of settings.json (Go:
 // internal/settings/editorai.go). Go validates every value; these helpers only
 // read values with their defaults and give the Settings tab its bounds.
 
@@ -19,6 +19,9 @@ export interface CompletionSettings {
   contextLines: number
 }
 
+/** Next-edit predictions from a model with the Zeta 2 prompt format (off by default). */
+export type PredictionSettings = Pick<CompletionSettings, 'enabled' | 'provider' | 'endpoint' | 'model' | 'debounceMs'>
+
 /** Edit with Agent (⌘I) on the selection. */
 export interface InlineEditSettings {
   /** Lines before and after the selection the agent sees. */
@@ -34,6 +37,15 @@ export const DEFAULT_COMPLETIONS: CompletionSettings = Object.freeze({
   debounceMs: 300,
   maxTokens: 64,
   contextLines: 100,
+})
+
+/** Mirrors Go's defaultPredictions. */
+export const DEFAULT_PREDICTIONS: PredictionSettings = Object.freeze({
+  enabled: false,
+  provider: 'ollama',
+  endpoint: 'http://localhost:11434',
+  model: 'zeta2',
+  debounceMs: 300,
 })
 
 /** Mirrors Go's defaultInlineEdit. */
@@ -75,15 +87,23 @@ export const validModel = (m: string) => m.length > 0 && m.length <= 200 && /^[A
 export function coerceCompletions(v: unknown): CompletionSettings {
   const d = DEFAULT_COMPLETIONS
   if (!isObject(v)) return d
-  const provider = v.provider === 'openai' || v.provider === 'ollama' ? v.provider : d.provider
+  return {
+    ...coerceServer(v, d),
+    maxTokens: num(v.maxTokens, COMPLETION_LIMITS.maxTokens, d.maxTokens),
+    contextLines: num(v.contextLines, COMPLETION_LIMITS.contextLines, d.contextLines),
+  }
+}
+
+export const coercePredictions = (v: unknown): PredictionSettings => (isObject(v) ? coerceServer(v, DEFAULT_PREDICTIONS) : DEFAULT_PREDICTIONS)
+
+/** What both have: the switch, the server, the model and the pause. */
+function coerceServer(v: Record<string, unknown>, d: PredictionSettings): PredictionSettings {
   return {
     enabled: typeof v.enabled === 'boolean' ? v.enabled : d.enabled,
-    provider,
+    provider: v.provider === 'openai' || v.provider === 'ollama' ? v.provider : d.provider,
     endpoint: typeof v.endpoint === 'string' && validEndpoint(v.endpoint) ? v.endpoint : d.endpoint,
     model: typeof v.model === 'string' && validModel(v.model) ? v.model : d.model,
     debounceMs: num(v.debounceMs, COMPLETION_LIMITS.debounceMs, d.debounceMs),
-    maxTokens: num(v.maxTokens, COMPLETION_LIMITS.maxTokens, d.maxTokens),
-    contextLines: num(v.contextLines, COMPLETION_LIMITS.contextLines, d.contextLines),
   }
 }
 

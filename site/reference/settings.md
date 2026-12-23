@@ -84,6 +84,7 @@ The file is readable only by your user. It never contains secrets: database pass
     "maxTokens": 64,
     "contextLines": 100
   },
+  "predictions": { "enabled": true, "provider": "ollama", "endpoint": "http://localhost:11434", "model": "zeta2", "debounceMs": 300 },
   "inlineEdit": { "contextLines": 60 },
   "agentTasks": { "worktreeDir": "~/worktrees", "branchPrefix": "agent/", "maxParallel": 3, "sandbox": "auto", "sandboxCaches": "separate", "sandboxWorkspaceChats": "off", "sandboxWritable": ["~/data/agent-output"], "sandboxLocalSockets": false, "sandboxNetwork": "open", "sandboxAllowedHosts": [], "sensitivePaths": ["src/billing"] },
   "windows": { "allowUnconfined": { "agents": false, "scriptSteps": false, "extensions": false } },
@@ -126,6 +127,7 @@ The file is readable only by your user. It never contains secrets: database pass
 | `customLanguageServers` | array | `[]` | Language servers you add for languages no extension covers, or to replace an extension's. See [customLanguageServers](#customlanguageservers). |
 | `mcpServer` | object | see below | What Flint's own MCP server tells the agents Flint starts. See [mcpServer](#mcpserver). |
 | `completions` | object | see below | Inline suggestions from a code model (off by default). See [completions](#completions). |
+| `predictions` | object | see below | Next-edit predictions from a code model (off by default). See [predictions](#predictions). |
 | `inlineEdit` | object | see below | Edit with Agent (`⌘I`). See [inlineEdit](#inlineedit). |
 | `agentTasks` | object | see below | Where agent task worktrees go, how their branches are named and how many tasks work at the same time. See [agentTasks](#agenttasks). |
 | `windows` | object | see below | Windows only: whether agents, workflow script steps and extension programs may run without a sandbox. See [windows](#windows). |
@@ -332,6 +334,20 @@ Ghost-text suggestions in file editors from a fill-in-the-middle code model. See
 | `contextLines` | integer | 1–1000 | `100` | Lines before and after the cursor that are sent (at most about 20,000 characters each way). |
 
 An API key, if the endpoint needs one, is set in Settings ▸ AI in the Editor and stored in the macOS Keychain (service `flint-completions`, one entry per endpoint origin), never in this file. It is sent as a bearer token, and only to the endpoint it was stored for: after you change `endpoint` to another server, set its key again. Completions are never asked for in files that hold credentials (`.env*`, `*.pem`, `*.key`, SSH keys, `credentials`, `.npmrc`, `.netrc`, kubeconfig). Code sent to an endpoint that isn't on this machine has secrets redacted first. Each request has a 30-second timeout and a 1 MB answer limit, and redirects are not followed. Each new request cancels the editor's previous one.
+
+### predictions
+
+Predictions of your next edit, shown as an inline diff in file editors. See [AI in the editor](../guides/editor-and-navigation.md#ai-in-the-editor).
+
+| Key | Type | Range | Default | Meaning |
+|---|---|---|---|---|
+| `enabled` | boolean | | `false` | Ask for a prediction after your edits. Off by default, because it sends the code around the cursor and your recent edits to `endpoint`. |
+| `provider` | string | `"ollama"`, `"openai"` | `"ollama"` | As in [completions](#completions). Ollama gets the prompt as it is (`raw`). |
+| `endpoint` | string | up to 256 characters | `"http://localhost:11434"` | As in [completions](#completions). |
+| `model` | string | up to 200 characters | `"zeta2"` | A model trained on the Zeta 2 prompt format, under the name your server has it. |
+| `debounceMs` | integer (ms) | 50–5000 | `300` | Pause after an edit before a prediction is asked for. |
+
+The rules for files that hold credentials, the API key, timeouts, redirects and cancelling are those of [completions](#completions); two endpoints on one server share one key. Sent are about 1,000 characters of lines around the cursor (the ones the model may change), about 450 around those, and at most 6 recent edits (6 KB) of files in the same workspace folder, with paths relative to it. For an endpoint that isn't on this machine secrets in them are redacted; when the lines the model may change hold a secret, nothing is sent.
 
 ### inlineEdit
 

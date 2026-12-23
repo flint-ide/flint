@@ -17,7 +17,7 @@ import { useGit } from '../../store/git'
 import { showFileHistory, toggleBlame, useGitHistory } from '../../store/gitHistory'
 import { useContributions } from '../../lib/contributions'
 import { useSettings } from '../../store/settings'
-import { useCompletionStatus } from '../../store/editorAi'
+import { useEditorAiStatus } from '../../store/editorAi'
 import { useVimStatus } from '../../store/vimStatus'
 import { CIWidget } from './CIWidget'
 import { MachinesStatus } from './MachinesStatus'
@@ -42,7 +42,8 @@ export function StatusBar() {
       <MachinesStatus />
       <CIWidget />
       <AgentUsageWidget roots={roots} />
-      <CompletionsWidget />
+      <EditorAiWidget what="completions" label="Completions" does="Inline completions" />
+      <EditorAiWidget what="predictions" label="Predictions" does="Next-edit predictions" />
       <LspWidget path={active?.kind === 'file' ? active.path : null} />
       <ContributedItems />
     </KitStatusBar>
@@ -115,19 +116,18 @@ function usageLabel(t: UsageTotals): string {
   return `${formatTokens(t.inputTokens + t.outputTokens)} tokens${cost}`
 }
 
-/** Inline completions: shown while they are on, with the last error (e.g. Ollama not running). */
-function CompletionsWidget() {
-  const on = useSettings((s) => s.settings.completions.enabled)
-  const model = useSettings((s) => s.settings.completions.model)
-  const error = useCompletionStatus((s) => s.error)
-  if (!on) return null
+/** The models that help while typing: each shown while it is on, with its last error (e.g. Ollama not running). */
+function EditorAiWidget({ what, label, does }: { what: 'completions' | 'predictions'; label: string; does: string }) {
+  const { enabled, model } = useSettings((s) => s.settings[what])
+  const error = useEditorAiStatus((s) => s[what])
+  if (!enabled) return null
   return (
     <StatusItem
       className={error ? 'status-error' : undefined}
-      tip={error ? `Completions: ${error}` : `Inline completions from ${model} (Tab accepts, Esc dismisses)`}
-      onClick={() => error && showToast(`Completions: ${error}`, 'error')}
+      tip={error ? `${label}: ${error}` : `${does} from ${model} (Tab accepts, Esc dismisses)`}
+      onClick={() => error && showToast(`${label}: ${error}`, 'error')}
     >
-      {error ? '⚠' : '✦'} Completions
+      {error ? '⚠' : '✦'} {label}
     </StatusItem>
   )
 }

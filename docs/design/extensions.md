@@ -1042,7 +1042,7 @@ Each line moves to `internal/features/<id>` plus `frontend/src/features/<id>`, t
 | HTTP client | `api_http.go` | `httpClient` store, `HttpResponseView` (`http` tab), commands in `featureCommands.ts` | service, tab kind, commands |
 | Profiling | `api_profile.go` | `ProfileView` (`profile` tab), commands | service, tab kind, Close (`profiles.closeAll`) |
 | Databases and scratchpads | `api_database.go`, `api_scratch.go` | panels, SQL consoles | services, panels, commands; scratch tabs are core enough to stay |
-| Inline completions and Edit with Agent | `api_completions.go`, `completions` and `inlineEdit` keys | `EditorAiSection`, `CompletionsWidget` | service, sections, page, status item |
+| Inline completions, edit predictions and Edit with Agent | `api_completions.go`, `completions`, `predictions` and `inlineEdit` keys | `EditorAiSection`, `EditorAiWidget` | service, sections, page, status item |
 | Agent tasks, prompts, agent review | `api_tasks.go`, `api_prompts.go`, `api_agent_review.go`, their keys | panels, pages, commands | services, sections, panels, pages; they depend on agent chat, which stays core |
 | Preview | `api_preview.go` | preview store and views | service, commands |
 

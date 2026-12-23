@@ -6,6 +6,84 @@
 import { Create as $Create } from "@wailsio/runtime";
 
 /**
+ * Edit is one recent edit: the unified diff (its hunks) of the file at Path.
+ */
+export class Edit {
+    "path": string;
+    "diff": string;
+
+    /** Creates a new Edit instance. */
+    constructor($$source: Partial<Edit> = {}) {
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("diff" in $$source)) {
+            this["diff"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Edit instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Edit {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Edit($$parsedSource as Partial<Edit>);
+    }
+}
+
+/**
+ * PredictRequest is the code around the cursor in the file at Path: the lines
+ * the model may rewrite, split at the cursor (Head, Tail), what is before and
+ * after them, and the recent edits, oldest first.
+ */
+export class PredictRequest {
+    "path": string;
+    "before": string;
+    "head": string;
+    "tail": string;
+    "after": string;
+    "edits": Edit[];
+
+    /** Creates a new PredictRequest instance. */
+    constructor($$source: Partial<PredictRequest> = {}) {
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("before" in $$source)) {
+            this["before"] = "";
+        }
+        if (!("head" in $$source)) {
+            this["head"] = "";
+        }
+        if (!("tail" in $$source)) {
+            this["tail"] = "";
+        }
+        if (!("after" in $$source)) {
+            this["after"] = "";
+        }
+        if (!("edits" in $$source)) {
+            this["edits"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PredictRequest instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PredictRequest {
+        const $$createField5_0 = $$createType1;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("edits" in $$parsedSource) {
+            $$parsedSource["edits"] = $$createField5_0($$parsedSource["edits"]);
+        }
+        return new PredictRequest($$parsedSource as Partial<PredictRequest>);
+    }
+}
+
+/**
  * Request is the code around the cursor in the file at Path.
  */
 export class Request {
@@ -36,3 +114,7 @@ export class Request {
         return new Request($$parsedSource as Partial<Request>);
     }
 }
+
+// Private type creation functions
+const $$createType0 = Edit.createFrom;
+const $$createType1 = $Create.Array($$createType0);

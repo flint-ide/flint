@@ -82,8 +82,8 @@ With [Vim mode](../how-to/customize-flint.md#use-vim-key-bindings) on, editors t
 | `⌘L` | Send to agent (selection in the editor or terminal) |
 | `⌥⇧⌘L` | Fix all problems in file with the agent |
 | `⌘I` | Edit the selection (or the current line) with the agent; `Esc` closes the prompt or stops the agent |
-| `⇥` | Accept an inline completion (when one is shown; otherwise indent) |
-| `Esc` | Dismiss an inline completion |
+| `⇥` | Accept an inline completion or a predicted edit (when one is shown; otherwise indent). A predicted edit that is away from the cursor: go to it first |
+| `Esc` | Dismiss an inline completion or a predicted edit |
 | `↵` | Send the message (in the chat) |
 | `⇧↵` | New line (in the chat) |
 | `Esc` | Stop the agent while it works |

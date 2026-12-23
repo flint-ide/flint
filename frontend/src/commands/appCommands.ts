@@ -225,6 +225,11 @@ function appCommands(): Command[] {
       id: 'editor.toggleInlayHints', title: 'Toggle Inlay Hints', category: 'Editor', keywords: 'parameter names types lsp',
       run: () => useSettings.getState().update((s) => ({ editor: { ...s.editor, inlayHints: !s.editor.inlayHints } })),
     },
+    {
+      id: 'editor.togglePredictions', title: 'Toggle Edit Predictions', category: 'Editor',
+      keywords: 'ai next edit suggestion ollama local model zeta tab',
+      run: () => useSettings.getState().update((s) => ({ predictions: { ...s.predictions, enabled: !s.predictions.enabled } })),
+    },
     ...policyToggles(),
 
     // Git

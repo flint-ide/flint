@@ -23,6 +23,8 @@ describe('defaultDatabase', () => {
   it('falls back to the server default when the profile has none', () => {
     assert.equal(defaultDatabase({ driver: 'postgres', database: '' }), 'postgres')
     assert.equal(defaultDatabase({ driver: 'clickhouse', database: '' }), 'default')
+    assert.equal(defaultDatabase({ driver: 'sqlite', database: '' }), 'main')
+    assert.equal(defaultDatabase({ driver: 'mysql', database: '' }), '')
   })
 })
 

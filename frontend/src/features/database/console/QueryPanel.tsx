@@ -1,10 +1,12 @@
 import { Button, ViewToolbar } from '@flint-ide/ui'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { EditorView } from '@codemirror/view'
-import { Database, errorMessage, type Connection, type ExplainResult, type HistoryEntry, type QueryResult } from '../../../api/backend'
+import { Database, errorMessage, type Connection, type Driver, type ExplainResult, type HistoryEntry, type QueryResult } from '../../../api/backend'
 import { statementAt } from '../lib/sqlStatement'
 import { formatDuration } from '../../../lib/format'
 import { databaseChoices, defaultDatabaseName } from '../lib/databases'
+import { analyzeAction, driverInfo } from '../lib/drivers'
+import { DriverBadge } from '../DriverBadge'
 import { useDatabase } from '../store/database'
 import { useScratch } from '../../../store/scratch'
 import { confirmAction } from '../../../store/dialog'
@@ -69,10 +71,11 @@ export interface QueryRunner {
 }
 
 /** The statement under the cursor, or the selection. */
-function statementUnder(view: EditorView): string | undefined {
+function statementUnder(view: EditorView, connId: string): string | undefined {
+  const driver = useDatabase.getState().connections.find((c) => c.id === connId)?.driver
   const sel = view.state.selection.main
   const text = view.state.doc.toString()
-  return sel.empty ? statementAt(text, sel.head)?.sql : text.slice(sel.from, sel.to).trim()
+  return sel.empty ? statementAt(text, sel.head, driver)?.sql : text.slice(sel.from, sel.to).trim()
 }
 
 /**
@@ -148,7 +151,7 @@ export function useQueryRunner(connId: string, database: string): QueryRunner {
 
   const runAtCursor = useCallback(
     (view: EditorView) => {
-      const sql = statementUnder(view)
+      const sql = statementUnder(view, latest.current.connId)
       if (sql) run(sql)
     },
     [run],
@@ -156,7 +159,7 @@ export function useQueryRunner(connId: string, database: string): QueryRunner {
 
   const explainAtCursor = useCallback(
     (view: EditorView, analyze: boolean) => {
-      const sql = statementUnder(view)
+      const sql = statementUnder(view, latest.current.connId)
       if (sql) explain(sql, analyze)
     },
     [explain],
@@ -217,7 +220,7 @@ export function QueryPanel({ tabId, scratchId, connId, database, runner, editor,
 
   const fallback = conn ? defaultDatabaseName(databases?.list, conn) : ''
   const current = database || fallback
-  const isClickHouse = conn?.driver === 'clickhouse'
+  const analyze = analyzeAction(conn?.driver)
 
   const insertSql = (sql: string) => {
     const v = view.current
@@ -251,8 +254,8 @@ export function QueryPanel({ tabId, scratchId, connId, database, runner, editor,
           options={connections.map((c) => ({
             value: c.id,
             label: c.name,
-            hint: c.driver === 'clickhouse' ? 'ClickHouse' : 'PostgreSQL',
-            icon: <span className={`driver-badge ${c.driver}`}>{c.driver === 'clickhouse' ? 'CH' : 'PG'}</span>,
+            hint: driverInfo(c.driver).name,
+            icon: <DriverBadge driver={c.driver} />,
           }))}
           onChange={(id) => void setConnection(scratchId, id)}
         />
@@ -285,23 +288,21 @@ export function QueryPanel({ tabId, scratchId, connId, database, runner, editor,
           size="sm"
           disabled={state.running || !conn}
           onClick={() => view.current && runner.explainAtCursor(view.current, false)}
-          title={`${isClickHouse ? 'EXPLAIN PLAN of' : 'EXPLAIN'} the statement under the cursor (${formatKeys('Mod+Shift+E')})`}
+          title={`${conn?.driver === 'clickhouse' ? 'EXPLAIN PLAN of' : 'EXPLAIN'} the statement under the cursor (${formatKeys('Mod+Shift+E')})`}
         >
           Explain
         </Button>
-        <Button
-          variant="plain"
-          size="sm"
-          disabled={state.running || !conn}
-          onClick={() => view.current && runner.explainAtCursor(view.current, true)}
-          title={
-            isClickHouse
-              ? `EXPLAIN PIPELINE of the statement under the cursor (${formatKeys('Mod+Shift+A')})`
-              : `EXPLAIN ANALYZE: runs the statement in a rolled-back transaction (${formatKeys('Mod+Shift+A')})`
-          }
-        >
-          {isClickHouse ? 'Pipeline' : 'Analyze'}
-        </Button>
+        {analyze && (
+          <Button
+            variant="plain"
+            size="sm"
+            disabled={state.running || !conn}
+            onClick={() => view.current && runner.explainAtCursor(view.current, true)}
+            title={`${analyze.title} (${formatKeys('Mod+Shift+A')})`}
+          >
+            {analyze.label}
+          </Button>
+        )}
         <Select
           size="sm"
           label="limit"
@@ -394,7 +395,7 @@ function ResultArea({ state, conn, onRerun }: ResultProps) {
           summary={header}
           connId={conn.id}
           database={state.database}
-          driver={conn.driver as 'postgres' | 'clickhouse'}
+          driver={conn.driver as Driver}
           readOnly={conn.readOnly}
           onApplied={onRerun}
         />

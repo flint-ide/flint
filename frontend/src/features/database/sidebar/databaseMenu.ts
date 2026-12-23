@@ -1,6 +1,7 @@
 import type { DropdownItem } from '../../../components/ui/Dropdown'
 import type { Column, Connection, DatabaseInfo, Table } from '../../../api/backend'
 import { connectionUrl, countQuery, previewQuery, qualifiedTable, quoteIdent } from '../lib/databases'
+import { hasSchemas } from '../lib/drivers'
 import {
   databaseSizeQuery,
   ddlStatement,
@@ -34,7 +35,7 @@ export interface ConnectionMenuActions extends Copy {
   remove: () => void
 }
 
-type ConnectionFields = Pick<Connection, 'host' | 'port' | 'user' | 'database' | 'name'> & { driver: string }
+type ConnectionFields = Pick<Connection, 'host' | 'port' | 'user' | 'database' | 'name' | 'path'> & { driver: string }
 
 export function connectionMenu(conn: ConnectionFields, a: ConnectionMenuActions): DropdownItem[] {
   return [
@@ -43,8 +44,12 @@ export function connectionMenu(conn: ConnectionFields, a: ConnectionMenuActions)
     { label: 'Edit Connection…', onSelect: () => a.edit() },
     { type: 'separator' },
     { label: 'Copy Name', onSelect: () => a.copy(conn.name) },
-    { label: 'Copy Connection URL', hint: 'no password', onSelect: () => a.copy(connectionUrl(conn)) },
-    { label: 'Copy Host and Port', onSelect: () => a.copy(`${conn.host}:${conn.port}`) },
+    ...(conn.driver === 'sqlite'
+      ? [{ label: 'Copy Path', onSelect: () => a.copy(conn.path ?? '') }]
+      : [
+          { label: 'Copy Connection URL', hint: 'no password', onSelect: () => a.copy(connectionUrl(conn)) },
+          { label: 'Copy Host and Port', onSelect: () => a.copy(`${conn.host}:${conn.port}`) },
+        ]),
     { type: 'separator' },
     { label: 'Delete Connection…', danger: true, onSelect: () => a.remove() },
   ]
@@ -64,7 +69,7 @@ export function databaseMenu(driver: string, info: DatabaseInfo, a: DatabaseMenu
     { label: 'Refresh Schema', onSelect: () => a.refresh() },
     { type: 'section', label: 'Information' },
     { label: 'Database Size', onSelect: () => a.query(databaseSizeQuery(driver, info.name)) },
-    ...(driver === 'clickhouse' ? [{ label: 'Table Sizes', onSelect: () => a.query(tableSizesQuery(driver, info.name)) }] : []),
+    ...(!hasSchemas(driver) ? [{ label: 'Table Sizes', onSelect: () => a.query(tableSizesQuery(driver, info.name)) }] : []),
     { type: 'separator' },
     copyName,
   ]
@@ -99,7 +104,7 @@ export function tableMenu(driver: string, t: Table, a: TableMenuActions): Dropdo
           { label: 'UPDATE Statement', onSelect: () => a.query(updateStatement(driver, t)) },
           { label: 'DELETE Statement', onSelect: () => a.query(deleteStatement(driver, t)) },
         ]),
-    { label: driver === 'clickhouse' ? 'Show DDL' : 'Generate DDL', hint: driver === 'clickhouse' ? undefined : 'columns only', onSelect: () => a.query(ddlStatement(driver, t)) },
+    { label: driver === 'postgres' ? 'Generate DDL' : 'Show DDL', hint: driver === 'postgres' ? 'columns only' : undefined, onSelect: () => a.query(ddlStatement(driver, t)) },
     { type: 'section', label: 'Information' },
     { label: 'Indexes', onSelect: () => a.query(indexesQuery(driver, t)) },
     ...(isView ? [] : [{ label: 'Table Size', onSelect: () => a.query(tableSizeQuery(driver, t)) }]),

@@ -13,6 +13,7 @@ import {
   visiblePlanRows,
   visibleTextLines,
 } from '../lib/explainTree'
+import { explainTitle } from '../lib/drivers'
 import { showToast } from '../../../store/dialog'
 
 interface Props {
@@ -20,15 +21,14 @@ interface Props {
   sql: string
 }
 
-/** EXPLAIN output: an expandable plan tree (Postgres) or an indented text plan (ClickHouse). */
+/** EXPLAIN output: an expandable plan tree (Postgres) or an indented text plan (the other engines). */
 export function ExplainView({ result, sql }: Props) {
   const copy = async () => {
     await navigator.clipboard.writeText(result.raw)
     showToast(result.plan ? 'Copied plan JSON' : 'Copied plan')
   }
-  const title = result.driver === 'clickhouse' ? (result.analyze ? 'EXPLAIN PIPELINE' : 'EXPLAIN PLAN') : result.analyze ? 'EXPLAIN ANALYZE' : 'EXPLAIN'
   const facts = [
-    title,
+    explainTitle(result.driver, result.analyze),
     result.plan && result.analyze ? `planning ${formatMs(result.planningMs)}` : '',
     result.plan && result.analyze ? `execution ${formatMs(result.executionMs)}` : '',
     result.plan && !result.analyze ? `cost ${result.plan.totalCost.toFixed(2)}` : '',

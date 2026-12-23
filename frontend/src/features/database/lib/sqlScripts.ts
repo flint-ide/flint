@@ -8,14 +8,14 @@ type TableWithColumns = TableRef & Pick<Table, 'columns'>
 
 /**
  * A value as a SQL literal: NULL, bare numbers and booleans, everything else a quoted
- * string (JSON documents serialized). ClickHouse also treats backslash as an escape.
+ * string (JSON documents serialized). ClickHouse and MySQL also treat backslash as an escape.
  */
 export function sqlLiteral(driver: string, v: unknown): string {
   if (v === null || v === undefined) return 'NULL'
   if (typeof v === 'number' && Number.isFinite(v)) return String(v)
   if (typeof v === 'boolean') return v ? 'true' : 'false'
   const text = typeof v === 'object' ? JSON.stringify(v) : String(v)
-  const escaped = driver === 'clickhouse' ? text.replaceAll('\\', '\\\\') : text
+  const escaped = driver === 'clickhouse' || driver === 'mysql' ? text.replaceAll('\\', '\\\\') : text
   return `'${escaped.replaceAll("'", "''")}'`
 }
 
@@ -48,11 +48,12 @@ export function deleteStatement(driver: string, t: TableRef): string {
 }
 
 /**
- * The table's DDL. ClickHouse prints the real one; Postgres has no built-in, so this is a
+ * The table's DDL. The other engines keep the real one; Postgres has no built-in, so this is a
  * CREATE TABLE rebuilt from the columns (without keys, defaults or indexes, as it says).
  */
 export function ddlStatement(driver: string, t: TableWithColumns): string {
-  if (driver === 'clickhouse') return `SHOW CREATE TABLE ${qualifiedTable(driver, t)};\n`
+  if (driver === 'clickhouse' || driver === 'mysql') return `SHOW CREATE TABLE ${qualifiedTable(driver, t)};\n`
+  if (driver === 'sqlite') return `-- With its indexes and triggers.\nSELECT type, name, sql\nFROM sqlite_schema\nWHERE tbl_name = ${sqlLiteral(driver, t.name)};\n`
   const cols = t.columns.map((c) => `    ${quoteIdent(driver, c.name)} ${c.type}`).join(',\n')
   return `-- Rebuilt from the column list: constraints, defaults and indexes aren't included.\nCREATE TABLE ${qualifiedTable(driver, t)} (\n${cols}\n);\n`
 }
@@ -65,22 +66,40 @@ export function indexesQuery(driver: string, t: TableRef): string {
   if (driver === 'clickhouse') {
     return `SELECT name, type_full, expr, granularity\nFROM system.data_skipping_indices\nWHERE ${tableFilter(driver, 'database', 'table', t)};\n`
   }
+  if (driver === 'mysql') return `SHOW INDEX FROM ${qualifiedTable(driver, t)};\n`
+  if (driver === 'sqlite') {
+    return `SELECT i.name, i."unique", i.origin, (SELECT group_concat(c.name, ', ') FROM pragma_index_info(i.name) AS c) AS columns\nFROM pragma_index_list(${sqlLiteral(driver, t.name)}) AS i;\n`
+  }
   return `SELECT indexname, indexdef\nFROM pg_indexes\nWHERE ${tableFilter(driver, 'schemaname', 'tablename', t)};\n`
 }
+
+const MYSQL_SIZE = 'round((DATA_LENGTH + INDEX_LENGTH) / 1024 / 1024, 2)'
 
 /** The table's size on disk. */
 export function tableSizeQuery(driver: string, t: TableRef): string {
   if (driver === 'clickhouse') {
     return `SELECT formatReadableSize(sum(bytes_on_disk)) AS size, sum(rows) AS rows, count() AS parts\nFROM system.parts\nWHERE active AND ${tableFilter(driver, 'database', 'table', t)};\n`
   }
+  if (driver === 'mysql') {
+    return `SELECT ${MYSQL_SIZE} AS size_mib, TABLE_ROWS AS approx_rows, ENGINE\nFROM information_schema.TABLES\nWHERE ${tableFilter(driver, 'TABLE_SCHEMA', 'TABLE_NAME', t)};\n`
+  }
+  if (driver === 'sqlite') {
+    return `-- With its indexes.\nSELECT s.name, sum(s.pgsize) AS bytes\nFROM dbstat AS s\nJOIN sqlite_schema AS m ON m.name = s.name\nWHERE m.tbl_name = ${sqlLiteral(driver, t.name)}\nGROUP BY s.name;\n`
+  }
   const rel = sqlLiteral(driver, qualifiedTable(driver, t))
   return `SELECT pg_size_pretty(pg_total_relation_size(${rel})) AS total,\n       pg_size_pretty(pg_relation_size(${rel})) AS data,\n       pg_size_pretty(pg_indexes_size(${rel})) AS indexes;\n`
 }
 
-/** Tables of a ClickHouse database or a Postgres schema, biggest first. */
+/** Tables of a Postgres schema or of another engine's database, biggest first. */
 export function tableSizesQuery(driver: string, name: string): string {
   if (driver === 'clickhouse') {
     return `SELECT table, formatReadableSize(sum(bytes_on_disk)) AS size, sum(rows) AS rows\nFROM system.parts\nWHERE active AND database = ${sqlLiteral(driver, name)}\nGROUP BY table\nORDER BY sum(bytes_on_disk) DESC;\n`
+  }
+  if (driver === 'mysql') {
+    return `SELECT TABLE_NAME, ${MYSQL_SIZE} AS size_mib, TABLE_ROWS AS approx_rows\nFROM information_schema.TABLES\nWHERE TABLE_SCHEMA = ${sqlLiteral(driver, name)} AND TABLE_TYPE = 'BASE TABLE'\nORDER BY DATA_LENGTH + INDEX_LENGTH DESC;\n`
+  }
+  if (driver === 'sqlite') {
+    return `-- With their indexes.\nSELECT m.tbl_name AS "table", sum(s.pgsize) AS bytes\nFROM dbstat AS s\nJOIN sqlite_schema AS m ON m.name = s.name\nGROUP BY m.tbl_name\nORDER BY bytes DESC;\n`
   }
   return `SELECT c.relname AS table, pg_size_pretty(pg_total_relation_size(c.oid)) AS size, c.reltuples::bigint AS approx_rows\nFROM pg_class c\nJOIN pg_namespace n ON n.oid = c.relnamespace\nWHERE n.nspname = ${sqlLiteral(driver, name)} AND c.relkind IN ('r', 'p', 'm')\nORDER BY pg_total_relation_size(c.oid) DESC;\n`
 }
@@ -90,6 +109,10 @@ export function databaseSizeQuery(driver: string, name: string): string {
   if (driver === 'clickhouse') {
     return `SELECT formatReadableSize(sum(bytes_on_disk)) AS size, sum(rows) AS rows\nFROM system.parts\nWHERE active AND database = ${sqlLiteral(driver, name)};\n`
   }
+  if (driver === 'mysql') {
+    return `SELECT round(sum(DATA_LENGTH + INDEX_LENGTH) / 1024 / 1024, 2) AS size_mib, count(*) AS tables\nFROM information_schema.TABLES\nWHERE TABLE_SCHEMA = ${sqlLiteral(driver, name)};\n`
+  }
+  if (driver === 'sqlite') return `SELECT page_count * page_size AS bytes, freelist_count * page_size AS free_bytes\nFROM pragma_page_count, pragma_page_size, pragma_freelist_count;\n`
   return `SELECT pg_size_pretty(pg_database_size(current_database())) AS size;\n`
 }
 
@@ -106,6 +129,7 @@ export function nullRowsQuery(driver: string, t: TableRef, column: string): stri
 
 /** Removes every row; opened in a console for review, never run for you. */
 export function truncateStatement(driver: string, t: TableRef): string {
+  if (driver === 'sqlite') return `DELETE FROM ${qualifiedTable(driver, t)};\n` // it has no TRUNCATE
   return `TRUNCATE TABLE ${qualifiedTable(driver, t)};\n`
 }
 

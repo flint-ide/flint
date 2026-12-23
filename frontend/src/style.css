@@ -736,6 +736,14 @@ kbd:where(:not([data-slot], [data-slot] *), .modal :not([data-slot], .modal [dat
   background: var(--badge-amber-bg);
   color: var(--badge-amber-fg);
 }
+.driver-badge.mysql {
+  background: var(--badge-purple-bg);
+  color: var(--badge-purple-fg);
+}
+.driver-badge.sqlite {
+  background: var(--bg-active);
+  color: var(--fg-muted);
+}
 .kind-badge.sql {
   background: var(--badge-blue-bg);
   color: var(--badge-blue-fg);
@@ -1611,6 +1619,9 @@ button.small {
 }
 .form-row .port {
   width: 100px;
+}
+.form-row.file {
+  align-items: flex-end;
 }
 .form-row.checks {
   gap: 20px;

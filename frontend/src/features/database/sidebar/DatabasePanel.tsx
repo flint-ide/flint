@@ -6,6 +6,7 @@ import { defaultDatabase } from '../lib/databases'
 import { useDatabase } from '../store/database'
 import { useScratch } from '../../../store/scratch'
 import { confirmAction } from '../../../store/dialog'
+import { DriverBadge } from '../DriverBadge'
 import { ConnectionForm } from './ConnectionForm'
 import { copyText, DatabasesNode, onMenu } from './DatabaseTree'
 import { connectionMenu } from './databaseMenu'
@@ -29,7 +30,7 @@ export function DatabasePanel() {
           <EmptyState
             variant="default"
             title="No connections yet"
-            action={<Button variant="ghost" size="sm" onClick={() => setEditing('new')}>Add PostgreSQL or ClickHouse</Button>}
+            action={<Button variant="ghost" size="sm" onClick={() => setEditing('new')}>Add a connection</Button>}
           />
         )}
         {connections.map((c) => (
@@ -53,7 +54,8 @@ function ConnectionNode({ conn, onEdit }: { conn: Connection; onEdit: () => void
   }
 
   const remove = async () => {
-    if (await confirmAction(`Delete connection "${conn.name}"? Its password is removed from the ${keyringName()}.`, 'Delete')) {
+    const kept = conn.driver === 'sqlite' ? 'The database file is kept.' : `Its password is removed from the ${keyringName()}.`
+    if (await confirmAction(`Delete connection "${conn.name}"? ${kept}`, 'Delete')) {
       await removeConnection(conn.id)
     }
   }
@@ -68,8 +70,8 @@ function ConnectionNode({ conn, onEdit }: { conn: Connection; onEdit: () => void
         twisty={open ? 'open' : 'closed'}
         onClick={toggle}
         onContextMenu={menu}
-        icon={<span className={`driver-badge ${conn.driver}`}>{conn.driver === 'clickhouse' ? 'CH' : 'PG'}</span>}
-        label={<span title={`${conn.user}@${conn.host}:${conn.port}/${defaultDatabase(conn)}`}>{conn.name}</span>}
+        icon={<DriverBadge driver={conn.driver} />}
+        label={<span title={conn.driver === 'sqlite' ? conn.path : `${conn.user}@${conn.host}:${conn.port}/${defaultDatabase(conn)}`}>{conn.name}</span>}
         actions={
           <>
             <IconButton variant="ghost" size="sm" aria-label="New SQL console" title="New SQL console" onClick={newConsole}><SquareTerminal /></IconButton>

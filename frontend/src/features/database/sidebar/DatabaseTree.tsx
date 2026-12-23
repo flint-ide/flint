@@ -3,6 +3,7 @@ import { RefreshCw, SquareTerminal } from '@flint-ide/ui/icons'
 import { useEffect, useState, type MouseEvent } from 'react'
 import { errorMessage, type Connection, type DatabaseInfo, type Table } from '../../../api/backend'
 import { defaultDatabase, previewQuery, resolveDatabase, schemaKey } from '../lib/databases'
+import { hasSchemas } from '../lib/drivers'
 import { useDatabase } from '../store/database'
 import { useScratch } from '../../../store/scratch'
 import { openContextMenu } from '../../../store/contextMenu'
@@ -43,7 +44,7 @@ export function DatabasesNode({ conn }: { conn: Connection }) {
         <>
           <TreeRow depth={2} className="error selectable" title={entry.error} label={entry.error} />
           {/* The list is a convenience: the default database still works without it. */}
-          <DatabaseNode conn={conn} info={{ name: fallback, canConnect: true, default: true }} />
+          {fallback && <DatabaseNode conn={conn} info={{ name: fallback, canConnect: true, default: true }} />}
         </>
       )}
       {open && entry && !entry.loading && !entry.error && entry.list.map((d) => <DatabaseNode key={d.name} conn={conn} info={d} />)}
@@ -116,14 +117,14 @@ function DatabaseNode({ conn, info }: { conn: Connection; info: DatabaseInfo }) 
 }
 
 /**
- * Tables of one database. Postgres groups them by schema; a ClickHouse database is its own
- * namespace, so its tables hang directly under the database.
+ * Tables of one database. Postgres groups them by schema; a database of the other engines is
+ * its own namespace, so its tables hang directly under the database.
  */
 function SchemaTree({ conn, database, tables, onRefresh }: { conn: Connection; database: string; tables: Table[]; onRefresh: () => void }) {
   const [openSchemas, setOpenSchemas] = useState<Record<string, boolean>>({})
   const [openTables, setOpenTables] = useState<Record<string, boolean>>({})
   const createScratch = useScratch((s) => s.create)
-  const flat = conn.driver === 'clickhouse'
+  const flat = !hasSchemas(conn.driver)
 
   const bySchema = new Map<string, Table[]>()
   for (const t of tables) bySchema.set(t.schema, [...(bySchema.get(t.schema) ?? []), t])

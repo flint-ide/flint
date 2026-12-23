@@ -7,8 +7,13 @@ export interface Statement {
 /**
  * Splits SQL into statements on `;`, ignoring semicolons inside quotes,
  * comments and Postgres dollar-quoted bodies. Offsets index into `text`.
+ * The driver matters where the engines read the same characters differently: `#` starts a
+ * comment in MySQL and `--` only before a space, and a backslash is plain text in SQLite.
  */
-export function splitStatements(text: string): Statement[] {
+export function splitStatements(text: string, driver?: string): Statement[] {
+  const mysql = driver === 'mysql'
+  // Quotes in which a backslash escapes the next character.
+  const escaping = driver === 'sqlite' ? '' : mysql ? `'"` : "'`"
   const statements: Statement[] = []
   let start = 0
   let i = 0
@@ -17,7 +22,7 @@ export function splitStatements(text: string): Statement[] {
     const raw = text.slice(start, end)
     const lead = raw.length - raw.trimStart().length
     const sql = raw.trim()
-    if (sql && !isOnlyComments(sql)) {
+    if (sql && !isOnlyComments(sql, mysql)) {
       statements.push({ from: start + lead, to: start + lead + sql.length, sql })
     }
   }
@@ -25,13 +30,13 @@ export function splitStatements(text: string): Statement[] {
   while (i < text.length) {
     const ch = text[i]
     const next = text[i + 1]
-    if (ch === '-' && next === '-') {
+    if ((ch === '-' && next === '-' && !(mysql && /\S/.test(text[i + 2] ?? ' '))) || (mysql && ch === '#')) {
       i = skipUntil(text, i + 2, '\n')
     } else if (ch === '/' && next === '*') {
       i = skipUntil(text, i + 2, '*/')
     } else if (ch === "'" || ch === '"' || ch === '`') {
-      i = skipQuoted(text, i + 1, ch)
-    } else if (ch === '$') {
+      i = skipQuoted(text, i + 1, ch, escaping.includes(ch))
+    } else if (ch === '$' && !mysql && driver !== 'sqlite') {
       const tag = dollarTag(text, i)
       i = tag ? skipUntil(text, i + tag.length, tag) : i + 1
     } else if (ch === ';') {
@@ -50,8 +55,8 @@ export function splitStatements(text: string): Statement[] {
  * Returns the statement containing `pos`. A cursor right after a `;` or on a blank
  * line between statements resolves to the nearest preceding statement.
  */
-export function statementAt(text: string, pos: number): Statement | null {
-  const all = splitStatements(text)
+export function statementAt(text: string, pos: number, driver?: string): Statement | null {
+  const all = splitStatements(text, driver)
   if (all.length === 0) return null
   let best: Statement | null = null
   for (const st of all) {
@@ -66,10 +71,10 @@ function skipUntil(text: string, from: number, end: string): number {
   return idx < 0 ? text.length : idx + end.length
 }
 
-function skipQuoted(text: string, from: number, quote: string): number {
+function skipQuoted(text: string, from: number, quote: string, escapes: boolean): number {
   let i = from
   while (i < text.length) {
-    if (text[i] === '\\' && quote !== '"') {
+    if (escapes && text[i] === '\\') {
       i += 2
       continue
     }
@@ -91,6 +96,6 @@ function dollarTag(text: string, i: number): string | null {
   return m ? m[0] : null
 }
 
-function isOnlyComments(sql: string): boolean {
-  return sql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '').trim() === ''
+function isOnlyComments(sql: string, mysql: boolean): boolean {
+  return sql.replace(mysql ? /(--(?=\s|$)|#)[^\n]*/g : /--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '').trim() === ''
 }

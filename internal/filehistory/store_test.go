@@ -129,6 +129,20 @@ func TestRenameKeepsTheHistory(t *testing.T) {
 	want(t, texts(t, s, a), "another file", "-", "one")
 }
 
+// The clock may not tell the move from what is written to the old name next.
+func TestRenameWithinOneMillisecond(t *testing.T) {
+	s, a := newStore(t)
+	b := a + ".b"
+	at := func(v Version) Version { v.Time, v.Seen = 1000, 1000; return v }
+	add(t, s, a, "one", at(cause(You)))
+	add(t, s, b, "one", at(Version{From: a}))
+	if _, err := s.AddDeleted(a, b, at(cause(You))); err != nil {
+		t.Fatal(err)
+	}
+	add(t, s, a, "another file", at(cause(You)))
+	want(t, texts(t, s, b), "one", "one")
+}
+
 func TestDamage(t *testing.T) {
 	s, a := newStore(t)
 	add(t, s, a, "one", cause(You))

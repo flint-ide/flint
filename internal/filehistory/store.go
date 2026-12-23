@@ -352,6 +352,7 @@ func (s *Store) Versions(path string) ([]Version, error) {
 	}
 	out := slices.Clone(list)
 	seen := map[string]bool{path: true}
+	to := path
 	for range maxRenames {
 		if len(list) == 0 {
 			break
@@ -367,6 +368,12 @@ func (s *Store) Versions(path string) ([]Version, error) {
 		if list, err = readList(s.listPath(from)); err != nil {
 			return nil, err
 		}
+		// What follows the move to this path was written to a new file with the
+		// old name, also in the same millisecond.
+		if i := slices.IndexFunc(list, func(v Version) bool { return v.Moved == to && v.Seen >= until }); i >= 0 {
+			list = list[:i]
+		}
+		to = from
 		list = slices.DeleteFunc(list, func(v Version) bool { return v.Seen > until || v.Moved != "" })
 		out = append(slices.Clone(list), out...)
 	}

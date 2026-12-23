@@ -1,14 +1,14 @@
 // Runs the project's own vitest with Flint's reporter added to the project's.
 // Nothing is written into the project: its configuration is read by vitest as usual.
 import { readFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import report from './report.cjs'
 import FlintReporter from './vitest-reporter.mjs'
 
 const run = report.takeRun()
-/** A path as a glob that matches only it. */
-const globPath = (path) => path.replaceAll('\\', '/').replace(/[()[\]{}!*?+@|]/g, '\\$&')
+/** A path as a glob that matches only it. A "\" separates names on Windows and is part of one elsewhere. */
+const globPath = (path) => (sep === '/' ? path : path.replaceAll(sep, '/')).replace(/[\\()[\]{}!*?+@|]/g, '\\$&')
 const list = (v) => (v === undefined ? [] : Array.isArray(v) ? v : [v])
 
 const { exports } = JSON.parse(readFileSync(join(run.runner, 'package.json'), 'utf8'))

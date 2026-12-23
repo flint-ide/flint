@@ -62,7 +62,7 @@ describe('predictedEdits', () => {
     assert.equal(out, code.replaceAll('total', 'sum'))
   })
   it('separates edits with unchanged lines between them', () => {
-    const { edits } = run(code, code.replace('add', 'plus').replace('}', '} // add'))
+    const { edits } = run(code, code.replace('add', 'plus') + ' // add')
     assert.deepEqual(edits.map((e) => e.changes), [[{ from: 9, to: 12, insert: 'plus' }], [{ from: code.length, to: code.length, insert: ' // add' }]])
   })
   it('inserts lines under the line above', () => {

@@ -210,28 +210,6 @@ func (s *mysqlSession) introspect(ctx context.Context, sql string, scan func(row
 	return nil
 }
 
-// mysqlSchemaSQL introspects the session's database only. The second sort key keeps tables
-// apart whose names differ in case only: information_schema compares without it.
-const mysqlSchemaSQL = `
-SELECT c.TABLE_SCHEMA, c.TABLE_NAME, IF(t.TABLE_TYPE LIKE '%VIEW', 'view', 'table'), c.COLUMN_NAME, c.COLUMN_TYPE
-FROM information_schema.COLUMNS AS c
-INNER JOIN information_schema.TABLES AS t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
-WHERE c.TABLE_SCHEMA = DATABASE()
-ORDER BY c.TABLE_NAME, BINARY c.TABLE_NAME, c.ORDINAL_POSITION`
-
-func (s *mysqlSession) Schema(ctx context.Context) (Schema, error) {
-	var collected []schemaRow
-	err := s.introspect(ctx, mysqlSchemaSQL, func(row []any) {
-		collected = append(collected, schemaRow{
-			schema: cell(row, 0), table: cell(row, 1), kind: cell(row, 2), column: cell(row, 3), colType: cell(row, 4),
-		})
-	})
-	if err != nil {
-		return Schema{}, fmt.Errorf("mysql schema: %w", err)
-	}
-	return Schema{Tables: groupTables(collected)}, nil
-}
-
 // mysqlDatabasesSQL is SHOW DATABASES: the server hides what the user can't see.
 const mysqlDatabasesSQL = `
 SELECT SCHEMA_NAME, COALESCE(SCHEMA_NAME = DATABASE(), 0)

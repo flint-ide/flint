@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -292,4 +293,67 @@ func TestMySQLErrors(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestMySQLKeysAndIndexes(t *testing.T) {
+	onMySQL(t, func(t *testing.T, env string) {
+		m, conn := mysqlFixture(t, env, Connection{})
+		for _, sql := range []string{
+			"CREATE TABLE teams (region INT, id INT, PRIMARY KEY (region, id))",
+			`CREATE TABLE members (
+				id INT PRIMARY KEY, region INT, team INT, ` + "`" + `boss id` + "`" + ` INT, bio TEXT, code VARCHAR(20),
+				UNIQUE KEY code_key (code), KEY by_bio (bio(10), code), FULLTEXT KEY words (bio),
+				CONSTRAINT in_team FOREIGN KEY (region, team) REFERENCES teams (region, id) ON DELETE CASCADE ON UPDATE SET NULL,
+				CONSTRAINT has_boss FOREIGN KEY (` + "`" + `boss id` + "`" + `) REFERENCES members (id))`,
+		} {
+			query(t, m, conn.ID, sql, 10)
+		}
+		expression := env == "FLINT_TEST_MYSQL" // MariaDB has no functional indexes
+		if expression {
+			query(t, m, conn.ID, "CREATE UNIQUE INDEX low ON members ((lower(code)), id DESC)", 10)
+		}
+		schema, err := m.Schema(context.Background(), conn.ID, "", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		members := schemaTable(t, schema, "flint_it", "members")
+		keys, indexes := map[string]string{}, map[string]string{}
+		for _, k := range members.Keys {
+			keys[k.Kind+" "+k.Name+" "+strings.Join(k.Columns, "+")] = k.Definition
+		}
+		for _, x := range members.Indexes {
+			indexes[x.Name+" "+strings.Join(x.Columns, "+")] = x.Definition
+		}
+		wantKeys := map[string]string{
+			"primary key PRIMARY id":          "PRIMARY KEY (id)",
+			"unique code_key code":            "UNIQUE INDEX code_key (code)",
+			"foreign key in_team region+team": "FOREIGN KEY (region, team) REFERENCES teams (region, id) ON UPDATE SET NULL ON DELETE CASCADE",
+			"foreign key has_boss boss id":    "FOREIGN KEY (`boss id`) REFERENCES members (id)",
+		}
+		wantIndexes := map[string]string{
+			"PRIMARY id":          "PRIMARY KEY (id)",
+			"code_key code":       "UNIQUE INDEX code_key (code)",
+			"by_bio bio+code":     "INDEX by_bio (bio(10), code)",
+			"words bio":           "FULLTEXT INDEX words (bio)",
+			"in_team region+team": "INDEX in_team (region, team)",
+			"has_boss boss id":    "INDEX has_boss (`boss id`)",
+		}
+		if expression {
+			wantKeys["unique low lower(`code`)+id"] = "UNIQUE INDEX low ((lower(`code`)), id DESC)"
+			wantIndexes["low lower(`code`)+id"] = "UNIQUE INDEX low ((lower(`code`)), id DESC)"
+		}
+		if !reflect.DeepEqual(keys, wantKeys) {
+			t.Errorf("keys = %q\nwant %q", keys, wantKeys)
+		}
+		if !reflect.DeepEqual(indexes, wantIndexes) {
+			t.Errorf("indexes = %q\nwant %q", indexes, wantIndexes)
+		}
+		if members.Keys[0].Kind != "primary key" || !members.Indexes[slicesIndex(members.Indexes, "PRIMARY")].Primary {
+			t.Errorf("the primary key: %+v, %+v", members.Keys, members.Indexes)
+		}
+	})
+}
+
+func slicesIndex(indexes []TableIndex, name string) int {
+	return slices.IndexFunc(indexes, func(x TableIndex) bool { return x.Name == name })
 }

@@ -1,5 +1,10 @@
 package db
 
+import (
+	"regexp"
+	"strings"
+)
+
 // Schema is the introspection of one database.
 type Schema struct {
 	// Tables holds tables and views: the relations autocomplete and the SQL agent see.
@@ -101,4 +106,54 @@ func orEmpty[T any](s []T) []T {
 		return []T{}
 	}
 	return s
+}
+
+// plainIdent are the names shown without quotes in a definition.
+var plainIdent = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_$]*$`)
+
+func identList(names []string, ident func(string) string) string {
+	shown := make([]string, len(names))
+	for i, name := range names {
+		shown[i] = ident(name)
+	}
+	return strings.Join(shown, ", ")
+}
+
+// foreignKeyPart is one column of a foreign key, for the engines that list them so.
+type foreignKeyPart struct {
+	tableRef
+	id   int // tells keys of the same name apart (SQLite)
+	name string
+	// target is the referenced table as shown; targetColumn is "" for its primary key.
+	column, target, targetColumn string
+	onUpdate, onDelete           string
+}
+
+// foreignKeys groups parts, which are in order, into keys and writes their definitions.
+func foreignKeys(parts []foreignKeyPart, ident func(string) string) []keyRow {
+	var out []keyRow
+	for start := 0; start < len(parts); {
+		first := parts[start]
+		end := start
+		var columns, targets []string
+		for ; end < len(parts) && parts[end].tableRef == first.tableRef && parts[end].id == first.id && parts[end].name == first.name; end++ {
+			columns = append(columns, parts[end].column)
+			if parts[end].targetColumn != "" {
+				targets = append(targets, parts[end].targetColumn)
+			}
+		}
+		definition := "FOREIGN KEY (" + identList(columns, ident) + ") REFERENCES " + first.target
+		if len(targets) > 0 {
+			definition += " (" + identList(targets, ident) + ")"
+		}
+		for _, rule := range []struct{ event, action string }{{"UPDATE", first.onUpdate}, {"DELETE", first.onDelete}} {
+			// RESTRICT and NO ACTION are the defaults of MariaDB and the others.
+			if rule.action != "" && rule.action != "NO ACTION" && rule.action != "RESTRICT" {
+				definition += " ON " + rule.event + " " + rule.action
+			}
+		}
+		out = append(out, keyRow{first.tableRef, TableKey{Name: first.name, Kind: "foreign key", Columns: columns, Definition: definition}})
+		start = end
+	}
+	return out
 }

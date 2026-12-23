@@ -256,65 +256,6 @@ func (s *sqliteSession) Explain(ctx context.Context, sql string, analyze bool) (
 	return res, nil
 }
 
-// sqliteTablesSQL leaves out SQLite's own tables and the shadow tables behind virtual ones.
-const sqliteTablesSQL = `
-SELECT name, CASE type WHEN 'view' THEN 'view' ELSE 'table' END
-FROM pragma_table_list
-WHERE schema = 'main' AND type <> 'shadow' AND name NOT LIKE 'sqlite\_%' ESCAPE '\'
-ORDER BY name`
-
-func (s *sqliteSession) Schema(ctx context.Context) (Schema, error) {
-	conn, err := s.conn(ctx)
-	if err != nil {
-		return Schema{}, err
-	}
-	defer conn.Close()
-	rows, err := conn.QueryContext(ctx, sqliteTablesSQL)
-	if err != nil {
-		return Schema{}, fmt.Errorf("sqlite schema: %w", err)
-	}
-	defer rows.Close()
-	var tables []Table
-	for rows.Next() {
-		t := Table{Schema: sqliteMain}
-		if err := rows.Scan(&t.Name, &t.Kind); err != nil {
-			return Schema{}, err
-		}
-		tables = append(tables, t)
-	}
-	if err := rows.Err(); err != nil {
-		return Schema{}, fmt.Errorf("sqlite schema: %w", err)
-	}
-	for i := range tables {
-		// One by one: a view of a dropped table, or a virtual table of an unknown module,
-		// fails to describe itself and would take the whole list down with it.
-		tables[i].Columns, err = sqliteColumns(ctx, conn, tables[i].Name)
-		if err != nil && ctx.Err() != nil {
-			return Schema{}, ctx.Err()
-		}
-	}
-	return Schema{Tables: tables}, nil
-}
-
-// sqliteColumns lists a table's columns, generated ones included; never nil.
-func sqliteColumns(ctx context.Context, conn *sql.Conn, table string) ([]Column, error) {
-	columns := []Column{}
-	rows, err := conn.QueryContext(ctx,
-		"SELECT name, type FROM pragma_table_xinfo(?, 'main') WHERE hidden <> 1 ORDER BY cid", table)
-	if err != nil {
-		return columns, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var c Column
-		if err := rows.Scan(&c.Name, &c.Type); err != nil {
-			return columns, err
-		}
-		columns = append(columns, c)
-	}
-	return columns, rows.Err()
-}
-
 // Databases lists the file as the connection's only database.
 func (s *sqliteSession) Databases(context.Context) ([]DatabaseInfo, error) {
 	return []DatabaseInfo{{Name: sqliteMain, CanConnect: true, Default: true}}, nil

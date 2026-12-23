@@ -69,16 +69,16 @@ export function SchemaTree({ conn, database, tables, objects, onRefresh }: Props
         </div>
       )
     }
-    const detailRow = (name: string, columns: string[], note: string, title: string) => (
-      <TreeRow key={name} depth={depth + 1} className="column-row" title={title} label={name} hint={`(${columns.join(', ')})`}>
+    const detailRow = (id: number, name: string, columns: string[], note: string, title: string) => (
+      <TreeRow key={id} depth={depth + 1} className="column-row" title={title} label={name} hint={`(${columns.join(', ')})`}>
         {note && <span className="col-type">{note}</span>}
       </TreeRow>
     )
     return (
       <>
         {section('Columns', t.columns.length, () => columnRows(t, depth + 1))}
-        {section('Keys', t.keys.length, () => t.keys.map((k) => detailRow(k.name, k.columns, k.kind, k.definition)))}
-        {section('Indexes', t.indexes.length, () => t.indexes.map((i) => detailRow(i.name, i.columns, i.unique ? 'unique' : '', i.definition)))}
+        {section('Keys', t.keys.length, () => t.keys.map((k, id) => detailRow(id, k.name, k.columns, k.kind, k.definition)))}
+        {section('Indexes', t.indexes.length, () => t.indexes.map((i, id) => detailRow(id, i.name, i.columns, i.unique ? 'unique' : '', i.definition)))}
       </>
     )
   }

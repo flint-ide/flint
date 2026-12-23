@@ -117,6 +117,7 @@ func (a *App) reopenChat(ctx context.Context, loaded loadedAgents, name, cwd, se
 	if ctx, err = a.withJointFolders(ctx, name, k, cwd); err != nil {
 		return as.SessionInfo{}, err
 	}
+	ctx = as.WithEnv(ctx, a.taskEnv(cwd))
 	ctx, sb, err := a.confine(ctx, loaded, name, k, cwd)
 	if err != nil {
 		return as.SessionInfo{}, err

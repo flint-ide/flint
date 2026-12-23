@@ -3373,6 +3373,21 @@ export class TaskView {
     "tokens": number;
     "costUsd": number;
 
+    /**
+     * Ports are the task's own ports ("20010-20019"; "" for none), told to
+     * what runs in its worktree (agenttask.Task.Env).
+     */
+    "ports": string;
+
+    /**
+     * Preparation is where the task stands with the command that prepares its
+     * worktree: agenttask.Prepare…, PrepareRunning, or "" when the repository
+     * has none. The error and the end of the output are those of a failed one.
+     */
+    "preparation": string;
+    "preparationError": string;
+    "preparationOutput": string;
+
     /** Creates a new TaskView instance. */
     constructor($$source: Partial<TaskView> = {}) {
         if (!("id" in $$source)) {
@@ -3446,6 +3461,18 @@ export class TaskView {
         }
         if (!("costUsd" in $$source)) {
             this["costUsd"] = 0;
+        }
+        if (!("ports" in $$source)) {
+            this["ports"] = "";
+        }
+        if (!("preparation" in $$source)) {
+            this["preparation"] = "";
+        }
+        if (!("preparationError" in $$source)) {
+            this["preparationError"] = "";
+        }
+        if (!("preparationOutput" in $$source)) {
+            this["preparationOutput"] = "";
         }
 
         Object.assign(this, $$source);

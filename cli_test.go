@@ -52,7 +52,7 @@ func TestCLICommandKinds(t *testing.T) {
 		"project start-when-ready", "project cancel-start", "project context", "project locate", "project clone",
 		"project cancel-clone", "project rename-config",
 		"project import-issues", "project refresh-issues", "project use-issue-title", "project report",
-		"task new", "task start", "task update", "task merge", "task pr", "task remove", "task revert", "task stop", "task reviewed", "task coverage", "task testcheck",
+		"task new", "task start", "task update", "task merge", "task pr", "task remove", "task revert", "task stop", "task reviewed", "task coverage", "task testcheck", "task prepare",
 		"chat questions", "chat allow", "chat deny", "chat list", "chat show", "chat send", "chat stop",
 	}
 	reads := []string{

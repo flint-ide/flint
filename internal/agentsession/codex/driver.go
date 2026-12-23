@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -194,7 +195,7 @@ func (d *Driver) start(ctx context.Context, cwd, resumeID, forkAt string, sink a
 			mcp = &srv
 		}
 	}
-	env := buildEnv(opts.Env, mcp)
+	env := buildEnv(slices.Concat(opts.Env, agentsession.Env(ctx)), mcp)
 	args, err := buildArgs(opts, opts.Untrusted != nil && opts.Untrusted(cwd), mcp)
 	if err == nil && agentsession.Reviewer(ctx) {
 		args, err = reviewerArgs(opts, mcp)

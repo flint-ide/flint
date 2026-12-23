@@ -65,6 +65,13 @@ func (t *TaskAPI) cliCommands() []cli.Command {
 			Run: t.cliStart,
 		},
 		{
+			Path: "task prepare", Summary: "Run the repository's command that prepares the task's worktree", Kind: cli.Acts, Args: idArg, Waits: true,
+			Help: "The run configuration of .flint/run.json with preparesWorktree. Flint runs it by itself before the task's\n" +
+				"agent starts; this runs it again, or for the first time when you had not allowed it. Flint shows a command\n" +
+				"you have not allowed yet in its own dialog first; the command waits for your answer and for the run.",
+			Run: t.cliPrepare,
+		},
+		{
 			Path: "task diff", Summary: "List the files a task changed since its base, with line counts", Kind: cli.Reads, Args: idArg,
 			Flags: []cli.Flag{{Name: "plain", Usage: "in file order, without the reasons"}},
 			Help: "The files come in the order of the Agent Tasks panel: first those a person should look at (changed lines\n" +
@@ -340,6 +347,12 @@ func taskText(v TaskView) string {
 		b.WriteString(" (gone)")
 	}
 	b.WriteString("\n")
+	if v.Ports != "" {
+		fmt.Fprintf(&b, "Ports:    %s (FLINT_PORT is the first)\n", v.Ports)
+	}
+	if text := preparationText(v); text != "" {
+		fmt.Fprintf(&b, "Prepared: %s\n", text)
+	}
 	if v.PullRequest != "" {
 		fmt.Fprintf(&b, "PR:       %s\n", v.PullRequest)
 	}
@@ -376,6 +389,22 @@ func (t *TaskAPI) cliNew(_ context.Context, c *cli.Call) (cli.Result, error) {
 		text += "\n" + note
 	}
 	return cli.Result{Text: text, JSON: v}, nil
+}
+
+func (t *TaskAPI) cliPrepare(ctx context.Context, c *cli.Call) (cli.Result, error) {
+	v, err := t.Prepare(ctx, c.Arg(0))
+	if err != nil {
+		return cli.Result{}, err
+	}
+	res := cli.Result{Text: "Prepared the worktree of task " + v.ID, JSON: v}
+	if v.Preparation != agenttask.PrepareDone {
+		res.Text = "Preparing the worktree " + preparationText(v)
+		if v.PreparationOutput != "" {
+			res.Text += "\n\n" + v.PreparationOutput
+		}
+		res.Exit = cli.ExitFailed
+	}
+	return res, nil
 }
 
 // startChat starts the chat of a task that holds a start slot, as the

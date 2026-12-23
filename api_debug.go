@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -265,7 +266,7 @@ func (d *DebugAPI) Tools(root string) DebugTools {
 
 func (d *DebugAPI) start(id string, env []string, lc dap.LaunchConfig, breakpoints Breakpoints) error {
 	shellenv.Wait()
-	err := d.app.debugs.StartGo(context.Background(), id, append(terminal.Environ(), env...), lc, breakpoints)
+	err := d.app.debugs.StartGo(context.Background(), id, slices.Concat(terminal.Environ(), d.app.taskEnv(lc.Cwd), env), lc, breakpoints)
 	if err != nil {
 		d.app.debugEvents.finish(id)
 	}

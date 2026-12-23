@@ -25,11 +25,12 @@ var Module = feature.Module{
 		o := newObserver(h, s)
 		api := &API{host: h, store: s}
 		return feature.Instance{
-			Services:  []application.Service{application.NewService(api)},
-			Start:     func(ctx context.Context) { go o.run(ctx) },
-			ChatEvent: o.chatEvent,
-			Committed: o.committed,
-			CLI:       api.commands(),
+			Services:     []application.Service{application.NewService(api)},
+			Start:        func(ctx context.Context) { go o.run(ctx) },
+			ChatEvent:    o.chatEvent,
+			Committed:    o.committed,
+			CLI:          api.commands(),
+			AgentCommits: api.agentCommits,
 		}
 	},
 }

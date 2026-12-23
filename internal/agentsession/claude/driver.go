@@ -264,7 +264,7 @@ func (d *Driver) start(ctx context.Context, cwd, id string, resume bool, fork fo
 	}
 	// A confined chat (agentsession.WithConfiner) starts through the
 	// sandbox launcher; argv and env as they are otherwise.
-	argv, env, err := agentsession.Confine(ctx, append([]string{path}, args...), buildEnv(opts.Env, cwd, mcp))
+	argv, env, err := agentsession.Confine(ctx, append([]string{path}, args...), buildEnv(slices.Concat(opts.Env, agentsession.Env(ctx)), cwd, mcp))
 	if err != nil {
 		mcp.Revoke()
 		return agentsession.SessionInfo{}, fmt.Errorf("claude: %w", err)

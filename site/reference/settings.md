@@ -89,7 +89,7 @@ The file is readable only by your user. It never contains secrets: database pass
   },
   "predictions": { "enabled": true, "provider": "ollama", "endpoint": "http://localhost:11434", "model": "zeta2", "debounceMs": 300 },
   "inlineEdit": { "contextLines": 60 },
-  "agentTasks": { "worktreeDir": "~/worktrees", "branchPrefix": "agent/", "maxParallel": 3, "sandbox": "auto", "sandboxCaches": "separate", "sandboxWorkspaceChats": "off", "sandboxWritable": ["~/data/agent-output"], "sandboxLocalSockets": false, "sandboxNetwork": "open", "sandboxAllowedHosts": [], "sensitivePaths": ["src/billing"], "pullRequestEvidence": true },
+  "agentTasks": { "worktreeDir": "~/worktrees", "branchPrefix": "agent/", "maxParallel": 3, "sandbox": "auto", "sandboxCaches": "separate", "sandboxWorkspaceChats": "off", "sandboxWritable": ["~/data/agent-output"], "sandboxLocalSockets": false, "sandboxNetwork": "open", "sandboxAllowedHosts": [], "sensitivePaths": ["src/billing"], "pullRequestEvidence": true, "prepareMinutes": 10 },
   "windows": { "allowUnconfined": { "agents": false, "scriptSteps": false, "extensions": false } },
   "orchestration": { "enabled": false, "maxChildren": 4, "maxDepth": 2, "maxWaitSeconds": 600, "notifyParent": true, "outputLines": 200, "maxAutoTurns": 40 },
   "usage": {
@@ -381,6 +381,7 @@ Used by [agent tasks](../guides/ai-agents.md#agent-tasks-agents-in-parallel).
 | `sandboxAllowedHosts` | string[] | `[]` | With `"allowlist"`, the hosts a confined agent may reach besides its engine's: `host`, `*.suffix` (every host below it, not the suffix itself) or either with `:port` (443 without), at most 50. IP addresses, `localhost`, `*.com` and non-ASCII names are refused (write `xn--…`), and a listed name that resolves to a loopback, private, link-local or cloud metadata address is not connected. Each one can receive what the agent reads. |
 | `sensitivePaths` | string[] | `[]` | More paths the [review of a task's changes](../guides/ai-agents.md#what-to-look-at-first) puts first, at most 50: globs relative to the worktree (`src/billing` a folder, `*.sql` a name at any depth). `!` in front takes a path out, also one Flint lists itself (`!vendor`). |
 | `pullRequestEvidence` | boolean | `true` | **Create PR** adds [what Flint recorded](../guides/ai-agents.md#what-a-pull-request-says) about the task to the description. `false`: only the task's text. |
+| `prepareMinutes` | integer | `10` | How many minutes, from 1 to 120, the run configuration that [prepares a task's worktree](../guides/ai-agents.md#ports-and-preparing-the-worktree) may take. Then Flint stops it and starts the agent anyway. |
 
 Slashes in a branch name become dashes in the folder name. The tasks themselves are kept in `state.json`.
 

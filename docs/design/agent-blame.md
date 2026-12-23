@@ -68,6 +68,7 @@ repository: no trailers, no notes, no changed commits.
   100 runs, so it is gone when the run is. Flint has no names of approvers; a gate is approved by the person at this
   Flint.
 - **Restricted Mode**: works; it only reads git, hardened as everywhere in such a folder.
+- **A push** asks the records which of its commits an agent made, and looks for secrets in those ([push-secrets.md](push-secrets.md)).
 
 ## Left out
 

@@ -37,6 +37,9 @@ export interface RepoChanges {
 /** Key of a file in the commit selection: absolute, so several repositories never clash. */
 export const selectionKey = (root: string, f: Pick<FileChange, 'path'>) => joinPath(root, f.path)
 
+/** The user answered Cancel to Go's question before a push: nothing to tell them (GitAPI.confirmPush). */
+const isDeclined = (err: unknown) => errorMessage(err) === 'not pushed: cancelled'
+
 type RemoteOp = 'fetch' | 'pull' | 'push' | 'commit' | null
 
 interface GitState {
@@ -185,15 +188,17 @@ export const useGit = createStore<GitState>((set, get) => ({
       if (push) {
         set({ busy: 'push' })
         const failed: string[] = []
+        let declined = 0
         for (const t of targets) {
           try {
             await Git.Push(t.root)
           } catch (err) {
-            failed.push(`${many ? `${folderName(t.root)}: ` : ''}${errorMessage(err)}`)
+            if (isDeclined(err)) declined++
+            else failed.push(`${many ? `${folderName(t.root)}: ` : ''}${errorMessage(err)}`)
           }
         }
         if (failed.length) showToast(`Push failed — ${failed.join('; ')}`, 'error')
-        else showToast(many ? `Pushed ${targets.length} repositories` : 'Pushed')
+        else if (declined < targets.length) showToast(many ? `Pushed ${targets.length - declined} repositories` : 'Pushed')
       }
     } catch (err) {
       // Repositories committed before the failure keep their commits: say which.
@@ -227,7 +232,7 @@ export const useGit = createStore<GitState>((set, get) => ({
       if (op === 'push') await Git.Push(root)
       showToast(op === 'fetch' ? 'Fetched' : op === 'pull' ? 'Updated' : 'Pushed')
     } catch (err) {
-      showToast(errorMessage(err), 'error')
+      if (!isDeclined(err)) showToast(errorMessage(err), 'error')
     } finally {
       set({ busy: null })
       void get().refreshAll()

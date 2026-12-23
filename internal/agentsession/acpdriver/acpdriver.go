@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -177,7 +178,7 @@ func (o Options) acpOptions(ctx context.Context, dir string) (acp.Options, error
 	case <-ctx.Done():
 		return acp.Options{}, fmt.Errorf("waiting for the login shell's PATH: %w", ctx.Err())
 	}
-	out := acp.Options{Command: o.Command, Args: o.Args, Env: o.Env, Dir: dir, ClientName: "flint", ClientVersion: clientVersion}
+	out := acp.Options{Command: o.Command, Args: o.Args, Env: slices.Concat(as.Env(ctx), o.Env), Dir: dir, ClientName: "flint", ClientVersion: clientVersion}
 	if as.Confined(ctx) {
 		// A confined chat (as.WithConfiner): the resolved command starts
 		// through the sandbox launcher.

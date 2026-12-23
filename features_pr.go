@@ -132,6 +132,20 @@ func (h featureHost) CreatePullRequests(ctx context.Context, ids []string, title
 		return nil, errors.New("no repository has commits beyond its base without a pull request")
 	}
 	var msg strings.Builder
+	found := map[string][]foundSecret{}
+	for _, p := range todo {
+		wr, err := api.git.repo(ctx, p.task.Worktree)
+		if err != nil {
+			return nil, err
+		}
+		secrets := checkTaskPush(ctx, wr, p.task)
+		if note := secrets.note(); note != "" {
+			msg.WriteString(filepath.Base(p.task.Checkout) + ": " + note + "\n\n")
+		}
+		if len(secrets.found) > 0 {
+			found[p.task.Worktree] = secrets.found
+		}
+	}
 	fmt.Fprintf(&msg, "Flint will push %d branches and open a pull request for each on GitHub, titled:\n\n%s\n\n", len(todo), title)
 	for _, p := range todo {
 		fmt.Fprintf(&msg, "- %s: push %s (%d commit(s)) into %s\n", filepath.Base(p.task.Checkout), p.task.Branch, p.offer.ahead, p.task.Base)
@@ -153,7 +167,9 @@ func (h featureHost) CreatePullRequests(ctx context.Context, ids []string, title
 		recorded = ", what Flint recorded (above; flint run pr <run> --preview prints it)"
 	}
 	fmt.Fprintf(&msg, "\nEach description is the task's text%s and a note that the pull requests belong together, and each pull request gets a comment linking the others. Uncommitted changes are not included.", recorded)
-	if !a.askUser(fmt.Sprintf("Create %d pull requests?", len(todo)), msg.String(), "Push and Create") {
+	if !a.askPush(fmt.Sprintf("Create %d pull requests?", len(todo)), msg.String(), "Push and Create", len(found) > 0, func() {
+		api.askAboutSecrets(todo[0].task.Worktree, &todo[0].task, found)
+	}) {
 		return nil, errPRDeclined
 	}
 	created := map[string]bool{}

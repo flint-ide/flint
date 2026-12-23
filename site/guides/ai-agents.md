@@ -278,6 +278,18 @@ Flint keeps the images of open chats in a private folder of its own and deletes 
 
 To have screenshots of *your app* in front of you when you approve a workflow run, see [Get screenshots at the approval](../how-to/screenshots-at-the-approval.md).
 
+### Instructions that no longer fit
+
+An agent reads `CLAUDE.md` or `AGENTS.md` in every session, also the parts that are out of date. Flint checks whether the paths, links and commands these files name are still there: `docs/old.md`, `make lint`, `npm run build`, `task deploy`, `go run ./cmd/tool`.
+
+- When you open or save such a file, what is missing is underlined. Hover over it to see what is wrong, with **✦ Ask agent**.
+- "Check Agent Instructions" in the command palette checks all of them in the open folders and lists the findings in Settings (`⌘,`) ▸ **Agent Context** ▸ **Instruction files**. Click one to go to the line.
+- In a terminal: `flint file instructions` ([Command line](../reference/cli.md#files)).
+
+**✦ Ask agent** puts a request to correct the file in the chat draft. Flint changes nothing by itself.
+
+It checks `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `AGENTS.override.md` in any folder, and the Markdown files in `.claude/rules` and `.flint/agents`. It looks the names up, runs nothing and asks no model. Whatever is not clearly a path or a command of the repository (an example, a placeholder, something a build makes) is left alone, so it can miss something.
+
 ## Prompt library
 
 Prompts you use again and again live in Markdown files, and every agent chat offers them the same way: type `/` in the chat box and a list opens with each prompt's name, description and where it comes from (**repo**, **personal** or **built-in**). Keep typing to filter it; `↑`/`↓` move, `↵` or `Tab` chooses. The chosen prompt replaces the draft with its text, placeholders filled in, so you can read and change it before you press `↵` to send. Nothing is sent on its own.
@@ -492,10 +504,36 @@ The actions:
 
 - **Open** shows the task's folder and its chat (a new chat if you closed it).
 - **Show diff** lists the changed files, first [those a person should look at](#what-to-look-at-first); click one for a side-by-side diff against the point where the branch started.
-- **✦ Ask agent** (failed tasks) puts the error into the task's chat draft, so you can add a hint and send it.
+- **✦ Ask agent** (failed tasks, and worktrees that could not be [prepared](#ports-and-preparing-the-worktree)) puts the error into the task's chat draft, so you can add a hint and send it.
 - **Merge** merges the branch into its base, in the checkout where the base is checked out. Flint refuses while the task or that checkout has uncommitted changes, or while the agent is working. When the merge would conflict, nothing is changed: Flint offers to merge the base into the task's branch instead (always with a merge commit) and let an agent resolve the conflicts there, in a terminal (as **Resolve with claude** does); then merge again.
 - **Create PR** pushes the task's branch (whatever the worktree has checked out at the moment) and creates a pull request into its base on GitHub (with your [GitHub account](git-and-github.md#signing-in); a branch pushed to your fork becomes `you:branch`), titled with the task's first line and described by its text and [what Flint recorded](#what-a-pull-request-says). Flint asks first, because it publishes both. **PR ↗** opens it afterwards.
 - **✕** removes the task: it stops the task's chats, closes its folder and deletes the worktree. Uncommitted work, new files, ignored files such as `.env` or build output, and a branch with commits its base doesn't have are deleted only if you confirm; otherwise the branch is kept.
+
+### Ports and preparing the worktree
+
+**Ports.** Each task gets ten ports of its own, so the servers two agents start don't fight over one. Everything Flint runs in the task's worktree (the agent, terminals, run configurations, workflow scripts, tests) gets these variables:
+
+| Variable | Value |
+|---|---|
+| `FLINT_PORT` | The task's first port, for example `20010` |
+| `FLINT_PORT_LAST` | Its last one, `20019` |
+| `FLINT_TASK_ID` | The task's id, 16 letters and digits: use it to name a database or a container |
+
+Make your project read them, for example `"dev": "vite --port ${FLINT_PORT:-5173}"`. The ports stay the task's until you remove it, also after a restart. Nothing listened on them when the task was made; Flint can't stop another program from taking one later. The tooltip of the task's row and `flint task show` name them. An agent confined to an [allowlist of hosts](#the-sandbox-for-agent-tasks) has a network of its own, so you can't open its server in your browser: run it yourself from the worktree's folder.
+
+**Preparing the worktree.** A new worktree has the files of a commit and nothing else. To have something done there before the agent starts (install the dependencies, copy an example configuration, create a database), tick **Prepares agent tasks' worktrees** in a [run configuration](run-debug-test.md#run-configurations), or set `preparesWorktree` in `.flint/run.json`:
+
+```json
+{ "id": "setup", "name": "Set up", "type": "command", "command": "npm ci && cp config.example.json config.json", "preparesWorktree": true }
+```
+
+- When you start a task, Flint shows the command and asks. It remembers a yes until the command changes. If you say no, the task starts without it, and **Prepare…** in its row runs it later.
+- It runs once per task, just before the agent starts, in a tab of the run panel. When agent tasks run in [the sandbox](#the-sandbox-for-agent-tasks), so does the command.
+- If it fails, or takes longer than 10 minutes ([`prepareMinutes`](../reference/settings.md#agenttasks)), the agent starts anyway and the row says what went wrong. **Prepare again** repeats it, and **✦ Ask agent** puts the end of its output in the chat's draft.
+- Tasks that start without you (a schedule, a project item, another agent) never ask. The command runs for them only if you allowed it before.
+- It never runs in [Restricted Mode](restricted-mode.md). The command is read from your checkout, so an agent can't change it from its worktree.
+
+Flint never copies `.env` files or other secrets into a worktree by itself. On the command line, `flint task prepare <task>` runs the command.
 
 ### What to look at first
 
@@ -546,6 +584,20 @@ It works for Go, jest, vitest, `node --test` and pytest, installs nothing, and d
 Scripts' output, answers of checks and paths on your computer stay with you. Names and texts from the task, the agent and the code are quoted as code, so an `@name` in them notifies nobody.
 
 Flint's question shows the counts. To read the whole text first, choose **PR text** above the task's changed files, or run `flint task pr <task> --preview`. If the branch gets new commits while the question is open, nothing is pushed: click **Create PR** again. To publish only the task's text, turn off **Evidence in pull requests** in Settings ▸ Agents ▸ Agent tasks ([`pullRequestEvidence`](../reference/settings.md#agenttasks)).
+
+### Secrets in an agent's commits
+
+Before Flint pushes a task's branch, it looks for secrets in the lines its commits add: access tokens and keys of common services, private keys, passwords in URLs, and random-looking values given to names like `client_secret`. It looks at every commit, because a secret that a later commit takes out is published all the same.
+
+If it finds something, the question before the push names the file, the line, the commit and the kind, never the secret itself:
+
+- **Cancel** (the default) pushes nothing.
+- **✦ Ask Agent** pushes nothing and puts a request in the draft of the task's chat: take the secret out and rewrite the commits that are not pushed yet.
+- **Push Anyway** goes on, for example because the value is made up.
+
+**Push** and **Commit and Push** ask the same way when the commits are an agent's: all of them in a task's worktree, and in your own folder those that [blame](git-and-github.md#blame) has on record. A `git push` in a terminal is not checked.
+
+A secret that was pushed before has to be revoked where it was issued. Removing it from the code is not enough. And the check is not a guarantee: it doesn't recognise a simple password, and it leaves out values in tests and documentation unless they have the shape of a real token.
 
 ### Compare agents
 

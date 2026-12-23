@@ -19,6 +19,7 @@ import (
 	"flint/internal/features/database"
 	"flint/internal/features/devcontainer"
 	"flint/internal/features/extensions"
+	"flint/internal/features/instructions"
 	"flint/internal/features/localhistory"
 	"flint/internal/features/projects"
 	"flint/internal/features/rewind"
@@ -39,6 +40,7 @@ var features = []feature.Module{
 	localhistory.Module,
 	agentblame.Module,
 	rewind.Module,
+	instructions.Module,
 	update.Module,
 	extensions.Module,
 	projects.Module,

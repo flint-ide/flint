@@ -147,9 +147,14 @@ func (t *TaskAPI) CreatePullRequest(id string) (string, error) {
 		return "", err
 	}
 	dirty := false
+	var secrets pushCheck
 	o, err := with(t.git, task.Worktree, gitTimeout, func(ctx context.Context, r *git.Repo) (prOffer, error) {
 		dirty, _ = r.Dirty(ctx)
-		return t.offer(ctx, r, task, 1)
+		o, err := t.offer(ctx, r, task, 1)
+		if err == nil {
+			secrets = checkTaskPush(ctx, r, task)
+		}
+		return o, err
 	})
 	if err != nil {
 		return "", err
@@ -159,7 +164,12 @@ func (t *TaskAPI) CreatePullRequest(id string) (string, error) {
 	if dirty {
 		msg += "\n\nUncommitted changes in the worktree are not included."
 	}
-	if !t.app.askUser("Create a pull request?", msg, "Push and Create") {
+	if note := secrets.note(); note != "" {
+		msg = note + "\n\n" + msg
+	}
+	if !t.app.askPush("Create a pull request?", msg, "Push and Create", len(secrets.found) > 0, func() {
+		t.askAboutSecrets(task.Worktree, &task, map[string][]foundSecret{task.Worktree: secrets.found})
+	}) {
 		return "", errPRDeclined
 	}
 	url, err := with(t.git, task.Worktree, gitRemoteTimeout, func(ctx context.Context, r *git.Repo) (string, error) {

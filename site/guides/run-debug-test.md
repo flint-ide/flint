@@ -22,6 +22,7 @@ Every type also accepts:
 - `env`: environment variables;
 - `before`: a shell line run first (for example a build); the run stops if it fails;
 - `profileURL`: a pprof endpoint for [profiling](#profiling-go-programs);
+- `preparesWorktree`: `true` runs it once in the new worktree of each [agent task](ai-agents.md#ports-and-preparing-the-worktree), before the agent starts (one configuration at most);
 - `debug`: debugger options: `adapter` (`dlv`, `debugpy` or `js-debug`; optional, and it must be the debugger the configuration uses), `stopOnEntry`, and `args` (extra Delve arguments; ignored by debugpy and js-debug).
 
 A pytest run is a `python` configuration with `"module": "pytest"` and, for example, `"args": ["tests/test_api.py::test_login", "-x"]`.

@@ -380,6 +380,15 @@ export function subscribeTaskQueue(): void {
     if (s.roots !== prev.roots && s.roots.length > 0) pump()
   })
   if (useWorkspace.getState().roots.length > 0) pump()
+  // "✦ Ask Agent" in one of Go's own questions (the secrets found before a push).
+  EventsOn('agent:ask', (e: { prompt: string; root: string; task: TaskView | null }) => void askAgentFromGo(e))
+}
+
+/** Puts Go's question in the draft of the chat that works in root: the task's own, when it is a task's. */
+async function askAgentFromGo({ prompt, root, task }: { prompt: string; root: string; task: TaskView | null }): Promise<void> {
+  if (task) await openTask(task)
+  else if (!(await showFolder(root))) return
+  await askAgent({ prompt, root })
 }
 
 /** Shows the task's folder and its chat (a new one when none is open). */
@@ -454,6 +463,16 @@ async function withBusy<T>(t: TaskView, fn: () => Promise<T>): Promise<T | undef
     return undefined
   } finally {
     useTasks.setState((s) => ({ busy: { ...s.busy, [t.id]: false } }))
+  }
+}
+
+/** Runs the repository's command that prepares the task's worktree (Go asks first unless the user allowed it). */
+export async function prepareTask(t: TaskView): Promise<void> {
+  try {
+    await TaskAPI.Prepare(t.id) // the row shows how it goes, and a failure
+  } catch (err) {
+    const message = errorMessage(err)
+    if (!message.includes('cancelled')) showToast(message, 'error')
   }
 }
 

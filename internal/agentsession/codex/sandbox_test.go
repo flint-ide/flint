@@ -51,7 +51,7 @@ func TestStartConfined(t *testing.T) {
 			t.Cleanup(func() { goos = old })
 			h := newHarness(t, tt.fixture, nil)
 			w := confinetest.New(t)
-			ctx, cancel := context.WithTimeout(agentsession.WithConfiner(context.Background(), w.Confiner()), 20*time.Second)
+			ctx, cancel := context.WithTimeout(agentsession.WithEnv(agentsession.WithConfiner(context.Background(), w.Confiner()), []string{"FLINT_PORT=20010"}), 20*time.Second)
 			defer cancel()
 			var err error
 			if tt.resume {
@@ -63,6 +63,9 @@ func TestStartConfined(t *testing.T) {
 				t.Fatal(err)
 			}
 			runs := w.Runs()
+			if !slices.Contains(w.Env, "FLINT_PORT=20010") {
+				t.Error("the variables of the chat are not in the agent's environment")
+			}
 			if len(runs) != 1 || runs[0][1] != h.d.opts.Binary || !slices.Contains(runs[0], "app-server") {
 				t.Fatalf("the wrapper ran %q", runs)
 			}

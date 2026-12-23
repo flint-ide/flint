@@ -35,15 +35,15 @@ describe('webview.html', () => {
   })
 
   /** Runs the page's script; returns what it wrote after a message from source. */
-  function load(origin: string, fromParent: boolean, data: unknown) {
+  function load(origin: string, fromParent: boolean, data: unknown, sender = 'wails://wails') {
     const code = page.slice(page.indexOf('<script>') + 8, page.indexOf('</script>'))
     const written: string[] = []
     let handler: ((e: unknown) => void) | undefined
     const parent = {}
     const window = { origin, parent, addEventListener: (_: string, fn: (e: unknown) => void) => void (handler = fn), removeEventListener: () => void (handler = undefined) }
-    vm.runInNewContext(code, { window, document: { open: () => {}, close: () => {}, write: (h: string) => written.push(h) } })
-    handler?.({ source: fromParent ? parent : {}, data })
-    handler?.({ source: fromParent ? parent : {}, data })
+    vm.runInNewContext(code, { window, location: { origin: 'wails://wails' }, document: { open: () => {}, close: () => {}, write: (h: string) => written.push(h) } })
+    handler?.({ source: fromParent ? parent : {}, origin: sender, data })
+    handler?.({ source: fromParent ? parent : {}, origin: sender, data })
     return written
   }
   const doc = { flint: 1, type: 'document', html: '<p>x</p>' }
@@ -55,6 +55,8 @@ describe('webview.html', () => {
   it('ignores other senders and other messages', () => {
     assert.deepEqual(load('null', false, doc), [])
     assert.deepEqual(load('null', true, { flint: 1, type: 'message', html: '<p>x</p>' }), [])
+    // Another site's page that framed this one.
+    assert.deepEqual(load('null', true, doc, 'https://example.com'), [])
   })
 
   it("does nothing with Flint's own origin (no sandbox)", () => {

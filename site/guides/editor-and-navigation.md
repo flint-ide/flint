@@ -18,6 +18,10 @@ Files, terminals, agent chats, SQL consoles and diffs share one tab area. Each t
 
 `⌘J` toggles between the terminal and the last file you worked in.
 
+### Recent functions
+
+`⌘E` lists the functions you have been in, newest first: the ones you jumped from or to (a definition, a usage, a search result) and the ones you edited. Press `↵` to go back to where you were in one; opened inside a function, the list starts at the one before it, so `⌘E` `↵` goes back and forth. Type to filter by name or file. Edits above a function don't matter, because Flint finds it again by its name. The list is empty when Flint starts.
+
 ## File tree
 
 The Files view (`▤` on the activity bar) shows a tree of the open folders.
@@ -78,6 +82,18 @@ Flint has language servers of its own for four languages, and starts one in the 
 | Rust | `rust-analyzer` | `rustup component add rust-analyzer` |
 
 Every other language comes as an [extension](extensions.md) from the catalog: C and C++, Java, Ruby, PHP and others, each with its syntax highlighting, language server, and often a test runner and debugger. You don't need to know which one: when you open a file that no language serves, the language server item in the status bar says which extension adds it, for example "Install the C and C++ extension (flint.cpp) for completion and go to definition". Click it to open that extension in **Settings ▸ Extensions**, and press **Install…** there: the install shows the extension's permissions and asks you first, as for any extension, and nothing is installed without it. Flint decides this from the extensions catalog it has already downloaded (Settings ▸ Extensions ▸ Repository); it makes no request for it, so without that catalog the message only says to install an extension that adds a language server, or to add a server yourself (below).
+
+### Find your way in a file
+
+These work in Go, TypeScript, JavaScript and Python as soon as a file opens, also without a language server and in [Restricted Mode](restricted-mode.md). Other languages have them once their server is up.
+
+- **Breadcrumbs**, the line above the file, show the type and function the cursor is in. Click one to go to another next to it, or press `⌥` with Home for the innermost; type to filter. The file's name lists the other files of its folder.
+- **Sticky headers**: while you scroll through a long function or type, its first line stays at the top. Click it to go there.
+- `⌥` with Page Down or Page Up goes to the **next or previous function**.
+
+Breadcrumbs and sticky headers each have a switch in Settings ▸ Editor.
+
+### What the language server adds
 
 You get completion, hover information, go to definition (`⌘`-click, `⌘B` or `F12`), find usages (`⌥F7` or `⇧F12`) and live diagnostics. `⇧⌘M` opens the problems list and `F8` jumps to the next problem.
 

@@ -35,7 +35,9 @@ The file is readable only by your user. It never contains secrets: database pass
     "organizeImportsOnSave": false,
     "inlayHints": false,
     "semanticHighlighting": true,
-    "codeLens": true
+    "codeLens": true,
+    "breadcrumbs": true,
+    "stickyHeaders": true
   },
   "terminal": {
     "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
@@ -158,6 +160,8 @@ The file is readable only by your user. It never contains secrets: database pass
 `editor` also has `vimMode` (boolean, default `false`): Vim key bindings in every editor. See [Use Vim key bindings](../how-to/customize-flint.md#use-vim-key-bindings).
 
 `editor.formatOnSave` and `editor.organizeImportsOnSave` (booleans, default `false`) make the file's language server format it, or put its imports in order, before every save. Files whose server has no formatter are saved as they are, and a save never waits more than 3 seconds for the server. See [Language servers](../guides/editor-and-navigation.md#language-servers).
+
+`editor.breadcrumbs` (the type and function the cursor is in, in a line above the file) and `editor.stickyHeaders` (the first lines of the function and types you scroll through stay at the top) are booleans, default `true`. See [Find your way in a file](../guides/editor-and-navigation.md#find-your-way-in-a-file).
 
 What the file's language server draws in the text (booleans; see [Language servers](../guides/editor-and-navigation.md#language-servers)):
 

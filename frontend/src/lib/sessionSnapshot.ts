@@ -1,5 +1,5 @@
 // Pure helpers for session snapshots (see store/session.ts).
-import { parseBreakpoints, type BreakpointMap } from './breakpoints'
+import { parseBreakpoints, type SavedBreakpoints } from './breakpoints'
 import type { ChatItem, ChatState, ToolCall } from './agentReducer'
 import type { TerminalResume } from './terminalResume'
 import { remoteUri, toAddress } from './remoteUri'
@@ -76,8 +76,8 @@ export interface Snapshot {
   runConfigs?: Record<string, string>
   /** Selected run configuration of the project, as saved before workspaces (read only). */
   runConfig?: string
-  /** Debugger breakpoints of every workspace folder: 1-based lines by absolute file path. */
-  breakpoints?: BreakpointMap
+  /** Debugger breakpoints of every workspace folder, by absolute file path. */
+  breakpoints?: SavedBreakpoints
   /** What fitSnapshot removed to stay under the limit; absent when nothing was (read by Go for its log). */
   fitted?: Fitted
 }

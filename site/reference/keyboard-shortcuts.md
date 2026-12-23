@@ -130,6 +130,7 @@ The accept actions work on the conflict at the cursor, or the next one. "Ask Age
 | `⌃D` | Debug |
 | `⌘F2` | Stop |
 | `⌘F8` | Toggle breakpoint |
+| `⇧⌘F8` | Edit breakpoint (condition, hit count, log message) |
 | `F9` | Resume (while debugging) |
 | `F8` | Step over (while debugging) |
 | `F7` | Step into (while debugging) |

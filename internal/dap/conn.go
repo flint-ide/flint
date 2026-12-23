@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // maxMessage guards against a corrupt Content-Length allocating gigabytes.
@@ -52,6 +53,8 @@ type conn struct {
 	// onRequest handles a reverse request (js-debug's startDebugging); the
 	// response is sent once it returns: success when it returns nil.
 	onRequest func(command string, args json.RawMessage) error
+	// caps is what the adapter said it supports (nil until initialize answered).
+	caps atomic.Pointer[capabilities]
 
 	writeMu sync.Mutex
 	seq     int

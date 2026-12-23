@@ -149,7 +149,7 @@ Checked during implementation with debugpy 1.8.22 and js-debug-dap 1.97.1 (the `
 - **Several processes at once in the UI**: a Node session follows the process that stopped last; a thread or process picker, and Python subprocesses (`subProcess: true`, debugpy's `debugpyAttach`).
 - **Attach** to a running Python or Node process (`debugpy --listen`, `node --inspect`). Debugging a run configuration on a remote machine is built: [remote-workspaces-code.md](remote-workspaces-code.md).
 - **Node's own inspector** without js-debug (Chrome DevTools Protocol), and browser debugging (`pwa-chrome`).
-- **Choosing exception breakpoints** (all raised exceptions, user-unhandled) and `justMyCode` per configuration; conditional breakpoints and logpoints in the UI (the protocol fields exist).
+- **Choosing exception breakpoints** (all raised exceptions, user-unhandled) and `justMyCode` per configuration.
 - **Tool check rows** for debugpy and js-debug (the Settings page shows what is found).
 - **Debugging from the `flint` command line** (Go has none either: a debug session is interactive), and in the headless daemon.
 - **Installing the adapters** for the user (`pip install debugpy` into the venv, downloading js-debug): Flint shows the command and the link.

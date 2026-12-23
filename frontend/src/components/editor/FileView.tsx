@@ -18,6 +18,7 @@ import { canSetBreakpoints } from '../../lib/debugFiles'
 import { extensionDebuggerFor } from '../../lib/extensionTools'
 import { breakpointHooks, debugTestMark } from '../../store/debug'
 import { testMarkMenu } from '../../store/testMenu'
+import { breakpointMenu } from '../../store/breakpointMenu'
 import { mainGutter } from '../../lib/mainGutter'
 import { mainGutterHooks } from '../../store/mainRun'
 import { blameGutter } from '../../lib/blameGutter'
@@ -133,7 +134,7 @@ export function FileView({ tab, active }: Props) {
   const tests = useMemo(() => testGutter(tab.path, { ...testGutterHooks, debug: debugTestMark, menu: testMarkMenu }), [tab.path])
   const program = useMemo(() => mainGutter(tab.path, mainGutterHooks), [tab.path])
   const breakpoints = useMemo(
-    () => (canSetBreakpoints(tab.path, !!extensionDebuggerFor(tab.path)) ? breakpointGutter(tab.path, breakpointHooks) : []),
+    () => (canSetBreakpoints(tab.path, !!extensionDebuggerFor(tab.path)) ? breakpointGutter(tab.path, { ...breakpointHooks, menu: breakpointMenu }) : []),
     [tab.path],
   )
   const coverage = useMemo(() => coverageGutter(tab.path), [tab.path])

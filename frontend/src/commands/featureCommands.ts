@@ -31,6 +31,7 @@ import {
   debugFile,
   debugStep,
   debugTestsInFile,
+  editBreakpointAtCursor,
   isDebugging,
   isPaused,
   setAllBreakpoints,
@@ -348,6 +349,10 @@ function debugCommands(): Command[] {
     {
       id: 'debug.toggleBreakpoint', title: 'Toggle Line Breakpoint', category: 'Debug', keys: 'Mod+F8',
       when: breakpointFile, run: () => toggleBreakpointAtCursor(),
+    },
+    {
+      id: 'debug.editBreakpoint', title: 'Edit Breakpoint…', category: 'Debug', keys: 'Mod+Shift+F8', keywords: 'conditional condition hit count logpoint log message',
+      when: breakpointFile, run: () => editBreakpointAtCursor(),
     },
     {
       id: 'debug.clearBreakpoints', title: 'Remove All Breakpoints', category: 'Debug',

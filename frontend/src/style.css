@@ -2874,6 +2874,10 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   color: var(--fg-muted);
 }
 
+.breakpoint-expression input,
+input.breakpoint-expression {
+  font-family: var(--font-mono);
+}
 .modal.run-config-dialog {
   width: min(620px, 94vw);
 }
@@ -3033,6 +3037,24 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   height: 9px;
   border-radius: 50%;
   background: var(--breakpoint);
+}
+/* A condition or hit count: the dot with two lines cut out of it. */
+.cm-breakpoint.conditional {
+  width: 11px;
+  height: 11px;
+  background: linear-gradient(var(--breakpoint) 0 3px, var(--bg-editor) 3px 4.5px, var(--breakpoint) 4.5px 6.5px, var(--bg-editor) 6.5px 8px, var(--breakpoint) 8px);
+  border: 1.5px solid var(--breakpoint);
+}
+/* A logpoint prints instead of stopping: a diamond, not a stop sign. */
+.cm-breakpoint.log {
+  border-radius: 1px;
+  transform: rotate(45deg) scale(0.9);
+}
+/* The running debugger didn't set it: an outline. */
+.cm-breakpoint.rejected {
+  background: transparent;
+  border: 1.5px solid var(--breakpoint);
+  opacity: 0.8;
 }
 .cm-line.cm-debug-line {
   background: var(--debug-line) !important; /* over the active-line highlight */

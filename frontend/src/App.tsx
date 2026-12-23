@@ -17,7 +17,7 @@ import { subscribeUsageEvents } from './store/usage'
 import { subscribeTaskQueue } from './store/agentTasks'
 import { subscribeRunEvents, useRun } from './store/run'
 import { subscribeHttpEvents } from './store/httpClient'
-import { subscribeDebugEvents } from './store/debug'
+import { subscribeDebugEvents, useDebug } from './store/debug'
 import { subscribeAutoSave, subscribeSettingsFile } from './store/settings'
 import { subscribeScratchAutosave } from './store/scratch'
 import { subscribeEditorContext } from './store/editorContext'
@@ -64,6 +64,7 @@ const ToolCheck = lazyPreload(() => import('./components/layout/ToolCheck').then
 const BackgroundTerminals = lazyPreload(() => import('./components/layout/BackgroundTerminals').then((m) => ({ default: m.BackgroundTerminals })))
 const MachinePicker = lazyPreload(() => import('./components/layout/MachinePicker').then((m) => ({ default: m.MachinePicker })))
 const AgentDefDialog = lazyPreload(() => import('./components/agent/AgentDefDialog').then((m) => ({ default: m.AgentDefDialog })))
+const BreakpointDialog = lazyPreload(() => import('./components/debug/BreakpointDialog').then((m) => ({ default: m.BreakpointDialog })))
 const PromptDialog = lazyPreload(() => import('./components/agent/PromptDialog').then((m) => ({ default: m.PromptDialog })))
 const ImportVSCodeDialog = lazyPreload(() => import('./components/settings/ImportVSCodeDialog').then((m) => ({ default: m.ImportVSCodeDialog })))
 
@@ -85,6 +86,7 @@ export default function App() {
   const root = useWorkspace((s) => s.root)
   const error = useWorkspace((s) => s.error)
   const editingRun = useRun((s) => s.editing)
+  const editingBreakpoint = useDebug((s) => s.editing)
   const ready = useWorkspace((s) => s.ready)
   const workbench = useRef<HTMLDivElement>(null)
 
@@ -188,6 +190,11 @@ subscribeUsageEvents()
       {editingRun && (
         <Suspense fallback={null}>
           <RunConfigDialog key={editingRun.replaces ?? editingRun.config.id} editing={editingRun} />
+        </Suspense>
+      )}
+      {editingBreakpoint && (
+        <Suspense fallback={null}>
+          <BreakpointDialog key={`${editingBreakpoint.path}:${editingBreakpoint.line}`} at={editingBreakpoint} />
         </Suspense>
       )}
       {paletteOpen && (

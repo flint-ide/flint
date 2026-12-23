@@ -148,6 +148,16 @@ Python and Node debugging start only in a trusted folder (see [Restricted Mode](
 
 Click the gutter of a Go, Python, JavaScript or TypeScript file (`.go`, `.py`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`), or of a file an extension debugs, or press `⌘F8`, to toggle a breakpoint on the current line. Breakpoints move with your edits and are saved with the session. "Remove All Breakpoints" clears them. Python and Node programs also stop on an uncaught exception.
 
+To stop only sometimes, or to print instead of stopping, right-click in the breakpoint gutter and choose **Add Conditional Breakpoint or Logpoint…** (**Edit Breakpoint…** on an existing one), or press `⇧⌘F8` on the line:
+
+| Field | Example | What it does |
+|---|---|---|
+| Condition | `user.id == 42` | Stops only when the expression, in the program's language, is true. |
+| Hit count | `> 5`, `== 3`, `% 10` | Stops only on these hits of the line. The debugger defines the syntax. |
+| Log message | `user is {user.name}` | Prints the message in the debug console instead of stopping. Text in `{ }` is evaluated. |
+
+A conditional breakpoint is a dot with two lines through it, a logpoint a diamond; hover one to read what it does. When the running debugger can't set a breakpoint (it doesn't support hit counts, or the condition isn't valid), the mark becomes an outline, and its tooltip and the debug console say why. Files on a [remote machine](../how-to/work-on-a-remote-machine.md) take plain breakpoints only.
+
 ### When the program stops
 
 The editor highlights the current line. The **Debug** tab shows the stack frames, the variables (expanded on demand) and a console with the program output, where you can also evaluate expressions.

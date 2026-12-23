@@ -75,6 +75,8 @@ type Session struct {
 	focus    *child
 	live     int // children started and not yet ended, bounded by maxChildren
 	bps      map[string][]SourceBreakpoint
+	noted    map[string]bool         // breakpoint problems already written to the console
+	refused  map[string]map[int]bool // lines of each file's breakpoints that aren't set
 }
 
 // child is a child session's connection (one debugged Node process).
@@ -88,7 +90,8 @@ type child struct {
 func newSession() *Session {
 	return &Session{
 		initialized: make(chan struct{}), exited: make(chan struct{}), stopped: make(chan struct{}),
-		closeIO: func() {}, onEvent: func(Event) {}, bps: map[string][]SourceBreakpoint{},
+		closeIO: func() {}, onEvent: func(Event) {}, bps: map[string][]SourceBreakpoint{}, noted: map[string]bool{},
+		refused: map[string]map[int]bool{},
 	}
 }
 
@@ -238,9 +241,13 @@ func (s *Session) handshake(ctx context.Context, c *conn, initializedCh <-chan s
 	for k, v := range extraInit {
 		init[k] = v
 	}
-	if err := c.Request(ctx, "initialize", init, nil); err != nil {
+	var body json.RawMessage
+	if err := c.Request(ctx, "initialize", init, &body); err != nil {
 		return err
 	}
+	var caps capabilities
+	_ = json.Unmarshal(body, &caps) // an odd answer supports nothing; it is no reason not to debug
+	c.caps.Store(&caps)
 	// launch (or attach, for a child session) is written here, before the
 	// configuration below, on every connection: adapters may
 	// send initialized as soon as they answer initialize, and one that sees
@@ -270,7 +277,7 @@ func (s *Session) handshake(ctx context.Context, c *conn, initializedCh <-chan s
 		}
 	}
 	for path, bps := range breakpoints {
-		if _, err := setBreakpoints(ctx, c, path, bps); err != nil && !lenient {
+		if _, err := s.setBreakpoints(ctx, c, path, bps); err != nil && !lenient {
 			return err
 		}
 	}
@@ -346,32 +353,18 @@ func (s *Session) SetBreakpoints(ctx context.Context, path string, bps []SourceB
 	s.childMu.Unlock()
 	conns := s.connections()
 	if len(conns) == 1 {
-		return setBreakpoints(ctx, s.conn, path, bps)
+		return s.setBreakpoints(ctx, s.conn, path, bps)
 	}
 	target := s.target()
 	var out []Breakpoint
 	var outErr error
 	for _, c := range conns {
-		got, err := setBreakpoints(ctx, c, path, bps)
+		got, err := s.setBreakpoints(ctx, c, path, bps)
 		if c == target {
 			out, outErr = got, err
 		}
 	}
 	return out, outErr
-}
-
-func setBreakpoints(ctx context.Context, c *conn, path string, bps []SourceBreakpoint) ([]Breakpoint, error) {
-	if bps == nil {
-		bps = []SourceBreakpoint{}
-	}
-	var out struct {
-		Breakpoints []Breakpoint `json:"breakpoints"`
-	}
-	err := c.Request(ctx, "setBreakpoints", map[string]any{
-		"source":      Source{Path: path},
-		"breakpoints": bps,
-	}, &out)
-	return out.Breakpoints, err
 }
 
 func (s *Session) Continue(ctx context.Context, threadID int) error {

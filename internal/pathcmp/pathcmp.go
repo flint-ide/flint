@@ -131,7 +131,7 @@ func unixRel(base, targ string) (string, bool) {
 			return "", false
 		}
 	}
-	out := make([]string, 0, len(bs)-i+len(ts)-i)
+	var out []string
 	for range bs[i:] {
 		out = append(out, "..")
 	}

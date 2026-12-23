@@ -33,6 +33,9 @@ func TestStripDefinitions(t *testing.T) {
 	}
 }
 
+// A long hostile text costs no more than its length: up to 10 ms, and up to
+// 2.5 s under the race detector on a busy CI runner. A scan that starts over at
+// every definition takes over 10 s with the race detector, on a quick computer.
 func TestStripDefinitionsIsQuick(t *testing.T) {
 	for _, s := range []string{
 		strings.Repeat("[", 256<<10), strings.Repeat("[a]: # (", 32<<10), strings.Repeat("[a]: b\n", 9<<10), strings.Repeat("> ", 128<<10), strings.Repeat("\n", 256<<10),
@@ -40,7 +43,7 @@ func TestStripDefinitionsIsQuick(t *testing.T) {
 	} {
 		start := time.Now()
 		stripDefinitions(s)
-		if d := time.Since(start); d > 2*time.Second {
+		if d := time.Since(start); d > 10*time.Second {
 			t.Errorf("%q…: %s", s[:8], d)
 		}
 	}

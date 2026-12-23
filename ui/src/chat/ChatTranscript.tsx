@@ -2,7 +2,7 @@ import { Alert, Separator, Spinner } from '@wunderui/react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { TextShimmer } from '../TextShimmer'
 import { classNames } from '../treeIndent'
-import { isNearBottom } from './status'
+import { followsAfterScroll } from './status'
 
 export type ChatTranscriptProps = {
   /** Changes whenever the transcript grows (the items array): the view follows it to the bottom. */
@@ -22,6 +22,7 @@ export type ChatTranscriptProps = {
 export function ChatTranscript({ follow, busy, children, className, 'aria-label': label }: ChatTranscriptProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
+  const lastTop = useRef(0)
   const frame = useRef(0)
 
   useEffect(() => {
@@ -41,7 +42,8 @@ export function ChatTranscript({ follow, busy, children, className, 'aria-label'
       className={classNames('fui-chat-log', className)}
       data-busy={busy || undefined}
       onScroll={(e) => {
-        stick.current = isNearBottom(e.currentTarget)
+        stick.current = followsAfterScroll(stick.current, lastTop.current, e.currentTarget)
+        lastTop.current = e.currentTarget.scrollTop
       }}
     >
       {children}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { contextLevel, isNearBottom, isRunning, toolStatus } from './status'
+import { contextLevel, followsAfterScroll, isNearBottom, isRunning, toolStatus } from './status'
 
 describe('isNearBottom', () => {
   it('follows at the bottom and within 40 px of it', () => {
@@ -12,6 +12,22 @@ describe('isNearBottom', () => {
   })
   it('takes a custom threshold', () => {
     assert.equal(isNearBottom({ scrollHeight: 1000, scrollTop: 500, clientHeight: 400 }, 200), true)
+  })
+})
+
+describe('followsAfterScroll', () => {
+  const box = (scrollHeight: number, scrollTop: number) => ({ scrollHeight, scrollTop, clientHeight: 400 })
+  it('keeps following when the text grew before the scroll event came', () => {
+    assert.equal(followsAfterScroll(true, 600, box(3000, 1600)), true)
+    assert.equal(followsAfterScroll(true, 1600, box(3000, 1600)), true)
+  })
+  it('stops when the reader scrolls up, and starts again at the bottom', () => {
+    assert.equal(followsAfterScroll(true, 1600, box(2000, 1500)), false)
+    assert.equal(followsAfterScroll(false, 1500, box(2000, 1520)), false)
+    assert.equal(followsAfterScroll(false, 1520, box(2000, 1590)), true)
+  })
+  it('keeps following when the transcript got shorter', () => {
+    assert.equal(followsAfterScroll(true, 1600, box(1400, 1000)), true)
   })
 })
 

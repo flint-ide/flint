@@ -33,7 +33,7 @@ export {
   triggerText,
 } from './modelPickerLogic'
 export { codeText, fenceParts, type InlineToken, inlineTokens, type MarkdownLine, parseLine } from './markdown'
-export { type ContextLevel, contextLevel, isNearBottom, isRunning, type ScrollBox, type ToolCallStatus, toolStatus } from './status'
+export { type ContextLevel, contextLevel, followsAfterScroll, isNearBottom, isRunning, type ScrollBox, type ToolCallStatus, toolStatus } from './status'
 export {
   ChatFileLink,
   type ChatFileLinkProps,

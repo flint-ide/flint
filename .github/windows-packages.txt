@@ -38,7 +38,7 @@ test flint/internal/agentsession/claude
 test flint/internal/agentsession/codex
 skip flint/internal/agentsession/confinetest d tests the OS sandbox, which Windows does not have yet
 test flint/internal/agenttask
-skip flint/internal/cilog - tests not yet run on Windows (candidates for a later widening)
+test flint/internal/cilog
 skip flint/internal/cli b tests assert Unix paths (/home/u/proj)
 test flint/internal/cli/clisock
 test flint/internal/clickhouse
@@ -50,8 +50,8 @@ skip flint/internal/coverage - tests not yet run on Windows (candidates for a la
 test flint/internal/daemon
 skip flint/internal/dap - tests run sh and Unix debug adapters
 skip flint/internal/db - tests assert Unix file modes
-skip flint/internal/depdirs - tests not yet run on Windows (candidates for a later widening)
-skip flint/internal/desktop - tests not yet run on Windows (candidates for a later widening)
+test flint/internal/depdirs
+test flint/internal/desktop
 skip flint/internal/devcontainer - dev containers are not offered on Windows yet; tests drive fake docker scripts written for sh
 skip flint/internal/devcontainer/devcontainertest - the fake docker of the tests, sh scripts
 skip flint/internal/diag - tests assert Unix file modes (0600)
@@ -62,12 +62,12 @@ test flint/internal/extensions/host
 skip flint/internal/extensions/index - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/extensions/manifest - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/extensions/sandbox d the OS sandbox
-skip flint/internal/extensions/sources - tests not yet run on Windows (candidates for a later widening)
+test flint/internal/extensions/sources
 test flint/internal/extensions/vars
 test flint/internal/feature
 test flint/internal/feature/featuretest
 skip flint/internal/features/agentblame - tests not yet run on Windows (candidates for a later widening)
-skip flint/internal/features/database - tests not yet run on Windows (candidates for a later widening)
+test flint/internal/features/database
 skip flint/internal/features/devcontainer - dev containers are not offered on Windows yet; tests drive fake docker scripts written for sh
 skip flint/internal/features/extensions - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/features/localhistory - tests not yet run on Windows (candidates for a later widening)
@@ -88,7 +88,7 @@ skip flint/internal/mcptools - tests not yet run on Windows (candidates for a la
 skip flint/internal/orchestrate - tests not yet run on Windows (candidates for a later widening)
 test flint/internal/osfile
 test flint/internal/pathcmp
-skip flint/internal/preview - tests not yet run on Windows (candidates for a later widening)
+skip flint/internal/preview - TestReadImageStaysInsideRoots needs real symbolic links, which Wine has not; try it on the runner
 skip flint/internal/prfeedback - not yet tried on Windows
 test flint/internal/proctree
 skip flint/internal/profiling - tests not yet run on Windows (candidates for a later widening)
@@ -102,27 +102,27 @@ skip flint/internal/remotecode/codetest - the fake language server and adapter o
 test flint/internal/remoteproto
 skip flint/internal/remotesession b the remote daemon session: Unix sockets and ssh bridges
 skip flint/internal/restore - tests assert Unix file modes (0600)
-skip flint/internal/review - tests not yet run on Windows (candidates for a later widening)
+test flint/internal/review
 skip flint/internal/ripgrep - tests drive fake rg scripts written for sh
 test flint/internal/risk
 skip flint/internal/runconfig - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/runner b tests run sh programs; runs keep pipes on Windows
 skip flint/internal/scratch - tests assert Unix file modes (0600)
-skip flint/internal/search - tests not yet run on Windows (candidates for a later widening)
+skip flint/internal/search - TestFallbackNoLinks needs real symbolic links, which Wine has not; try it on the runner
 test flint/internal/seqring
 test flint/internal/sessions
 skip flint/internal/settings - tests assert Unix file modes and use HOME
 test flint/internal/shellenv
 test flint/internal/terminal
-skip flint/internal/testrun - tests not yet run on Windows (candidates for a later widening)
+skip flint/internal/testrun - fixtures hold Unix paths inside JSON
 test flint/internal/textdiff
 test flint/internal/textsafe
-skip flint/internal/todo - tests not yet run on Windows (candidates for a later widening)
+test flint/internal/todo
 test flint/internal/tools
 test flint/internal/unconfined
 test flint/internal/update
 skip flint/internal/usage - tests assert Unix file modes (0600) and chmod
 skip flint/internal/vscodeimport - tests not yet run on Windows (candidates for a later widening)
-skip flint/internal/watcher - a no-op on Windows; its tests wait for events
+test flint/internal/watcher
 test flint/internal/winpipe
-skip flint/internal/workspace - tests assume Unix paths and file modes
+test flint/internal/workspace

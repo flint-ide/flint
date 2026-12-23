@@ -245,9 +245,9 @@ On the Go side:
 |---|---|---|---|
 | Window (`window_darwin.go` / `window_other.go`) | cgo/AppKit: native appearance, title bar metrics for the traffic lights, window shown before the page loads | GTK's own frame and a header bar with the menu button, window icon, shown on `ApplicationStarted`; appearance from `gsettings` | WebView2, no cgo; as Linux, without the GTK header bar |
 | Menu (`menu.go`) | app menu, Edit and Window menus, accelerators | File and Help only, no accelerators (GTK would take Ctrl keys from terminals; the frontend keymap runs them) | as Linux |
-| File watching (`internal/watcher`) | FSEvents, one recursive stream | inotify, one watch per directory, new directories followed | not yet (the tree refreshes on demand) |
-| Trash (`internal/workspace`) | `NSFileManager` | freedesktop.org Trash specification, `gio trash` across file systems | not yet |
-| Reveal, colour scheme (`internal/desktop`) | `open -R` | FileManager1 over D-Bus, else `xdg-open`; `gsettings` | not yet |
+| File watching (`internal/watcher`) | FSEvents, one recursive stream | inotify, one watch per directory, new directories followed | `ReadDirectoryChangesW`, one recursive subscription per root; an overflow rescans |
+| Trash (`internal/workspace`) | `NSFileManager` | freedesktop.org Trash specification, `gio trash` across file systems | Recycle Bin (`SHFileOperationW`); refused on network drives |
+| Reveal, colour scheme (`internal/desktop`) | `open -R` | FileManager1 over D-Bus, else `xdg-open`; `gsettings` | `explorer.exe /select,`; the registry |
 | Secrets (`go-keyring`) | Keychain | Secret Service (GNOME Keyring, KWallet) | Credential Manager |
 | Notifications (`AlertsAPI`) | notifications (permission asked once, checked every time) and Dock badge; foreground from the window's focus and the app's activation | D-Bus notifications; no badge (the Agents button counts agents that need you, a different number); foreground from the window's focus |
 | Logs (`internal/diag`) | `~/Library/Logs/Flint` | `$XDG_STATE_HOME/flint` | `%LocalAppData%\Flint\Logs` |
@@ -275,7 +275,8 @@ Flint compiles and vets for `windows/amd64` and `windows/arm64` on every CI run,
 - **Stage (a):** builds, opens, edits, Git, language servers, run configurations, debugger, databases; agents, workflows and extension programs refused with a message (`sandbox.CheckUnconfined`).
 - **Stage (b), now:** terminals on ConPTY (`internal/conpty`, behind the `console` interface of `internal/terminal`), shell detection and the `terminal.shell` setting, the registry `PATH`, `cmd.exe` run lines and per-shell quoting (`internal/shellenv`), and named pipes for the background host and the `flint` command (`internal/winpipe`, `hostmode`'s transport functions, `cmd/flint-console` for `flint.com`). New Claude Terminal and restoring a terminal's agent are refused where agents are.
 - **Stage (c), now:** agents, workflow script steps and extension programs run **without a sandbox** only behind a per-kind switch (`windows.allowUnconfined.*`, Settings ▸ Windows) that is off by default and counts only with a recorded native confirmation (`internal/unconfined`, `unconfined.json`); `sandbox.Unconfined(kind)` is the one decision, `sandboxMode` never confines on Windows, and the confinement settings are listed as not enforced while a switch is on. Typed agents stay refused (`shellenv.CheckTypedAgent`).
-- **Later:** a Windows sandbox (d), through the same seam: `sandbox.Unconfined` returns `(false, nil)` once a Windows `Probe` works. File watching, Trash, Reveal and the colour scheme are small follow-ups through the `_other.go` seams.
+- **Later:** a Windows sandbox (d), through the same seam: `sandbox.Unconfined` returns `(false, nil)` once a Windows `Probe` works. Everything else between the preview and a supported system is listed in [design/windows.md](design/windows.md#what-separates-the-preview-from-supported).
+- **Two rules that keep Windows working:** every child process goes through `proctree.Isolate` or `proctree.NoWindow` (else a console window flashes), and the frontend does arithmetic on absolute paths only through `lib/paths.ts` (Go hands out `C:\…` there; paths relative to a root have `/` everywhere).
 
 ## Design principles
 

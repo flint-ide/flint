@@ -100,7 +100,7 @@ wails3 task package:windows
 
 This writes `build\bin\flint.exe` and `build\bin\flint.com`, the command for terminals. Every CI run also uploads an unsigned `flint-windows-amd64-unsigned` build as an artifact of the run on GitHub (kept for 14 days); it is for testers, and you should trust it only as far as you trust a source build. Windows SmartScreen warns on the first launch because the file is not signed: choose **More info ▸ Run anyway** if you built it yourself or got it from your own CI run.
 
-**What works:** the window, opening folders, the editor, search, Git (through Git for Windows), language servers, **terminals**, run configurations, tests and the debugger (their output is plain text without colours and takes no input), databases, the HTTP client, the project board and settings. Stored passwords are kept in the Windows Credential Manager, settings in `%AppData%\flint` and the log in `%LocalAppData%\Flint\Logs`. Most of this is the code that runs on macOS and Linux and is tested there; on Windows only the build and part of the tests run in CI, so expect rough edges.
+**What works:** the window, opening folders (the file tree and open files follow changes made by other programs), the editor, search, Git (through Git for Windows), Move to Recycle Bin and Reveal in File Explorer, language servers, **terminals**, run configurations, tests and the debugger (their output is plain text without colours and takes no input), databases, the HTTP client, the project board and settings. Stored passwords are kept in the Windows Credential Manager, settings in `%AppData%\flint` and the log in `%LocalAppData%\Flint\Logs`. Most of this is the code that runs on macOS and Linux and is tested there; on Windows only the build and part of the tests run in CI, so expect rough edges.
 
 **Terminals** work on Windows 10 (1809 or later) and 11, in a pseudo-console (ConPTY): colours, full-screen programs such as `vim` or `less`, resizing, Ctrl+C and input. New terminals start **PowerShell 7** (`pwsh`) when it is installed, else Windows PowerShell, else `cmd.exe`. To use another shell, for example Git Bash, set **Settings ▸ Terminal ▸ Shell** (`terminal.shell`, with `terminal.shellArgs`) to its path, `C:\Program Files\Git\bin\bash.exe`. Closing a tab hangs the shell up and, if it does not leave within about a second, ends everything the tab started. Tools you installed after Windows started are found: Flint reads the `PATH` from the registry when it starts. **Background terminals** (Settings ▸ Terminal) keep running when you close the window, as on macOS and Linux.
 
@@ -112,8 +112,9 @@ This writes `build\bin\flint.exe` and `build\bin\flint.com`, the command for ter
 
 - **A sandbox.** Flint has no sandbox for Windows yet; see "Agents, workflows and extension programs" above for what that means. **New Claude Terminal** and reopening the agent a terminal ran are still refused (start the agent in a chat, or type the command yourself).
 - **Small differences in terminals:** a tab's folder does not follow `cd` (a restarted Flint reopens it where it started), agent CLIs in a tab show no working or waiting badge, a background job of PowerShell shows as the running command in the tab title, run configurations and tests still run with pipes, not in a terminal, and the debugger cannot debug JavaScript tests whose run goes through a project script (a `package.json` script): it says so, and tests run directly with Node can be debugged.
-- **Move to Trash**, **Reveal in File Explorer** and **file watching** (the file tree refreshes when you ask it to).
 - Installer, code signing, automatic updates and `winget`.
+
+The full list, and who can close each gap, is in the [design note](https://github.com/flint-ide/flint/blob/main/docs/design/windows.md#what-separates-the-preview-from-supported).
 
 ## Headless (servers, CI, containers)
 

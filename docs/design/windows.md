@@ -1,6 +1,6 @@
 # Windows: a staged port
 
-Status: stage (a), Flint builds for Windows and CI tests it, is implemented (the sections up to [Not yet](#not-yet)). Stage (b), terminals on ConPTY, shells and named pipes, is implemented ([Stage (b)](#stage-b-terminals-shells-and-the-command-line); [what was decided while building it](#implementation-notes-stage-b) and [what is left](#not-yet-stage-b)); it was written without a Windows machine and is verified by the Windows CI job, so its manual smoke test below is still to be run by a person. Stage (c), agents and workflows without a sandbox after the user's explicit choice, is implemented ([Stage (c)](#stage-c-agents-workflows-and-extension-programs-without-a-sandbox); [what was decided while building it](#implementation-notes-stage-c)); like stage (b) it was written without a Windows machine, so the manual smoke test listed under its Tests is still to be run by a person. Stage (d) is designed here only in outline (with the seams stage (c) leaves for it). This document is the contract for the implementation; where the code and this text disagree, fix one of them in the same pull request. Later stages get their own section here when they are designed.
+Status: stage (a), Flint builds for Windows and CI tests it, is implemented (the sections up to [Not yet](#not-yet)). Stage (b), terminals on ConPTY, shells and named pipes, is implemented ([Stage (b)](#stage-b-terminals-shells-and-the-command-line); [what was decided while building it](#implementation-notes-stage-b) and [what is left](#not-yet-stage-b)); it was written without a Windows machine and is verified by the Windows CI job, so its manual smoke test below is still to be run by a person. Stage (c), agents and workflows without a sandbox after the user's explicit choice, is implemented ([Stage (c)](#stage-c-agents-workflows-and-extension-programs-without-a-sandbox); [what was decided while building it](#implementation-notes-stage-c)); like stage (b) it was written without a Windows machine, so the manual smoke test listed under its Tests is still to be run by a person. Stage (d) is designed here only in outline (with the seams stage (c) leaves for it). The small gaps the stages left (file watching, the Recycle Bin, File Explorer, the colour scheme, console windows, paths in the interface) were closed afterwards, see [After stage (c)](#after-stage-c-the-small-gaps). What is still missing before Windows can be called supported is one list, [What separates the preview from supported](#what-separates-the-preview-from-supported). This document is the contract for the implementation; where the code and this text disagree, fix one of them in the same pull request. Later stages get their own section here when they are designed.
 
 ## Problem
 
@@ -27,7 +27,7 @@ Stage (a) is what the first half of this document designs in full. It deliberate
   - **Terminals** (New Terminal, run configurations that ask for a terminal fall back to pipes, Claude in a terminal tab): "Terminals are not supported on Windows yet."
   - **Background terminals** (`sessions.background`) and the **`flint` command line**: the background host and the command-line socket do not start ("… not supported on Windows yet"), exactly as they already refuse a system that cannot identify a socket's peer.
   - **Agents** (chats, agent tasks, Delegate, headless agents for commit messages and inline edits), **workflows** (every run), and **extension programs** (an extension's own process; themes, grammars, snippets and other declarative contributions still load): "Flint does not run agents, workflows or extension programs on Windows yet: it has no sandbox for Windows, and running them unconfined will need your explicit agreement (a later version)."
-  - **Move to Trash** (file tree Delete), **Reveal in File Explorer** and **file watching** keep their existing honest fallbacks ("not supported on this system yet"; the tree refreshes on demand).
+  - ~~**Move to Trash** (file tree Delete), **Reveal in File Explorer** and **file watching** keep their existing honest fallbacks~~: done, see [After stage (c)](#after-stage-c-the-small-gaps).
 - **Where Flint keeps its files on Windows:** settings and state in `%AppData%\flint` (`os.UserConfigDir`, unchanged code), logs in `%LocalAppData%\Flint\Logs` (new, see [Logs](#logs)), passwords in the Credential Manager.
 
 ## How it is built
@@ -260,8 +260,8 @@ Deliberately left out of stage (a), most of it planned for a later stage:
 
 - ~~**Terminals** on ConPTY, a Windows shell default, the `PATH` from the registry instead of a login shell, background terminals, the background host and the `flint` command line on named pipes~~: done in stage (b), see [Stage (b)](#stage-b-terminals-shells-and-the-command-line).
 - ~~**Agents, workflows and extension programs** without a sandbox, after a warning the user acknowledges~~: done in stage (c), see [Stage (c)](#stage-c-agents-workflows-and-extension-programs-without-a-sandbox). **A Windows sandbox**: stage (d), including a job object for confined trees in `proctree`.
-- **File watching** (`ReadDirectoryChangesW`), **Move to Trash** (the Recycle Bin, `SHFileOperation` or `IFileOperation`), **Reveal in File Explorer** (`explorer /select,`), the colour scheme from the registry: small, independent follow-ups through the existing `_other.go` seams; not needed to build or test.
-- **Console windows of children not started through `proctree`**: `git` and other CLIs started with plain `exec.Command` may flash a console window in the GUI build. Fixing it means one exec helper with `CREATE_NO_WINDOW` for every child; stage (b) left it out too (terminals, the host and `proctree`'s children already open none), see [Not yet (stage b)](#not-yet-stage-b).
+- ~~**File watching** (`ReadDirectoryChangesW`), **Move to Trash** (the Recycle Bin), **Reveal in File Explorer** (`explorer /select,`), the colour scheme from the registry~~: done, see [After stage (c)](#after-stage-c-the-small-gaps).
+- ~~**Console windows of children not started through `proctree`**~~: done with `proctree.NoWindow`, see [After stage (c)](#after-stage-c-the-small-gaps).
 - **Release builds**: no Windows artifact in the release workflow, no installer (NSIS files exist in `build/windows/installer`), no code signing, no `winget` or Scoop, no auto-update, no arm64 binary built on a runner.
 - **A `-race` Windows test run, and the root package's and skipped packages' tests on Windows.**
 - **Case-insensitive path comparison**: stage (c) moved the comparisons agents and workflows rely on (trust, task worktrees, workspace file operations, the `..\` escape) to `internal/pathcmp`; the sandbox policy's own `within` helpers and the comparisons listed under [Not yet (stage c)](#not-yet-stage-c) still compare case-sensitively, which refuses rather than admits. Stage (d)'s deny-lists must also ask the system for the final path.
@@ -527,7 +527,7 @@ Deliberately left out, so that this stage is finished, tested and documented:
 - **Re-reading the registry `PATH` for each new terminal**, as Windows Terminal does; this stage reads it once at startup.
 - **Git Bash, WSL and Cygwin detection**: they are one setting away (`terminal.shell`), not detected. **A setting for the run-line shell** on Windows (`cmd.exe` is fixed, as npm's default).
 - **A newer ConPTY** shipped with Flint (`conpty.dll` and `OpenConsole.exe` from the Windows Terminal project): the system's is used.
-- **Console windows of children started with plain `exec.Command`** (stage (a) planned it for this stage): one exec helper with `CREATE_NO_WINDOW` touches every package that starts a CLI and is better done on its own; terminals, the host and `proctree`'s children already open none.
+- ~~**Console windows of children started with plain `exec.Command`**~~: done with `proctree.NoWindow`, see [After stage (c)](#after-stage-c-the-small-gaps).
 - **An installer that puts `flint.com` on `PATH`**, a signed build, and release artifacts: as in stage (a).
 - **Windows remote machines, the headless build and `flint-host` on Windows**: as in stage (a).
 
@@ -827,7 +827,7 @@ Deliberately left out, so that this stage is finished, tested and documented:
 - **pnpm, Yarn and Bun shims, PowerShell (`.ps1`) shims** unwrapped like npm's: they take the `cmd.exe` path with its refusals; setting the agent's path to the real program works today.
 - **`pathcmp` for every remaining comparison** (preview, prompts loading, HTTP files, search and replace, MCP text tools, projects, profiling, VS Code import, remote workspaces, PR agents): the ones not moved compare case-sensitively, which refuses rather than admits; they move as they are touched. macOS's case-insensitive volumes are not handled either.
 - **Long paths** beyond 260 characters for worktrees (left to Git for Windows' `core.longpaths`), and 8.3 short names in paths that are not passed through `EvalSymlinks`.
-- **Run configurations in a terminal, Move to Trash, Reveal, file watching, release builds and an installer**: as in stages (a) and (b).
+- **Run configurations in a terminal, release builds and an installer**: as in stages (a) and (b). (Move to Trash, Reveal and file watching are done, see [After stage (c)](#after-stage-c-the-small-gaps).)
 
 ### Seams for stage (d)
 
@@ -853,3 +853,56 @@ Where the code differs from the design above, or decided what it left open (the 
 - **Worktrees and the terminal.** `agenttask.safeFolder(goos, name)` and `worktreePath(goos, …)`; `~\` is accepted for `agentTasks.worktreeDir` on Windows. `terminal.defaultKillGrace(goos)` replaces `DefaultKillGrace`; the Windows `TestCloseAll` runs with the default.
 - **Tests that could not be run here, and packages left on `skip`.** Everything above was cross-compiled and vetted for amd64 and arm64 and its logic tested through pure functions with the system as a parameter on Linux; the Windows job has not run it, and its first run may move a package back to `skip` with the reason it shows. Moved to `test`: `internal/execpath`, `internal/pathcmp`, `internal/unconfined`, `internal/agenttask`, `internal/agent`, `internal/acp`, `internal/agentsession/claude`, `internal/agentsession/codex` and `internal/extensions/host`. **Left on `skip`, with the reason in `.github/windows-packages.txt`:** `internal/agentsession`, `internal/agentsession/acpdriver` and `internal/features/workflows` (path fixtures, `sh`-script fakes, `darwin || linux` fixtures); `internal/extensions/sandbox` and `confinetest` stay `d`, `agenthooks` stays `-`. Two real Windows bugs the move found and this stage fixes: an extension's program was never accepted on Windows (`manifest.Program` required a Unix executable bit; now an `.exe` or `.com`, and a command without an extension finds its `.exe`), and `agent.CheckPath` let a backslash-relative path (`bin\claude.exe`) through as if it were a bare name.
 
+## After stage (c): the small gaps
+
+Written on Linux. The Windows halves were cross-compiled and vetted, and their tests and a server build of Flint were run under Wine 9, with the real `git.exe` (MinGit) and `rg.exe`. **Wine is not Windows**: what it showed is that the calls are right in form and the paths agree from end to end, not how Explorer, the Recycle Bin or a virus scanner behave. The package tests marked `test` run on `windows-latest` in CI.
+
+- **File watching** (`internal/watcher/watcher_windows.go`): one `ReadDirectoryChangesW` subscription per root with the whole tree under it, overlapped, with a 64 KiB buffer (the most a network share accepts). When more changes than fit arrive at once the system drops the list; Flint then reports `Lost` and the UI rescans, as on Linux after an inotify overflow. The rules for what is ignored are the same table, compared without case.
+- **Recycle Bin** (`internal/workspace/trash_windows.go`): `SHFileOperationW` with undo, without its own dialogs, and with `FOF_WANTNUKEWARNING`, so that a file the bin cannot take is not silently deleted. Files on network drives, which have no Recycle Bin, are refused. `IFileOperation` would do the same through COM; one call without COM is enough here.
+- **File Explorer and the colour scheme** (`internal/desktop/desktop_windows.go`): `explorer.exe /select,"path"` by its absolute path, its command line written by Flint because Explorer does not parse arguments as other programs do (and its exit code means nothing); `AppsUseLightTheme` from the registry.
+- **Console windows**: `proctree.NoWindow(cmd)` sets `CREATE_NO_WINDOW` and does nothing elsewhere. **Every child Flint starts goes through `proctree.Isolate` or `proctree.NoWindow`.**
+- **Paths in the interface** (`frontend/src/lib/paths.ts`): Go hands out native paths (`C:\src\a.go`), Git, the search and quick-open hand out paths relative to a root with `/`. The frontend used to join, split and compare them as Unix text, so on Windows Go to File opened `C:\ws/src/main.go`, which Go refused, changed files had no colour, and tabs were named by their whole path. All arithmetic on absolute paths now goes through `lib/paths`; the path itself says which rules apply (a drive or `\\server`), so nothing changes on macOS and Linux. `requireDir` opens a folder under the spelling it has on disk (`c:\WS` is `C:\ws`), so that the maps the UI keeps by path match what Git and the watcher report.
+- **File URIs** (`internal/lsp`): `file:///C:/ws/a.go`, decoded from `file:///c%3A/…` too, and `file://server/share/…`. Language servers and ACP agents got `file://C:\…` before.
+- **Names of new files**: on Windows a name with `\`, `:` or another character Windows reserves, a device name, or a trailing dot or space is refused. `..\..\x` used to pass as one name and leave the workspace, and `a.txt:x` opened a hidden stream.
+- **No hooks in a restricted folder**: `core.hooksPath=/dev/null` makes Git for Windows look in `\dev\null` of the current drive, which any user of the computer may create. On Windows it is now a folder that does not exist inside the system's own (`noHooks`, `internal/git`). For the same reason the fixed Unix locations of `git`, `rg` and `go` are not tried there.
+- **Wording**: File Explorer, Recycle Bin, Windows Credential Manager, "your PATH" (there is no login shell), and `winget` commands in the tool check.
+
+## What separates the preview from supported
+
+"Supported" means what it means for macOS and Linux: a release a person downloads and installs, that Flint's own tests cover, and whose missing parts are not surprises. Sorted by who can close each gap; the lists under [Not yet](#not-yet), [stage (b)](#not-yet-stage-b) and [stage (c)](#not-yet-stage-c) hold the reasons.
+
+### What code can fix
+
+Work that can be written anywhere; CI's Windows job checks it.
+
+1. **A sandbox** (stage d). Until then agents, script steps and extension programs run with all of the user's rights. This is the one gap that decides whether "supported" can be said of agents at all. Its parts can be written on Linux; proving that it holds needs a Windows machine.
+2. **Run configurations, tests and debug launches on a pseudo-console** (`internal/runner` keeps pipes; `internal/conpty` exists).
+3. **Agents typed into a terminal** (New Claude Terminal, reopening a tab's agent, merge conflicts): quoting for PowerShell and `cmd`, and with it "Copy as curl" for these shells.
+4. **The working/waiting badge** of agent CLIs in tabs (a hook without `/dev/tty`), a tab's folder following `cd` (OSC 7 and 9;9), a better guess of the foreground program, the registry's `PATH` read again for each new terminal.
+5. **Commands that act from a terminal outside Flint**: needs a sound way to tell a terminal from a background program. If there is none, the refusal stays and is a documented difference.
+6. **JavaScript debugging of tests that run through a project script.**
+7. **The comparisons not yet on `internal/pathcmp`** (they refuse, never admit), and paths longer than 260 characters outside Git.
+8. **The skipped packages** of `.github/windows-packages.txt`, the root package first, and a `-race` run. Most need a helper program in place of an `sh` script, or fixtures without Unix paths.
+9. **Detection of Git Bash and WSL** as shells to choose from (a setting reaches them today).
+10. **The updater's Windows half** (replacing a running `flint.exe` and `flint.com`): only after signing is decided, because what it must verify depends on that.
+
+### What needs a Windows machine
+
+Nobody has yet run Flint on Windows by hand for this document. Each of these can turn up work for the list above.
+
+1. **The manual smoke tests** of stages [(b)](#tests-1) and [(c)](#tests-2), on Windows 10 1809 or later and on Windows 11.
+2. **The window itself**: WebView2, the title bar, dialogs, notifications, high-DPI screens and screens with different scales, dark and light, IME input. CI builds `flint.exe` but never opens it, and Wine ran only the server build.
+3. **The Recycle Bin and Explorer with real shell extensions**: which question Windows asks for a file too large for the bin, a file open in another program, OneDrive folders (`osfile` refuses their placeholders for now).
+4. **File watching** on a large checkout during a build, on a network share, and in a WSL folder (`\\wsl$`), and whether a watched folder can still be renamed or deleted by other programs.
+5. **Real agents**: Claude Code and Codex with their own logins, and how a virus scanner takes to a program that starts many others.
+6. **Speed and memory** with `cmd/bench`, which has no Windows numbers.
+7. **arm64**: it is only cross-compiled. GitHub has arm64 Windows runners; using one is a change to CI, but someone must look at the result once.
+
+### What the owner must buy or decide
+
+1. **A code signing certificate.** Without one SmartScreen warns every user. The choices are Azure Trusted Signing (a monthly fee, with limits on who can enrol), an OV certificate (a yearly fee, the key on a token or in a cloud HSM) or an EV certificate (dearer). Which of them the project qualifies for, and today's prices, have to be checked with the seller. It also decides where the signing key lives and who may use it.
+2. **The installer**: NSIS (its files exist in `build/windows/installer`), MSI or MSIX; for one user or all; whether it puts `flint.com` on `PATH`; whether it installs WebView2 where it is missing.
+3. **A release job** for Windows artifacts, with their checksums and Flint's own release signature, and from which version Windows is part of a release. Nothing is published for Windows until then.
+4. **Whether Flint updates itself on Windows**, or leaves that to the installer or to `winget`; and whether to publish to `winget` or Scoop, which need public, stable download addresses.
+5. **Whether Windows can be called supported without a sandbox**, with agents behind the three switches, or only after stage (d).
+6. **Which systems are promised**: Windows 10 has been out of Microsoft's free support since October 2025; amd64 alone or arm64 too.

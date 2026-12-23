@@ -119,7 +119,7 @@ make install    # macOS: builds build/bin/flint.app, copies it to /Applications,
 
 On Linux, download `Flint-vX.Y.Z-linux-amd64.tar.gz` (or `-arm64`) from the releases page and unpack it into `~/.local`, or build it with `wails3 task package:linux` ([Building on Linux](docs/DEVELOPMENT.md#building-on-linux), [Installation](site/installation.md#linux)).
 
-On Windows (preview), `go install github.com/wailsapp/wails/v3/cmd/wails3` in the checkout (the version of `go.mod`), then `wails3 task package:windows` builds `build\bin\flint.exe`, unsigned; CI uploads one from every run. Terminals, agents and workflows are not there yet ([design](docs/design/windows.md), [Installation](site/installation.md#windows-preview)).
+On Windows (preview), `go install github.com/wailsapp/wails/v3/cmd/wails3` in the checkout (the version of `go.mod`), then `wails3 task package:windows` builds `build\bin\flint.exe`, unsigned; CI uploads one from every run. Terminals work; agents and workflows run without a sandbox, after you allow it ([design](docs/design/windows.md), [Installation](site/installation.md#windows-preview)).
 
 ### Headless (servers, CI, containers)
 
@@ -131,7 +131,7 @@ To run Flint:
 
 - macOS 12 or later, or
 - Linux on x86_64 or arm64 with GTK 4 and WebKitGTK 6.0 (Ubuntu 24.04+, Debian 13+, Fedora 39+), and a Secret Service (GNOME Keyring or KWallet) for stored passwords, or
-- Windows 10 (1809+) or 11 on x86_64 or arm64, as a preview built from source: no terminals, agents or workflows yet ([Installation](site/installation.md#windows-preview)), or
+- Windows 10 (1809+) or 11 on x86_64 or arm64, as a preview built from source: no sandbox for agents, no installer ([Installation](site/installation.md#windows-preview)), or
 - for the headless build: Linux on x86_64 or arm64, nothing else (no GTK, WebKit or display)
 
 To build Flint:

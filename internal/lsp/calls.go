@@ -160,7 +160,7 @@ func (m *Manager) Calls(ctx context.Context, path string, id int, outgoing bool)
 			}
 		}
 		list.Items = append(list.Items, item)
-		if strings.HasPrefix(filepath.Base(parent.srv.cmd.Path), "vtsls") {
+		if strings.HasPrefix(filepath.Base(parent.srv.program), "vtsls") {
 			wire = withDataOf(wire, parent.raw)
 		}
 		items = append(items, wire)

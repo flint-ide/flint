@@ -30,17 +30,21 @@ func TestLanguageFloodIsCoalesced(t *testing.T) {
 		l.onLanguage(method, b)
 	}
 	const n = 2000
+	start := time.Now()
 	for i := 0; i < n; i++ {
 		send(remoteproto.NotifyDiagnostics, remoteproto.DiagnosticsNotice{Folder: "/srv/a", Path: "a.go",
 			Diagnostics: []remoteproto.Diagnostic{{Message: fmt.Sprint("d", i), Severity: 1}}})
 		send(remoteproto.NotifyLSPStatus, remoteproto.StatusNotice{Folder: "/srv/a", Language: "go",
 			State: remoteproto.StateRestricted, Message: fmt.Sprint("s", i)})
 	}
+	// One batch at once, one per languageEvery while the notices came (a busy machine takes longer), one after
+	// them; a batch is the document's and the language's event.
+	most := 2 * (2 + int(time.Since(start)/languageEvery))
 	time.Sleep(3 * languageEvery)
 	mu.Lock()
 	defer mu.Unlock()
-	if len(got) == 0 || len(got) > 6 {
-		t.Fatalf("%d events for %d notices, want a few", len(got), 2*n)
+	if len(got) == 0 || len(got) > most {
+		t.Fatalf("%d events for %d notices, want 1 to %d", len(got), 2*n, most)
 	}
 	var d, s string
 	for _, ev := range got {

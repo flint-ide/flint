@@ -520,6 +520,20 @@ Scripts' output, answers of checks and paths on your computer stay with you. Nam
 
 Flint's question shows the counts. To read the whole text first, choose **PR text** above the task's changed files, or run `flint task pr <task> --preview`. If the branch gets new commits while the question is open, nothing is pushed: click **Create PR** again. To publish only the task's text, turn off **Evidence in pull requests** in Settings ▸ Agents ▸ Agent tasks ([`pullRequestEvidence`](../reference/settings.md#agenttasks)).
 
+### Secrets in an agent's commits
+
+Before Flint pushes a task's branch, it looks for secrets in the lines its commits add: access tokens and keys of common services, private keys, passwords in URLs, and random-looking values given to names like `client_secret`. It looks at every commit, because a secret that a later commit takes out is published all the same.
+
+If it finds something, the question before the push names the file, the line, the commit and the kind, never the secret itself:
+
+- **Cancel** (the default) pushes nothing.
+- **✦ Ask Agent** pushes nothing and puts a request in the draft of the task's chat: take the secret out and rewrite the commits that are not pushed yet.
+- **Push Anyway** goes on, for example because the value is made up.
+
+**Push** and **Commit and Push** ask the same way when the commits are an agent's: all of them in a task's worktree, and in your own folder those that [blame](git-and-github.md#blame) has on record. A `git push` in a terminal is not checked.
+
+A secret that was pushed before has to be revoked where it was issued. Removing it from the code is not enough. And the check is not a guarantee: it doesn't recognise a simple password, and it leaves out values in tests and documentation unless they have the shape of a real token.
+
 ### Compare agents
 
 To see how different agents, or several attempts of one agent, solve the same task, tick **Compare agents** in "New Agent Task…". The agent in the **Agent** box is always included; tick the others to add them, and set **Attempts per agent** to run each more than once. One description starts at most 6 tasks.

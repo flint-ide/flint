@@ -715,11 +715,14 @@ func (a *App) askNow(title, message, ok string) bool {
 }
 
 // chooseUser asks a native question with buttons, one dialog at a time;
-// "" when dismissed (or in tests, which have a.ask only).
+// "" when dismissed (or in tests with a.ask only).
 func (a *App) chooseUser(title, message string, buttons []string) string {
 	a.confirmMu.Lock()
 	defer a.confirmMu.Unlock()
 	defer a.attn.shown(title)()
+	if a.choose != nil {
+		return a.choose(title, message, buttons)
+	}
 	if a.ask != nil {
 		return ""
 	}

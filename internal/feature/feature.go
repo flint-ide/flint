@@ -33,6 +33,7 @@ import (
 	"flint/internal/agentsession"
 	"flint/internal/cli"
 	"flint/internal/devcontainer"
+	"flint/internal/git"
 	"flint/internal/github"
 	"flint/internal/mcpserver"
 	"flint/internal/prtext"
@@ -137,6 +138,10 @@ type Instance struct {
 	// code as it is now, for the description of the task's pull request; ok
 	// false when no run took the task. It runs git and must not ask the user.
 	TaskEvidence func(ctx context.Context, taskID string) (run prtext.Run, ok bool)
+	// AgentCommits says which of the commits of repo with these hashes agent
+	// chats are known to have made (the feature that remembers it answers).
+	// It runs git and must not ask the user.
+	AgentCommits func(ctx context.Context, repo *git.Repo, hashes []string) (map[string]bool, error)
 	// TaskStartCheck is asked before Flint starts the chat of an agent task
 	// by itself (the queue, Start now, a feature's create, a restart): an
 	// error refuses the start, and the task stays off the queue without a
@@ -1355,6 +1360,20 @@ func (s *Set) TaskEvidence(ctx context.Context, taskID string) *prtext.Run {
 		}
 	}
 	return nil
+}
+
+// AgentCommits says which of the commits agent chats are known to have made
+// (Instance.AgentCommits).
+func (s *Set) AgentCommits(ctx context.Context, repo *git.Repo, hashes []string) (map[string]bool, error) {
+	if s == nil || len(hashes) == 0 {
+		return nil, nil
+	}
+	for _, p := range s.parts {
+		if p.AgentCommits != nil {
+			return p.AgentCommits(ctx, repo, hashes)
+		}
+	}
+	return nil, nil
 }
 
 // Closers are the Close hooks, for the app's parallel shutdown.

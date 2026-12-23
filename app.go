@@ -198,6 +198,8 @@ type App struct {
 	emitHook func(name string, data ...any)
 	// ask replaces the native confirmation dialog (askNativeAnswered) in tests.
 	ask func(title, message, ok string) bool
+	// choose is ask for a question with buttons (chooseUser), for tests.
+	choose func(title, message string, buttons []string) string
 	// attn follows the foreground and Flint's open questions (attention.go);
 	// alerts sends desktop notifications (AlertsAPI; a fake in tests).
 	attn   *attention

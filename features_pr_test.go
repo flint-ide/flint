@@ -203,3 +203,28 @@ func TestCreatePullRequestsRetryDoesNotRepeatComments(t *testing.T) {
 		t.Errorf("comments %q: the existing pull requests must not be commented again", hub.comments)
 	}
 }
+
+// The one question for a joint group names the secrets in each repository, and
+// Ask Agent goes to the chat of the lead.
+func TestCreatePullRequestsAsksAboutSecrets(t *testing.T) {
+	j := newJointFixture(t, 2, 0)
+	made := j.createJoint("Add a flag")
+	hub := &fakeHub{}
+	j.app.prHub = hub
+	for _, task := range made {
+		originT(t, task.Checkout)
+	}
+	commitT(t, made[0].Worktree, "a.txt", "a\n", "work")
+	secretThenRemoved(t, made[1].Worktree)
+	asked, sent := choices(j.app, askAboutPushed), agentAsks(j.app)
+	_, err := featureHost{j.app}.CreatePullRequests(context.Background(), []string{made[0].ID, made[1].ID}, "T")
+	if !errors.Is(err, errPRDeclined) || len(hub.prs) != 0 {
+		t.Fatalf("%v, %d pull requests", err, len(hub.prs))
+	}
+	if len(*asked) != 1 || strings.Count((*asked)[0], "deploy.js:2") != 1 || !strings.Contains((*asked)[0], "Create 2 pull requests?") {
+		t.Errorf("questions %q", *asked)
+	}
+	if len(*sent) != 1 || (*sent)[0].Root != made[0].Worktree || !strings.Contains((*sent)[0].Prompt, "deploy.js:2") {
+		t.Errorf("asked the agent %+v", *sent)
+	}
+}

@@ -124,6 +124,19 @@ func (a *API) origins(ctx context.Context, repo *git.Repo, hashes []string) (Ori
 	return found, nil
 }
 
+// agentCommits is the Instance.AgentCommits hook.
+func (a *API) agentCommits(ctx context.Context, repo *git.Repo, hashes []string) (map[string]bool, error) {
+	found, err := a.origins(ctx, repo, hashes)
+	if err != nil {
+		return nil, err
+	}
+	made := make(map[string]bool, len(found.Commits))
+	for h := range found.Commits {
+		made[h] = true
+	}
+	return made, nil
+}
+
 func (a *API) origin(r Record) Origin {
 	o := Origin{
 		Agent: r.Agent, Chat: r.Chat, Task: r.Task, Title: r.Title,

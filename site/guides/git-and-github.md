@@ -12,7 +12,7 @@ Open it with `⌘K` or the `⎇` icon on the activity bar. (In a terminal, `⌘K
 - Write a message, or click **✦ Generate message** to let your agent write one from the ticked changes.
 - **✦ Review** lets an agent review the ticked changes before you commit; its findings appear in the panel and under their lines in the diff. See [Review Changes with Agent](ai-agents.md#review-changes-with-agent).
 - **Amend** changes the last commit instead of creating a new one.
-- **Commit** (`⌘↵` in the message field) or **Commit and Push** (`⌥⌘↵`).
+- **Commit** (`⌘↵` in the message field) or **Commit and Push** (`⌥⌘↵`). Before a push, Flint asks if [an agent's commits seem to hold secrets](ai-agents.md#secrets-in-an-agents-commits).
 
 The header has Refresh, Fetch, Update repository (pull), Push (`⇧⌘K`) and Stash.
 

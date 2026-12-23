@@ -35,6 +35,8 @@ type API struct {
 	engine *engine
 	// sched starts the runs of workflows.schedules (schedule_timer.go).
 	sched *scheduler
+	// away are the runs the user left (away.go).
+	away awayRuns
 
 	// askMu asks one question about script steps without a sandbox at a
 	// time; consentMu guards the accepted checkouts (unsandboxed.go).
@@ -143,7 +145,7 @@ func (a *API) Runs() []RunView {
 		if r.Over() {
 			state = ""
 		}
-		out = append(out, withQuestions(withRepos(runView(r, state), r, tasks), a.host.ChatQuestions))
+		out = append(out, withChats(withRepos(runView(r, state), r, tasks), a.host))
 	}
 	slices.SortStableFunc(out, func(x, y RunView) int { return cmp.Compare(y.Created, x.Created) })
 	return out

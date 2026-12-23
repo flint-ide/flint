@@ -21,6 +21,7 @@ import (
 	"flint/internal/features/projects"
 	"flint/internal/features/workflows"
 	"flint/internal/orchestrate"
+	"flint/internal/progress"
 	"flint/internal/remoteproto"
 )
 
@@ -60,6 +61,7 @@ func TestCLICommandKinds(t *testing.T) {
 		"project list", "project show", "project items", "project plan", "project issues",
 		"task list", "task show", "task diff", "task compare", "task overlaps",
 		"code definition", "code usages", "code implementations", "code callers", "code calls", "code symbols", "code path",
+		"usage show",
 	}
 	// The commands that act which an agent outside Flint may run after the
 	// user's yes in Flint; every other one is refused to every agent. Not
@@ -269,6 +271,17 @@ func TestCLITaskCommands(t *testing.T) {
 	}
 	if out, _, code := flint("", "task", "show", v.ID); code != 0 || !strings.Contains(out, "Branch:   "+v.Branch) {
 		t.Fatalf("task show = %d\n%s", code, out)
+	}
+	f.app.settingsMu.Lock()
+	f.app.settings.NoticeStuck = true
+	f.app.settingsMu.Unlock()
+	for _, n := range f.app.orch.All() {
+		if cleanFolder(n.Cwd) == cleanFolder(v.Worktree) {
+			f.app.watches.start(n.ID, &turnWatch{shown: progress.Signal{Text: "ran `make` 6 times with the same result"}})
+		}
+	}
+	if out, _, _ := flint("", "task", "show", v.ID); !strings.Contains(out, "Notice:   the agent ran `make` 6 times with the same result\n") {
+		t.Errorf("task show does not say that the agent may be stuck:\n%s", out)
 	}
 	if err := os.WriteFile(filepath.Join(v.Worktree, "b.txt"), []byte("new\n"), 0o644); err != nil {
 		t.Fatal(err)

@@ -12,6 +12,7 @@ import { useEditor } from '../../store/editor'
 import { useWorkspace } from '../../store/workspace'
 import { useAgentChat, chatTabId, chatLocalId } from '../../store/agentChat'
 import * as Chat from '../../../bindings/flint/agentchatapi'
+import { addLeavable, dropSince } from '../../store/since'
 import { showRun, useRun } from '../../store/run'
 import { activeContextPath, activeRoot, rootFor } from '../../store/activeRoot'
 import { trustFolder } from '../../store/trust'
@@ -196,6 +197,7 @@ export function followWorkflows(): () => void {
     EventsOn('workflows:changed', scheduleRuns),
     // A step's chat asked or got an answer: the run view shows the question (StepView.question).
     EventsOn('chat:questions', scheduleRuns),
+    EventsOn('chat:stuck', scheduleRuns), // StepView.stuck
     EventsOn('fs:changed', (paths: unknown) => {
       if (!Array.isArray(paths) || !paths.some((p) => typeof p === 'string' && WORKFLOW_FILE.test(p))) return
       for (const dir of Object.keys(useWorkflows.getState().lists)) void loadList(dir)
@@ -203,6 +205,11 @@ export function followWorkflows(): () => void {
   ]
   const offRoots = useWorkspace.subscribe((s, prev) => {
     if (s.roots !== prev.roots) for (const dir of Object.keys(useWorkflows.getState().lists)) void loadList(dir)
+  })
+  const offLeavable = addLeavable({
+    idOf: (tab) => (tab.startsWith(RUN_TAB) ? tab.slice(RUN_TAB.length) : ''),
+    left: API.Left,
+    back: API.Back,
   })
   // A saved schedule changes its next start.
   const offSettings = useSettings.subscribe((s, prev) => {
@@ -214,6 +221,7 @@ export function followWorkflows(): () => void {
     clearTimeout(timer)
     offs.forEach((off) => off())
     offRoots()
+    offLeavable()
     offSettings()
   }
 }
@@ -433,6 +441,7 @@ export async function perform(run: Pick<RunInfo, 'id'>, name: string): Promise<v
   const call = CALLS[name]
   if (!info || !call) return
   if (info.confirm && !(await confirmAction(info.confirm, info.confirmLabel))) return
+  dropSince(runTabKey(run.id))
   await withBusy(run.id, async () => {
     try {
       await call(run.id)
@@ -460,7 +469,9 @@ export async function answerQuestion(q: QuestionInfo, option: { id: string; name
 
 // ---- opening things
 
-const runTabKey = (id: string) => `contrib:${RUN_VIEW}:${id}`
+const RUN_TAB = `contrib:${RUN_VIEW}:`
+/** The id of a run's tab. */
+export const runTabKey = (id: string): string => RUN_TAB + id
 
 /** Opens the run's tab (the one place a run is steered from). */
 export function openRun(id: string, title?: string): void {

@@ -694,6 +694,36 @@ The warning never stops you typing. If you turn on **Pause new turns over budget
 
 Usage is kept for 90 days by default (Settings ▸ Usage ▸ Keep daily totals for) in `usage.json` in Flint's data folder, on your Mac only. It is written a couple of seconds after each model call and when Flint quits; if Flint crashes, at most those last seconds are lost. See [Files and data](../reference/files-and-data.md).
 
+### What is left of the plan
+
+Claude Code and Codex on a subscription work inside usage windows: about five hours, and a week. During a turn they tell Flint how much of a window is used and when it starts again. Flint keeps the last report and shows it:
+
+- in the Usage panel under **Plan limits**: the percentage used, when the window resets and how old the figure is;
+- in the tooltip of the tokens in a chat's header and in the status bar;
+- in a terminal with `flint usage show`.
+
+When a window is used to 80 % (Settings ▸ Usage ▸ **Warn when a plan window is used to**), Flint says so once until that window starts again, the chat header names the window, and **New Agent Task**, **Run Workflow** and **Coordinate with Agent** show it before you start. Nothing is stopped or held back.
+
+The figure is what the agent said, never a guess, so it can be old: work you did outside Flint since then is not in it. *Not reported* means that the agent said nothing yet, or that it is signed in without such windows (an API key, for example). Claude Code often names a percentage only once a window is well used. Flint does not read the agents' login files and does not ask Anthropic or OpenAI.
+
+### An agent that may be stuck
+
+When an agent goes round in circles, Flint says what it saw in one quiet line: *claude ran `go test ./x` 6 times: TestLimit failed the same way each time*. The line is in the chat, on the agent task and on the workflow step, and in a terminal in `flint chat list`, `flint task show` and `flint run show`. With Flint in the background you get one notification for it, if notifications are on.
+
+It appears within a turn when the agent
+
+- ran the same command, or read the same file, five times or more with the same result and did nothing else that could change it;
+- had the same test or command fail the same way five times or more, even with edits in between;
+- works in an agent task and changed no file for at least 10 minutes and 40 tool calls. Reading a lot at the start does not count.
+
+Commands that wait for something (`sleep`, `gh run view`, a background job) never count. It is an observation and may be fine: Flint stops nothing and tells the agent nothing. The line goes when the agent goes on, and × closes it. Settings ▸ Agents ▸ Notifications ▸ **Say when an agent may be stuck** switches it off.
+
+### Since you last looked
+
+Leave a chat or a workflow run while it works, and come back after a minute or more: one line at the top sums up what happened, for example *Since you last looked, 12m ago: 1 question waiting for you · 2 turns · 5 files changed +120 −8 · 3 test runs, the last one failed (TestLimit) · $0.42*. For a run it names the steps that passed or failed. Hover over it to see the files. An agent task shows it in its chat.
+
+Flint counts this itself: no agent is asked, and it costs nothing. The files are all that changed in the chat's folder since then, also what you or another agent changed there. Test runs are commands Flint recognises, such as `go test`, `npm test` or `pytest`. The line goes with your next message, with ×, or when you leave again. Nothing is shown when nothing happened.
+
 ## Notifications
 
 Flint tells you when an agent needs you, whoever started it: a chat you wrote in, an [agent task](#agent-tasks-agents-in-parallel) that left the queue, a [project](projects.md) item Flint delegated, an agent another agent started, or an agent CLI in a terminal tab.

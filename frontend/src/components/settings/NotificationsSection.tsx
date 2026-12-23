@@ -11,6 +11,7 @@ import { Button, Switch } from '@flint-ide/ui'
 export function NotificationsSection() {
   const notify = useSettings((s) => s.settings.notifyInBackground)
   const notifyApproval = useSettings((s) => s.settings.notifyOnApproval)
+  const noticeStuck = useSettings((s) => s.settings.noticeStuck)
   const update = useSettings((s) => s.update)
   const [status, setStatus] = useState<{ state: string; detail: string } | null>(null)
   const [testing, setTesting] = useState(false)
@@ -47,6 +48,12 @@ export function NotificationsSection() {
         hint={`Also a desktop notification when an agent asks for approval (in a chat, or an agent CLI in a terminal) or Flint asks you a question in a dialog (an agent's action, an agent directing others, a project's start): at once in the background, or when you leave Flint while it still waits. It counts on the badge until you answer.${notify ? '' : ' Needs "Tell me when work finishes in the background", which is off.'}`}
       >
         <Switch checked={notifyApproval} onCheckedChange={(checked) => update({ notifyOnApproval: checked })} />
+      </Row>
+      <Row
+        label="Say when an agent may be stuck"
+        hint="A quiet line in the chat, on the agent task and on the workflow step when a turn runs the same command five times or more with the same result, or changes no file for long; with Flint in the background, one notification for each. Nothing is stopped. Applies from the next turn."
+      >
+        <Switch checked={noticeStuck} onCheckedChange={(checked) => update({ noticeStuck: checked })} />
       </Row>
       <Row
         label="Desktop notifications"

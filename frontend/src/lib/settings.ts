@@ -89,6 +89,8 @@ export interface CoreSettings {
   notifyInBackground: boolean
   /** Also tell when an agent waits for approval (needs notifyInBackground). */
   notifyOnApproval: boolean
+  /** Say so when an agent may be stuck (the same command, the same result). */
+  noticeStuck: boolean
   /** Shortcut overrides: command id → keys ('' = none). */
   keymap: Record<string, string>
   /** Folder names (or globs over one) the Linux file watcher skips, on top of dependency folders. */
@@ -150,6 +152,7 @@ export const DEFAULT_SETTINGS: CoreSettings = Object.freeze({
   autoSave: false,
   notifyInBackground: true,
   notifyOnApproval: true,
+  noticeStuck: true,
   keymap: Object.freeze({}) as Record<string, string>,
   watchExclude: Object.freeze(['dist', '.cache']) as unknown as string[],
   agents: Object.freeze({}) as Record<string, AgentSettings>,
@@ -311,6 +314,7 @@ function coerceCore(v: Record<string, unknown>): CoreSettings {
     autoSave: typeof v.autoSave === 'boolean' ? v.autoSave : d.autoSave,
     notifyInBackground: typeof v.notifyInBackground === 'boolean' ? v.notifyInBackground : d.notifyInBackground,
     notifyOnApproval: typeof v.notifyOnApproval === 'boolean' ? v.notifyOnApproval : d.notifyOnApproval,
+    noticeStuck: typeof v.noticeStuck === 'boolean' ? v.noticeStuck : d.noticeStuck,
     keymap,
     watchExclude: Array.isArray(v.watchExclude) ? v.watchExclude.filter((p): p is string => typeof p === 'string' && validWatchExclude(p)) : d.watchExclude,
     agents: coerceAgents(v.agents),

@@ -1963,6 +1963,12 @@ export class StepView {
     "question": QuestionView | null;
 
     /**
+     * Stuck is what Flint saw in a running step's chat that may mean that
+     * its agent is stuck (feature.Host.ChatStuck), "" for nothing.
+     */
+    "stuck": string;
+
+    /**
      * Failures is what Flint recognised as failing in a script step's
      * output ("" when none); Outputs the attempts whose whole output is
      * kept (API.StepOutput reads it), oldest first.
@@ -2058,6 +2064,9 @@ export class StepView {
         if (!("question" in $$source)) {
             this["question"] = null;
         }
+        if (!("stuck" in $$source)) {
+            this["stuck"] = "";
+        }
         if (!("failures" in $$source)) {
             this["failures"] = "";
         }
@@ -2077,7 +2086,7 @@ export class StepView {
         const $$createField21_0 = $$createType3;
         const $$createField24_0 = $$createType34;
         const $$createField25_0 = $$createType36;
-        const $$createField27_0 = $$createType38;
+        const $$createField28_0 = $$createType38;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("repos" in $$parsedSource) {
             $$parsedSource["repos"] = $$createField8_0($$parsedSource["repos"]);
@@ -2095,7 +2104,7 @@ export class StepView {
             $$parsedSource["question"] = $$createField25_0($$parsedSource["question"]);
         }
         if ("outputs" in $$parsedSource) {
-            $$parsedSource["outputs"] = $$createField27_0($$parsedSource["outputs"]);
+            $$parsedSource["outputs"] = $$createField28_0($$parsedSource["outputs"]);
         }
         return new StepView($$parsedSource as Partial<StepView>);
     }

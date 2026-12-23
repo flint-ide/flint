@@ -48,6 +48,7 @@ The file is readable only by your user. It never contains secrets: database pass
   "autoSave": true,
   "notifyInBackground": true,
   "notifyOnApproval": true,
+  "noticeStuck": true,
   "checkForUpdates": true,
   "keymap": {
     "terminal.new": "Mod+Alt+T",
@@ -122,6 +123,7 @@ The file is readable only by your user. It never contains secrets: database pass
 | `autoSave` | boolean | `false` | Save modified files when the Flint window loses focus. |
 | `notifyInBackground` | boolean | `true` | Show a desktop notification, and count it on the badge (the Dock icon on macOS; Linux has none), when work finishes or fails while Flint is in the background: an agent's turn (not one of an agent another agent started: its parent is told), an agent CLI Flint knows in a terminal, a run or test run, CI (with `ci.notify`), a budget, an agent task that did not start, a project's automatic start, review or clone. Off: no notifications and no badge at all; a budget warning is shown when you are back. See [Notifications](../guides/ai-agents.md#notifications). |
 | `notifyOnApproval` | boolean | `true` | Also notify for what waits for your answer, and count it on the badge until it is answered: an agent chat's approval request (any chat, whoever started its turn), an agent CLI Flint knows (`claude`, `codex`, `gemini`, `opencode`) that waits in a terminal, a question Flint asks in a dialog (it stays open until you answer). Announced at once in the background, or when Flint goes to the background while it still waits. Also needs `notifyInBackground`. |
+| `noticeStuck` | boolean | `true` | Say in the chat, on the agent task and on the workflow step when [an agent may be stuck](../guides/ai-agents.md#an-agent-that-may-be-stuck): the same command with the same result again and again, or no file changed for long. With Flint in the background, one notification for each (needs `notifyInBackground`). Nothing is stopped. Applies from the next turn. |
 | `keymap` | object | `{}` | Shortcut overrides: command id → shortcut. See [keymap](#keymap). |
 | `agents` | object | `{}` | Agent CLIs by name (`"claude"`, `"codex"`). See [agents](#agents). |
 | `customAgents` | array | `[]` | Other agents, spoken to over the Agent Client Protocol. See [customAgents](#customagents). |
@@ -423,6 +425,7 @@ Used by the [Usage panel and budgets](../guides/ai-agents.md#usage-and-budgets).
 | `taskBudgetTokens` | integer | 0–10¹² | `0` | Tokens one agent task's chats may use. |
 | `countCacheReads` | boolean | | `false` | Token budgets also count input read from the prompt cache. |
 | `pauseOverBudget` | boolean | | `false` | Refuse new turns while a budget is reached, until **Continue anyway** in the chat's warning. |
+| `planWarnPercent` | integer | 0–100 | `80` | Tell once per window when so much of a [plan's window](../guides/ai-agents.md#what-is-left-of-the-plan) is used, and say so before a task or workflow starts. `0` never does. |
 | `prices` | object | up to 200 models | `{}` | Model name (exactly as the Usage panel shows it, case ignored) → `{ "in": …, "out": …, "cacheRead": …, "cacheWrite": … }` in USD per million tokens, 0–10,000; `cacheRead` and `cacheWrite` are optional (without `cacheRead`, cached input is left out of estimates; without `cacheWrite`, cache writes cost as input). Used only for turns whose agent reported no cost (stopped or cut-off turns, Codex); the result is shown as an estimate. A price here overrides the built-in list price of a Claude model (matched by the exact model id, ignoring a provider prefix, a `[1m]` suffix and a date; a point release the built-in list doesn't name is unpriced until you give it a price); a Claude model you give no price uses the built-in one, any other model is unpriced. `cacheWrite` is used for both cache lifetimes. |
 
 ### prompts

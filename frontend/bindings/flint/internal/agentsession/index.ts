@@ -11,6 +11,8 @@ export {
     PermissionOption,
     PermissionRequest,
     PlanEntry,
+    PlanLimits,
+    PlanWindow,
     Policy,
     Profile,
     Question,

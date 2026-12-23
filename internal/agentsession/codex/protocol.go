@@ -28,6 +28,7 @@ const (
 	notifTokenUsage        = "thread/tokenUsage/updated"
 	notifError             = "error"
 	notifRequestResolved   = "serverRequest/resolved"
+	notifRateLimits        = "account/rateLimits/updated"
 
 	reqCommandApproval = "item/commandExecution/requestApproval"
 	reqFileApproval    = "item/fileChange/requestApproval"
@@ -56,7 +57,7 @@ const (
 var noisyNotifications = []string{
 	"hook/started", "hook/completed", "mcpServer/startupStatus/updated",
 	"remoteControl/status/changed", "thread/status/changed", "turn/diff/updated",
-	"account/rateLimits/updated", "skills/changed",
+	"skills/changed",
 }
 
 type clientInfo struct {
@@ -252,6 +253,25 @@ type errorNotification struct {
 		Message string `json:"message"`
 	} `json:"error"`
 	WillRetry bool `json:"willRetry"`
+}
+
+// rateLimitsNotification is a rolling update of the plan's usage windows. It is
+// sparse: a window that is null is not known now, which clears nothing.
+type rateLimitsNotification struct {
+	RateLimits struct {
+		LimitID   string           `json:"limitId"`
+		LimitName string           `json:"limitName"`
+		Primary   *rateLimitWindow `json:"primary"`
+		Secondary *rateLimitWindow `json:"secondary"`
+		// Reached says which limit refuses more, "" when none does.
+		Reached string `json:"rateLimitReachedType"`
+	} `json:"rateLimits"`
+}
+
+type rateLimitWindow struct {
+	UsedPercent *float64 `json:"usedPercent"`
+	Minutes     int      `json:"windowDurationMins"`
+	ResetsAt    int64    `json:"resetsAt"` // unix seconds
 }
 
 type requestResolvedNotification struct {

@@ -31,6 +31,8 @@ type chatLine struct {
 	// State is working, waiting, idle, finished or failed (agenttask.Live).
 	State string `json:"state"`
 	Task  string `json:"task,omitempty"`
+	// Stuck is what may mean that the agent is stuck (AgentChatAPI.Stuck).
+	Stuck string `json:"stuck,omitempty"`
 	// Last is the newest event number of the transcript, 0 without one.
 	Last uint64 `json:"last"`
 	// Live: the chat is open, so it takes messages.
@@ -178,8 +180,9 @@ func (c *AgentChatAPI) cliChatList(_ context.Context, call *cli.Call) (cli.Resul
 	}
 	lines := []chatLine{}
 	rows := [][]string{}
+	notices := ""
 	for _, id := range c.chatIDs() {
-		l := chatLine{ID: id, State: agenttask.Idle, Task: taskOf[id], Last: tr.last(id)}
+		l := chatLine{ID: id, State: agenttask.Idle, Task: taskOf[id], Stuck: a.stuckText(id), Last: tr.last(id)}
 		_, l.Live = live[id]
 		if a.orch != nil {
 			if n, ok := a.orch.Get(id); ok {
@@ -194,11 +197,14 @@ func (c *AgentChatAPI) cliChatList(_ context.Context, call *cli.Call) (cli.Resul
 		}
 		lines = append(lines, l)
 		rows = append(rows, []string{workflows.ShortID(id), l.Agent, l.State, l.Task, homeShort(l.Folder)})
+		if l.Stuck != "" {
+			notices += fmt.Sprintf("%s: %s %s\n", workflows.ShortID(id), l.Agent, l.Stuck)
+		}
 	}
 	if len(rows) == 0 {
 		return cli.Result{Text: "No agent chats.", JSON: lines}, nil
 	}
-	return cli.Result{Text: cli.Table([]string{"CHAT", "AGENT", "STATE", "TASK", "FOLDER"}, rows), JSON: lines}, nil
+	return cli.Result{Text: cli.Table([]string{"CHAT", "AGENT", "STATE", "TASK", "FOLDER"}, rows) + notices, JSON: lines}, nil
 }
 
 func (c *AgentChatAPI) cliChatShow(_ context.Context, call *cli.Call) (cli.Result, error) {

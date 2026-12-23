@@ -44,6 +44,14 @@ export function ExportCSV(q: usage$0.Query): $CancellablePromise<string> {
 }
 
 /**
+ * LowPlan says which plan windows behind these agents are nearly used up, one
+ * a line, "" for none: shown before many turns are started.
+ */
+export function LowPlan(agents: string[]): $CancellablePromise<string> {
+    return $Call.ByID(1898858940, agents);
+}
+
+/**
  * Override lets sessionID's chat (and every chat today) start turns although
  * a budget is spent, for another budget's worth: "Continue anyway" in the
  * warning.
@@ -53,15 +61,26 @@ export function Override(sessionID: string): $CancellablePromise<void> {
 }
 
 /**
+ * Plan returns the last figures the engines reported about their plans.
+ * Nobody is asked: they come with an agent's own turns.
+ */
+export function Plan(): $CancellablePromise<$models.PlanStatus> {
+    return $Call.ByID(4185669004).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
  * Summary returns today / 7 / 30-day totals, the daily chart, breakdowns and
  * top chats for q.
  */
 export function Summary(q: usage$0.Query): $CancellablePromise<$models.UsageView> {
     return $Call.ByID(1742657901, q).then(($result: any) => {
-        return $$createType1($result);
+        return $$createType2($result);
     });
 }
 
 // Private type creation functions
 const $$createType0 = $models.BudgetStatus.createFrom;
-const $$createType1 = $models.UsageView.createFrom;
+const $$createType1 = $models.PlanStatus.createFrom;
+const $$createType2 = $models.UsageView.createFrom;

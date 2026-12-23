@@ -82,6 +82,7 @@ func (h featureHost) Confirm(title, msg, ok string) bool {
 func (h featureHost) Choose(title, msg string, buttons []string) string {
 	return h.a.chooseUser(title, msg, buttons)
 }
+func (h featureHost) LowPlan(agents []string) string    { return h.a.lowPlanNote(agents...) }
 func (h featureHost) Emit(event string, data ...any)    { h.a.emit(event, data...) }
 func (h featureHost) OpenURL(link string) error         { return h.a.openURL(link) }
 func (h featureHost) Version() string                   { return diag.Version(version) }

@@ -583,7 +583,9 @@ internal/acp                Agent Client Protocol client (newline-delimited JSON
 internal/agentsession       shared agent event model, approval policy, session manager
   claude/ codex/            native agent drivers
   acpdriver/                ACP agents from settings: chat sessions, one-shot runs, the Check handshake
-internal/usage              agent usage per day × project × agent × model × task (usage.json), budgets, CSV
+internal/away               what happened to a chat or run since the user last looked at it
+internal/progress           what a turn's tool calls show: an agent that may be stuck
+internal/usage              agent usage per day × project × agent × model × task (usage.json), budgets, plan limits, CSV
 frontend/bindings           generated TypeScript bindings of the Go services (do not edit)
 frontend/src/wails          compatibility layer over the bindings and the Wails runtime
 frontend/src                React: store (createStore + event bus), components, lib, commands, panels (sidebar registry),

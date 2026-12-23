@@ -469,6 +469,11 @@ type Host interface {
 	Repository(ctx context.Context, dir string) (Repository, error)
 	// Agents are the agents that can start now and the default one.
 	Agents() Agents
+	// LowPlan says which usage windows of the plans behind these agents
+	// ("" = the default agent) are nearly used up, one a line, "" for none,
+	// from what the engines last reported. For a feature about to start a
+	// lot of work; it asks nobody and stops nothing.
+	LowPlan(agents []string) string
 	// CheckTaskWorkflow makes every check CreateAgentTasks would make for
 	// req's workflow (Instance.TaskWorkflowCheck of the feature that owns
 	// workflows), creating, planning and asking nothing; ErrWorkflowsOff
@@ -563,6 +568,10 @@ type Host interface {
 	// to answer. Input is redacted and bounded, Title one line; nothing for
 	// an unknown chat or one with none.
 	ChatQuestions(chat string) []ChatQuestion
+	// ChatStuck is a fact about the chat's running turn that may mean that
+	// its agent is stuck ("ran `go test ./x` 6 times with the same
+	// result"), "" for none. To show, not to act on.
+	ChatStuck(chat string) string
 	// RunConfiguration runs the run configuration called name (exactly) in
 	// the worktree of the agent task taskID, shows it in a run tab, waits
 	// for it and returns how it ended. The configuration is read from the

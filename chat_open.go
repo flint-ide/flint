@@ -93,7 +93,7 @@ func (a *App) openChatWith(ctx context.Context, r ChatRequest, loaded loadedAgen
 	}
 	a.confined(&info, sb)
 	a.bindTaskChat(info, r.Cwd, r.Parent == "", "")
-	a.usageChats.bind(info.ID, usageChat{chat: info.ID, agent: info.Agent, cwd: r.Cwd, model: info.Model, profile: info.Profile, turnsBefore: a.usage.Turns(info.ID)})
+	a.usageChats.bind(info.ID, usageChat{chat: info.ID, agent: info.Agent, cwd: r.Cwd, model: info.Model, profile: info.Profile, edits: mayEdit(ctx, info), turnsBefore: a.usage.Turns(info.ID)})
 	node := orchestrate.Node{ID: info.ID, Agent: info.Agent, Role: r.Role, Parent: r.Parent, Cwd: r.Cwd}
 	register := func() error { return a.orch.Register(node) }
 	if r.wrapRegister != nil {
@@ -121,6 +121,12 @@ func (a *App) openChatWith(ctx context.Context, r ChatRequest, loaded loadedAgen
 		return info, fmt.Errorf("chat %s is open, but its first prompt failed: %w", info.ID, err)
 	}
 	return info, nil
+}
+
+// mayEdit: the chat started with ctx is not a reviewer's, nor one whose
+// profile leaves out editing.
+func mayEdit(ctx context.Context, info as.SessionInfo) bool {
+	return !as.Reviewer(ctx) && (info.Profile == nil || info.Profile.Has(as.ToolSetEdit))
 }
 
 // applyRole resolves r.Role (project roles only in a trusted folder: Restricted
@@ -202,7 +208,7 @@ func (a *App) resumeChat(ctx context.Context, agent, cwd, sessionID, engine stri
 		return info, err
 	}
 	a.bindTaskChat(info, cwd, true, sessionID)
-	a.usageChats.bind(info.ID, usageChat{chat: sessionID, agent: info.Agent, cwd: cwd, model: info.Model, profile: info.Profile, turnsBefore: a.usage.Turns(sessionID)})
+	a.usageChats.bind(info.ID, usageChat{chat: sessionID, agent: info.Agent, cwd: cwd, model: info.Model, profile: info.Profile, edits: mayEdit(ctx, info), turnsBefore: a.usage.Turns(sessionID)})
 	a.adoptChat(info, cwd)
 	a.reopened.set(sessionID, info)
 	return info, nil
@@ -288,6 +294,8 @@ func (a *App) forgetChat(id string) {
 	a.reopened.drop(id)
 	a.endUsageTurn(id) // a ledger never outlives its session
 	a.usageChats.unbind(id)
+	a.endWatch(id)
+	a.away.Take(id)
 	// The grant goes before the registry entry: a child registered in between
 	// finds its parent still there but inherits nothing, never a grant at a
 	// depth the registry no longer knows.

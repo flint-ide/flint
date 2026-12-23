@@ -113,6 +113,9 @@ type StepView struct {
 	// Question is the oldest open permission question of a running step's
 	// chat (nil for none): the step waits for the user's answer.
 	Question *QuestionView `json:"question"`
+	// Stuck is what Flint saw in a running step's chat that may mean that
+	// its agent is stuck (feature.Host.ChatStuck), "" for nothing.
+	Stuck string `json:"stuck"`
 	// Failures is what Flint recognised as failing in a script step's
 	// output ("" when none); Outputs the attempts whose whole output is
 	// kept (API.StepOutput reads it), oldest first.
@@ -145,6 +148,17 @@ type ArtifactView struct {
 	Size int64  `json:"size"`
 	Kept bool   `json:"kept"`
 	Note string `json:"note"`
+}
+
+// agents are the agents that take steps of the run.
+func (v RunView) agents() []string {
+	out := []string{v.Agent}
+	for _, s := range v.Steps {
+		if s.Agent != "" && !slices.Contains(out, s.Agent) {
+			out = append(out, s.Agent)
+		}
+	}
+	return out
 }
 
 // RunView is a run as the run view and the Workflows panel show it.
@@ -245,9 +259,10 @@ func stepViews(steps []Step) []StepView {
 	return out
 }
 
-// withQuestions sets the question each running step's chat waits on
-// (questions: Host.ChatQuestions), the oldest of them.
-func withQuestions(v RunView, questions func(chat string) []feature.ChatQuestion) RunView {
+// withChats sets what each running step's chat says now: the oldest question
+// it waits on (Host.ChatQuestions) and whether its agent may be stuck
+// (Host.ChatStuck).
+func withChats(v RunView, host feature.Host) RunView {
 	if v.State != StateRunning {
 		return v
 	}
@@ -255,7 +270,8 @@ func withQuestions(v RunView, questions func(chat string) []feature.ChatQuestion
 		if s.State != StepRunning || s.Chat == "" {
 			continue
 		}
-		if qs := questions(s.Chat); len(qs) > 0 {
+		v.Steps[i].Stuck = host.ChatStuck(s.Chat)
+		if qs := host.ChatQuestions(s.Chat); len(qs) > 0 {
 			q := qs[0]
 			v.Steps[i].Question = &QuestionView{
 				Chat: s.Chat, Request: q.Request, Title: q.Title, Kind: q.Kind, Input: q.Input, Since: q.Since,

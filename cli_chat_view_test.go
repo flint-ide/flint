@@ -8,6 +8,7 @@ import (
 
 	as "flint/internal/agentsession"
 	"flint/internal/cli"
+	"flint/internal/progress"
 )
 
 func TestResolveChat(t *testing.T) {
@@ -137,6 +138,11 @@ func TestCLIChatShowAndList(t *testing.T) {
 	var lines []chatLine
 	if err := json.Unmarshal([]byte(res.Stdout), &lines); err != nil || len(lines) != 1 || lines[0].ID != chat || lines[0].Last != 3 || !lines[0].Live {
 		t.Errorf("list --all = %v %+v", err, res)
+	}
+	a.settings.NoticeStuck = true
+	a.watches.start(chat, &turnWatch{shown: progress.Signal{Text: "ran `make` 6 times with the same result"}})
+	if res = run("chat", "list", "--all"); !strings.Contains(res.Stdout, "\n"+chat[:8]+": "+lines[0].Agent+" ran `make` 6 times with the same result\n") {
+		t.Errorf("list does not say that the agent may be stuck: %q", res.Stdout)
 	}
 	res = run("chat", "list", "--json")
 	if err := json.Unmarshal([]byte(res.Stdout), &lines); err != nil || len(lines) != 0 {

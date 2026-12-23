@@ -17,6 +17,7 @@ import (
 	"flint/internal/accounts"
 	"flint/internal/agentsession"
 	"flint/internal/agenttask"
+	"flint/internal/away"
 	"flint/internal/chatimage"
 	"flint/internal/cli/clisock"
 	"flint/internal/config"
@@ -136,6 +137,8 @@ type App struct {
 	chatImages    *chatimage.Store // pictures of agent chats (chat_images.go)
 	usage         *usage.Store     // agent usage per day (usage_state.go)
 	usageChats    usageChats
+	watches       turnWatches      // progress_state.go
+	away          away.List        // the chats the user left (away_state.go)
 	chatPrompts   sync.Map         // chat id to the message its next turn answers (chat_events.go)
 	usageAnnounce sync.WaitGroup   // usageSettled runs, for tests to wait for
 	chatSandboxes chatSandboxes    // the confined chats' views (agents_sandbox.go)

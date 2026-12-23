@@ -106,6 +106,9 @@ type Settings struct {
 	// NotifyOnApproval also notifies when an agent chat waits for the user's
 	// approval; it needs NotifyInBackground.
 	NotifyOnApproval bool `json:"notifyOnApproval"`
+	// NoticeStuck says so when an agent may be stuck: the same command with
+	// the same result again and again, or nothing changed for long.
+	NoticeStuck bool `json:"noticeStuck"`
 	// Keymap overrides command shortcuts: command id → "Mod+Shift+X", or "" to
 	// remove the shortcut. Commands not listed keep their default keys.
 	Keymap map[string]string `json:"keymap"`
@@ -178,6 +181,7 @@ func Default() Settings {
 		}, ShellArgs: []string{}},
 		NotifyInBackground:    true,
 		NotifyOnApproval:      true,
+		NoticeStuck:           true,
 		Keymap:                map[string]string{},
 		WatchExclude:          defaultWatchExclude(),
 		Agents:                map[string]AgentSettings{},

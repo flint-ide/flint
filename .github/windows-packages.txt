@@ -38,6 +38,7 @@ test flint/internal/agentsession/claude
 test flint/internal/agentsession/codex
 skip flint/internal/agentsession/confinetest d tests the OS sandbox, which Windows does not have yet
 test flint/internal/agenttask
+skip flint/internal/away - not yet tried on Windows
 test flint/internal/chatimage
 test flint/internal/cilog
 skip flint/internal/cli b tests assert Unix paths (/home/u/proj)
@@ -97,6 +98,7 @@ skip flint/internal/prfeedback - not yet tried on Windows
 test flint/internal/proctree
 skip flint/internal/profiling - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/prompts - tests not yet run on Windows (candidates for a later widening)
+test flint/internal/progress
 test flint/internal/prtext
 test flint/internal/redact
 test flint/internal/release

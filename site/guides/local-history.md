@@ -4,13 +4,13 @@ Flint keeps earlier versions of your project's files on this computer, so you ca
 
 ## See what a file looked like
 
-Right-click a file in the file tree or the editor's gutter and choose **Show Local History**, or run "Show Local History" from the command palette. The tab lists the versions, newest first, with what made each one:
+Right-click a file in the file tree or in the editor and choose **Show Local History**, or run "Show Local History" from the command palette. The tab lists the versions, newest first, with what made each one:
 
 | Row | Meaning |
 |---|---|
 | You saved it, You renamed the file, Replace in Files, … | Flint wrote the file for you |
-| *Claude* and the chat's title | The agent's own edit tool named this file, and the text it wrote is in it |
-| Changed outside Flint | Anything else: a terminal, another program, a command an agent ran. If a chat was busy in the folder, the row says "while Claude was working", and no more: Flint can't tell the two apart |
+| claude edited it, with the agent task's title | The agent's own edit tool named this file, and the text it wrote is in it |
+| Changed outside Flint | Anything else: a terminal, another program, a command an agent ran. If a chat was busy in the folder, the row says "while claude was working", and no more: Flint can't tell the two apart |
 | Last commit, When Flint opened the folder | The text from before the first change Flint saw |
 
 Below the list, the selected version is on the left and the file as it is now on the right, unsaved edits included. Point at a row to see the time to the second and the size.

@@ -135,7 +135,11 @@ func (g *GitAPI) HeadFile(path string) (git.Revision, error) {
 // Commit commits the given repo-relative paths and returns the new short hash.
 func (g *GitAPI) Commit(dir, message string, paths []string, amend bool) (string, error) {
 	return with(g, dir, gitRemoteTimeout, func(ctx context.Context, r *git.Repo) (string, error) {
-		return r.Commit(ctx, message, paths, amend) // hooks may run for a while
+		short, err := r.Commit(ctx, message, paths, amend) // hooks may run for a while
+		if err == nil {
+			g.app.committed(ctx, r, short)
+		}
+		return short, err
 	})
 }
 

@@ -1,8 +1,11 @@
 package main
 
 import (
+	"context"
+
 	as "flint/internal/agentsession"
 	"flint/internal/feature"
+	"flint/internal/git"
 	"flint/internal/redact"
 )
 
@@ -41,4 +44,12 @@ func (a *App) featureChatEvent(e as.Event) {
 		}
 	}
 	a.features.ChatEvent(ev)
+}
+
+// committed tells the features about a commit Flint made for the user
+// (feature.Instance.Committed): it isn't an agent's.
+func (a *App) committed(ctx context.Context, r *git.Repo, rev string) {
+	if hash, err := r.Resolve(ctx, rev); err == nil {
+		a.features.Committed(r.Root, hash)
+	}
 }

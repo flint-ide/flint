@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { EditorState, Text } from '@codemirror/state'
 import { NOT_COMMITTED, blameLabel, blameTooltip, joinRoot, lineCommits, relativeTo, shortAuthor, type BlameCommit } from './blame'
-import { blameAt, blameGutter, blameMarkers, blameShown, setBlame } from './blameGutter'
+import { blameAt, blameGutter, blameMarkers, blameShown, setBlame, setBlameNotes } from './blameGutter'
 
 const commit = (hash: string, author = 'Ada Lovelace', time = 1_700_000_000): BlameCommit => ({
   hash,
@@ -75,6 +75,17 @@ describe('blameGutter', () => {
     assert.equal(seen.length, 3)
     assert.equal(seen[1], seen[2])
     assert.notEqual(seen[0], seen[1])
+  })
+
+  it('adds notes to the commits shown, keeping their lines', () => {
+    let state = EditorState.create({ doc: 'x\ny\nz', extensions: blameGutter() })
+    const note = setBlameNotes.of((c) => ({ mark: c === b, text: c === b ? 'agent' : '' }))
+    state = state.update({ effects: note }).state
+    assert.equal(blameShown(state), false) // nothing is annotated yet
+    state = state.update({ effects: setBlame.of({ commits: [a, b], ranges, untracked: false, open: () => undefined }) }).state
+    state = state.update({ changes: { from: 1, insert: '\nnew' } }).state
+    state = state.update({ effects: note }).state
+    assert.deepEqual([1, 2, 3, 4].map((n) => blameAt(state, state.doc.line(n).from)), [a, null, b, b])
   })
 
   it('maps annotations through edits and clears them on null', () => {

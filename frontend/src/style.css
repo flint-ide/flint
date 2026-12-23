@@ -2173,6 +2173,18 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
 .cm-blame-entry:hover {
   color: var(--accent);
 }
+/* An agent made the commit (features/agentblame): ✦ at the end of the column. */
+.cm-blame-entry.agent {
+  position: relative;
+  padding-right: 2ch;
+}
+.cm-blame-entry.agent::after {
+  content: "✦";
+  position: absolute;
+  right: 0;
+  font-size: 14px;
+  color: var(--fg-muted);
+}
 .cm-blame-entry.uncommitted {
   color: var(--fg-faint);
   font-style: italic;

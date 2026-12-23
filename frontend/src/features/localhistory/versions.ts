@@ -19,7 +19,7 @@ export function causeLabel(v: { cause: Cause; deleted?: boolean }): { text: stri
     case 'you':
       return { text: YOU[c.what ?? ''] ?? 'You saved it', detail: '' }
     case 'agent':
-      return { text: v.deleted ? `${c.agent} deleted the file` : (c.agent ?? 'An agent'), detail: c.title ?? '' }
+      return { text: v.deleted ? `${c.agent} deleted the file` : `${c.agent ?? 'An agent'} edited it`, detail: c.title ?? '' }
     case 'before':
       if (c.what === 'commit') return { text: 'Last commit', detail: '' }
       return { text: c.what === 'opened' ? 'When Flint opened the folder' : 'Before the first change Flint saw', detail: '' }

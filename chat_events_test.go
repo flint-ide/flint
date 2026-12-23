@@ -101,3 +101,26 @@ func TestLocalHistoryOfTheWindowsWrites(t *testing.T) {
 	}
 	history(filepath.Base(moved), "You: renamed", "You: saved")
 }
+
+// A commit from the Commit panel is told to the features as the user's.
+func TestFeaturesHearFlintsOwnCommits(t *testing.T) {
+	f := newTaskFixture(t)
+	var got []string
+	f.app.features = feature.New([]feature.Module{{ID: "probe", New: func(feature.Host) feature.Instance {
+		return feature.Instance{Committed: func(dir, hash string) { got = append(got, dir, hash) }}
+	}}}, featureHost{f.app})
+	if err := os.WriteFile(filepath.Join(f.repo, "mine.txt"), []byte("mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	g := &GitAPI{app: f.app}
+	if _, err := g.Commit(f.repo, "mine", []string{"mine.txt"}, false); err != nil {
+		t.Fatal(err)
+	}
+	head := strings.TrimSpace(gitT(t, f.repo, "rev-parse", "HEAD"))
+	if len(got) != 2 || got[1] != head {
+		t.Fatalf("heard %q, want the commit %s", got, head)
+	}
+	if _, err := g.Commit(f.repo, "nothing", nil, false); err == nil || len(got) != 2 {
+		t.Errorf("a failed commit: %v, heard %q", err, got)
+	}
+}

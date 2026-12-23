@@ -27,7 +27,7 @@ case "${1:-}" in
 	echo "  flint project list|show|items|add|status|…      projects and their boards"
 	echo "  flint task list|show|new|start|diff|merge|pr|…  agent tasks"
 	echo "  flint chat questions|allow|deny                 permission questions agents wait on"
-	echo "  flint file history|show|restore|deleted         local file history"
+	echo "  flint file history|show|restore|blame|…         local file history, agent blame"
 	echo "  flint devcontainer status|start|rebuild|stop    the folder's dev container"
 	echo
 	echo "A folder named like a command opens with a path: flint ./task"

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"flint/internal/agenttask"
 	"flint/internal/extensions/sandbox"
@@ -444,6 +445,31 @@ func (e *engine) taskRun(taskID string) (feature.TaskRun, bool) {
 		}
 	}
 	return feature.TaskRun{}, false
+}
+
+// chatRun is the run one of whose steps opened the chat, with the gates the
+// user approved in it.
+func (e *engine) chatRun(chat string) (feature.ChatRun, bool) {
+	if chat == "" {
+		return feature.ChatRun{}, false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for i := len(e.runs) - 1; i >= 0; i-- {
+		r := e.runs[i]
+		at := slices.IndexFunc(r.Chats, func(c StepChat) bool { return c.Chat == chat })
+		if at < 0 {
+			continue
+		}
+		run := feature.ChatRun{ID: r.ID, Workflow: r.Workflow, Step: r.stepTitle(r.Chats[at].Step)}
+		for _, l := range r.Log {
+			if strings.HasPrefix(l.Text, approvedLog) {
+				run.Approvals = append(run.Approvals, feature.Approval{Step: r.stepTitle(l.Step), At: l.At})
+			}
+		}
+		return run, true
+	}
+	return feature.ChatRun{}, false
 }
 
 // checkUnconfined is a variable so a test can make the system refuse.

@@ -168,6 +168,12 @@ type Instance struct {
 	// ChatEvent runs for the turns and the tool calls of every agent chat,
 	// in the order of the chat's events; it must return quickly.
 	ChatEvent func(e ChatEvent)
+	// Committed runs after Flint itself made a commit for the user in the
+	// repository of the folder dir (hash is the full one).
+	Committed func(dir, hash string)
+	// ChatRun is the workflow run whose step opened the agent chat; ok is
+	// false when none did. The first feature that knows one answers.
+	ChatRun func(chat string) (run ChatRun, ok bool)
 	// CLI are the feature's commands of the flint command line (package
 	// cli): each calls the functions the feature's bound API calls, and says
 	// whether it reads or acts.
@@ -220,6 +226,22 @@ type ChatEvent struct {
 	// Prompt is, for the start of a turn, the message it answers.
 	Prompt string
 	Event  agentsession.Event
+}
+
+// ChatRun is the workflow run whose step opened an agent chat (Host.ChatRun).
+type ChatRun struct {
+	// ID is the run's id, Workflow the workflow's name, Step the title of
+	// the step that opened the chat.
+	ID, Workflow, Step string
+	// Approvals are the user's approvals of the run so far, oldest first.
+	Approvals []Approval
+}
+
+// Approval is a gate of a workflow run the user approved.
+type Approval struct {
+	// Step is the gate's title, At when (unix seconds).
+	Step string
+	At   int64
 }
 
 // ChatTask is an agent task of a ChatEvent.
@@ -339,6 +361,9 @@ type Host interface {
 	// "tasks:changed" and every feature's TasksChanged hook runs. It must
 	// not be called with a lock the hooks take.
 	TasksChanged()
+	// ChatRun is the workflow run whose step opened the agent chat
+	// (Instance.ChatRun), ok false when none did or Flint no longer has it.
+	ChatRun(chat string) (run ChatRun, ok bool)
 	// LoadState decodes the feature's state.json key into v (left as is when
 	// the key is absent); SaveState replaces it. Keys must be in Module.State.
 	LoadState(key string, v any) error
@@ -1094,6 +1119,34 @@ func (s *Set) ChatEvent(e ChatEvent) {
 			p.ChatEvent(e)
 		}
 	}
+}
+
+// Committed runs the Committed hooks.
+func (s *Set) Committed(dir, hash string) {
+	if s == nil {
+		return
+	}
+	for _, p := range s.parts {
+		if p.Committed != nil {
+			p.Committed(dir, hash)
+		}
+	}
+}
+
+// ChatRun is the workflow run whose step opened the chat (Instance.ChatRun).
+func (s *Set) ChatRun(chat string) (ChatRun, bool) {
+	if s == nil {
+		return ChatRun{}, false
+	}
+	for _, p := range s.parts {
+		if p.ChatRun == nil {
+			continue
+		}
+		if run, ok := p.ChatRun(chat); ok {
+			return run, true
+		}
+	}
+	return ChatRun{}, false
 }
 
 // TasksChanged runs the TasksChanged hooks.

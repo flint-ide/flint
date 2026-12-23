@@ -63,7 +63,7 @@ The full reference, with every detail and all keyboard shortcuts, is in [docs/FE
 - `⌘I` *Edit with Agent* on the selection, optional ghost-text completions from a local model (Ollama or any OpenAI-compatible server), and a Vim mode
 
 **Git and GitHub**
-- IntelliJ-style Commit panel, side-by-side diffs, gutter markers, blame, file history, stash, branches and worktrees
+- IntelliJ-style Commit panel, side-by-side diffs, gutter markers, blame that also names the agent chat behind a commit, file history, stash, branches and worktrees
 - Pull request review with your GitHub account (Sign in with GitHub, or the GitHub CLI's token in one click; GitHub Enterprise too): PR list with CI and review state, inline comment threads in the diff, replies, resolve, and submitting reviews
 
 **Run, debug, test and profile**

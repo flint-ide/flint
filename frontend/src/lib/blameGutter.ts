@@ -10,21 +10,34 @@ export interface BlameAnnotations {
   open: (commit: BlameCommit) => void
 }
 
+/** What is known about who really made a commit (features/agentblame): a mark in the column and more hover text. */
+export type BlameNote = (commit: BlameCommit) => { mark: boolean; text: string }
+
+/** Adds notes to the annotations shown; they arrive after them. */
+export const setBlameNotes = StateEffect.define<BlameNote>()
+
 /** Shows annotations for the current document (null hides the column). */
 export const setBlame = StateEffect.define<BlameAnnotations | null>()
 
+const NO_NOTE = { mark: false, text: '' }
+
 class BlameMarker extends GutterMarker {
-  constructor(readonly commit: BlameCommit) {
+  constructor(
+    readonly commit: BlameCommit,
+    readonly note = NO_NOTE,
+  ) {
     super()
   }
   eq(other: BlameMarker) {
-    return other.commit === this.commit
+    return other.commit === this.commit && other.note === this.note
   }
   toDOM() {
     const el = document.createElement('span')
     el.className = this.commit.uncommitted ? 'cm-blame-entry uncommitted' : 'cm-blame-entry'
     el.textContent = blameLabel(this.commit)
     el.title = blameTooltip(this.commit)
+    if (this.note.text) el.title += `\n\n${this.note.text}`
+    if (this.note.mark) el.classList.add('agent')
     return el
   }
 }
@@ -43,6 +56,19 @@ export function blameMarkers(doc: Text, a: Omit<BlameAnnotations, 'open'>): Rang
   return RangeSet.of(ranges)
 }
 
+/** The same markers, each with its commit's note. */
+function withNotes(markers: RangeSet<BlameMarker>, note: BlameNote): RangeSet<BlameMarker> {
+  const noted = new Map<BlameCommit, BlameMarker>()
+  const ranges = []
+  for (const at = markers.iter(); at.value; at.next()) {
+    const c = at.value.commit
+    let m = noted.get(c)
+    if (!m) noted.set(c, (m = new BlameMarker(c, note(c))))
+    ranges.push(m.range(at.from))
+  }
+  return RangeSet.of(ranges)
+}
+
 interface BlameState {
   markers: RangeSet<BlameMarker>
   open: (commit: BlameCommit) => void
@@ -53,6 +79,7 @@ const blameField = StateField.define<BlameState | null>({
   update(value, tr) {
     for (const e of tr.effects) {
       if (e.is(setBlame)) return e.value ? { markers: blameMarkers(tr.state.doc, e.value), open: e.value.open } : null
+      if (e.is(setBlameNotes) && value) return { ...value, markers: withNotes(value.markers.map(tr.changes), e.value) }
     }
     // Edits shift annotations with their lines; new lines stay blank until the next blame.
     return value && tr.docChanged ? { ...value, markers: value.markers.map(tr.changes) } : value

@@ -17,6 +17,7 @@ Most of Flint's data lives in:
 | `connections.json` | Database connection profiles: host, port, user, default database, TLS and read-only options, or the path of a SQLite file. No passwords. A one-time `connections.json.native-backup` appears next to it when Flint moves old native ClickHouse connections to HTTP. |
 | `sessions/` | One file per folder you open in a window: open tabs, terminals, agent conversations, attached folders, the selected run configuration and breakpoints. |
 | `scratch/` | Scratchpads: SQL consoles and notes, with the connection and database each console uses. |
+| `agent-commits/` | [Which agent chat made which commit](../guides/git-and-github.md#which-agent-made-a-commit), one file per repository: the commit, the chat, its task or workflow step, and the prompt with recognized secrets removed. Cleared with **Forget all…** in **Settings ▸ Agents**; safe to delete. |
 | `file-history/` | [Local history](../guides/local-history.md): the earlier texts of files in the folders you opened (`blobs/`, compressed, each text once) and one list of versions per file (`files/`), which names its path. Bounded by the [`localHistory`](settings.md#localhistory) setting. Cleared in **Settings ▸ Local History**; safe to delete while Flint is closed. |
 | `history/` | Query history, one file per database connection. |
 | `devcontainer/` | While a [dev container](../guides/dev-containers.md) is in use: the environment variables a shell in it has, one private file per project, for the commands Flint runs there. Deleted when the container stops. |

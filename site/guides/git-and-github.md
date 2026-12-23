@@ -59,6 +59,16 @@ Checkouts and commits you make in a terminal refresh the UI, because Flint watch
 
 "Close Annotations" hides the column.
 
+### Which agent made a commit
+
+Agents commit under your name. When Flint sees an agent's chat make a commit, blame marks its lines with ✦, and the tooltip says which agent it was, for which [agent task](ai-agents.md#agent-tasks-agents-in-parallel) or [workflow](workflows.md) step, when you approved the run, and the start of the prompt. Right-click the gutter to open the chat or the workflow run, or to copy the prompt.
+
+- Flint records only a commit made while a command of the agent ran in that folder, and never reads it from the author or the message. No mark means Flint has no record, not that a person wrote the line.
+- After a rebase or a cherry-pick the commit is recognized by its change ("Same change as …"). A squash of several commits, and a rebase with conflicts, lose it.
+- The records stay on this computer, with recognized secrets removed from the prompts. Your commits are not changed. Switch it off or choose **Forget all…** in **Settings ▸ Agents**.
+
+In a terminal: `flint file blame <path>` and `flint file prompt <path> <line>` ([Command line](../reference/cli.md#files)).
+
 ## File history
 
 **Show History** (file tree context menu, or "Show File History" in the palette) opens the file's commits in a tab, following renames. Select a commit to see its diff below the list, or use **Compare with current**.

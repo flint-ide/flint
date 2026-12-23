@@ -41,6 +41,7 @@ The GitHub account pull requests and CI use ([Signing in](git-and-github.md#sign
 ## Agents
 
 - **Default agent**: the agent used for new chats, generated commit messages and conflict resolution. Agents that aren't installed are marked. When none is chosen, Flint uses the first installed agent.
+- **Remember which agent made a commit**: git blame marks [commits Flint saw an agent make](git-and-github.md#which-agent-made-a-commit). **Forget all…** deletes the records.
 - **Claude Code** and **Codex**, each with:
   - **Path**: the executable. Empty looks the agent up on your login shell's `PATH`; otherwise a command name or an absolute path.
   - **Model**: empty uses the CLI's default; for Claude Code an alias such as `sonnet` or `opus`, or a full model name.

@@ -13,7 +13,7 @@ describe('local history', () => {
     }
     assert.equal(label({ kind: 'you', what: 'save' }), 'You saved it')
     assert.equal(label({ kind: 'you', what: 'restore' }), 'You restored it')
-    assert.equal(label({ kind: 'agent', agent: 'Claude', title: 'Fix the parser' }), 'Claude · Fix the parser')
+    assert.equal(label({ kind: 'agent', agent: 'Claude', title: 'Fix the parser' }), 'Claude edited it · Fix the parser')
     assert.equal(label({ kind: 'agent', agent: 'Claude' }, true), 'Claude deleted the file')
     assert.equal(label({ kind: 'before', what: 'commit' }), 'Last commit')
     assert.equal(label({ kind: 'outside' }), 'Changed outside Flint')

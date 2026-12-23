@@ -66,6 +66,7 @@ skip flint/internal/extensions/sources - tests not yet run on Windows (candidate
 test flint/internal/extensions/vars
 test flint/internal/feature
 test flint/internal/feature/featuretest
+skip flint/internal/features/agentblame - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/features/database - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/features/devcontainer - dev containers are not offered on Windows yet; tests drive fake docker scripts written for sh
 skip flint/internal/features/extensions - tests not yet run on Windows (candidates for a later widening)

@@ -50,6 +50,7 @@ Flint looks for a newer release and can download signed updates on supported mac
 - **HTTP client** headers and variable values are never written to the log. Responses and cookies stay in memory.
 - **Terminal sessions** are saved with recognized credentials removed from the output.
 - Settings, connections, query history, sessions, local file history and the log are readable only by your user.
+- **Prompts** Flint keeps to show [which agent made a commit](../guides/git-and-github.md#which-agent-made-a-commit) have recognized secrets removed, stay on this computer, and Flint gives them to no agent.
 - **Local file history** leaves out files whose names say they hold credentials and files git ignores. A credential in an ordinary source file is in its earlier versions until they expire or you clear them ([Local history](../guides/local-history.md)).
 
 ## Redaction

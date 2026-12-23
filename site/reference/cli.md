@@ -214,7 +214,7 @@ flint chat deny 7c1e0a92 toolu_01
 
 ## Files
 
-The versions of [local history](../guides/local-history.md). The file must be in a folder open in Flint.
+The versions of [local history](../guides/local-history.md), and blame with the agents behind the commits. The file must be in a folder open in Flint.
 
 | Command | | What it does |
 |---|---|---|
@@ -222,6 +222,8 @@ The versions of [local history](../guides/local-history.md). The file must be in
 | `flint file show <path> <version>` | reads | Prints a version. Without `--json` control characters are left out. |
 | `flint file restore <path> <version>` | acts | Writes a version back to disk, also of a deleted file; the text it replaces becomes a version first. An open tab with unsaved edits keeps them and says that the file changed on disk. |
 | `flint file deleted` | reads, folder | Lists the deleted files `file restore` can bring back. |
+| `flint file blame <path> [<line>]` | reads | Git blame of the file on disk, with the [agent that made the commit](../guides/git-and-github.md#which-agent-made-a-commit) where Flint recorded one. |
+| `flint file prompt <path> <line>` | | The prompt the agent was answering when it committed that line. Only a person in a terminal. |
 | `flint file clear` | your decision | Deletes the local history of every file, after Flint asked you in its own dialog. |
 
 `<version>` is the id `flint file history` prints.

@@ -72,6 +72,7 @@ type Host struct {
 	// tasksChanged counts TasksChanged calls.
 	taskWorkflow func(context.Context, feature.NewAgentTask) (feature.PlannedWorkflow, error)
 	taskRun      func(string) (feature.TaskRun, bool)
+	chatRuns     map[string]feature.ChatRun // SetChatRun
 	tasksChanged int
 	// workflowCheck answers CheckTaskWorkflow (SetTaskWorkflowCheck);
 	// folderProjects answers FolderProjects (SetFolderProjects).
@@ -301,6 +302,24 @@ func (h *Host) TasksChanged() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.tasksChanged++
+}
+
+// ChatRun answers with the run SetChatRun gave the chat.
+func (h *Host) ChatRun(chat string) (feature.ChatRun, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	run, ok := h.chatRuns[chat]
+	return run, ok
+}
+
+// SetChatRun makes a step of run the one that opened the chat.
+func (h *Host) SetChatRun(chat string, run feature.ChatRun) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.chatRuns == nil {
+		h.chatRuns = map[string]feature.ChatRun{}
+	}
+	h.chatRuns[chat] = run
 }
 
 // TasksChangedCount is how many times TasksChanged was called.

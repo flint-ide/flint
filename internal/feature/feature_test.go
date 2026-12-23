@@ -220,6 +220,8 @@ func TestFileAndChatHooks(t *testing.T) {
 				return func() { got = append(got, "after") }
 			},
 			ChatEvent: func(e ChatEvent) { got = append(got, "chat "+e.Chat) },
+			Committed: func(dir, hash string) { got = append(got, "commit "+dir+" "+hash) },
+			ChatRun:   func(chat string) (ChatRun, bool) { return ChatRun{ID: "r1"}, chat == "c1" },
 		},
 		{FileWrites: func([]FileWrite) func() { return nil }},
 	}}
@@ -229,11 +231,22 @@ func TestFileAndChatHooks(t *testing.T) {
 	done()
 	s.FileWrites()()
 	s.ChatEvent(ChatEvent{Chat: "c1"})
-	if want := []string{"/p:/p/a,/p/b", "before save", "write", "after", "chat c1"}; !slices.Equal(got, want) {
+	s.Committed("/p", "abc")
+	if want := []string{"/p:/p/a,/p/b", "before save", "write", "after", "chat c1", "commit /p abc"}; !slices.Equal(got, want) {
 		t.Errorf("hooks ran as %q, want %q", got, want)
+	}
+	if run, ok := s.ChatRun("c1"); !ok || run.ID != "r1" {
+		t.Errorf("ChatRun = %+v, %v", run, ok)
+	}
+	if _, ok := s.ChatRun("c2"); ok {
+		t.Error("a chat of no run has one")
 	}
 	// Without features there is nothing to run.
 	var none *Set
+	none.Committed("/p", "abc")
+	if _, ok := none.ChatRun("c1"); ok {
+		t.Error("a run without features")
+	}
 	none.FilesChanged("/p", nil)
 	none.FileWrites(FileWrite{Path: "/p/a"})()
 	none.ChatEvent(ChatEvent{})

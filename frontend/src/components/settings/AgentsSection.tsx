@@ -18,6 +18,7 @@ import { agentOption, DEFAULT_TIERS, MODEL_TIERS, type ModelTier } from '../../l
 import { AgentDefsSection } from './AgentDefsSection'
 import { NotificationsSection } from './NotificationsSection'
 import { Button } from '@flint-ide/ui'
+import { AgentBlameRows } from '../../features/agentblame/AgentBlameRows'
 
 // The agent CLIs Flint drives (Go: agent.known).
 const AGENTS = [
@@ -55,6 +56,7 @@ export function AgentsSection() {
           />
         )}
       </Row>
+      <AgentBlameRows />
       {AGENTS.map((a) => (
         <AgentRows key={a.id} id={a.id} label={a.label} modelHint={a.modelHint} />
       ))}

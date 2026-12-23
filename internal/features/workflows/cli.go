@@ -310,7 +310,7 @@ func gateChecks(steps []StepView) string {
 	var b strings.Builder
 	for _, s := range steps {
 		for _, c := range s.Checks {
-			fmt.Fprintf(&b, "\n%s: Flint sends %s", s.Title, c)
+			fmt.Fprintf(&b, "\n%s: Flint checks %s", s.Title, c)
 		}
 	}
 	if b.Len() > 0 {

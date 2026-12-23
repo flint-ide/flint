@@ -816,7 +816,7 @@ export const consentText = (sandbox: string, allowed: boolean): string => (sandb
 
 /**
  * What the script steps of a workflow run, before the run starts: one line per script step and per server of a gate, one per
- * request Flint sends at a gate, then the sandbox. null when there is none. A command Go could not resolve shows its problem instead; Go decides
+ * request and query Flint makes at a gate, then the sandbox. null when there is none. A command Go could not resolve shows its problem instead; Go decides
  * whether the run may start.
  */
 export function scriptNotice(steps: readonly Pick<StepInfo, 'id' | 'title' | 'kind' | 'run' | 'command' | 'commandProblem' | 'checks' | 'server'>[], sandbox: string): ScriptNotice | null {

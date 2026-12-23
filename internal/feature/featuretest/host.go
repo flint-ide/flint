@@ -77,6 +77,8 @@ type Host struct {
 	// folderProjects answers FolderProjects (SetFolderProjects).
 	workflowCheck  func(context.Context, feature.NewAgentTask) error
 	folderProjects func(context.Context, string) feature.FolderProjects
+	// readSQL answers ReadSQL (SetReadSQL).
+	readSQL func(ctx context.Context, connection, sql string) (feature.SQLResult, error)
 
 	// The workflow steps part: the StartStepChat calls, the scripted chat
 	// results and outputs, the tasks' latest chats, the stopped chats, and
@@ -372,6 +374,24 @@ func (h *Host) FolderProjects(ctx context.Context, dir string) feature.FolderPro
 		return feature.FolderProjects{}
 	}
 	return fn(ctx, dir)
+}
+
+// SetReadSQL makes ReadSQL answer with fn; nil: no feature has connections.
+func (h *Host) SetReadSQL(fn func(ctx context.Context, connection, sql string) (feature.SQLResult, error)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.readSQL = fn
+}
+
+// ReadSQL answers as SetReadSQL says (outside the lock).
+func (h *Host) ReadSQL(ctx context.Context, connection, sql string) (feature.SQLResult, error) {
+	h.mu.Lock()
+	fn := h.readSQL
+	h.mu.Unlock()
+	if fn == nil {
+		return feature.SQLResult{}, errors.New("the Databases feature is switched off in Settings ▸ Features")
+	}
+	return fn(ctx, connection, sql)
 }
 
 // withRuns fills in the tasks' runs (outside the lock: fn may call the host).

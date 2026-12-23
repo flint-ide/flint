@@ -3,12 +3,15 @@ package workflows
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -54,7 +57,7 @@ type CheckResult struct {
 	Asks bool `json:"asks,omitempty"`
 	// Answer is the start of what came back, without credentials.
 	Answer string `json:"answer,omitempty"`
-	// Served: the answer came from the server Flint started on this code.
+	// Served: the answer of a request came from the server Flint started on this code.
 	Served bool `json:"served,omitempty"`
 	// Code is the code of the worktree while the checks were made.
 	Code *CodeState `json:"code,omitempty"`
@@ -75,6 +78,7 @@ type checkPlan struct {
 	// why says that nothing can be.
 	sum, text, why string
 	request        httpfile.Prepared
+	sql            string
 }
 
 // asks reports whether the plan needs the user's yes first.
@@ -101,6 +105,12 @@ func (e *engine) planCheck(ctx context.Context, st Step, c Check, checkout, work
 		return fail(c.File + " is not committed")
 	case file.Binary:
 		return fail(c.File + " is not text")
+	}
+	if c.Kind == checkQuery {
+		hash := sha256.Sum256([]byte(file.Content))
+		p.sql, p.sum = file.Content, hex.EncodeToString(hash[:])
+		p.text = "Query on " + c.On + "\n" + redact.Secrets(textsafe.Plain(strings.TrimSpace(file.Content)))
+		return p
 	}
 	at := filepath.Join(checkout, filepath.FromSlash(c.File))
 	p.request, p.sum, err = httpfile.PrepareNamed(httpfile.Target{Path: at, Text: file.Content, Env: st.Environment}, c.Name, time.Now)
@@ -250,7 +260,7 @@ func (e *engine) makeChecks(ctx context.Context, r Run, plans []checkPlan, out [
 			out[i].Asks = true
 		default:
 			ready = append(ready, i)
-			if addr := p.request.LocalAddr(); addr != "" && r.Steps[r.Current].Server != "" {
+			if addr := p.request.LocalAddr(); p.Kind == checkRequest && addr != "" && r.Steps[r.Current].Server != "" {
 				served = append(served, i)
 				if !slices.Contains(addrs, addr) {
 					addrs = append(addrs, addr)
@@ -269,6 +279,10 @@ func (e *engine) makeChecks(ctx context.Context, r Run, plans []checkPlan, out [
 		}
 	}
 	for _, i := range ready {
+		if plans[i].Kind == checkQuery {
+			out[i].Why, out[i].Answer = e.query(ctx, plans[i])
+			continue
+		}
 		out[i].Why, out[i].Answer = e.probe(ctx, plans[i])
 		if slices.Contains(served, i) {
 			if srv.ended() {
@@ -294,6 +308,40 @@ func (e *engine) probe(ctx context.Context, p checkPlan) (why, answer string) {
 	// Redacted before it is cut to its size, so no credential is cut in two.
 	answer = redact.Secrets(p.request.Hide(textsafe.Plain(a.Excerpt(4 * maxAnswer))))
 	return cli.Cut(p.unmet(a), maxCheckWhy), cut(answer, maxAnswer-len("…"))
+}
+
+// maxAnswerRows bounds the rows an answer keeps: what they hold may be other
+// people's data, and the run is stored.
+const maxAnswerRows = 5
+
+// query runs one query and says what of its rows does not hold.
+func (e *engine) query(ctx context.Context, p checkPlan) (why, answer string) {
+	res, err := e.host.ReadSQL(ctx, p.On, p.sql)
+	if err != nil {
+		return cli.Cut(oneLine(textsafe.Plain(redact.Secrets(err.Error()))), maxCheckWhy), ""
+	}
+	var b strings.Builder
+	b.WriteString(rowsText(Expectation{Op: opIs, Value: strconv.Itoa(len(res.Rows))}))
+	if res.More {
+		b.WriteString(" and more")
+	}
+	if len(res.Rows) > maxAnswerRows {
+		fmt.Fprintf(&b, ", the first %d:", maxAnswerRows)
+	}
+	b.WriteString("\n" + rowText(res.Columns))
+	for _, row := range res.Rows[:min(len(res.Rows), maxAnswerRows)] {
+		b.WriteString("\n" + rowText(row))
+	}
+	return cli.Cut(p.unmetRows(res), maxCheckWhy), cut(redact.Secrets(b.String()), maxAnswer-len("…"))
+}
+
+// rowText is one line of a table: its cells, each on one line and cut.
+func rowText(cells []string) string {
+	out := make([]string, len(cells))
+	for i, c := range cells {
+		out[i] = cut(oneLine(textsafe.Plain(c)), gateName)
+	}
+	return strings.Join(out, " | ")
 }
 
 // ---- the server ----
@@ -392,8 +440,8 @@ func accepts(ctx context.Context, addr string) bool {
 
 // ---- again, on the user's word ----
 
-// askChecks is what the user is asked before p's requests are sent, and
-// their sums.
+// askChecks is what the user is asked before the plans that need it are made,
+// and their sums.
 func askChecks(plans []checkPlan) (message string, sums []string) {
 	var b strings.Builder
 	for _, p := range plans {
@@ -405,7 +453,7 @@ func askChecks(plans []checkPlan) (message string, sums []string) {
 	if len(sums) == 0 {
 		return "", nil
 	}
-	return "This run added or changed what Flint would send:\n\n" + b.String() + "Flint sends it from this computer, outside the sandbox.", sums
+	return "This run added or changed what Flint would ask:\n\n" + b.String() + "Flint asks it from this computer, outside the sandbox.", sums
 }
 
 // atChecks is the run id at a gate with checks, and what they would do now.
@@ -436,7 +484,7 @@ func (a *API) CheckGate(id string) error {
 		return err
 	}
 	message, sums := askChecks(plans)
-	if len(sums) > 0 && !a.host.Confirm("Send these requests?", message, "Send") {
+	if len(sums) > 0 && !a.host.Confirm("Make these checks?", message, "Check") {
 		sums = nil
 	}
 	if !a.engine.startChecks(r, sums) {

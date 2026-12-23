@@ -120,7 +120,7 @@ func TestCLIRunEvidence(t *testing.T) {
 	commitAll(c.run, "changed")
 	c.atTheGate(namesCheck)
 	f := startCLIFixture(t, &cliFixture{fixture: c.fixture})
-	if out, _, _ := f.flint("", "run", "show", c.id); !strings.Contains(out, "[missing] 1. 429 after 100\n      Not sent: this run added or changed it") || strings.Contains(out, "\nChecks:") {
+	if out, _, _ := f.flint("", "run", "show", c.id); !strings.Contains(out, "[missing] 1. 429 after 100\n      Not made: this run added or changed it") || strings.Contains(out, "\nChecks:") {
 		t.Errorf("run show:\n%s", out)
 	}
 	f.decline.Store(true)

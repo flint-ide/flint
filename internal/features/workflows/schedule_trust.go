@@ -93,7 +93,7 @@ func (a *API) fingerprint(sc Schedule) (string, error) {
 			field(append([]string{"step-repos", st.Repo}, st.Repos...)...)
 		}
 		for _, c := range st.Checks {
-			field("check", c.Kind, c.File, c.Name, c.expects(), st.Environment, a.checkSum(repo.Root, st, c))
+			field("check", c.Kind, c.where(), c.expects(), st.Environment, a.checkSum(repo.Root, st, c))
 		}
 		if st.runs() == "" {
 			continue

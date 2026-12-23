@@ -24,7 +24,7 @@ export interface GateEvidenceInfo {
   answer: string
 }
 
-/** One check a gate declares (Go: GateCheck): a request Flint sends itself, and what came back. */
+/** One check a gate declares (Go: GateCheck): a request or a query Flint makes itself, and what came back. */
 export interface GateCheckInfo {
   id: string
   title: string

@@ -80,7 +80,7 @@ Agent steps are asked, when the run has criteria and a gate comes after them; th
 
 ## Checks at the gate
 
-A script proves what its author wrote into it. Some things are easier to ask than to script: does the server answer 429? A **check** is such a question, declared in the workflow file on the gate and asked by Flint itself when a run gets there:
+A script proves what its author wrote into it. Some things are easier to ask than to script: does the server answer 429, has the migration left orphans? A **check** is such a question, declared in the workflow file on the gate and asked by Flint itself when a run gets there:
 
 ```markdown
 ## Approve
@@ -88,13 +88,14 @@ type: gate
 server: dev server
 environment: dev
 request: api/limits.http#Over the limit expects 429, header Retry-After, json error.code is limit
+query: checks/orphans.sql on Local replica expects no rows
 ```
 
 ### Where it is declared, and why there
 
 In the workflow file, on the gate, next to the script steps. A request can change data, and it leaves the sandbox, so it needs a person's word before it is sent. The workflow file already is that word: a person wrote it, it is read from the checkout and copied into the run at the start, and **Run Workflow…**, an agent's `start_workflow` and a schedule's fingerprint all say what is in it. The other two places were turned down: an agent's `EVIDENCE` line would let the agent decide what Flint sends, and an acceptance criterion is prose for people.
 
-An agent only names a check, `EVIDENCE 1: check over-the-limit` (the request's name as a slug; the prompt lists them). A check no criterion names is shown under the criteria in a list of its own, so a gate can have checks without a work item having criteria.
+An agent only names a check, `EVIDENCE 1: check over-the-limit` (the request's or the query file's name as a slug; the prompt lists them). A check no criterion names is shown under the criteria in a list of its own, so a gate can have checks without a work item having criteria.
 
 ### `request`: an HTTP response
 
@@ -111,12 +112,20 @@ A value with a comma or with spaces at its ends goes in double quotes. There are
 
 `environment` is the environment of `http-client.env.json` the requests are sent with. `server` is a run configuration that Flint starts for the requests and stops after them.
 
+### `query`: the rows of a database
+
+`query: <file.sql> on <connection> expects …` runs the one statement of a committed `.sql` file on a connection saved in Flint, by its name, and expects one or more of `no rows`, `<n> rows`, `at least <n> rows` (up to 500) and `<column> is <value>` in the first row (`NULL` for none).
+
+It is the agents' `run_sql_query` with a person's statement, so today's rules for that tool decide, and Flint adds none that is weaker: **Run SQL queries** in Settings ▸ Agent Context is on (it is off by default), the connection is in **read-only** mode, the statement is one that reads, 60 seconds, 500 rows, and it is recorded in the connection's history. The hook is `Host.ReadSQL`, which the Databases feature answers; workflows never see a connection or a password. A refusal is the reason shown at the gate.
+
+A query that gives what was expected is *checked by Flint*, with the words "that is what it holds, not what put it there": Flint asked the database, but which code filled it, it cannot know. The run keeps the number of rows and the first 5, redacted. Rows are other people's data more often than an HTTP answer is, so there are no more.
+
 ### What is sent without asking
 
-**The committed version, if it is the one the person had when the run started.** The request is read from the last commit of the run's worktree, since that is what would be merged. When the run starts, Flint takes a fingerprint of it as committed in the checkout: method, URL, headers, body, directives, the file's variables above it, and the scheme and host it goes to. At the gate:
+**The committed version, if it is the one the person had when the run started.** The request is read from the last commit of the run's worktree, since that is what would be merged. When the run starts, Flint takes a fingerprint of it as committed in the checkout: method, URL, headers, body, directives, the file's variables above it, and the scheme and host it goes to; of a query, the file's text. At the gate:
 
-- The same fingerprint: Flint sends it, whatever its method and host. The person declared it, and no agent of this run touched it.
-- Another one, or none because the run added the request: **not sent**. The row says so, and **Check again…** asks in a native dialog that shows the request with its variables unfilled and credentials left out. The yes is for that fingerprint and that one time; if the file changes while the question is open, nothing is sent.
+- The same fingerprint: Flint makes the check, whatever the request's method and host. The person declared it, and no agent of this run touched it.
+- Another one, or none because the run added the file: **not made**. The row says so, and **Check again…** asks in a native dialog that shows the query, or the request with its variables unfilled, with credentials left out. The yes is for that fingerprint and that one time; if the file changes while the question is open, nothing is sent.
 
 The fingerprint of the start is stored with the run rather than read from the base branch later, because an agent can move branches. Values from an environment are not part of it, so a new token does not ask; another host does.
 
@@ -176,7 +185,7 @@ The code: `criteria.go` (the list), `evidence.go` (the lines, the prompt section
 
 ## Left out
 
-More than one piece of evidence per criterion; a reviewer that judges whether the evidence fits; screenshots and queries as kinds of their own (a script that writes one as an artifact works today); a check on a step other than a gate, and one that stops the run or sends the work back by itself (that is what a script step does); criteria in the front matter or on the project's board; the list in the dialog of `flint run approve`, in the waiting command, in the agents' `get_workflow_runs`, and after the gate was passed.
+More than one piece of evidence per criterion; a reviewer that judges whether the evidence fits; screenshots as a kind of their own (a script that writes one as an artifact works today); parameters for a query, and comparing two results; a check on a step other than a gate, and one that stops the run or sends the work back by itself (that is what a script step does); criteria in the front matter or on the project's board; the list in the dialog of `flint run approve`, in the waiting command, in the agents' `get_workflow_runs`, and after the gate was passed.
 
 ## The built-in workflows' Test step
 

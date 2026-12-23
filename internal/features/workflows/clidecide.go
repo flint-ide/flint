@@ -50,7 +50,7 @@ func (a *API) humanCommand(path, summary, help string, d decision, fn func(id st
 func (a *API) checkGateCommand() cli.Command {
 	return cli.Command{
 		Path: "run evidence", Summary: "Make the checks of the approval the run waits at again", Kind: cli.Acts, Args: []cli.Arg{{Name: "run", Max: 64}},
-		Help:  "Sends the gate's requests once more and shows the run. Only you can: agents cannot run this command.",
+		Help:  "Sends the approval's requests and runs its queries once more, and shows the run. Only you can: agents cannot run this command.",
 		Human: true, Waits: true,
 		Ask: func(_ context.Context, c *cli.Call) (cli.Question, error) {
 			r, plans, err := a.atChecks(c.Arg(0))
@@ -59,7 +59,7 @@ func (a *API) checkGateCommand() cli.Command {
 			}
 			message, sums := askChecks(plans)
 			if message == "" {
-				message = "Flint sends the requests of this approval again."
+				message = "Flint asks what this approval checks again."
 			}
 			return cli.Question{
 				Title: "Make the checks again?", OK: "Check",

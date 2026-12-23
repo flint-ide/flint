@@ -85,8 +85,8 @@ type Step struct {
 	Repos []string `json:"repos,omitempty"`
 	Repo  string   `json:"repo,omitempty"`
 	// Checks are what Flint asks itself when the run reaches this gate
-	// (checks.go). Server is the run configuration that serves their
-	// requests, by name ("": one that runs already), Environment the HTTP
+	// (checks.go). Server is the run configuration that serves the
+	// requests of them, by name ("": one that runs already), Environment the HTTP
 	// environment they are sent with ("": none).
 	Checks      []Check `json:"checks,omitempty"`
 	Server      string  `json:"server,omitempty"`
@@ -119,7 +119,7 @@ type Workflow struct {
 }
 
 var (
-	stepKeys = []string{"type", "agent", "run", "on-fail", "workflow", "parallel", "artifacts", "if", "model", "repos", "repo", "request", "server", "environment"}
+	stepKeys = []string{"type", "agent", "run", "on-fail", "workflow", "parallel", "artifacts", "if", "model", "repos", "repo", "request", "query", "server", "environment"}
 	keyLine  = regexp.MustCompile(`^([A-Za-z][A-Za-z-]*):(.*)$`)
 )
 
@@ -281,7 +281,7 @@ func (s *Step) set(key, value string) error {
 		return s.setNew(key, value)
 	case "repos", "repo":
 		return s.setRepos(key, value)
-	case "request", "server", "environment":
+	case "request", "query", "server", "environment":
 		return s.setCheck(key, value)
 	}
 	return nil

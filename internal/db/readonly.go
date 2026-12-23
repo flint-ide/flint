@@ -178,20 +178,23 @@ func RenderResult(res *QueryResult) string {
 
 var cellEscapes = strings.NewReplacer("\\", `\\`, "\t", `\t`, "\n", `\n`, "\r", `\r`)
 
-func renderCell(v any) string {
-	var s string
+// CellText is one value of a result as text, NULL for none.
+func CellText(v any) string {
 	switch x := v.(type) {
 	case nil:
 		return "NULL"
 	case string:
-		s = x
+		return x
 	default:
 		if data, err := json.Marshal(x); err == nil {
-			s = string(data)
-		} else {
-			s = fmt.Sprint(x)
+			return string(data)
 		}
+		return fmt.Sprint(x)
 	}
+}
+
+func renderCell(v any) string {
+	s := CellText(v)
 	if len(s) > maxRenderedCell {
 		s = cutText(s, maxRenderedCell) + "…"
 	}

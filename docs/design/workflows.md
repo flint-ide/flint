@@ -60,6 +60,7 @@ A step starts at a `## Title` line. The lines right after it, up to the first em
 | `repos` | the repositories an `agent` or `review` step works in, comma-separated names, in a run across several ([The file: `repos` and `repo`](#the-file-repos-and-repo)) |
 | `repo` | the repository a `script` step runs in; required when the run has several ([The file: `repos` and `repo`](#the-file-repos-and-repo)) |
 | `request` | a request Flint sends itself at a `gate`, and what it expects; may stand several times ([Checks at the gate](evidence.md#checks-at-the-gate)) |
+| `query` | the same for a query of a `.sql` file on a read-only connection |
 | `server`, `environment` | the run configuration that serves a `gate`'s requests, and the HTTP environment they use |
 
 | Type | What happens | Passes when |

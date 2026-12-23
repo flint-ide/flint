@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"flint/internal/feature"
 	"flint/internal/httpfile"
 )
 
@@ -70,6 +71,85 @@ func TestParseChecksRefuses(t *testing.T) {
 	} {
 		if _, err := Parse("ship", []byte(c.file)); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}
+
+func TestParseQuery(t *testing.T) {
+	w, err := Parse("ship", []byte(gateStep(
+		"query: checks/orphans.sql on Local replica expects no rows",
+		`query: checks/totals.sql on db expects at least 3 rows, total is 1200, Sum of "all" is "a, b"`,
+	)))
+	if err == nil {
+		t.Fatalf("a quoted column was read: %+v", w.Steps)
+	}
+	w, err = Parse("ship", []byte(gateStep(
+		"query: checks/orphans.sql on Local replica expects no rows",
+		`query: checks/totals.sql on db expects at least 3 rows, total is 1200, the sum is "a, b"`,
+		"query: checks/one.sql on db expects 1 row",
+	)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Check{
+		{ID: "orphans", Kind: checkQuery, File: "checks/orphans.sql", Name: "orphans", On: "Local replica", Expect: []Expectation{{What: "rows", Op: "is", Value: "0"}}},
+		{ID: "totals", Kind: checkQuery, File: "checks/totals.sql", Name: "totals", On: "db", Expect: []Expectation{
+			{What: "rows", Op: "at least", Value: "3"}, {What: "column", Name: "total", Op: "is", Value: "1200"}, {What: "column", Name: "the sum", Op: "is", Value: "a, b"},
+		}},
+		{ID: "one", Kind: checkQuery, File: "checks/one.sql", Name: "one", On: "db", Expect: []Expectation{{What: "rows", Op: "is", Value: "1"}}},
+	}
+	if !reflect.DeepEqual(w.Steps[1].Checks, want) {
+		t.Errorf("read %+v", w.Steps[1].Checks)
+	}
+	for _, c := range want {
+		if again, err := parseQuery(c.String()); err != nil || !reflect.DeepEqual(again, c) {
+			t.Errorf("%s read again: %+v, %v", c, again, err)
+		}
+	}
+	for _, c := range []struct{ line, want string }{
+		{"a.sql expects no rows", "<file.sql> on <connection>"},
+		{"a.sql on db", "<file.sql> on <connection>"},
+		{"a.txt on db expects no rows", "not a .sql file"},
+		{"../a.sql on db expects no rows", "from the repository's top"},
+		{"a.sql on db expects 501 rows", "cannot expect"},
+		{"a.sql on db expects at least no rows", "cannot expect"},
+		{"a.sql on db expects few rows", "<file.sql> on <connection>"},
+		{"a.sql on db expects no rows, no rows, no rows, no rows, no rows, no rows, no rows", "between 1 and 6"},
+	} {
+		if _, err := Parse("ship", []byte(gateStep("query: "+c.line))); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", c.line, err)
+		}
+	}
+	if _, err := Parse("ship", []byte(gateStep("server: dev", "query: a.sql on db expects no rows"))); err == nil {
+		t.Error("a server without a request")
+	}
+}
+
+func TestUnmetRows(t *testing.T) {
+	rows := feature.SQLResult{Columns: []string{"n", "name", "twice", "twice"}, Rows: [][]string{{"3", "NULL", "", ""}, {"4", "b", "", ""}}}
+	for _, c := range []struct {
+		expect string
+		res    feature.SQLResult
+		want   string
+	}{
+		{"2 rows", rows, ""},
+		{"at least 2 rows", rows, ""},
+		{"at least 3 rows", rows, "it gave 2 rows, not at least 3 rows"},
+		{"no rows", rows, "it gave 2 rows"},
+		{"no rows", feature.SQLResult{}, ""},
+		{"2 rows", feature.SQLResult{Rows: rows.Rows, More: true}, "it gave more than 2 rows, not 2 rows"},
+		{"n is 3, name is NULL", rows, ""},
+		{"n is 4", rows, `n in the first row is not "4"`},
+		{"other is 4", rows, "it has no column other"},
+		{"twice is 4", rows, "it has several columns named twice"},
+		{"n is 3", feature.SQLResult{Columns: rows.Columns}, "it gave no rows"},
+	} {
+		check, err := parseQuery("a.sql on db expects " + c.expect)
+		if err != nil {
+			t.Fatalf("%s: %v", c.expect, err)
+		}
+		if got := check.unmetRows(c.res); got != c.want {
+			t.Errorf("%s: %q", c.expect, got)
 		}
 	}
 }

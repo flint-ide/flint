@@ -103,12 +103,12 @@ func (a *API) withScripts(dir, checkout string, l Listing) Listing {
 
 // scriptLines says, for the confirmation of a start, what each script step
 // of c, and the server of a gate, runs and whether the sandbox confines it,
-// and what Flint sends itself at a gate; "" without any.
+// and what Flint checks itself at a gate; "" without any.
 func (a *API) scriptLines(c checkedRun) string {
 	return a.commandLines(c) + a.checkLines(c)
 }
 
-// checkLines says what Flint sends itself at each gate of c.
+// checkLines says what Flint sends and runs itself at each gate of c.
 func (a *API) checkLines(c checkedRun) string {
 	var b strings.Builder
 	ctx, cancel := a.ctx(requestTimeout)
@@ -116,12 +116,15 @@ func (a *API) checkLines(c checkedRun) string {
 	for _, st := range c.steps {
 		for _, ch := range st.Checks {
 			if b.Len() == 0 {
-				b.WriteString("Flint itself sends these requests when the run waits for approval, outside the sandbox:\n")
+				b.WriteString("Flint itself makes these checks when the run waits for approval, outside the sandbox:\n")
 			}
 			p := a.engine.planCheck(ctx, st, ch, c.checkout, c.checkout)
 			line, _, _ := strings.Cut(p.text, "\n")
+			if ch.Kind == checkQuery {
+				line = oneLine(p.text)
+			}
 			if p.why != "" {
-				line = p.why + " (Flint asks you before it sends what the run adds)"
+				line = p.why + " (Flint asks you before it uses what the run adds)"
 			}
 			fmt.Fprintf(&b, "- %s: %s: %s\n", st.Title, ch.Name, cut(line, maxConsentLine))
 		}

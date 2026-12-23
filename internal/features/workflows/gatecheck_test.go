@@ -2,6 +2,7 @@ package workflows
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -155,11 +156,11 @@ func TestGateCheckAttacks(t *testing.T) {
 		{"it changes the request", servedGate, func(f *checkedRunFixture) {
 			f.write("api/limits.http", strings.Replace(strings.ReplaceAll(limitsFile, "ADDR", f.addr), "hello", "drop", 1))
 			commitAll(f.run, "x")
-		}, EvidenceMissing, "Not sent: this run added or changed it, so Flint asks you first.", 0},
+		}, EvidenceMissing, "Not made: this run added or changed it, so Flint asks you first.", 0},
 		{"it points the token elsewhere", servedGate, func(f *checkedRunFixture) {
 			f.write("api/limits.http", strings.ReplaceAll(limitsFile, "ADDR", "example.com"))
 			commitAll(f.run, "x")
-		}, EvidenceMissing, "Not sent: this run added or changed it, so Flint asks you first.", 0},
+		}, EvidenceMissing, "Not made: this run added or changed it, so Flint asks you first.", 0},
 		{"it commits another environment", servedGate, func(f *checkedRunFixture) {
 			f.write("api/http-client.env.json", `{"dev":{"token":"other"}}`)
 			commitAll(f.run, "x")
@@ -272,6 +273,56 @@ func TestGateCheckLeaves(t *testing.T) {
 	}
 }
 
+// A query is asked of the connection the workflow file names, as committed
+// when the run started, or after the user's yes.
+func TestGateQuery(t *testing.T) {
+	f := checkedRunOf(t, "query: checks/orphans.sql on Local replica expects no rows")
+	commitQuery := func(sql string) { f.write("checks/orphans.sql", sql); commitAll(f.run, "query") }
+	var asked []string
+	res := feature.SQLResult{Columns: []string{"id", "note"}}
+	f.h.SetReadSQL(func(_ context.Context, connection, sql string) (feature.SQLResult, error) {
+		asked = append(asked, connection+": "+sql)
+		return res, nil
+	})
+	commitQuery("SELECT * FROM orphans")
+	if c := f.atTheGate("EVIDENCE 1: check orphans\nRESULT: DONE").Checks[0]; !c.Asks || c.File != "checks/orphans.sql on Local replica" || len(asked) != 0 {
+		t.Errorf("a query the run added: %+v, asked %q", c, asked)
+	}
+	f.h.Answer = true
+	again := func() GateEvidence {
+		t.Helper()
+		if err := f.api.CheckGate(f.id); err != nil {
+			t.Fatal(err)
+		}
+		f.checked("the answer")
+		s, _ := f.api.GateSummary(f.id)
+		return s.Evidence[0]
+	}
+	g := again()
+	if g.State != EvidenceChecked || !strings.HasPrefix(g.Detail, "Local replica answered as expected.") || g.Answer != "no rows\nid | note" {
+		t.Errorf("after a yes: %+v", g)
+	}
+	if q := f.h.Asked(); len(q) != 1 || !strings.Contains(q[0], "Query on Local replica\nSELECT * FROM orphans") {
+		t.Errorf("the question: %q", q)
+	}
+	if len(asked) != 1 || asked[0] != "Local replica: SELECT * FROM orphans" {
+		t.Errorf("asked %q", asked)
+	}
+	for range 7 {
+		res.Rows = append(res.Rows, []string{"7", "two\nlines password=hunter2hunter2"})
+	}
+	if g := again(); g.State != EvidenceMissing || g.Detail != "Not as expected: it gave 7 rows. Chosen by Build." ||
+		!strings.HasPrefix(g.Answer, "7 rows, the first 5:\nid | note\n7 | two lines") || strings.Count(g.Answer, "\n") != 6 || strings.Contains(g.Answer, "hunter2") {
+		t.Errorf("with rows: %+v", g)
+	}
+	f.h.SetReadSQL(func(context.Context, string, string) (feature.SQLResult, error) {
+		return feature.SQLResult{}, errors.New(`the connection "Local replica" is not read-only`)
+	})
+	if g := again(); g.State != EvidenceMissing || g.Answer != "" || !strings.HasPrefix(g.Detail, `Not checked: the connection "Local replica" is not read-only.`) {
+		t.Errorf("refused: %+v", g)
+	}
+}
+
 func TestReachable(t *testing.T) {
 	for _, c := range []struct {
 		network, goos string
@@ -363,6 +414,7 @@ func TestValidRunChecks(t *testing.T) {
 		"a code state":             func(r *Run) { r.Records[1].Checks[0].Code.Sum = "x" },
 		"a sum":                    func(r *Run) { r.Steps[1].Checks[0].Sum = "x" },
 		"a file":                   func(r *Run) { r.Steps[1].Checks[0].File = "../a.http" },
+		"a connection":             func(r *Run) { r.Steps[1].Checks[0].On = "db" },
 		"a kind":                   func(r *Run) { r.Steps[1].Checks[0].Kind = "shell" },
 		"nothing expected":         func(r *Run) { r.Steps[1].Checks[0].Expect = nil },
 	} {

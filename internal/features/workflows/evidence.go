@@ -364,7 +364,7 @@ func (r Run) namedCheck(name string) (m, k int) {
 }
 
 // checkState is what check k of the gate m is worth now, and why. making:
-// Flint is making it. Only its last line says checked.
+// Flint is making it. Only a query's line and the last one say checked.
 func (r Run) checkState(m, k int, making bool, read func(int, string) (codeRead, error)) (state, why, answer string) {
 	c := r.Steps[m].Checks[k]
 	i := slices.IndexFunc(r.Records[m].Checks, func(o CheckResult) bool { return o.ID == c.ID })
@@ -377,7 +377,7 @@ func (r Run) checkState(m, k int, making bool, read func(int, string) (codeRead,
 	res := r.Records[m].Checks[i]
 	switch {
 	case res.Asks:
-		return EvidenceMissing, "Not sent: this run added or changed it, so Flint asks you first.", ""
+		return EvidenceMissing, "Not made: this run added or changed it, so Flint asks you first.", ""
 	case res.Why != "" && res.Answer == "":
 		return EvidenceMissing, "Not checked: " + res.Why + ".", ""
 	case res.Why != "":
@@ -385,6 +385,9 @@ func (r Run) checkState(m, k int, making bool, read func(int, string) (codeRead,
 	}
 	if stale := staleCode(res.Code, func(base string) (codeRead, error) { return read(m, base) }); stale != "" {
 		return EvidenceStale, "It was as expected, but " + stale + ".", res.Answer
+	}
+	if c.Kind == checkQuery {
+		return EvidenceChecked, c.On + " answered as expected. That is what it holds, not what put it there.", res.Answer
 	}
 	if !res.Served {
 		return EvidenceStale, "It was as expected, but Flint did not start what answered, so it cannot tell which code that runs.", res.Answer
@@ -474,8 +477,8 @@ func (a *API) evidence(ctx context.Context, r Run) ([]GateEvidence, []GateCheck)
 // GateCheck is one check of the gate a run waits at.
 type GateCheck struct {
 	ID string `json:"id"`
-	// Title is the request's name, Expects what its answer must hold and
-	// File where it is.
+	// Title is the request's or the query's name, Expects what its answer
+	// must hold and File where it is, with a query's connection.
 	Title   string `json:"title"`
 	Expects string `json:"expects"`
 	File    string `json:"file"`
@@ -492,6 +495,9 @@ func checkRows(r Run, making bool, read func(m int, base string) (codeRead, erro
 	out := []GateCheck{}
 	for k, c := range r.Steps[r.Current].Checks {
 		g := GateCheck{ID: c.ID, Title: c.Name, Expects: c.expects(), File: c.File}
+		if c.On != "" {
+			g.File += " on " + c.On
+		}
 		g.State, g.Detail, g.Answer = r.checkState(r.Current, k, making, read)
 		g.Asks = !making && slices.ContainsFunc(r.Records[r.Current].Checks, func(o CheckResult) bool { return o.ID == c.ID && o.Asks })
 		out = append(out, g)

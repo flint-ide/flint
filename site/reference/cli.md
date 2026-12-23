@@ -120,7 +120,7 @@ flint workflow run feature --task-file issue.md --agent codex
 | `flint run approve <run>` | asks in Flint | Approves the step the run waits at for your approval, after you say yes in Flint's dialog (see above). |
 | `flint run send-back <run> --step <step> [--note <text>]` | file | Takes the steps from that step on again; the note goes to its agent (4,000 characters at most). |
 | `flint run check <run>` | | Check again: after you answered the agent in the failed step's chat, reads its result line again. DONE or PASS passes the step and the run goes on; otherwise the run stays failed. |
-| `flint run evidence <run>` | asks in Flint | Makes the [checks](../guides/workflows.md#let-flint-ask-your-server) of the approval the run waits at again and shows the run. Flint's dialog shows each request the run added or changed. |
+| `flint run evidence <run>` | asks in Flint | Makes the [checks](../guides/workflows.md#let-flint-ask-your-server-or-database) of the approval the run waits at again and shows the run. Flint's dialog shows each request or query the run added or changed. |
 | `flint run retry <run>` | | Takes the failed step again. |
 | `flint run continue <run>` | asks in Flint | Continue anyway: the failed step counts as passed, after you say yes in Flint's dialog. |
 | `flint run pause <run>` | | Pauses the run before its next step. |

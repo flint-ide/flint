@@ -16,6 +16,7 @@ import (
 
 	"flint/internal/agenttask"
 	"flint/internal/cli"
+	"flint/internal/feature"
 	"flint/internal/httpfile"
 	"flint/internal/textsafe"
 )
@@ -33,22 +34,30 @@ const (
 	MaxCheckLine = 400
 	// maxExpect bounds what one check expects.
 	maxExpect = 6
-	// maxEnvironment bounds the name of an HTTP environment.
+	// maxEnvironment bounds the name of an HTTP environment or a connection.
 	maxEnvironment = 100
+	// maxQueryRows is the most rows Host.ReadSQL reads.
+	maxQueryRows = 500
 )
 
-// checkRequest is a request of a committed .http file that Flint sends.
-const checkRequest = "request"
+// The kinds of checks: a request of a committed .http file that Flint sends,
+// and a query of a committed .sql file that Flint runs.
+const (
+	checkRequest = "request"
+	checkQuery   = "query"
+)
 
 // Check is one check a gate declares.
 type Check struct {
-	// ID names it in its gate: the request's name as a slug.
+	// ID names it in its gate: Name as a slug.
 	ID   string `json:"id"`
 	Kind string `json:"kind"`
 	// File is the committed file, relative to the repository's top; Name is
-	// the request in it.
+	// the request in it, or a query file's name without its ending; On the
+	// database connection of a query.
 	File string `json:"file"`
 	Name string `json:"name"`
+	On   string `json:"on,omitempty"`
 	// Expect is what the answer must hold, all of it.
 	Expect []Expectation `json:"expect"`
 	// Sum identifies what was committed for it when the run started
@@ -63,6 +72,8 @@ const (
 	expectHeader = "header"
 	expectBody   = "body"
 	expectJSON   = "json"
+	expectRows   = "rows"
+	expectColumn = "column"
 )
 
 // The ways it is compared.
@@ -70,10 +81,12 @@ const (
 	opIs       = "is"
 	opContains = "contains"
 	opThere    = "is there"
+	opAtLeast  = "at least"
 )
 
 // Expectation is one thing an answer must hold: "status is 429", "header
-// Retry-After is there", `body contains "too many"`, "json error.code is 7".
+// Retry-After is there", `body contains "too many"`, "json error.code is 7",
+// "rows at least 1", "column total is 3".
 type Expectation struct {
 	What  string `json:"what"`
 	Name  string `json:"name,omitempty"`
@@ -88,6 +101,10 @@ func (e Expectation) String() string {
 		return e.Value
 	case e.What == expectBody:
 		return "body contains " + quoted(e.Value)
+	case e.What == expectRows:
+		return rowsText(e)
+	case e.What == expectColumn:
+		return e.Name + " is " + quoted(e.Value)
 	case e.Op == opThere:
 		return e.What + " " + e.Name
 	}
@@ -103,8 +120,27 @@ func quoted(v string) string {
 }
 
 // String is the check as a workflow file writes it, without its key.
-func (c Check) String() string {
-	return c.File + "#" + c.Name + " " + c.expects()
+func (c Check) String() string { return c.where() + " " + c.expects() }
+
+// where is what it asks: the request, or the query and its connection.
+func (c Check) where() string {
+	if c.Kind == checkQuery {
+		return c.File + " on " + c.On
+	}
+	return c.File + "#" + c.Name
+}
+
+// rowsText is "no rows", "1 row" or "at least 3 rows".
+func rowsText(e Expectation) string {
+	switch {
+	case e.Op == opAtLeast:
+		return "at least " + rowsText(Expectation{Op: opIs, Value: e.Value})
+	case e.Value == "0":
+		return "no rows"
+	case e.Value == "1":
+		return "1 row"
+	}
+	return e.Value + " rows"
 }
 
 // expects is "expects 429, header Retry-After".
@@ -116,10 +152,12 @@ func (c Check) expects() string {
 	return "expects " + strings.Join(list, ", ")
 }
 
+const errQueryForm = `query needs "<file.sql> on <connection> expects …", then what the rows must be: no rows, <n> rows, at least <n> rows, <column> is …`
+
 const errRequestForm = `request needs "<file.http>#<request name> expects <status>", then what else the answer must hold: ` +
 	`header <name>, header <name> is|contains "…", body contains "…", json <path> is …`
 
-// setCheck reads the keys request, server and environment.
+// setCheck reads the keys request, query, server and environment.
 func (s *Step) setCheck(key, value string) error {
 	if utf8.RuneCountInString(value) > MaxCheckLine {
 		return fmt.Errorf("%s is longer than %d characters", key, MaxCheckLine)
@@ -138,7 +176,11 @@ func (s *Step) setCheck(key, value string) error {
 		s.Environment = value
 		return nil
 	}
-	c, err := parseRequest(value)
+	parse := parseRequest
+	if key == checkQuery {
+		parse = parseQuery
+	}
+	c, err := parse(value)
 	if err != nil {
 		return err
 	}
@@ -154,7 +196,7 @@ func (s *Step) setCheck(key, value string) error {
 func (s Step) checkChecks() error {
 	if s.Kind != KindGate {
 		if len(s.Checks) > 0 || s.Server != "" || s.Environment != "" {
-			return fmt.Errorf("a %s step has no request, server or environment: Flint makes these checks at a gate", s.Kind)
+			return fmt.Errorf("a %s step has no request, query, server or environment: Flint makes these checks at a gate", s.Kind)
 		}
 		return nil
 	}
@@ -199,14 +241,59 @@ func parseRequest(value string) (Check, error) {
 	return c, c.valid()
 }
 
+// parseQuery reads "checks/orphans.sql on Local replica expects no rows".
+func parseQuery(value string) (Check, error) {
+	what, expect, ok := strings.Cut(value, " expects ")
+	file, on, named := strings.Cut(what, " on ")
+	file, on = strings.TrimSpace(file), strings.TrimSpace(on)
+	if !ok || !named || on == "" {
+		return Check{}, errors.New(errQueryForm)
+	}
+	if !strings.EqualFold(path.Ext(file), ".sql") {
+		return Check{}, fmt.Errorf("query: %q is not a .sql file", file)
+	}
+	name := strings.TrimSuffix(path.Base(file), path.Ext(file))
+	c := Check{ID: agenttask.Slug(name), Kind: checkQuery, File: file, Name: name, On: on}
+	for _, part := range splitList(expect) {
+		e, err := parseRows(part)
+		if err != nil {
+			return Check{}, err
+		}
+		c.Expect = append(c.Expect, e)
+	}
+	return c, c.valid()
+}
+
+// rowsForm is "no rows", "3 rows" or "at least 3 rows".
+var rowsForm = regexp.MustCompile(`^(at least )?(no|\d{1,3}) rows?$`)
+
+// parseRows reads one thing a query's rows must hold.
+func parseRows(s string) (Expectation, error) {
+	if m := rowsForm.FindStringSubmatch(s); m != nil {
+		e := Expectation{What: expectRows, Op: opIs, Value: strings.Replace(m[2], "no", "0", 1)}
+		if m[1] != "" {
+			e.Op = opAtLeast
+		}
+		return e, nil
+	}
+	name, value, ok := strings.Cut(s, " is ")
+	op, value, read := parseOp("is " + value)
+	if !ok || !read {
+		return Expectation{}, errors.New(errQueryForm)
+	}
+	return Expectation{What: expectColumn, Name: strings.TrimSpace(name), Op: op, Value: value}, nil
+}
+
 // valid checks a check, from a file or a stored run.
 func (c Check) valid() error {
 	if err := checkRepoFile(c.File); err != nil {
 		return err
 	}
 	switch {
-	case c.Kind != checkRequest:
+	case c.Kind != checkRequest && c.Kind != checkQuery:
 		return errors.New("unknown kind of check")
+	case (c.Kind == checkQuery) != (c.On != "") || !storedLine(c.On, maxEnvironment):
+		return fmt.Errorf("a query needs the name of a database connection (at most %d characters)", maxEnvironment)
 	case c.ID != agenttask.Slug(c.Name) || !strings.ContainsFunc(c.Name, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }):
 		return fmt.Errorf("the name %q needs a letter or a digit", cli.Cut(c.Name, gateName))
 	case !storedLine(c.Name, MaxCheckLine):
@@ -220,6 +307,9 @@ func (c Check) valid() error {
 		if err := e.valid(); err != nil {
 			return err
 		}
+		if (c.Kind == checkQuery) != (e.What == expectRows || e.What == expectColumn) {
+			return fmt.Errorf("a %s cannot expect %q", c.Kind, e)
+		}
 	}
 	return nil
 }
@@ -228,6 +318,7 @@ var (
 	// statusForm is a status, or a class of them ("2xx").
 	statusForm = regexp.MustCompile(`^[1-5](\d\d|xx)$`)
 	headerForm = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}$")
+	countForm  = regexp.MustCompile(`^(0|[1-9]\d{0,2})$`)
 	jsonForm   = regexp.MustCompile(`^[^\s"]{1,200}$`)
 )
 
@@ -242,6 +333,12 @@ func (e Expectation) valid() error {
 		ok = ok && e.Op == opContains && e.Name == "" && e.Value != ""
 	case expectJSON:
 		ok = ok && e.Op == opIs && jsonForm.MatchString(e.Name)
+	case expectRows:
+		// Flint reads at most 500 rows.
+		n, _ := strconv.Atoi(e.Value)
+		ok = countForm.MatchString(e.Value) && n <= maxQueryRows && e.Name == "" && (e.Op == opIs || e.Op == opAtLeast && n > 0)
+	case expectColumn:
+		ok = ok && e.Op == opIs && e.Name != "" && storedLine(e.Name, gateName) && !strings.ContainsAny(e.Name, `",`)
 	default:
 		ok = false
 	}
@@ -385,6 +482,45 @@ func (e Expectation) unmet(a *httpfile.Answer) string {
 		return ""
 	}
 	return "Flint does not know what it should hold"
+}
+
+// unmetRows says why a query's rows are not what c expects, "" when they are.
+func (c Check) unmetRows(res feature.SQLResult) string {
+	for _, e := range c.Expect {
+		if why := e.unmetRows(res); why != "" {
+			return why
+		}
+	}
+	return ""
+}
+
+func (e Expectation) unmetRows(res feature.SQLResult) string {
+	if e.What == expectRows {
+		want, _ := strconv.Atoi(e.Value)
+		gave := rowsText(Expectation{Op: opIs, Value: strconv.Itoa(len(res.Rows))})
+		switch {
+		case e.Op == opAtLeast && len(res.Rows) >= want, e.Op == opIs && len(res.Rows) == want && !res.More:
+			return ""
+		case res.More:
+			return fmt.Sprintf("it gave more than %d rows, not %s", len(res.Rows), rowsText(e))
+		}
+		if want == 0 {
+			return "it gave " + gave
+		}
+		return fmt.Sprintf("it gave %s, not %s", gave, rowsText(e))
+	}
+	i := slices.Index(res.Columns, e.Name)
+	switch {
+	case i < 0:
+		return fmt.Sprintf("it has no column %s", e.Name)
+	case slices.Index(res.Columns[i+1:], e.Name) >= 0:
+		return fmt.Sprintf("it has several columns named %s", e.Name)
+	case len(res.Rows) == 0:
+		return "it gave no rows"
+	case i >= len(res.Rows[0]) || res.Rows[0][i] != e.Value:
+		return fmt.Sprintf("%s in the first row is not %q", e.Name, e.Value)
+	}
+	return ""
 }
 
 // jsonAt is the plain value at name ("items.0.id") in body, as text.

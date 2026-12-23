@@ -123,6 +123,9 @@ type Instance struct {
 	// lets the feature that owns workflows scope a coordinating agent to
 	// its projects' runs. It must return quickly and must not ask the user.
 	FolderProjects func(ctx context.Context, dir string) FolderProjects
+	// ReadSQL is offered by the feature that owns database connections:
+	// Host.ReadSQL's answer.
+	ReadSQL func(ctx context.Context, connection, sql string) (SQLResult, error)
 	// TaskRun is the workflow run that takes the agent task with this id
 	// (the feature that owns workflows answers), ok false when none does.
 	// It must return quickly: it is asked for every task Host.AgentTasks
@@ -203,6 +206,14 @@ type PlannedJointWorkflow struct {
 	Agent string
 	Bind  func(taskIDs []string) error
 	Drop  func()
+}
+
+// SQLResult is what a query gave (Host.ReadSQL), every value as text.
+type SQLResult struct {
+	Columns []string
+	Rows    [][]string
+	// More: there were more rows than Flint reads.
+	More bool
 }
 
 // FolderProjects are the projects a workspace folder is in
@@ -354,6 +365,12 @@ type Host interface {
 	// their items' agent tasks (Instance.FolderProjects of the feature that
 	// owns projects; nothing when none runs).
 	FolderProjects(ctx context.Context, dir string) FolderProjects
+	// ReadSQL runs one reading statement on the user's saved connection of
+	// that name, under the rules of the agents' SQL tool: only while
+	// mcpServer.actions.sql is on, only on a connection in read-only mode,
+	// at most 60 seconds and 500 rows, recorded in the connection's history.
+	// It asks nothing: the caller has the user's word for the statement.
+	ReadSQL(ctx context.Context, connection, sql string) (SQLResult, error)
 	// TaskOrigin is the Origin of the agent task the chat with this session
 	// id works for (a chat of a joint group: its lead's), "" when the chat is
 	// no task's or its task has none. The id comes from Flint (an agent
@@ -1141,6 +1158,18 @@ func (s *Set) FolderProjects(ctx context.Context, dir string) FolderProjects {
 		out.Tasks = append(out.Tasks, fp.Tasks...)
 	}
 	return out
+}
+
+// ReadSQL asks the feature that owns database connections (Instance.ReadSQL).
+func (s *Set) ReadSQL(ctx context.Context, connection, sql string) (SQLResult, error) {
+	if s != nil {
+		for _, p := range s.parts {
+			if p.ReadSQL != nil {
+				return p.ReadSQL(ctx, connection, sql)
+			}
+		}
+	}
+	return SQLResult{}, errors.New("the Databases feature is switched off in Settings ▸ Features")
 }
 
 // TaskRun is the workflow run that takes the task (Instance.TaskRun), the

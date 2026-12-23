@@ -5,11 +5,13 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"flint/internal/db"
+	"flint/internal/feature"
 	"flint/internal/mcpserver"
 	"flint/internal/mcptools"
 )
@@ -85,6 +87,39 @@ func (d *API) planQuery(_ context.Context, _ string, args json.RawMessage) (mcps
 		}
 		return db.RenderResult(res), nil
 	}}, nil
+}
+
+// readSQL is the Instance.ReadSQL hook: a query a workflow declares at its
+// gate, under run_sql_query's rules.
+func (d *API) readSQL(ctx context.Context, connection, sql string) (feature.SQLResult, error) {
+	if !d.host.Settings().MCPServer.Actions.SQL {
+		return feature.SQLResult{}, errors.New("queries for agents are switched off (Settings ▸ Agent Context, Run SQL queries)")
+	}
+	m, err := d.open()
+	if err != nil {
+		return feature.SQLResult{}, err
+	}
+	conn, err := m.ReadOnlyConnection(connection)
+	if err != nil {
+		return feature.SQLResult{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	res, err := m.QueryReadOnly(ctx, conn.ID, "", queryID(), sql, db.MaxReadOnlyRows)
+	if err != nil {
+		return feature.SQLResult{}, err
+	}
+	out := feature.SQLResult{Columns: make([]string, len(res.Columns)), Rows: make([][]string, len(res.Rows)), More: res.Truncated}
+	for i, c := range res.Columns {
+		out.Columns[i] = c.Name
+	}
+	for i, row := range res.Rows {
+		out.Rows[i] = make([]string, len(row))
+		for j, v := range row {
+			out.Rows[i][j] = db.CellText(v)
+		}
+	}
+	return out, nil
 }
 
 // queryID names an agent's query (for the manager's bookkeeping of running

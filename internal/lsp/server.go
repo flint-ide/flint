@@ -177,6 +177,7 @@ func (s *server) initialize(ctx context.Context) error {
 					"dynamicRegistration": true,
 					"resolveSupport":      map[string]any{"properties": []string{"tooltip", "label.tooltip"}},
 				},
+				"callHierarchy": map[string]any{"dynamicRegistration": true},
 				"semanticTokens": map[string]any{
 					"dynamicRegistration":  true,
 					"requests":             map[string]any{"range": true, "full": map[string]any{"delta": true}},

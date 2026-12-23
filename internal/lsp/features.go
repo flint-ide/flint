@@ -108,10 +108,28 @@ const keptActions = "action"
 // ones of the list before it, whose ids stop working. It returns their ids;
 // a nil item gets 0.
 func (m *Manager) keep(path, kind string, srv *server, items []json.RawMessage) []int {
-	ids := make([]int, len(items))
-	stored := make(map[int]keptItem, len(items))
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	delete(m.kept[path], kind)
+	return m.keepLocked(path, kind, srv, items)
+}
+
+// keepMore adds items to the kept ones, up to max of them.
+func (m *Manager) keepMore(path, kind string, srv *server, items []json.RawMessage, max int) ([]int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.kept[path][kind])+len(items) > max {
+		return nil, fmt.Errorf("this list has grown past %d entries: open it again further down", max)
+	}
+	return m.keepLocked(path, kind, srv, items), nil
+}
+
+func (m *Manager) keepLocked(path, kind string, srv *server, items []json.RawMessage) []int {
+	ids := make([]int, len(items))
+	stored := m.kept[path][kind]
+	if stored == nil {
+		stored = make(map[int]keptItem, len(items))
+	}
 	for i, raw := range items {
 		if raw == nil {
 			continue

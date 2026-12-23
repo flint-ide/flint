@@ -102,6 +102,7 @@ export function RemoteFileView({ tab, active }: { tab: RemoteFileTab; active: bo
       notify: (message) => showToast(message),
       applyEdit: async () => false, // no multi-file edit is relayed from a machine yet
       menu: (x, y, items, onClose) => openContextMenu(x, y, items.map((it, i) => ({ key: String(i), ...it })), { minWidth: 260, onClose }),
+      showCalls: () => undefined,
       showOutline: () => undefined,
       indent: () => {
         const state = view.current?.state

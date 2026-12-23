@@ -43,6 +43,7 @@ The keys below are the macOS ones. On Linux, read Ctrl for ⌘ and Alt for ⌥ (
 | `⌥⌘G` | Go to line |
 | `⌘B` / `F12` / `⌘`-click | Go to definition |
 | `⌥F7` / `⇧F12` | Find usages |
+| `⇧⌥H` / `⌃⌥H` | Call hierarchy |
 | `⌥⌘B` / `⇧⌘B` | Go to implementation / type declaration |
 | `⌘F12` | Go to symbol in file |
 | `⌥⌘O` | Go to symbol in workspace |

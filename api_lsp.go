@@ -240,6 +240,22 @@ func (l *LSPAPI) SemanticTokens(path string, rng lsp.Range) (*lsp.SemanticTokens
 	return &tokens, nil
 }
 
+// CallHierarchy returns the function at a position, whose callers and calls
+// Calls lists; none when there is no function.
+func (l *LSPAPI) CallHierarchy(path string, line, character int) ([]lsp.CallItem, error) {
+	ctx, cancel := context.WithTimeout(l.app.ctx, lspTimeout)
+	defer cancel()
+	return l.app.lsp.CallHierarchy(ctx, path, lsp.Position{Line: line, Character: character})
+}
+
+// Calls returns the callers of a function of the hierarchy CallHierarchy
+// started in path or, with outgoing, what it calls.
+func (l *LSPAPI) Calls(path string, id int, outgoing bool) (lsp.CallList, error) {
+	ctx, cancel := context.WithTimeout(l.app.ctx, lspWorkspaceTimeout)
+	defer cancel()
+	return l.app.lsp.Calls(ctx, path, id, outgoing)
+}
+
 // ApplyToDisk applies a language server's edits to a file that is not open
 // in an editor (the other files of a rename). Only files inside an open
 // folder with a running language server are written.

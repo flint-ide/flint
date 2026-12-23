@@ -45,6 +45,7 @@ func runFakeServer() {
 				return raw(`{"capabilities":{"semanticTokensProvider":{"legend":{"tokenTypes":["function","variable","type"]},"full":{"delta":true}}}}`)
 			}
 			return raw(`{"capabilities":{
+				"callHierarchyProvider":true,
 				"inlayHintProvider":{"resolveProvider":true},
 				"semanticTokensProvider":{"legend":{"tokenTypes":["function","variable","type"]},"range":{},"full":true},
 				"renameProvider":{"prepareProvider":true},
@@ -148,6 +149,9 @@ func runFakeServer() {
 			return nil, nil
 		case "exit":
 			os.Exit(0)
+		}
+		if strings.Contains(method, "allHierarchy") {
+			return fakeCalls(method, params)
 		}
 		return fakeDrawing(c, method, params)
 	}

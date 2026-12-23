@@ -2424,6 +2424,25 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   border-bottom: 1px solid var(--border);
   outline: none;
 }
+.calls-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.calls-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.calls .quick-list {
+  outline: none;
+}
+.calls-note {
+  color: var(--fg-muted);
+  cursor: default;
+}
 .usage-preview {
   flex: 1;
   min-width: 0;

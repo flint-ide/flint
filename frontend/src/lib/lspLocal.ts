@@ -27,6 +27,7 @@ export function localLspClient(root: string, path: string): LspClient {
     signatureHelp: (l, c) => LSP.SignatureHelp(path, l, c),
     signatureTriggers: () => LSP.SignatureTriggers(path),
     documentSymbols: () => LSP.DocumentSymbols(path),
+    callHierarchy: (l, c) => LSP.CallHierarchy(path, l, c),
     inlayHints: (range) => LSP.InlayHints(path, range),
     inlayHintTooltip: (id) => LSP.InlayHintTooltip(path, id),
     semanticTokens: (range) => LSP.SemanticTokens(path, range),

@@ -96,6 +96,8 @@ A rename or a fix can touch several files. Files you have open are changed in th
 
 To format every file as you save it, turn on **Format on save** (and **Organize imports on save**) in Settings ▸ Editor. Both use the file's language server, so they do nothing for files without one.
 
+**Call hierarchy** (`⇧⌥H`, with the cursor on a function's name) shows who calls it as a tree; open a caller to see its own callers. **Calls** at the top turns it around: what the function calls. `↑` `↓` move, `→` `←` open and close, `↵` goes there.
+
 **Semantic highlighting** (Settings ▸ Editor; on by default): once the language server is up, it refines the syntax colors, so a type, a function or a package is colored as one wherever it is used. The colors are those of your theme.
 
 **Inlay hints** (Settings ▸ Editor, or "Toggle Inlay Hints" in the palette; off by default) show the server's hints inside the lines, small and muted: the names of parameters at a call's arguments, the types of variables that don't state one, the values of constants. They are not part of the text, so they are never copied or saved. Hover one that ends in `…` to read all of it.

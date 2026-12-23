@@ -39,6 +39,7 @@ export interface LspClient {
   signatureHelp?(line: number, character: number): Promise<lsp.SignatureHelp>
   signatureTriggers?(): Promise<string[]>
   documentSymbols?(): Promise<lsp.Symbol[]>
+  callHierarchy?(line: number, character: number): Promise<lsp.CallItem[]>
   // What the editor draws by itself for the visible lines (lib/lspDraw.ts); null means the server offers none.
   inlayHints?(range: lsp.Range): Promise<lsp.InlayHint[] | null>
   inlayHintTooltip?(id: number): Promise<string>
@@ -48,7 +49,7 @@ export interface LspClient {
 }
 
 /** Which optional features a client has: the editor adds a key or a menu entry for those only. */
-export function lspFeatures(c: LspClient): Record<'implementation' | 'typeDefinition' | 'rename' | 'codeActions' | 'organizeImports' | 'signatureHelp' | 'documentSymbols', boolean> {
+export function lspFeatures(c: LspClient): Record<'implementation' | 'typeDefinition' | 'rename' | 'codeActions' | 'organizeImports' | 'signatureHelp' | 'documentSymbols' | 'callHierarchy', boolean> {
   return {
     implementation: !!c.implementation,
     typeDefinition: !!c.typeDefinition,
@@ -57,5 +58,6 @@ export function lspFeatures(c: LspClient): Record<'implementation' | 'typeDefini
     organizeImports: !!c.organizeImports,
     signatureHelp: !!c.signatureHelp,
     documentSymbols: !!c.documentSymbols,
+    callHierarchy: !!c.callHierarchy,
   }
 }

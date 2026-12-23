@@ -19,17 +19,18 @@ const maxRegistrations = 500
 // document selector is not looked at: a server gets documents of its own
 // language only, and answers with nothing for one it doesn't handle.
 var methodCapability = map[string]string{
-	"textDocument/codeAction":     "codeActionProvider",
-	"textDocument/documentSymbol": "documentSymbolProvider",
-	"textDocument/formatting":     "documentFormattingProvider",
-	"textDocument/implementation": "implementationProvider",
-	"textDocument/inlayHint":      "inlayHintProvider",
-	"textDocument/rename":         "renameProvider",
-	"textDocument/semanticTokens": "semanticTokensProvider",
-	"textDocument/signatureHelp":  "signatureHelpProvider",
-	"textDocument/typeDefinition": "typeDefinitionProvider",
-	"workspace/executeCommand":    "executeCommandProvider",
-	"workspace/symbol":            "workspaceSymbolProvider",
+	"textDocument/codeAction":           "codeActionProvider",
+	"textDocument/prepareCallHierarchy": "callHierarchyProvider",
+	"textDocument/documentSymbol":       "documentSymbolProvider",
+	"textDocument/formatting":           "documentFormattingProvider",
+	"textDocument/implementation":       "implementationProvider",
+	"textDocument/inlayHint":            "inlayHintProvider",
+	"textDocument/rename":               "renameProvider",
+	"textDocument/semanticTokens":       "semanticTokensProvider",
+	"textDocument/signatureHelp":        "signatureHelpProvider",
+	"textDocument/typeDefinition":       "typeDefinitionProvider",
+	"workspace/executeCommand":          "executeCommandProvider",
+	"workspace/symbol":                  "workspaceSymbolProvider",
 }
 
 // refreshKind is what the editor asks for again when a capability appears or

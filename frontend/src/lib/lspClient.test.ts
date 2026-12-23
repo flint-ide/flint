@@ -8,14 +8,14 @@ const base: LspClient = { key: 'k', currentDiagnostics: () => [], subscribeDiagn
 
 it('a client with the stage (c) methods only offers no rename, code action or symbol feature', () => {
   assert.deepEqual(lspFeatures(base), {
-    implementation: false, typeDefinition: false, rename: false, codeActions: false, organizeImports: false, signatureHelp: false, documentSymbols: false,
+    implementation: false, typeDefinition: false, rename: false, codeActions: false, organizeImports: false, signatureHelp: false, documentSymbols: false, callHierarchy: false,
   })
 })
 
 it('a full client (the local one) offers every feature', () => {
   const full: LspClient = {
     ...base, localPath: '/a.go', implementation: stub, typeDefinition: stub, prepareRename: stub, rename: stub, codeActions: stub, applyCodeAction: stub,
-    organizeImports: stub, signatureHelp: stub, signatureTriggers: stub, documentSymbols: stub,
+    organizeImports: stub, signatureHelp: stub, signatureTriggers: stub, documentSymbols: stub, callHierarchy: stub,
   }
   assert.ok(Object.values(lspFeatures(full)).every(Boolean))
 })

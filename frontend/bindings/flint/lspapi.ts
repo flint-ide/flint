@@ -33,6 +33,26 @@ export function ApplyToDisk(path: string, edits: lsp$0.TextEdit[]): $Cancellable
 }
 
 /**
+ * CallHierarchy returns the function at a position, whose callers and calls
+ * Calls lists; none when there is no function.
+ */
+export function CallHierarchy(path: string, line: number, character: number): $CancellablePromise<lsp$0.CallItem[]> {
+    return $Call.ByID(2313919410, path, line, character).then(($result: any) => {
+        return $$createType2($result);
+    });
+}
+
+/**
+ * Calls returns the callers of a function of the hierarchy CallHierarchy
+ * started in path or, with outgoing, what it calls.
+ */
+export function Calls(path: string, id: number, outgoing: boolean): $CancellablePromise<lsp$0.CallList> {
+    return $Call.ByID(1459702692, path, id, outgoing).then(($result: any) => {
+        return $$createType3($result);
+    });
+}
+
+/**
  * Change sends the document's full new text.
  */
 export function Change(path: string, text: string): $CancellablePromise<void> {
@@ -52,7 +72,7 @@ export function Close(path: string): $CancellablePromise<void> {
  */
 export function CodeActions(path: string, rng: lsp$0.Range, only: string[]): $CancellablePromise<lsp$0.CodeAction[]> {
     return $Call.ByID(1601191941, path, rng, only).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType5($result);
     });
 }
 
@@ -61,7 +81,7 @@ export function CodeActions(path: string, rng: lsp$0.Range, only: string[]): $Ca
  */
 export function Completion(path: string, line: number, character: number): $CancellablePromise<lsp$0.CompletionList> {
     return $Call.ByID(3028877841, path, line, character).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType6($result);
     });
 }
 
@@ -70,7 +90,7 @@ export function Completion(path: string, line: number, character: number): $Canc
  */
 export function Definition(path: string, line: number, character: number): $CancellablePromise<lsp$0.Location[]> {
     return $Call.ByID(3510712290, path, line, character).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType8($result);
     });
 }
 
@@ -79,7 +99,7 @@ export function Definition(path: string, line: number, character: number): $Canc
  */
 export function DocumentSymbols(path: string): $CancellablePromise<lsp$0.Symbol[]> {
     return $Call.ByID(2157055067, path).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType10($result);
     });
 }
 
@@ -90,7 +110,7 @@ export function DocumentSymbols(path: string): $CancellablePromise<lsp$0.Symbol[
  */
 export function Explain(path: string): $CancellablePromise<lsp$0.Status> {
     return $Call.ByID(3408671782, path).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType11($result);
     });
 }
 
@@ -101,7 +121,7 @@ export function Explain(path: string): $CancellablePromise<lsp$0.Status> {
  */
 export function FileTypes(): $CancellablePromise<lsp$0.FileType[]> {
     return $Call.ByID(1495849774).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType13($result);
     });
 }
 
@@ -110,7 +130,7 @@ export function FileTypes(): $CancellablePromise<lsp$0.FileType[]> {
  */
 export function Format(path: string, tabSize: number, insertSpaces: boolean): $CancellablePromise<lsp$0.TextEdit[]> {
     return $Call.ByID(4151516088, path, tabSize, insertSpaces).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType15($result);
     });
 }
 
@@ -126,7 +146,7 @@ export function Hover(path: string, line: number, character: number): $Cancellab
  */
 export function Implementation(path: string, line: number, character: number): $CancellablePromise<lsp$0.Location[]> {
     return $Call.ByID(2362958477, path, line, character).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType8($result);
     });
 }
 
@@ -144,7 +164,7 @@ export function InlayHintTooltip(path: string, id: number): $CancellablePromise<
  */
 export function InlayHints(path: string, rng: lsp$0.Range): $CancellablePromise<lsp$0.InlayHint[]> {
     return $Call.ByID(1092681008, path, rng).then(($result: any) => {
-        return $$createType14($result);
+        return $$createType17($result);
     });
 }
 
@@ -154,7 +174,7 @@ export function InlayHints(path: string, rng: lsp$0.Range): $CancellablePromise<
  */
 export function Languages(): $CancellablePromise<lsp$0.LanguageInfo[]> {
     return $Call.ByID(1292416102).then(($result: any) => {
-        return $$createType16($result);
+        return $$createType19($result);
     });
 }
 
@@ -163,7 +183,7 @@ export function Languages(): $CancellablePromise<lsp$0.LanguageInfo[]> {
  */
 export function Open(root: string, path: string, text: string): $CancellablePromise<lsp$0.Status> {
     return $Call.ByID(1752305043, root, path, text).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType11($result);
     });
 }
 
@@ -182,7 +202,7 @@ export function OrganizeImports(path: string): $CancellablePromise<lsp$0.Workspa
  */
 export function PrepareRename(path: string, line: number, character: number): $CancellablePromise<lsp$0.RenameTarget> {
     return $Call.ByID(4172261940, path, line, character).then(($result: any) => {
-        return $$createType17($result);
+        return $$createType20($result);
     });
 }
 
@@ -191,7 +211,7 @@ export function PrepareRename(path: string, line: number, character: number): $C
  */
 export function References(path: string, line: number, character: number): $CancellablePromise<lsp$0.Location[]> {
     return $Call.ByID(2498596285, path, line, character).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType8($result);
     });
 }
 
@@ -219,7 +239,7 @@ export function Saved(path: string): $CancellablePromise<void> {
  */
 export function SemanticTokens(path: string, rng: lsp$0.Range): $CancellablePromise<lsp$0.SemanticTokens | null> {
     return $Call.ByID(1521308661, path, rng).then(($result: any) => {
-        return $$createType19($result);
+        return $$createType22($result);
     });
 }
 
@@ -228,7 +248,7 @@ export function SemanticTokens(path: string, rng: lsp$0.Range): $CancellableProm
  */
 export function SignatureHelp(path: string, line: number, character: number): $CancellablePromise<lsp$0.SignatureHelp> {
     return $Call.ByID(1280627696, path, line, character).then(($result: any) => {
-        return $$createType20($result);
+        return $$createType23($result);
     });
 }
 
@@ -237,7 +257,7 @@ export function SignatureHelp(path: string, line: number, character: number): $C
  */
 export function SignatureTriggers(path: string): $CancellablePromise<string[]> {
     return $Call.ByID(208068234, path).then(($result: any) => {
-        return $$createType21($result);
+        return $$createType24($result);
     });
 }
 
@@ -246,7 +266,7 @@ export function SignatureTriggers(path: string): $CancellablePromise<string[]> {
  */
 export function Statuses(): $CancellablePromise<lsp$0.Status[]> {
     return $Call.ByID(211971877).then(($result: any) => {
-        return $$createType22($result);
+        return $$createType25($result);
     });
 }
 
@@ -262,7 +282,7 @@ export function Supported(path: string): $CancellablePromise<boolean> {
  */
 export function TypeDefinition(path: string, line: number, character: number): $CancellablePromise<lsp$0.Location[]> {
     return $Call.ByID(4185880010, path, line, character).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType8($result);
     });
 }
 
@@ -272,33 +292,36 @@ export function TypeDefinition(path: string, line: number, character: number): $
  */
 export function WorkspaceSymbols(query: string): $CancellablePromise<lsp$0.WorkspaceSymbol[]> {
     return $Call.ByID(1146387065, query).then(($result: any) => {
-        return $$createType24($result);
+        return $$createType27($result);
     });
 }
 
 // Private type creation functions
 const $$createType0 = lsp$0.WorkspaceEdit.createFrom;
-const $$createType1 = lsp$0.CodeAction.createFrom;
+const $$createType1 = lsp$0.CallItem.createFrom;
 const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = lsp$0.CompletionList.createFrom;
-const $$createType4 = lsp$0.Location.createFrom;
+const $$createType3 = lsp$0.CallList.createFrom;
+const $$createType4 = lsp$0.CodeAction.createFrom;
 const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = lsp$0.Symbol.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = lsp$0.Status.createFrom;
-const $$createType9 = lsp$0.FileType.createFrom;
+const $$createType6 = lsp$0.CompletionList.createFrom;
+const $$createType7 = lsp$0.Location.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = lsp$0.Symbol.createFrom;
 const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = lsp$0.TextEdit.createFrom;
-const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = lsp$0.InlayHint.createFrom;
-const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = lsp$0.LanguageInfo.createFrom;
-const $$createType16 = $Create.Array($$createType15);
-const $$createType17 = lsp$0.RenameTarget.createFrom;
-const $$createType18 = lsp$0.SemanticTokens.createFrom;
-const $$createType19 = $Create.Nullable($$createType18);
-const $$createType20 = lsp$0.SignatureHelp.createFrom;
-const $$createType21 = $Create.Array($Create.Any);
-const $$createType22 = $Create.Array($$createType8);
-const $$createType23 = lsp$0.WorkspaceSymbol.createFrom;
-const $$createType24 = $Create.Array($$createType23);
+const $$createType11 = lsp$0.Status.createFrom;
+const $$createType12 = lsp$0.FileType.createFrom;
+const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = lsp$0.TextEdit.createFrom;
+const $$createType15 = $Create.Array($$createType14);
+const $$createType16 = lsp$0.InlayHint.createFrom;
+const $$createType17 = $Create.Array($$createType16);
+const $$createType18 = lsp$0.LanguageInfo.createFrom;
+const $$createType19 = $Create.Array($$createType18);
+const $$createType20 = lsp$0.RenameTarget.createFrom;
+const $$createType21 = lsp$0.SemanticTokens.createFrom;
+const $$createType22 = $Create.Nullable($$createType21);
+const $$createType23 = lsp$0.SignatureHelp.createFrom;
+const $$createType24 = $Create.Array($Create.Any);
+const $$createType25 = $Create.Array($$createType11);
+const $$createType26 = lsp$0.WorkspaceSymbol.createFrom;
+const $$createType27 = $Create.Array($$createType26);

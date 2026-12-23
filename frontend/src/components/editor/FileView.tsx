@@ -119,6 +119,7 @@ export function FileView({ tab, active }: Props) {
       applyEdit: applyWorkspaceEdit,
       menu: (x, y, items, onClose) =>
         openContextMenu(x, y, items.map((it, i) => ({ key: String(i), ...it })), { minWidth: 260, onClose }),
+      showCalls: (roots) => useLsp.getState().showCalls(tab.path, roots),
       showOutline: (symbols) => useLsp.getState().showOutline(tab.path, symbols),
       indent: () => {
         const state = view.current?.state

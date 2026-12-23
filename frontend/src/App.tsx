@@ -35,6 +35,7 @@ import { useVSCodeImport } from './store/vscodeImport'
 import { usePrompts } from './store/prompts'
 import { useAgentDefs } from './store/agentDefs'
 import type { DroppedPath } from './lib/drop'
+import { CallsModal } from './components/lsp/CallsModal'
 import { UsagesModal } from './components/lsp/UsagesModal'
 import { SymbolsModal } from './components/lsp/SymbolsModal'
 import { showToast } from './store/dialog'
@@ -233,6 +234,7 @@ subscribeUsageEvents()
         </Suspense>
       )}
       <UsagesModal />
+      <CallsModal />
       <SymbolsModal />
       <Overlays />
     </div>

@@ -35,6 +35,8 @@ export interface LspHooks {
   applyEdit: (edit: lsp.WorkspaceEdit, what: string) => Promise<boolean>
   /** Show a menu at window coordinates (quick fixes). */
   menu: (x: number, y: number, items: MenuItem[], onClose: () => void) => void
+  /** Show the call hierarchy of a function. */
+  showCalls: (roots: lsp.CallItem[]) => void
   /** Open the outline of this file. */
   showOutline: (symbols: lsp.Symbol[]) => void
   /** Tab width and whether the file indents with spaces, for the formatter. */
@@ -142,6 +144,7 @@ export function lspExtension(client: LspClient, hooks: LspHooks): Extension {
     class {
       timer: ReturnType<typeof setTimeout> | undefined
       pending = false
+      sending: Promise<unknown> = Promise.resolve()
       unsubscribe: () => void
       /** Characters after which the server wants to be asked for signature help. */
       triggers = new Set(['(', ','])
@@ -179,9 +182,13 @@ export function lspExtension(client: LspClient, hooks: LspHooks): Extension {
       /** Sends pending edits now; called before every request so results match the buffer. */
       async flush() {
         clearTimeout(this.timer)
-        if (!this.pending) return
-        this.pending = false
-        await client.change(docText(this.view))
+        if (this.pending) {
+          this.pending = false
+          const sent = client.change(docText(this.view))
+          this.sending = Promise.resolve(sent).catch(() => undefined)
+          return sent
+        }
+        return this.sending // edits another request is sending: this one must not overtake them
       }
       applyDiagnostics() {
         const doc = this.view.state.doc
@@ -482,6 +489,19 @@ export function lspExtension(client: LspClient, hooks: LspHooks): Extension {
     }
   }
 
+  const callHierarchy = async (view: EditorView) => {
+    const pos = view.state.selection.main.head
+    await flushed(view)
+    const { line, character } = toLsp(view.state.doc, pos)
+    try {
+      const roots = await client.callHierarchy!(line, character)
+      if (!roots?.length) hooks.notify('No function here: put the cursor on the name of one')
+      else hooks.showCalls(roots)
+    } catch (err) {
+      hooks.notify(errorText(err))
+    }
+  }
+
   const hover = hoverTooltip(async (view, pos) => {
     await flushed(view)
     const { line, character } = toLsp(view.state.doc, pos)
@@ -559,6 +579,13 @@ export function lspExtension(client: LspClient, hooks: LspHooks): Extension {
       ...(features.typeDefinition ? [{ key: 'Mod-Shift-b', run: (v: EditorView) => (void navigate(v, client.typeDefinition, 'No type definition found'), true) }] : []),
       ...(features.documentSymbols ? [{ key: 'Mod-F12', run: (v: EditorView) => (void outline(v), true) }] : []),
       ...(features.signatureHelp ? [{ key: 'Mod-Shift-Space', run: (v: EditorView) => (void showSignature(v, true), true) }] : []),
+      // IntelliJ ⌃⌥H / VS Code ⇧⌥H: who calls this function, and what it calls.
+      ...(features.callHierarchy
+        ? [
+            { key: 'Ctrl-Alt-h', run: (v: EditorView) => (void callHierarchy(v), true) },
+            { key: 'Shift-Alt-h', run: (v: EditorView) => (void callHierarchy(v), true) },
+          ]
+        : []),
       ...lintKeymap, // ⇧⌘M problems panel, F8 next problem
       // ⌥⇧⌘L: fix all problems in the file with the agent (a local file's: it never reaches an agent from a remote one).
       ...(local ? [{ key: 'Mod-Alt-Shift-l', run: (v: EditorView) => fixFileProblemsWithAgent(v, path) }] : []),

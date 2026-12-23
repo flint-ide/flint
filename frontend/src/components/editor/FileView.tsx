@@ -120,6 +120,7 @@ export function FileView({ tab, active }: Props) {
       menu: (x, y, items, onClose) =>
         openContextMenu(x, y, items.map((it, i) => ({ key: String(i), ...it })), { minWidth: 260, onClose }),
       showCalls: (roots) => useLsp.getState().showCalls(tab.path, roots),
+      showCallPath: (start) => useLsp.getState().showCallPath(start),
       showOutline: (symbols) => useLsp.getState().showOutline(tab.path, symbols),
       indent: () => {
         const state = view.current?.state

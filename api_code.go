@@ -167,13 +167,13 @@ func (l *LSPAPI) FindCallPath(id string, from, to CodePosition) (codenav.Path, e
 	}
 	defer nav.Close()
 	ctx, cancel := context.WithTimeout(l.app.ctx, mcptools.CallPathTimeout)
-	defer cancel()
 	l.pathMu.Lock()
 	if l.pathCancel != nil {
 		l.pathCancel()
 	}
-	l.pathCancel = cancel
+	l.pathID, l.pathCancel = id, cancel
 	l.pathMu.Unlock()
+	defer l.CancelCallPath(id)
 
 	var last atomic.Int64
 	p, err := nav.FindPath(ctx, from.end(), to.end(), codenav.DefaultLimits, func(functions, _ int) {
@@ -188,11 +188,11 @@ func (l *LSPAPI) FindCallPath(id string, from, to CodePosition) (codenav.Path, e
 	return p, nil
 }
 
-// CancelCallPath stops the running search, if any.
-func (l *LSPAPI) CancelCallPath() {
+// CancelCallPath stops the search id if it still runs.
+func (l *LSPAPI) CancelCallPath(id string) {
 	l.pathMu.Lock()
 	defer l.pathMu.Unlock()
-	if l.pathCancel != nil {
+	if l.pathID == id && l.pathCancel != nil {
 		l.pathCancel()
 		l.pathCancel = nil
 	}

@@ -60,10 +60,10 @@ export function Calls(path: string, id: number, outgoing: boolean): $Cancellable
 }
 
 /**
- * CancelCallPath stops the running search, if any.
+ * CancelCallPath stops the search id if it still runs.
  */
-export function CancelCallPath(): $CancellablePromise<void> {
-    return $Call.ByID(2350229582);
+export function CancelCallPath(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2350229582, id);
 }
 
 /**

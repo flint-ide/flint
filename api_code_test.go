@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	as "flint/internal/agentsession"
 	"flint/internal/cli"
@@ -244,5 +245,40 @@ func TestFindCallPath(t *testing.T) {
 			t.Errorf("%+v: %v, want %q", tt.from, err, tt.want)
 		}
 	}
-	api.CancelCallPath() // nothing runs
+}
+
+// Cancelling stops the search it names, not one started since.
+func TestCancelCallPath(t *testing.T) {
+	f := queueFixture(t, 0)
+	f.app.lsp = lsp.NewManager()
+	t.Cleanup(f.app.lsp.Shutdown)
+	codenavtest.Install(t, codenavtest.Hang)
+	writeCode(t, f.repo)
+	api := &LSPAPI{app: f.app}
+	from := CodePosition{Path: filepath.Join(f.repo, "main.go"), Line: 2, Character: 5}
+	to := CodePosition{Path: filepath.Join(f.repo, "shop", "shop.go"), Line: 2, Character: 5}
+	ended := make(chan error, 1)
+	run := func(id string) {
+		go func() { _, err := api.FindCallPath(id, from, to); ended <- err }()
+		for running := false; !running; time.Sleep(time.Millisecond) {
+			api.pathMu.Lock()
+			running = api.pathID == id
+			api.pathMu.Unlock()
+		}
+	}
+	run("one")
+	run("two")
+	if err := <-ended; err == nil || !strings.Contains(err.Error(), "canceled") {
+		t.Errorf("the first search ended with %v", err)
+	}
+	api.CancelCallPath("one")
+	select {
+	case err := <-ended:
+		t.Fatalf("the second search ended with the first: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	api.CancelCallPath("two")
+	if err := <-ended; err == nil {
+		t.Error("the second search was not cancelled")
+	}
 }

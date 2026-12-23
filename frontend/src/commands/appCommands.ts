@@ -159,6 +159,10 @@ function appCommands(): Command[] {
       when: hasLanguageServer, run: () => pressInEditor('Shift+Alt+H'),
     },
     {
+      id: 'nav.callPath', title: 'Find Call Path…', category: 'Navigate', hintKeys: 'Mod+Alt+Shift+H', keywords: 'how does function reach chain of calls lsp',
+      when: hasLanguageServer, run: () => pressInEditor('Mod+Alt+Shift+H'),
+    },
+    {
       id: 'nav.goToTypeDefinition', title: 'Go to Type Declaration', category: 'Navigate', hintKeys: 'Mod+Shift+B', keywords: 'type definition lsp',
       when: hasLanguageServer, run: () => pressInEditor('Mod+Shift+B'),
     },

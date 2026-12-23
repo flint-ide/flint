@@ -32,7 +32,8 @@ type LSPAPI struct {
 	app *App
 
 	pathMu     sync.Mutex
-	pathCancel context.CancelFunc // of the running FindCallPath
+	pathID     string             // of the last FindCallPath
+	pathCancel context.CancelFunc // nil when it ended
 }
 
 func (l *LSPAPI) wire() {

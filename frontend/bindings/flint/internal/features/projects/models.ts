@@ -411,6 +411,13 @@ export class IssueSources {
      */
     "problem": string;
 
+    /**
+     * Watches are the labels whose issues Flint proposes, and WatchMinutes
+     * how often it looks (projectIssues.watchMinutes).
+     */
+    "watches": IssueWatchView[];
+    "watchMinutes": number;
+
     /** Creates a new IssueSources instance. */
     constructor($$source: Partial<IssueSources> = {}) {
         if (!("tracker" in $$source)) {
@@ -428,6 +435,12 @@ export class IssueSources {
         if (!("problem" in $$source)) {
             this["problem"] = "";
         }
+        if (!("watches" in $$source)) {
+            this["watches"] = [];
+        }
+        if (!("watchMinutes" in $$source)) {
+            this["watchMinutes"] = 0;
+        }
 
         Object.assign(this, $$source);
     }
@@ -437,9 +450,13 @@ export class IssueSources {
      */
     static createFrom($$source: any = {}): IssueSources {
         const $$createField2_0 = $$createType11;
+        const $$createField5_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("sources" in $$parsedSource) {
             $$parsedSource["sources"] = $$createField2_0($$parsedSource["sources"]);
+        }
+        if ("watches" in $$parsedSource) {
+            $$parsedSource["watches"] = $$createField5_0($$parsedSource["watches"]);
         }
         return new IssueSources($$parsedSource as Partial<IssueSources>);
     }
@@ -479,6 +496,14 @@ export class IssueView {
      */
     "report": boolean;
 
+    /**
+     * Proposed says that Flint proposed the item from the issue and why
+     * ("" for an imported one); Outside who had a part in that without
+     * working on the repository ("" for nobody). Plain text.
+     */
+    "proposed": string;
+    "outside": string;
+
     /** Creates a new IssueView instance. */
     constructor($$source: Partial<IssueView> = {}) {
         if (!("ref" in $$source)) {
@@ -499,6 +524,12 @@ export class IssueView {
         if (!("report" in $$source)) {
             this["report"] = false;
         }
+        if (!("proposed" in $$source)) {
+            this["proposed"] = "";
+        }
+        if (!("outside" in $$source)) {
+            this["outside"] = "";
+        }
 
         Object.assign(this, $$source);
     }
@@ -509,6 +540,47 @@ export class IssueView {
     static createFrom($$source: any = {}): IssueView {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new IssueView($$parsedSource as Partial<IssueView>);
+    }
+}
+
+/**
+ * IssueWatchView is a watched label as the UI shows it.
+ */
+export class IssueWatchView {
+    "repo": string;
+    "label": string;
+
+    /**
+     * Checked is when Flint last looked (RFC 3339; "" before the first look
+     * since it started), and Problem why that did not work.
+     */
+    "checked": string;
+    "problem": string;
+
+    /** Creates a new IssueWatchView instance. */
+    constructor($$source: Partial<IssueWatchView> = {}) {
+        if (!("repo" in $$source)) {
+            this["repo"] = "";
+        }
+        if (!("label" in $$source)) {
+            this["label"] = "";
+        }
+        if (!("checked" in $$source)) {
+            this["checked"] = "";
+        }
+        if (!("problem" in $$source)) {
+            this["problem"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new IssueWatchView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): IssueWatchView {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new IssueWatchView($$parsedSource as Partial<IssueWatchView>);
     }
 }
 
@@ -687,11 +759,11 @@ export class ItemView {
     static createFrom($$source: any = {}): ItemView {
         const $$createField5_0 = $$createType3;
         const $$createField9_0 = $$createType3;
-        const $$createField10_0 = $$createType13;
+        const $$createField10_0 = $$createType15;
         const $$createField14_0 = $$createType2;
         const $$createField15_0 = $$createType3;
         const $$createField16_0 = $$createType3;
-        const $$createField19_0 = $$createType15;
+        const $$createField19_0 = $$createType17;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("repos" in $$parsedSource) {
             $$parsedSource["repos"] = $$createField5_0($$parsedSource["repos"]);
@@ -910,11 +982,11 @@ export class Project {
      * Creates a new Project instance from a string or object.
      */
     static createFrom($$source: any = {}): Project {
-        const $$createField5_0 = $$createType17;
-        const $$createField6_0 = $$createType18;
-        const $$createField7_0 = $$createType19;
-        const $$createField8_0 = $$createType21;
-        const $$createField10_0 = $$createType23;
+        const $$createField5_0 = $$createType19;
+        const $$createField6_0 = $$createType20;
+        const $$createField7_0 = $$createType21;
+        const $$createField8_0 = $$createType23;
+        const $$createField10_0 = $$createType25;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("repositories" in $$parsedSource) {
             $$parsedSource["repositories"] = $$createField5_0($$parsedSource["repositories"]);
@@ -1036,10 +1108,10 @@ export class RefreshResult {
      * Creates a new RefreshResult instance from a string or object.
      */
     static createFrom($$source: any = {}): RefreshResult {
-        const $$createField1_0 = $$createType25;
-        const $$createField2_0 = $$createType27;
+        const $$createField1_0 = $$createType27;
+        const $$createField2_0 = $$createType29;
         const $$createField3_0 = $$createType3;
-        const $$createField4_0 = $$createType29;
+        const $$createField4_0 = $$createType31;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("updated" in $$parsedSource) {
             $$parsedSource["updated"] = $$createField1_0($$parsedSource["updated"]);
@@ -1476,21 +1548,23 @@ const $$createType8 = IssueRow.createFrom;
 const $$createType9 = $Create.Array($$createType8);
 const $$createType10 = Source.createFrom;
 const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = IssueView.createFrom;
-const $$createType13 = $Create.Nullable($$createType12);
-const $$createType14 = WaitingView.createFrom;
+const $$createType12 = IssueWatchView.createFrom;
+const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = IssueView.createFrom;
 const $$createType15 = $Create.Nullable($$createType14);
-const $$createType16 = RepositoryView.createFrom;
-const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = ContextView.createFrom;
-const $$createType19 = $Create.Array($$createType0);
-const $$createType20 = Problem.createFrom;
-const $$createType21 = $Create.Array($$createType20);
-const $$createType22 = CloneView.createFrom;
-const $$createType23 = $Create.Nullable($$createType22);
-const $$createType24 = SyncChange.createFrom;
-const $$createType25 = $Create.Array($$createType24);
-const $$createType26 = SyncConflict.createFrom;
+const $$createType16 = WaitingView.createFrom;
+const $$createType17 = $Create.Nullable($$createType16);
+const $$createType18 = RepositoryView.createFrom;
+const $$createType19 = $Create.Array($$createType18);
+const $$createType20 = ContextView.createFrom;
+const $$createType21 = $Create.Array($$createType0);
+const $$createType22 = Problem.createFrom;
+const $$createType23 = $Create.Array($$createType22);
+const $$createType24 = CloneView.createFrom;
+const $$createType25 = $Create.Nullable($$createType24);
+const $$createType26 = SyncChange.createFrom;
 const $$createType27 = $Create.Array($$createType26);
-const $$createType28 = ItemError.createFrom;
+const $$createType28 = SyncConflict.createFrom;
 const $$createType29 = $Create.Array($$createType28);
+const $$createType30 = ItemError.createFrom;
+const $$createType31 = $Create.Array($$createType30);

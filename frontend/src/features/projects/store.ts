@@ -61,7 +61,7 @@ import {
   type Status,
   type TaskInfo,
 } from './projects'
-import { importSummary, refreshSummary, type IssueQueryInfo } from './issues'
+import { importSummary, refreshSummary, type IssueQueryInfo, type IssueWatchInfo } from './issues'
 import type { IssuePreview, IssueSources } from '../../../bindings/flint/internal/features/projects/models'
 import { joinPath } from '../../lib/paths'
 
@@ -484,6 +484,15 @@ export async function importIssues(folder: string, repo: string, numbers: number
     return ''
   } catch (err) {
     return errorMessage(err)
+  }
+}
+
+/** Proposes the open issues of repo that carry label from now on ('' stops): Go keeps the label, looks, and writes the items. */
+export async function watchIssues(folder: string, repo: string, label: string): Promise<{ watches: IssueWatchInfo[] | null; error: string }> {
+  try {
+    return { watches: (await API.WatchIssues(folder, repo, label)) ?? [], error: '' }
+  } catch (err) {
+    return { watches: null, error: errorMessage(err) }
   }
 }
 

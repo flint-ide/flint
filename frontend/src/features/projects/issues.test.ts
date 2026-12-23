@@ -7,11 +7,13 @@ import {
   importSummary,
   issueHint,
   issueQuery,
+  proposedNote,
   refreshSummary,
   rowHint,
   selectable,
   toggleAll,
   toggleIssue,
+  watchNote,
   type IssueRowInfo,
 } from './issues'
 
@@ -81,16 +83,40 @@ describe('summaries', () => {
   })
   it('shows issue text only as tooltip text', () => {
     assert.equal(rowHint({ ...row(1), labels: ['bug'], excerpt: '<b>x</b>' }), 'acme/api#1 by alice\nlabels: bug\n\n<b>x</b>')
-    assert.equal(issueHint({ ref: 'a/b#1', tracker: 'GitHub', state: 'open', problem: '', conflict: 'New', report: false }),
+    assert.equal(issueHint({ ref: 'a/b#1', tracker: 'GitHub', state: 'open', problem: '', conflict: 'New', report: false, proposed: '', outside: '' }),
       'Open a/b#1 on GitHub (open at the last refresh). Its title and text came from the tracker.\nThe issue\'s title is now "New": Use Issue Title takes it.')
-    assert.equal(issueHint({ ref: 'a/b#1', tracker: 'GitHub', state: '', problem: 'nope', conflict: '', report: false }), 'a/b#1: nope')
+    assert.equal(issueHint({ ref: 'a/b#1', tracker: 'GitHub', state: '', problem: 'nope', conflict: '', report: false, proposed: '', outside: '' }), 'a/b#1: nope')
+    assert.match(issueHint({ ref: 'a/b#1', tracker: 'GitHub', state: '', problem: '', conflict: '', report: false, proposed: 'the label "agent", set by alice', outside: '' }),
+      /\nFlint proposed it: the label "agent", set by alice\.$/)
+  })
+})
+
+describe('proposedNote', () => {
+  it('says where a proposed item comes from, and nothing for an imported one', () => {
+    const issue = { ref: 'a/b#1', tracker: 'GitHub', state: 'open', problem: '', conflict: '', report: false, proposed: '', outside: '' }
+    assert.equal(proposedNote(issue), '')
+    assert.equal(proposedNote({ ...issue, proposed: 'the label "agent"' }), 'Proposed from GitHub issue a/b#1')
+    assert.equal(proposedNote({ ...issue, proposed: 'x', outside: 'mallory, who wrote the issue, is not a collaborator' }),
+      'Proposed from GitHub issue a/b#1 · mallory, who wrote the issue, is not a collaborator')
+  })
+})
+
+describe('watchNote', () => {
+  const watch = { repo: 'api', label: 'agent', checked: '', problem: '' }
+  it('says when Flint looks, or why it could not', () => {
+    assert.deepEqual(watchNote(undefined, 15), { text: '', problem: false })
+    assert.equal(watchNote(watch, 15).text, 'Looks for “agent” every 15 minutes.')
+    assert.match(watchNote({ ...watch, checked: '2026-01-01T10:00:00Z' }, 60).text, /every hour, last at \S+/)
+    assert.match(watchNote(watch, 120).text, /every 2 hours/)
+    assert.deepEqual(watchNote({ ...watch, problem: 'sign in' }, 15), { text: 'sign in', problem: true })
   })
 })
 
 describe('coerceIssueSettings', () => {
   it('falls back to the defaults', () => {
-    assert.deepEqual(coerceIssueSettings(null), { writeBack: false, maxResults: 50 })
-    assert.deepEqual(coerceIssueSettings({ writeBack: 'yes', maxResults: 500 }), { writeBack: false, maxResults: 50 })
-    assert.deepEqual(coerceIssueSettings({ writeBack: true, maxResults: 20 }), { writeBack: true, maxResults: 20 })
+    assert.deepEqual(coerceIssueSettings(null), { writeBack: false, maxResults: 50, watchMinutes: 15 })
+    assert.deepEqual(coerceIssueSettings({ writeBack: 'yes', maxResults: 500 }), { writeBack: false, maxResults: 50, watchMinutes: 15 })
+    assert.deepEqual(coerceIssueSettings({ writeBack: true, maxResults: 20, watchMinutes: 60 }), { writeBack: true, maxResults: 20, watchMinutes: 60 })
+    assert.equal(coerceIssueSettings({ watchMinutes: 1 }).watchMinutes, 15)
   })
 })

@@ -4106,6 +4106,21 @@ button.keymap-chord:hover {
 .task-repair > .task-repair-push {
   color: var(--accent);
 }
+/* Where a proposed item's text comes from: a muted note that wraps. */
+.item-proposed {
+  display: flex;
+  gap: 5px;
+}
+.item-proposed > svg {
+  flex: none;
+  margin-top: 2px;
+}
+/* The label whose issues Flint proposes, apart from the search above it. */
+.propose-issues {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
 .overlap-badge {
   display: inline-flex;
   padding: 0;

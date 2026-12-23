@@ -11,11 +11,11 @@ import (
 )
 
 // issueCommands are `flint project issues`, `import-issues`,
-// `refresh-issues`, `use-issue-title` and `report`: what Import Issues…,
-// Refresh from Issues, Use Issue Title and Report to Issue… do, through the
+// `refresh-issues`, `use-issue-title`, `watch-issues` and `report`: what Import
+// Issues…, Refresh from Issues, Use Issue Title and Report to Issue… do, through the
 // same functions. An agent outside Flint may import and refresh only with
-// "Add project items" on and the user's yes to that call; report is
-// refused to every agent.
+// "Add project items" on and the user's yes to that call; report and
+// watch-issues are refused to every agent.
 func (a *API) issueCommands(projectFlag cli.Flag, projectArg []cli.Arg, itemArg cli.Arg) []cli.Command {
 	addOn := func(mcp settings.MCPServer) bool { return mcp.Actions.Projects }
 	return []cli.Command{
@@ -68,6 +68,18 @@ func (a *API) issueCommands(projectFlag cli.Flag, projectArg []cli.Arg, itemArg 
 			},
 		},
 		{
+			Path: "project watch-issues", Summary: "Propose items from the open issues with a label", Kind: cli.Acts, Args: projectArg,
+			Flags: []cli.Flag{
+				{Name: "repo", Value: "<name>", Usage: "the project's repository (its name in flint-project.json)", Max: 256},
+				{Name: "label", Value: "<label>", Usage: "the one label of that repository to look for", Max: 100},
+				{Name: "off", Usage: "stop looking for that repository's label"},
+			},
+			Help: "Every open issue with the label becomes one item in todo, now and every projectIssues.watchMinutes while\n" +
+				"Flint runs and the project is open. No agent starts by itself. Without --label and --off it prints what\n" +
+				"Flint looks for. Agents cannot run it.",
+			Run: a.cliWatchIssues,
+		},
+		{
 			Path: "project report", Summary: "Comment on an item's issue with its finished work, and optionally close it", Kind: cli.Acts,
 			Args: []cli.Arg{itemArg}, Flags: []cli.Flag{projectFlag},
 			Help: "Only with Settings ▸ Projects ▸ \"Offer to report finished work on linked issues\" on. Flint shows the issue\n" +
@@ -97,6 +109,34 @@ func (a *API) issueCommands(projectFlag cli.Flag, projectArg []cli.Arg, itemArg 
 			},
 		},
 	}
+}
+
+func (a *API) cliWatchIssues(_ context.Context, c *cli.Call) (cli.Result, error) {
+	real, err := a.cliProject(c, c.Arg(0))
+	if err != nil {
+		return cli.Result{}, err
+	}
+	repo, label, off := c.String("repo"), c.String("label"), c.Bool("off")
+	views := a.watchViews(real)
+	switch {
+	case label != "" && off:
+		return cli.Result{}, cli.Usagef("use --label or --off, not both")
+	case (label != "" || off) && repo == "":
+		return cli.Result{}, cli.Usagef("--repo is missing: a label belongs to one repository of the project")
+	case label != "" || off:
+		if views, err = a.WatchIssues(real, repo, label); err != nil {
+			return cli.Result{}, err
+		}
+	}
+	rows := make([][]string, len(views))
+	for i, v := range views {
+		rows[i] = []string{v.Repo, v.Label, v.Checked, cli.Cut(v.Problem, 100)}
+	}
+	text := cli.Table([]string{"REPO", "LABEL", "CHECKED", "PROBLEM"}, rows)
+	if len(views) == 0 {
+		text = "Flint proposes no issues of this project.\n"
+	}
+	return cli.Result{Text: text, JSON: views}, nil
 }
 
 func linkedCount(items []ItemView) int {

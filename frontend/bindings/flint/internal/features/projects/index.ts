@@ -17,6 +17,7 @@ export {
     IssueRow,
     IssueSources,
     IssueView,
+    IssueWatchView,
     ItemError,
     ItemView,
     NewItemRequest,

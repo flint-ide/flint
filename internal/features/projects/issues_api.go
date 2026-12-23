@@ -29,11 +29,17 @@ type IssueSettings struct {
 	WriteBack bool `json:"writeBack"`
 	// MaxResults bounds a preview and an import (1 to 100).
 	MaxResults int `json:"maxResults"`
+	// WatchMinutes is how often the labels the user asked to be proposed
+	// are looked at.
+	WatchMinutes int `json:"watchMinutes"`
 }
 
 const (
-	defaultMaxResults = 50
-	maxMaxResults     = 100
+	defaultMaxResults   = 50
+	maxMaxResults       = 100
+	defaultWatchMinutes = 15
+	minWatchMinutes     = 5
+	maxWatchMinutes     = 24 * 60
 	// issueTimeout bounds one import, refresh or report (the client bounds
 	// each request too).
 	issueTimeout = 5 * time.Minute
@@ -43,17 +49,25 @@ const (
 
 // IssuesSection is the "projectIssues" key.
 var IssuesSection = &settings.Section[IssueSettings]{
-	Key:     "projectIssues",
-	Default: func() IssueSettings { return IssueSettings{MaxResults: defaultMaxResults} },
+	Key: "projectIssues",
+	Default: func() IssueSettings {
+		return IssueSettings{MaxResults: defaultMaxResults, WatchMinutes: defaultWatchMinutes}
+	},
 	Normalize: func(s IssueSettings) IssueSettings {
 		if s.MaxResults < 1 || s.MaxResults > maxMaxResults {
 			s.MaxResults = defaultMaxResults
+		}
+		if s.WatchMinutes < minWatchMinutes || s.WatchMinutes > maxWatchMinutes {
+			s.WatchMinutes = defaultWatchMinutes
 		}
 		return s
 	},
 	Check: func(s IssueSettings) error {
 		if s.MaxResults < 1 || s.MaxResults > maxMaxResults {
 			return fmt.Errorf("projectIssues.maxResults must be between 1 and %d", maxMaxResults)
+		}
+		if s.WatchMinutes < minWatchMinutes || s.WatchMinutes > maxWatchMinutes {
+			return fmt.Errorf("projectIssues.watchMinutes must be between %d and %d", minWatchMinutes, maxWatchMinutes)
 		}
 		return nil
 	},
@@ -80,6 +94,11 @@ type IssueView struct {
 	// Report: Report to Issue… applies (write-back on, item done, delivered
 	// work not reported yet).
 	Report bool `json:"report"`
+	// Proposed says that Flint proposed the item from the issue and why
+	// ("" for an imported one); Outside who had a part in that without
+	// working on the repository ("" for nobody). Plain text.
+	Proposed string `json:"proposed"`
+	Outside  string `json:"outside"`
 }
 
 // issueProject checks a project for an issue operation: known, in the
@@ -115,16 +134,21 @@ type IssueSources struct {
 	MaxResults int `json:"maxResults"`
 	// Problem says why nothing can be imported ("" when something can).
 	Problem string `json:"problem"`
+	// Watches are the labels whose issues Flint proposes, and WatchMinutes
+	// how often it looks (projectIssues.watchMinutes).
+	Watches      []IssueWatchView `json:"watches"`
+	WatchMinutes int              `json:"watchMinutes"`
 }
 
 // IssueSources lists the project's repositories whose issues can be
 // imported, and why the others can't.
 func (a *API) IssueSources(folder string) (IssueSources, error) {
-	_, c, tr, err := a.issueProject(folder)
+	real, c, tr, err := a.issueProject(folder)
 	if err != nil {
 		return IssueSources{}, err
 	}
-	out := IssueSources{Tracker: tr.Name(), Host: tr.Host(), Sources: tr.Sources(c), MaxResults: a.issueSettings().MaxResults}
+	set := a.issueSettings()
+	out := IssueSources{Tracker: tr.Name(), Host: tr.Host(), Sources: tr.Sources(c), MaxResults: set.MaxResults, Watches: a.watchViews(real), WatchMinutes: set.WatchMinutes}
 	switch {
 	case len(out.Sources) == 0:
 		out.Problem = fmt.Sprintf("the project lists no repositories: add them to %s to import their issues", ConfigFile)

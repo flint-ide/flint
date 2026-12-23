@@ -172,7 +172,11 @@ type Item struct {
 	// import or refresh (issuefields.go).
 	Issue     IssueRef `json:"issue"`
 	IssueSync syncBase `json:"-"`
-	Body      string   `json:"body"`
+	// Proposed says how Flint came to propose the item from an issue, and
+	// Outside who had a part in it without working on the repository.
+	Proposed string `json:"proposed"`
+	Outside  string `json:"outside"`
+	Body     string `json:"body"`
 }
 
 // ParseItem reads an item file of project c. Unknown keys are ignored.
@@ -232,6 +236,10 @@ func ParseItem(id string, data []byte, c Config) (Item, error) {
 			}
 		case "issue-sync":
 			it.IssueSync = parseSyncBase(f.Value)
+		case "proposed":
+			it.Proposed = cleanNote(f.Value)
+		case "outside":
+			it.Outside = cleanNote(f.Value)
 		case "together":
 			switch f.Value {
 			case "true":

@@ -158,6 +158,7 @@ flint run wait "$id"; [ $? -eq 3 ] && flint run show "$id"
 | `flint project import-issues --repo <name> <number,…>` | | Makes an item from each issue (`12,15,#18`), linked to it; an issue already linked is skipped. |
 | `flint project refresh-issues [<project>]` | | **Refresh from Issues**: prints what was updated, the conflicts and the notes. |
 | `flint project use-issue-title <item>` | | Gives the item its issue's title after a conflict. |
+| `flint project watch-issues [project] [--repo <name> --label <label>]` | | [Proposes](../guides/projects.md#propose-issues-with-a-label) the open issues with one label of a repository as items in todo; `--repo <name> --off` stops. Without them it prints what Flint looks for. Agents cannot run it. |
 | `flint project report <item>` | | **Report to Issue…**: comments on the item's issue (and optionally closes it) after Flint's own dialog. Needs `projectIssues.writeBack`. |
 
 The item commands take `--project <folder|name>`.

@@ -52,6 +52,8 @@ func TestIsReadStatement(t *testing.T) {
 		{"VALUES (1)", true},
 		{"TABLE t", true},
 		{"-- comment\n(select 1)", true},
+		{"# comment\nSELECT 1", true},
+		{"# SELECT\nDELETE FROM t", false},
 		{"INSERT INTO t VALUES (1)", false},
 		{"ALTER TABLE t DELETE WHERE 1", false},
 		{"DROP TABLE t", false},
@@ -106,7 +108,7 @@ func TestClickhouseKind(t *testing.T) {
 }
 
 func TestOpenSessionUnsupportedDriver(t *testing.T) {
-	_, err := openSession(context.Background(), Connection{Driver: "mysql"}, "")
+	_, err := openSession(context.Background(), Connection{Driver: "oracle"}, "")
 	if err == nil || !strings.Contains(err.Error(), "unsupported driver") {
 		t.Errorf("error = %v, want unsupported driver", err)
 	}

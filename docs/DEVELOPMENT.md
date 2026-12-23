@@ -216,14 +216,14 @@ What differs per system is listed in [ARCHITECTURE.md](ARCHITECTURE.md#platforms
 
 ```bash
 make test                                  # Go (race) + frontend (tsc + node --test)
-make test-db-up && make test-integration   # Postgres + ClickHouse in Docker
+make test-db-up && make test-integration   # Postgres, ClickHouse, MySQL, MariaDB in Docker
 make test-db-down
 ```
 
 - `make test-go`: `go test ./internal/... -race -cover`.
 - `make test-headless`: `CGO_ENABLED=0 go test -tags server,headless` over the root package and the daemon's packages. No `-race`: the race detector needs cgo, and with cgo the headless build stops at its guard (`headless_guard.go`).
 - `make test-web`: `npm run typecheck` (`tsc --noEmit`) and `npm test` (`go run ../cmd/webbuild --test`, which compiles `src/**/*.test.ts(x)` to a temporary directory and runs `node --test`). Tests use `node:test` and `node:assert`; there is no jest or vitest.
-- `make test-integration`: Go tests with the `integration` build tag against throwaway Postgres 16 and ClickHouse 24.8 containers started by `make test-db-up`. Ports default to 55432 (Postgres) and 58123 (ClickHouse HTTP, the only ClickHouse port Flint uses) and can be changed with `PG_PORT` and `CH_HTTP_PORT`. The ClickHouse tests read `FLINT_TEST_CH_HTTP`. They cover exact 64-bit and Decimal values, per-console sessions, cancellation (checked in `system.processes`) and errors in the middle of a stream.
+- `make test-integration`: Go tests with the `integration` build tag against throwaway Postgres 16, ClickHouse 24.8, MySQL 8.4 and MariaDB 11.4 containers started by `make test-db-up` (MySQL needs about half a minute before it accepts connections). Ports default to 55432 (Postgres), 58123 (ClickHouse HTTP, the only ClickHouse port Flint uses), 53306 (MySQL) and 53307 (MariaDB) and can be changed with `PG_PORT`, `CH_HTTP_PORT`, `MYSQL_PORT` and `MARIADB_PORT`. The tests of a server are skipped when its variable (`FLINT_TEST_PG`, `FLINT_TEST_CH_HTTP`, `FLINT_TEST_MYSQL`, `FLINT_TEST_MARIADB`) is not set, so they also run against a server you started yourself. The ClickHouse tests cover exact 64-bit and Decimal values, per-console sessions, cancellation (checked in `system.processes`) and errors in the middle of a stream; the MySQL tests run on both servers and cover cancellation and what a read-only connection refuses. SQLite needs no server: its tests are ordinary unit tests.
 - The jest and vitest programs (`internal/testrun/js`) are tested against stand-ins. To run them with real versions, install each in a folder of its own and list the folders: `FLINT_JS_TOOLS=/tmp/jest30:/tmp/vitest3 go test -tags integration -run RealJSTools ./internal/testrun`.
 - GitHub tests use `internal/github/githubtest`, a fake GitHub (REST, GraphQL, device flow and a separate host for redirected job logs) on a loopback `httptest` server, so they never contact GitHub. Account tests use a fake keyring, never the real Keychain.
 

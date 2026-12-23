@@ -4,6 +4,8 @@ package db
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -13,6 +15,9 @@ type Driver string
 const (
 	Postgres   Driver = "postgres"
 	ClickHouse Driver = "clickhouse"
+	SQLite     Driver = "sqlite"
+	// MySQL is MySQL and MariaDB: one protocol, one driver.
+	MySQL Driver = "mysql"
 )
 
 // Connection is a saved connection profile. The password lives in the OS keychain,
@@ -21,10 +26,13 @@ type Connection struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Driver Driver `json:"driver"`
-	Host   string `json:"host"`
-	Port   int    `json:"port"`
-	// Database is the default database; empty means "postgres" (Postgres) or the user's
-	// server-side default database (ClickHouse).
+	// Path is the database file (SQLite only, which uses neither the server fields below
+	// nor a password).
+	Path string `json:"path,omitempty"`
+	Host string `json:"host"`
+	Port int    `json:"port"`
+	// Database is the default database; empty means "postgres" (Postgres), the user's
+	// server-side default database (ClickHouse) or none selected (MySQL).
 	// Other databases of the same cluster are reachable with WithDatabase.
 	Database string `json:"database"`
 	User     string `json:"user"`
@@ -49,18 +57,26 @@ func (c Connection) DefaultPort() int {
 			return 8443
 		}
 		return 8123
+	case MySQL:
+		return 3306
 	}
 	return 0
 }
 
 // DefaultDatabase is the database Flint opens when none is chosen: the profile's, or for
 // Postgres the always-present "postgres" (enough to list the cluster). ClickHouse returns ""
-// so the server applies the user's own default_database, which may not be "default".
+// so the server applies the user's own default_database, which may not be "default"; MySQL
+// returns "" too: the session then has no database until a statement names one.
 func (c Connection) DefaultDatabase() string {
-	if c.Database == "" && c.Driver == Postgres {
+	switch {
+	case c.Database != "":
+		return c.Database
+	case c.Driver == Postgres:
 		return "postgres"
+	case c.Driver == SQLite:
+		return sqliteMain
 	}
-	return c.Database
+	return ""
 }
 
 // WithDatabase returns the profile pointed at another database of the same server
@@ -75,6 +91,10 @@ func (c Connection) WithDatabase(name string) Connection {
 // Normalized trims fields and fills defaults.
 func (c Connection) Normalized() Connection {
 	c.Name = strings.TrimSpace(c.Name)
+	if c.Driver == SQLite {
+		return c.normalizedFile()
+	}
+	c.Path = ""
 	c.Host = strings.TrimSpace(c.Host)
 	c.Database = strings.TrimSpace(c.Database)
 	c.User = strings.TrimSpace(c.User)
@@ -89,10 +109,30 @@ func (c Connection) Normalized() Connection {
 	return c
 }
 
+// normalizedFile is Normalized for a database file: the path made absolute when it starts
+// with "~", and the server fields (left from another driver in the form) dropped.
+func (c Connection) normalizedFile() Connection {
+	file := Connection{ID: c.ID, Name: c.Name, Driver: c.Driver, Path: strings.TrimSpace(c.Path), ReadOnly: c.ReadOnly}
+	if rest, ok := strings.CutPrefix(filepath.ToSlash(file.Path), "~/"); ok {
+		if home, err := os.UserHomeDir(); err == nil {
+			file.Path = filepath.Join(home, rest)
+		}
+	}
+	if file.Name == "" && file.Path != "" {
+		file.Name = filepath.Base(file.Path)
+	}
+	return file
+}
+
 // Validate reports the first problem with the profile.
 func (c Connection) Validate() error {
 	switch c.Driver {
-	case Postgres, ClickHouse:
+	case Postgres, ClickHouse, MySQL:
+	case SQLite:
+		if !filepath.IsAbs(c.Path) {
+			return errors.New("the full path of the database file is required")
+		}
+		return nil
 	default:
 		return fmt.Errorf("unsupported driver %q", c.Driver)
 	}

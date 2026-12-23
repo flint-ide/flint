@@ -111,7 +111,7 @@ func (d *API) ClearQueryHistory(connID string) error {
 }
 
 // Explain returns the plan of sql. analyze runs EXPLAIN ANALYZE (Postgres, in a rolled-back
-// transaction) or EXPLAIN PIPELINE (ClickHouse). A Postgres statement that may write needs
+// transaction; MySQL, for reading statements) or EXPLAIN PIPELINE (ClickHouse). A Postgres statement that may write needs
 // allowWrites; without it the result only asks for confirmation.
 func (d *API) Explain(connID, database, queryID, sql string, analyze, allowWrites bool) (*db.ExplainResult, error) {
 	m, err := d.open()

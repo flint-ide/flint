@@ -186,6 +186,33 @@ func TestStoreDelete(t *testing.T) {
 	}
 }
 
+// A server profile turned into a file drops its password; a file never needs the keychain.
+func TestStoreSQLiteHasNoPassword(t *testing.T) {
+	secrets := newFakeSecrets()
+	s, err := OpenStore(t.TempDir(), secrets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := s.Save(pgConn(), ptr("secret"))
+	if err != nil || !secrets.has(saved.ID) {
+		t.Fatalf("save: %v", err)
+	}
+	saved.Driver, saved.Path = SQLite, sqlitePath
+	if saved, err = s.Save(saved, ptr("typed before the driver changed")); err != nil || secrets.m[saved.ID] != "" {
+		t.Errorf("password kept: %v", err)
+	}
+	secrets.getErr, secrets.setErr, secrets.delErr = errKeychain, errKeychain, errKeychain
+	if _, err := s.Save(saved, ptr("")); err != nil {
+		t.Errorf("Save: %v", err)
+	}
+	if pw, err := s.Password(saved.ID); pw != "" || err != nil {
+		t.Errorf("Password = %q, %v", pw, err)
+	}
+	if err := s.Delete(saved.ID); err != nil {
+		t.Errorf("Delete: %v", err)
+	}
+}
+
 func TestStorePersistence(t *testing.T) {
 	s, sec, dir := openTestStore(t)
 	a, _ := s.Save(pgConn(), ptr("pw-a"))

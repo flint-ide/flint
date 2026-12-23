@@ -2,7 +2,8 @@
 
 // Integration tests against real servers. Start them with `make test-db-up`, then:
 //
-//	FLINT_TEST_PG=localhost:55432 FLINT_TEST_CH_HTTP=localhost:58123 go test -tags integration ./internal/db/
+//	FLINT_TEST_PG=localhost:55432 FLINT_TEST_CH_HTTP=localhost:58123 \
+//	FLINT_TEST_MYSQL=localhost:53306 FLINT_TEST_MARIADB=localhost:53307 go test -tags integration ./internal/db/
 package db
 
 import (

@@ -65,7 +65,7 @@ export function EditTarget(connID: string, database: string, tableOID: number): 
 
 /**
  * Explain returns the plan of sql. analyze runs EXPLAIN ANALYZE (Postgres, in a rolled-back
- * transaction) or EXPLAIN PIPELINE (ClickHouse). A Postgres statement that may write needs
+ * transaction; MySQL, for reading statements) or EXPLAIN PIPELINE (ClickHouse). A Postgres statement that may write needs
  * allowWrites; without it the result only asks for confirmation.
  */
 export function Explain(connID: string, database: string, queryID: string, sql: string, analyze: boolean, allowWrites: boolean): $CancellablePromise<db$0.ExplainResult | null> {

@@ -72,14 +72,14 @@ type PlanNode struct {
 	Children            []PlanNode      `json:"children"`
 }
 
-// ExplainLine is one line of a text plan (ClickHouse), with its nesting depth.
+// ExplainLine is one line of a text plan (ClickHouse, MySQL, SQLite), with its nesting depth.
 type ExplainLine struct {
 	Depth int    `json:"depth"`
 	Text  string `json:"text"`
 }
 
 // ExplainResult is the outcome of Explain: a node tree (Postgres) or indented lines
-// (ClickHouse), plus the raw output for copying.
+// (the others), plus the raw output for copying.
 type ExplainResult struct {
 	Driver  Driver `json:"driver"`
 	Analyze bool   `json:"analyze"`

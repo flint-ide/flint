@@ -41,12 +41,18 @@ export class Connection {
     "id": string;
     "name": string;
     "driver": Driver;
+
+    /**
+     * Path is the database file (SQLite only, which uses neither the server fields below
+     * nor a password).
+     */
+    "path"?: string;
     "host": string;
     "port": number;
 
     /**
-     * Database is the default database; empty means "postgres" (Postgres) or the user's
-     * server-side default database (ClickHouse).
+     * Database is the default database; empty means "postgres" (Postgres), the user's
+     * server-side default database (ClickHouse) or none selected (MySQL).
      * Other databases of the same cluster are reachable with WithDatabase.
      */
     "database": string;
@@ -166,6 +172,12 @@ export enum Driver {
 
     Postgres = "postgres",
     ClickHouse = "clickhouse",
+    SQLite = "sqlite",
+
+    /**
+     * MySQL is MySQL and MariaDB: one protocol, one driver.
+     */
+    MySQL = "mysql",
 };
 
 /**
@@ -408,7 +420,7 @@ export class ExplainBuffers {
 }
 
 /**
- * ExplainLine is one line of a text plan (ClickHouse), with its nesting depth.
+ * ExplainLine is one line of a text plan (ClickHouse, MySQL, SQLite), with its nesting depth.
  */
 export class ExplainLine {
     "depth": number;
@@ -437,7 +449,7 @@ export class ExplainLine {
 
 /**
  * ExplainResult is the outcome of Explain: a node tree (Postgres) or indented lines
- * (ClickHouse), plus the raw output for copying.
+ * (the others), plus the raw output for copying.
  */
 export class ExplainResult {
     "driver": Driver;

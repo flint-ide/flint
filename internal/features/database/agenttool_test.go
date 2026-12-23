@@ -3,6 +3,8 @@ package database
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -49,6 +51,42 @@ func TestSQLToolIsOptIn(t *testing.T) {
 	var schema map[string]any
 	if err := json.Unmarshal(tools[0].InputSchema, &schema); err != nil || schema["additionalProperties"] != false {
 		t.Fatalf("schema %s: %v", tools[0].InputSchema, err)
+	}
+}
+
+// The tool runs a query for real on a SQLite file, the engine that needs no server.
+func TestSQLToolRuns(t *testing.T) {
+	api, _, m := newToolAPI(t)
+	path := filepath.Join(t.TempDir(), "app.db")
+	if err := os.WriteFile(path, nil, 0o600); err != nil { // an empty file is an empty database
+		t.Fatal(err)
+	}
+	for _, c := range []db.Connection{{Name: "write", Path: path}, {Name: "read", Path: path, ReadOnly: true}} {
+		c.Driver = db.SQLite
+		saved, err := m.Store().Save(c, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !c.ReadOnly {
+			if _, err := m.Query(context.Background(), saved.ID, "", "", "CREATE TABLE t (a, b); INSERT INTO t VALUES (1, 'x'), (2, NULL)", 1); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	p, err := api.planQuery(context.Background(), "/p", json.RawMessage(`{"connection":"read","sql":"SELECT * FROM t"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := p.Run(context.Background())
+	if _, table, _ := strings.Cut(out, "\n"); err != nil || table != "a\tb\n1\tx\n2\tNULL" {
+		t.Errorf("result = %q, %v", out, err)
+	}
+	p, err = api.planQuery(context.Background(), "/p", json.RawMessage(`{"connection":"read","sql":"WITH x AS (SELECT 1) DELETE FROM t"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := p.Run(context.Background()); err == nil {
+		t.Errorf("a write went through: %q", out)
 	}
 }
 

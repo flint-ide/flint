@@ -607,12 +607,13 @@ export function lspExtension(client: LspClient, hooks: LspHooks): Extension {
             { key: 'Shift-Alt-h', run: (v: EditorView) => (void callHierarchy(v, hooks.showCalls), true) },
           ]
         : []),
+      // On Windows CodeMirror takes Ctrl+Alt for AltGr and looks for the typed character only: the capital, with Shift.
       ...(features.callHierarchy && hooks.showCallPath
-        ? [{ key: 'Mod-Alt-Shift-h', run: (v: EditorView) => (void callHierarchy(v, (roots) => hooks.showCallPath!(roots[0])), true) }]
+        ? [{ key: 'Mod-Alt-Shift-h', win: 'Ctrl-Alt-Shift-H', run: (v: EditorView) => (void callHierarchy(v, (roots) => hooks.showCallPath!(roots[0])), true) }]
         : []),
       ...lintKeymap, // ⇧⌘M problems panel, F8 next problem
       // ⌥⇧⌘L: fix all problems in the file with the agent (a local file's: it never reaches an agent from a remote one).
-      ...(local ? [{ key: 'Mod-Alt-Shift-l', run: (v: EditorView) => fixFileProblemsWithAgent(v, path) }] : []),
+      ...(local ? [{ key: 'Mod-Alt-Shift-l', win: 'Ctrl-Alt-Shift-L', run: (v: EditorView) => fixFileProblemsWithAgent(v, path) }] : []),
       // IntelliJ: ⌘B / F12 go to declaration (from it, to its usages), ⌥F7 / ⇧F12 find usages.
       { key: 'Mod-b', run: (v) => (void navigate(v, declaration), true) },
       { key: 'F12', run: (v) => (void navigate(v, declaration), true) },

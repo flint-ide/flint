@@ -22,6 +22,7 @@ import (
 	"flint/internal/feature"
 	"flint/internal/settings"
 	"flint/internal/terminal"
+	"flint/internal/testcheck"
 	"flint/internal/usage"
 )
 
@@ -87,6 +88,9 @@ type Host struct {
 	folderProjects func(context.Context, string) feature.FolderProjects
 	// readSQL answers ReadSQL (SetReadSQL).
 	readSQL func(ctx context.Context, connection, sql string) (feature.SQLResult, error)
+
+	// checkTest answers CheckTest (SetCheckTest).
+	checkTest func(ctx context.Context, taskID, name string, opts feature.RunOptions) (testcheck.Result, error)
 
 	// The workflow steps part: the StartStepChat calls, the scripted chat
 	// results and outputs, the tasks' latest chats, the stopped chats, and
@@ -470,6 +474,24 @@ func (h *Host) ReadSQL(ctx context.Context, connection, sql string) (feature.SQL
 		return feature.SQLResult{}, errors.New("the Databases feature is switched off in Settings ▸ Features")
 	}
 	return fn(ctx, connection, sql)
+}
+
+// SetCheckTest makes CheckTest answer with fn; nil: it finds no test.
+func (h *Host) SetCheckTest(fn func(ctx context.Context, taskID, name string, opts feature.RunOptions) (testcheck.Result, error)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.checkTest = fn
+}
+
+// CheckTest answers as SetCheckTest says (outside the lock).
+func (h *Host) CheckTest(ctx context.Context, taskID, name string, opts feature.RunOptions) (testcheck.Result, error) {
+	h.mu.Lock()
+	fn := h.checkTest
+	h.mu.Unlock()
+	if fn == nil {
+		return testcheck.Result{Test: name, Verdict: testcheck.Unknown, Why: "no test has this name"}, nil
+	}
+	return fn(ctx, taskID, name, opts)
 }
 
 // withRuns fills in the tasks' runs (outside the lock: fn may call the host).

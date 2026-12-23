@@ -116,6 +116,7 @@ type App struct {
 	debugEvents        *debugEvents
 	profiles           *profiles // temporary profiles and recordings in progress
 	coverage           coverageReports
+	testChecks         testChecks
 	lsp                *lsp.Manager
 	agents             sessions.Agents
 	// agentMgr is the in-process manager behind agents, for what only it can
@@ -318,6 +319,7 @@ func (a *App) startup(ctx context.Context) {
 	if a.background != nil {
 		go a.background.connect() // terminal calls wait for it, startup does not
 	}
+	go sweepTestChecks()
 	a.features.Start(ctx)
 	a.startCLI() // after the features: their commands are ready
 }
@@ -337,6 +339,7 @@ func (a *App) shutdown() {
 		func() { _ = a.agents.Close() },
 		func() { _ = a.mcp.Close() },
 		a.profiles.closeAll,
+		a.testChecks.close,
 		a.closeProject,
 		a.closeCLI,
 		a.closeSettingsWatch,

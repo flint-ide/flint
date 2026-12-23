@@ -178,7 +178,7 @@ func (a *API) cliCommands() []cli.Command {
 			},
 		}),
 		act("run check", "Check again: read the failed step's chat for its result", "Use it after you answered the agent in the step's chat. A result line of RESULT: DONE or PASS passes the step and the run goes on; otherwise the run stays failed.", a.Recheck),
-		a.checkGateCommand(),
+		a.checkGateCommand(), a.testCheckCommand(),
 		steer(act("run retry", "Take the failed step again", "", a.Retry)),
 		a.humanCommand("run continue", "Continue anyway: pass the failed step and go on", "Only you can continue past a failed step: agents cannot run this command.", continueDecision, a.Skip),
 		steer(act("run pause", "Pause the run before its next step", "", a.Pause)),

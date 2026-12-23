@@ -164,4 +164,13 @@ def covered(test):
     return code
 
 
-sys.exit(covered(run_tests) if RUN["coverage"] else run_tests())
+def checked(test):
+    """The tests' exit code, or Flint's own when they ran another checkout's code."""
+    code = test()
+    foreign = elsewhere(RUN["changed"])
+    if foreign:
+        print(f"\nThe tests imported {os.path.relpath(foreign[0])} from another checkout.")
+    return RUN["elsewhere"] if foreign else code
+
+
+sys.exit(covered(run_tests) if RUN["coverage"] else checked(run_tests) if RUN.get("elsewhere") else run_tests())

@@ -38,13 +38,24 @@ export function Changes(id: string): $CancellablePromise<$models.TaskChanges> {
 }
 
 /**
+ * CheckTests checks whether each test the task added or changed fails without
+ * the task's change, and keeps the result until Flint quits (TestCheck). It
+ * returns when the check is over; the end of ctx stops it.
+ */
+export function CheckTests(id: string): $CancellablePromise<$models.TaskTestCheck> {
+    return $Call.ByID(3846067980, id).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
  * Compare lists the files changed by any task of a group, with what each
  * task did to them since it left the base (committed or not, new files
  * included).
  */
 export function Compare(group: string): $CancellablePromise<$models.TaskComparison> {
     return $Call.ByID(1149459600, group).then(($result: any) => {
-        return $$createType1($result);
+        return $$createType2($result);
     });
 }
 
@@ -54,7 +65,7 @@ export function Compare(group: string): $CancellablePromise<$models.TaskComparis
  */
 export function CompareFile(group: string, path: string): $CancellablePromise<$models.FileComparison> {
     return $Call.ByID(3082937542, group, path).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType3($result);
     });
 }
 
@@ -65,7 +76,7 @@ export function CompareFile(group: string, path: string): $CancellablePromise<$m
  */
 export function Create(req: $models.NewTask): $CancellablePromise<$models.TaskView> {
     return $Call.ByID(2933454641, req).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType4($result);
     });
 }
 
@@ -79,7 +90,7 @@ export function Create(req: $models.NewTask): $CancellablePromise<$models.TaskVi
  */
 export function CreateGroup(req: $models.NewTaskGroup): $CancellablePromise<$models.TaskView[]> {
     return $Call.ByID(33081640, req).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
@@ -98,7 +109,7 @@ export function CreatePullRequest(id: string): $CancellablePromise<string> {
  */
 export function DiffBetween(idA: string, idB: string, path: string): $CancellablePromise<$models.TaskFileDiff> {
     return $Call.ByID(2887376942, idA, idB, path).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType6($result);
     });
 }
 
@@ -107,7 +118,7 @@ export function DiffBetween(idA: string, idB: string, path: string): $Cancellabl
  */
 export function List(dir: string): $CancellablePromise<$models.TaskView[]> {
     return $Call.ByID(537253645, dir).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
@@ -118,7 +129,7 @@ export function List(dir: string): $CancellablePromise<$models.TaskView[]> {
  */
 export function ListAll(dirs: string[]): $CancellablePromise<$models.TaskView[]> {
     return $Call.ByID(2179020124, dirs).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
@@ -129,7 +140,7 @@ export function ListAll(dirs: string[]): $CancellablePromise<$models.TaskView[]>
  */
 export function Merge(id: string): $CancellablePromise<$models.MergeResult> {
     return $Call.ByID(1378419803, id).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType7($result);
     });
 }
 
@@ -144,7 +155,7 @@ export function Merge(id: string): $CancellablePromise<$models.MergeResult> {
  */
 export function Overlaps(dir: string): $CancellablePromise<agenttask$0.TaskOverlaps[]> {
     return $Call.ByID(2533270061, dir).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
     });
 }
 
@@ -155,7 +166,7 @@ export function Overlaps(dir: string): $CancellablePromise<agenttask$0.TaskOverl
  */
 export function PullRequestText(id: string): $CancellablePromise<$models.PullRequestText> {
     return $Call.ByID(967293096, id).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType10($result);
     });
 }
 
@@ -166,7 +177,7 @@ export function PullRequestText(id: string): $CancellablePromise<$models.PullReq
  */
 export function Remove(id: string, opts: $models.RemoveOptions): $CancellablePromise<$models.RemoveResult> {
     return $Call.ByID(1802742321, id, opts).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType11($result);
     });
 }
 
@@ -175,7 +186,7 @@ export function Remove(id: string, opts: $models.RemoveOptions): $CancellablePro
  */
 export function RemoveCheck(id: string): $CancellablePromise<$models.RemoveInfo> {
     return $Call.ByID(1339110611, id).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType12($result);
     });
 }
 
@@ -198,7 +209,7 @@ export function RemoveCheck(id: string): $CancellablePromise<$models.RemoveInfo>
  */
 export function RevertFile(id: string, path: string): $CancellablePromise<$models.RevertResult> {
     return $Call.ByID(3517854017, id, path).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType13($result);
     });
 }
 
@@ -210,7 +221,7 @@ export function RevertFile(id: string, path: string): $CancellablePromise<$model
  */
 export function ReviewOrder(id: string): $CancellablePromise<risk$0.File[]> {
     return $Call.ByID(1826072911, id).then(($result: any) => {
-        return $$createType14($result);
+        return $$createType15($result);
     });
 }
 
@@ -249,7 +260,7 @@ export function StartDone(id: string): $CancellablePromise<void> {
  */
 export function StartNow(id: string): $CancellablePromise<$models.TaskView> {
     return $Call.ByID(656043389, id).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType4($result);
     });
 }
 
@@ -263,30 +274,42 @@ export function StartQueued(): $CancellablePromise<void> {
 }
 
 /**
+ * TestCheck is what the last CheckTests of the task gave, nil when there was
+ * none since Flint started.
+ */
+export function TestCheck(id: string): $CancellablePromise<$models.TaskTestCheck | null> {
+    return $Call.ByID(1345349419, id).then(($result: any) => {
+        return $$createType16($result);
+    });
+}
+
+/**
  * UpdateFromBase merges the base branch into the task's branch, in the task's
  * worktree, and leaves conflicts there for an agent to resolve. It returns
  * the conflicted files (none: the base merged cleanly).
  */
 export function UpdateFromBase(id: string): $CancellablePromise<string[]> {
     return $Call.ByID(1406706837, id).then(($result: any) => {
-        return $$createType15($result);
+        return $$createType17($result);
     });
 }
 
 // Private type creation functions
 const $$createType0 = $models.TaskChanges.createFrom;
-const $$createType1 = $models.TaskComparison.createFrom;
-const $$createType2 = $models.FileComparison.createFrom;
-const $$createType3 = $models.TaskView.createFrom;
-const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = $models.TaskFileDiff.createFrom;
-const $$createType6 = $models.MergeResult.createFrom;
-const $$createType7 = agenttask$0.TaskOverlaps.createFrom;
-const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = $models.PullRequestText.createFrom;
-const $$createType10 = $models.RemoveResult.createFrom;
-const $$createType11 = $models.RemoveInfo.createFrom;
-const $$createType12 = $models.RevertResult.createFrom;
-const $$createType13 = risk$0.File.createFrom;
-const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = $Create.Array($Create.Any);
+const $$createType1 = $models.TaskTestCheck.createFrom;
+const $$createType2 = $models.TaskComparison.createFrom;
+const $$createType3 = $models.FileComparison.createFrom;
+const $$createType4 = $models.TaskView.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = $models.TaskFileDiff.createFrom;
+const $$createType7 = $models.MergeResult.createFrom;
+const $$createType8 = agenttask$0.TaskOverlaps.createFrom;
+const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = $models.PullRequestText.createFrom;
+const $$createType11 = $models.RemoveResult.createFrom;
+const $$createType12 = $models.RemoveInfo.createFrom;
+const $$createType13 = $models.RevertResult.createFrom;
+const $$createType14 = risk$0.File.createFrom;
+const $$createType15 = $Create.Array($$createType14);
+const $$createType16 = $Create.Nullable($$createType1);
+const $$createType17 = $Create.Array($Create.Any);

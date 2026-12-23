@@ -74,8 +74,9 @@ type TreeFile struct {
 	// Hash is git's object id, Size the length in bytes as git stores it.
 	Hash string
 	Size int64
-	// Regular: a file; otherwise a symbolic link or a submodule.
-	Regular, Exec bool
+	// Regular is a file and Link a symbolic link, whose text is its target;
+	// neither: a submodule.
+	Regular, Exec, Link bool
 }
 
 // FilesAt is what commit (a full hash) has at the repo-relative paths, or
@@ -107,7 +108,7 @@ func (r *Repo) filesAt(ctx context.Context, rev string, paths []string) (map[str
 			if !ok || len(f) != 4 {
 				continue
 			}
-			e := TreeFile{Hash: f[2], Regular: f[1] == "blob" && strings.HasPrefix(f[0], "100"), Exec: f[0] == "100755"}
+			e := TreeFile{Hash: f[2], Regular: f[1] == "blob" && strings.HasPrefix(f[0], "100"), Exec: f[0] == "100755", Link: f[0] == "120000"}
 			if size, err := strconv.ParseInt(f[3], 10, 64); err == nil {
 				e.Size = size
 			}
@@ -222,6 +223,19 @@ func (r *Repo) conversions(ctx context.Context, paths []string) (map[string]int,
 		}
 	}
 	return conv, nil
+}
+
+// WorkFiles lists the files of the work tree git knows or would add: tracked
+// ones (also one deleted from disk) and untracked ones it does not ignore.
+// The paths are slash-separated, relative to the top, sorted, each once.
+func (r *Repo) WorkFiles(ctx context.Context) ([]string, error) {
+	out, err := r.git(ctx, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
+	if err != nil {
+		return nil, err
+	}
+	paths := splitNUL(out)
+	slices.Sort(paths)
+	return slices.Compact(paths), nil
 }
 
 // unborn reports whether err is git saying that HEAD has no commit yet.

@@ -82,6 +82,14 @@ func (t *TaskAPI) cliCommands() []cli.Command {
 			Run: t.cliCoverage,
 		},
 		{
+			Path: "task testcheck", Summary: "Check whether a task's changed tests fail without its change", Kind: cli.Acts, Waits: true,
+			Args: []cli.Arg{{Name: "task", Max: 128}, {Name: "test", Optional: true, Max: 1024}},
+			Help: "Copies the task's worktree to a private folder, runs the tests the task added or changed (or the one named)\n" +
+				"there, puts the changed code back as it was before the task and runs them again. A test that still passes\n" +
+				"does not notice the change. Needs a trusted folder; the worktree of a confined agent is tested in a sandbox.",
+			Run: t.cliTestCheck,
+		},
+		{
 			Path: "task compare", Summary: "Compare the tasks of a group, file by file", Kind: cli.Reads,
 			Args: []cli.Arg{{Name: "group", Max: 128}},
 			Run:  t.cliCompare,

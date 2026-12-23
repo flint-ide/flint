@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"flint/internal/risk"
+	"flint/internal/testcheck"
 )
 
 // Bounds of the part. Lists count what they leave out.
@@ -102,6 +103,10 @@ type Criterion struct {
 	// Why says in Flint's words why a result is out of date ("the code changed
 	// since").
 	Why string
+	// Without is what the named test does without the task's change
+	// (testcheck.Fails, Passes or Broken), "" when nobody checked it on this
+	// code.
+	Without string
 }
 
 // Result is what one script step or check gave.
@@ -193,7 +198,7 @@ func (w *writer) criteria(r Run) {
 	w.summary = append(w.summary, "Acceptance criteria: "+strings.Join(counts, ", "))
 	w.line("**Acceptance criteria:** " + strings.Join(counts, ", ") + "\n")
 	w.rows(len(list), maxRows, "criteria", func(i int) string {
-		return "**" + labels[i] + ":** " + w.quote(list[i].Text, maxText) + w.shownBy(list[i])
+		return "**" + labels[i] + ":** " + w.quote(list[i].Text, maxText) + w.shownBy(list[i]) + without[list[i].Without]
 	})
 	if r.Cut > 0 {
 		w.line(fmt.Sprintf("The task has %d more criteria, which the run did not follow.\n", r.Cut))
@@ -201,6 +206,13 @@ func (w *writer) criteria(r Run) {
 	if results {
 		w.line("Which result shows which criterion is the agent's choice. Flint checked the result, not that it fits.\n")
 	}
+}
+
+// without are the words for Criterion.Without.
+var without = map[string]string{
+	testcheck.Fails:  " Without this change the test fails, as Flint checked.",
+	testcheck.Passes: " The test also passes without this change, as Flint checked.",
+	testcheck.Broken: " Without this change the test does not compile or load, as Flint checked.",
 }
 
 // shownBy is what follows a criterion's text.

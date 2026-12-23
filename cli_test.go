@@ -46,12 +46,12 @@ func TestCLICommandKinds(t *testing.T) {
 	_, reg := cliApp(t)
 	acts := []string{
 		"workflow new", "workflow run",
-		"run approve", "run send-back", "run check", "run evidence", "run retry", "run continue", "run pause", "run resume", "run stop", "run remove", "run pr",
+		"run approve", "run send-back", "run check", "run evidence", "run testcheck", "run retry", "run continue", "run pause", "run resume", "run stop", "run remove", "run pr",
 		"project open", "project new", "project close", "project add", "project status", "project delegate",
 		"project start-when-ready", "project cancel-start", "project context", "project locate", "project clone",
 		"project cancel-clone", "project rename-config",
 		"project import-issues", "project refresh-issues", "project use-issue-title", "project report",
-		"task new", "task start", "task update", "task merge", "task pr", "task remove", "task revert", "task stop", "task reviewed", "task coverage",
+		"task new", "task start", "task update", "task merge", "task pr", "task remove", "task revert", "task stop", "task reviewed", "task coverage", "task testcheck",
 		"chat questions", "chat allow", "chat deny", "chat list", "chat show", "chat send", "chat stop",
 	}
 	reads := []string{

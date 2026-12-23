@@ -2,6 +2,9 @@ package git
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -124,5 +127,40 @@ func TestFilesAtACommit(t *testing.T) {
 		if _, err := r.CheckoutTexts(ctx, bad, files); err == nil {
 			t.Errorf("CheckoutTexts took %q", bad)
 		}
+	}
+}
+
+func TestFilesOfARevisionAndTheWorkTree(t *testing.T) {
+	ctx := context.Background()
+	r := newRepo(t)
+	writeFile(t, r.Root, ".gitignore", "*.log\n")
+	writeFile(t, r.Root, "run.sh", "#!/bin/sh\n")
+	if err := os.Chmod(filepath.Join(r.Root, "run.sh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("README.md", filepath.Join(r.Root, "link")); err != nil {
+		t.Skip("no symbolic links here:", err)
+	}
+	base := commitAll(t, r.Root, "base")
+	writeFile(t, r.Root, "new.txt", "new\n")
+	writeFile(t, r.Root, "x.log", "ignored\n")
+	if err := removeFile(r.Root, "README.md"); err != nil {
+		t.Fatal(err)
+	}
+
+	at, err := r.FilesAt(ctx, base, []string{"run.sh", "link", "new.txt", "README.md"})
+	if err != nil || len(at) != 3 || !at["link"].Link || at["link"].Regular || !at["run.sh"].Exec || at["README.md"].Size != 6 {
+		t.Errorf("FilesAt = %v, %v", at, err)
+	}
+	if _, err := r.FilesAt(ctx, "--name-only", nil); err == nil {
+		t.Error("an option was taken for a revision")
+	}
+	head, err := r.HeadFiles(ctx, []string{"link", "run.sh"})
+	if err != nil || len(head) != 1 {
+		t.Errorf("HeadFiles with a link = %v, %v", head, err)
+	}
+	files, err := r.WorkFiles(ctx)
+	if want := []string{".gitignore", "README.md", "link", "new.txt", "run.sh"}; err != nil || !slices.Equal(files, want) {
+		t.Errorf("WorkFiles = %v, %v, want %v", files, err, want)
 	}
 }

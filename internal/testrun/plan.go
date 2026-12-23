@@ -29,6 +29,8 @@ type Request struct {
 	Related []string `json:"related,omitempty"`
 	// Tests limits the run to these tests (Node.Test / Mark.Name).
 	Tests []string `json:"tests,omitempty"`
+	// root is the folder pytest runs in, "" to look for it (PlanCopy).
+	root string
 }
 
 // Output formats a plan's stdout is parsed as.

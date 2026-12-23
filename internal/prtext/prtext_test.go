@@ -10,6 +10,7 @@ import (
 	"github.com/yuin/goldmark/text"
 
 	"flint/internal/risk"
+	"flint/internal/testcheck"
 )
 
 const commit = "0123456789abcdef0123456789abcdef01234567"
@@ -20,7 +21,7 @@ func TestWrite(t *testing.T) {
 		Run: &Run{
 			Workflow: "ship", Over: true, Cut: 2, Elsewhere: 1,
 			Criteria: []Criterion{
-				{Text: "The 101st request gets a 429", State: Checked, Kind: KindTest, Name: "TestLimit/over"},
+				{Text: "The 101st request gets a 429", State: Checked, Kind: KindTest, Name: "TestLimit/over", Without: testcheck.Fails},
 				{Text: "The limit is in the settings", State: Missing},
 				{Text: "It is documented", State: Claimed, Claim: "see README.md"},
 				{Text: "No orphans", State: Checked, Kind: KindQuery, Name: "orphans"},
@@ -60,7 +61,7 @@ func TestWrite(t *testing.T) {
 		"- **Out of date:** `The report says so`. The agent points at the file `report.xml` of a script step, which passed in `web`, but Flint cannot tell whether on this code.\n" +
 		"- **Claimed by the agent, not checked:** `It is documented`. Its words: `see README.md`\n" +
 		"- **Claimed by the agent, not checked:** `The plan says so`. It points at the file `PLAN.md`, where Flint checked nothing.\n" +
-		"- **Checked by Flint:** `The 101st request gets a 429`, by the test `TestLimit/over` on this code.\n" +
+		"- **Checked by Flint:** `The 101st request gets a 429`, by the test `TestLimit/over` on this code. Without this change the test fails, as Flint checked.\n" +
 		"- **Checked by Flint:** `No orphans`, by the database check `orphans`. That is what the database holds, not what put it there.\n" +
 		"- **Checked by Flint:** `The page shows it`, by the script step `E2E` on the code in `web`.\n\n" +
 		"The task has 2 more criteria, which the run did not follow.\n\n" +

@@ -514,11 +514,25 @@ Files outside the task's expected paths, or outside its agent's scope, stay abov
 
 - **By risk** at the top switches to **By file**, the plain file order, and back. Flint remembers your choice.
 - **Tests not measured** means Flint doesn't know which lines the tests ran: coverage counts only for exactly the code you see. Click it to run the tests of what changed [with coverage](run-debug-test.md#test-coverage).
+- **Check tests** finds out whether the tests the task added or changed [notice the change](#check-that-the-tests-notice-the-change).
 - In the diff of a file, **2 places to look at** lists the marked blocks. Choose one to go there.
 
 The rules are fixed; no model is asked. They say where to start, not that the rest is fine: "tests ran this line" doesn't say that a test checks it. To add paths of your own or take some out, use **Sensitive paths** in Settings ▸ Agents ▸ Agent tasks ([`sensitivePaths`](../reference/settings.md#agenttasks)).
 
 On the command line, `flint task diff` prints the same order and `flint task coverage` runs the tests.
+
+#### Check that the tests notice the change
+
+A test that passes with and without the change says little about it. Click **Check tests** above a task's changed files. Flint copies the worktree to a private folder, runs the tests the task added or changed there, puts the changed code back to what it was before the task, and runs them again:
+
+| Result | What it means |
+|---|---|
+| **Fails without the change** | The test notices the change. |
+| **Still passes without the change** | It doesn't. That is fine for a test that guards what worked before. Otherwise click **✦ Ask agent**: it writes the finding into the task's chat for you to send. |
+| **Does not compile without the change** | The test uses something the change added. Whether it checks anything, you have to read. |
+| **Could not tell** | With the reason, for example that the test was skipped, is flaky, or fails in the copy with the change too. The copy has no files that git ignores, such as `.env`. |
+
+It works for Go, jest, vitest, `node --test` and pytest, installs nothing, and doesn't touch your checkout or the worktree. Tests run your agent's code, so the folder must be trusted, and the tests of a [sandboxed](#the-sandbox-for-agent-tasks) task run in the sandbox. A check may take 15 minutes; click again to stop it. The command is `flint task testcheck <task> [test]`.
 
 ### What a pull request says
 

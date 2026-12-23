@@ -69,6 +69,15 @@ export function CheckGate(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * CheckTest checks whether the test named for a criterion of the gate run id
+ * waits at fails without the run's change. It returns when the check is over;
+ * StopTestCheck ends it.
+ */
+export function CheckTest(id: string, criterion: number): $CancellablePromise<void> {
+    return $Call.ByID(931730699, id, criterion);
+}
+
+/**
  * CoordinatePrompt builds the prompt that asks an agent to coordinate
  * workflow runs for goal in the workspace folder dir: read the project when
  * there is one, list the workflows, start runs for the goal, wait for them,
@@ -283,6 +292,13 @@ export function StepOutput(id: string, step: string, n: number): $CancellablePro
  */
 export function Stop(id: string): $CancellablePromise<void> {
     return $Call.ByID(2121889629, id);
+}
+
+/**
+ * StopTestCheck ends the check CheckTest makes for run id.
+ */
+export function StopTestCheck(id: string): $CancellablePromise<void> {
+    return $Call.ByID(70350319, id);
 }
 
 // Private type creation functions

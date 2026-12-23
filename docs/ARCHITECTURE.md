@@ -482,6 +482,7 @@ Paths are the macOS ones. On Linux, `~/Library/Application Support/flint` is `$X
 | Profiles (CPU, memory) and profiled test binaries | `$TMPDIR/flint-profile-*/` | removed when the profile tab closes and on exit; directories older than a day (after a crash) are removed on the next profiling run. Files opened from disk are left alone |
 | Files deleted from the tree | the Trash (`~/.Trash` on macOS, `~/.local/share/Trash` on Linux) | "Put Back" in Finder, "Restore" in a Linux file manager |
 | jest and vitest programs (`internal/testrun/js`) | `<os.UserCacheDir()>/Flint/testrun/`: Flint's launchers and reporters, written again when they differ from the running Flint's | |
+| Copies for a check of tests without the change (`test_checks.go`) | `<os.UserCacheDir()>/Flint/test-checks/check-*` (0700), removed when the check ends or, after a crash, at the next start; `lock` lets one check run at a time | [design](design/test-check.md) |
 | LSP server caches | the servers' own directories, for example `~/Library/Caches/gopls` | |
 | HTTP client environments | `http-client.env.json` (commit it) and `http-client.private.env.json` (secrets; add to `.gitignore`) next to the `.http` file | the selected environment is remembered only until Flint quits |
 | GitHub token | OS keyring, service `flint-accounts`, account `github:<host>` (`GH_TOKEN` from the environment is never stored) | deleted on Sign Out; the account's login, avatar, host and scopes are in `state.json` |
@@ -551,6 +552,7 @@ internal/terminal           PTY, output coalescing, shell cwd (proc_pidinfo); st
 internal/runconfig          .flint/run.json: schema, validation, save, detection (Go main, make, npm), which configurations debug (DebugTargetOf)
 internal/runner             configuration and test processes: steps, PTY or pipes, process group, Stop
 internal/testrun            test run plans, go test -json and TAP parsers, jest and vitest programs (js/), tests in a file (gutter)
+internal/testcheck          does a test fail without the change: copies of a work tree with and without it, one test run in both
 internal/dap                Debug Adapter Protocol client: Delve (dlv dap), debugpy and js-debug (child sessions over TCP), extensions' adapters
 internal/codenav            questions about code through the language servers, call paths
 internal/coverage           test coverage (Go profiles, LCOV): line coverage that follows edits

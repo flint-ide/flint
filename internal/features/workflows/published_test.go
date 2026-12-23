@@ -10,6 +10,7 @@ import (
 
 	"flint/internal/feature"
 	"flint/internal/prtext"
+	"flint/internal/testcheck"
 	"flint/internal/testrun"
 )
 
@@ -18,8 +19,8 @@ func TestPublished(t *testing.T) {
 	r.Criteria = []string{"a", "b", "c", "d", "e", "f", "g", "h"}
 	r.CriteriaCut = 1
 	r.Records[1].Evidence = []Evidence{
-		{1, evidenceStep, "test"}, {2, evidenceClaim, "checked by Flint"}, {3, evidenceStep, "review"}, {4, evidenceFile, "report.xml"},
-		{5, evidenceStep, "nope"}, {6, evidenceStep, "late"}, {7, evidenceTest, "TestA"},
+		{Criterion: 1, Kind: evidenceStep, Text: "test"}, {Criterion: 2, Kind: evidenceClaim, Text: "checked by Flint"}, {Criterion: 3, Kind: evidenceStep, Text: "review"}, {Criterion: 4, Kind: evidenceFile, Text: "report.xml"},
+		{Criterion: 5, Kind: evidenceStep, Text: "nope"}, {Criterion: 6, Kind: evidenceStep, Text: "late"}, {Criterion: 7, Kind: evidenceTest, Text: "TestA"},
 	}
 	r.Records[3].Skipped = true
 	tests := func(m int) testsRead {
@@ -52,10 +53,25 @@ func TestPublished(t *testing.T) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
 	}
 
+	// Whether the test fails without the change is said while that is about this code.
+	ev := &r.Records[1].Evidence[6]
+	without := func(verdict string, src sources) string {
+		t.Helper()
+		ev.TestCheck = &TestCheck{Result: testcheck.Result{Test: "TestA", Verdict: verdict}, Code: r.Records[2].Code}
+		c := published(r, r.Task, src).Criteria
+		return c[slices.IndexFunc(c, func(c prtext.Criterion) bool { return c.Text == "g" })].Without
+	}
+	if got := without(testcheck.Passes, now); got != testcheck.Passes {
+		t.Errorf("Without = %q", got)
+	}
+
 	// The code moved on: the reason comes without the names of the files.
 	moved := now
 	moved.code = func(int, string) (codeRead, error) {
 		return codeRead{base: nowCode.base, ids: nowCode.ids, uncommitted: []string{"secret plan.md"}}, nil
+	}
+	if got := without(testcheck.Fails, moved); got != "" {
+		t.Errorf("Without of other code = %q", got)
 	}
 	got = published(r, r.Task, moved)
 	if i := slices.IndexFunc(got.Criteria, func(c prtext.Criterion) bool { return c.Text == "a" }); got.Criteria[i].State != "stale" || got.Criteria[i].Why != "not all of the code it ran on is committed" {
@@ -69,7 +85,7 @@ func TestPublished(t *testing.T) {
 func TestPublishedChecks(t *testing.T) {
 	r := evidenceRun()
 	r.Criteria = []string{"a"}
-	r.Records[1].Evidence = []Evidence{{1, evidenceCheck, "limit"}}
+	r.Records[1].Evidence = []Evidence{{Criterion: 1, Kind: evidenceCheck, Text: "limit"}}
 	r.Steps[5].Server = "dev"
 	r.Steps[5].Checks = []Check{
 		{ID: "limit", Name: "limit", Kind: checkRequest}, {ID: "staging", Name: "staging", Kind: checkRequest}, {ID: "orphans", Name: "orphans", Kind: checkQuery, On: "Local"},
@@ -105,7 +121,7 @@ func TestPublishedAcrossRepositories(t *testing.T) {
 	r.Repos = []RunRepo{{Name: "api", Task: "t-api"}, {Name: "web", Task: "t-web"}}
 	r.Steps[2].Repo, r.Steps[3].Repo, r.Steps[6].Repo = "api", "web", "api"
 	r.Criteria = []string{"a", "b"}
-	r.Records[1].Evidence = []Evidence{{1, evidenceStep, "test"}, {2, evidenceStep, "lint"}}
+	r.Records[1].Evidence = []Evidence{{Criterion: 1, Kind: evidenceStep, Text: "test"}, {Criterion: 2, Kind: evidenceStep, Text: "lint"}}
 	got := published(r, "t-web", sources{code: func(int, string) (codeRead, error) { return nowCode, nil }, tests: func(int) testsRead { return testsRead{} }})
 	if len(got.Results) != 1 || got.Results[0].Title != "Lint" || got.Elsewhere != 2 || got.Criteria[0].Repo != "api" || got.Criteria[1].Repo != "" {
 		t.Errorf("web's %+v", got)

@@ -9,6 +9,7 @@ import * as TaskAPI from '../../bindings/flint/taskapi'
 import { EventsOn } from '../wails/runtime'
 import { git, main, risk } from '../wails/models'
 import { errorMessage } from '../api/backend'
+import { stillPassesPrompt, type TaskTestCheckInfo, type TestCheckInfo } from '../lib/testCheck'
 import {
   failurePrompt,
   groupMates,
@@ -72,6 +73,10 @@ interface TasksState {
   expanded: Record<string, boolean>
   /** Tasks with an action running (merge, pull request, removal). */
   busy: Record<string, boolean>
+  /** Whether a task's changed tests fail without its change, as last checked; none until the user asks. */
+  testChecks: Record<string, TaskTestCheckInfo>
+  /** Tasks whose changed tests are being checked. */
+  testing: Record<string, boolean>
   error: string | null
   newTaskOpen: boolean
   compare: CompareState | null
@@ -95,6 +100,8 @@ export const useTasks = createStore<TasksState>(() => ({
   overlaps: {},
   expanded: {},
   busy: {},
+  testChecks: {},
+  testing: {},
   error: null,
   newTaskOpen: false,
   compare: null,
@@ -105,7 +112,7 @@ export async function loadTasks(): Promise<void> {
   const roots = useWorkspace.getState().roots
   try {
     const tasks = mergeTaskLists([((await TaskAPI.ListAll(roots)) ?? []) as TaskView[]])
-    useTasks.setState((s) => ({ tasks, changes: pruneChanges(s.changes, tasks), orders: pruneChanges(s.orders, tasks), error: null }))
+    useTasks.setState((s) => ({ tasks, changes: pruneChanges(s.changes, tasks), orders: pruneChanges(s.orders, tasks), testChecks: pruneChanges(s.testChecks, tasks), error: null }))
   } catch (err) {
     useTasks.setState({ error: errorMessage(err) })
   }
@@ -119,7 +126,10 @@ export async function loadChanges(ids?: string[]): Promise<void> {
       try {
         const stat = await TaskAPI.Changes(t.id)
         useTasks.setState((s) => ({ changes: { ...s.changes, [t.id]: stat } }))
-        if (useTasks.getState().expanded[t.id]) void loadOrder(t.id)
+        if (useTasks.getState().expanded[t.id]) {
+          void loadOrder(t.id)
+          void loadTestCheck(t.id)
+        }
       } catch {
         // A worktree removed meanwhile: the next list shows it as stale.
       }
@@ -144,6 +154,42 @@ async function loadOrder(id: string): Promise<void> {
   if (orderRequests.get(id) !== request) return
   orderRequests.delete(id)
   useTasks.setState((s) => ({ orders: { ...s.orders, [id]: order } }))
+}
+
+/** Re-reads what the last check of the task's tests gave, and whether it is still of this code. */
+async function loadTestCheck(id: string): Promise<void> {
+  try {
+    const last = await TaskAPI.TestCheck(id)
+    if (last) useTasks.setState((s) => ({ testChecks: { ...s.testChecks, [id]: last } }))
+  } catch {
+    // The task is gone: the next list drops it.
+  }
+}
+
+const testRequests = new Map<string, ReturnType<typeof TaskAPI.CheckTests>>()
+
+/** Checks whether the task's changed tests fail without its change (in a copy: the worktree stays as it is). */
+export async function checkTaskTests(t: TaskView): Promise<void> {
+  if (testRequests.has(t.id)) return
+  const request = TaskAPI.CheckTests(t.id)
+  testRequests.set(t.id, request)
+  useTasks.setState((s) => ({ testing: { ...s.testing, [t.id]: true } }))
+  try {
+    const got = await request
+    useTasks.setState((s) => ({ testChecks: { ...s.testChecks, [t.id]: got } }))
+  } catch (err) {
+    // Stopped by the user: nothing to say.
+    if (testRequests.get(t.id) === request) showToast(errorMessage(err), 'error')
+  } finally {
+    if (testRequests.get(t.id) === request) testRequests.delete(t.id)
+    useTasks.setState((s) => ({ testing: { ...s.testing, [t.id]: testRequests.has(t.id) } }))
+  }
+}
+
+export function stopTaskTests(t: TaskView): void {
+  const request = testRequests.get(t.id)
+  testRequests.delete(t.id)
+  void request?.cancel()
 }
 
 /** Lists the changed files by risk, or in plain file order; remembered. */
@@ -197,6 +243,8 @@ export function followTasks(): () => void {
     // Usage of a turn arrives after its end: the tokens of a task follow it.
     EventsOn('usage:changed', relist),
     EventsOn('tasks:changed', relist),
+    // Also one made with `flint task testcheck`.
+    EventsOn('tasks:testschecked', (id: string) => void loadTestCheck(id)),
     // A commit, merge or checkout anywhere changes ahead/merged and the counts.
     EventsOn('git:changed', () => {
       relist()
@@ -472,6 +520,13 @@ export async function askAgentAboutTask(t: TaskView): Promise<void> {
   // joint group's one chat runs in its lead's worktree, which openTask shows.
   await openTask(t)
   await askAgent({ prompt: failurePrompt(t), root: jointLead(t, useTasks.getState().tasks).worktree })
+}
+
+/** Tells the task's agent that a test does not notice its change: a draft in the task's chat, for the user to send. */
+export async function askAgentAboutTest(t: TaskView, check: TestCheckInfo): Promise<void> {
+  if (!(await showFolder(t.worktree))) return
+  await openTask(t)
+  await askAgent({ prompt: stillPassesPrompt(check), root: jointLead(t, useTasks.getState().tasks).worktree })
 }
 
 /**

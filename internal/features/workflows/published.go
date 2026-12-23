@@ -103,6 +103,9 @@ func (r Run) publishedCriterion(g GateEvidence, taskID string, src sources) prte
 		c.Kind = prtext.KindFile
 	case ev.Kind == evidenceTest:
 		c.Kind = prtext.KindTest
+		if t := g.TestCheck; t != nil && t.Stale == "" {
+			c.Without = t.Verdict
+		}
 	case ev.Kind == evidenceCheck:
 		m, k := r.namedCheck(ev.Text)
 		check := r.publishedCheck(m, k, src)

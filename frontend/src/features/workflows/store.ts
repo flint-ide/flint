@@ -15,7 +15,8 @@ import * as Chat from '../../../bindings/flint/agentchatapi'
 import { showRun, useRun } from '../../store/run'
 import { activeContextPath, activeRoot, rootFor } from '../../store/activeRoot'
 import { trustFolder } from '../../store/trust'
-import { loadTasks, openTask as openAgentTask, showFolder, toggleChanges, useTasks } from '../../store/agentTasks'
+import type { TestCheckInfo } from '../../lib/testCheck'
+import { askAgentAboutTest, loadTasks, openTask as openAgentTask, showFolder, toggleChanges, useTasks } from '../../store/agentTasks'
 import { useAgentDefs, loadAgentDefs } from '../../store/agentDefs'
 import type { ScheduleView } from '../../../bindings/flint/internal/features/workflows/models'
 import { evidenceState } from './evidence'
@@ -396,6 +397,27 @@ export async function checkGate(id: string): Promise<void> {
       showToast(errorMessage(err), 'error')
     }
   })
+}
+
+/**
+ * Checks whether the test named for a criterion fails without the change. The run stays usable meanwhile: approving it
+ * ends the check.
+ */
+export async function checkNamedTest(id: string, criterion: number): Promise<void> {
+  try {
+    await API.CheckTest(id, criterion)
+  } catch (err) {
+    showToast(errorMessage(err), 'error')
+  }
+}
+
+export const stopNamedTest = (id: string): Promise<void> => API.StopTestCheck(id)
+
+/** Puts what the check of a test found in the draft of the task's chat. */
+export async function askAboutTest(run: Pick<RunInfo, 'task'>, check: TestCheckInfo): Promise<void> {
+  const task = await taskOf(run)
+  if (!task) return showToast(TASK_GONE, 'error')
+  await askAgentAboutTest(task, check)
 }
 
 /**

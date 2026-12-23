@@ -119,6 +119,7 @@ test flint/internal/sessions
 skip flint/internal/settings - tests assert Unix file modes and use HOME
 test flint/internal/shellenv
 test flint/internal/terminal
+skip flint/internal/testcheck - runs fixtures with go, node and python; not yet run on Windows
 skip flint/internal/testrun - fixtures hold Unix paths inside JSON
 test flint/internal/textdiff
 test flint/internal/textsafe

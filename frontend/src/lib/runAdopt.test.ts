@@ -11,6 +11,12 @@ describe('runs started for an agent', () => {
     const files = parseRunAdoption({ id: 'x', kind: 'tests', title: '2 test files', root: '/p', request: { lang: 'js', dirs: ['/p'], files: ['/p/a.test.ts', '/p/b.test.ts'] } })
     assert.deepEqual(files?.kind === 'tests' && files.request, { lang: 'js', dirs: ['/p'], files: ['/p/a.test.ts', '/p/b.test.ts'] })
   })
+  it('reads a run with coverage', () => {
+    const request = { lang: 'py', dirs: ['/p'], related: ['/p/a.py'] }
+    assert.deepEqual(parseRunAdoption({ id: 'cli-1', kind: 'tests', title: 'Coverage', root: '/p', request, coverage: true }), {
+      kind: 'tests', id: 'cli-1', title: 'Coverage', root: '/p', request, coverage: true,
+    })
+  })
   it('reads a run configuration', () => {
     const a = parseRunAdoption({ id: 'agent-2', kind: 'config', title: 'dev', root: '/p', config: { id: 'dev', name: 'dev', type: 'npm', script: 'dev' } })
     assert.equal(a?.kind, 'config')

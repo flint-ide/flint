@@ -50,7 +50,7 @@ The full reference, with every detail and all keyboard shortcuts, is in [docs/FE
 - *Fix with agent* on any LSP problem, a failed run, SQL statement or HTTP request, or a debugger stopped on a panic, with secrets redacted; `⌘L` to send a selection or terminal output to the chat
 - Generated commit messages and agent-assisted merge conflict resolution
 - Agents see what Flint sees through its own MCP server: language server problems, open files and the selection, the last test results
-- Agent tasks: one click gives an agent its own branch and worktree, so several work in parallel; a panel shows their state and diff, with Merge and Create PR; optionally their agents run in the operating system's sandbox
+- Agent tasks: one click gives an agent its own branch and worktree, so several work in parallel; a panel shows their state and diff, first the files a person should look at, with Merge and Create PR; optionally their agents run in the operating system's sandbox
 - Defined agents (planner, reviewer, …) with a permission profile that only narrows yours: tool set, edit scope, turn limit and daily budget
 
 **Editor and navigation**

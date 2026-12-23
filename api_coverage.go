@@ -86,7 +86,7 @@ func (c *CoverageAPI) StartTests(id string, req testrun.Request) (string, error)
 	shellenv.Wait() // PATH from the login shell, to find the runner
 	run := coverageRun{lang: req.Lang, dir: dir}
 	at, tools := dir, testrun.Tools{Python: c.app.pythonForTests}
-	if len(req.Dirs) > 0 {
+	if len(req.Dirs) > 0 && !c.app.sandboxedWorktree(req.Dirs[0]) {
 		run.container, err = c.app.containerFor(req.Dirs[0])
 	}
 	if run.container != nil {
@@ -103,7 +103,7 @@ func (c *CoverageAPI) StartTests(id string, req testrun.Request) (string, error)
 		_ = dirs.Remove(dir)
 		return "", err
 	}
-	if run.container == nil && c.app.sandboxedWorktree(run.Plan.Root) {
+	if c.app.sandboxedWorktree(run.Plan.Root) {
 		if run.cleanup, err = c.app.confineTests(&run.Plan, dir); err != nil {
 			_ = dirs.Remove(dir)
 			return "", err

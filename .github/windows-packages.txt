@@ -104,6 +104,7 @@ skip flint/internal/remotesession b the remote daemon session: Unix sockets and 
 skip flint/internal/restore - tests assert Unix file modes (0600)
 skip flint/internal/review - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/ripgrep - tests drive fake rg scripts written for sh
+test flint/internal/risk
 skip flint/internal/runconfig - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/runner b tests run sh programs; runs keep pipes on Windows
 skip flint/internal/scratch - tests assert Unix file modes (0600)

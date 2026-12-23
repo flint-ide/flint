@@ -3924,6 +3924,25 @@ button.keymap-chord:hover {
   overflow-wrap: anywhere;
 }
 
+/* How a task's files are ordered, and what is not measured. */
+.order-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 0 8px 0 28px;
+}
+.order-line > [data-slot='button'] {
+  color: var(--fg-muted);
+  font-weight: normal;
+}
+/* Why a person should look at a file: under its row, where it can wrap. */
+.risk-why {
+  padding: 0 8px 4px 74px;
+  color: var(--fg-muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
 /* The state pills of the editor's tab strip (EditorArea); the panels use TaskCard. */
 .task-state {
   flex: none;

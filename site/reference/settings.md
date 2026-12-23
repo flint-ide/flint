@@ -85,7 +85,7 @@ The file is readable only by your user. It never contains secrets: database pass
     "contextLines": 100
   },
   "inlineEdit": { "contextLines": 60 },
-  "agentTasks": { "worktreeDir": "~/worktrees", "branchPrefix": "agent/", "maxParallel": 3, "sandbox": "auto", "sandboxCaches": "separate", "sandboxWorkspaceChats": "off", "sandboxWritable": ["~/data/agent-output"], "sandboxLocalSockets": false, "sandboxNetwork": "open", "sandboxAllowedHosts": [] },
+  "agentTasks": { "worktreeDir": "~/worktrees", "branchPrefix": "agent/", "maxParallel": 3, "sandbox": "auto", "sandboxCaches": "separate", "sandboxWorkspaceChats": "off", "sandboxWritable": ["~/data/agent-output"], "sandboxLocalSockets": false, "sandboxNetwork": "open", "sandboxAllowedHosts": [], "sensitivePaths": ["src/billing"] },
   "windows": { "allowUnconfined": { "agents": false, "scriptSteps": false, "extensions": false } },
   "orchestration": { "enabled": false, "maxChildren": 4, "maxDepth": 2, "maxWaitSeconds": 600, "notifyParent": true, "outputLines": 200, "maxAutoTurns": 40 },
   "usage": {
@@ -356,6 +356,7 @@ Used by [agent tasks](../guides/ai-agents.md#agent-tasks-agents-in-parallel).
 | `sandboxLocalSockets` | boolean | `false` | Lets a confined agent open Unix sockets (the Docker socket, `ssh-agent`). Linux only: on macOS they stay open while the network is. |
 | `sandboxNetwork` | string | `"open"` | What a confined agent may reach: `"open"` (any host) or `"allowlist"`, only its engine's model provider and login hosts and `sandboxAllowedHosts`, through a proxy Flint runs (HTTPS only). Linux only: the agent also runs in a network namespace of its own with local sockets closed. A chat with `"allowlist"` does not start on macOS, with `sandboxLocalSockets` on, or on a Linux without the seccomp socket filter or unprivileged user namespaces. It narrows where the agent can connect; it is not data-loss prevention, since the allowed hosts (the model provider included, under any account's key) still receive what it sends. No effect while neither `sandbox` nor `sandboxWorkspaceChats` confines a chat. An unknown value reads as `"allowlist"`. See [The sandbox for agent tasks](../guides/ai-agents.md#the-sandbox-for-agent-tasks). |
 | `sandboxAllowedHosts` | string[] | `[]` | With `"allowlist"`, the hosts a confined agent may reach besides its engine's: `host`, `*.suffix` (every host below it, not the suffix itself) or either with `:port` (443 without), at most 50. IP addresses, `localhost`, `*.com` and non-ASCII names are refused (write `xn--…`), and a listed name that resolves to a loopback, private, link-local or cloud metadata address is not connected. Each one can receive what the agent reads. |
+| `sensitivePaths` | string[] | `[]` | More paths the [review of a task's changes](../guides/ai-agents.md#what-to-look-at-first) puts first, at most 50: globs relative to the worktree (`src/billing` a folder, `*.sql` a name at any depth). `!` in front takes a path out, also one Flint lists itself (`!vendor`). |
 
 Slashes in a branch name become dashes in the folder name. The tasks themselves are kept in `state.json`.
 

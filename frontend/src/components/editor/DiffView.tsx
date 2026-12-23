@@ -17,6 +17,9 @@ import { cancelReview, reviewChanges, useAgentReview } from '../../store/agentRe
 import { coverageGutter } from '../../lib/coverageGutter'
 import { CHANGED_TESTS, changedCoverage, coverageLang, type ChangedCoverage } from '../../lib/coverage'
 import { coverChanges, testUncoveredWithAgent } from '../../store/coverage'
+import { placesToLook } from '../../lib/riskOrder'
+import { useTasks } from '../../store/agentTasks'
+import { Dropdown } from '../ui/Dropdown'
 import { modifierName } from '../../lib/platform'
 import { FindingCard } from '../review/FindingCard'
 
@@ -138,6 +141,17 @@ export function DiffView({ tab }: { tab: DiffTab }) {
 
   useRevealFinding(tab.path, layout, sides)
 
+  // Of an agent task's diff: the blocks the order of its files says to look at, the most pressing first.
+  const order = useTasks((s) => {
+    const task = working && s.tasks.find((t) => t.worktree === tab.repoRoot && s.changes[t.id]?.mergeBase === tab.baseRev)
+    return task ? s.orders[task.id] : undefined
+  })
+  const places = useMemo(() => (Array.isArray(order) && sides ? placesToLook(order, rel, sides.hunks) : []), [order, sides, rel])
+  const showLine = (line: number) => {
+    const view = layout.views[1]
+    if (view) scrollToLine(view, line)
+  }
+
   const showEditors = !!sides && !sides.note
   const detached = placement.detached.map((id) => byId.get(id)).filter((f): f is PlacedFinding => !!f)
   const anchorsByKey = new Map(placement.anchors.map((a) => [a.key, a]))
@@ -149,6 +163,17 @@ export function DiffView({ tab }: { tab: DiffTab }) {
         <span className="truncate" title={tab.path}>{rel}</span>
         <span className="muted">{tab.label ?? (tab.rev ? tab.rev.slice(0, 7) : 'Working tree')}</span>
         <span className="fui-grow" />
+        {places.length > 0 && (
+          <Dropdown
+            align="end"
+            items={places.map((p) => ({ key: String(p.line), label: p.text, onSelect: () => showLine(p.line) }))}
+            trigger={(props) => (
+              <Button variant="ghost" size="sm" title="Changed blocks a person should look at, the most pressing first" {...props}>
+                {places.length === 1 ? '1 place' : `${places.length} places`} to look at
+              </Button>
+            )}
+          />
+        )}
         {coverage && coverage.total > 0 && (
           <span className="muted" title="Changed lines with code that the last test run with coverage ran">
             {coverage.covered} of {coverage.total} changed lines tested
@@ -217,9 +242,13 @@ function useRevealFinding(path: string, layout: ThreadLayout, sides: Sides | nul
     const view = layout.views[1]
     if (!reveal || reveal.path !== path || reveal.token === done.current || !view) return
     done.current = reveal.token
-    const line = view.state.doc.line(Math.min(Math.max(reveal.line, 1), view.state.doc.lines))
-    view.dispatch({ effects: EditorView.scrollIntoView(line.from, { y: 'center' }) })
+    scrollToLine(view, reveal.line)
   }, [reveal, path, layout, sides])
+}
+
+function scrollToLine(view: EditorView, n: number): void {
+  const line = view.state.doc.line(Math.min(Math.max(n, 1), view.state.doc.lines))
+  view.dispatch({ effects: EditorView.scrollIntoView(line.from, { y: 'center' }) })
 }
 
 function normalize(text: string): string {

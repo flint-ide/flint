@@ -549,6 +549,7 @@ internal/runner             configuration and test processes: steps, PTY or pipe
 internal/testrun            test run plans, go test -json and TAP parsers, jest and vitest programs (js/), tests in a file (gutter)
 internal/dap                Debug Adapter Protocol client: Delve (dlv dap), debugpy and js-debug (child sessions over TCP), extensions' adapters
 internal/coverage           test coverage (Go profiles, LCOV): line coverage that follows edits
+internal/risk               review by risk: a change's files by where a person is needed, with the reasons (fixed rules)
 internal/profiling          pprof profiles: call tree and top for the flame graph, fetching from net/http/pprof, temp dirs
 internal/restore            project session persistence (tabs, terminals, chats) across runs
 internal/git                status, commit, rollback, branches, worktrees, log, blame, file history, stash, objects and merge base (git CLI)

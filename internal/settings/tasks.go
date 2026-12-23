@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 
+	"flint/internal/agentsession"
 	"flint/internal/egress"
 	"runtime"
 )
@@ -69,7 +70,14 @@ type AgentTasks struct {
 	// its engine's, with "allowlist": host, *.suffix, or either with :port,
 	// at most egress.MaxRules.
 	SandboxAllowedHosts []string `json:"sandboxAllowedHosts"`
+	// SensitivePaths adds to the paths the review of a task's changes puts
+	// first (internal/risk): globs relative to the worktree, as an agent's
+	// scope. One with "!" in front takes a path out, built-in ones included.
+	SensitivePaths []string `json:"sensitivePaths"`
 }
+
+// MaxSensitivePaths bounds AgentTasks.SensitivePaths.
+const MaxSensitivePaths = 50
 
 // The values of AgentTasks.SandboxNetwork.
 const (
@@ -115,7 +123,7 @@ const (
 )
 
 func defaultAgentTasks() AgentTasks {
-	return AgentTasks{BranchPrefix: defaultBranchPrefix, MaxParallel: defaultMaxParallel, Sandbox: SandboxDefault, SandboxCaches: CachesSeparate, SandboxWorkspaceChats: SandboxOff, SandboxWritable: []string{}, SandboxNetwork: NetworkOpen, SandboxAllowedHosts: []string{}}
+	return AgentTasks{BranchPrefix: defaultBranchPrefix, MaxParallel: defaultMaxParallel, Sandbox: SandboxDefault, SandboxCaches: CachesSeparate, SandboxWorkspaceChats: SandboxOff, SandboxWritable: []string{}, SandboxNetwork: NetworkOpen, SandboxAllowedHosts: []string{}, SensitivePaths: []string{}}
 }
 
 // prefixChars are the characters a prefix may use; git allows more, but these
@@ -156,6 +164,14 @@ func CheckAgentTasks(a AgentTasks) error {
 	if err := checkAllowedHosts(a.SandboxAllowedHosts); err != nil {
 		return err
 	}
+	if len(a.SensitivePaths) > MaxSensitivePaths {
+		return fmt.Errorf("agentTasks.sensitivePaths has more than %d entries", MaxSensitivePaths)
+	}
+	for _, g := range a.SensitivePaths {
+		if err := checkSensitivePath(g); err != nil {
+			return fmt.Errorf("agentTasks.sensitivePaths: %w", err)
+		}
+	}
 	return CheckSandboxWritable("agentTasks.sandboxWritable", a.SandboxWritable, userHome())
 }
 
@@ -183,6 +199,22 @@ func NormalizeAllowedHosts(hosts []string) []string {
 			continue
 		}
 		out = append(out, r.String())
+	}
+	return out
+}
+
+func checkSensitivePath(g string) error {
+	return agentsession.CheckScopeGlob(strings.TrimPrefix(g, "!"))
+}
+
+// normalizeSensitivePaths keeps the valid globs, without repeats and within
+// the limit.
+func normalizeSensitivePaths(globs []string) []string {
+	out := []string{}
+	for _, g := range globs {
+		if checkSensitivePath(g) == nil && len(out) < MaxSensitivePaths && !slices.Contains(out, g) {
+			out = append(out, g)
+		}
 	}
 	return out
 }
@@ -264,5 +296,6 @@ func normalizeAgentTasks(a AgentTasks) AgentTasks {
 	}
 	a.SandboxAllowedHosts = NormalizeAllowedHosts(a.SandboxAllowedHosts)
 	a.SandboxWritable = NormalizeSandboxWritable(a.SandboxWritable)
+	a.SensitivePaths = normalizeSensitivePaths(a.SensitivePaths)
 	return a
 }

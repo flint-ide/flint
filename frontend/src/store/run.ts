@@ -2,6 +2,7 @@ import { createStore } from '../lib/store'
 import * as RunAPI from '../../bindings/flint/runapi'
 import { EventsOn } from '../wails/runtime'
 import { runconfig, testrun } from '../wails/models'
+import type { CoverageSummary } from '../../bindings/flint/models'
 import { Workspace, errorMessage } from '../api/backend'
 import { createReorderer } from '../lib/reorder'
 import {
@@ -16,6 +17,7 @@ import { useEditor, viewFor } from './editor'
 import { onFileChanged } from './fsEvents'
 import { decodeBase64 } from './terminal'
 import { useWorkspace } from './workspace'
+import { coverTests, useCoverage } from './coverage'
 import { followedRoot, rootFor } from './activeRoot'
 import { askAgent } from '../lib/askAgent'
 import { failedTestsPrompt } from '../lib/agentPrompt'
@@ -508,8 +510,8 @@ function adoptRun(payload: unknown): void {
   const a = parseRunAdoption(payload)
   if (!a || runKeys.has(a.id)) return
   const key = a.kind === 'tests' ? TESTS_KEY : a.kind === 'tool' ? toolKey(a.root, a.title) : configKey(a.root, a.config.id)
-  const base: Pick<RunSession, 'kind' | 'title' | 'config' | 'root' | 'request' | 'bases'> = a.kind === 'tests'
-    ? { kind: 'tests', title: 'Tests', request: a.request, bases: [...a.request.dirs, a.root].filter(Boolean) }
+  const base: Pick<RunSession, 'kind' | 'title' | 'config' | 'root' | 'request' | 'bases' | 'again'> = a.kind === 'tests'
+    ? { kind: 'tests', title: 'Tests', request: a.request, bases: [...a.request.dirs, a.root].filter(Boolean), again: a.coverage ? () => coverTests(a.request) : undefined }
     : a.kind === 'tool' ? { kind: 'tool', title: a.title, root: a.root, bases: [a.root] }
     : { kind: 'config', title: a.config.name, config: runconfig.Config.createFrom(a.config), root: a.root, bases: [resolvePath(a.root, a.config.cwd || '.')] }
   const prev = useRun.getState().sessions[key]
@@ -743,6 +745,8 @@ export function subscribeRunEvents(): void {
   subscribed = true
   EventsOn('run:event', (ev: RunEventMsg) => deliver(ev.id, ev))
   EventsOn('run:adopt', adoptRun)
+  // The coverage of a run `flint task coverage` started: Go read it already.
+  EventsOn('coverage:loaded', (summary: CoverageSummary) => useCoverage.setState({ summary }))
 
   // Configurations follow the active tab's workspace folder and edits of its .flint/run.json.
   let unwatch: (() => void) | null = null

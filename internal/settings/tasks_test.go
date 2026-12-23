@@ -27,6 +27,7 @@ func TestCheckAgentTasks(t *testing.T) {
 		{WorktreeDir: "/Volumes/fast/wt"},
 		{MaxParallel: 0},
 		{MaxParallel: 32},
+		{SensitivePaths: []string{"billing/**", "!docs"}},
 	}
 	for _, a := range good {
 		if err := CheckAgentTasks(a); err != nil {
@@ -48,6 +49,10 @@ func TestCheckAgentTasks(t *testing.T) {
 		{BranchPrefix: strings.Repeat("a", 41)},
 		{MaxParallel: -1},
 		{MaxParallel: 33},
+		{SensitivePaths: []string{"!"}},
+		{SensitivePaths: []string{"../x"}},
+		{SensitivePaths: []string{"!!x/" + strings.Repeat("a", 300)}},
+		{SensitivePaths: make([]string, MaxSensitivePaths+1)},
 	}
 	for _, a := range bad {
 		if CheckAgentTasks(a) == nil {
@@ -231,5 +236,15 @@ func TestAgentTasksSandboxDefaults(t *testing.T) {
 	}
 	if !(AgentTasks{SandboxCaches: "yours"}).YourCaches() || (AgentTasks{}).YourCaches() {
 		t.Error("YourCaches")
+	}
+}
+
+func TestSensitivePathsNormalize(t *testing.T) {
+	s, err := decode([]byte(`{"agentTasks":{"sensitivePaths":["billing","/etc","billing","!docs/**",""]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"billing", "!docs/**"}; !reflect.DeepEqual(s.AgentTasks.SensitivePaths, want) {
+		t.Errorf("got %q, want %q", s.AgentTasks.SensitivePaths, want)
 	}
 }

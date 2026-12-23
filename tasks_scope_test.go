@@ -99,7 +99,7 @@ func TestTaskExpectedPaths(t *testing.T) {
 	if st.ScopeFrom != scopeFromTask || !slices.Equal(st.Scope, []string{"src", "docs/**"}) || !slices.Equal(st.Outside, []string{"c.txt"}) {
 		t.Errorf("changes: %+v", st)
 	}
-	if text := taskDiffText(st); !strings.Contains(text, "c.txt (outside expected paths) (new)") ||
+	if text := taskDiffText(st, nil); !strings.Contains(text, "c.txt (outside expected paths) (new)") ||
 		!strings.Contains(text, "1 file(s) outside the task's expected paths (src, docs/**)") {
 		t.Errorf("task diff:\n%s", text)
 	}
@@ -132,7 +132,7 @@ func TestTaskDiffTextMarksOutside(t *testing.T) {
 		Scope:    []string{"src/**"},
 		Outside:  []string{"go.mod"},
 	}
-	text := taskDiffText(st)
+	text := taskDiffText(st, nil)
 	for _, want := range []string{"go.mod (outside scope) (new)", "1 file(s) outside the agent's scope (src/**)"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in\n%s", want, text)
@@ -142,7 +142,7 @@ func TestTaskDiffTextMarksOutside(t *testing.T) {
 		t.Errorf("in-scope file marked:\n%s", text)
 	}
 	st.Scope, st.Outside = []string{}, []string{}
-	if text := taskDiffText(st); strings.Contains(text, "scope") {
+	if text := taskDiffText(st, nil); strings.Contains(text, "scope") {
 		t.Errorf("no scope, yet marked:\n%s", text)
 	}
 }

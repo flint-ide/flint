@@ -54,7 +54,8 @@ const (
 	eventHTTPAgent = "http:agent-response"
 )
 
-// RunAdopt describes a run started for an agent or by a feature, sent before its first event.
+// RunAdopt describes a run the UI did not start (an agent's, a feature's, the
+// command line's), sent before its first event.
 type RunAdopt struct {
 	ID string `json:"id"`
 	// Kind is "tests", "config" or "tool" (a feature's program, which only
@@ -62,9 +63,11 @@ type RunAdopt struct {
 	Kind  string `json:"kind"`
 	Title string `json:"title"`
 	// Root is the project folder the run belongs to.
-	Root    string            `json:"root"`
-	Request *testrun.Request  `json:"request,omitempty"`
-	Config  *runconfig.Config `json:"config,omitempty"`
+	Root    string           `json:"root"`
+	Request *testrun.Request `json:"request,omitempty"`
+	// Coverage: the tests run with coverage, and so does a rerun.
+	Coverage bool              `json:"coverage,omitempty"`
+	Config   *runconfig.Config `json:"config,omitempty"`
 }
 
 // HTTPAgentResponse names a kept response of a .http file.

@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"flint/internal/agenttask"
 	"flint/internal/cli"
 	"flint/internal/git"
+	"flint/internal/risk"
 )
 
 // The agent tasks' commands of the flint command line (`flint task …`):
@@ -64,7 +66,20 @@ func (t *TaskAPI) cliCommands() []cli.Command {
 		},
 		{
 			Path: "task diff", Summary: "List the files a task changed since its base, with line counts", Kind: cli.Reads, Args: idArg,
+			Flags: []cli.Flag{{Name: "plain", Usage: "in file order, without the reasons"}},
+			Help: "The files come in the order of the Agent Tasks panel: first those a person should look at (changed lines\n" +
+				"no test ran, a changed API, sensitive paths, large changes), then the rest, last what is mechanical\n" +
+				"(renames, formatting, generated code). Each says why it is where it is. Test coverage counts only when\n" +
+				"it was measured on exactly this code: flint task coverage measures it.\n" +
+				"With --json, files stay in file order and risk has the order, the reasons and the changed blocks.",
 			Run: t.cliDiff,
+		},
+		{
+			Path: "task coverage", Summary: "Run the tests of what a task changed, with coverage", Kind: cli.Acts, Args: idArg, Waits: true,
+			Help: "Like “Tests not measured” in the Agent Tasks panel: the tests run in Flint's Tests tab, one project after\n" +
+				"the other, and the command waits for them. Needs a trusted folder; the worktree of a confined agent is\n" +
+				"tested in a sandbox. The task's files are then ordered by what the tests ran (flint task diff).",
+			Run: t.cliCoverage,
 		},
 		{
 			Path: "task compare", Summary: "Compare the tasks of a group, file by file", Kind: cli.Reads,
@@ -357,17 +372,29 @@ func (t *TaskAPI) cliStart(_ context.Context, c *cli.Call) (cli.Result, error) {
 	return cli.Result{Text: "Started task " + v.ID, JSON: v}, nil
 }
 
-func (t *TaskAPI) cliDiff(_ context.Context, c *cli.Call) (cli.Result, error) {
+func (t *TaskAPI) cliDiff(ctx context.Context, c *cli.Call) (cli.Result, error) {
 	st, err := t.Changes(c.Arg(0))
 	if err != nil {
 		return cli.Result{}, err
 	}
-	return cli.Result{Text: taskDiffText(st), JSON: st}, nil
+	if c.Bool("plain") {
+		return cli.Result{Text: taskDiffText(st, nil), JSON: st}, nil
+	}
+	order, err := t.ReviewOrder(ctx, c.Arg(0))
+	if err != nil {
+		text := taskDiffText(st, nil) + fmt.Sprintf("In file order, because the changes could not be read: %v\n", err)
+		return cli.Result{Text: text, JSON: st}, nil
+	}
+	return cli.Result{Text: taskDiffText(st, order), JSON: struct {
+		TaskChanges
+		Risk []risk.File `json:"risk"`
+	}{st, order}}, nil
 }
 
 // taskDiffText is task diff's table: one row per file, those outside the
-// task's expected paths (or its agent's scope) marked as in the panel.
-func taskDiffText(st TaskChanges) string {
+// task's expected paths (or its agent's scope) marked as in the panel. With an
+// order (ReviewOrder) the files follow it, in its sections, with the reasons.
+func taskDiffText(st TaskChanges, order []risk.File) string {
 	marker, what := " (outside scope)", "the agent's scope"
 	if st.ScopeFrom == scopeFromTask {
 		marker, what = " (outside expected paths)", "the task's expected paths"
@@ -380,8 +407,9 @@ func taskDiffText(st TaskChanges) string {
 	for _, p := range st.Reviewed {
 		reviewed[p] = true
 	}
-	rows := make([][]string, len(st.Files))
-	for i, f := range st.Files {
+	files, reasons := inRiskOrder(st.Files, order)
+	rows := make([][]string, len(files))
+	for i, f := range files {
 		path := f.Path
 		if f.OrigPath != "" {
 			path = f.OrigPath + " → " + f.Path
@@ -400,8 +428,11 @@ func taskDiffText(st TaskChanges) string {
 			path += " (reviewed)"
 		}
 		rows[i] = []string{add, del, path}
+		if len(order) > 0 {
+			rows[i] = append(rows[i], reasons[f.Path].Why)
+		}
 	}
-	text := cli.Table(nil, rows) + fmt.Sprintf("%d file(s) changed, +%d -%d\n", st.Count, st.Added, st.Deleted)
+	text := inSections(cli.Table(nil, rows), files, reasons) + fmt.Sprintf("%d file(s) changed, +%d -%d\n", st.Count, st.Added, st.Deleted)
 	if len(st.Outside) > 0 {
 		text += fmt.Sprintf("%d file(s) outside %s (%s): a review aid, not enforced\n", len(st.Outside), what, strings.Join(st.Scope, ", "))
 	}
@@ -412,6 +443,43 @@ func taskDiffText(st TaskChanges) string {
 		text = "No changes.\n"
 	}
 	return text
+}
+
+// inRiskOrder sorts files like order and maps their paths to it. A file order
+// lacks (it changed in between) comes last.
+func inRiskOrder(files []git.FileStat, order []risk.File) ([]git.FileStat, map[string]risk.File) {
+	byPath, rank := map[string]risk.File{}, map[string]int{}
+	for i, f := range order {
+		byPath[f.Path], rank[f.Path] = f, i-len(order)
+	}
+	files = slices.Clone(files)
+	slices.SortStableFunc(files, func(a, b git.FileStat) int { return rank[a.Path] - rank[b.Path] })
+	return files, byPath
+}
+
+// inSections puts the sections' titles between the lines of table, which has
+// one per file.
+func inSections(table string, files []git.FileStat, order map[string]risk.File) string {
+	if len(order) == 0 {
+		return table
+	}
+	counts := map[string]int{}
+	for _, f := range files {
+		counts[order[f.Path].Section]++
+	}
+	var b strings.Builder
+	section := ""
+	for i, line := range strings.SplitAfter(table, "\n") {
+		if i < len(files) {
+			if s := order[files[i].Path].Section; s != "" && s != section {
+				fmt.Fprintf(&b, "%s (%d)\n", s, counts[s])
+				section = s
+			}
+			b.WriteString("  ")
+		}
+		b.WriteString(line)
+	}
+	return b.String()
 }
 
 func (t *TaskAPI) cliCompare(_ context.Context, c *cli.Call) (cli.Result, error) {

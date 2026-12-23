@@ -7,7 +7,7 @@ Flint's thesis is that the agent writes and the person decides and checks. What 
 Ordered from the strongest.
 
 - **Idea 1. Evidence of more kinds at the gate.** Query results, HTTP responses and screenshots as evidence for an acceptance criterion that Flint makes or checks itself, and an answer to whether a test that passed really covers the criterion it is named for.
-- **Idea 2. Review by risk, not by file order.** The diff is sorted and collapsed by where a person is needed: lines no test covers, changes to a public API, sensitive paths. The rest goes into a collapsed "mechanical" section.
+- **Idea 2. Review by risk in pull requests.** An agent task's changes are ordered by where a person is needed ([the design](../design/review-by-risk.md)). The files of a pull request are not.
 - **Idea 3. Comprehension coverage.** Like test coverage, but for your head: a map of the code an agent wrote and no person has read. With it, a "tour of the change": the diff in dependency order with a narrative, instead of an alphabetical list of files.
 - **Idea 4. Provenance ("agent blame").** Every line knows which agent wrote it, in which workflow run, from which prompt, who approved the gate, and what it cost. From a line you jump to the moment in the transcript where the decision was made.
 - **Idea 5. A process that learns.** The agent turns your review corrections into a proposed rule, a file in the repository that you approve at a gate and that the next agent receives.
@@ -17,14 +17,14 @@ Ordered from the strongest.
 
 ## Where to start
 
-Ideas 1 and 2 save the most reading, and review is the bottleneck when working with agents. Ideas 3 and 4 are the most original and also the most expensive.
+Idea 1 saves the most reading, and review is the bottleneck when working with agents. Ideas 3 and 4 are the most original and also the most expensive.
 
 ## What was checked
 
 The code and `docs/design` were read for each idea on 18 December 2026. What stands in the way of each:
 
 - **Idea 1:** Flint trusts a script step's result and the files it writes ([the design](../design/evidence.md)), and a gate can declare HTTP requests and queries that Flint makes itself. A screenshot a step wrote is shown, and a named test is looked up in the step's output. Whether a picture is right, and whether a test fits its criterion, remains the agent's word.
-- **Idea 2:** Flint has no test coverage data and no notion of a public API or of sensitive paths to sort by.
+- **Idea 2:** the pull request view reads its files and patches from GitHub, not from a work tree, so the whole texts the rules compare and the test coverage of exactly that code are missing there.
 - **Idea 3:** what a person read is recorded only as per-file "reviewed" marks on an agent task's changes (the person's own, cleared when the file changes again, counted at a workflow's gate). Nothing records which lines or which code outside a task's change list a person read, so there is no map of unread code across the repository. The tour needs a dependency graph and a narrative written by an agent.
 - **Idea 4:** agents commit with their own git, so no commit is tied to a run, a step or a chat, and an approval records a time but no person. (Since then: [agent blame](../design/agent-blame.md) ties a commit to a chat, a task and a workflow step from what Flint observed.)
 - **Idea 5:** a step's prompt is built in one place (`internal/features/workflows/prompt.go`), which is where an approved rules file would go in. Nothing proposes a rule.

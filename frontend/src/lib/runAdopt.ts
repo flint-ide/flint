@@ -1,5 +1,6 @@
 // A run Flint's backend started by itself, for an agent's run_tests or
-// run_configuration tool or a feature (Go: RunAdopt in api_mcp_actions.go). The event
+// run_configuration tool, a feature or `flint task coverage` (Go: RunAdopt in
+// api_mcp_actions.go). The event
 // arrives before the run's first output, and the run tab shows it like a run
 // started from the UI. The payload is checked here, so a malformed event
 // opens nothing.
@@ -14,7 +15,7 @@ export interface AdoptedConfig {
 }
 
 export type RunAdoption =
-  | { kind: 'tests'; id: string; title: string; root: string; request: TestRequest }
+  | { kind: 'tests'; id: string; title: string; root: string; request: TestRequest; coverage?: true }
   | { kind: 'config'; id: string; title: string; root: string; config: AdoptedConfig }
   /** A feature's own program (Go: Host.RunTool), which only the feature starts again. */
   | { kind: 'tool'; id: string; title: string; root: string }
@@ -29,12 +30,13 @@ export function parseRunAdoption(v: unknown): RunAdoption | null {
   const base = { id: v.id, title: v.title, root: v.root }
   if (v.kind === 'tests') {
     const r = v.request
-    if (!isObject(r) || (r.lang !== 'go' && r.lang !== 'js' && r.lang !== 'ext') || !strings(r.dirs) || r.dirs.length === 0) return null
+    if (!isObject(r) || (r.lang !== 'go' && r.lang !== 'js' && r.lang !== 'py' && r.lang !== 'ext') || !strings(r.dirs) || r.dirs.length === 0) return null
     const request: TestRequest = { lang: r.lang, dirs: r.dirs }
     if (text(r.file)) request.file = r.file
     if (strings(r.files) && r.files.length > 0) request.files = r.files
     if (strings(r.tests) && r.tests.length > 0) request.tests = r.tests
-    return { kind: 'tests', ...base, request }
+    if (strings(r.related) && r.related.length > 0) request.related = r.related
+    return { kind: 'tests', ...base, request, ...(v.coverage === true && { coverage: true }) }
   }
   if (v.kind === 'config') {
     const c = v.config

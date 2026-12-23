@@ -217,6 +217,16 @@ export function OrganizeImports(path: string): $CancellablePromise<lsp$0.Workspa
 }
 
 /**
+ * Outline returns the symbols of an open document for the breadcrumbs and
+ * sticky headers, nil when its server offers none. Cancelled like InlayHints.
+ */
+export function Outline(path: string): $CancellablePromise<lsp$0.Symbol[]> {
+    return $Call.ByID(1878181627, path).then(($result: any) => {
+        return $$createType12($result);
+    });
+}
+
+/**
  * PrepareRename says what a rename at a position would rename.
  */
 export function PrepareRename(path: string, line: number, character: number): $CancellablePromise<lsp$0.RenameTarget> {

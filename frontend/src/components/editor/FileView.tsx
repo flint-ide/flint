@@ -36,6 +36,12 @@ import { useWorkspace } from '../../store/workspace'
 import { rootOf } from '../../lib/workspaceRoots'
 import { isHttpFile } from '../../lib/httpFiles'
 import * as LSP from '../../../bindings/flint/lspapi'
+import { outlineExtension } from '../../lib/outlineField'
+import { hasTreeOutline } from '../../lib/outlineTree'
+import { stickyHeaders } from '../../lib/stickyHeaders'
+import { crumbTracker } from '../../lib/crumbTracker'
+import { trailRecorder } from '../../store/trail'
+import { Breadcrumbs } from './Breadcrumbs'
 import { CodeEditor } from './CodeEditor'
 import { useBlame } from './useBlame'
 import { useEditorContextMenu } from './useEditorContextMenu'
@@ -143,9 +149,13 @@ export function FileView({ tab, active }: Props) {
   const ai = useMemo(() => editorAi(tab.path), [tab.path])
   // Marks from features and extensions (gutter markers, underlines, hints, quick fixes).
   const decorations = useMemo(() => editorDecorations(tab.path), [tab.path])
+  // The file's functions and types: breadcrumbs, sticky headers and the trail (docs/design/code-orientation.md).
+  const outlined = hasTreeOutline(tab.path) || lspSupported(tab.path)
+  const crumbs = useMemo(() => crumbTracker(), [])
+  const orientation = useMemo(() => [outlineExtension, stickyHeaders, crumbs.extension, trailRecorder(tab.path)], [crumbs, tab.path])
   const extensions = useMemo(
-    () => [language, indentation, breakpoints, coverage, gitGutter(), blameGutter(), tests, program, http, lsp, ai, decorations, crlf ? EditorState.lineSeparator.of('\r\n') : []],
-    [crlf, language, indentation, breakpoints, coverage, tests, program, http, lsp, ai, decorations],
+    () => [language, indentation, breakpoints, coverage, gitGutter(), blameGutter(), tests, program, http, lsp, ai, decorations, outlined ? orientation : [], crlf ? EditorState.lineSeparator.of('\r\n') : []],
+    [crlf, language, indentation, breakpoints, coverage, tests, program, http, lsp, ai, decorations, outlined, orientation],
   )
 
   // Gutter baseline: the file at HEAD of the work tree that contains it (which may be
@@ -312,7 +322,13 @@ export function FileView({ tab, active }: Props) {
       onReady={onReady}
     />
   )
-  if (!md) return editor
+  if (!md)
+    return (
+      <>
+        {outlined && <Breadcrumbs tracker={crumbs} path={tab.path} siblings />}
+        {editor}
+      </>
+    )
   return (
     <div className="md-layout">
       <div className="md-modes">

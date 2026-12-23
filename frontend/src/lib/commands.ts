@@ -330,6 +330,7 @@ export function setKeyCapture(fn: ((e: KeyboardEvent) => void) | null): void {
 const KEY_GLYPHS: Record<string, string> = {
   enter: '↵', escape: 'Esc', backspace: '⌫', delete: '⌦', tab: '⇥', space: 'Space',
   arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→',
+  pageup: '⇞', pagedown: '⇟', home: '↖', end: '↘',
 }
 
 const KEY_WORDS: Record<string, string> = {
@@ -367,7 +368,7 @@ export const VIM_EDITOR = '.flint-vim'
  */
 export function vimOwnsKey(e: KeyEventLike): boolean {
   if (!e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false
-  return (isMac() ? /^[a-z[\]]$/ : /^[rduvax[\]]$/).test(eventKey(e))
+  return (isMac() ? /^[a-z[\]]$/ : /^[rduevax[\]]$/).test(eventKey(e))
 }
 
 /** A terminal (xterm.js) element: terminals and run output. */

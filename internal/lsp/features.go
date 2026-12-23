@@ -452,6 +452,10 @@ func (m *Manager) DocumentSymbols(ctx context.Context, path string) ([]Symbol, e
 	if !srv.can("documentSymbolProvider") {
 		return []Symbol{}, unsupported(srv.language, "list a file's symbols")
 	}
+	return m.documentSymbols(ctx, path)
+}
+
+func (m *Manager) documentSymbols(ctx context.Context, path string) ([]Symbol, error) {
 	var raw json.RawMessage
 	params := map[string]any{"textDocument": map[string]any{"uri": PathToURI(path)}}
 	if err := m.request(ctx, path, "textDocument/documentSymbol", params, &raw); err != nil {

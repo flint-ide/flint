@@ -134,7 +134,8 @@ export function filterSymbols<T extends OutlineSymbol>(symbols: readonly T[], qu
   return symbols.filter((s) => subsequence(s.name.toLowerCase(), q))
 }
 
-function subsequence(text: string, query: string): boolean {
+/** Whether every character of the query is in the text, in order. */
+export function subsequence(text: string, query: string): boolean {
   let i = 0
   for (const ch of text) {
     if (ch === query[i]) i++

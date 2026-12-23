@@ -79,6 +79,11 @@ type EditorSettings struct {
 	SemanticHighlighting bool `json:"semanticHighlighting"`
 	// CodeLens shows the language server's code lenses after a line.
 	CodeLens bool `json:"codeLens"`
+	// Breadcrumbs shows the type and function around the cursor above a file.
+	Breadcrumbs bool `json:"breadcrumbs"`
+	// StickyHeaders keeps the first lines of the function and types around the
+	// top of the editor in view while they are scrolled through.
+	StickyHeaders bool `json:"stickyHeaders"`
 }
 
 // Settings is the whole settings.json document.
@@ -165,7 +170,7 @@ func Default() Settings {
 			FontFamily: `'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace`,
 			FontSize:   13,
 			LineHeight: 1.55,
-		}, SemanticHighlighting: true, CodeLens: true},
+		}, SemanticHighlighting: true, CodeLens: true, Breadcrumbs: true, StickyHeaders: true},
 		Terminal: TerminalSettings{Font: Font{
 			FontFamily: `"JetBrains Mono", "SF Mono", Menlo, monospace`,
 			FontSize:   13,

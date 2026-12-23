@@ -11,6 +11,7 @@ The keys below are the macOS ones. On Linux, read Ctrl for ⌘ and Alt for ⌥ (
 | `⇧⌘P` | Command palette |
 | `⌘,` | Settings (including the keymap) |
 | `⌘[` / `⌘]` | Back / forward |
+| `⌘E` | Recent functions |
 | `⌘O` | Open folder (Recent Folders) |
 | `⇧⌘O` | Add folder to workspace |
 | `⌘P` | Go to file |
@@ -47,6 +48,8 @@ The keys below are the macOS ones. On Linux, read Ctrl for ⌘ and Alt for ⌥ (
 | `⌥⌘B` / `⇧⌘B` | Go to implementation / type declaration |
 | `⌘F12` | Go to symbol in file |
 | `⌥⌘O` | Go to symbol in workspace |
+| `⌥⇟` / `⌥⇞` (Page Down / Page Up) | Next / previous function |
+| `⌥↖` (Home) | Breadcrumbs: what is next to the function or type at the cursor |
 | `⇧F6` / `F2` | Rename symbol |
 | `⌥↵` / `⌘.` | Quick fixes and refactorings |
 | `⌥⇧↵` | Quick fixes of [extensions' marks](../guides/extensions.md#marks-in-the-editor) on the cursor's line |

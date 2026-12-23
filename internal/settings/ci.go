@@ -17,6 +17,9 @@ type CI struct {
 	// Notify shows a notification when CI fails or passes on your pull
 	// request while Flint is in the background (needs NotifyInBackground).
 	Notify bool `json:"notify"`
+	// RepairAttempts is how often the agent of a task may try to repair the
+	// pull request's CI once the user switched that on for the task.
+	RepairAttempts int `json:"repairAttempts"`
 }
 
 // Bounds of the CI settings: polls far enough apart not to spend the GitHub
@@ -27,10 +30,13 @@ const (
 	MinCILogTailLines  = 5
 	MaxCILogTailLines  = 1000
 	MaxCILogErrorLines = 500
+	// MaxCIRepairAttempts is a hard limit: a loop that needs more tries is
+	// spending the user's money without understanding the failure.
+	MaxCIRepairAttempts = 5
 )
 
 func defaultCI() CI {
-	return CI{PollSeconds: 30, LogTailLines: 60, LogErrorLines: 40, Notify: true}
+	return CI{PollSeconds: 30, LogTailLines: 60, LogErrorLines: 40, Notify: true, RepairAttempts: 3}
 }
 
 // CheckCI reports the first value out of range.
@@ -42,12 +48,14 @@ func CheckCI(c CI) error {
 		return fmt.Errorf("CI log tail %d lines out of range %d–%d", c.LogTailLines, MinCILogTailLines, MaxCILogTailLines)
 	case c.LogErrorLines < 0 || c.LogErrorLines > MaxCILogErrorLines:
 		return fmt.Errorf("CI error lines %d out of range 0–%d", c.LogErrorLines, MaxCILogErrorLines)
+	case c.RepairAttempts < 1 || c.RepairAttempts > MaxCIRepairAttempts:
+		return fmt.Errorf("CI repair attempts %d out of range 1–%d", c.RepairAttempts, MaxCIRepairAttempts)
 	}
 	return nil
 }
 
-// normalizeCI clamps each number into its range (0 or missing poll and tail
-// values are the defaults; 0 error lines is a valid choice).
+// normalizeCI clamps each number into its range (0 or missing poll, tail
+// and attempts values are the defaults; 0 error lines is a valid choice).
 func normalizeCI(c CI) CI {
 	def := defaultCI()
 	clamp := func(v, lo, hi, d int) int {
@@ -57,9 +65,10 @@ func normalizeCI(c CI) CI {
 		return max(lo, min(hi, v))
 	}
 	return CI{
-		PollSeconds:   clamp(c.PollSeconds, MinCIPollSeconds, MaxCIPollSeconds, def.PollSeconds),
-		LogTailLines:  clamp(c.LogTailLines, MinCILogTailLines, MaxCILogTailLines, def.LogTailLines),
-		LogErrorLines: max(0, min(MaxCILogErrorLines, c.LogErrorLines)),
-		Notify:        c.Notify,
+		PollSeconds:    clamp(c.PollSeconds, MinCIPollSeconds, MaxCIPollSeconds, def.PollSeconds),
+		LogTailLines:   clamp(c.LogTailLines, MinCILogTailLines, MaxCILogTailLines, def.LogTailLines),
+		LogErrorLines:  max(0, min(MaxCILogErrorLines, c.LogErrorLines)),
+		Notify:         c.Notify,
+		RepairAttempts: clamp(c.RepairAttempts, 1, MaxCIRepairAttempts, def.RepairAttempts),
 	}
 }

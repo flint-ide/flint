@@ -120,12 +120,12 @@ func TestErrorLines(t *testing.T) {
 		"error[E0308]: mismatched types",
 	}
 	for _, l := range yes {
-		if !isErrorLine(l) {
+		if !IsErrorLine(l) {
 			t.Errorf("not an error line: %q", l)
 		}
 	}
 	for _, l := range []string{"ok  \tflint\t1.0s", "Run go test ./...", "ld: warning: ignoring duplicate libraries", "shell: /bin/bash -e {0}"} {
-		if isErrorLine(l) {
+		if IsErrorLine(l) {
 			t.Errorf("error line: %q", l)
 		}
 	}

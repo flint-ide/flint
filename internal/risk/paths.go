@@ -20,9 +20,16 @@ type area struct {
 	globs []string
 }
 
+// The areas whose files run by themselves, without anyone starting them: what
+// an unattended loop leaves to the user (docs/design/ci-repair.md).
+const (
+	AreaCI    = "CI and builds"
+	AreaTools = "what tools and agents run or read"
+)
+
 // areas are the built-in sensitive paths.
 var areas = []area{
-	{name: "CI and builds", globs: []string{
+	{name: AreaCI, globs: []string{
 		".github/workflows", ".github/actions", ".gitlab-ci.yml", ".circleci", ".buildkite", ".travis.yml", "Jenkinsfile",
 		"azure-pipelines.yml", "bitbucket-pipelines.yml", "Dockerfile", "Dockerfile.*", "*.dockerfile", "*.tf", "CODEOWNERS",
 	}},
@@ -32,7 +39,7 @@ var areas = []area{
 		"requirements*.txt", "pyproject.toml", "setup.py", "setup.cfg", "poetry.lock", "uv.lock", "Pipfile", "Pipfile.lock",
 		"Gemfile", "Gemfile.lock", "composer.json", "composer.lock", "pom.xml", "build.gradle", "build.gradle.kts", "gradle.lockfile", "*.csproj", "packages.lock.json",
 	}},
-	{name: "what tools and agents run or read", globs: []string{
+	{name: AreaTools, globs: []string{
 		"CLAUDE.md", "AGENTS.md", ".claude", ".codex", ".cursor", ".mcp.json", ".flint", ".vscode", ".husky", ".pre-commit-config.yaml",
 		".envrc", ".env", ".env.*", ".gitattributes", ".gitignore", ".gitmodules",
 	}},

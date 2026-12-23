@@ -277,6 +277,62 @@ func TestPushBranchPushesTheTaskBranch(t *testing.T) {
 	}
 }
 
+func TestPushCommit(t *testing.T) {
+	ctx := context.Background()
+	main, task := newTaskRepo(t)
+	bare := newBareRemote(t, main)
+	commitFile(t, task.Root, "b.txt", "b\n", "first")
+	first := mustGit(t, task.Root, "rev-parse", "HEAD")
+	commitFile(t, task.Root, "c.txt", "c\n", "second")
+	remoteTip := func() string {
+		return strings.Fields(mustGit(t, main.Root, "ls-remote", bare, "refs/heads/agent/x") + " none")[0]
+	}
+	// Only the commit named, although the branch is ahead of it.
+	if err := task.PushCommit(ctx, first, "agent/x"); err != nil || remoteTip() != first {
+		t.Fatalf("pushed %s: %v", remoteTip(), err)
+	}
+	// The branch was rewritten here: what is on the remote stays.
+	mustGit(t, task.Root, "reset", "-q", "--hard", first+"~1")
+	commitFile(t, task.Root, "d.txt", "d\n", "other")
+	other := mustGit(t, task.Root, "rev-parse", "HEAD")
+	if err := task.PushCommit(ctx, other, "agent/x"); !errors.Is(err, ErrNotFastForward) || remoteTip() != first {
+		t.Errorf("a rewritten branch: %v, remote %s", err, remoteTip())
+	}
+	for _, bad := range []string{"HEAD", "--force", "+" + first, ""} {
+		if err := task.PushCommit(ctx, bad, "agent/x"); err == nil {
+			t.Errorf("pushed %q", bad)
+		}
+	}
+	if err := task.PushCommit(ctx, first, "gone"); err == nil {
+		t.Error("pushed to a branch that does not exist here")
+	}
+}
+
+func TestChangedBetween(t *testing.T) {
+	ctx := context.Background()
+	_, task := newTaskRepo(t)
+	commitFile(t, task.Root, "ci/old name.yml", "a\nb\nc\n", "first")
+	from := mustGit(t, task.Root, "rev-parse", "HEAD")
+	mustGit(t, task.Root, "mv", "ci/old name.yml", "new.yml")
+	commitFile(t, task.Root, "b.txt", "b\n", "second")
+	to := mustGit(t, task.Root, "rev-parse", "HEAD")
+	files, err := task.ChangedBetween(ctx, from, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range files {
+		got = append(got, f.Path)
+	}
+	// A rename names both files: the old one is changed too.
+	if want := []string{"b.txt", "ci/old name.yml", "new.yml"}; !slices.Equal(got, want) {
+		t.Errorf("changed = %q, want %q", got, want)
+	}
+	if _, err := task.ChangedBetween(ctx, "--output=x", to); err == nil {
+		t.Error("an option passed as a commit")
+	}
+}
+
 func TestRemoveWorktreeEntryKeepsOthers(t *testing.T) {
 	ctx := context.Background()
 	main, task := newTaskRepo(t)

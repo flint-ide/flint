@@ -40,6 +40,7 @@ skip flint/internal/agentsession/confinetest d tests the OS sandbox, which Windo
 test flint/internal/agenttask
 test flint/internal/chatimage
 test flint/internal/cilog
+test flint/internal/cirepair
 skip flint/internal/cli b tests assert Unix paths (/home/u/proj)
 test flint/internal/cli/clisock
 test flint/internal/clickhouse

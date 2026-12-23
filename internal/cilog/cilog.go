@@ -109,7 +109,7 @@ func Excerpt(lines []string, tail, maxErrors int) Excerpted {
 	tailStart := max(0, n-max(0, tail))
 	keep := make([]int, 0, min(n, tail+maxErrors))
 	for i := 0; i < tailStart && len(keep) < maxErrors; i++ {
-		if isErrorLine(lines[i]) {
+		if IsErrorLine(lines[i]) {
 			keep = append(keep, i)
 		}
 	}
@@ -144,7 +144,8 @@ func shorten(s string) string {
 var errorRE = regexp.MustCompile(`^\s*(?:--- FAIL|FAIL(?:\s|:|$)|FAILED\b|panic:|fatal error:|npm ERR!|not ok \d|Traceback \(most recent|E {2,}\S|[✖✗×✘]\s)` +
 	`|\b(?:[Ee]rror|ERROR)(?:\[\w+\])?(?::|\s\[)|\b\w+(?:Error|Exception)\b[:\s\[]|\berror TS\d+|: error\b`)
 
-func isErrorLine(s string) bool {
+// IsErrorLine reports a line that says what failed, or names a file:line.
+func IsErrorLine(s string) bool {
 	return errorRE.MatchString(s) || refRE.MatchString(s)
 }
 

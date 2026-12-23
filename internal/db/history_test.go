@@ -150,11 +150,18 @@ func TestHistoryClearAndInvalidIDs(t *testing.T) {
 func TestHistoryRedactsPasswordsOnly(t *testing.T) {
 	h := OpenHistory(t.TempDir(), 10)
 	cases := map[string]string{
-		"CREATE ROLE app LOGIN PASSWORD 's3cr''et'":                   "CREATE ROLE app LOGIN PASSWORD '***'",
-		"alter user bob with password 'x'":                            "alter user bob with password '***'",
-		"CREATE USER u IDENTIFIED WITH sha256_password BY 'pw'":       "CREATE USER u IDENTIFIED WITH sha256_password BY '***'",
-		"CREATE USER u IDENTIFIED BY 'pw' DEFAULT DATABASE d":         "CREATE USER u IDENTIFIED BY '***' DEFAULT DATABASE d",
-		"SELECT 'password' AS word, password_hash FROM users -- note": "SELECT 'password' AS word, password_hash FROM users -- note",
+		"CREATE ROLE app LOGIN PASSWORD 's3cr''et'":                                       "CREATE ROLE app LOGIN PASSWORD '***'",
+		"alter user bob with password 'x'":                                                "alter user bob with password '***'",
+		"CREATE USER u IDENTIFIED WITH sha256_password BY 'pw'":                           "CREATE USER u IDENTIFIED WITH sha256_password BY '***'",
+		"CREATE USER u IDENTIFIED BY 'pw' DEFAULT DATABASE d":                             "CREATE USER u IDENTIFIED BY '***' DEFAULT DATABASE d",
+		`CREATE USER u IDENTIFIED WITH 'caching_sha2_password' BY "p\"w" PASSWORD EXPIRE`: `CREATE USER u IDENTIFIED WITH 'caching_sha2_password' BY '***' PASSWORD EXPIRE`,
+		`ALTER USER 'u'@'%' IDENTIFIED BY 'p\'w' REPLACE 'old'`:                           `ALTER USER 'u'@'%' IDENTIFIED BY '***' REPLACE '***'`,
+		"ALTER USER u IDENTIFIED VIA ed25519 USING PASSWORD('pw')":                        "ALTER USER u IDENTIFIED VIA ed25519 USING PASSWORD('***')",
+		`ALTER ROLE u PASSWORD 'ends with \'`:                                             "ALTER ROLE u PASSWORD '***'",
+		"SET PASSWORD FOR 'u'@'%' = 'pw'":                                                 "SET PASSWORD FOR 'u'@'%' = '***'",
+		"SET PASSWORD = PASSWORD('pw')":                                                   "SET PASSWORD = PASSWORD('***')",
+		"UPDATE users SET password = 'kept'":                                              "UPDATE users SET password = 'kept'",
+		"SELECT 'password' AS word, password_hash FROM users -- note":                     "SELECT 'password' AS word, password_hash FROM users -- note",
 	}
 	for in, want := range cases {
 		e := record(t, h, "c", "", in)

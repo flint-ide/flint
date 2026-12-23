@@ -38,10 +38,12 @@ func runFakeServer() {
 		raw := func(s string) (any, error) { return json.RawMessage(s), nil }
 		switch method {
 		case "initialize":
-			if os.Getenv("FLINT_FAKE_LSP") == "bare" {
+			switch os.Getenv("FLINT_FAKE_LSP") {
+			case "bare", "dynamic":
 				return raw(`{"capabilities":{}}`)
 			}
 			return raw(`{"capabilities":{
+				"inlayHintProvider":{"resolveProvider":true},
 				"renameProvider":{"prepareProvider":true},
 				"codeActionProvider":{"resolveProvider":true},
 				"documentFormattingProvider":true,
@@ -59,6 +61,9 @@ func runFakeServer() {
 			}
 			_ = json.Unmarshal(params, &p)
 			docVersion = p.TextDocument.Version
+			if os.Getenv("FLINT_FAKE_LSP") == "dynamic" {
+				go registerDynamically(c, method)
+			}
 			if method == "textDocument/didOpen" {
 				_ = c.Notify("textDocument/publishDiagnostics", json.RawMessage(`{"uri":"`+p.TextDocument.URI+`","diagnostics":[
 					{"range":{"start":{"line":2,"character":0},"end":{"line":2,"character":5}},"severity":1,"message":"unused","code":"U1000","data":{"k":1}},
@@ -141,7 +146,7 @@ func runFakeServer() {
 		case "exit":
 			os.Exit(0)
 		}
-		return nil, nil
+		return fakeDrawing(c, method, params)
 	}
 	c = newConn(os.Stdin, os.Stdout, handle, nil)
 	close(ready)
@@ -151,10 +156,13 @@ func runFakeServer() {
 func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }
 
 // fakeManager starts a manager whose Go server is the fake above, with
-// main.go open in a temporary folder.
-func fakeManager(t *testing.T, mode string) (m *Manager, root, path string) {
+// main.go open in a temporary folder; setup runs before the file is opened.
+func fakeManager(t *testing.T, mode string, setup ...func(*Manager)) (m *Manager, root, path string) {
 	t.Helper()
 	m, root, path = closedManager(t, mode)
+	for _, fn := range setup {
+		fn(m)
+	}
 	m.Open(root, path, "old text\nline two\n")
 	return m, root, path
 }
@@ -293,7 +301,7 @@ func TestCodeActions(t *testing.T) {
 func (m *Manager) actionRaw(path string, id int) string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return string(m.actions[path][id].raw)
+	return string(m.kept[path][keptActions][id].raw)
 }
 
 func TestSymbolsAndSignatures(t *testing.T) {

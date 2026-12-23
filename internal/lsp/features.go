@@ -95,11 +95,60 @@ type Parameter struct {
 	Documentation string `json:"documentation"`
 }
 
-// storedAction is a code action kept between listing and applying it.
-type storedAction struct {
+// keptItem is an object of a server's answer, kept as it was sent for the
+// request that follows up on it (applying an action, resolving a hint).
+type keptItem struct {
 	srv *server
 	raw json.RawMessage
 }
+
+const keptActions = "action"
+
+// keep stores items as the objects of path's list of a kind, in place of the
+// ones of the list before it, whose ids stop working. It returns their ids;
+// a nil item gets 0.
+func (m *Manager) keep(path, kind string, srv *server, items []json.RawMessage) []int {
+	ids := make([]int, len(items))
+	stored := make(map[int]keptItem, len(items))
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, raw := range items {
+		if raw == nil {
+			continue
+		}
+		m.nextID++
+		ids[i] = m.nextID
+		stored[m.nextID] = keptItem{srv: srv, raw: raw}
+	}
+	if m.docs[path] == nil {
+		return ids // closed meanwhile: nothing to follow up on
+	}
+	if m.kept == nil {
+		m.kept = map[string]map[string]map[int]keptItem{}
+	}
+	if m.kept[path] == nil {
+		m.kept[path] = map[string]map[int]keptItem{}
+	}
+	m.kept[path][kind] = stored
+	return ids
+}
+
+// keptItem finds what keep stored under id, while its server still runs.
+func (m *Manager) keptItem(path, kind string, id int) (keptItem, error) {
+	m.mu.Lock()
+	it, ok := m.kept[path][kind][id]
+	m.mu.Unlock()
+	if !ok {
+		return it, errOutOfDate
+	}
+	if !it.srv.alive() {
+		return it, fmt.Errorf("the %s language server stopped; Flint restarts it, so try again in a moment", displayName(it.srv.language))
+	}
+	return it, nil
+}
+
+// errOutOfDate: the id is of a list a newer one replaced.
+var errOutOfDate = errors.New("that is out of date: the file or its list changed. Try again")
 
 // Implementation returns the implementations of the symbol at pos.
 func (m *Manager) Implementation(ctx context.Context, path string, pos Position) ([]Location, error) {
@@ -241,9 +290,7 @@ func (m *Manager) CodeActions(ctx context.Context, path string, rng Range, only 
 		raw = raw[:maxCodeActions]
 	}
 	out := make([]CodeAction, 0, len(raw))
-	stored := make(map[int]storedAction, len(raw))
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	items := make([]json.RawMessage, 0, len(raw))
 	for _, item := range raw {
 		var w struct {
 			Title       string `json:"title"`
@@ -256,18 +303,16 @@ func (m *Manager) CodeActions(ctx context.Context, path string, rng Range, only 
 		if json.Unmarshal(item, &w) != nil || w.Title == "" {
 			continue
 		}
-		m.nextAction++
-		a := CodeAction{ID: m.nextAction, Title: clip(w.Title, 300), Kind: w.Kind, Preferred: w.IsPreferred}
+		a := CodeAction{Title: clip(w.Title, 300), Kind: w.Kind, Preferred: w.IsPreferred}
 		if w.Disabled != nil {
 			a.Disabled = clip(w.Disabled.Reason, 300)
 		}
 		out = append(out, a)
-		stored[a.ID] = storedAction{srv: srv, raw: item}
+		items = append(items, item)
 	}
-	if m.actions == nil {
-		m.actions = map[string]map[int]storedAction{}
+	for i, id := range m.keep(path, keptActions, srv, items) {
+		out[i].ID = id
 	}
-	m.actions[path] = stored
 	return out, nil
 }
 
@@ -275,14 +320,12 @@ func (m *Manager) CodeActions(ctx context.Context, path string, rng Range, only 
 // and returns its edits, including those its command makes the server send.
 func (m *Manager) ApplyCodeAction(ctx context.Context, path string, id int) (WorkspaceEdit, error) {
 	none := WorkspaceEdit{Files: []FileEdit{}}
-	m.mu.Lock()
-	a, ok := m.actions[path][id]
-	m.mu.Unlock()
-	if !ok {
-		return none, errors.New("that quick fix is out of date: open the list again")
+	a, err := m.keptItem(path, keptActions, id)
+	if errors.Is(err, errOutOfDate) {
+		err = errors.New("that quick fix is out of date: open the list again")
 	}
-	if !a.srv.alive() {
-		return none, fmt.Errorf("the %s language server stopped; Flint restarts it, so try again in a moment", displayName(a.srv.language))
+	if err != nil {
+		return none, err
 	}
 	type wireAction struct {
 		Edit    json.RawMessage `json:"edit"`

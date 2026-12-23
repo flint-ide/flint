@@ -1,7 +1,7 @@
 import { it as test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Text } from '@codemirror/state'
-import { editSummary, editsToChanges, filterSymbols, fromLsp, signatureParts, sortCodeActions, symbolKindName, toLsp } from './lspText'
+import { editSummary, editsToChanges, filterSymbols, fromLsp, linesToAsk, signatureParts, sortCodeActions, symbolKindName, toLsp } from './lspText'
 
 const doc = Text.of(['func main() {', '\tprintln("hi")', '}'])
 const range = (l1: number, c1: number, l2: number, c2: number) => ({ start: { line: l1, character: c1 }, end: { line: l2, character: c2 } })
@@ -12,6 +12,20 @@ test('positions round-trip and clamp', () => {
   assert.equal(fromLsp(doc, { line: 0, character: 999 }), 13) // end of the line, not the next one
   assert.equal(fromLsp(doc, { line: 99, character: 0 }), doc.length)
   assert.equal(fromLsp(doc, { line: 0, character: -4 }), 0)
+})
+
+test('a server is asked for whole lines around the viewport', () => {
+  const long = Text.of(Array.from({ length: 200 }, (_, i) => `line ${i + 1}`))
+  const lines = (from: number, to: number) => {
+    const r = linesToAsk(long, { from: long.line(from).from + 2, to: long.line(to).from + 1 })
+    assert.equal(r.from, long.lineAt(r.from).from)
+    assert.equal(r.to, long.lineAt(r.to).to)
+    return [long.lineAt(r.from).number, long.lineAt(r.to).number]
+  }
+  assert.deepEqual(lines(100, 120), [60, 160])
+  assert.deepEqual(lines(1, 30), [1, 70])
+  assert.deepEqual(lines(190, 200), [150, 200])
+  assert.deepEqual(linesToAsk(Text.empty, { from: 0, to: 0 }), { from: 0, to: 0 })
 })
 
 test('edits become changes against the current document', () => {

@@ -47,6 +47,9 @@ type document struct {
 	version    int
 	text       string
 	opened     bool // didOpen sent to the current server process
+	// drawing are the requests in flight for what the editor draws by itself,
+	// by kind (see Manager.draw).
+	drawing map[string]*drawRequest
 }
 
 // Manager starts servers lazily (on the first opened file of a language) and keeps
@@ -58,6 +61,9 @@ type Manager struct {
 	// OnApplyEdit receives an edit a language server asks Flint to apply on
 	// its own (not as the answer to a request). Nil refuses such edits.
 	OnApplyEdit func(WorkspaceEdit)
+	// OnRefresh hears that what the editor drew from a server's answers (hints,
+	// colors, …) is out of date although the document didn't change.
+	OnRefresh func(Refresh)
 	// Trusted reports whether a workspace folder is trusted; servers that run
 	// the project's code (a spec with a Trust reason) start only in trusted folders. Nil
 	// trusts everything (tests).
@@ -81,12 +87,13 @@ type Manager struct {
 	servers  map[key]*entry
 	docs     map[string]*document
 	restarts map[key]int // crash restarts per server, to stop a crash loop
-	// actions are the code actions last listed per document, by id.
-	actions    map[string]map[int]storedAction
-	nextAction int
-	closed     bool
-	unhook     func()         // removes the extension-languages hook
-	stopping   sync.WaitGroup // servers Reconfigure stops, so Shutdown waits for them too
+	// kept are the server's objects behind the last list per document and kind
+	// (code actions, hints, …), by the id the UI knows each by.
+	kept     map[string]map[string]map[int]keptItem
+	nextID   int
+	closed   bool
+	unhook   func()         // removes the extension-languages hook
+	stopping sync.WaitGroup // servers Reconfigure stops, so Shutdown waits for them too
 }
 
 // maxRestarts bounds automatic restarts of a crashing server.
@@ -125,6 +132,7 @@ func (m *Manager) Open(root, path, text string) Status {
 	if old, exists := m.docs[path]; exists {
 		doc.version = old.version + 1
 		doc.opened = old.opened && old.key == k
+		old.stopDrawing()
 	}
 	m.docs[path] = doc
 	e := m.ensureServerLocked(k)
@@ -154,6 +162,7 @@ func (m *Manager) Change(path, text string) {
 	}
 	doc.version++
 	doc.text = text
+	doc.stopDrawing() // answers about the old text are of no use
 	if e := m.servers[doc.key]; e != nil && doc.opened && e.srv != nil {
 		e.srv.out.notifyLatest("change:"+path, "textDocument/didChange", map[string]any{
 			"textDocument":   map[string]any{"uri": PathToURI(path), "version": doc.version},
@@ -181,8 +190,12 @@ func (m *Manager) Close(path string) {
 	defer m.mu.Unlock()
 	doc := m.docs[path]
 	delete(m.docs, path)
-	delete(m.actions, path)
-	if doc == nil || !doc.opened {
+	delete(m.kept, path)
+	if doc == nil {
+		return
+	}
+	doc.stopDrawing()
+	if !doc.opened {
 		return
 	}
 	if e := m.servers[doc.key]; e != nil && e.srv != nil {
@@ -248,7 +261,7 @@ func (m *Manager) Shutdown() {
 	servers := m.servers
 	m.servers = map[key]*entry{}
 	m.docs = map[string]*document{}
-	m.actions = nil
+	m.kept = nil
 	unhook := m.unhook
 	m.unhook = nil
 	m.mu.Unlock()
@@ -395,7 +408,11 @@ func (m *Manager) start(k key, e *entry) {
 		argv, err = m.commandFor(k, nil)
 	}
 	if err == nil {
-		if srv, err = startServer(context.Background(), k.language, k.root, argv, place, m.diagnostics, m.applyEdit); srv != nil {
+		if srv, err = startServer(context.Background(), k.language, k.root, argv, place, serverHooks{
+			diagnostics: m.diagnostics,
+			applyEdit:   m.applyEdit,
+			refresh:     func(kind string) { m.refresh(k, kind) },
+		}); srv != nil {
 			srv.note = note
 		}
 	}
@@ -573,6 +590,13 @@ func (m *Manager) statusFor(k key, e *entry) Status {
 func (m *Manager) diagnostics(path string, diags []Diagnostic) {
 	if m.OnDiagnostics != nil {
 		m.OnDiagnostics(path, diags)
+	}
+}
+
+// refresh tells the editor that answers of a kind from k's server are out of date.
+func (m *Manager) refresh(k key, kind string) {
+	if m.OnRefresh != nil {
+		m.OnRefresh(Refresh{Language: k.language, Root: k.root, Kind: kind})
 	}
 }
 

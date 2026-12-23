@@ -2,7 +2,7 @@ import { createStore } from '../lib/store'
 import { EventsOn } from '../wails/runtime'
 import * as LSP from '../../bindings/flint/lspapi'
 import type { lsp } from '../wails/models'
-import { currentFileTypes, sameFileTypes, setFileTypes } from '../lib/fileTypes'
+import { currentFileTypes, fileTypeFor, sameFileTypes, setFileTypes } from '../lib/fileTypes'
 
 // Event payload, not part of a bound method signature, so Wails doesn't generate it.
 export interface Diagnostic {
@@ -59,6 +59,24 @@ export function onDiagnostics(path: string, fn: () => void): () => void {
   }
 }
 
+// Editors that draw a server's answers hear when those are out of date (lib/lspDraw.ts).
+interface Refresh {
+  language: string
+  root: string
+  /** What to ask for again; '' is everything (the server just started or stopped). */
+  kind: string
+}
+const refreshListeners = new Set<(r: Refresh) => void>()
+
+/** Follows the server of a file: `fn` gets the kind of answers that are out of date. */
+export function onRefresh(root: string, path: string, fn: (kind: string) => void): () => void {
+  const listener = (r: Refresh) => {
+    if (r.root === root && r.language === fileTypeFor(path)?.language) fn(r.kind)
+  }
+  refreshListeners.add(listener)
+  return () => refreshListeners.delete(listener)
+}
+
 /** Counts errors and warnings across all files (status bar). */
 export function diagnosticTotals(): { errors: number; warnings: number } {
   let errors = 0
@@ -109,5 +127,7 @@ export function subscribeLspEvents(): void {
   })
   EventsOn('lsp:status', (st: lsp.Status) => {
     useLsp.setState((s) => ({ statuses: { ...s.statuses, [st.language]: st } }))
+    if (st.state !== 'starting') refreshListeners.forEach((fn) => fn({ language: st.language, root: st.root, kind: '' }))
   })
+  EventsOn('lsp:refresh', (r: Refresh) => refreshListeners.forEach((fn) => fn(r)))
 }

@@ -48,7 +48,7 @@ export function useEditorContextMenu(view: RefObject<EditorView | null>, path: s
       if (e.defaultPrevented || !(e.target instanceof Element)) return
       // Only the text itself: gutters, panels, tooltips and widgets with their own inputs
       // (the agent's inline-edit prompt) keep their own menus and clipboard.
-      if (!v.contentDOM.contains(e.target) || e.target.closest('input, textarea, [contenteditable="false"], .cm-inline-edit')) return
+      if (!v.contentDOM.contains(e.target) || e.target.closest('input, textarea, [contenteditable="false"]:not(.cm-lsp-inlay), .cm-inline-edit')) return
       e.preventDefault()
       v.focus()
       placeCaret(v, e)

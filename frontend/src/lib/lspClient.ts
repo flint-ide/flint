@@ -39,6 +39,11 @@ export interface LspClient {
   signatureHelp?(line: number, character: number): Promise<lsp.SignatureHelp>
   signatureTriggers?(): Promise<string[]>
   documentSymbols?(): Promise<lsp.Symbol[]>
+  // What the editor draws by itself for the visible lines (lib/lspDraw.ts); null means the server offers none.
+  inlayHints?(range: lsp.Range): Promise<lsp.InlayHint[] | null>
+  inlayHintTooltip?(id: number): Promise<string>
+  /** Hears that answers of a kind (all kinds: '') are out of date although the document is the same. */
+  subscribeRefresh?(fn: (kind: string) => void): () => void
 }
 
 /** Which optional features a client has: the editor adds a key or a menu entry for those only. */

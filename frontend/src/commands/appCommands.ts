@@ -217,6 +217,10 @@ function appCommands(): Command[] {
       keywords: 'ai suggestions ghost text ollama local model autocomplete copilot',
       run: () => useSettings.getState().update((s) => ({ completions: { ...s.completions, enabled: !s.completions.enabled } })),
     },
+    {
+      id: 'editor.toggleInlayHints', title: 'Toggle Inlay Hints', category: 'Editor', keywords: 'parameter names types lsp',
+      run: () => useSettings.getState().update((s) => ({ editor: { ...s.editor, inlayHints: !s.editor.inlayHints } })),
+    },
     ...policyToggles(),
 
     // Git

@@ -2310,6 +2310,19 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   user-select: text;
   -webkit-user-select: text;
 }
+/* Hints stand back: smaller, muted, no box. */
+.cm-lsp-inlay {
+  color: var(--fg-faint);
+  font-size: 0.88em;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cm-lsp-inlay.pad-left {
+  margin-left: 0.5ch;
+}
+.cm-lsp-inlay.pad-right {
+  margin-right: 0.5ch;
+}
 .cm-lsp-signature {
   max-width: 640px;
   padding: 5px 10px;

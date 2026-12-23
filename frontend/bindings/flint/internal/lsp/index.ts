@@ -7,6 +7,7 @@ export {
     CompletionList,
     FileEdit,
     FileType,
+    InlayHint,
     LanguageInfo,
     Location,
     Parameter,

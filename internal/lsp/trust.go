@@ -25,7 +25,7 @@ func initializationOptions(bin string) (map[string]any, error) {
 		return nil, nil
 	}
 	if ts := tsserverNextTo(bin); ts != "" {
-		return map[string]any{"tsserver": map[string]any{"path": ts}}, nil
+		return map[string]any{"tsserver": map[string]any{"path": ts}, "preferences": tslsPreferences}, nil
 	}
 	return nil, errors.New("typescript-language-server has no TypeScript installed next to it, and Flint never runs the folder's own copy. Install both with `npm i -g typescript-language-server typescript` (or install vtsls with `npm i -g @vtsls/language-server`), then reopen the file")
 }

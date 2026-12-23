@@ -29,7 +29,7 @@ describe('theme resolution', () => {
 
 describe('editor variables', () => {
   it('maps the editor font to CSS custom properties', () => {
-    const s = { ...DEFAULT_SETTINGS, editor: { fontFamily: 'Menlo', fontSize: 15, lineHeight: 1.4, vimMode: false, formatOnSave: false, organizeImportsOnSave: false } }
+    const s = { ...DEFAULT_SETTINGS, editor: { fontFamily: 'Menlo', fontSize: 15, lineHeight: 1.4, vimMode: false, formatOnSave: false, organizeImportsOnSave: false, inlayHints: true } }
     assert.deepEqual(editorCssVars(s), {
       '--editor-font': 'Menlo',
       '--editor-font-size': '15px',
@@ -130,6 +130,12 @@ describe('vim mode', () => {
     assert.equal(coerceSettings({ editor: { formatOnSave: true, organizeImportsOnSave: true } }).editor.formatOnSave, true)
     assert.equal(coerceSettings({ editor: { formatOnSave: true, organizeImportsOnSave: true } }).editor.organizeImportsOnSave, true)
     assert.equal(coerceSettings({ editor: { formatOnSave: 1 } }).editor.formatOnSave, false)
+  })
+
+  it('reads what language servers draw, off or on by default', () => {
+    assert.equal(coerceSettings({}).editor.inlayHints, false)
+    assert.equal(coerceSettings({ editor: { inlayHints: true } }).editor.inlayHints, true)
+    assert.equal(coerceSettings({ editor: { inlayHints: 'yes' } }).editor.inlayHints, false)
   })
 })
 

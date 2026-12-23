@@ -9,6 +9,7 @@ import { agentActions, fixFileProblemsWithAgent } from './lspAgent'
 import { modKey } from './platform'
 import { fileTypeFor } from './fileTypes'
 import { extensionQuickFixes } from './editorDecorations'
+import { lspDrawings } from './lspDraw'
 import { editsToChanges, fromLsp, signatureParts, sortCodeActions, toLsp, type DocChange } from './lspText'
 
 export { fromLsp, toLsp }
@@ -518,6 +519,7 @@ export function lspExtension(client: LspClient, hooks: LspHooks): Extension {
   return [
     sync,
     triggers,
+    lspDrawings(client, flushed),
     renameField,
     renameTooltip,
     signatureField,

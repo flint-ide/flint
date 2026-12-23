@@ -171,7 +171,11 @@ func (c *conn) reply(m message) {
 	result, err := c.handle(m.Method, m.Params)
 	resp := message{ID: m.ID}
 	if err != nil {
-		resp.Error = &RPCError{Code: -32601, Message: err.Error()}
+		var rpc *RPCError
+		if !errors.As(err, &rpc) {
+			rpc = &RPCError{Code: -32601, Message: err.Error()}
+		}
+		resp.Error = rpc
 	} else {
 		resp.Result = mustJSON(result)
 	}

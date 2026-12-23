@@ -31,6 +31,16 @@ export function fromLsp(doc: Text, p: LspPosition): number {
   return Math.min(line.from + Math.max(0, p.character), line.to)
 }
 
+/** Lines asked for above and below the drawn ones, so a short scroll needs no new answer. */
+const LINES_AROUND = 40
+
+/** The whole lines to ask a server about for a viewport: its own and some around it. */
+export function linesToAsk(doc: Text, viewport: { from: number; to: number }): { from: number; to: number } {
+  const first = Math.max(1, doc.lineAt(viewport.from).number - LINES_AROUND)
+  const last = Math.min(doc.lines, doc.lineAt(Math.min(viewport.to, doc.length)).number + LINES_AROUND)
+  return { from: doc.line(first).from, to: doc.line(last).to }
+}
+
 export interface DocChange {
   from: number
   to: number

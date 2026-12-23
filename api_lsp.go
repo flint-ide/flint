@@ -12,6 +12,7 @@ const (
 	eventLSPDiagnostics = "lsp:diagnostics"
 	eventLSPStatus      = "lsp:status"
 	eventLSPApplyEdit   = "lsp:applyEdit"
+	eventLSPRefresh     = "lsp:refresh"
 	// lspWorkspaceTimeout is for requests that search or change the whole
 	// workspace (references, rename, symbols, code actions with commands).
 	lspWorkspaceTimeout = 60 * time.Second
@@ -38,6 +39,9 @@ func (l *LSPAPI) wire() {
 	}
 	l.app.lsp.OnApplyEdit = func(e lsp.WorkspaceEdit) {
 		l.app.emit(eventLSPApplyEdit, e)
+	}
+	l.app.lsp.OnRefresh = func(r lsp.Refresh) {
+		l.app.emit(eventLSPRefresh, r)
 	}
 }
 
@@ -202,6 +206,26 @@ func (l *LSPAPI) SignatureTriggers(path string) []string {
 	ctx, cancel := context.WithTimeout(l.app.ctx, lspTimeout)
 	defer cancel()
 	return l.app.lsp.SignatureTriggers(ctx, path)
+}
+
+// InlayHints returns the hints of a range (the lines the editor shows), nil
+// when the document's server offers none. A newer call, an edit and closing
+// the document cancel it.
+func (l *LSPAPI) InlayHints(path string, rng lsp.Range) ([]lsp.InlayHint, error) {
+	ctx, cancel := context.WithTimeout(l.app.ctx, lspTimeout)
+	defer cancel()
+	hints, ok, err := l.app.lsp.InlayHints(ctx, path, rng)
+	if !ok {
+		return nil, err
+	}
+	return hints, nil
+}
+
+// InlayHintTooltip returns the tooltip of a hint InlayHints listed.
+func (l *LSPAPI) InlayHintTooltip(path string, id int) (string, error) {
+	ctx, cancel := context.WithTimeout(l.app.ctx, lspTimeout)
+	defer cancel()
+	return l.app.lsp.InlayHintTooltip(ctx, path, id)
 }
 
 // ApplyToDisk applies a language server's edits to a file that is not open

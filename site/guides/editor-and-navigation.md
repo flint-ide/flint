@@ -96,6 +96,10 @@ A rename or a fix can touch several files. Files you have open are changed in th
 
 To format every file as you save it, turn on **Format on save** (and **Organize imports on save**) in Settings ▸ Editor. Both use the file's language server, so they do nothing for files without one.
 
+**Inlay hints** (Settings ▸ Editor, or "Toggle Inlay Hints" in the palette; off by default) show the server's hints inside the lines, small and muted: the names of parameters at a call's arguments, the types of variables that don't state one, the values of constants. They are not part of the text, so they are never copied or saved. Hover one that ends in `…` to read all of it.
+
+Files on a [remote machine](../how-to/work-on-a-remote-machine.md) have completion, hover, go to definition, find usages, formatting and diagnostics; the rest of this section works in files on this computer.
+
 The status bar shows each server's state. If a server isn't installed, it shows the command to install it.
 
 On any error or warning, **Fix with agent** sends the problem (file, position, severity, source, message and the surrounding lines) to the agent chat. **Fix all N in file** (`⌥⇧⌘L`) sends every problem in the file at once.

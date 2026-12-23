@@ -71,6 +71,9 @@ type EditorSettings struct {
 	// OrganizeImportsOnSave runs the language server's "organize imports"
 	// before each save.
 	OrganizeImportsOnSave bool `json:"organizeImportsOnSave"`
+	// InlayHints shows the language server's hints (parameter names, types)
+	// inside the lines.
+	InlayHints bool `json:"inlayHints"`
 }
 
 // Settings is the whole settings.json document.

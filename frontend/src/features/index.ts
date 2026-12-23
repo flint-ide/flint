@@ -8,8 +8,9 @@ import devcontainer from './devcontainer'
 import extensions from './extensions'
 import agentblame from './agentblame'
 import localhistory from './localhistory'
+import rewind from './rewind'
 import todo from './todo'
 import update from './update'
 import workflows from './workflows'
 
-export const FEATURES: readonly FeatureModule[] = [database, todo, localhistory, agentblame, update, extensions, projects, workflows, devcontainer]
+export const FEATURES: readonly FeatureModule[] = [database, todo, localhistory, agentblame, rewind, update, extensions, projects, workflows, devcontainer]

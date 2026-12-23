@@ -9,6 +9,7 @@ import {
   applyEvent,
   applyEvents,
   emptyChat,
+  messageOfTurn,
   settleItems,
   type AgentEvent,
   type Attachment,
@@ -68,6 +69,8 @@ interface AgentChatState {
    * `background` the tab opens without taking focus.
    */
   adopt: (info: agentsession.SessionInfo, opts?: { background?: boolean; parent?: string }) => void
+  /** Adds the chat Go opened as a copy of `from` up to the message of `turn`; the message is its draft. */
+  adoptCopy: (info: agentsession.SessionInfo, from: string, turn: string) => void
   send: (id: string) => Promise<void>
   cancel: (id: string) => void
   respond: (id: string, requestId: string, optionId: string, optionName: string) => Promise<void>
@@ -146,6 +149,17 @@ export const useAgentChat = createStore<AgentChatState>((set, get) => ({
     }
     set((s) => ({ sessions: { ...s.sessions, [info.id]: session }, order: [...s.order, info.id] }))
     useEditor.getState().openChat(info.id, session.agent, opts?.background)
+  },
+
+  adoptCopy: (info, from, turn) => {
+    const source = get().sessions[from]
+    const before = source && messageOfTurn(source.chat.items, turn)
+    get().adopt(info)
+    if (!before) return
+    update(info.id, (cs) => ({
+      ...cs, chat: { ...emptyChat, items: before.earlier }, draft: before.message.text, attachments: before.message.attachments,
+      ...(source.shortened ? { shortened: source.shortened } : {}),
+    }))
   },
 
   send: async (id) => {

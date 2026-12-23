@@ -19,11 +19,12 @@ import {
   ChatWorking,
   Checkbox,
   DiffStat,
+  IconButton,
   ToolCall,
   ToolCallOutput,
   ToolDiff,
 } from '@flint-ide/ui'
-import { Plus, Square } from '@flint-ide/ui/icons'
+import { Plus, Square, Undo2 } from '@flint-ide/ui/icons'
 
 /** The agent chat from @flint-ide/ui (ui/src/chat): every transcript item kind, the plan, a budget banner and the composer. */
 const meta = { title: 'Flint/Chat' } satisfies Meta
@@ -70,6 +71,11 @@ function Transcript({ busy }: { busy: boolean }) {
           <Badge color="grey" badgeStyle="light_border" size="sm">
             internal/config/load.go:40-52
           </Badge>
+        }
+        action={
+          <IconButton variant="ghost" size="sm" aria-label="Go Back to Here…">
+            <Undo2 />
+          </IconButton>
         }
       >
         <ChatMarkdown text="Why does the request time out after **3 ms**?" />

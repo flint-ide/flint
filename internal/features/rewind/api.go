@@ -19,9 +19,6 @@ const (
 	previewTime = 30 * time.Second
 	// maxDiffText bounds a text sent to the window for a diff.
 	maxDiffText = 1 << 20
-
-	// eventDone tells the window which files going back wrote.
-	eventDone = "rewind:done"
 )
 
 // API goes back in agent chats for the window.
@@ -332,7 +329,7 @@ func (a *API) Restore(ctx context.Context, chat, turn string, picks []Pick) (Res
 	return a.restore(ctx, rec, stepBack, rec.Steps[i:], picks)
 }
 
-// Undo takes back what Restore or an earlier Undo did, in the files nobody
+// Undo takes back what Restore did ("": the last time), in the files nobody
 // changed since.
 func (a *API) Undo(ctx context.Context, chat, step string) (Result, error) {
 	rec, unlock, err := a.chat(chat)
@@ -340,8 +337,15 @@ func (a *API) Undo(ctx context.Context, chat, step string) (Result, error) {
 		return Result{}, err
 	}
 	defer unlock()
+	if step == "" {
+		last, err := rec.lastBack()
+		if err != nil {
+			return Result{}, err
+		}
+		step = last.ID
+	}
 	i := rec.step(step)
-	if i < 0 || rec.Steps[i].Kind == stepTurn {
+	if i < 0 || rec.Steps[i].Kind != stepBack {
 		return Result{}, errors.New("there is nothing to undo")
 	}
 	var picks []Pick
@@ -381,11 +385,7 @@ func (a *API) restore(ctx context.Context, rec *Record, kind string, steps []Ste
 			jobs = append(jobs, job{planned: p, now: pick.Now})
 		}
 	}
-	res, err := a.t.apply(ctx, rec, kind, jobs)
-	if len(res.Restored) > 0 {
-		a.t.host.Emit(eventDone, res.Restored)
-	}
-	return res, err
+	return a.t.apply(ctx, rec, kind, jobs)
 }
 
 // Fork opens the conversation as it was before the message of a turn as a

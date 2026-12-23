@@ -104,6 +104,12 @@ export class Event {
      */
     "origin"?: Origin | null;
 
+    /**
+     * Turn is, on a KindTurnStart, the id Flint gives the turn: the UI keeps
+     * it with the message the turn answers (Turn.ID).
+     */
+    "turn"?: string;
+
     /** Creates a new Event instance. */
     constructor($$source: Partial<Event> = {}) {
         if (!("sessionId" in $$source)) {

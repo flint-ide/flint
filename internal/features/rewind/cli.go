@@ -220,7 +220,7 @@ func (r *Record) lastBack() (Step, error) {
 		case stepBack:
 			return s, nil
 		case stepUndo:
-			return Step{}, errors.New("the last chat back is undone already")
+			return Step{}, errors.New("going back is undone already")
 		}
 	}
 	return Step{}, errors.New("nobody went back in this chat")
@@ -247,11 +247,7 @@ func (a *API) cliUndo(ctx context.Context, c *cli.Call) (cli.Result, error) {
 	if err != nil {
 		return cli.Result{}, err
 	}
-	s, err := r.lastBack()
-	if err != nil {
-		return cli.Result{}, err
-	}
-	res, err := a.Undo(ctx, r.Chat, s.ID)
+	res, err := a.Undo(ctx, r.Chat, "")
 	return resultText("Undone in", res), err
 }
 

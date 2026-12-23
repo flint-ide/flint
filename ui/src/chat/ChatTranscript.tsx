@@ -59,6 +59,8 @@ export type ChatMessageProps = {
   from?: ReactNode
   /** Attachment badges under a user message. */
   attachments?: ReactNode
+  /** An IconButton beside a user message, shown while the pointer or the focus is on the message. */
+  action?: ReactNode
   /** Usually a ChatMarkdown; plain text for errors. */
   children: ReactNode
 }
@@ -67,7 +69,7 @@ export type ChatMessageProps = {
  * One message: the user's as a right-aligned bubble, the agent's as plain text,
  * its reasoning muted and indented, an error as a negative inline Alert.
  */
-export function ChatMessage({ role, from, attachments, children }: ChatMessageProps) {
+export function ChatMessage({ role, from, attachments, action, children }: ChatMessageProps) {
   if (role === 'error') {
     return (
       <Alert variant="negative" size="inline" className="fui-chat-msg" data-role="error">
@@ -80,6 +82,7 @@ export function ChatMessage({ role, from, attachments, children }: ChatMessagePr
       {from && <div className="fui-chat-from">from {from}</div>}
       {children}
       {attachments && <div className="fui-chat-chips">{attachments}</div>}
+      {action && <div className="fui-chat-msg-action">{action}</div>}
     </div>
   )
 }

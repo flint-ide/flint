@@ -8,8 +8,10 @@ import {
   applyEvents,
   editedFiles,
   emptyChat,
+  messageOfTurn,
   settleItems,
   type AgentEvent,
+  type ChatItem,
   type ChatState,
 } from './agentReducer'
 
@@ -198,5 +200,35 @@ describe('turns started elsewhere', () => {
   it('a turn the user started stays one when Go confirms it', () => {
     const typed = addUserMessage(emptyChat, 'hi', [])
     assert.equal(applyEvent(typed, { sessionId: 's', kind: 'turn_start' }), typed)
+  })
+})
+
+describe('the turn a message started', () => {
+  const start = (turn: string) => ({ sessionId: 's', kind: 'turn_start', turn })
+  const end = { sessionId: 's', kind: 'turn_end', stopReason: 'end_turn' }
+
+  it('is kept with the message, also when Go or another agent sent it', () => {
+    let s = applyEvent(addUserMessage(emptyChat, 'one', []), start('t1'))
+    s = applyEvents(s, [{ sessionId: 's', kind: 'message_chunk', text: 'answer' }, end, { sessionId: 's', kind: 'user_message', text: 'two', origin: { sessionId: 'p', agent: 'codex' } }, start('t2')])
+    assert.deepEqual(s.items.filter((it) => it.type === 'user').map((it) => it.type === 'user' && it.turn), ['t1', 't2'])
+  })
+
+  it('is not given to an earlier message', () => {
+    // The first message never became a turn: it failed, and an end came for it.
+    let s = applyEvents(addUserMessage(emptyChat, 'refused', []), [{ sessionId: 's', kind: 'error', text: 'budget' }, end, start('t1')])
+    assert.equal(messageOfTurn(s.items, 't1'), null)
+    s = applyEvent(applyEvent(addUserMessage(emptyChat, 'one', []), start('t1')), start('t2'))
+    assert.equal(messageOfTurn(s.items, 't2'), null)
+  })
+
+  it('finds the message again, with what came before it', () => {
+    const items: ChatItem[] = [
+      { type: 'user', text: 'one', attachments: [], turn: 't1' }, { type: 'assistant', text: 'a' }, { type: 'end', stopReason: 'end_turn' },
+      { type: 'user', text: 'two', attachments: [{ path: '/p/a' }], turn: 't2' }, { type: 'assistant', text: 'b' },
+    ]
+    const found = messageOfTurn(items, 't2')
+    assert.equal(found?.message.text, 'two')
+    assert.deepEqual(found?.earlier, items.slice(0, 3))
+    assert.equal(messageOfTurn(items, 'gone'), null)
   })
 })

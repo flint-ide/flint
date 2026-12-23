@@ -31,6 +31,7 @@ import {
   debugFile,
   debugStep,
   debugTestsInFile,
+  editBreakpointAtCursor,
   isDebugging,
   isPaused,
   setAllBreakpoints,
@@ -47,6 +48,7 @@ import {
   profileTestsInFile,
   profileTestsInPackage,
 } from '../store/profile'
+import { clearCoverage, coverChangedPackages, coverTestsInFile, coverTestsInPackage, coverable, isGoFile, useCoverage } from '../store/coverage'
 import {
   configKey,
   editRunConfig,
@@ -88,6 +90,7 @@ export function registerFeatureCommands(): () => void {
   return registerCommands([
     ...previewCommands(),
     ...runCommands(),
+    ...coverageCommands(),
     ...profileCommands(),
     ...gitCommands(),
     ...mergeCommands(),
@@ -260,6 +263,33 @@ function runCommands(): Command[] {
   ]
 }
 
+/** The diff tab in front, when it shows the work tree. */
+function workingDiff() {
+  const { tabs, activeId } = useEditor.getState()
+  const tab = tabs.find((t) => t.id === activeId)
+  return tab?.kind === 'diff' && !tab.rev ? tab : undefined
+}
+
+function coverageCommands(): Command[] {
+  const goTestFile = () => coverable(filePath())
+  return [
+    { id: 'coverage.file', title: 'Run Tests in File with Coverage', category: 'Run', keywords: 'go cover', when: goTestFile, run: () => coverTestsInFile(filePath()!) },
+    {
+      id: 'coverage.package', title: 'Run Package Tests with Coverage', category: 'Run', keywords: 'go cover directory folder',
+      when: () => isGoFile(filePath()), run: () => coverTestsInPackage(filePath()!),
+    },
+    {
+      id: 'coverage.changed', title: 'Run Tests of Changed Go Packages with Coverage', category: 'Run', keywords: 'go cover diff review commit',
+      when: () => !!(workingDiff() ?? useGit.getState().root),
+      run: () => {
+        const diff = workingDiff()
+        return coverChangedPackages(diff?.repoRoot ?? useGit.getState().root!, diff?.baseRev)
+      },
+    },
+    { id: 'coverage.clear', title: 'Clear Coverage', category: 'Run', keywords: 'go cover hide', when: () => !!useCoverage.getState().summary, run: () => clearCoverage() },
+  ]
+}
+
 function profileCommands(): Command[] {
   const goTestFile = () => profilable(filePath())
   const selectedKey = () => {
@@ -319,6 +349,10 @@ function debugCommands(): Command[] {
     {
       id: 'debug.toggleBreakpoint', title: 'Toggle Line Breakpoint', category: 'Debug', keys: 'Mod+F8',
       when: breakpointFile, run: () => toggleBreakpointAtCursor(),
+    },
+    {
+      id: 'debug.editBreakpoint', title: 'Edit Breakpoint…', category: 'Debug', keys: 'Mod+Shift+F8', keywords: 'conditional condition hit count logpoint log message',
+      when: breakpointFile, run: () => editBreakpointAtCursor(),
     },
     {
       id: 'debug.clearBreakpoints', title: 'Remove All Breakpoints', category: 'Debug',

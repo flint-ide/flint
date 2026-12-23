@@ -18,6 +18,7 @@ import { builtinDebugger } from '../../lib/debugFiles'
 import { locationAddress } from '../../lib/remoteCode'
 import { remoteUri } from '../../lib/remoteUri'
 import { breakpointHooks } from '../../store/debug'
+import { breakpointMenu } from '../../store/breakpointMenu'
 import { useLsp } from '../../store/lsp'
 import { openContextMenu } from '../../store/contextMenu'
 import { confirmAction, showToast } from '../../store/dialog'
@@ -113,7 +114,7 @@ export function RemoteFileView({ tab, active }: { tab: RemoteFileTab; active: bo
   // Breakpoints go in the files of the machine's debuggers, keyed by the file's address.
   const uri = remoteUri({ machine: tab.machine, folder: tab.folder, path: tab.path })
   const breakpoints = useMemo(
-    () => (uri && tabHas('remote-file', 'remoteBreakpoints') && builtinDebugger(tab.path) ? breakpointGutter(uri, breakpointHooks) : []),
+    () => (uri && tabHas('remote-file', 'remoteBreakpoints') && builtinDebugger(tab.path) ? breakpointGutter(uri, { ...breakpointHooks, menu: breakpointMenu }) : []),
     [uri, tab.path],
   )
   const extensions = useMemo(

@@ -6,7 +6,7 @@ Flint's thesis is that the agent writes and the person decides and checks. What 
 
 Ordered from the strongest.
 
-- **Idea 1. Evidence instead of a diff at the gate.** A work item has acceptance criteria, and the agent must attach evidence to each one: a test run, a query result, an HTTP response, a screenshot. At the gate you approve a list of "criterion → evidence", and read the diff only where the evidence is missing.
+- **Idea 1. Evidence of more kinds at the gate.** Query results, HTTP responses and screenshots as evidence for an acceptance criterion that Flint makes or checks itself, and an answer to whether a test that passed really covers the criterion it is named for.
 - **Idea 2. Review by risk, not by file order.** The diff is sorted and collapsed by where a person is needed: lines no test covers, changes to a public API, sensitive paths. The rest goes into a collapsed "mechanical" section.
 - **Idea 3. Comprehension coverage.** Like test coverage, but for your head: a map of the code an agent wrote and no person has read. With it, a "tour of the change": the diff in dependency order with a narrative, instead of an alphabetical list of files.
 - **Idea 4. Provenance ("agent blame").** Every line knows which agent wrote it, in which workflow run, from which prompt, who approved the gate, and what it cost. From a line you jump to the moment in the transcript where the decision was made.
@@ -17,13 +17,13 @@ Ordered from the strongest.
 
 ## Where to start
 
-Idea 1 changes the review model itself, and review is the bottleneck when working with agents. Ideas 3 and 4 are the most original and also the most expensive.
+Ideas 1 and 2 save the most reading, and review is the bottleneck when working with agents. Ideas 3 and 4 are the most original and also the most expensive.
 
 ## What was checked
 
 The code and `docs/design` were read for each idea on 18 December 2026. What stands in the way of each:
 
-- **Idea 1:** a work item has no acceptance criteria field, and nothing says which evidence Flint can trust (what it produced itself, such as a script step's result or a kept artifact) and which an agent only claims.
+- **Idea 1:** Flint trusts a script step's result and the files it writes ([the design](../design/evidence.md)), and shows neither a picture nor a query as such. Which test covers which criterion is the agent's word.
 - **Idea 2:** Flint has no test coverage data and no notion of a public API or of sensitive paths to sort by.
 - **Idea 3:** what a person read is recorded only as per-file "reviewed" marks on an agent task's changes (the person's own, cleared when the file changes again, counted at a workflow's gate). Nothing records which lines or which code outside a task's change list a person read, so there is no map of unread code across the repository. The tour needs a dependency graph and a narrative written by an agent.
 - **Idea 4:** agents commit with their own git, so no commit is tied to a run, a step or a chat, and an approval records a time but no person.

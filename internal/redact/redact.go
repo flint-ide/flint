@@ -33,8 +33,8 @@ var secretPatterns = []struct {
 	{regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://)[^\s/:@]+:[^\s/@]+@`), "$1[credentials]@"},
 	{regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://)[^\s/:@…]+:[^\s/@…]*…`), "$1[credentials]…"},
 	// SQL: CREATE/ALTER USER|ROLE … [ENCRYPTED] PASSWORD '…', MySQL's IDENTIFIED [WITH plugin] BY '…'.
-	{regexp.MustCompile(`(?im)\b(password|identified(?:\s+with\s+\w+)?\s+by)(\s+)'(?:[^'\n]|'')*(?:'|…|$)`), "$1$2'[redacted]'"},
-	{regexp.MustCompile(`(?im)\b(password|identified(?:\s+with\s+\w+)?\s+by)(\s+)"[^"\n]*(?:"|…|$)`), `$1$2"[redacted]"`},
+	{regexp.MustCompile(`(?im)\b(password|identified(?:\s+with\s+\S+)?\s+by)(\s+)'(?:[^'\n]|'')*(?:'|…|$)`), "$1$2'[redacted]'"},
+	{regexp.MustCompile(`(?im)\b(password|identified(?:\s+with\s+\S+)?\s+by)(\s+)"[^"\n]*(?:"|…|$)`), `$1$2"[redacted]"`},
 }
 
 // keyValue matches an assignment to a name that says it holds a secret:

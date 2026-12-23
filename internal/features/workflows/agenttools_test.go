@@ -174,7 +174,7 @@ func TestOneChatStartsAtMostTenRuns(t *testing.T) {
 	f := newFixture(t)
 	f.allowTools(true)
 	for i := range maxStartsPerChat {
-		if _, err := f.call("chat-1", f.root, mcptools.ToolWorkflowStart, `{"workflow":"feature","task":"run `+strconv(i)+`"}`); err != nil {
+		if _, err := f.call("chat-1", f.root, mcptools.ToolWorkflowStart, `{"workflow":"feature","task":"run `+digit(i)+`"}`); err != nil {
 			t.Fatal(err)
 		}
 	}

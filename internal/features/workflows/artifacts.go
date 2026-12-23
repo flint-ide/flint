@@ -39,6 +39,10 @@ type Artifact struct {
 	Size   int64  `json:"size"`
 	SHA256 string `json:"sha256"`
 	Kept   bool   `json:"kept"`
+	// Written: the script step wrote the file while it ran, so the file is
+	// the script's and not one an agent put there before (evidence.go).
+	// Recorded in a run with acceptance criteria only.
+	Written bool `json:"written,omitempty"`
 	// Repo is the repository the file is in, in a run across several
 	// ("" for a run in one).
 	Repo string `json:"repo,omitempty"`
@@ -116,6 +120,44 @@ func (e *engine) checkArtifacts(ctx context.Context, r Run, m int) (_ []Artifact
 		out = append(out, a)
 	}
 	return out, release, nil
+}
+
+// watchFiles notes the files script step m must leave as they are before it
+// runs. The function it returns marks those of files the script then wrote:
+// ones that were not there, or are another file, size or time now.
+func (e *engine) watchFiles(ctx context.Context, r Run, m int) func(files []Artifact) []Artifact {
+	if len(r.Criteria) == 0 || len(r.Steps[m].Artifacts) == 0 {
+		return func(files []Artifact) []Artifact { return files }
+	}
+	stat := func() map[string]fs.FileInfo {
+		root, err := os.OpenRoot(e.worktree(ctx, r, m))
+		if err != nil {
+			return nil
+		}
+		defer root.Close()
+		out := map[string]fs.FileInfo{}
+		for _, p := range r.Steps[m].Artifacts {
+			info, err := root.Lstat(filepath.FromSlash(p))
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			out[p] = info // nil when it is not there
+		}
+		return out
+	}
+	before := stat()
+	return func(files []Artifact) []Artifact {
+		after := stat()
+		if before == nil || after == nil {
+			return files // Flint cannot tell: nothing is marked
+		}
+		files = slices.Clone(files)
+		for i, f := range files {
+			was, is := before[f.Path], after[f.Path]
+			files[i].Written = is != nil && (was == nil || !os.SameFile(was, is) || !was.ModTime().Equal(is.ModTime()) || was.Size() != is.Size())
+		}
+		return files
+	}
 }
 
 // reserveKept reserves size bytes of run id's bound for a copy step m

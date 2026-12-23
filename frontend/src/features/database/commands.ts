@@ -44,7 +44,7 @@ export const databaseCommands: readonly Command[] = [
     run: () => void activeSqlConsole()?.askAgent(false),
   },
   {
-    id: 'db.newConnection', title: 'New Database Connection…', category: 'Database', keywords: 'postgres clickhouse add',
+    id: 'db.newConnection', title: 'New Database Connection…', category: 'Database', keywords: 'postgres mysql mariadb sqlite clickhouse add',
     run: () => {
       useWorkspace.getState().setSidebar('database')
       useDatabase.getState().setEditing('new')

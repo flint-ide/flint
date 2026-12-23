@@ -1,6 +1,6 @@
 # Explore a database
 
-You need to understand a PostgreSQL database: what is in it, how a slow query behaves, and maybe fix a few rows. This walkthrough adds a connection safely, browses the schema, runs and explains queries, and edits data with a review step. ClickHouse works the same way for browsing, querying and EXPLAIN. Use its HTTP port (8123, or 8443 with TLS) when you add the connection.
+You need to understand a PostgreSQL database: what is in it, how a slow query behaves, and maybe fix a few rows. This walkthrough adds a connection safely, browses the schema, runs and explains queries, and edits data with a review step. ClickHouse works the same way for browsing, querying and EXPLAIN. Use its HTTP port (8123, or 8443 with TLS) when you add the connection. MySQL, MariaDB and SQLite work the same way too, with read-only results; see [Databases](../guides/databases.md) for what differs.
 
 ## 1. Add a connection
 
@@ -83,7 +83,7 @@ When a result comes from a single table with a primary key, and the key columns 
 
 If any `UPDATE` or `DELETE` would affect anything other than exactly one row, the whole transaction is rolled back.
 
-On a read-only connection, results can't be edited. ClickHouse results are always read-only.
+On a read-only connection, results can't be edited. Results of the other engines are always read-only.
 
 ## Tips
 

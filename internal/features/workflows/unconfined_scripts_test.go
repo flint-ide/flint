@@ -65,8 +65,9 @@ func TestScriptStepsWithoutASandboxFollowTheSwitch(t *testing.T) {
 // A workflow without a script step is not affected by the script switch.
 func TestWorkflowWithoutScriptsIgnoresTheScriptSwitch(t *testing.T) {
 	f := consentFixture(t)
+	writeFile(t, ProjectDir(f.root)+"/plain.md", plainWorkflow)
 	f.h.SetScriptSandbox(feature.SandboxSupport{UnconfinedRefusal: "turn it on"})
-	if _, err := f.api.Start(StartRequest{Dir: f.root, Workflow: "feature", Description: "Fix it"}); err != nil {
+	if _, err := f.api.Start(StartRequest{Dir: f.root, Workflow: "plain", Description: "Fix it"}); err != nil {
 		t.Fatalf("a workflow without script steps: %v", err)
 	}
 }

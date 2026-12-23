@@ -41,7 +41,7 @@ func (e *engine) nudge(ctx context.Context, r Run, m int, chat string, o outcome
 	if !o.unanswered() || chat == "" || m < 0 || m >= len(r.Records) || r.Records[m].Nudges >= max {
 		return false
 	}
-	if err := e.host.PromptStepChat(ctx, chat, nudgeText(r.Steps[m].Kind)); err != nil {
+	if err := e.host.PromptStepChat(ctx, chat, nudgeText(r.Steps[m].Kind)+evidenceReminder(r, m)); err != nil {
 		_ = complete(func(r Run, m int, _ policy, now int64) Run {
 			return r.logged(now, m, fmt.Sprintf("Could not ask %s to finish: %v", r.title(m), err))
 		})

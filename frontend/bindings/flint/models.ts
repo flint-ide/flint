@@ -19,6 +19,9 @@ import * as agentsession$0 from "./internal/agentsession/models.js";
 import * as agenttask$0 from "./internal/agenttask/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as coverage$0 from "./internal/coverage/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as dap$0 from "./internal/dap/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -785,6 +788,45 @@ export class ComparedTask {
 }
 
 /**
+ * CoverageSummary is what the last run covered.
+ */
+export class CoverageSummary {
+    /**
+     * the least covered first
+     */
+    "files": coverage$0.File[];
+    "statements": number;
+    "covered": number;
+
+    /** Creates a new CoverageSummary instance. */
+    constructor($$source: Partial<CoverageSummary> = {}) {
+        if (!("files" in $$source)) {
+            this["files"] = [];
+        }
+        if (!("statements" in $$source)) {
+            this["statements"] = 0;
+        }
+        if (!("covered" in $$source)) {
+            this["covered"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CoverageSummary instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CoverageSummary {
+        const $$createField0_0 = $$createType16;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("files" in $$parsedSource) {
+            $$parsedSource["files"] = $$createField0_0($$parsedSource["files"]);
+        }
+        return new CoverageSummary($$parsedSource as Partial<CoverageSummary>);
+    }
+}
+
+/**
  * DebugTools is what Settings ▸ Debugger shows: the programs Flint would use
  * now for a folder, or why there are none.
  */
@@ -903,7 +945,7 @@ export class DefinedAgent {
      * Creates a new DefinedAgent instance from a string or object.
      */
     static createFrom($$source: any = {}): DefinedAgent {
-        const $$createField7_0 = $$createType16;
+        const $$createField7_0 = $$createType18;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("profile" in $$parsedSource) {
             $$parsedSource["profile"] = $$createField7_0($$parsedSource["profile"]);
@@ -964,7 +1006,7 @@ export class FileComparison {
      * Creates a new FileComparison instance from a string or object.
      */
     static createFrom($$source: any = {}): FileComparison {
-        const $$createField1_0 = $$createType18;
+        const $$createField1_0 = $$createType20;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tasks" in $$parsedSource) {
             $$parsedSource["tasks"] = $$createField1_0($$parsedSource["tasks"]);
@@ -996,7 +1038,7 @@ export class FileHistory {
      * Creates a new FileHistory instance from a string or object.
      */
     static createFrom($$source: any = {}): FileHistory {
-        const $$createField1_0 = $$createType20;
+        const $$createField1_0 = $$createType22;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("commits" in $$parsedSource) {
             $$parsedSource["commits"] = $$createField1_0($$parsedSource["commits"]);
@@ -1170,7 +1212,7 @@ export class LiveTerminals {
      * Creates a new LiveTerminals instance from a string or object.
      */
     static createFrom($$source: any = {}): LiveTerminals {
-        const $$createField1_0 = $$createType22;
+        const $$createField1_0 = $$createType24;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("terminals" in $$parsedSource) {
             $$parsedSource["terminals"] = $$createField1_0($$parsedSource["terminals"]);
@@ -1476,7 +1518,7 @@ export class ProfiledTests {
      * Creates a new ProfiledTests instance from a string or object.
      */
     static createFrom($$source: any = {}): ProfiledTests {
-        const $$createField2_0 = $$createType23;
+        const $$createField2_0 = $$createType25;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField2_0($$parsedSource["files"]);
@@ -1595,7 +1637,7 @@ export class PromptLibrary {
      * Creates a new PromptLibrary instance from a string or object.
      */
     static createFrom($$source: any = {}): PromptLibrary {
-        const $$createField0_0 = $$createType25;
+        const $$createField0_0 = $$createType27;
         const $$createField1_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("prompts" in $$parsedSource) {
@@ -1660,7 +1702,7 @@ export class ProviderInfo {
      * Creates a new ProviderInfo instance from a string or object.
      */
     static createFrom($$source: any = {}): ProviderInfo {
-        const $$createField3_0 = $$createType27;
+        const $$createField3_0 = $$createType29;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("account" in $$parsedSource) {
             $$parsedSource["account"] = $$createField3_0($$parsedSource["account"]);
@@ -1871,7 +1913,7 @@ export class RemoteListing {
      * Creates a new RemoteListing instance from a string or object.
      */
     static createFrom($$source: any = {}): RemoteListing {
-        const $$createField0_0 = $$createType29;
+        const $$createField0_0 = $$createType31;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("entries" in $$parsedSource) {
             $$parsedSource["entries"] = $$createField0_0($$parsedSource["entries"]);
@@ -1909,7 +1951,7 @@ export class RemoteLocations {
      * Creates a new RemoteLocations instance from a string or object.
      */
     static createFrom($$source: any = {}): RemoteLocations {
-        const $$createField0_0 = $$createType31;
+        const $$createField0_0 = $$createType33;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("locations" in $$parsedSource) {
             $$parsedSource["locations"] = $$createField0_0($$parsedSource["locations"]);
@@ -1991,7 +2033,7 @@ export class RemoteRunConfigs {
      * Creates a new RemoteRunConfigs instance from a string or object.
      */
     static createFrom($$source: any = {}): RemoteRunConfigs {
-        const $$createField0_0 = $$createType33;
+        const $$createField0_0 = $$createType35;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("configs" in $$parsedSource) {
             $$parsedSource["configs"] = $$createField0_0($$parsedSource["configs"]);
@@ -2169,8 +2211,8 @@ export class RemoteWorkspaceInfo {
      * Creates a new RemoteWorkspaceInfo instance from a string or object.
      */
     static createFrom($$source: any = {}): RemoteWorkspaceInfo {
-        const $$createField3_0 = $$createType35;
-        const $$createField8_0 = $$createType36;
+        const $$createField3_0 = $$createType37;
+        const $$createField8_0 = $$createType38;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("folders" in $$parsedSource) {
             $$parsedSource["folders"] = $$createField3_0($$parsedSource["folders"]);
@@ -2453,7 +2495,7 @@ export class ReviewRequest {
      * Creates a new ReviewRequest instance from a string or object.
      */
     static createFrom($$source: any = {}): ReviewRequest {
-        const $$createField1_0 = $$createType38;
+        const $$createField1_0 = $$createType40;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField1_0($$parsedSource["files"]);
@@ -2495,7 +2537,7 @@ export class ReviewResult {
      */
     static createFrom($$source: any = {}): ReviewResult {
         const $$createField1_0 = $$createType2;
-        const $$createField2_0 = $$createType40;
+        const $$createField2_0 = $$createType42;
         const $$createField3_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
@@ -2561,9 +2603,9 @@ export class RunConfigs {
      * Creates a new RunConfigs instance from a string or object.
      */
     static createFrom($$source: any = {}): RunConfigs {
-        const $$createField0_0 = $$createType42;
-        const $$createField1_0 = $$createType42;
-        const $$createField2_0 = $$createType44;
+        const $$createField0_0 = $$createType44;
+        const $$createField1_0 = $$createType44;
+        const $$createField2_0 = $$createType46;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("saved" in $$parsedSource) {
             $$parsedSource["saved"] = $$createField0_0($$parsedSource["saved"]);
@@ -2732,8 +2774,8 @@ export class SettingsView {
      * Creates a new SettingsView instance from a string or object.
      */
     static createFrom($$source: any = {}): SettingsView {
-        const $$createField2_0 = $$createType46;
-        const $$createField3_0 = $$createType48;
+        const $$createField2_0 = $$createType48;
+        const $$createField3_0 = $$createType50;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("problem" in $$parsedSource) {
             $$parsedSource["problem"] = $$createField2_0($$parsedSource["problem"]);
@@ -2878,7 +2920,7 @@ export class TaskChanges {
      * Creates a new TaskChanges instance from a string or object.
      */
     static createFrom($$source: any = {}): TaskChanges {
-        const $$createField1_0 = $$createType50;
+        const $$createField1_0 = $$createType52;
         const $$createField6_0 = $$createType2;
         const $$createField8_0 = $$createType2;
         const $$createField9_0 = $$createType2;
@@ -2939,8 +2981,8 @@ export class TaskComparison {
      * Creates a new TaskComparison instance from a string or object.
      */
     static createFrom($$source: any = {}): TaskComparison {
-        const $$createField1_0 = $$createType52;
-        const $$createField2_0 = $$createType54;
+        const $$createField1_0 = $$createType54;
+        const $$createField2_0 = $$createType56;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tasks" in $$parsedSource) {
             $$parsedSource["tasks"] = $$createField1_0($$parsedSource["tasks"]);
@@ -3011,7 +3053,7 @@ export class TaskFileDiff {
      * Creates a new TaskFileDiff instance from a string or object.
      */
     static createFrom($$source: any = {}): TaskFileDiff {
-        const $$createField4_0 = $$createType56;
+        const $$createField4_0 = $$createType58;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("lines" in $$parsedSource) {
             $$parsedSource["lines"] = $$createField4_0($$parsedSource["lines"]);
@@ -3332,7 +3374,7 @@ export class UnconfinedView {
      * Creates a new UnconfinedView instance from a string or object.
      */
     static createFrom($$source: any = {}): UnconfinedView {
-        const $$createField1_0 = $$createType58;
+        const $$createField1_0 = $$createType60;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("kinds" in $$parsedSource) {
             $$parsedSource["kinds"] = $$createField1_0($$parsedSource["kinds"]);
@@ -3400,7 +3442,7 @@ export class UsageView {
      * Creates a new UsageView instance from a string or object.
      */
     static createFrom($$source: any = {}): UsageView {
-        const $$createField0_0 = $$createType59;
+        const $$createField0_0 = $$createType61;
         const $$createField1_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("summary" in $$parsedSource) {
@@ -3429,48 +3471,50 @@ const $$createType11 = $Create.Array($$createType10);
 const $$createType12 = ChatContextSnippet.createFrom;
 const $$createType13 = $Create.Array($$createType12);
 const $$createType14 = TaskView.createFrom;
-const $$createType15 = agentsession$0.Profile.createFrom;
-const $$createType16 = $Create.Nullable($$createType15);
-const $$createType17 = TaskFileDiff.createFrom;
-const $$createType18 = $Create.Array($$createType17);
-const $$createType19 = git$0.FileCommit.createFrom;
+const $$createType15 = coverage$0.File.createFrom;
+const $$createType16 = $Create.Array($$createType15);
+const $$createType17 = agentsession$0.Profile.createFrom;
+const $$createType18 = $Create.Nullable($$createType17);
+const $$createType19 = TaskFileDiff.createFrom;
 const $$createType20 = $Create.Array($$createType19);
-const $$createType21 = LiveTerminal.createFrom;
+const $$createType21 = git$0.FileCommit.createFrom;
 const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = testrun$0.Profiles.createFrom;
-const $$createType24 = prompts$0.Prompt.createFrom;
-const $$createType25 = $Create.Array($$createType24);
-const $$createType26 = accounts$0.Account.createFrom;
-const $$createType27 = $Create.Nullable($$createType26);
-const $$createType28 = RemoteEntry.createFrom;
-const $$createType29 = $Create.Array($$createType28);
-const $$createType30 = lsp$0.Location.createFrom;
+const $$createType23 = LiveTerminal.createFrom;
+const $$createType24 = $Create.Array($$createType23);
+const $$createType25 = testrun$0.Profiles.createFrom;
+const $$createType26 = prompts$0.Prompt.createFrom;
+const $$createType27 = $Create.Array($$createType26);
+const $$createType28 = accounts$0.Account.createFrom;
+const $$createType29 = $Create.Nullable($$createType28);
+const $$createType30 = RemoteEntry.createFrom;
 const $$createType31 = $Create.Array($$createType30);
-const $$createType32 = RemoteRunConfig.createFrom;
+const $$createType32 = lsp$0.Location.createFrom;
 const $$createType33 = $Create.Array($$createType32);
-const $$createType34 = RemoteFolder.createFrom;
+const $$createType34 = RemoteRunConfig.createFrom;
 const $$createType35 = $Create.Array($$createType34);
-const $$createType36 = remote$0.WorkspaceStatus.createFrom;
-const $$createType37 = ReviewFile.createFrom;
-const $$createType38 = $Create.Array($$createType37);
-const $$createType39 = review$0.Finding.createFrom;
+const $$createType36 = RemoteFolder.createFrom;
+const $$createType37 = $Create.Array($$createType36);
+const $$createType38 = remote$0.WorkspaceStatus.createFrom;
+const $$createType39 = ReviewFile.createFrom;
 const $$createType40 = $Create.Array($$createType39);
-const $$createType41 = runconfig$0.Config.createFrom;
+const $$createType41 = review$0.Finding.createFrom;
 const $$createType42 = $Create.Array($$createType41);
-const $$createType43 = runconfig$0.Capabilities.createFrom;
-const $$createType44 = $Create.Map($Create.Any, $$createType43);
-const $$createType45 = settings$0.Problem.createFrom;
-const $$createType46 = $Create.Nullable($$createType45);
-const $$createType47 = SettingsRestart.createFrom;
-const $$createType48 = $Create.Array($$createType47);
-const $$createType49 = git$0.FileStat.createFrom;
+const $$createType43 = runconfig$0.Config.createFrom;
+const $$createType44 = $Create.Array($$createType43);
+const $$createType45 = runconfig$0.Capabilities.createFrom;
+const $$createType46 = $Create.Map($Create.Any, $$createType45);
+const $$createType47 = settings$0.Problem.createFrom;
+const $$createType48 = $Create.Nullable($$createType47);
+const $$createType49 = SettingsRestart.createFrom;
 const $$createType50 = $Create.Array($$createType49);
-const $$createType51 = ComparedTask.createFrom;
+const $$createType51 = git$0.FileStat.createFrom;
 const $$createType52 = $Create.Array($$createType51);
-const $$createType53 = agenttask$0.FileRow.createFrom;
+const $$createType53 = ComparedTask.createFrom;
 const $$createType54 = $Create.Array($$createType53);
-const $$createType55 = agenttask$0.DiffLine.createFrom;
+const $$createType55 = agenttask$0.FileRow.createFrom;
 const $$createType56 = $Create.Array($$createType55);
-const $$createType57 = UnconfinedKindView.createFrom;
+const $$createType57 = agenttask$0.DiffLine.createFrom;
 const $$createType58 = $Create.Array($$createType57);
-const $$createType59 = usage$0.Summary.createFrom;
+const $$createType59 = UnconfinedKindView.createFrom;
+const $$createType60 = $Create.Array($$createType59);
+const $$createType61 = usage$0.Summary.createFrom;

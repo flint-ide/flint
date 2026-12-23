@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type ReactNode, type Ref } from 'react'
 import { Button } from '@flint-ide/ui'
 import { CircleX, FileText, Files, Hand, SquareTerminal } from '@flint-ide/ui/icons'
 import { KindLabel, KindTile, LookBadge, ReworkNote } from './StepParts'
@@ -40,6 +40,7 @@ export interface OutputActions {
 }
 
 interface Props {
+  ref?: Ref<HTMLElement>
   step: StepInfo
   index: number
   steps: readonly StepInfo[]
@@ -62,7 +63,7 @@ interface Props {
  * The step picked in the line, as a panel: its tile, title, kind and who takes it, its state; then what it is
  * told (prose) next to what it said or printed last (monospace). The diagram view and the run tab share it.
  */
-export function StepDetail({ step, index, steps, defaultAgent, look, actions, files, output, onAnswer, cost, modelNote, modelTitle }: Props) {
+export function StepDetail({ ref, step, index, steps, defaultAgent, look, actions, files, output, onAnswer, cost, modelNote, modelTitle }: Props) {
   const fail = onFailHint(step, steps)
   const cond = conditionLabel(step)
   const attempts = attemptsText(step)
@@ -71,7 +72,7 @@ export function StepDetail({ step, index, steps, defaultAgent, look, actions, fi
   const spent = cost ? costLabel(cost.totals, cost.estimated) : ''
   const who = step.kind === 'script' && step.command ? step.command : stepWho(step, defaultAgent)
   return (
-    <section className="wf-detail" aria-label={`Step ${index + 1}: ${step.title}`} data-status={look?.status ?? 'none'}>
+    <section ref={ref} className="wf-detail" aria-label={`Step ${index + 1}: ${step.title}`} data-status={look?.status ?? 'none'}>
       <header className="wf-detail-head">
         <KindTile kind={step.kind} size={36} />
         <div className="wf-detail-names">

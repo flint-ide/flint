@@ -181,6 +181,87 @@ export class GateCost {
 }
 
 /**
+ * GateEvidence is one criterion at a gate.
+ */
+export class GateEvidence {
+    /**
+     * Criterion is its number, from 1, and Text what it says.
+     */
+    "criterion": number;
+    "text": string;
+
+    /**
+     * State is missing, stale (out of date), claimed or checked, and Detail
+     * why, in Flint's words.
+     */
+    "state": string;
+    "detail": string;
+
+    /**
+     * Claim is what the agent said, in its words ("" when it named a step
+     * or a file), and By the title of the step that reported ("": none).
+     */
+    "claim": string;
+    "by": string;
+
+    /**
+     * Index is the step the evidence is in (-1: none), Path the file.
+     */
+    "index": number;
+    "step": string;
+    "path": string;
+
+    /**
+     * Task is the agent task whose changes to read instead.
+     */
+    "task": string;
+
+    /** Creates a new GateEvidence instance. */
+    constructor($$source: Partial<GateEvidence> = {}) {
+        if (!("criterion" in $$source)) {
+            this["criterion"] = 0;
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+        if (!("state" in $$source)) {
+            this["state"] = "";
+        }
+        if (!("detail" in $$source)) {
+            this["detail"] = "";
+        }
+        if (!("claim" in $$source)) {
+            this["claim"] = "";
+        }
+        if (!("by" in $$source)) {
+            this["by"] = "";
+        }
+        if (!("index" in $$source)) {
+            this["index"] = 0;
+        }
+        if (!("step" in $$source)) {
+            this["step"] = "";
+        }
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("task" in $$source)) {
+            this["task"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GateEvidence instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GateEvidence {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GateEvidence($$parsedSource as Partial<GateEvidence>);
+    }
+}
+
+/**
  * GateOverlap is another task that changed Files of the same files.
  */
 export class GateOverlap {
@@ -413,6 +494,14 @@ export class GateSummary {
     "gate": string;
 
     /**
+     * Evidence has one entry per acceptance criterion of the run
+     * (evidence.go), what is missing first; CriteriaCut counts the criteria
+     * past MaxCriteria, which are not listed.
+     */
+    "evidence": GateEvidence[];
+    "criteriaCut": number;
+
+    /**
      * Repos has one entry per repository (one, with Repo "", for a run in
      * one repository).
      */
@@ -446,6 +535,12 @@ export class GateSummary {
         if (!("gate" in $$source)) {
             this["gate"] = "";
         }
+        if (!("evidence" in $$source)) {
+            this["evidence"] = [];
+        }
+        if (!("criteriaCut" in $$source)) {
+            this["criteriaCut"] = 0;
+        }
         if (!("repos" in $$source)) {
             this["repos"] = [];
         }
@@ -476,33 +571,37 @@ export class GateSummary {
      */
     static createFrom($$source: any = {}): GateSummary {
         const $$createField1_0 = $$createType5;
-        const $$createField2_0 = $$createType7;
-        const $$createField3_0 = $$createType9;
+        const $$createField3_0 = $$createType7;
         const $$createField4_0 = $$createType9;
-        const $$createField5_0 = $$createType9;
-        const $$createField6_0 = $$createType9;
-        const $$createField7_0 = $$createType10;
+        const $$createField5_0 = $$createType11;
+        const $$createField6_0 = $$createType11;
+        const $$createField7_0 = $$createType11;
+        const $$createField8_0 = $$createType11;
+        const $$createField9_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("evidence" in $$parsedSource) {
+            $$parsedSource["evidence"] = $$createField1_0($$parsedSource["evidence"]);
+        }
         if ("repos" in $$parsedSource) {
-            $$parsedSource["repos"] = $$createField1_0($$parsedSource["repos"]);
+            $$parsedSource["repos"] = $$createField3_0($$parsedSource["repos"]);
         }
         if ("reviews" in $$parsedSource) {
-            $$parsedSource["reviews"] = $$createField2_0($$parsedSource["reviews"]);
+            $$parsedSource["reviews"] = $$createField4_0($$parsedSource["reviews"]);
         }
         if ("sentBack" in $$parsedSource) {
-            $$parsedSource["sentBack"] = $$createField3_0($$parsedSource["sentBack"]);
+            $$parsedSource["sentBack"] = $$createField5_0($$parsedSource["sentBack"]);
         }
         if ("continued" in $$parsedSource) {
-            $$parsedSource["continued"] = $$createField4_0($$parsedSource["continued"]);
+            $$parsedSource["continued"] = $$createField6_0($$parsedSource["continued"]);
         }
         if ("notRun" in $$parsedSource) {
-            $$parsedSource["notRun"] = $$createField5_0($$parsedSource["notRun"]);
+            $$parsedSource["notRun"] = $$createField7_0($$parsedSource["notRun"]);
         }
         if ("artifacts" in $$parsedSource) {
-            $$parsedSource["artifacts"] = $$createField6_0($$parsedSource["artifacts"]);
+            $$parsedSource["artifacts"] = $$createField8_0($$parsedSource["artifacts"]);
         }
         if ("cost" in $$parsedSource) {
-            $$parsedSource["cost"] = $$createField7_0($$parsedSource["cost"]);
+            $$parsedSource["cost"] = $$createField9_0($$parsedSource["cost"]);
         }
         return new GateSummary($$parsedSource as Partial<GateSummary>);
     }
@@ -612,7 +711,7 @@ export class Listing {
      * Creates a new Listing instance from a string or object.
      */
     static createFrom($$source: any = {}): Listing {
-        const $$createField0_0 = $$createType12;
+        const $$createField0_0 = $$createType14;
         const $$createField1_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("workflows" in $$parsedSource) {
@@ -680,7 +779,7 @@ export class Metrics {
      * Creates a new Metrics instance from a string or object.
      */
     static createFrom($$source: any = {}): Metrics {
-        const $$createField1_0 = $$createType14;
+        const $$createField1_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("rows" in $$parsedSource) {
             $$parsedSource["rows"] = $$createField1_0($$parsedSource["rows"]);
@@ -856,7 +955,7 @@ export class QuestionView {
      * Creates a new QuestionView instance from a string or object.
      */
     static createFrom($$source: any = {}): QuestionView {
-        const $$createField6_0 = $$createType16;
+        const $$createField6_0 = $$createType18;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("options" in $$parsedSource) {
             $$parsedSource["options"] = $$createField6_0($$parsedSource["options"]);
@@ -1038,7 +1137,7 @@ export class RunCost {
      * Creates a new RunCost instance from a string or object.
      */
     static createFrom($$source: any = {}): RunCost {
-        const $$createField0_0 = $$createType18;
+        const $$createField0_0 = $$createType20;
         const $$createField1_0 = $$createType0;
         const $$createField2_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
@@ -1222,11 +1321,11 @@ export class RunView {
      * Creates a new RunView instance from a string or object.
      */
     static createFrom($$source: any = {}): RunView {
-        const $$createField16_0 = $$createType20;
+        const $$createField16_0 = $$createType22;
         const $$createField17_0 = $$createType1;
-        const $$createField18_0 = $$createType22;
-        const $$createField19_0 = $$createType24;
-        const $$createField20_0 = $$createType26;
+        const $$createField18_0 = $$createType24;
+        const $$createField19_0 = $$createType26;
+        const $$createField20_0 = $$createType28;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("hold" in $$parsedSource) {
             $$parsedSource["hold"] = $$createField16_0($$parsedSource["hold"]);
@@ -1828,9 +1927,9 @@ export class StepView {
     static createFrom($$source: any = {}): StepView {
         const $$createField8_0 = $$createType1;
         const $$createField19_0 = $$createType1;
-        const $$createField22_0 = $$createType28;
-        const $$createField23_0 = $$createType30;
-        const $$createField25_0 = $$createType32;
+        const $$createField22_0 = $$createType30;
+        const $$createField23_0 = $$createType32;
+        const $$createField25_0 = $$createType34;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("repos" in $$parsedSource) {
             $$parsedSource["repos"] = $$createField8_0($$parsedSource["repos"]);
@@ -1872,6 +1971,12 @@ export class WorkflowView {
     "steps": StepView[];
 
     /**
+     * LeftOut says which steps of a built-in workflow a run here would not
+     * have, and why ("" when it has them all; fitBuiltins).
+     */
+    "leftOut": string;
+
+    /**
      * Problem says why the workflow cannot run ("" when it can).
      */
     "problem": string;
@@ -1893,6 +1998,9 @@ export class WorkflowView {
         if (!("steps" in $$source)) {
             this["steps"] = [];
         }
+        if (!("leftOut" in $$source)) {
+            this["leftOut"] = "";
+        }
         if (!("problem" in $$source)) {
             this["problem"] = "";
         }
@@ -1904,7 +2012,7 @@ export class WorkflowView {
      * Creates a new WorkflowView instance from a string or object.
      */
     static createFrom($$source: any = {}): WorkflowView {
-        const $$createField4_0 = $$createType24;
+        const $$createField4_0 = $$createType26;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField4_0($$parsedSource["steps"]);
@@ -1918,32 +2026,34 @@ const $$createType0 = usage$0.Totals.createFrom;
 const $$createType1 = $Create.Array($Create.Any);
 const $$createType2 = GateOverlap.createFrom;
 const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = GateRepo.createFrom;
+const $$createType4 = GateEvidence.createFrom;
 const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = GateReview.createFrom;
+const $$createType6 = GateRepo.createFrom;
 const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = GateStep.createFrom;
+const $$createType8 = GateReview.createFrom;
 const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = GateCost.createFrom;
-const $$createType11 = WorkflowView.createFrom;
-const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = StepMetrics.createFrom;
+const $$createType10 = GateStep.createFrom;
+const $$createType11 = $Create.Array($$createType10);
+const $$createType12 = GateCost.createFrom;
+const $$createType13 = WorkflowView.createFrom;
 const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = feature$0.ChatQuestionOption.createFrom;
+const $$createType15 = StepMetrics.createFrom;
 const $$createType16 = $Create.Array($$createType15);
-const $$createType17 = StepCost.createFrom;
+const $$createType17 = feature$0.ChatQuestionOption.createFrom;
 const $$createType18 = $Create.Array($$createType17);
-const $$createType19 = Hold.createFrom;
-const $$createType20 = $Create.Nullable($$createType19);
-const $$createType21 = RepoView.createFrom;
-const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = StepView.createFrom;
+const $$createType19 = StepCost.createFrom;
+const $$createType20 = $Create.Array($$createType19);
+const $$createType21 = Hold.createFrom;
+const $$createType22 = $Create.Nullable($$createType21);
+const $$createType23 = RepoView.createFrom;
 const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = LogEntry.createFrom;
+const $$createType25 = StepView.createFrom;
 const $$createType26 = $Create.Array($$createType25);
-const $$createType27 = ArtifactView.createFrom;
+const $$createType27 = LogEntry.createFrom;
 const $$createType28 = $Create.Array($$createType27);
-const $$createType29 = QuestionView.createFrom;
-const $$createType30 = $Create.Nullable($$createType29);
-const $$createType31 = OutputFile.createFrom;
-const $$createType32 = $Create.Array($$createType31);
+const $$createType29 = ArtifactView.createFrom;
+const $$createType30 = $Create.Array($$createType29);
+const $$createType31 = QuestionView.createFrom;
+const $$createType32 = $Create.Nullable($$createType31);
+const $$createType33 = OutputFile.createFrom;
+const $$createType34 = $Create.Array($$createType33);

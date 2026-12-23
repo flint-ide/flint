@@ -160,6 +160,7 @@ func TestSecretsCutAndSQL(t *testing.T) {
 		{"CREATE USER app WITH PASSWORD 'hunter2';", "CREATE USER app WITH PASSWORD '[redacted]';"},
 		{"ALTER ROLE app ENCRYPTED PASSWORD 'it''s secret' VALID UNTIL 'x'", "ALTER ROLE app ENCRYPTED PASSWORD '[redacted]' VALID UNTIL 'x'"},
 		{"create user 'a'@'%' identified by 'hunter2'", "create user 'a'@'%' identified by '[redacted]'"},
+		{"CREATE USER a IDENTIFIED WITH 'caching_sha2_password' BY 'hunter2'", "CREATE USER a IDENTIFIED WITH 'caching_sha2_password' BY '[redacted]'"},
 		{`ALTER USER a IDENTIFIED WITH mysql_native_password BY "hunter2"`, `ALTER USER a IDENTIFIED WITH mysql_native_password BY "[redacted]"`},
 		{"CREATE ROLE r PASSWORD 'hunter2…", "CREATE ROLE r PASSWORD '[redacted]'"},
 		{"SELECT * FROM users ORDER BY 'name'", "SELECT * FROM users ORDER BY 'name'"},

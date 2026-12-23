@@ -3,9 +3,6 @@ package testrun
 import (
 	"errors"
 	"path/filepath"
-	"slices"
-
-	"flint/internal/runconfig"
 )
 
 // Profiles are the files a profiled test run writes.
@@ -40,11 +37,7 @@ func PlanProfile(req Request, dir string, mem bool) (Plan, Profiles, error) {
 		flags = append(flags, "-memprofile", out.Mem)
 	}
 	flags = append(flags, "-o", filepath.Join(dir, "test.bin"))
-
-	step := plan.Steps[0]
-	at := slices.Index(step.Args, "-json") + 1 // planGo always passes "test", "-json"
-	args := slices.Concat(step.Args[:at], flags, step.Args[at:])
-	plan.Steps = []runconfig.Command{runconfig.NewCommand(step.Program, args...)}
+	plan = plan.withGoFlags(flags...)
 	plan.Title = "Profile " + plan.Title
 	return plan, out, nil
 }

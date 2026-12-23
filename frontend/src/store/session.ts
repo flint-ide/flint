@@ -12,7 +12,7 @@ import { recentOutput, terminalTabId, TerminalBackend, useTerminal } from './ter
 import { chatTabId, useAgentChat } from './agentChat'
 import { restoreRunSelections, useRun } from './run'
 import { setAllBreakpoints, useDebug } from './debug'
-import { breakpointsUnder } from '../lib/breakpoints'
+import { parseBreakpoints, savedBreakpoints } from '../lib/breakpoints'
 import { coerceResume, resumeCommand, type TerminalResume } from '../lib/terminalResume'
 import { restoreMode } from '../lib/backgroundTerminals'
 import { isRemoteTermId, restoreRemoteTab } from '../lib/machines'
@@ -69,7 +69,7 @@ async function captureAll(root: string): Promise<Snapshot> {
     active: kept.findIndex((k) => k.id === activeId),
     tabs: kept.map((k) => k.tab),
     ...(Object.keys(runConfigs).length ? { runConfigs } : {}),
-    breakpoints: Object.assign({}, ...roots.map((r) => breakpointsUnder(breakpoints, r))),
+    breakpoints: Object.assign({}, ...roots.map((r) => savedBreakpoints(breakpoints, r))),
   }
   return roots.length > 1 ? { ...snap, roots: roots.slice(1) } : snap
 }
@@ -153,7 +153,7 @@ async function apply(root: string, snap: Snapshot, roots: string[]): Promise<voi
   restoreRunSelections(Object.fromEntries(Object.entries(runConfigs).filter(([r]) => roots.includes(r))))
   if (snap.breakpoints) {
     const others = Object.entries(useDebug.getState().breakpoints).filter(([path]) => !inWorkspace(path))
-    const restored = Object.entries(snap.breakpoints).filter(([path]) => inWorkspace(path))
+    const restored = Object.entries(parseBreakpoints(snap.breakpoints)).filter(([path]) => inWorkspace(path))
     setAllBreakpoints(Object.fromEntries([...others, ...restored]))
   }
   const editor = useEditor.getState()

@@ -26,6 +26,11 @@ const (
 type GateSummary struct {
 	// Gate is the id of the gate step the run waits at.
 	Gate string `json:"gate"`
+	// Evidence has one entry per acceptance criterion of the run
+	// (evidence.go), what is missing first; CriteriaCut counts the criteria
+	// past MaxCriteria, which are not listed.
+	Evidence    []GateEvidence `json:"evidence"`
+	CriteriaCut int            `json:"criteriaCut"`
 	// Repos has one entry per repository (one, with Repo "", for a run in
 	// one repository).
 	Repos []GateRepo `json:"repos"`
@@ -126,7 +131,9 @@ func (a *API) GateSummary(id string) (GateSummary, error) {
 	}
 	ctx, cancel := a.ctx(requestTimeout)
 	defer cancel()
-	return gateSummary(r, a.gateRepos(ctx, r), runCost(r, a.runUsage(r))), nil
+	s := gateSummary(r, a.gateRepos(ctx, r), runCost(r, a.runUsage(r)))
+	s.Evidence, s.CriteriaCut = a.evidence(ctx, r), r.CriteriaCut
+	return s, nil
 }
 
 // gateRepos reads each repository's changes.
@@ -170,7 +177,7 @@ func gateRepo(name, task string, c feature.ChangedFiles, err error) GateRepo {
 // Only the steps before the gate count: those after it have not run.
 func gateSummary(r Run, repos []GateRepo, cost RunCost) GateSummary {
 	s := GateSummary{
-		Repos: repos, Reviews: []GateReview{}, SentBack: []GateStep{}, Continued: []GateStep{}, NotRun: []GateStep{}, Artifacts: []GateStep{},
+		Evidence: []GateEvidence{}, Repos: repos, Reviews: []GateReview{}, SentBack: []GateStep{}, Continued: []GateStep{}, NotRun: []GateStep{}, Artifacts: []GateStep{},
 		Cost: GateCost{Total: cost.Total, Estimated: cost.Estimated, Unpriced: cost.Unpriced, Partial: cost.Partial},
 	}
 	if r.valid() {

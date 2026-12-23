@@ -38,7 +38,7 @@ export type ReviewComment = github.Comment
 export type PullRequestFile = github.File
 export type PullRequestFileDiff = github.FileDiff
 export type PullRequestCheck = github.Check
-export type Driver = 'postgres' | 'clickhouse'
+export type Driver = 'postgres' | 'mysql' | 'sqlite' | 'clickhouse'
 export type ScratchKind = 'sql' | 'markdown' | 'text'
 
 // Event payloads aren't part of any bound method signature, so Wails doesn't generate them.

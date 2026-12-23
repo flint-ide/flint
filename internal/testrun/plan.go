@@ -1,7 +1,6 @@
 package testrun
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -22,6 +21,8 @@ type Request struct {
 	Dirs []string `json:"dirs"`
 	// File limits the run to the tests of one file.
 	File string `json:"file,omitempty"`
+	// Files limits a JavaScript run to several files (rerunning what failed).
+	Files []string `json:"files,omitempty"`
 	// Tests limits the run to these tests (Node.Test / Mark.Name).
 	Tests []string `json:"tests,omitempty"`
 }
@@ -30,6 +31,8 @@ type Request struct {
 const (
 	FormatGoJSON = "go-json"
 	FormatTAP    = "tap"
+	// FormatJSTool: jest or vitest with Flint's reporter (JSParser).
+	FormatJSTool = "js-tool"
 	// FormatPlain: an unknown test runner; only the exit code is known.
 	FormatPlain = "plain"
 )
@@ -46,34 +49,43 @@ type Plan struct {
 	Root string `json:"root"`
 	// module is the Go module path (FormatGoJSON).
 	module string
+	// wanted is the pattern of the tests the run is limited to (FormatJSTool).
+	wanted string
 }
 
 // NewParser returns the output parser of a plan.
 func (p Plan) NewParser() Parser {
 	switch p.Format {
 	case FormatGoJSON:
-		root, module := p.Root, p.module
-		return NewGoParser(p.Cwd, func(importPath string) string {
-			if importPath == module {
-				return root
-			}
-			if rel, ok := strings.CutPrefix(importPath, module+"/"); ok {
-				return filepath.Join(root, filepath.FromSlash(rel))
-			}
-			return ""
-		})
+		return NewGoParser(p.Cwd, p.PackageDir)
 	case FormatTAP:
 		return NewTAPParser(p.Root)
+	case FormatJSTool:
+		return NewJSParser(p.Root, p.wanted)
 	}
 	return newPlainParser(p.Title, p.Root)
 }
 
+// files are the files the run is limited to, none for whole packages.
+func (r Request) files() []string {
+	if r.File == "" {
+		return r.Files
+	}
+	return append([]string{r.File}, r.Files...)
+}
+
 // PlanRun resolves a request into the command to run.
-func PlanRun(req Request) (Plan, error) {
+func PlanRun(req Request) (Plan, error) { return planRun(req, false) }
+
+// PlanJSDebug is PlanRun for a debugger: the same tests, one file at a time and
+// without time limits.
+func PlanJSDebug(req Request) (Plan, error) { return planRun(req, true) }
+
+func planRun(req Request, debug bool) (Plan, error) {
 	if len(req.Dirs) == 0 {
 		return Plan{}, errors.New("no test directory given")
 	}
-	for _, d := range append(slices.Clone(req.Dirs), req.File) {
+	for _, d := range append(slices.Clone(req.Dirs), req.files()...) {
 		if d != "" && !filepath.IsAbs(d) {
 			return Plan{}, fmt.Errorf("path %q is not absolute", d)
 		}
@@ -82,7 +94,7 @@ func PlanRun(req Request) (Plan, error) {
 	case LangGo:
 		return planGo(req)
 	case LangJS:
-		return planJS(req)
+		return planJS(req, debug)
 	}
 	return Plan{}, fmt.Errorf("unknown test language %q", req.Lang)
 }
@@ -178,15 +190,16 @@ func goModulePath(gomod string) string {
 	return ""
 }
 
-func planJS(req Request) (Plan, error) {
+func planJS(req Request, debug bool) (Plan, error) {
 	pkgDir := findUp(req.Dirs[0], "package.json")
 	if pkgDir == "" {
 		return Plan{}, fmt.Errorf("no package.json above %s", req.Dirs[0])
 	}
-	script, err := testScript(pkgDir)
+	pkg, err := readPackageJSON(pkgDir)
 	if err != nil {
 		return Plan{}, err
 	}
+	script := pkg.testScript()
 	var flags []string
 	if len(req.Tests) > 0 {
 		flags = append(flags, "--test-name-pattern="+JSNamePattern(req.Tests))
@@ -197,8 +210,10 @@ func planJS(req Request) (Plan, error) {
 		title = req.Tests[0]
 	case len(req.Tests) > 1:
 		title = fmt.Sprintf("%d tests", len(req.Tests))
-	case req.File != "":
-		title = filepath.Base(req.File)
+	case len(req.files()) == 1:
+		title = filepath.Base(req.files()[0])
+	case len(req.Files) > 0:
+		title = fmt.Sprintf("%d test files", len(req.files()))
 	}
 	plan := Plan{
 		Title:  title,
@@ -208,9 +223,15 @@ func planJS(req Request) (Plan, error) {
 		// Local binaries first, as npm run does.
 		Env: []string{"PATH=" + filepath.Join(pkgDir, "node_modules", ".bin") + string(os.PathListSeparator) + os.Getenv("PATH")},
 	}
-	files := []string{}
-	if req.File != "" {
-		files = append(files, req.File)
+	files := req.files()
+	first := ""
+	if len(files) > 0 {
+		first = files[0]
+	}
+	if tool, ok := findJSTool(pkgDir, first); ok {
+		if p, ok, err := tool.plan(plan, req, debug); ok || err != nil {
+			return p, err
+		}
 	}
 	tap := append([]string{"--test-reporter=tap"}, flags...)
 	switch jsRunner(script) {
@@ -223,7 +244,7 @@ func planJS(req Request) (Plan, error) {
 		}
 		plan.Steps = []runconfig.Command{runconfig.Shell(script + " -- " + words)}
 	case "node":
-		if script == "" || req.File != "" {
+		if script == "" || len(files) > 0 {
 			args := append(append(append(nodeFlags(script), "--test"), tap...), files...)
 			plan.Steps = []runconfig.Command{runconfig.NewCommand("node", args...)}
 		} else {
@@ -234,7 +255,7 @@ func planJS(req Request) (Plan, error) {
 			plan.Steps = []runconfig.Command{runconfig.Shell(injectAfterTest(script, words))}
 		}
 	default:
-		// jest, vitest, …: run the project's command; results come from the exit code.
+		// Another runner, or one in a script Flint can't read: run the project's command; results come from the exit code.
 		plan.Format = FormatPlain
 		words, err := quoteAll(files)
 		if err != nil {
@@ -243,24 +264,6 @@ func planJS(req Request) (Plan, error) {
 		plan.Steps = []runconfig.Command{runconfig.Shell(strings.TrimSpace(script + " " + words))}
 	}
 	return plan, nil
-}
-
-func testScript(pkgDir string) (string, error) {
-	data, err := os.ReadFile(filepath.Join(pkgDir, "package.json"))
-	if err != nil {
-		return "", err
-	}
-	var pkg struct {
-		Scripts map[string]string `json:"scripts"`
-	}
-	if err := json.Unmarshal(data, &pkg); err != nil {
-		return "", fmt.Errorf("%s/package.json: %w", pkgDir, err)
-	}
-	script := strings.TrimSpace(pkg.Scripts["test"])
-	if strings.Contains(script, "no test specified") {
-		return "", nil // npm init's placeholder
-	}
-	return script, nil
 }
 
 var (
@@ -279,6 +282,9 @@ func jsRunner(script string) string {
 	return "other"
 }
 
+// nodeFlagTakesValue are node options whose value can be the next word.
+var nodeFlagTakesValue = map[string]bool{"--import": true, "--require": true, "-r": true, "--loader": true, "--experimental-loader": true}
+
 // nodeFlags keeps the node options of a `node --test …` script (loaders,
 // --experimental-*), dropping its file arguments.
 func nodeFlags(script string) []string {
@@ -288,7 +294,6 @@ func nodeFlags(script string) []string {
 		return nil
 	}
 	var flags []string
-	withValue := map[string]bool{"--import": true, "--require": true, "-r": true, "--loader": true, "--experimental-loader": true}
 	for j := i + 1; j < len(fields); j++ {
 		f := fields[j]
 		if !strings.HasPrefix(f, "-") || f == "&&" {
@@ -298,7 +303,7 @@ func nodeFlags(script string) []string {
 			continue
 		}
 		flags = append(flags, f)
-		if withValue[f] && j+1 < len(fields) {
+		if nodeFlagTakesValue[f] && j+1 < len(fields) {
 			j++
 			flags = append(flags, fields[j])
 		}

@@ -6,6 +6,13 @@ export const WEBVIEW_CSP =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; " +
   "media-src data: blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'"
 
+/**
+ * The page the frame loads (frontend/webview.html); it writes the extension's document
+ * into itself. Not srcdoc or a blob: those inherit index.html's policy, which runs no
+ * inline script, so neither the bridge nor the extension's page would run.
+ */
+export const WEBVIEW_PAGE = './webview.html'
+
 /** The frame's sandbox: scripts and forms, no same-origin (an opaque origin), no top navigation. */
 export const WEBVIEW_SANDBOX = 'allow-scripts allow-forms allow-popups-to-escape-sandbox'
 

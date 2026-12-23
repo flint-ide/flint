@@ -48,10 +48,12 @@ type outcome struct {
 	kept     []Artifact
 	feedback string
 	// script: a script step's end, which records its kept output (out,
-	// when its attempt is set) and the failures read in it.
+	// when its attempt is set), the failures read in it and, when it
+	// passed in a run with criteria, the code it ran on.
 	script   bool
 	out      OutputFile
 	failures string
+	code     *CodeState
 }
 
 func passed(output string) outcome { return outcome{pass: true, output: output} }
@@ -99,6 +101,7 @@ func (o outcome) applyTo(r Run, m int, p policy, now int64) (out Run) {
 	}
 	if o.script {
 		r = r.withOutput(m, o.out, o.failures)
+		r.Records[m].Code = o.code
 	}
 	if !r.grouped() {
 		r = o.apply(r, p, now)
@@ -420,6 +423,7 @@ func (e *engine) takeScript(ctx context.Context, r Run, s stepStart) {
 	if sup := e.host.ScriptSandbox(); opts.Sandbox != nil && !sup.Available && sup.Unconfined {
 		opts.Sandbox, opts.Unconfined = nil, true // Windows, allowed: no sandbox to give
 	}
+	codeRan, wrote := e.watchCode(ctx, r, s.member), e.watchFiles(ctx, r, s.member)
 	res, err := e.host.RunConfiguration(ctx, r.workTask(s.member), r.Steps[s.member].Run, opts)
 	if len(res.Changed) > 0 && e.alive(id, s) {
 		// The script planted what a later step would run (an agent's
@@ -441,6 +445,9 @@ func (e *engine) takeScript(ctx context.Context, r Run, s stepStart) {
 	defer releaseOut()
 	o, release := e.withArtifacts(ctx, r, s.member, o)
 	o.script, o.out = true, out
+	if o.pass {
+		o.kept, o.code = wrote(o.kept), codeRan()
+	}
 	if err == nil && !res.Stopped && res.Error == "" && res.Code != 0 {
 		o.failures = scriptFailures(res.Log, res.Output)
 	}

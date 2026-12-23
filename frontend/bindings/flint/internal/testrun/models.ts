@@ -94,6 +94,11 @@ export class Request {
     "file"?: string;
 
     /**
+     * Files limits a JavaScript run to several files (rerunning what failed).
+     */
+    "files"?: string[];
+
+    /**
      * Tests limits the run to these tests (Node.Test / Mark.Name).
      */
     "tests"?: string[];
@@ -116,12 +121,16 @@ export class Request {
     static createFrom($$source: any = {}): Request {
         const $$createField1_0 = $$createType0;
         const $$createField3_0 = $$createType0;
+        const $$createField4_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("dirs" in $$parsedSource) {
             $$parsedSource["dirs"] = $$createField1_0($$parsedSource["dirs"]);
         }
+        if ("files" in $$parsedSource) {
+            $$parsedSource["files"] = $$createField3_0($$parsedSource["files"]);
+        }
         if ("tests" in $$parsedSource) {
-            $$parsedSource["tests"] = $$createField3_0($$parsedSource["tests"]);
+            $$parsedSource["tests"] = $$createField4_0($$parsedSource["tests"]);
         }
         return new Request($$parsedSource as Partial<Request>);
     }

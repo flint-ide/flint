@@ -736,6 +736,14 @@ kbd:where(:not([data-slot], [data-slot] *), .modal :not([data-slot], .modal [dat
   background: var(--badge-amber-bg);
   color: var(--badge-amber-fg);
 }
+.driver-badge.mysql {
+  background: var(--badge-purple-bg);
+  color: var(--badge-purple-fg);
+}
+.driver-badge.sqlite {
+  background: var(--bg-active);
+  color: var(--fg-muted);
+}
 .kind-badge.sql {
   background: var(--badge-blue-bg);
   color: var(--badge-blue-fg);
@@ -772,6 +780,18 @@ kbd:where(:not([data-slot], [data-slot] *), .modal :not([data-slot], .modal [dat
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* What a column, key or index is; the primary key has the same icon as a unique one, in color. */
+.role-icon {
+  display: inline-flex;
+  width: 12px;
+  color: var(--fg-faint);
+}
+.role-icon[data-role='primary'] {
+  color: var(--warn);
+}
+.role-icon[data-role='foreign'] {
+  color: var(--fg-muted);
 }
 /* Kit Input squeezed into a 22px tree row. */
 .inline-input {
@@ -1619,6 +1639,9 @@ button.small {
 .form-row .port {
   width: 100px;
 }
+.form-row.file {
+  align-items: flex-end;
+}
 .form-row.checks {
   gap: 20px;
 }
@@ -2060,6 +2083,25 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   border-radius: 8px;
   color: var(--fg);
   background: color-mix(in srgb, var(--git-deleted) 30%, transparent);
+}
+
+/* Coverage bars. The line's bar is thin when it ran and wide when it didn't, so the two
+   differ without color; like blame, the column takes no room while there is none. */
+.cm-coverage-gutter .cm-gutterElement {
+  padding: 0 !important;
+}
+.cm-coverage {
+  display: block;
+  box-sizing: border-box;
+  width: 6px;
+  height: 100%;
+  border-left: 2px solid color-mix(in srgb, var(--ok) 60%, transparent);
+}
+.cm-coverage.uncovered {
+  border-left: 4px solid var(--danger);
+}
+.cm-coverage.partial {
+  border-left: 4px solid var(--warn);
 }
 
 .cm-git-gutter {
@@ -2862,6 +2904,10 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   color: var(--fg-muted);
 }
 
+.breakpoint-expression input,
+input.breakpoint-expression {
+  font-family: var(--font-mono);
+}
 .modal.run-config-dialog {
   width: min(620px, 94vw);
 }
@@ -3021,6 +3067,24 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   height: 9px;
   border-radius: 50%;
   background: var(--breakpoint);
+}
+/* A condition or hit count: the dot with two lines cut out of it. */
+.cm-breakpoint.conditional {
+  width: 11px;
+  height: 11px;
+  background: linear-gradient(var(--breakpoint) 0 3px, var(--bg-editor) 3px 4.5px, var(--breakpoint) 4.5px 6.5px, var(--bg-editor) 6.5px 8px, var(--breakpoint) 8px);
+  border: 1.5px solid var(--breakpoint);
+}
+/* A logpoint prints instead of stopping: a diamond, not a stop sign. */
+.cm-breakpoint.log {
+  border-radius: 1px;
+  transform: rotate(45deg) scale(0.9);
+}
+/* The running debugger didn't set it: an outline. */
+.cm-breakpoint.rejected {
+  background: transparent;
+  border: 1.5px solid var(--breakpoint);
+  opacity: 0.8;
 }
 .cm-line.cm-debug-line {
   background: var(--debug-line) !important; /* over the active-line highlight */
@@ -4427,6 +4491,55 @@ button.wf-node:focus-visible {
 }
 .wf-gate-go {
   flex: none;
+}
+.wf-evidence {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.wf-evidence-head {
+  font-weight: 600;
+}
+.wf-evidence-head .muted {
+  margin-left: 4px;
+  font-weight: 400;
+}
+.wf-evidence-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+.wf-evidence-rows li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 12px;
+  min-width: 0;
+}
+.wf-evidence-state {
+  flex: 0 0 12.5em;
+}
+.wf-evidence-body {
+  flex: 1 1 18em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wf-evidence-why,
+.wf-evidence-note {
+  margin: 2px 0 0;
+  color: var(--fg-muted);
+  font-size: 12.5px;
+}
+.wf-evidence-go {
+  display: flex;
+  flex: none;
+  gap: 4px;
 }
 .wf-detail-head {
   display: flex;

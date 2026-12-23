@@ -87,8 +87,12 @@ func (s *Store) Get(id string) (Connection, bool) {
 	return s.conns[i], true
 }
 
-// Password returns the stored password for a profile ("" if none).
+// Password returns the stored password for a profile ("" if none). A database file has
+// none, so it works without a keychain.
 func (s *Store) Password(id string) (string, error) {
+	if c, ok := s.Get(id); ok && c.Driver == SQLite {
+		return "", nil
+	}
 	pw, err := s.secrets.Get(id)
 	if err != nil {
 		return "", fmt.Errorf("read password from keychain: %w", err)
@@ -104,6 +108,12 @@ func (s *Store) Save(c Connection, password *string) (Connection, error) {
 	}
 	if c.ID == "" {
 		c.ID = newID()
+	}
+	if c.Driver == SQLite {
+		password = nil
+		if old, ok := s.Get(c.ID); ok && old.Driver != SQLite {
+			password = new(string) // the server profile it was had one: forget it
+		}
 	}
 	if password != nil {
 		if err := s.secrets.Set(c.ID, *password); err != nil {
@@ -134,11 +144,15 @@ func (s *Store) Delete(id string) error {
 	if i < 0 {
 		return nil
 	}
+	driver := s.conns[i].Driver
 	next := slices.Delete(slices.Clone(s.conns), i, i+1)
 	if err := config.SaveJSON(s.path, next); err != nil {
 		return err
 	}
 	s.conns = next
+	if driver == SQLite {
+		return nil
+	}
 	if err := s.secrets.Delete(id); err != nil {
 		return fmt.Errorf("remove password from keychain: %w", err)
 	}

@@ -10,6 +10,7 @@ import { confirmAction, showToast } from '../../store/dialog'
 import { onFileChanged } from '../../store/fsEvents'
 import { minimalChange } from '../../lib/textDiff'
 import { gitGutter, setGitBaseline } from '../../lib/gitGutter'
+import { coverageGutter } from '../../lib/coverageGutter'
 import { testGutter } from '../../lib/testGutter'
 import { testGutterHooks } from '../../store/run'
 import { breakpointGutter } from '../../lib/breakpointGutter'
@@ -17,6 +18,7 @@ import { canSetBreakpoints } from '../../lib/debugFiles'
 import { extensionDebuggerFor } from '../../lib/extensionTools'
 import { breakpointHooks, debugTestMark } from '../../store/debug'
 import { testMarkMenu } from '../../store/testMenu'
+import { breakpointMenu } from '../../store/breakpointMenu'
 import { mainGutter } from '../../lib/mainGutter'
 import { mainGutterHooks } from '../../store/mainRun'
 import { blameGutter } from '../../lib/blameGutter'
@@ -132,16 +134,17 @@ export function FileView({ tab, active }: Props) {
   const tests = useMemo(() => testGutter(tab.path, { ...testGutterHooks, debug: debugTestMark, menu: testMarkMenu }), [tab.path])
   const program = useMemo(() => mainGutter(tab.path, mainGutterHooks), [tab.path])
   const breakpoints = useMemo(
-    () => (canSetBreakpoints(tab.path, !!extensionDebuggerFor(tab.path)) ? breakpointGutter(tab.path, breakpointHooks) : []),
+    () => (canSetBreakpoints(tab.path, !!extensionDebuggerFor(tab.path)) ? breakpointGutter(tab.path, { ...breakpointHooks, menu: breakpointMenu }) : []),
     [tab.path],
   )
+  const coverage = useMemo(() => coverageGutter(tab.path), [tab.path])
   const http = useHttpEditor(tab.path)
   const ai = useMemo(() => editorAi(tab.path), [tab.path])
   // Marks from features and extensions (gutter markers, underlines, hints, quick fixes).
   const decorations = useMemo(() => editorDecorations(tab.path), [tab.path])
   const extensions = useMemo(
-    () => [language, indentation, breakpoints, gitGutter(), blameGutter(), tests, program, http, lsp, ai, decorations, crlf ? EditorState.lineSeparator.of('\r\n') : []],
-    [crlf, language, indentation, breakpoints, tests, program, http, lsp, ai, decorations],
+    () => [language, indentation, breakpoints, coverage, gitGutter(), blameGutter(), tests, program, http, lsp, ai, decorations, crlf ? EditorState.lineSeparator.of('\r\n') : []],
+    [crlf, language, indentation, breakpoints, coverage, tests, program, http, lsp, ai, decorations],
   )
 
   // Gutter baseline: the file at HEAD of the work tree that contains it (which may be

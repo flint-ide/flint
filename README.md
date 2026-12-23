@@ -69,10 +69,11 @@ The full reference, with every detail and all keyboard shortcuts, is in [docs/FE
 - Run configurations in `.flint/run.json` (command, go, npm, make, python), with auto-detection
 - Gutter ▶ for Go and JS tests, a test tree with rerun of failed tests
 - Debugger for Go (Delve), Python (debugpy, scripts and pytest) and JavaScript/TypeScript (js-debug), through Flint's own DAP client
+- Go test coverage in the editor and in diffs: see which changed lines no test runs, and ask the agent for the tests
 - Go CPU and memory profiling with a flame graph
 
 **Databases**
-- PostgreSQL and ClickHouse with passwords in the system keyring (macOS Keychain, Secret Service on Linux), schema browsing and SQL autocompletion
+- PostgreSQL, MySQL/MariaDB, SQLite and ClickHouse with passwords in the system keyring (macOS Keychain, Secret Service on Linux), schema browsing and SQL autocompletion
 - Query history per connection, visual EXPLAIN / EXPLAIN ANALYZE with warnings, and editing Postgres results by primary key
 
 **HTTP client**

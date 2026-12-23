@@ -1,6 +1,7 @@
-// Package testrun plans test runs (go test, node --test and package.json test
-// scripts), parses their machine-readable output (`go test -json`, TAP) into a
-// tree of results and finds tests in source files for the editor gutter.
+// Package testrun plans test runs (go test, node --test, jest, vitest and other
+// package.json test scripts), parses their machine-readable output (`go test
+// -json`, TAP, the JSON lines of Flint's jest and vitest reporters) into a tree
+// of results and finds tests in source files for the editor gutter.
 package testrun
 
 import (
@@ -24,7 +25,7 @@ const (
 
 // Kinds of result nodes.
 const (
-	KindPackage = "package"
+	KindPackage = "package" // of jest and vitest: a test file
 	KindSuite   = "suite"
 	KindTest    = "test"
 )
@@ -40,8 +41,10 @@ type Node struct {
 	Name   string `json:"name"`
 	Kind   string `json:"kind"`
 	// Test is the full test name a rerun selects: "TestA/sub" (Go), the names
-	// from the outermost suite joined by spaces (node:test).
-	Test      string  `json:"test,omitempty"`
+	// from the outermost suite joined by spaces (JavaScript).
+	Test string `json:"test,omitempty"`
+	// File is the test file the node is in, when the runner says.
+	File      string  `json:"file,omitempty"`
 	Status    Status  `json:"status"`
 	ElapsedMs float64 `json:"elapsedMs,omitempty"`
 	// Output of a failed or skipped test (capped).

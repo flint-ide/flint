@@ -44,7 +44,7 @@ You can also rerun a single test from its row in the tree.
 
 ## Debug a test (Go, JavaScript)
 
-1. Set a breakpoint: click the gutter of a `.go`, `.js` or `.ts` file, or press `⌘F8`.
+1. Set a breakpoint: click the gutter of a `.go`, `.js` or `.ts` file, or press `⌘F8`. Right-click it to add a condition, a hit count or a log message.
 2. `⇧`-click the ▶ next to the test.
 3. When the debugger stops, use `F8` (step over), `F7` (step into), `⇧F8` (step out) and `F9` (resume).
 4. Press `⌘F2` to stop.

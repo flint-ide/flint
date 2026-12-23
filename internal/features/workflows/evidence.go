@@ -1,0 +1,385 @@
+package workflows
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"path"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"flint/internal/agenttask"
+	"flint/internal/cli"
+	"flint/internal/textsafe"
+)
+
+// Evidence (docs/design/evidence.md): what the agents of a run point at for
+// each acceptance criterion, and what Flint makes of it at a gate. What an
+// agent writes only chooses which of Flint's records a row looks at; the
+// row's state is computed from those records and the code as it is now, so
+// no text an agent writes makes a claim look checked.
+
+// The kinds of evidence: a script step, a file one leaves, the agent's word.
+const (
+	evidenceStep  = "step"
+	evidenceFile  = "file"
+	evidenceClaim = "claim"
+)
+
+// The states of a criterion at a gate, the first to look at first.
+const (
+	EvidenceMissing = "missing"
+	EvidenceStale   = "stale"
+	EvidenceClaimed = "claimed"
+	EvidenceChecked = "checked"
+)
+
+var evidenceStates = []string{EvidenceMissing, EvidenceStale, EvidenceClaimed, EvidenceChecked}
+
+// maxEvidence bounds the text of one piece of evidence, in characters.
+const maxEvidence = 300
+
+// Evidence is what an agent step said about one criterion.
+type Evidence struct {
+	// Criterion is its number in Run.Criteria, from 1.
+	Criterion int    `json:"criterion"`
+	Kind      string `json:"kind"`
+	// Text is the step's id, the file's path or the claim.
+	Text string `json:"text"`
+}
+
+// evidenceLine is a line of the block above the result line, without the
+// bullets and marks an agent may put around it.
+var evidenceLine = regexp.MustCompile(`(?i)^EVIDENCE\s+#?(\d{1,3})\s*:[*\s]*(.*)$`)
+
+// parseEvidence reads the lines "EVIDENCE <n>: …" directly above the result
+// line of output (ParseResult's), for criteria 1 to n: the last one of a
+// number counts. Any other text ends the block, so a line quoted earlier in
+// the answer or printed by a tool is not read.
+func parseEvidence(output string, n int) []Evidence {
+	if n == 0 {
+		return nil
+	}
+	lines := outputLinesOf(output)
+	at, _ := resultAt(lines)
+	var out []Evidence
+	for i := at - 1; i >= 0; i-- {
+		line := strings.Trim(lines[i], "*` \t")
+		if line == "" {
+			continue
+		}
+		m := evidenceLine.FindStringSubmatch(strings.TrimLeft(line, "-+*` \t"))
+		if m == nil {
+			break
+		}
+		c, _ := strconv.Atoi(m[1])
+		ev, ok := readEvidence(m[2])
+		if !ok || c < 1 || c > n || slices.ContainsFunc(out, func(e Evidence) bool { return e.Criterion == c }) {
+			continue
+		}
+		ev.Criterion = c
+		out = append(out, ev)
+	}
+	slices.SortFunc(out, func(a, b Evidence) int { return cmp.Compare(a.Criterion, b.Criterion) })
+	return out
+}
+
+// readEvidence reads what stands after the number. A line that does not
+// start with one of the three words is a claim.
+func readEvidence(s string) (Evidence, bool) {
+	s = cli.Cut(oneLine(textsafe.Plain(s)), maxEvidence)
+	word, rest, _ := strings.Cut(s, " ")
+	switch kind := strings.ToLower(strings.TrimSuffix(word, ":")); kind {
+	case evidenceStep, evidenceFile:
+		if rest = strings.Trim(rest, "\"'*` "); rest != "" {
+			return Evidence{Kind: kind, Text: rest}, true
+		}
+	case evidenceClaim:
+		s = strings.TrimSpace(rest)
+	}
+	return Evidence{Kind: evidenceClaim, Text: s}, s != ""
+}
+
+// ---- asking for it ----
+
+// lastGate is the index of the run's last gate, -1 when it has none.
+func (r Run) lastGate() int {
+	for i := len(r.Steps) - 1; i >= 0; i-- {
+		if r.Steps[i].Kind == KindGate {
+			return i
+		}
+	}
+	return -1
+}
+
+// asksEvidence reports whether step m is asked for evidence: an agent step
+// of a run with criteria, before a gate that shows it.
+func (r Run) asksEvidence(m int) bool {
+	return len(r.Criteria) > 0 && m >= 0 && m < r.lastGate() && r.Steps[m].Kind == KindAgent
+}
+
+// evidenceReminder is added to the messages that ask a chat to end its step
+// properly (nudgeText, continueMessage).
+func evidenceReminder(r Run, m int) string {
+	if !r.asksEvidence(m) {
+		return ""
+	}
+	return " Directly above that line, write your EVIDENCE lines, one for each acceptance criterion you worked on."
+}
+
+// criteriaBlock tells the agent of step m the criteria, what can be evidence
+// and how to report it; "" when the step is not asked.
+func criteriaBlock(r Run, m int) string {
+	if !r.asksEvidence(m) {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(promptCriteria + "\n")
+	b.WriteString("A person approves this work against these criteria:\n")
+	for i, c := range r.Criteria {
+		fmt.Fprintf(&b, "%d. %s\n", i+1, textsafe.FenceSafe(c))
+	}
+	b.WriteString("For each criterion you worked on in this step, write one line directly above the RESULT line, with no other text in between, that says what shows it is met:\n")
+	var scripts, files []string
+	for _, s := range r.Steps[:r.lastGate()] {
+		if s.Kind == KindScript {
+			scripts = append(scripts, s.ID)
+			files = append(files, s.Artifacts...)
+		}
+	}
+	if len(scripts) > 0 {
+		b.WriteString("- \"EVIDENCE <number>: step <id>\" names a script step of this workflow that fails when the criterion is not met. It may run after your step. The script steps: " + strings.Join(scripts, ", ") + "\n")
+	}
+	if len(files) > 0 {
+		b.WriteString("- \"EVIDENCE <number>: file <path>\" names a file such a step writes that shows it. The files: " + textsafe.FenceSafe(strings.Join(files, ", ")) + "\n")
+	}
+	b.WriteString("- \"EVIDENCE <number>: claim <one line>\" is anything else, in your own words. It is shown to the person as your claim, not as proof.\n")
+	if len(scripts) > 0 {
+		b.WriteString("Flint checks steps and files itself. Name one only when it really shows the criterion, else write a claim. ")
+	}
+	b.WriteString("Leave out the criteria you did not work on.\n")
+	return b.String()
+}
+
+// ---- what it is worth ----
+
+// GateEvidence is one criterion at a gate.
+type GateEvidence struct {
+	// Criterion is its number, from 1, and Text what it says.
+	Criterion int    `json:"criterion"`
+	Text      string `json:"text"`
+	// State is missing, stale (out of date), claimed or checked, and Detail
+	// why, in Flint's words.
+	State  string `json:"state"`
+	Detail string `json:"detail"`
+	// Claim is what the agent said, in its words ("" when it named a step
+	// or a file), and By the title of the step that reported ("": none).
+	Claim string `json:"claim"`
+	By    string `json:"by"`
+	// Index is the step the evidence is in (-1: none), Path the file.
+	Index int    `json:"index"`
+	Step  string `json:"step"`
+	Path  string `json:"path"`
+	// Task is the agent task whose changes to read instead.
+	Task string `json:"task"`
+}
+
+// evidenceRows is every criterion of a run that waits at a gate, those that
+// need the person first. read reads the code of step m's worktree against a
+// commit.
+func evidenceRows(r Run, read func(m int, base string) (codeRead, error)) []GateEvidence {
+	out := make([]GateEvidence, 0, len(r.Criteria))
+	for i, text := range r.Criteria {
+		g := GateEvidence{Criterion: i + 1, Text: text, Index: -1, Task: r.Task}
+		by, ev, ok := r.reported(i + 1)
+		if !ok {
+			g.State, g.Detail = EvidenceMissing, "No step said what shows this."
+			out = append(out, g)
+			continue
+		}
+		g.By = cli.Cut(r.title(by), gateName)
+		if ev.Kind == evidenceClaim {
+			g.State, g.Claim, g.Detail = EvidenceClaimed, ev.Text, "Flint checked nothing."
+			g.show(r, by)
+		} else {
+			g.judge(r, ev, read)
+		}
+		out = append(out, g)
+	}
+	slices.SortStableFunc(out, func(a, b GateEvidence) int {
+		return cmp.Compare(slices.Index(evidenceStates, a.State), slices.Index(evidenceStates, b.State))
+	})
+	return out
+}
+
+// reported is the evidence of the last agent step before the gate that
+// passed by itself and reported on criterion n, and that step's index.
+func (r Run) reported(n int) (int, Evidence, bool) {
+	for i := min(r.Current, len(r.Steps)) - 1; i >= 0; i-- {
+		if r.Steps[i].Kind != KindAgent || r.stepOutcome(r.Steps[i].ID) != OutcomePassed {
+			continue
+		}
+		for _, ev := range r.Records[i].Evidence {
+			if ev.Criterion == n {
+				return i, ev, true
+			}
+		}
+	}
+	return -1, Evidence{}, false
+}
+
+// show makes step m the one the row leads to.
+func (g *GateEvidence) show(r Run, m int) { g.Index, g.Step = m, r.Steps[m].ID }
+
+// judge decides the row of a step or a file an agent named, from what Flint
+// recorded of it. Only its last line says checked.
+func (g *GateEvidence) judge(r Run, ev Evidence, read func(int, string) (codeRead, error)) {
+	// Every reason names the step that chose the evidence: whether it fits
+	// the criterion is that step's word, whatever its state.
+	set := func(state, format string, a ...any) {
+		g.State, g.Detail = state, cli.Cut(fmt.Sprintf(format, a...), gateNote+gateName)+" Chosen by "+g.By+"."
+	}
+	unknown := func(format string, a ...any) {
+		g.State, g.Detail = EvidenceMissing, cli.Cut(g.By+" names "+fmt.Sprintf(format, a...), gateNote+gateName)
+	}
+	m := r.namedStep(ev)
+	if m < 0 {
+		what := "a step of this run"
+		if ev.Kind == evidenceFile {
+			what = "a file a step of this run leaves"
+		}
+		unknown("%q, which is not %s.", ev.Text, what)
+		return
+	}
+	g.show(r, m)
+	g.Task = r.workTask(m)
+	step, rec := r.Steps[m], r.Records[m]
+	title := cli.Cut(step.Title, gateName)
+	switch outcome := r.stepOutcome(step.ID); {
+	case step.Kind == KindGate:
+		unknown("%s, which is an approval.", title)
+		return
+	case m >= r.Current:
+		unknown("%s, which runs after this approval.", title)
+		return
+	case outcome == OutcomeContinued:
+		set(EvidenceMissing, "%s failed, and the run was continued past it.", title)
+		return
+	case outcome == OutcomeSkipped:
+		set(EvidenceMissing, "%s did not run: its condition did not hold.", title)
+		return
+	case outcome != OutcomePassed:
+		set(EvidenceMissing, "%s has not run.", title)
+		return
+	case step.Kind != KindScript && ev.Kind == evidenceFile:
+		g.Path = namedFile(ev.Text)
+		set(EvidenceClaimed, "%s was left by %s, an agent. Flint checked nothing in it.", g.Path, title)
+		return
+	case step.Kind != KindScript:
+		set(EvidenceClaimed, "%s is an agent's step. Flint checked nothing.", title)
+		return
+	}
+	if ev.Kind == evidenceFile {
+		g.Path = namedFile(ev.Text)
+		i := slices.IndexFunc(rec.Artifacts, func(a Artifact) bool { return a.Path == g.Path })
+		if i < 0 || !rec.Artifacts[i].Written {
+			set(EvidenceClaimed, "%s was not written by %s: it was there before.", g.Path, title)
+			return
+		}
+		if !rec.Artifacts[i].Kept {
+			set(EvidenceClaimed, "Flint kept no copy of %s.", g.Path)
+			return
+		}
+	}
+	if why := staleCode(rec.Code, func(base string) (codeRead, error) { return read(m, base) }); why != "" {
+		set(EvidenceStale, "%s passed, but %s.", title, why)
+		return
+	}
+	in := ""
+	if repo := r.workRepo(m); repo != "" {
+		in = " in " + repo
+	}
+	if g.Path != "" {
+		set(EvidenceChecked, "%s wrote %s and passed on the code as it is now%s.", title, g.Path, in)
+		return
+	}
+	set(EvidenceChecked, "%s passed on the code as it is now%s.", title, in)
+}
+
+// staleCode says why the code a script ran on is not known to be the code
+// that would be merged now; "" when it is.
+func staleCode(ran *CodeState, read func(base string) (codeRead, error)) string {
+	switch {
+	case ran == nil:
+		return "Flint did not record which code it ran on"
+	case ran.Sum == "":
+		return cmp.Or(ran.Note, "Flint did not record which code it ran on")
+	}
+	now, err := read(ran.Base)
+	switch {
+	case err != nil:
+		return codeNote("Flint could not compare the code: " + err.Error())
+	case now.base != ran.Base || now.sum() != ran.Sum:
+		return "the code changed since"
+	case len(now.uncommitted) > 0:
+		return "not all of the code it ran on is committed: " + someNames(now.uncommitted)
+	}
+	return ""
+}
+
+// namedStep is the index of the step ev names, by id or title, or of the
+// step that leaves the file it names: a script step before an agent's, a
+// later one before an earlier one, one before the gate before any other.
+// -1 when there is none.
+func (r Run) namedStep(ev Evidence) int {
+	if ev.Kind == evidenceStep {
+		for _, id := range []string{ev.Text, agenttask.Slug(ev.Text)} {
+			if i := slices.IndexFunc(r.Steps, func(s Step) bool { return s.ID == id }); i >= 0 {
+				return i
+			}
+		}
+		return -1
+	}
+	best, rank := -1, -1
+	for i, s := range r.Steps {
+		if !slices.Contains(s.Artifacts, namedFile(ev.Text)) {
+			continue
+		}
+		k := 0
+		if i < r.Current {
+			k += 2
+		}
+		if s.Kind == KindScript {
+			k++
+		}
+		if k >= rank {
+			best, rank = i, k
+		}
+	}
+	return best
+}
+
+// namedFile is the path an agent named, as artifacts are written.
+func namedFile(p string) string { return path.Clean(strings.TrimPrefix(p, "./")) }
+
+// evidence is the criteria of a run that waits at a gate. It reads each
+// repository's code once per commit the scripts ran on.
+func (a *API) evidence(ctx context.Context, r Run) []GateEvidence {
+	type key struct{ task, base string }
+	type result struct {
+		code codeRead
+		err  error
+	}
+	reads := map[key]result{}
+	return evidenceRows(r, func(m int, base string) (codeRead, error) {
+		k := key{r.workTask(m), base}
+		got, ok := reads[k]
+		if !ok {
+			got.code, got.err = a.engine.readCode(ctx, r, m, base)
+			reads[k] = got
+		}
+		return got.code, got.err
+	})
+}

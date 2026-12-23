@@ -8,6 +8,7 @@ import * as AgentDefsAPI from "./agentdefsapi.js";
 import * as AlertsAPI from "./alertsapi.js";
 import * as AppAPI from "./appapi.js";
 import * as CompletionsAPI from "./completionsapi.js";
+import * as CoverageAPI from "./coverageapi.js";
 import * as DebugAPI from "./debugapi.js";
 import * as DiagnosticsAPI from "./diagnosticsapi.js";
 import * as DiffAPI from "./diffapi.js";
@@ -39,6 +40,7 @@ export {
     AlertsAPI,
     AppAPI,
     CompletionsAPI,
+    CoverageAPI,
     DebugAPI,
     DiagnosticsAPI,
     DiffAPI,
@@ -79,6 +81,7 @@ export {
     ChatContextSnippet,
     Collected,
     ComparedTask,
+    CoverageSummary,
     DebugTools,
     DefinedAgent,
     DroppedPath,

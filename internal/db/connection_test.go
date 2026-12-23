@@ -2,11 +2,27 @@ package db
 
 import (
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
+
+var sqlitePath = func() string {
+	path, _ := filepath.Abs("app.db")
+	return path
+}()
+
+func TestSQLitePathInHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	c := Connection{Driver: SQLite, Path: "~/data/app.db"}.Normalized()
+	if c.Path != filepath.Join(home, "data", "app.db") || c.Validate() != nil {
+		t.Errorf("path = %q, %v", c.Path, c.Validate())
+	}
+}
 
 func TestConnectionNormalized(t *testing.T) {
 	tests := []struct {
@@ -45,9 +61,19 @@ func TestConnectionNormalized(t *testing.T) {
 			want: Connection{Driver: Postgres, Host: "h", Port: 6543, Name: "x"},
 		},
 		{
+			name: "mysql default port, no path",
+			in:   Connection{Driver: MySQL, Host: "h", Name: "x", Path: "/left/from/sqlite.db"},
+			want: Connection{Driver: MySQL, Host: "h", Port: 3306, Name: "x"},
+		},
+		{
+			name: "sqlite keeps the file only",
+			in:   Connection{ID: "1", Driver: SQLite, Path: " " + sqlitePath + " ", Host: "h", Port: 5432, User: "u", Database: "d", TLS: true, ReadOnly: true},
+			want: Connection{ID: "1", Driver: SQLite, Path: sqlitePath, Name: "app.db", ReadOnly: true},
+		},
+		{
 			name: "unknown driver has no default port",
-			in:   Connection{Driver: "mysql", Host: "h", Name: "x"},
-			want: Connection{Driver: "mysql", Host: "h", Port: 0, Name: "x"},
+			in:   Connection{Driver: "oracle", Host: "h", Name: "x"},
+			want: Connection{Driver: "oracle", Host: "h", Port: 0, Name: "x"},
 		},
 	}
 	for _, tt := range tests {
@@ -75,6 +101,10 @@ func TestConnectionValidate(t *testing.T) {
 		{"port negative", func(c Connection) Connection { c.Port = -1; return c }, "invalid port"},
 		{"port too big", func(c Connection) Connection { c.Port = 65536; return c }, "invalid port 65536"},
 		{"no user", func(c Connection) Connection { c.User = ""; return c }, "user is required"},
+		{"valid mysql", func(c Connection) Connection { c.Driver = MySQL; return c }, ""},
+		{"sqlite needs a file, no server", func(Connection) Connection { return Connection{Driver: SQLite, Path: sqlitePath} }, ""},
+		{"sqlite without a file", func(Connection) Connection { return Connection{Driver: SQLite} }, "full path"},
+		{"sqlite relative path", func(Connection) Connection { return Connection{Driver: SQLite, Path: "app.db"} }, "full path"},
 		{"no database is fine", func(c Connection) Connection { c.Database = ""; return c }, ""},
 	}
 	for _, tt := range tests {
@@ -102,6 +132,8 @@ func TestConnectionDefaultDatabase(t *testing.T) {
 		{"postgres profile database", Connection{Driver: Postgres, Database: "app"}, "app"},
 		{"postgres without database uses maintenance db", Connection{Driver: Postgres}, "postgres"},
 		{"clickhouse without database leaves it to the server", Connection{Driver: ClickHouse}, ""},
+		{"mysql without database selects none", Connection{Driver: MySQL}, ""},
+		{"sqlite has the one", Connection{Driver: SQLite}, "main"},
 		{"clickhouse profile database", Connection{Driver: ClickHouse, Database: "logs"}, "logs"},
 	}
 	for _, tt := range tests {

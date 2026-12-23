@@ -1,5 +1,5 @@
 ---
-description: Reproduce the bug, fix it, have it reviewed, then approve
+description: Reproduce the bug, fix it, test it, have it reviewed, then approve
 ---
 
 ## Reproduce
@@ -13,6 +13,13 @@ Write a test that fails because of the bug, and run it to see it fail. If a test
 model: balanced
 
 Fix the bug the first step found, with the smallest change that does it. Run the new test and the tests around it, and make sure they pass. Do not clean up or change other things. Commit your work.
+
+## Test
+type: script
+run: test
+on-fail: Fix
+
+The project's tests, run by Flint on what the agent wrote.
 
 ## Review
 type: review

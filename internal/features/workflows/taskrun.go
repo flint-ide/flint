@@ -47,6 +47,9 @@ type checkedRun struct {
 	root, dir, desc, agent string
 	workflow               Workflow
 	steps                  []Step
+	// left says which steps of a built-in the run goes without
+	// (fitBuiltins).
+	left string
 	// checkout is the repository the run's task branches from (Run.Dir).
 	checkout string
 	// repos are the run's repositories, the first being dir's; empty for a
@@ -102,6 +105,13 @@ func (a *API) checkRun(req runRequest) (checkedRun, error) {
 	if err != nil {
 		return checkedRun{}, err
 	}
+	rctx, rcancel := a.ctx(requestTimeout)
+	repo, err := a.host.Repository(rctx, dir)
+	rcancel()
+	if err != nil {
+		return checkedRun{}, fmt.Errorf("%s is not in a git repository: %w", dir, err)
+	}
+	steps, left := a.fitBuiltins(repo.Root, steps)
 	// Script steps that would be sandboxed where there is no sandbox to ask
 	// for, and the user has not allowed them without one: refused as a
 	// whole, before a run exists, with the way to allow them (Windows).
@@ -130,13 +140,7 @@ func (a *API) checkRun(req runRequest) (checkedRun, error) {
 	if err := a.checkModels(steps, agent); err != nil {
 		return checkedRun{}, err
 	}
-	rctx, rcancel := a.ctx(requestTimeout)
-	repo, err := a.host.Repository(rctx, dir)
-	rcancel()
-	if err != nil {
-		return checkedRun{}, fmt.Errorf("%s is not in a git repository: %w", dir, err)
-	}
-	c := checkedRun{req: req, root: root, dir: dir, desc: desc, agent: agent, workflow: w, steps: steps, checkout: repo.Root}
+	c := checkedRun{req: req, root: root, dir: dir, desc: desc, agent: agent, workflow: w, steps: steps, left: left, checkout: repo.Root}
 	if len(req.names) > 0 && len(req.names) != len(extra)+1 {
 		return checkedRun{}, errors.New("a repository name for every folder, or none")
 	}
@@ -232,7 +236,11 @@ func (a *API) planRun(req runRequest) (checkedRun, string, error) {
 	if req.by != "" {
 		r.Log[len(r.Log)-1].Text = req.by // NewRun's own, fresh slice
 	}
-	e.add(r.Started(now))
+	r = r.Started(now)
+	if c.left != "" {
+		r = r.clone().logged(now, 0, c.left)
+	}
+	e.add(r)
 	return c, id, nil
 }
 

@@ -34,6 +34,10 @@ func openSession(ctx context.Context, c Connection, password string) (session, e
 		return openPostgres(ctx, c, password)
 	case ClickHouse:
 		return openClickHouse(ctx, c, password)
+	case SQLite:
+		return openSQLite(c)
+	case MySQL:
+		return openMySQL(c, password)
 	}
 	return nil, fmt.Errorf("unsupported driver %q", c.Driver)
 }
@@ -51,7 +55,7 @@ func firstKeyword(sql string) string {
 	for {
 		s = strings.TrimLeftFunc(s, func(r rune) bool { return unicode.IsSpace(r) || r == '(' })
 		switch {
-		case strings.HasPrefix(s, "--"):
+		case strings.HasPrefix(s, "--"), strings.HasPrefix(s, "#"): // "#": MySQL and ClickHouse
 			if i := strings.IndexByte(s, '\n'); i >= 0 {
 				s = s[i+1:]
 				continue

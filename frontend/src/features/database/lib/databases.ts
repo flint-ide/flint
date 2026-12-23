@@ -1,4 +1,5 @@
 import type { Connection, DatabaseInfo, Table } from '../../../api/backend'
+import { driverInfo } from './drivers'
 
 /** The parts of a connection that pick its default database. */
 type ConnectionRef = { driver: string; database: string }
@@ -6,10 +7,10 @@ type ConnectionRef = { driver: string; database: string }
 /**
  * Display name of a connection's default database until the server says otherwise: the
  * profile's, else "postgres" (what Go opens) or "default" (ClickHouse leaves it to the server).
+ * "" for MySQL, where nothing is selected until the user picks a database.
  */
 export function defaultDatabase(conn: ConnectionRef): string {
-  if (conn.database) return conn.database
-  return conn.driver === 'clickhouse' ? 'default' : 'postgres'
+  return conn.database || driverInfo(conn.driver).database
 }
 
 /**
@@ -52,17 +53,40 @@ const RESERVED = new Set(
   ).split(' '),
 )
 
+/** More words MySQL, MariaDB or SQLite reserve; Postgres and ClickHouse take them bare. */
+const RESERVED_ELSEWHERE = new Set(
+  (
+    'accessible add alter asensitive autoincrement before begin bigint blob by call cascade change char character commit condition continue convert ' +
+    'database day_hour day_microsecond day_minute day_second delayed delete_domain_id deterministic do_domain_ids dual float4 float8 grouping ' +
+    'hour_microsecond hour_minute hour_second ignore_domain_ids inout insensitive int1 int2 int3 int4 int8 io_before_gtids master_bind ' +
+    'master_demote_to_replica master_demote_to_slave master_ssl_verify_server_cert middleint minute_microsecond minute_second ' +
+    'no_write_to_binlog optimizer_costs page_checksum parse_vcol_expr portion raise read_write ref_system_id second_microsecond ' +
+    'sql_big_result sql_buffer_result sql_cache sql_calc_found_rows sql_no_cache sql_small_result sqlstate sqlwarning ssl ' +
+    'stats_auto_recalc stats_persistent stats_sample_pages varcharacter ' +
+    'cube cume_dist cursor databases dec decimal declare delete dense_rank describe distinctrow div double drop each elseif empty enclosed ' +
+    'escape escaped exists exit explain first_value float force fulltext function generated get glob groups high_priority if ignore index ' +
+    'infile insert int integer interval io_after_gtids iterate json_table key keys kill lag last_value lead leave linear lines load lock ' +
+    'long longblob longtext loop low_priority match maxvalue mediumblob mediumint mediumtext mod modifies nothing nth_value ntile numeric ' +
+    'of optimize option optionally out outfile over partition percent_rank precision procedure purge range rank read reads real recursive ' +
+    'regexp release rename repeat replace require resignal restrict return revoke rlike rollback row row_number rows savepoint schema ' +
+    'schemas sensitive separator set show signal smallint spatial specific sql sqlexception starting stored straight_join system ' +
+    'terminated tinyblob tinyint tinytext transaction trigger undo unlock unsigned update usage use utc_date utc_time ' +
+    'utc_timestamp values varbinary varchar varying virtual while without write xor year_month zerofill'
+  ).split(' '),
+)
+
 /**
  * An identifier ready to paste into SQL: bare when it's plain lowercase, else quoted with the
- * dialect's quote (backtick for ClickHouse, double quote for Postgres), the quote doubled inside.
+ * dialect's quote (backtick for ClickHouse and MySQL, double quote otherwise), the quote doubled inside.
  */
 export function quoteIdent(driver: string, name: string): string {
-  if (/^[a-z_][a-z0-9_]*$/.test(name) && !RESERVED.has(name)) return name
-  const q = driver === 'clickhouse' ? '`' : '"'
+  const reserved = RESERVED.has(name) || ((driver === 'mysql' || driver === 'sqlite') && RESERVED_ELSEWHERE.has(name))
+  if (/^[a-z_][a-z0-9_]*$/.test(name) && !reserved) return name
+  const q = driver === 'clickhouse' || driver === 'mysql' ? '`' : '"'
   return `${q}${name.replaceAll(q, q + q)}${q}`
 }
 
-/** "schema.table", each part quoted as needed (ClickHouse's schema is the database). */
+/** "schema.table", each part quoted as needed (outside Postgres the schema is the database). */
 export function qualifiedTable(driver: string, t: Pick<Table, 'schema' | 'name'>): string {
   return `${quoteIdent(driver, t.schema)}.${quoteIdent(driver, t.name)}`
 }
@@ -77,9 +101,9 @@ export function countQuery(driver: string, t: Pick<Table, 'schema' | 'name'>): s
   return `SELECT count(*)\nFROM ${qualifiedTable(driver, t)};\n`
 }
 
-/** A password-less URL of the connection, e.g. postgresql://app@db:5432/shop, for psql or clickhouse-client. */
+/** A password-less URL of the connection, e.g. postgresql://app@db:5432/shop, for psql, mysqlsh or clickhouse-client. */
 export function connectionUrl(conn: ConnectionRef & Pick<Connection, 'host' | 'port' | 'user'>): string {
-  const scheme = conn.driver === 'clickhouse' ? 'clickhouse' : 'postgresql'
+  const scheme = conn.driver === 'postgres' ? 'postgresql' : conn.driver
   const user = conn.user ? `${encodeURIComponent(conn.user)}@` : ''
   return `${scheme}://${user}${conn.host}:${conn.port}/${encodeURIComponent(defaultDatabase(conn))}`
 }

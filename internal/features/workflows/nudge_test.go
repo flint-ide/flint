@@ -16,7 +16,7 @@ func (f *fixture) endTurn(id string, i int, output string, nudges int) Run {
 	chat := f.chatOf(id, i)
 	f.h.SetChatOutput(chat, output)
 	f.h.FinishChat(chat, feature.ChatResult{State: agenttask.Finished})
-	return f.waitFor(id, "step "+strconv(i)+" asked again or ended", func(r Run) bool {
+	return f.waitFor(id, "step "+digit(i)+" asked again or ended", func(r Run) bool {
 		return r.Records[i].Nudges == nudges || r.Records[i].State != StepRunning
 	})
 }

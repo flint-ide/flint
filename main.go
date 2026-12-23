@@ -78,6 +78,7 @@ func main() {
 			application.NewService(&RunAPI{app: flint}),
 			application.NewService(&DebugAPI{app: flint}),
 			application.NewService(&ProfileAPI{app: flint}),
+			application.NewService(&CoverageAPI{app: flint, git: gitAPI}),
 			application.NewService(&AppAPI{app: flint}),
 			application.NewService(&SessionAPI{app: flint}),
 			application.NewService(gitAPI),

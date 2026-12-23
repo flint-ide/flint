@@ -436,7 +436,7 @@ func NewItemFileWith(title, workflow string) ([]byte, error) {
 		line +
 		"---\n" +
 		"What to do.\n\n" +
-		"Done when:\n" +
+		"## Acceptance criteria\n" +
 		"- \n"), nil
 }
 

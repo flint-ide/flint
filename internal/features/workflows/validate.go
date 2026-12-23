@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"flint/internal/agenttask"
 )
@@ -38,6 +39,8 @@ var (
 	stepID = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	// sha256Hex is an artifact's hash.
 	sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	// commitHex is a commit's full hash.
+	commitHex = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
 	// runStates and stepStates are the states a run and a record may have.
 	runStates  = []string{StateRunning, StateWaiting, StateFailed, StatePaused, StateDone, StateStopped}
 	stepStates = []string{StepPending, StepRunning, StepDone, StepFailed}
@@ -90,6 +93,11 @@ func validRun(r Run) error {
 			bad("%s over %d bytes", t.what, t.max)
 		}
 	}
+	if len(r.Criteria) > MaxCriteria || r.CriteriaCut < 0 || slices.ContainsFunc(r.Criteria, func(c string) bool {
+		return c == "" || !storedLine(c, MaxCriterion)
+	}) {
+		bad("invalid criteria")
+	}
 	if r.Hold != nil && (len(r.Hold.Reason) > maxStoredLogText || r.Hold.Kind != LimitBudget && r.Hold.Kind != LimitAgent) {
 		bad("invalid hold")
 	}
@@ -98,6 +106,9 @@ func validRun(r Run) error {
 			bad("step %d: %v", i+1, err)
 		}
 		if err := validRecord(r.Records[i]); err != nil {
+			bad("record %d: %v", i+1, err)
+		}
+		if err := validEvidence(r, i); err != nil {
 			bad("record %d: %v", i+1, err)
 		}
 	}
@@ -157,6 +168,40 @@ func validRunKeys(r Run) error {
 		}
 	}
 	return nil
+}
+
+// validEvidence checks what record i holds for the run's criteria: evidence
+// on an agent step only, each for one of the criteria, and the state of the
+// code on a script step only.
+func validEvidence(r Run, i int) error {
+	kind, rec := r.Steps[i].Kind, r.Records[i]
+	if len(rec.Evidence) > 0 && kind != KindAgent || len(rec.Evidence) > len(r.Criteria) {
+		return errors.New("unexpected evidence")
+	}
+	for _, ev := range rec.Evidence {
+		if ev.Criterion < 1 || ev.Criterion > len(r.Criteria) || ev.Text == "" || !storedLine(ev.Text, maxEvidence) ||
+			ev.Kind != evidenceStep && ev.Kind != evidenceFile && ev.Kind != evidenceClaim {
+			return errors.New("invalid evidence")
+		}
+	}
+	c := rec.Code
+	switch {
+	case c == nil:
+		return nil
+	case kind != KindScript:
+		return errors.New("unexpected code state")
+	case c.Sum == "" && c.Base == "" && storedLine(c.Note, maxCodeNote):
+		return nil
+	case !sha256Hex.MatchString(c.Sum) || !commitHex.MatchString(c.Base) || c.Note != "":
+		return errors.New("invalid code state")
+	}
+	return nil
+}
+
+// storedLine reports whether s is one line of at most max characters
+// without hidden ones.
+func storedLine(s string, max int) bool {
+	return utf8.RuneCountInString(s) <= max && !hasHidden(s) && !strings.ContainsAny(s, "\r\n")
 }
 
 // validStep checks a stored step: a known kind, an id and a title of their

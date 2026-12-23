@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <!-- The page an extension's webview frame loads (docs/design/extensions.md, "Webviews").
+         A frame given the document as srcdoc inherits index.html's policy, which runs no
+         inline script; a page with a URL has only its own. The policy is WEBVIEW_CSP of
+         src/features/extensions/webviewBridge.ts (a test compares them). -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+    <script>
+        // Waits for the document from Flint and becomes it. Only inside a sandboxed frame:
+        // with Flint's own origin (no sandbox) an extension's code must never run.
+        (function () {
+            if (window.origin !== 'null' || window.parent === window) return
+            window.addEventListener('message', function load(e) {
+                var m = e.data
+                // location keeps the page's URL in a sandbox: the parent must be Flint's own page.
+                if (e.source !== window.parent || e.origin !== location.origin || !m || m.flint !== 1 || m.type !== 'document' || typeof m.html !== 'string') return
+                window.removeEventListener('message', load)
+                document.open()
+                document.write(m.html)
+                document.close()
+            })
+        })()
+    </script>
+</head>
+<body></body>
+</html>

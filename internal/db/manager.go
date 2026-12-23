@@ -23,7 +23,7 @@ var ErrReadOnly = errors.New("connection is read-only: only SELECT-like statemen
 // sessionKey identifies one pool: a connection profile pointed at one database of its server.
 type sessionKey struct {
 	connID   string
-	database string // resolved by keyFor; "" only for ClickHouse's server-side default
+	database string // resolved by keyFor; "" for a server-side default (ClickHouse) or none (MySQL)
 }
 
 func keyFor(conn Connection, database string) sessionKey {
@@ -101,7 +101,8 @@ func (m *Manager) Query(ctx context.Context, connID, database, queryID, sql stri
 }
 
 func (m *Manager) query(ctx context.Context, conn Connection, database, queryID, sql string, limit int) (*QueryResult, error) {
-	// Postgres enforces read-only server-side; ClickHouse needs a client-side guard.
+	// The other engines enforce read-only themselves (MySQL with its own guard in front);
+	// ClickHouse needs a client-side guard.
 	if conn.ReadOnly && conn.Driver == ClickHouse && !isReadStatement(sql) {
 		return nil, ErrReadOnly
 	}

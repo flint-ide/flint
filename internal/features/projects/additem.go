@@ -45,7 +45,7 @@ func (a *API) addTool() mcpserver.Tool {
 		InputSchema: json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{`+
 			`"project":{"type":"string","description":"The project: its folder or its name, as get_project shows them."},`+
 			`"title":{"type":"string","description":"One line, at most %d characters."},`+
-			`"text":{"type":"string","description":"What to do and how to tell it is done. Title and text together are at most %d bytes."},`+
+			`"text":{"type":"string","description":"What to do, then how to tell it is done: a section \"## Acceptance criteria\" with a list. Title and text together are at most %d bytes."},`+
 			`"priority":{"type":"string","enum":["low","normal","high"],"description":"Default: normal."},`+
 			`"agent":{"type":"string","description":"The agent that works on it (default: the user's default agent)."},`+
 			`"repos":{"type":"array","items":{"type":"string"},"maxItems":%d,"description":"Names of the project's repositories it changes (default: the folder active in Flint's window)."},`+

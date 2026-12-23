@@ -245,7 +245,7 @@ func (a *App) planFileDebug(root, path, adapter string) (debugPlan, error) {
 }
 
 // planJSTestDebug plans debugging JavaScript tests: the command a test run
-// of them would run (testrun.PlanRun), under js-debug, which attaches to
+// of them would run (testrun.PlanJSDebug), under js-debug, which attaches to
 // every Node process it starts.
 func (a *App) planJSTestDebug(root, file string, tests []string) (debugPlan, error) {
 	if err := fileInRoot(root, file); err != nil {
@@ -259,7 +259,7 @@ func (a *App) planJSTestDebug(root, file string, tests []string) (debugPlan, err
 		return debugPlan{}, err
 	}
 	shellenv.Wait()
-	plan, err := testrun.PlanRun(testrun.Request{Lang: testrun.LangJS, Dirs: []string{filepath.Dir(file)}, File: file, Tests: tests})
+	plan, err := testrun.PlanJSDebug(testrun.Request{Lang: testrun.LangJS, Dirs: []string{filepath.Dir(file)}, File: file, Tests: tests})
 	if err != nil {
 		return debugPlan{}, err
 	}

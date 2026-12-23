@@ -18,6 +18,7 @@ import { trustFolder } from '../../store/trust'
 import { loadTasks, openTask as openAgentTask, showFolder, toggleChanges, useTasks } from '../../store/agentTasks'
 import { useAgentDefs, loadAgentDefs } from '../../store/agentDefs'
 import type { ScheduleView } from '../../../bindings/flint/internal/features/workflows/models'
+import { evidenceState } from './evidence'
 import type { GateSummaryInfo } from './gate'
 import { chatButton, pullRequestsSummary, sizeText, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, needsYou, workflowForPath, workflowViewKey, workflowViewTitle, type OutputContent, type QuestionInfo, type RepoChangeInfo, type RepoInfo, type MetricsInfo, type RunCostInfo, type RunInfo, type StepInfo, type StepModelInfo, type WorkflowInfo } from './workflows'
 
@@ -521,23 +522,32 @@ export async function readRunChanges(runId: string): Promise<RepoChangeInfo[]> {
 
 /** The shortest time between two reads of a gate's summary (git in every worktree of the repository). */
 const GATE_EVERY_MS = 3000
+/** How often a summary that says "checked by Flint" is read again without an event: an edit in a worktree sends none. */
+const GATE_CHECKED_MS = 10_000
 
 /**
  * Keeps the summary of what the user approves at a run's gate read while it is shown (API.GateSummary): now, and on
  * "workflows:changed" and "tasks:changed" (a task's files or another task's overlap moved), at most every
- * GATE_EVERY_MS. onRead gets the summary, or null and why it could not be read. Returns the unsubscribe.
+ * GATE_EVERY_MS. A summary with a criterion Flint checked is also read on the window's focus and every GATE_CHECKED_MS
+ * while the window is visible: "checked" speaks of the code as it is now. onRead gets the summary, or null and why it could not be read. Returns the unsubscribe.
  */
 export function followGateSummary(runId: string, onRead: (summary: GateSummaryInfo | null, error: string) => void): () => void {
   let last = 0
   let pending: ReturnType<typeof setTimeout> | undefined
   let seq = 0
   let done = false
+  let checked = false
   const read = () => {
     pending = undefined
     last = Date.now()
     const mine = ++seq
     API.GateSummary(runId).then(
-      (s) => !done && mine === seq && onRead(s as GateSummaryInfo, ''),
+      (s) => {
+        if (done || mine !== seq) return
+        const summary = s as GateSummaryInfo
+        checked = summary.evidence.some((e) => evidenceState(e.state) === 'checked')
+        onRead(summary, '')
+      },
       (e) => !done && mine === seq && onRead(null, errorMessage(e)),
     )
   }
@@ -545,11 +555,18 @@ export function followGateSummary(runId: string, onRead: (summary: GateSummaryIn
     if (pending) return
     pending = setTimeout(read, Math.max(0, last + GATE_EVERY_MS - Date.now()))
   }
+  const recheck = () => {
+    if (checked && !document.hidden) ask()
+  }
   const offs = [EventsOn('workflows:changed', ask), EventsOn('tasks:changed', ask)]
+  const every = setInterval(recheck, GATE_CHECKED_MS)
+  window.addEventListener('focus', recheck)
   ask()
   return () => {
     done = true
     clearTimeout(pending)
+    clearInterval(every)
+    window.removeEventListener('focus', recheck)
     offs.forEach((off) => off())
   }
 }

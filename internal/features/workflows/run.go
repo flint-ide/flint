@@ -96,6 +96,11 @@ type Record struct {
 	// Outputs are the attempts of a script step whose whole output is kept
 	// (output.go), oldest first, at most maxStepOutputs.
 	Outputs []OutputFile `json:"outputs,omitempty"`
+	// Evidence is what an agent step's latest attempt said about the run's
+	// criteria (evidence.go); Code the code a script step's ran on
+	// (codestate.go).
+	Evidence []Evidence `json:"evidence,omitempty"`
+	Code     *CodeState `json:"code,omitempty"`
 	// Restarts counts how many times this attempt's chat was continued
 	// after Flint restarted (Continuing); a new attempt starts at 0.
 	Restarts int `json:"restarts,omitempty"`
@@ -164,6 +169,10 @@ type Run struct {
 	Workflow    string `json:"workflow"`
 	Title       string `json:"title"`
 	Description string `json:"description"` // the task text the user wrote
+	// Criteria are the acceptance criteria in Description as the run
+	// started (criteria.go); CriteriaCut counts those past MaxCriteria.
+	Criteria    []string `json:"criteria,omitempty"`
+	CriteriaCut int      `json:"criteriaCut,omitempty"`
 	// Task is the agent task id; Dir the checkout the run was started from;
 	// Agent the run's default agent.
 	Task  string `json:"task"`
@@ -219,6 +228,7 @@ func NewRun(id, workflow string, steps []Step, description, agent, dir string, n
 		State:   StateRunning,
 		Created: now, Updated: now,
 	}
+	r.Criteria, r.CriteriaCut = parseCriteria(description)
 	for i := range r.Records {
 		r.Records[i].State = StepPending
 	}
@@ -444,6 +454,9 @@ func (r Run) Passed(output string, now int64) Run {
 	r.Records[r.Current].ended(now)
 	r.Records[r.Current].Output = tailBytes(output, MaxOutput)
 	r.Records[r.Current].Agent, r.Records[r.Current].Holds = "", 0
+	if r.Steps[r.Current].Kind == KindAgent { // never what a script printed
+		r.Records[r.Current].Evidence = parseEvidence(output, len(r.Criteria))
+	}
 	r = r.logged(now, r.Current, "Passed: "+r.title(r.Current))
 	return r.advance(now)
 }
@@ -832,7 +845,13 @@ var resultLine = regexp.MustCompile(`(?i)^RESULT:\s*(DONE|BLOCKED|PASS|FAIL)$`)
 // "RESULT: DONE", "BLOCKED", "PASS" or "FAIL" (any case). It returns the word
 // in upper case.
 func ParseResult(output string) (string, bool) {
-	lines := strings.Split(strings.ReplaceAll(output, "\r\n", "\n"), "\n")
+	_, word := resultAt(outputLinesOf(output))
+	return word, word != ""
+}
+
+// resultAt is the index of the result line among lines and its word (-1 and
+// "" when there is none).
+func resultAt(lines []string) (int, string) {
 	seen := 0
 	for i := len(lines) - 1; i >= 0 && seen < resultLines; i-- {
 		line := strings.TrimSpace(lines[i])
@@ -841,8 +860,13 @@ func ParseResult(output string) (string, bool) {
 		}
 		seen++
 		if m := resultLine.FindStringSubmatch(strings.Trim(line, "*` \t")); m != nil {
-			return strings.ToUpper(m[1]), true
+			return i, strings.ToUpper(m[1])
 		}
 	}
-	return "", false
+	return -1, ""
+}
+
+// outputLinesOf splits what a chat printed into its lines.
+func outputLinesOf(output string) []string {
+	return strings.Split(strings.ReplaceAll(output, "\r\n", "\n"), "\n")
 }

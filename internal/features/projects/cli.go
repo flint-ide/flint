@@ -63,7 +63,7 @@ func (a *API) cliCommands() []cli.Command {
 			Path: "project add", Summary: "Add an item (status todo)", Kind: cli.Acts,
 			Flags: []cli.Flag{
 				{Name: "title", Value: "<title>", Usage: fmt.Sprintf("one line, at most %d characters", MaxTitle), Required: true, Max: 4 * MaxTitle},
-				{Name: "text", Value: "<text>", Usage: "what to do and how to tell it is done", File: true, Max: MaxDescription},
+				{Name: "text", Value: "<text>", Usage: "what to do and how to tell it is done (a \"## Acceptance criteria\" list)", File: true, Max: MaxDescription},
 				{Name: "priority", Value: "<low|normal|high>", Usage: "default: normal", Max: 16},
 				{Name: "agent", Value: "<agent>", Usage: "who works on it (default: the default agent)", Max: 200},
 				{Name: "repos", Value: "<name,…>", Usage: "the project's repositories it changes", Max: 4096},

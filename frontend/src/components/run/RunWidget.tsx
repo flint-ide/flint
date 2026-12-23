@@ -12,6 +12,7 @@ import { TabKindIcon } from '../icons/FileIcon'
 import { debugFile, debugSelected, debugTestsInFile, useDebug } from '../../store/debug'
 import { extensionDebuggerFor, extensionTestRunnerFor } from '../../lib/extensionTools'
 import { builtinDebugger, canDebugFile, DEBUGGER_LABELS, NOT_DEBUGGABLE_HINT } from '../../lib/debugFiles'
+import { coverTestsInFile, coverTestsInPackage } from '../../store/coverage'
 import { cancelProfiling, profileSelected, profileTestsInFile, profileTestsInPackage, useProfile } from '../../store/profile'
 import { Dropdown, type DropdownItem } from '../ui/Dropdown'
 import { formatKeys, keyHint } from '../../lib/commands'
@@ -107,6 +108,8 @@ export function RunWidget() {
           { label: `Debug Tests in ${testFile.split('/').pop()}`, onSelect: () => void debugTestsInFile(testFile) },
           ...(testLang(testFile) === 'go'
             ? [
+                { label: `Run Tests in ${testFile.split('/').pop()} with Coverage`, onSelect: () => void coverTestsInFile(testFile) },
+                { label: 'Run Package Tests with Coverage', onSelect: () => void coverTestsInPackage(testFile) },
                 { label: `Profile Tests in ${testFile.split('/').pop()}`, hint: 'CPU + memory', onSelect: () => void profileTestsInFile(testFile) },
                 { label: 'Profile Package Tests', onSelect: () => void profileTestsInPackage(testFile) },
               ]

@@ -8,7 +8,8 @@ import (
 )
 
 // explainer is implemented by sessions that can explain a statement. For ClickHouse
-// "analyze" selects EXPLAIN PIPELINE (nothing executes); for Postgres it runs ANALYZE.
+// "analyze" selects EXPLAIN PIPELINE (nothing executes); for Postgres and MySQL it runs
+// ANALYZE; SQLite has none.
 type explainer interface {
 	Explain(ctx context.Context, sql string, analyze bool) (*ExplainResult, error)
 }

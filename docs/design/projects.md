@@ -65,7 +65,7 @@ after: add-customer-ids
 ---
 Limit POST /checkout to 10 requests a minute per customer.
 
-Done when:
+## Acceptance criteria
 - the API answers 429 with Retry-After past the limit
 - the web client shows "Try again in a moment" on 429
 ```
@@ -84,7 +84,7 @@ Done when:
 | `labels` | Optional, comma-separated, at most 20, each at most 50 characters, none twice. Shown on rows and cards as text. Import writes an issue's labels ([project-issues.md](project-issues.md)). |
 | `issue` | Optional: the GitHub issue the item is linked to, `owner/repo#123`, of one of the project's repositories on the configured GitHub host. A malformed value or one with a provider prefix (`linear:…`) makes the file a problem ([project-issues.md](project-issues.md)). |
 | `issue-sync` | Written by Flint: the issue's state and its title's hash at the last import or refresh. Never a problem. |
-| Body | What to do and how to tell it is done. It becomes the agent task's description, so title and body together are at most 8,000 bytes of UTF-8 (`agenttask.MaxPrompt`, counted in bytes as New Agent Task counts a description). With several repositories and without `together: true`, Delegate adds a sentence naming them, which counts too. |
+| Body | What to do and how to tell it is done; a section `## Acceptance criteria` is what a workflow run shows with its evidence at a gate ([evidence.md](evidence.md)). It becomes the agent task's description, so title and body together are at most 8,000 bytes of UTF-8 (`agenttask.MaxPrompt`, counted in bytes as New Agent Task counts a description). With several repositories and without `together: true`, Delegate adds a sentence naming them, which counts too. |
 
 Title and body contain no control character other than tab and newline (NEL, U+0085, is one), no line or paragraph separator (U+2028, U+2029: a reader such as an agent or a dialog may break the line there while the panel shows one line, so a title could imitate a line of its own, such as the delimiters of the [project context](#project-context)), and no character that hides text from the person reading the item while the agent reads it: Unicode tags (U+E0000–U+E007F), bidirectional controls (U+202A–U+202E, U+2066–U+2069), zero-width space (U+200B), word joiner (U+2060) and U+FEFF (a file that starts with a byte order mark has no front matter, so no title). Zero-width joiner and non-joiner (U+200D, U+200C) are allowed: emoji and several scripts need them. The problem names the first such character ("the text contains invisible characters (U+200B)", "a control character (U+0085)", "a line or paragraph separator (U+2028)"). The same rule holds for the project's `name`, `PROJECT.md` and the goal of Plan with Agent….
 

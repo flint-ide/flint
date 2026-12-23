@@ -6,7 +6,7 @@ import { showToast } from '../../store/dialog'
 import { useEditor } from '../../store/editor'
 import { useSettings } from '../../store/settings'
 import { useExtensions } from './store'
-import { LIMITS, WEBVIEW_SANDBOX, parseFrameMessage, webviewDocument, type FrameMessage, type WebviewTheme } from './webviewBridge'
+import { LIMITS, WEBVIEW_PAGE, WEBVIEW_SANDBOX, parseFrameMessage, webviewDocument, type FrameMessage, type WebviewTheme } from './webviewBridge'
 import { subscribeWebview } from './webviewEvents'
 
 /** Theme values a webview gets besides the custom-theme colors: fonts and the edit marks. */
@@ -47,6 +47,8 @@ interface Props {
  */
 export function WebviewFrame({ ext, view, tabKey, data, active, tabId }: Props) {
   const frame = useRef<HTMLIFrameElement>(null)
+  /** The frame that got its document: writing it fires load again. */
+  const loaded = useRef<HTMLIFrameElement | null>(null)
   const [html, setHtml] = useState<string | null>(null)
   const [error, setError] = useState('')
   const info = useExtensions((s) => s.list.find((i) => i.id === ext))
@@ -140,6 +142,14 @@ export function WebviewFrame({ ext, view, tabKey, data, active, tabId }: Props) 
     return () => void API.SetWebviewVisible(ext, view, tabKey, false).catch(() => {})
   }, [ext, view, tabKey, active])
 
+  // webview.html is ready: hand it the extension's document, once per frame.
+  const onLoad = () => {
+    const el = frame.current
+    if (!el || doc === null || loaded.current === el) return
+    loaded.current = el
+    el.contentWindow?.postMessage({ flint: 1, type: 'document', html: doc }, '*')
+  }
+
   if (error) return <div className="placeholder error selectable">{error}</div>
   if (doc === null) return <div className="placeholder muted">Loading…</div>
   return (
@@ -150,7 +160,8 @@ export function WebviewFrame({ ext, view, tabKey, data, active, tabId }: Props) 
       sandbox={WEBVIEW_SANDBOX}
       allow="clipboard-write"
       referrerPolicy="no-referrer"
-      srcDoc={doc}
+      src={WEBVIEW_PAGE}
+      onLoad={onLoad}
     />
   )
 }

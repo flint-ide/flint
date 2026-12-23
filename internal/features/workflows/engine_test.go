@@ -165,7 +165,7 @@ func (f *fixture) taskChat(id, chat string) string {
 // chatOf waits for the chat of step i to be opened and returns it.
 func (f *fixture) chatOf(id string, i int) string {
 	f.t.Helper()
-	r := f.waitFor(id, "a chat for step "+strconv(i), func(r Run) bool {
+	r := f.waitFor(id, "a chat for step "+digit(i), func(r Run) bool {
 		return r.Current == i && r.Records[i].State == StepRunning && r.Records[i].Chat != ""
 	})
 	return r.Records[i].Chat
@@ -187,11 +187,34 @@ func (f *fixture) endChat(id string, i int, res feature.ChatResult, output strin
 	})
 }
 
-func strconv(i int) string { return string(rune('0' + i)) }
+func digit(i int) string { return string(rune('0' + i)) }
+
+// waitSaved waits until the engine saved its latest change: a change is seen
+// (waitFor) a moment before it is saved. When it never is, the caller reads
+// the old state and fails.
+func (f *fixture) waitSaved() {
+	deadline := time.After(10 * time.Second)
+	for {
+		f.e.saveMu.Lock()
+		f.e.mu.Lock()
+		saved := f.e.saved >= f.e.version
+		f.e.mu.Unlock()
+		f.e.saveMu.Unlock()
+		if saved {
+			return
+		}
+		select {
+		case <-f.changes:
+		case <-deadline:
+			return
+		}
+	}
+}
 
 // savedRuns decodes what the engine saved.
 func (f *fixture) savedRuns() []Run {
 	f.t.Helper()
+	f.waitSaved()
 	var runs []Run
 	if raw := f.h.State(stateRuns); raw != nil {
 		if err := json.Unmarshal(raw, &runs); err != nil {

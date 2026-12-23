@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -36,6 +37,39 @@ func Detect(root string) []Config {
 		out = out[:maxDetected]
 	}
 	return out
+}
+
+// TestName is the name that stands for the project's tests: a workflow step
+// with "run: test" works in a project that saved no such configuration.
+const TestName = "test"
+
+// DetectTest is how the project in root runs its tests, as a configuration
+// named TestName: the Makefile's target test, else package.json's script
+// test, else go test ./... of a Go module. false when it has none of them.
+func DetectTest(root string) (Config, bool) {
+	c := Config{ID: DetectedPrefix + TestName, Name: TestName}
+	switch {
+	case hasMakeTest(root):
+		c.Type, c.Target = TypeMake, "test"
+	case hasNpmTest(root):
+		c.Type, c.Script = TypeNpm, "test"
+	case goModule(filepath.Join(root, "go.mod")) != "":
+		c.Type, c.Command, c.Args = TypeCommand, "go", []string{"test", "./..."}
+	default:
+		return Config{}, false
+	}
+	return c, true
+}
+
+func hasMakeTest(root string) bool {
+	return slices.ContainsFunc(detectMake(root), func(c Config) bool { return c.Target == "test" })
+}
+
+// hasNpmTest: package.json has a script test other than the one npm init
+// writes, which only fails.
+func hasNpmTest(root string) bool {
+	line := scripts(root)["test"]
+	return line != "" && !strings.Contains(line, "no test specified")
 }
 
 // IsDetected reports whether id belongs to a detected configuration.
@@ -195,6 +229,11 @@ func detectNpm(root string) []Config {
 
 // Scripts returns the script names of dir/package.json, sorted.
 func Scripts(dir string) []string {
+	return slices.Sorted(maps.Keys(scripts(dir)))
+}
+
+// scripts are the scripts of dir/package.json, by name.
+func scripts(dir string) map[string]string {
 	data, err := os.ReadFile(filepath.Join(dir, "package.json"))
 	if err != nil {
 		return nil
@@ -205,10 +244,5 @@ func Scripts(dir string) []string {
 	if json.Unmarshal(data, &pkg) != nil {
 		return nil
 	}
-	names := make([]string, 0, len(pkg.Scripts))
-	for name := range pkg.Scripts {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	return names
+	return pkg.Scripts
 }

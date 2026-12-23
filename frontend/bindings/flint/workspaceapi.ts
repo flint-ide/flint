@@ -111,6 +111,13 @@ export function OpenFolder(path: string): $CancellablePromise<string> {
 }
 
 /**
+ * PickFile shows the native file picker. Returns "" when the user cancels.
+ */
+export function PickFile(title: string): $CancellablePromise<string> {
+    return $Call.ByID(1871665734, title);
+}
+
+/**
  * PickFolder shows the native folder picker. Returns "" when the user cancels.
  */
 export function PickFolder(): $CancellablePromise<string> {

@@ -84,6 +84,11 @@ type Step struct {
 	// ("" = the run's only one). See repos.go.
 	Repos []string `json:"repos,omitempty"`
 	Repo  string   `json:"repo,omitempty"`
+
+	// builtin: a script step of a workflow shipped with Flint, which cannot
+	// know the project (fitBuiltins). It is not stored: a run holds only
+	// the steps that fit.
+	builtin bool
 }
 
 // Source says where a workflow comes from.

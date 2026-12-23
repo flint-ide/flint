@@ -96,6 +96,7 @@ type Host struct {
 	stopped      []string
 	runResults   map[string]runScript
 	runs         []RunCall
+	onRun        map[string]func()
 	// launches answer RunLaunch, by checkout and name; sandbox answers
 	// ScriptSandbox.
 	launches map[string]feature.RunLaunch
@@ -1123,6 +1124,11 @@ func (h *Host) RunConfiguration(ctx context.Context, taskID, name string, opts f
 		call.Sandbox = &sb
 	}
 	h.runs = append(h.runs, call)
+	if fn := h.onRun[name]; fn != nil {
+		h.mu.Unlock()
+		fn()
+		h.mu.Lock()
+	}
 	if err := ctx.Err(); err != nil {
 		return feature.RunResult{}, err
 	}
@@ -1170,6 +1176,16 @@ func (h *Host) SetRunResult(name string, res feature.RunResult, err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.runResults[name] = runScript{res, err}
+}
+
+// OnRun makes fn what the configuration name does while it runs.
+func (h *Host) OnRun(name string, fn func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.onRun == nil {
+		h.onRun = map[string]func(){}
+	}
+	h.onRun[name] = fn
 }
 
 // Runs returns the RunConfiguration calls, in order.

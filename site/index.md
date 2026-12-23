@@ -48,7 +48,7 @@ See [Run, debug and test](guides/run-debug-test.md).
 
 ### Databases and APIs
 
-- PostgreSQL and ClickHouse consoles with schema browsing, query history, visual EXPLAIN and row editing.
+- PostgreSQL, MySQL/MariaDB, SQLite and ClickHouse consoles with schema browsing, query history, visual EXPLAIN and row editing (PostgreSQL).
 - An HTTP client for `.http` files with environments and variables.
 
 See [Databases](guides/databases.md) and [HTTP client](guides/http-client.md).

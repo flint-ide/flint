@@ -281,14 +281,23 @@ func flattenSQL(sql string) string {
 	return strings.Join(strings.Fields(sql), " ")
 }
 
-// passwordLiteral matches the secret of PASSWORD '…' (Postgres roles) and
-// IDENTIFIED [WITH method] BY '…' (ClickHouse users), with ” escapes inside.
-var passwordLiteral = regexp.MustCompile(`(?i)(\bPASSWORD\s+|\bIDENTIFIED\s+(?:WITH\s+\w+\s+)?BY\s+)'(?:[^']|'')*'`)
+// sqlString is a '…' or "…" literal with doubled quotes and, for MySQL, backslash escapes.
+const sqlString = `(?:'(?:[^'\\]|\\.|'')*'|'(?:[^']|'')*'|"(?:[^"\\]|\\.|"")*")`
+
+// passwordLiteral matches the secret of PASSWORD '…' (Postgres roles), IDENTIFIED [WITH
+// method] BY '…' (ClickHouse and MySQL users; MySQL also has AS, USING and quoted methods)
+// and MySQL's SET PASSWORD [FOR user] = '…'.
+var passwordLiteral = regexp.MustCompile(`(?is)(\bPASSWORD\s*\(?\s*|\bIDENTIFIED\s+(?:(?:WITH|VIA)\s+\S+\s+)?(?:BY|AS|USING)\s+|\A\s*SET\s+PASSWORD\b[^=]*=\s*)` + sqlString)
+
+// replacedPassword is the old password MySQL takes after the new one, already masked here:
+// ALTER USER … IDENTIFIED BY '***' REPLACE '…'.
+var replacedPassword = regexp.MustCompile(`(?is)('\*\*\*'\s+REPLACE\s+)` + sqlString)
 
 // redactPasswords masks password literals in role/user statements.
 func redactPasswords(sql string) string {
 	if !strings.Contains(strings.ToUpper(sql), "PASSWORD") && !strings.Contains(strings.ToUpper(sql), "IDENTIFIED") {
 		return sql
 	}
-	return passwordLiteral.ReplaceAllString(sql, "${1}'***'")
+	sql = passwordLiteral.ReplaceAllString(sql, "${1}'***'")
+	return replacedPassword.ReplaceAllString(sql, "${1}'***'")
 }

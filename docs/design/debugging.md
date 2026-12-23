@@ -13,7 +13,7 @@ Everything after the start is shared with Go: breakpoints (gutter, saved with th
 
 - **Run configurations.** A new type `python` (a script or a module, with arguments) runs with the project's interpreter and debugs with debugpy. `npm` configurations and `command` configurations whose program is `node` debug with js-debug; `command` configurations whose program is a Python interpreter debug with debugpy. The bug button (`⌃D`) and "Debug '<name>'" in the ▶ menu are enabled for these; `make` and other `command` configurations stay run-only ("This configuration can't be debugged: only Go, Python, npm and node configurations can").
 - **Debug File** (palette, file tree menu, ▶ menu) for `.py` and `.js` `.mjs` `.cjs` `.ts` `.mts` `.cts` files: a Python file runs as a script, or under pytest when it is a test file (`test_*.py`, `*_test.py`); a JavaScript or TypeScript file runs with `node <file>`. An enabled extension debugger for the file's language keeps "Debug File" for that language (as today); run configurations and the test gutter always use the built-in adapters.
-- **JavaScript tests.** ⇧-click on a gutter ▶ in a `*.test.*` / `*.spec.*` file debugs that test or file, and "Debug Tests in File" works for them: Flint runs the same command the test run would (`testrun.PlanRun`: `node --test …`, the repository's `test` script) under js-debug, which attaches to every Node process it starts. A single test is selected by name only where the run can select it (node:test's `--test-name-pattern`); jest and vitest run the whole file, as their runs do.
+- **JavaScript tests.** ⇧-click on a gutter ▶ in a `*.test.*` / `*.spec.*` file debugs that test or file, and "Debug Tests in File" works for them: Flint runs the same command the test run would (`testrun.PlanJSDebug`: `node --test …`, the project's jest or vitest, the repository's `test` script) under js-debug, which attaches to every Node process it starts. A single test is selected by name (node:test's `--test-name-pattern`, jest's and vitest's `testNamePattern`); jest and vitest run one file at a time and without time limits.
 - **Breakpoints** in the gutter and with `⌘F8` in `.py`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts` files, and in files of a language an enabled extension debugs. They are stored and restored with the session as Go's are (the session stores every path already). A session gets only the breakpoints of its adapter's file types.
 - **Exceptions.** Python and Node sessions stop on uncaught exceptions (exception filter `uncaught`), so **Fix with agent** appears as it does on a Go panic.
 - **Starting.** The console's first line says what starts: "Building and starting <name>…" for Go (unchanged), "Starting <name> with debugpy (/path/.venv/bin/python)…" or "Starting <name> with js-debug…".
@@ -144,12 +144,11 @@ Checked during implementation with debugpy 1.8.22 and js-debug-dap 1.97.1 (the `
 ## Not yet
 
 - **Python test gutter** (▶ and ⇧-click next to `def test_…`): Flint has no Python test marks or pytest runs today; debug pytest through a `python` configuration or "Debug File" on a test file.
-- **Per-test selection for jest and vitest** when debugging (they run the whole file, as their runs do).
 - **Detected Python configurations** (`manage.py`, `[project.scripts]`, `__main__.py`).
 - **Several processes at once in the UI**: a Node session follows the process that stopped last; a thread or process picker, and Python subprocesses (`subProcess: true`, debugpy's `debugpyAttach`).
 - **Attach** to a running Python or Node process (`debugpy --listen`, `node --inspect`). Debugging a run configuration on a remote machine is built: [remote-workspaces-code.md](remote-workspaces-code.md).
 - **Node's own inspector** without js-debug (Chrome DevTools Protocol), and browser debugging (`pwa-chrome`).
-- **Choosing exception breakpoints** (all raised exceptions, user-unhandled) and `justMyCode` per configuration; conditional breakpoints and logpoints in the UI (the protocol fields exist).
+- **Choosing exception breakpoints** (all raised exceptions, user-unhandled) and `justMyCode` per configuration.
 - **Tool check rows** for debugpy and js-debug (the Settings page shows what is found).
 - **Debugging from the `flint` command line** (Go has none either: a debug session is interactive), and in the headless daemon.
 - **Installing the adapters** for the user (`pip install debugpy` into the venv, downloading js-debug): Flint shows the command and the link.

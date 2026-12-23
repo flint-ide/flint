@@ -6,6 +6,11 @@ import {
   attachConsole, canFixRunExit, openRunLink, rerun, rerunFailedTests, fixFailedTestsWithAgent, fixRunExitWithAgent, runTestNode, sendRunInput, setConsoleSize, stopRun, useRun, type RunSession,
 } from '../../store/run'
 import { countTests, failedNodes, type TestNode, type TestTree } from '../../lib/runTree'
+import { coveragePercent } from '../../lib/coverage'
+import { clearCoverage, useCoverage } from '../../store/coverage'
+import { useEditor } from '../../store/editor'
+import { Dropdown } from '../ui/Dropdown'
+import { relativePath } from '../../lib/agentPrompt'
 import { findPathLinks } from '../../lib/pathLinks'
 import { registerUrlLinks } from '../../lib/terminalLinks'
 import { fitTerminal } from '../../lib/terminalFit'
@@ -66,6 +71,7 @@ export function RunView({ runKey, active }: Props) {
         )}
         {!isTests && fixExit && <FixExitButton runKey={runKey} />}
         <span className="fui-grow" />
+        {isTests && <CoverageView bases={session.bases} />}
         {isTests && <TestCountsView tree={session.tests} />}
         <RunStatus session={session} />
       </ViewToolbar>
@@ -121,6 +127,42 @@ function TestCountsView({ tree }: { tree: TestTree }) {
       <span className="muted">of {c.total}</span>
     </span>
   )
+}
+
+/** Files listed in the coverage menu, the least covered first. */
+const MAX_COVERAGE_FILES = 200
+
+/** The last run's coverage; the menu opens its files, the least covered first. */
+function CoverageView({ bases }: { bases: string[] }) {
+  const summary = useCoverage((s) => s.summary)
+  if (!summary) return null
+  return (
+    <Dropdown
+      align="end"
+      minWidth={320}
+      placeholder="Filter files…"
+      items={() => [
+        { label: 'Clear Coverage', onSelect: () => void clearCoverage() },
+        { type: 'section', label: 'Least covered files' },
+        ...(summary.files ?? []).slice(0, MAX_COVERAGE_FILES).map((f) => ({
+          key: f.path,
+          label: shortest(f.path, bases),
+          hint: `${coveragePercent(f)} of ${f.statements}`,
+          onSelect: () => useEditor.getState().openFile(f.path),
+        })),
+      ]}
+      trigger={(t) => (
+        <Button {...t} variant="ghost" size="sm" title="Statements the tests ran in the last run with coverage">
+          Coverage {coveragePercent(summary) || '–'}
+        </Button>
+      )}
+    />
+  )
+}
+
+/** path relative to the closest folder of the run that contains it. */
+function shortest(path: string, bases: string[]): string {
+  return bases.map((b) => relativePath(path, b)).reduce((a, b) => (b.length < a.length ? b : a), path)
 }
 
 // ---------- test results ----------

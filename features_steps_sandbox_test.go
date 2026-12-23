@@ -42,6 +42,11 @@ func TestSandboxedScriptFailsClosedWithoutASandbox(t *testing.T) {
 }
 
 func TestStepSandboxConfine(t *testing.T) {
+	t.Setenv("GOCACHE", "")
+	goCache := map[string]string{"darwin": "Library/Caches/go-build"}[runtime.GOOS]
+	if goCache == "" {
+		goCache = ".cache/go-build"
+	}
 	sb := &stepSandbox{
 		support:  sandbox.Support{Available: true, Mechanism: "sandbox-exec"},
 		launcher: "/opt/flint/flint",
@@ -49,7 +54,7 @@ func TestStepSandboxConfine(t *testing.T) {
 		private:  "/tmp/flint-step-1",
 		policy: sandbox.Policy{
 			GOOS: runtime.GOOS, ExtensionDir: "/home/me/code/app.worktrees/fix", ExecAny: true,
-			Write: []string{"/home/me/code/app.worktrees/fix", "/tmp/flint-step-1", "/tmp", "/home/me/.cache/go-build", "/dev/tty"},
+			Write: []string{"/home/me/code/app.worktrees/fix", "/tmp/flint-step-1", "/tmp", "/home/me/" + goCache, "/dev/tty"},
 			Notes: []string{"the folder /nope is not granted: it doesn't exist"},
 		},
 	}
@@ -81,7 +86,7 @@ func TestStepSandboxConfine(t *testing.T) {
 		t.Errorf("a relative program is not made absolute: %s", out.Steps[1].Env[0])
 	}
 	for _, part := range []string{
-		"Sandboxed (sandbox-exec, workflows.sandbox): writes only to the worktree, its temporary folder /tmp/flint-step-1, /tmp, ~/.cache/go-build; no network.",
+		"Sandboxed (sandbox-exec, workflows.sandbox): writes only to the worktree, its temporary folder /tmp/flint-step-1, /tmp, ~/" + goCache + "; no network.",
 		"sandbox: the folder /nope is not granted",
 	} {
 		if !strings.Contains(banner, part) {
@@ -476,5 +481,58 @@ func TestScriptChangesToWhatLaterStepsRunAreReported(t *testing.T) {
 				t.Errorf("the ordinary file = %q, %v", data, err)
 			}
 		})
+	}
+}
+
+// A sandboxed go test works without any setting: its build cache is in the
+// step's temporary folder, unless the user's may be written or the
+// configuration names one.
+func TestSandboxedScriptGoCache(t *testing.T) {
+	needSandbox(t)
+	useStepTempBase(t)
+	home := t.TempDir()
+	own, private := filepath.Join(home, "cache"), "/tmp/flint-step-1"
+	if err := os.Mkdir(own, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOCACHE", own)
+	for name, tc := range map[string]struct {
+		write []string
+		env   []string
+		want  []string
+	}{
+		"not writable":     {[]string{private}, nil, []string{"GOCACHE=" + private + "/go-build"}},
+		"the user's":       {[]string{private, realPath(home)}, nil, nil},
+		"a similar prefix": {[]string{realPath(home) + "/cac"}, nil, []string{"GOCACHE=" + private + "/go-build"}},
+		"configured":       {[]string{private}, []string{"GOCACHE=/x"}, nil},
+	} {
+		sb := &stepSandbox{home: home, private: private, policy: sandbox.Policy{Write: tc.write}}
+		if got := sb.goCache(tc.env); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
+	}
+
+	f := newStepFixture(t)
+	writeRunJSON(t, f.repo, `echo "cache=$GOCACHE"; mkdir -p "$GOCACHE" && echo x > "$GOCACHE/f" && echo wrote-cache`)
+	res, err := f.h.RunConfiguration(context.Background(), f.task.ID, "test", feature.RunOptions{Sandbox: &feature.Sandbox{}})
+	if err != nil || res.Code != 0 || !strings.Contains(res.Output, "wrote-cache") {
+		t.Errorf("result %+v, %v", res, err)
+	}
+}
+
+// "test" stands for the project's tests where no configuration has the name.
+func TestStepRunsTheProjectsTests(t *testing.T) {
+	f := newStepFixture(t)
+	if _, err := f.h.RunLaunch(f.repo, "test"); err == nil {
+		t.Fatal("a project without tests has a launch")
+	}
+	writeT(t, filepath.Join(f.repo, "go.mod"), "module x\n")
+	l, err := f.h.RunLaunch(f.repo, "test")
+	if err != nil || len(l.Commands) != 1 || !strings.Contains(l.CommandLine(), "go test ./...") {
+		t.Errorf("launch %+v, %v", l, err)
+	}
+	writeRunJSON(t, f.repo, "echo mine")
+	if l, err = f.h.RunLaunch(f.repo, "test"); err != nil || strings.Contains(l.CommandLine(), "go test") {
+		t.Errorf("a saved configuration does not come first: %+v, %v", l, err)
 	}
 }

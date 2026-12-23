@@ -8,7 +8,7 @@ const repo = (over: Partial<GateRepoInfo> = {}): GateRepoInfo => ({
 })
 
 const summary = (over: Partial<GateSummaryInfo> = {}): GateSummaryInfo => ({
-  gate: 'approve', repos: [repo()], reviews: [], sentBack: [], continued: [], notRun: [], artifacts: [],
+  gate: 'approve', evidence: [], criteriaCut: 0, repos: [repo()], reviews: [], sentBack: [], continued: [], notRun: [], artifacts: [],
   cost: { total: { inputTokens: 0, outputTokens: 0, costUsd: 0 } as GateSummaryInfo['cost']['total'], estimated: false, unpriced: false, partial: false },
   ...over,
 })

@@ -3,7 +3,8 @@
 // tools installed via brew/nvm/asdf wouldn't be found. Linux desktop sessions
 // usually start from a login shell, but a launcher (a .desktop file, an AppImage)
 // still misses what .bashrc / .zshrc add (nvm, asdf, ~/.local/bin), so the
-// import runs there too.
+// import runs there too. The other variables the login shell exports are kept
+// apart (Lookup), never put into Flint's own environment.
 package shellenv
 
 import (
@@ -11,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -19,6 +21,8 @@ import (
 
 const (
 	marker = "__FLINT_PATH__="
+	// envMarker is the line before the listing of the exported variables.
+	envMarker = "__FLINT_ENV__"
 	// timeout is generous: right after login the machine is busy and a .zshrc
 	// with nvm/rvm/sdkman can take several seconds; a miss leaves the app with
 	// launchd's PATH until restart.
@@ -30,6 +34,8 @@ const (
 var (
 	once sync.Once
 	done = make(chan struct{})
+	// loginEnv is what the login shell exports; written before done is closed.
+	loginEnv map[string]string
 )
 
 // Load starts resolving the PATH in the background: from the login shell on
@@ -48,7 +54,9 @@ func Load() {
 			go func() {
 				defer close(done)
 				current := os.Getenv("PATH")
-				if path := loginPath(); path != "" {
+				path, env := login()
+				loginEnv = env
+				if path != "" {
 					current = mergePaths(path, current, ":", nil)
 				}
 				// Always add the usual install locations: when the login shell
@@ -100,6 +108,23 @@ func Wait() {
 	<-done
 }
 
+// Lookup is a variable of the user's environment: Flint's own value when it has
+// one (started from a terminal), else what the login shell exports (a GUI app
+// doesn't inherit what .zshrc sets, such as KUBECONFIG). It doesn't wait: call
+// Wait first.
+func Lookup(name string) (string, bool) {
+	if v, ok := os.LookupEnv(name); ok {
+		return v, true
+	}
+	select {
+	case <-done:
+		v, ok := loginEnv[name]
+		return v, ok
+	default:
+		return "", false
+	}
+}
+
 // UserShell is the user's shell ($SHELL), else the system's default: zsh on
 // macOS, bash (or sh) on Linux. On Windows $SHELL is ignored (Git Bash sets
 // it in its own environment) and the default is PowerShell or cmd.exe.
@@ -140,12 +165,13 @@ func defaultShell(sys system) string {
 	return "/bin/sh"
 }
 
-func loginPath() string {
+// login asks the user's login shell for its PATH and its exported variables.
+func login() (string, map[string]string) {
 	shell := UserShell()
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	// -i loads .zshrc/.bashrc too, where nvm & co. usually extend PATH.
-	cmd := exec.CommandContext(ctx, shell, "-ilc", `printf '\n`+marker+`%s\n' "$PATH"`)
+	cmd := exec.CommandContext(ctx, shell, "-ilc", `printf '\n`+marker+`%s\n' "$PATH"; echo `+envMarker+`; /usr/bin/env`)
 	cmd.Stdin = nil
 	// A startup file may leave a background process (an agent, a daemon)
 	// holding stdout; Output would wait for it to exit, and with it every
@@ -153,10 +179,30 @@ func loginPath() string {
 	cmd.WaitDelay = waitDelay
 	out, err := cmd.Output()
 	if err != nil && len(out) == 0 {
-		return ""
+		return "", nil
 	}
-	return ParseMarker(string(out))
+	return ParseMarker(string(out)), parseEnv(string(out))
 }
+
+// parseEnv reads the NAME=value lines after envMarker. A value with line
+// breaks keeps its first line; the names extensions ask for hold paths.
+func parseEnv(out string) map[string]string {
+	_, list, ok := strings.Cut(out, "\n"+envMarker+"\n")
+	if !ok {
+		return nil
+	}
+	env := map[string]string{}
+	for line := range strings.SplitSeq(list, "\n") {
+		if m := envLine.FindStringSubmatch(line); m != nil {
+			if _, seen := env[m[1]]; !seen {
+				env[m[1]] = m[2]
+			}
+		}
+	}
+	return env
+}
+
+var envLine = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)=(.*)$`)
 
 // ParseMarker extracts the PATH printed after the marker, ignoring any noise that
 // shell startup files print before it.

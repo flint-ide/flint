@@ -21,7 +21,7 @@ interface Props {
 }
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-const scrollBehavior = (): ScrollBehavior => (reducedMotion() ? 'auto' : 'smooth')
+export const scrollBehavior = (): ScrollBehavior => (reducedMotion() ? 'auto' : 'smooth')
 
 /** The width of the element, kept up to date while it resizes (0 until it is measured). */
 function useWidth<T extends HTMLElement>() {

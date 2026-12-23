@@ -23,8 +23,10 @@ const (
 	entry = "src/main.tsx"
 	// bootEntry, if present, runs before the first paint (see bootOptions).
 	bootEntry = "src/boot.ts"
-	distDir   = "dist"
-	assetsDir = "assets"
+	// webviewPage is what an extension's webview frame loads, copied as it is.
+	webviewPage = "webview.html"
+	distDir     = "dist"
+	assetsDir   = "assets"
 	// WKWebView on the oldest macOS Flint supports.
 	browserTarget = "safari16"
 )
@@ -42,12 +44,13 @@ const liveReload = `<script>` + liveReloadJS + `</script>`
 
 // csp limits what the page may load and run. With Wails every script in the
 // page can call the bound Go methods, so injected markup must never execute:
-// only the app's own scripts run (no inline or eval), nothing is framed or
-// posted elsewhere. Styles may be inline (CodeMirror and xterm set them);
+// only the app's own scripts run (no inline or eval), nothing is posted
+// elsewhere, and the only frames are Flint's own pages (webview.html, which
+// has its own policy). Styles may be inline (CodeMirror and xterm set them);
 // images may come from the web (avatars, Markdown) and data:/blob: URLs.
 const csp = "default-src 'self'; script-src 'self'%s; style-src 'self' 'unsafe-inline'; " +
 	"img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'%s; " +
-	"object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+	"object-src 'none'; frame-src 'self'; base-uri 'none'; form-action 'none'"
 
 // cspTag is the policy as a <meta>; dev mode also allows the live-reload script
 // (by hash) and its event stream.
@@ -223,8 +226,10 @@ func cleanDist(root string) error {
 	if err := os.RemoveAll(filepath.Join(dist, assetsDir)); err != nil {
 		return err
 	}
-	if err := os.Remove(filepath.Join(dist, "index.html")); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	for _, page := range []string{"index.html", webviewPage} {
+		if err := os.Remove(filepath.Join(dist, page)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 	}
 	return os.MkdirAll(dist, 0o755)
 }
@@ -244,5 +249,20 @@ func writeIndex(root string, dev bool) error {
 	html := entryScript.ReplaceAllLiteral(src, []byte(tags))
 	html = bootScript.ReplaceAllLiteral(html, []byte(`<script src="./assets/boot.js"></script>`))
 	html = bytes.Replace(html, []byte("</head>"), []byte(cspTag(dev)+"\n"+`    <link rel="stylesheet" href="./assets/main.css"/>`+"\n</head>"), 1)
-	return os.WriteFile(filepath.Join(root, distDir, "index.html"), html, 0o644)
+	if err := os.WriteFile(filepath.Join(root, distDir, "index.html"), html, 0o644); err != nil {
+		return err
+	}
+	return copyWebviewPage(root)
+}
+
+// copyWebviewPage puts webview.html (when the frontend has one) next to index.html.
+func copyWebviewPage(root string) error {
+	page, err := os.ReadFile(filepath.Join(root, webviewPage))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(root, distDir, webviewPage), page, 0o644)
 }

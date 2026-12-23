@@ -9,8 +9,10 @@ export interface TestNode {
   parent?: string
   name: string
   kind: 'package' | 'suite' | 'test'
-  /** Full test name a rerun selects ("TestA/sub" for Go, "suite test" for node:test). */
+  /** Full test name a rerun selects ("TestA/sub" for Go, "suite test" for JavaScript). */
   test?: string
+  /** The test file, when the runner says (jest, vitest). */
+  file?: string
   status: TestStatus
   elapsedMs?: number
   output?: string
@@ -25,6 +27,8 @@ export interface TestRequest {
   lang: 'go' | 'js' | 'ext'
   dirs: string[]
   file?: string
+  /** Several test files (JavaScript): what "rerun failed" limits a run to. */
+  files?: string[]
   tests?: string[]
 }
 
@@ -102,13 +106,19 @@ export function rerunFailedRequest(tree: TestTree, last: TestRequest): TestReque
     const dirs = unique(failed.map((n) => n.dir ?? '').filter(Boolean))
     return { lang: 'go', dirs: dirs.length ? dirs : last.dirs, tests }
   }
+  if (last.lang === 'js' && failed.every((n) => n.file)) return inFiles(last, unique(failed.map((n) => n.file!)), tests)
   return { ...last, tests }
 }
+
+/** A JavaScript request limited to files. */
+const inFiles = (last: TestRequest, files: string[], tests: string[]): TestRequest =>
+  files.length === 1 ? { lang: 'js', dirs: last.dirs, file: files[0], tests } : { lang: 'js', dirs: last.dirs, files, tests }
 
 /** The request that runs a single node of the tree again. */
 export function nodeRequest(node: TestNode, last: TestRequest): TestRequest {
   if (last.lang === 'go') return { lang: 'go', dirs: node.dir ? [node.dir] : last.dirs, tests: node.test ? [node.test] : [] }
-  return { ...last, tests: node.test ? [node.test] : [] }
+  const tests = node.test ? [node.test] : []
+  return last.lang === 'js' && node.file ? inFiles(last, [node.file], tests) : { ...last, tests }
 }
 
 // Nodes by full test name, in arrival order, built once per tree (trees are immutable):
@@ -129,10 +139,14 @@ function testIndex(tree: TestTree): Map<string, TestNode[]> {
   return index
 }
 
-/** Status of a test (by its full name) whose package directory contains file. */
+/** Status of a test (by its full name) in file, or whose package directory contains it when the runner names no files. */
 export function statusOf(tree: TestTree, file: string, test: string): TestStatus | undefined {
   const dir = file.slice(0, file.lastIndexOf('/'))
   for (const n of testIndex(tree).get(test) ?? []) {
+    if (n.file) {
+      if (n.file === file) return n.status
+      continue
+    }
     if (!n.dir || n.dir === dir || dir.startsWith(`${n.dir}/`)) return n.status
   }
   return undefined

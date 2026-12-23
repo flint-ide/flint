@@ -513,7 +513,7 @@ Some extensions are applications in their own right: a database client with an S
                "view": "webview", "webview": { "html": "ui/console.html" }, "restore": true }]
 ```
 
-**Isolation.** The file is read by Go (a clean relative path inside the extension folder, at most 32 MiB, valid UTF-8) and loaded as the `srcdoc` of an `<iframe sandbox="allow-scripts allow-forms allow-popups-to-escape-sandbox">` without `allow-same-origin`. Its origin is opaque, so it cannot reach Flint's page, storage, bindings or cookies. Flint inserts a Content Security Policy as the first element of `<head>`:
+**Isolation.** The file is read by Go (a clean relative path inside the extension folder, at most 32 MiB, valid UTF-8) and written into an `<iframe sandbox="allow-scripts allow-forms allow-popups-to-escape-sandbox">` without `allow-same-origin`. The frame loads Flint's own `webview.html`, which gets the document with `postMessage` and becomes it (`document.write`), and refuses to outside a sandboxed frame. A `srcdoc` (or `blob:`) document would inherit the policy of `index.html`, which runs no inline script, so nothing in it would run; a page with a URL has only its own policy. Its origin is opaque, so it cannot reach Flint's page, storage, bindings or cookies. Flint inserts a Content Security Policy as the first element of `<head>`:
 
 ```
 default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:;

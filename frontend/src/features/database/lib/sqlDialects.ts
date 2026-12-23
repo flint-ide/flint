@@ -1,6 +1,7 @@
-import { PostgreSQL, SQLDialect, sql, type SQLNamespace } from '@codemirror/lang-sql'
+import { MySQL, PostgreSQL, SQLDialect, SQLite, sql, type SQLNamespace } from '@codemirror/lang-sql'
 import type { Extension } from '@codemirror/state'
 import type { Driver, Table } from '../../../api/backend'
+import { driverInfo } from './drivers'
 
 const clickhouseKeywords = [
   'select from where and or not in is null like ilike between as on join inner left right full outer cross',
@@ -56,11 +57,13 @@ export function schemaNamespace(tables: Table[]): SQLNamespace {
 /** Default schema used to resolve unqualified table names in completions. */
 export function defaultSchema(driver: Driver, database: string): string | undefined {
   if (driver === 'postgres') return 'public'
-  return database || 'default'
+  return database || driverInfo(driver).database || undefined
 }
 
+const DIALECTS: Record<Driver, SQLDialect> = { postgres: PostgreSQL, mysql: MySQL, sqlite: SQLite, clickhouse: ClickHouseSQL }
+
 export function sqlLanguage(driver: Driver | undefined, database: string, tables: Table[]): Extension {
-  const dialect = driver === 'clickhouse' ? ClickHouseSQL : PostgreSQL
+  const dialect = (driver && DIALECTS[driver]) ?? PostgreSQL
   return sql({
     dialect,
     upperCaseKeywords: false,

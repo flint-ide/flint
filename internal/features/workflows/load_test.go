@@ -25,8 +25,10 @@ func TestBuiltinsParseAndResolve(t *testing.T) {
 			continue
 		}
 		for _, s := range steps {
-			if s.Kind == KindScript {
-				t.Errorf("%s: a built-in workflow has a script step (%q)", w.Name, s.Title)
+			// A built-in is offered in every project: a script step it has
+			// must be left out where it cannot run (fitBuiltins).
+			if s.Kind == KindScript && !s.builtin {
+				t.Errorf("%s: the script step %q would fail in a project without it", w.Name, s.Title)
 			}
 		}
 		if last := steps[len(steps)-1]; last.Kind != KindGate {
@@ -45,8 +47,8 @@ func TestBuiltinShapes(t *testing.T) {
 		titles []string
 		onFail string
 	}{
-		"bug-fix": {[]string{"Reproduce", "Fix", "Review", "Approve"}, "fix"},
-		"feature": {[]string{"Plan", "Implement", "Review", "Approve"}, "implement"},
+		"bug-fix": {[]string{"Reproduce", "Fix", "Test", "Review", "Approve"}, "fix"},
+		"feature": {[]string{"Plan", "Implement", "Test", "Review", "Approve"}, "implement"},
 	} {
 		w, ok := find(name)
 		if !ok {
@@ -59,7 +61,10 @@ func TestBuiltinShapes(t *testing.T) {
 		if !slices.Equal(titles, want.titles) {
 			t.Errorf("%s steps = %v", name, titles)
 		}
-		if r := w.Steps[2]; r.Kind != KindReview || r.OnFail != want.onFail {
+		if s := w.Steps[2]; s.Kind != KindScript || s.Run != "test" || s.OnFail != want.onFail {
+			t.Errorf("%s test = %+v", name, s)
+		}
+		if r := w.Steps[3]; r.Kind != KindReview || r.OnFail != want.onFail {
 			t.Errorf("%s review = %+v", name, r)
 		}
 	}

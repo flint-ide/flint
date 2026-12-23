@@ -55,25 +55,43 @@ func (a *API) scriptCommand(checkout, name string) (line, problem string) {
 	return cut(l.CommandLine(), maxToolText), ""
 }
 
-// withScripts fills in the script steps' commands of l, offered in dir,
-// and how they run (Listing.Sandbox).
-func (a *API) withScripts(dir string, l Listing) Listing {
+// fitBuiltins leaves out the script steps of the built-in workflows, also
+// inside a workflow that names one, that cannot run in checkout: a built-in
+// is offered in every project, so a project without tests, or a system
+// without a sandbox, gets the workflow without the step and not a run that
+// fails there. left says so, for the user, "" when every step fits. A script
+// step the user or the repository wrote is never left out.
+func (a *API) fitBuiltins(checkout string, steps []Step) (fit []Step, left string) {
+	var why []string
+	for _, s := range steps {
+		if s.Kind == KindScript && s.builtin {
+			if _, problem := a.scriptCommand(checkout, s.Run); problem != "" {
+				why = append(why, fmt.Sprintf("%s is left out, because Flint cannot run this project's tests: %s.", s.Title, problem))
+				continue
+			}
+			if a.sandboxState() == SandboxUnavailable {
+				why = append(why, s.Title+" is left out: the sandbox is on and this system has none.")
+				continue
+			}
+		}
+		fit = append(fit, s)
+	}
+	return fit, strings.Join(why, " ")
+}
+
+// withScripts fills in the script steps' commands of l, offered in dir with
+// the checkout checkout ("": dir is in no git repository), and how they run
+// (Listing.Sandbox).
+func (a *API) withScripts(dir, checkout string, l Listing) Listing {
 	l.Sandbox = a.sandboxState()
-	checkout := ""
 	for wi, w := range l.Workflows {
 		for si, st := range w.Steps {
 			if st.Kind != string(KindScript) {
 				continue
 			}
 			if checkout == "" {
-				ctx, cancel := a.ctx(requestTimeout)
-				repo, err := a.host.Repository(ctx, dir)
-				cancel()
-				if err != nil {
-					l.Workflows[wi].Steps[si].CommandProblem = fmt.Sprintf("%s is not in a git repository", dir)
-					continue
-				}
-				checkout = repo.Root
+				l.Workflows[wi].Steps[si].CommandProblem = fmt.Sprintf("%s is not in a git repository", dir)
+				continue
 			}
 			l.Workflows[wi].Steps[si].Command, l.Workflows[wi].Steps[si].CommandProblem = a.scriptCommand(checkout, st.Run)
 		}
@@ -99,7 +117,13 @@ func (a *API) scriptLines(c checkedRun) string {
 		fmt.Fprintf(&b, "- %s: run configuration %q: %s\n", st.Title, st.Run, line)
 	}
 	if b.Len() == 0 {
+		if c.left != "" {
+			return c.left + "\n"
+		}
 		return ""
+	}
+	if c.left != "" {
+		b.WriteString(c.left + "\n")
 	}
 	switch a.sandboxState() {
 	case SandboxOn:

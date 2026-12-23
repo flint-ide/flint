@@ -56,6 +56,17 @@ describe('connectionMenu', () => {
   })
 })
 
+describe('connectionMenu of the other engines', () => {
+  it('copies the path of a SQLite file and a mysql:// URL', () => {
+    const { calls, actions } = recorder()
+    const file = connectionMenu({ driver: 'sqlite', path: '/p/app.db', host: '', port: 0, user: '', database: '', name: 'app' }, actions)
+    assert.ok(!labels(file).includes('Copy Host and Port'))
+    pick(file, 'Copy Path')
+    pick(connectionMenu({ ...conn, driver: 'mysql', port: 3306 }, actions), 'Copy Connection URL')
+    assert.deepEqual(calls, ['copy:/p/app.db', 'copy:mysql://app@db:3306/shop'])
+  })
+})
+
 describe('databaseMenu', () => {
   it('opens a console, refreshes, sizes and copies a reachable database', () => {
     const { calls, actions } = recorder()

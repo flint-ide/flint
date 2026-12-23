@@ -8,16 +8,22 @@ A workflow runs as an [agent task](ai-agents.md#agent-tasks-agents-in-parallel):
 
 ## Your first run
 
-Flint has two workflows built in: `feature` (plan, implement, review, approve) and `bug-fix` (reproduce, fix, review, approve). You need a folder that is open in Flint, is a git repository and is [trusted](restricted-mode.md), and an agent installed (Claude Code or Codex, see [AI agents](ai-agents.md)).
+Flint has two workflows built in: `feature` (plan, implement, test, review, approve) and `bug-fix` (reproduce, fix, test, review, approve). You need a folder that is open in Flint, is a git repository and is [trusted](restricted-mode.md), and an agent installed (Claude Code or Codex, see [AI agents](ai-agents.md)).
 
 1. Open the **Workflows** panel on the activity bar (it sits after Agent Tasks), or choose **Show Workflows** in the command palette (`⇧⌘P`). Under "Workflows in <your folder>" you see `feature` and `bug-fix`, each with its steps counted.
 2. Click **Run…** on `feature`. (The **＋** button in the panel's header, and **Run Workflow…** in the palette, open the same dialog.)
-3. The dialog shows the workflow's steps as a row of cards: Plan, Implement, Review, Approve. Under **What should be done?** describe the change, for example "Add a --verbose flag that prints each file as it is processed". Every step gets this text. Pick the **Agent** that takes the steps that name none of their own.
+3. The dialog shows the workflow's steps as a row of cards: Plan, Implement, Test, Review, Approve. Under **What should be done?** describe the change, for example "Add a --verbose flag that prints each file as it is processed". Every step gets this text. Pick the **Agent** that takes the steps that name none of their own.
 4. Click **Start**. Flint makes a branch and a worktree, like New Agent Task, opens the run in a new tab and starts the first step.
 
-The first step, Plan, is an ordinary chat in the new worktree. Open it from the run tab (see below) if you want to watch the agent work. When it ends with `RESULT: DONE`, the run goes on to Implement, then to Review, where a new chat of another agent checks the change. If the review finds problems, the run goes back to Implement with the findings and tries again. Finally it reaches Approve and waits for you.
+The first step, Plan, is an ordinary chat in the new worktree. Open it from the run tab (see below) if you want to watch the agent work. When it ends with `RESULT: DONE`, the run goes on to Implement, then to Test, where Flint runs your project's tests, then to Review, where a new chat of another agent checks the change. If the tests fail or the review finds problems, the run goes back to Implement with the findings and tries again. Finally it reaches Approve and waits for you.
 
 While you wait for it, work as usual. A run that needs you shows up in three places: the **Needs you** group at the top of the Workflows panel, a badge on the panel's activity bar button, and "Workflows: 1 needs you" in the status bar (a click opens the run).
+
+### Which tests the Test step runs
+
+The Test step of the built-in workflows runs the run configuration named `test` from `.flint/run.json`. Without one, it runs the first of these the project has at its top: the Makefile's `test` target, the `test` script of `package.json`, or `go test ./...` with a `go.mod`. The dialog shows the command before you start.
+
+In a project with none of them, and on a system without a [sandbox](#the-sandbox) while the sandbox is on, the workflow runs without the step, and the dialog and the run's log say so. To have it, add a run configuration named `test` ([how](#add-a-test-step)).
 
 ## Reading the run tab
 
@@ -38,7 +44,7 @@ A run stops and shows its state when it needs a decision. The buttons are:
 
 | Button | When | What it does |
 |---|---|---|
-| **Approve** | Your approval is awaited | The step passes and the run finishes (or goes on). Read the diff first: **Show changes**. |
+| **Approve** | Your approval is awaited | The step passes and the run finishes (or goes on). Read the [evidence](#see-the-evidence-for-each-criterion) and the diff first: **Show changes**. |
 | **Send back…** | Waiting, failed or paused | Asks which earlier agent step to take again and for a note ("What should be different this time?"). That step and the ones after it run again, and the note goes to its agent. |
 | **Check again** | An agent or review step failed and has a chat | Reads the end of the step's chat again, for after you answered the agent there. A result line of `RESULT: DONE` (or `PASS` for a review) passes the step and the run goes on; `RESULT: FAIL` from a review sends the work back as usual; otherwise the run stays failed. |
 | **Retry** | A step failed | Takes the failed step again, in a new chat. |
@@ -68,7 +74,41 @@ $ flint chat allow 7c1e0a92 toolu_02   # Flint asks you first, in its own dialog
 
 `flint run show` names the question a run waits on, with the command that answers it.
 
-When the run is Done, click **Show changes**. The result is a normal agent task: review the diff, then Merge or Create PR from the Agent Tasks panel.
+### See the evidence for each criterion
+
+Say in the task, or in the [project item](projects.md#items), how to tell that the work is done:
+
+```markdown
+Limit POST /checkout per customer.
+
+## Acceptance criteria
+- The 101st request in a minute gets a 429
+- The limit can be changed in the settings
+```
+
+The agents of the run are told these criteria, and each one says what shows that a criterion is met. When the run waits for your approval, the card **What you are approving** starts with the list, and you know where to read the diff:
+
+| State | What it means |
+|---|---|
+| **Missing** | Nothing shows this criterion, or the step that should did not run or did not pass. |
+| **Out of date** | A script step passed, but the code changed since, changed while the script ran, or is not all committed. |
+| **Claimed by the agent** | The agent says so, in its own words. Flint checked nothing. |
+| **Checked by Flint** | A script step of this run passed, and the code is still the code it ran on. |
+
+**Show step** opens the step's output or the file it wrote, **Show changes** the diff. `flint run show <run>` prints the same list. Approve works the same whatever the list says: the decision is yours.
+
+What to know about it:
+
+- **"Checked" means that the step passed, not that it shows the criterion.** The agent chose the step. If you doubt that the tests cover a criterion, look at the tests.
+- **Only a [script step](#add-a-test-step) can be checked.** In the built-in workflows that is the [Test step](#which-tests-the-test-step-runs); in a project without it, every criterion is claimed or missing. A reviewer's verdict and a file an agent wrote count as claims.
+- **A file counts when the script wrote it**: name it under [`artifacts`](#ask-a-step-for-a-file), and delete an old copy or write it anew each time.
+- **A script that leaves new files makes its own result out of date**, because the code is no longer what it started with. Add such files to `.gitignore`, or name them under `artifacts`.
+- The criteria are read when the run starts. Editing the item later, by you or by an agent, changes the next run.
+- The list needs that heading, at any level. At most 20 criteria are followed; the card says how many were left out.
+
+### When the run is done
+
+Click **Show changes**. The result is a normal agent task: review the diff, then Merge or Create PR from the Agent Tasks panel.
 
 ## Look at a workflow before you run it
 
@@ -127,7 +167,7 @@ A workflow file holds names, not commands: the agents and run configurations you
 
 ## Add a test step
 
-A `script` step runs a [run configuration](run-debug-test.md#run-configurations) by its `name`: one from `.flint/run.json` or one Flint detects in the folder. To add a test step:
+A `script` step runs a [run configuration](run-debug-test.md#run-configurations) by its `name`: one from `.flint/run.json` or one Flint detects in the folder. The name `test` works without a configuration when Flint [finds the project's tests](#which-tests-the-test-step-runs). To add a test step:
 
 1. Make sure the run configuration exists, for example in `.flint/run.json`:
 
@@ -148,9 +188,11 @@ Flint reads the configuration from the checkout the run started from, not from t
 
 The first time you start a workflow with a script step in a repository, and you have switched the [sandbox](#the-sandbox) off, Flint asks whether to run scripts without a sandbox there. It shows the command line the step will run; your answer is kept for that repository. With the sandbox on, which is the default, Flint asks nothing.
 
-**First run in a Go or npm project.** The step runs in the [sandbox](#the-sandbox), which writes only in the run's folder, its own temporary folder and the shared temp folders, and reaches only its own loopback, so local test servers work. A first failure is usually a build cache or a download. Add the cache folder under **Settings ▸ Workflows ▸ Extra folders a script may write**: `~/Library/Caches/go-build` (macOS) or `~/.cache/go-build` (Linux) for Go, `~/.npm` for npm. Set **Network in the sandbox** to **Full network** if the test downloads dependencies, and turn on **Pseudo-terminals** or **Unix sockets** if its tests open them. A failed sandboxed step names what was refused, and the setting that allows it, in the run's error.
+**First run in a Go or npm project.** The step runs in the [sandbox](#the-sandbox), which writes only in the run's folder, its own temporary folder and the shared temp folders, and reaches only its own loopback, so local test servers work. A first failure is usually a cache or a download. Go gets an empty build cache in the step's temporary folder, so `go test` works but compiles everything each time; to make it faster, add your own cache folder under **Settings ▸ Workflows ▸ Extra folders a script may write**: `~/Library/Caches/go-build` (macOS) or `~/.cache/go-build` (Linux). For npm add `~/.npm` if it asks for it. Set **Network in the sandbox** to **Full network** if the test downloads dependencies, and turn on **Pseudo-terminals** or **Unix sockets** if its tests open them. A failed sandboxed step names what was refused, and the setting that allows it, in the run's error.
 
 `on-fail` decides what a failure does. With it, the work goes back to that agent step with the reason and the steps from there run again, until the step passes or has been taken `maxAttempts` times. Without it, a failed step makes the run Failed at once and waits for you.
+
+A script step is also the only thing Flint can check your [acceptance criteria](#see-the-evidence-for-each-criterion) against.
 
 ### When a script fails
 
@@ -346,7 +388,7 @@ type: gate
 
 - **`repos`** (agent and review steps, not the first) lists the repositories the step works in. Without it a step works in all of them. A step in **one** repository runs its agent in that repository's worktree alone: it sees no other. A step in several, or in all, is the group's chat: the agent is given every worktree of the run (Claude Code's `--add-dir`) and told in its message which repositories this step is about and which it must leave alone. That narrowing is an instruction, not a fence; only a step in one repository is confined to it.
 - **`repo`** (script steps) is the repository the script runs in. Its run configuration comes from that repository's checkout. It is **required** when the run has more than one repository, and the same configuration may run in two repositories at once in a [parallel group](#run-checks-at-the-same-time) (one worktree each).
-- **A review step reads one repository**: the one it names with `repos`, else the first (the lead's). The built-in `feature` and `bug-fix` workflows therefore run across repositories, but their review reads only the first repository; write one review step per repository to review each. (A reviewer across repositories is not built yet.)
+- **A review step reads one repository**: the one it names with `repos`, else the first (the lead's). The built-in `feature` and `bug-fix` workflows therefore run across repositories, but their Test step and their review cover only the first repository; write one review step per repository to review each. (A reviewer across repositories is not built yet.)
 - The first step has no `repos`: it is the group's own first chat and works in all of them.
 - A workflow with `repo` or `repos` that is started in a single repository needs that repository to be named (or aliased) accordingly, otherwise Flint refuses to start it.
 

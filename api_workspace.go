@@ -62,6 +62,11 @@ func (w *WorkspaceAPI) PickFolder() (string, error) {
 	return w.app.pickFolder("Open folder")
 }
 
+// PickFile shows the native file picker. Returns "" when the user cancels.
+func (w *WorkspaceAPI) PickFile(title string) (string, error) {
+	return w.app.pickFile(title)
+}
+
 // OpenFolder validates and records a folder as the current project.
 func (w *WorkspaceAPI) OpenFolder(path string) (string, error) {
 	abs, err := requireDir(path)

@@ -465,3 +465,38 @@ func TestCLIRunShowGateSummary(t *testing.T) {
 		t.Errorf("the run moved to %s", r.State)
 	}
 }
+
+// run show lists the acceptance criteria with their evidence, and --json has
+// them under "gate.evidence"; an agent may read them.
+func TestCLIRunShowEvidence(t *testing.T) {
+	f := newCLIFixture(t)
+	id, run, write := ship(t, f.fixture)
+	f.h.OnRun("test", func() { write("report.xml", "<ok/>") })
+	write("a.go", "v1")
+	commitAll(run, "work")
+	f.finishFirst(id, "EVIDENCE 1: step test\nEVIDENCE 3: claim I read it aloud\nRESULT: DONE")
+	f.waitFor(id, "the gate", atGate)
+	f.agent.Store(true)
+	out, _, code := f.flint("", "run", "show", id)
+	if code != 0 || !strings.Contains(out, `
+Acceptance criteria (2 missing, 1 claimed by the agent, 1 checked by Flint):
+  [missing] 2. the report says so
+      No step said what shows this.
+  [missing] 4. in the settings
+      No step said what shows this.
+  [claimed by the agent] 3. it reads well
+      Build says: "I read it aloud"
+      Flint checked nothing.
+  [checked by Flint] 1. 429 after 100
+      Test passed on the code as it is now. Chosen by Build.
+`) {
+		t.Errorf("run show = %d\n%s", code, out)
+	}
+	out, _, code = f.flint("", "run", "show", id, "--json")
+	var shown struct {
+		Gate *GateSummary `json:"gate"`
+	}
+	if code != 0 || json.Unmarshal([]byte(out), &shown) != nil || shown.Gate == nil || len(shown.Gate.Evidence) != 4 || shown.Gate.Evidence[3].State != EvidenceChecked {
+		t.Errorf("run show --json = %d\n%s", code, out)
+	}
+}

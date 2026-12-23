@@ -1,5 +1,5 @@
 // Package database is the Database feature: the Databases panel's and the SQL
-// consoles' backend (PostgreSQL and ClickHouse connection profiles, queries,
+// consoles' backend (PostgreSQL, MySQL, SQLite and ClickHouse connection profiles, queries,
 // schema, EXPLAIN, row editing and query history through internal/db). The
 // frontend half is frontend/src/features/database.
 //

@@ -29,6 +29,19 @@ select 2`
     assert.deepEqual(sqls, ["select 'a\\';b'", 'select 2'])
   })
 
+  it('reads comments and quotes the way MySQL does', () => {
+    const sqls = (text: string) => splitStatements(text, 'mysql').map((s) => s.sql)
+    assert.deepEqual(sqls("select 1 # don't; stop\n; select 2"), ["select 1 # don't; stop", 'select 2'])
+    assert.deepEqual(sqls('select 5--3; select 2 -- ; x'), ['select 5--3', 'select 2 -- ; x'])
+    assert.deepEqual(sqls('select "a\\";b"; select $$; select 3'), ['select "a\\";b"', 'select $$', 'select 3'])
+    assert.deepEqual(sqls('# only a note\n;-- another\n'), [])
+  })
+
+  it('takes a backslash as text in SQLite', () => {
+    const sqls = splitStatements("select 'C:\\'; select 2", 'sqlite').map((s) => s.sql)
+    assert.deepEqual(sqls, ["select 'C:\\'", 'select 2'])
+  })
+
   it('drops comment-only chunks', () => {
     assert.deepEqual(splitStatements('-- just a note\n;\n/* x */'), [])
   })

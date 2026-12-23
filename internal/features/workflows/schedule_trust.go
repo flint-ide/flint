@@ -64,6 +64,7 @@ func (a *API) fingerprint(sc Schedule) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%s is not in a git repository: %w", dir, err)
 	}
+	steps, _ = a.fitBuiltins(repo.Root, steps)
 	h := sha256.New()
 	field := func(parts ...string) {
 		for _, p := range parts {

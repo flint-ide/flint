@@ -60,7 +60,7 @@ function ScheduleReview({ schedule, onClose }: { schedule: ScheduleView; onClose
               <FieldDescription>{listed?.error || (listed ? 'This workflow is not offered for the folder any more.' : 'Loading the workflow…')}</FieldDescription>
             )}
           </Field>
-          {workflow && <ScriptNotice steps={workflow.steps} sandbox={sandbox} onSettings={onClose} />}
+          {workflow && <ScriptNotice steps={workflow.steps} leftOut={workflow.leftOut} sandbox={sandbox} onSettings={onClose} />}
           {workflow?.problem && <Alert size="inline" variant="negative">{workflow.problem}</Alert>}
           {error && <Alert size="inline" variant="negative">{error}</Alert>}
         </div>

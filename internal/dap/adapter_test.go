@@ -16,7 +16,8 @@ import (
 // debugpy does), stops at the first breakpoint and ends on continue. It
 // checks the DAP order: configurationDone before launch fails. Modes: "ok";
 // "eager" sends initialized before the initialize response; "fail" refuses
-// launch.
+// launch; "conditions" supports conditions but no hit counts or logpoints,
+// refuses the condition "bad(" and prints the lines it was sent.
 func TestMain(m *testing.M) {
 	if mode := os.Getenv("FLINT_FAKE_DAP"); mode != "" {
 		fakeStdioAdapter(mode)
@@ -74,7 +75,7 @@ func fakeStdioAdapter(mode string) {
 			if mode == "eager" {
 				send(message{Type: "event", Event: "initialized"})
 			}
-			reply(m, map[string]any{"supportsConfigurationDoneRequest": true})
+			reply(m, map[string]any{"supportsConfigurationDoneRequest": true, "supportsConditionalBreakpoints": mode == "conditions"})
 			if mode != "eager" {
 				send(message{Type: "event", Event: "initialized"})
 			}
@@ -94,9 +95,18 @@ func fakeStdioAdapter(mode string) {
 			}
 			_ = json.Unmarshal(m.Arguments, &args)
 			out := []Breakpoint{}
+			sent := "sent:"
 			for _, b := range args.Breakpoints {
+				sent += fmt.Sprintf(" %d", b.Line)
+				if b.Condition == "bad(" {
+					out = append(out, Breakpoint{Message: "syntax error"})
+					continue
+				}
 				out = append(out, Breakpoint{Verified: true, Line: b.Line})
 				line = b.Line
+			}
+			if mode == "conditions" {
+				send(message{Type: "event", Event: "output", Body: mustJSON(OutputEvent{Category: "console", Output: sent + "\n"})})
 			}
 			reply(m, map[string]any{"breakpoints": out})
 		case "setExceptionBreakpoints":

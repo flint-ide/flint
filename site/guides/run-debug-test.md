@@ -1,6 +1,6 @@
 # Run, debug and test
 
-This guide covers run configurations, running tests from the gutter, the debugger (Go, Python, JavaScript and TypeScript) and Go profiling with a flame graph.
+This guide covers run configurations, running tests from the gutter, Go test coverage, the debugger (Go, Python, JavaScript and TypeScript) and Go profiling with a flame graph.
 
 ## Run configurations
 
@@ -87,7 +87,7 @@ After a run, each test shows ✓ (passed), ✗ (failed) or ↷ (skipped) next to
 
 ### The Tests tab
 
-Results open in the **Tests** tab of the run panel: a tree of packages and tests with status and duration, failure output with clickable locations, **Rerun failed tests**, rerun of a single test, and **Fix with agent**, which sends the failures to the agent chat. When the run fails without a failing test (the package doesn't compile, `TestMain` panics), **Fix with agent** sends the test run, how it ended and the end of its output instead.
+Results open in the **Tests** tab of the run panel: a tree of packages or test files, suites and tests with status and duration, failure output with clickable locations, **Rerun failed tests**, rerun of a single test, and **Fix with agent**, which sends the failures to the agent chat. When the run fails without a failing test (the package doesn't compile, `TestMain` panics), **Fix with agent** sends the test run, how it ended and the end of its output instead.
 
 Command palette entries: "Run Tests in File", "Run Package Tests", "Rerun Failed Tests", "Fix Failed Tests with Agent" and "Fix Failed Run with Agent".
 
@@ -97,7 +97,20 @@ Command palette entries: "Run Tests in File", "Run Package Tests", "Rerun Failed
 |---|---|---|
 | Go | `go test -json` | Yes |
 | JavaScript / TypeScript | `node --test` (also through the repository's `test` script) | Yes |
-| Other runners (jest, vitest) | Through the `test` script | Exit code only |
+| jest 27 or later, vitest 1.6 or later | The version in your `node_modules`, with your configuration, reporters and the `test` script's arguments | Yes |
+| Other runners | Through the `test` script | Exit code only |
+
+For jest and vitest, Flint reads your `test` script to find the runner. A script with shell variables, pipes, globs or a wrapper Flint doesn't know (`react-scripts test`) runs as it is and reports only the exit code. Flint writes nothing into your project. Rerunning one test, a file or the failed tests runs only those, without coverage. With jest before 29.2, reporters from your own configuration don't run in Flint.
+
+## Test coverage (Go)
+
+Coverage shows which lines your tests ran, which is most useful for code an agent has just written.
+
+1. Open a diff from the Commit panel and click **Coverage**, or choose "Run Tests of Changed Go Packages with Coverage" in the palette. For a single test, file or package, right-click a gutter ▶ or use the ▶ menu in the title bar.
+2. When the run ends, Go files show a bar next to the line numbers, in the editor and in the diff: thin green for lines the tests ran, wide red for lines they didn't, wide yellow for lines that ran only in part.
+3. The diff's toolbar says how many of the changed lines were tested. **✦ Add tests** writes a request for the missing tests into the agent chat; you review it before you send it.
+
+**Coverage 78.3%** in the Tests tab lists the files, the least covered first, and has "Clear Coverage". When you edit a line, its bar disappears until you run the tests again. Each package is covered by its own tests only, as with `go test -cover`.
 
 ## Debugger
 
@@ -126,7 +139,7 @@ Settings ▸ Debugger shows, under each field, which program Flint would use now
 ### Starting a debug session
 
 - The bug button next to ▶ in the title bar, or `⌃D`, debugs the selected configuration. Configurations that can be debugged: `go`; `python`; `npm`; and `command` configurations that run `python` (or `python3`, a virtualenv's `python`) with a script or `-m module`, or `node` with its arguments. A `command` written as a shell line counts only when it is plain words, without quotes, variables or operators like `&&`. Other configurations run but can't be debugged; the configuration editor says which debugger a configuration uses.
-- `⇧`-click the gutter ▶ next to a Go or JavaScript test to debug that test. For node:test Flint picks the test by name; jest and vitest run the whole file, as their test runs do.
+- `⇧`-click the gutter ▶ next to a Go or JavaScript test to debug that test. Flint picks the test by name; jest and vitest run without their time limits, so a test doesn't fail while you look at it.
 - "Debug Tests in File" in the palette, or **Debug Tests** in the file tree menu, for Go and JavaScript test files.
 - **Debug File** in the palette, the file tree menu or the ▶ menu: a Python file runs as a script, or under pytest when it is a test file (`test_*.py`, `*_test.py`); a JavaScript or TypeScript file runs with `node <file>`. If an extension adds a debugger for the language, Debug File uses that one.
 
@@ -137,6 +150,16 @@ Python and Node debugging start only in a trusted folder (see [Restricted Mode](
 ### Breakpoints
 
 Click the gutter of a Go, Python, JavaScript or TypeScript file (`.go`, `.py`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`), or of a file an extension debugs, or press `⌘F8`, to toggle a breakpoint on the current line. Breakpoints move with your edits and are saved with the session. "Remove All Breakpoints" clears them. Python and Node programs also stop on an uncaught exception.
+
+To stop only sometimes, or to print instead of stopping, right-click in the breakpoint gutter and choose **Add Conditional Breakpoint or Logpoint…** (**Edit Breakpoint…** on an existing one), or press `⇧⌘F8` on the line:
+
+| Field | Example | What it does |
+|---|---|---|
+| Condition | `user.id == 42` | Stops only when the expression, in the program's language, is true. |
+| Hit count | `> 5`, `== 3`, `% 10` | Stops only on these hits of the line. The debugger defines the syntax. |
+| Log message | `user is {user.name}` | Prints the message in the debug console instead of stopping. Text in `{ }` is evaluated. |
+
+A conditional breakpoint is a dot with two lines through it, a logpoint a diamond; hover one to read what it does. When the running debugger can't set a breakpoint (it doesn't support hit counts, or the condition isn't valid), the mark becomes an outline, and its tooltip and the debug console say why. Files on a [remote machine](../how-to/work-on-a-remote-machine.md) take plain breakpoints only.
 
 ### When the program stops
 

@@ -5,13 +5,13 @@ import { EventsOn } from '../wails/runtime'
 import { dap } from '../wails/models'
 import { errorMessage } from '../api/backend'
 import { createReorderer, type Reorderer } from '../lib/reorder'
-import { toggleLine, withLines, type BreakpointMap } from '../lib/breakpoints'
+import { toggleLine, withBreakpoints, withOptions, type Breakpoint, type BreakpointMap, type BreakpointOptions, type RejectedBreakpoint } from '../lib/breakpoints'
 import type { BreakpointHooks } from '../lib/breakpointGutter'
 import { showToast } from './dialog'
 import { fileTabId, useEditor, viewFor } from './editor'
 import { breakpointsFor, sourceOpener, syncTarget } from '../lib/debugTargets'
 import { debugStartLine, debugTitle, type RemoteRunConfig } from '../lib/remoteCode'
-import { remoteUri } from '../lib/remoteUri'
+import { isRemoteUri, remoteUri } from '../lib/remoteUri'
 import { selectedRunConfig, useRun, type RunConfig } from './run'
 import * as RunAPI from '../../bindings/flint/runapi'
 import { testLang, type TestMark } from '../lib/testFiles'
@@ -43,6 +43,8 @@ export interface DebugSession {
   /** Children by variablesReference, loaded on expand. */
   vars: Record<number, dap.Variable[]>
   expanded: Record<number, boolean>
+  /** Breakpoints this session's debugger didn't set, by file. */
+  rejected: Record<string, RejectedBreakpoint[]>
   restart: () => Promise<void>
   /** Set for a session that runs on a machine (docs/design/remote-workspaces-code.md): its requests go over the link. */
   remote?: { machine: string; folder: string }
@@ -89,8 +91,16 @@ interface OutputEvent {
   output: string
 }
 
+/** Body of Flint's own "breakpoints" event (dap.RejectedBreakpoints). */
+interface BreakpointsEvent {
+  path: string
+  rejected: RejectedBreakpoint[] | null
+}
+
 interface DebugState {
   breakpoints: BreakpointMap
+  /** The line whose breakpoint the dialog edits (it may have none yet). */
+  editing: { path: string; line: number } | null
   session: DebugSession | null
   /** Console of the session: program output, adapter messages and evaluations.
    * Kept apart from session so streaming output doesn't re-render frames and variables. */
@@ -100,7 +110,7 @@ interface DebugState {
 export const DEBUG_TAB = 'debug'
 const OUTPUT_LIMIT = 100_000
 
-export const useDebug = createStore<DebugState>(() => ({ breakpoints: {}, session: null, output: '' }))
+export const useDebug = createStore<DebugState>(() => ({ breakpoints: {}, editing: null, session: null, output: '' }))
 
 /** Where the paused program is, for the editor's current-line highlight. */
 export function pausedAt(s: DebugState = useDebug.getState()): { path: string; line: number } | null {
@@ -123,34 +133,71 @@ export function toggleBreakpoint(path: string, line: number): void {
   void syncBreakpoints(path)
 }
 
-/** Lines moved by edits in the editor. */
-export function moveBreakpoints(path: string, lines: number[]): void {
-  const before = useDebug.getState().breakpoints
-  const after = withLines(before, path, lines)
-  if (after === before) return
+/** Breakpoints moved by edits in the editor. */
+export function moveBreakpoints(path: string, moved: Breakpoint[]): void {
+  replaceBreakpoints(path, withBreakpoints(useDebug.getState().breakpoints, path, moved))
+}
+
+/** Sets what the breakpoint on a line does (condition, hits, log message), adding it when there is none. */
+export function setBreakpointOptions(path: string, line: number, options: BreakpointOptions): void {
+  replaceBreakpoints(path, withOptions(useDebug.getState().breakpoints, path, line, options))
+}
+
+function replaceBreakpoints(path: string, after: BreakpointMap): void {
+  if (after === useDebug.getState().breakpoints) return
   useDebug.setState({ breakpoints: after })
   void syncBreakpoints(path)
+}
+
+/** Whether a file's breakpoints take conditions: the remote protocol carries lines only. */
+export const takesBreakpointOptions = (path: string) => !isRemoteUri(path)
+
+export function editBreakpoint(path: string, line: number): void {
+  useDebug.setState({ editing: { path, line } })
+}
+
+export function closeBreakpointDialog(): void {
+  useDebug.setState({ editing: null })
+}
+
+/** Why the running debugger didn't set the breakpoint on a line. */
+export function breakpointProblem(path: string, line: number, s: DebugState = useDebug.getState()): string | undefined {
+  if (!s.session || s.session.status === 'ended') return undefined
+  return s.session.rejected[path]?.find((r) => r.line === line)?.message
 }
 
 export function setAllBreakpoints(map: BreakpointMap): void {
   useDebug.setState({ breakpoints: map })
 }
 
-/** ⌘F8 on the cursor line of the active editor. */
-export function toggleBreakpointAtCursor(): void {
+/** The file and line of the cursor in the active editor, as breakpoints are kept. */
+function cursorLine(): { path: string; line: number } | null {
   const { tabs, activeId } = useEditor.getState()
   const tab = tabs.find((t) => t.id === activeId)
   // A remote file's breakpoints are kept by its address, in the files of the machine's debuggers.
   const path = tab?.kind === 'file' ? tab.path : tab?.kind === 'remote-file' && builtinDebugger(tab.path) ? remoteUri(tab) : null
-  if (!tab || !path) return
-  const view = viewFor(tab.id)
-  if (!view) return
-  toggleBreakpoint(path, view.state.doc.lineAt(view.state.selection.main.head).number)
+  const view = tab && path ? viewFor(tab.id) : null
+  if (!path || !view) return null
+  return { path, line: view.state.doc.lineAt(view.state.selection.main.head).number }
 }
 
-/** What the editor's breakpoint gutter needs from this store. */
-export const breakpointHooks: BreakpointHooks = {
-  lines: (path) => useDebug.getState().breakpoints[path] ?? [],
+/** ⌘F8 on the cursor line of the active editor. */
+export function toggleBreakpointAtCursor(): void {
+  const at = cursorLine()
+  if (at) toggleBreakpoint(at.path, at.line)
+}
+
+/** ⇧⌘F8: the dialog for the cursor line's breakpoint. */
+export function editBreakpointAtCursor(): void {
+  const at = cursorLine()
+  if (!at) return
+  if (takesBreakpointOptions(at.path)) editBreakpoint(at.path, at.line)
+  else showToast('Files on a remote machine take plain breakpoints only')
+}
+
+/** What the editor's breakpoint gutter needs from this store (its menu: store/breakpointMenu.ts). */
+export const breakpointHooks: Omit<BreakpointHooks, 'menu'> = {
+  breakpoints: (path) => (useDebug.getState().breakpoints[path] ?? []).map((bp) => ({ ...bp, problem: breakpointProblem(path, bp.line) })),
   toggle: toggleBreakpoint,
   moved: moveBreakpoints,
   pausedLine: (path) => {
@@ -160,22 +207,24 @@ export const breakpointHooks: BreakpointHooks = {
   // Not on every session change: program output streams through the session.
   subscribe: (listener) =>
     useDebug.subscribe((s, prev) => {
-      if (s.breakpoints !== prev.breakpoints || pausedKey(s) !== pausedKey(prev)) listener()
+      if (s.breakpoints !== prev.breakpoints || rejectedOf(s) !== rejectedOf(prev) || pausedKey(s) !== pausedKey(prev)) listener()
     }),
 }
 
+const rejectedOf = (s: DebugState) => (s.session?.status === 'ended' ? undefined : s.session?.rejected)
 const pausedKey = (s: DebugState) => {
   const at = pausedAt(s)
   return at ? `${at.path}:${at.line}` : ''
 }
 
+const requested = (list: Breakpoint[]) => list.map((bp) => dap.SourceBreakpoint.createFrom(bp))
+
 async function syncBreakpoints(path: string): Promise<void> {
   const session = useDebug.getState().session
   // Only to a session of the file's own kind (a local file's to a local session, a machine's to its own).
   if (!session || !syncTarget(path, session)) return
-  const lines = useDebug.getState().breakpoints[path] ?? []
   try {
-    await backendOf(session).SetBreakpoints(session.id, path, lines.map((line) => dap.SourceBreakpoint.createFrom({ line })))
+    await backendOf(session).SetBreakpoints(session.id, path, requested(useDebug.getState().breakpoints[path] ?? []))
   } catch (err) {
     showToast(`Breakpoint: ${errorMessage(err)}`, 'error')
   }
@@ -184,7 +233,7 @@ async function syncBreakpoints(path: string): Promise<void> {
 /** The breakpoints a session starts with: a local one gets the local files', a remote one its own machine and folder's. */
 const launchBreakpoints = (remote?: { machine: string; folder: string }) =>
   Object.fromEntries(
-    Object.entries(breakpointsFor(useDebug.getState().breakpoints, { remote })).map(([path, lines]) => [path, lines.map((line) => dap.SourceBreakpoint.createFrom({ line }))]),
+    Object.entries(breakpointsFor(useDebug.getState().breakpoints, { remote })).map(([path, list]) => [path, requested(list)]),
   )
 
 // ---------- sessions ----------
@@ -304,7 +353,7 @@ async function start(
   if (prev) deliverDebug?.forget(prev.id) // every session has its own id; drop the old one's ordering state
   const id = crypto.randomUUID()
   useDebug.setState({
-    session: { id, title, status: 'starting', threadId: 0, frames: [], frameId: 0, scopes: [], vars: {}, expanded: {}, restart, remote },
+    session: { id, title, status: 'starting', threadId: 0, frames: [], frameId: 0, scopes: [], vars: {}, expanded: {}, rejected: {}, restart, remote },
     output: `${starting}\n`,
   })
   useEditor.getState().openDebug(title)
@@ -500,6 +549,19 @@ export function subscribeDebugEvents(): void {
       case 'output': {
         const out = ev.body as OutputEvent
         if (out?.output && out.category !== 'telemetry') queueOutput(id, out.output)
+        break
+      }
+      case 'breakpoints': {
+        const { path, rejected } = ev.body as BreakpointsEvent
+        update(id, (s) => ({ rejected: { ...s.rejected, [path]: rejected ?? [] } }))
+        break
+      }
+      case 'breakpoint': {
+        // An adapter that couldn't place a breakpoint yet (its file wasn't loaded) says so later.
+        const bp = (ev.body as { breakpoint?: dap.Breakpoint })?.breakpoint
+        if (bp?.id && bp.verified) {
+          update(id, (s) => ({ rejected: Object.fromEntries(Object.entries(s.rejected).map(([path, list]) => [path, list.filter((r) => r.id !== bp.id)])) }))
+        }
         break
       }
       case 'exited': {

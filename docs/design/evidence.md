@@ -92,7 +92,7 @@ Agent steps are asked, when the run has criteria and a gate comes after them; th
 
 `testrun.Results` knows the text of `go test -v` and `-json`, `node --test` (spec and TAP), `jest --verbose`, vitest's verbose reporter and `pytest -v`. A plain `go test ./...` prints packages, not tests, so the prompt tells the agent to name the step then. The latest step before the gate that lists the test counts, and only its latest attempt. A name is matched whole: with all of its suites, or for others than Go with the last of them (`over 100` for `limits > over 100`); how suites are joined does not matter.
 
-**That the test fits the criterion stays the agent's word**, and "Chosen by …" in the row says whose. Flint does not read the test. And the output is what the tests print: a test can print a line that looks like another's result, as it can pass without testing anything. The row therefore quotes the output rather than vouching for the test. The output is compared with the SHA-256 Flint wrote it with.
+**That the test fits the criterion stays the agent's word**, and "Chosen by …" in the row says whose. Flint does not read the test. What it can find out, when you ask, is whether the test notices the change at all: **Check test** runs it with the changed code put back ([design](test-check.md)). The answer is a fact beside the row; the state stays what this table says. And the output is what the tests print: a test can print a line that looks like another's result, as it can pass without testing anything. The row therefore quotes the output rather than vouching for the test. The output is compared with the SHA-256 Flint wrote it with.
 
 ## Images
 
@@ -189,7 +189,7 @@ They live in the text on purpose. The file stays readable, `flint-project.json` 
 All keys are new and left out when empty, so an old run loads and a run without criteria is stored byte for byte as before (`compat_test.go`):
 
 - `Run.criteria`, `Run.criteriaCut`: the list, and how many more there were.
-- `Record.evidence`: what an agent step reported, `{criterion, kind, text}`.
+- `Record.evidence`: what an agent step reported, `{criterion, kind, text}`, and `testCheck` when Flint checked a named test without the change ([design](test-check.md#state)).
 - `Record.code`: a script step's fingerprint, `{base, sum}`, or `{note}` when there is none to compare with and why.
 - `Step.checks`, `Step.server`, `Step.environment`: a gate's checks, each with the fingerprint of the start (`sum`).
 - `Record.checks`: what they gave, `{id, at, why, asks, answer, served, code}`; cleared when the run reaches the gate again.
@@ -202,7 +202,7 @@ The code: `criteria.go` (the list), `evidence.go` (the lines, the prompt section
 
 ## Limits worth knowing
 
-- **A script runs the agent's code.** The command comes from your checkout, but the tests it runs are in the change. An agent can write a test that always passes, and that is visible only in the diff. Evidence says where to look; it does not replace looking.
+- **A script runs the agent's code.** The command comes from your checkout, but the tests it runs are in the change. An agent can write a test that always passes. [Checking the test without the change](test-check.md) finds the ones that do not notice it; whether the rest fit the criterion is visible only in the diff. Evidence says where to look; it does not replace looking.
 - Flint sees the code through git. Files git ignores (`node_modules`, build output), a change of a file's mode alone, and what someone told git to overlook (`git update-index --assume-unchanged`, a filter in the repository's git config) are not in the fingerprint.
 - A process the agent left running could change a file and change it back while the script runs.
 - **A check asks the agent's code too.** A server can be written to answer 429 to exactly this request. It cannot answer for code that is not there, and the request is yours, not the agent's.

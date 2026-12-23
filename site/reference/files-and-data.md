@@ -84,6 +84,7 @@ The log rotates at 5 MB, keeping one old file (`flint.log.1`). Secrets and your 
 | What | Where |
 |---|---|
 | Flint's [jest and vitest](../guides/run-debug-test.md#supported-runners) reporters | `~/Library/Caches/Flint/testrun`, rewritten when Flint changes. They hold none of your data and can be deleted. |
+| Copies for [checking tests](../guides/ai-agents.md#check-that-the-tests-notice-the-change) | A folder in `~/Library/Caches/Flint/test-checks` while a check runs. Removed when it ends, or at the next start after a crash. |
 | The [extensions repository](../guides/extensions.md#from-the-repository) | A shallow clone in `~/Library/Caches/Flint/extensions-repo`, made the first time you open Settings ▸ Extensions and fetched again by **Refresh Repository**. Safe to delete. |
 | The clones of [repository sources](../guides/extensions.md#from-another-source) | Shallow clones in `~/Library/Caches/Flint/extension-sources/<hash>`, made by **Fetch Extensions** on the source and deleted when you remove it. Safe to delete. |
 | Binaries of `go` run configurations | `$TMPDIR/flint-run/`, overwritten on every run |

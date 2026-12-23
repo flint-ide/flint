@@ -44,6 +44,11 @@ type Launch struct {
 	// Python is set for TypePython: the interpreter (Tools.Python) and what
 	// it runs, for debugpy.
 	Python *PythonTarget `json:"python,omitempty"`
+	// Terminal: the steps get a pseudo-terminal, for what rewrites them.
+	Terminal bool `json:"-"`
+	// Signal, when set, reaches the steps' processes where signalling the
+	// steps' own does not (runner.Spec.Signal).
+	Signal func(kill bool) `json:"-"`
 }
 
 // Tools are the user's programs a launch runs with (from settings, never

@@ -31,8 +31,10 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"flint/internal/cli"
+	"flint/internal/devcontainer"
 	"flint/internal/github"
 	"flint/internal/mcpserver"
+	"flint/internal/runconfig"
 	"flint/internal/settings"
 	"flint/internal/terminal"
 	"flint/internal/tools"
@@ -144,6 +146,12 @@ type Instance struct {
 	// agent task's start runs on (a workflow's first step: its model:). A
 	// zero ModelChoice leaves the model to the agent. It must return quickly.
 	TaskChatModel func(start TaskStart) ModelChoice
+	// Container is offered by the feature that owns dev containers: the
+	// running container the workspace folder root is used with, nil when its
+	// tools run on this computer. An error means that the container it was
+	// used with is gone; it is reported once. It asks Docker, so it must not
+	// be called where a keystroke waits.
+	Container func(ctx context.Context, root string) (*devcontainer.Container, error)
 	// CLI are the feature's commands of the flint command line (package
 	// cli): each calls the functions the feature's bound API calls, and says
 	// whether it reads or acts.
@@ -160,6 +168,19 @@ func (s *Set) CLI() []cli.Command {
 		out = append(out, p.CLI...)
 	}
 	return out
+}
+
+// Container asks the module that owns dev containers (Instance.Container);
+// nil when none runs.
+func (s *Set) Container(ctx context.Context, root string) (*devcontainer.Container, error) {
+	if s != nil {
+		for _, p := range s.parts {
+			if p.Container != nil {
+				return p.Container(ctx, root)
+			}
+		}
+	}
+	return nil, nil
 }
 
 // PlannedWorkflow is a workflow run planned for an agent task that does not
@@ -242,6 +263,9 @@ type Host interface {
 	// Trusted reports whether the user trusts the folder (Restricted Mode is
 	// off there).
 	Trusted(path string) bool
+	// RunTrusted reports whether Flint may run the folder's own code outside
+	// the sandbox: it is trusted and no sandboxed agent wrote it.
+	RunTrusted(path string) bool
 	// ConfigDir is Flint's configuration folder (settings.json lives there).
 	ConfigDir() string
 	// Confirm asks the user in a native dialog that the web view can't
@@ -270,6 +294,13 @@ type Host interface {
 	// StartStream shows st in the terminal tab termID (the frontend picked the
 	// id) and lets agents read it like a terminal (get_terminal_output).
 	StartStream(termID, title string, st terminal.Stream) error
+	// RunTool runs a program of the feature in a tab of the run panel, where
+	// the user sees its output and can stop it, and waits until it ended. When
+	// ctx ends the program is stopped. The caller asked the user first.
+	RunTool(ctx context.Context, t ToolRun) (RunResult, error)
+	// ContainerChanged tells Flint that Instance.Container answers something
+	// else for root now: its language servers start again where they belong.
+	ContainerChanged(root string)
 
 	// The agent tasks part (the Projects feature): the narrowest view of agent
 	// tasks, agents and repositories that lets a feature hand work to agents
@@ -634,6 +665,21 @@ type ChatResult struct {
 	// agentTasks.sandboxNetwork "allowlist") since the last wait, as to add
 	// to agentTasks.sandboxAllowedHosts.
 	NetworkRefused []string
+}
+
+// ToolRun is a program Host.RunTool runs.
+type ToolRun struct {
+	// Title names the tab; Root is the workspace folder it is about and
+	// where it runs.
+	Title, Root string
+	Command     runconfig.Command
+	// Env is the program's whole environment: nothing of Flint's is added.
+	Env []string
+	// Started, when set, gets the run's id before the program starts.
+	Started func(id string)
+	// Line, when set, sees each line of standard output and says whether the
+	// tab shows it. It must return quickly.
+	Line func(line []byte) (show bool)
 }
 
 // RunResult is how a run configuration ended (Host.RunConfiguration).

@@ -4,15 +4,18 @@
 package featuretest
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"os/exec"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"flint/internal/agenttask"
 	"flint/internal/feature"
@@ -112,6 +115,8 @@ type Host struct {
 	budget error
 	// issues is GitHubIssues' answer (SetGitHubIssues).
 	issues feature.GitHubIssues
+	// moved are the ContainerChanged calls.
+	moved []string
 }
 
 // StepPrompt is one PromptStepChat call that sent a message.
@@ -199,6 +204,9 @@ func (h *Host) Trusted(path string) bool {
 	}
 	return false
 }
+
+// RunTrusted is Trusted: the fake host has no sandboxed agents.
+func (h *Host) RunTrusted(path string) bool { return h.Trusted(path) }
 
 // SetTrusted marks folders as trusted.
 func (h *Host) SetTrusted(paths ...string) {
@@ -418,6 +426,54 @@ func (h *Host) StartStream(termID, _ string, st terminal.Stream) error {
 	defer h.mu.Unlock()
 	h.streams[termID] = st
 	return nil
+}
+
+// Stream is the stream started in the terminal tab termID.
+func (h *Host) Stream(termID string) terminal.Stream {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.streams[termID]
+}
+
+// RunTool runs the program to its end, without a tab; its id is "tool".
+func (h *Host) RunTool(ctx context.Context, t feature.ToolRun) (feature.RunResult, error) {
+	if t.Started != nil {
+		t.Started("tool")
+	}
+	cmd := exec.CommandContext(ctx, t.Command.Program, t.Command.Args...)
+	cmd.Dir, cmd.Env = t.Root, t.Env
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	if ctx.Err() != nil {
+		return feature.RunResult{}, ctx.Err()
+	}
+	res := feature.RunResult{ID: "tool"}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		res.Code = exit.ExitCode()
+	} else if err != nil {
+		res.Error = err.Error()
+	}
+	for line := range bytes.Lines(out) {
+		if t.Line != nil {
+			t.Line(line)
+		}
+	}
+	return res, nil
+}
+
+// ContainerChanged records the call.
+func (h *Host) ContainerChanged(root string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.moved = append(h.moved, root)
+}
+
+// ContainersChanged are the folders of the ContainerChanged calls so far.
+func (h *Host) ContainersChanged() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.moved)
 }
 
 // CreateAgentTasks records the requests and makes a task for each, working

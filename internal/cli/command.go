@@ -73,15 +73,16 @@ const (
 // decides by this list alone whether `flint <word>` is a command or a folder
 // to open, before anything of the app starts; a test checks that every
 // registered command belongs to one.
-var Groups = []string{"workflow", "run", "project", "task", "chat"}
+var Groups = []string{"workflow", "run", "project", "task", "chat", "devcontainer"}
 
 // groupTitles head each group in `flint help`.
 var groupTitles = map[string]string{
-	"workflow": "Workflows",
-	"run":      "Workflow runs",
-	"project":  "Projects",
-	"task":     "Agent tasks",
-	"chat":     "Agent chats",
+	"workflow":     "Workflows",
+	"run":          "Workflow runs",
+	"project":      "Projects",
+	"task":         "Agent tasks",
+	"chat":         "Agent chats",
+	"devcontainer": "Dev containers",
 }
 
 // IsCommand reports whether args (without the program name) ask for a

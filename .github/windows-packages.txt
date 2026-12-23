@@ -95,6 +95,7 @@ skip flint/internal/prfeedback - not yet tried on Windows
 test flint/internal/proctree
 skip flint/internal/profiling - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/prompts - tests not yet run on Windows (candidates for a later widening)
+test flint/internal/prtext
 test flint/internal/redact
 test flint/internal/release
 skip flint/internal/remote - tests drive fake ssh scripts written for sh

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { useVisibleRows } from '../../lib/virtualList'
 import { useEventCallback } from '../../lib/useEventCallback'
 import { confirmRollback, tickedOf, updateProject, useGit, type FileChange, type GitStatus } from '../../store/git'
 import { useEditor } from '../../store/editor'
@@ -69,6 +70,8 @@ function openRepoMenu(e: MouseEvent, root: string, status: GitStatus | null): vo
   ])
 }
 
+const ROW_HEIGHT = 22
+
 /** IntelliJ-style Commit tool window: tick changes, write a message, commit (and push). */
 export function CommitPanel({ focusToken }: { focusToken: number }) {
   // Field by field: the store also carries counters bumped on every git event.
@@ -77,13 +80,12 @@ export function CommitPanel({ focusToken }: { focusToken: number }) {
   const isRepo = useGit((s) => s.isRepo)
   const status = useGit((s) => s.status)
   const repos = useGit((s) => s.repos)
-  const message = useGit((s) => s.message)
   const amend = useGit((s) => s.amend)
   const busy = useGit((s) => s.busy)
   // isIncluded reads these; subscribing re-renders the panel when a file is ticked.
   useGit((s) => s.excluded)
   useGit((s) => s.includedUntracked)
-  const { setMessage, setAmend, isIncluded, commit, remote, refreshAll } = useGit.getState()
+  const { setMessage, isIncluded, remote, refreshAll } = useGit.getState()
   const roots = useWorkspace((s) => s.roots)
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [generating, setGenerating] = useState(false)
@@ -121,7 +123,6 @@ export function CommitPanel({ focusToken }: { focusToken: number }) {
   // Amend only rewrites the shown repository's last commit (store/git.ts commitTargets).
   const committing = amend ? sections.filter((sec) => sec.root === root) : sections
   const selected = committing.flatMap(tickedIn)
-  const canCommit = !busy && message.trim() !== '' && (selected.length > 0 || amend)
   const anyChanges = sections.some((sec) => (sec.status.files ?? []).length > 0)
   const conflicted = (status?.files ?? []).filter((f) => f.kind === 'conflicted')
   const labels = rootLabels(roots)
@@ -240,34 +241,54 @@ export function CommitPanel({ focusToken }: { focusToken: number }) {
             {generating ? 'Generating…' : 'Generate message'}
           </Button>
         </div>
-        <Textarea
-          ref={textarea}
-          value={message}
-          placeholder="Commit message"
-          spellCheck={false}
-          onChange={(e) => setMessage(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && modKey(e) && canCommit) {
-              e.preventDefault()
-              void commit(e.altKey)
-            }
-          }}
+        <CommitForm
+          textarea={textarea}
+          ready={selected.length > 0 || amend}
+          note={
+            <span className="muted count" title={multi ? 'One commit per repository with ticked files, same message' : undefined}>
+              {selected.length} selected{multi ? (amend ? ' (amend: this repo only)' : reposNote(sections, tickedIn)) : ''}
+            </span>
+          }
         />
-        <div className="commit-actions">
-          <Checkbox label="Amend" checked={amend} onCheckedChange={(checked) => void setAmend(checked)} />
-          <span className="spacer" />
-          <span className="muted count" title={multi ? 'One commit per repository with ticked files, same message' : undefined}>
-            {selected.length} selected{multi ? (amend ? ' (amend: this repo only)' : reposNote(sections, tickedIn)) : ''}
-          </span>
-          <Button size="sm" variant="primary" disabled={!canCommit} onClick={() => void commit(false)} title={formatKeys('Mod+Enter')}>
-            {busy === 'commit' ? 'Committing…' : 'Commit'}
-          </Button>
-          <Button size="sm" variant="plain" disabled={!canCommit} onClick={() => void commit(true)} title={formatKeys('Alt+Mod+Enter')}>
-            Commit and Push
-          </Button>
-        </div>
       </div>
     </div>
+  )
+}
+
+/** The message and the commit buttons. On its own, so that typing doesn't render the list of changes again. */
+function CommitForm({ textarea, ready, note }: { textarea: RefObject<HTMLTextAreaElement | null>; ready: boolean; note: ReactNode }) {
+  const message = useGit((s) => s.message)
+  const amend = useGit((s) => s.amend)
+  const busy = useGit((s) => s.busy)
+  const { setMessage, setAmend, commit } = useGit.getState()
+  const canCommit = !busy && message.trim() !== '' && ready
+  return (
+    <>
+      <Textarea
+        ref={textarea}
+        value={message}
+        placeholder="Commit message"
+        spellCheck={false}
+        onChange={(e) => setMessage(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && modKey(e) && canCommit) {
+            e.preventDefault()
+            void commit(e.altKey)
+          }
+        }}
+      />
+      <div className="commit-actions">
+        <Checkbox label="Amend" checked={amend} onCheckedChange={(checked) => void setAmend(checked)} />
+        <span className="spacer" />
+        {note}
+        <Button size="sm" variant="primary" disabled={!canCommit} onClick={() => void commit(false)} title={formatKeys('Mod+Enter')}>
+          {busy === 'commit' ? 'Committing…' : 'Commit'}
+        </Button>
+        <Button size="sm" variant="plain" disabled={!canCommit} onClick={() => void commit(true)} title={formatKeys('Alt+Mod+Enter')}>
+          Commit and Push
+        </Button>
+      </div>
+    </>
   )
 }
 
@@ -331,6 +352,16 @@ function RepoSection({
         ) : (
           <div className="muted repo-clean">No changes</div>
         ))}
+    </div>
+  )
+}
+
+/** Only the rows near the visible part of the panel: a big change can hold thousands of files. */
+function VisibleRows({ files, children }: { files: FileChange[]; children: (f: FileChange) => ReactNode }) {
+  const { ref, from, to } = useVisibleRows<HTMLDivElement>({ count: files.length, itemSize: ROW_HEIGHT, overscan: 20 })
+  return (
+    <div ref={ref} style={{ paddingTop: from * ROW_HEIGHT, paddingBottom: (files.length - to) * ROW_HEIGHT }}>
+      {files.slice(from, to).map(children)}
     </div>
   )
 }
@@ -411,7 +442,7 @@ function ChangeGroups({
               </>
             }
           >
-            {g.files.map((f) => (
+            <VisibleRows files={g.files}>{(f) => (
               <TreeRow
                 key={g.key + f.path}
                 depth={depth + 1}
@@ -465,7 +496,7 @@ function ChangeGroups({
               >
                 {!!f.conflicts && <span className="conflict-count" title="Conflicts left in the file">{f.conflicts}</span>}
               </TreeRow>
-            ))}
+            )}</VisibleRows>
           </TreeSection>
         )
       })}

@@ -1,5 +1,5 @@
 // Fixed-row-height list virtualization: only rows near the viewport are rendered.
-import { useCallback, useLayoutEffect, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 export interface VirtualItem {
   index: number
@@ -62,4 +62,38 @@ export function useVirtualList({ count, itemSize, overscan }: Options) {
 
   const scrollRef = useCallback((node: HTMLElement | null) => setEl(node), [])
   return { scrollRef, totalSize: count * itemSize, items }
+}
+
+/**
+ * The same for rows that are one part of a longer scrolling panel: `ref` goes on the box around the rows, which
+ * keeps the full height with padding. Its scroll container is the nearest element with the class `scroll`.
+ */
+export function useVisibleRows<T extends HTMLElement>({ count, itemSize, overscan }: Options) {
+  const ref = useRef<T>(null)
+  const [viewport, setViewport] = useState({ top: 0, height: 0 })
+
+  const measure = useCallback(() => {
+    const scroller = ref.current?.closest('.scroll')
+    if (!ref.current || !scroller) return
+    const top = scroller.getBoundingClientRect().top - ref.current.getBoundingClientRect().top
+    const height = scroller.clientHeight
+    setViewport((v) => (v.top === top && v.height === height ? v : { top, height }))
+  }, [])
+
+  // After every render: what is above the rows may have changed its height.
+  useLayoutEffect(measure)
+  useLayoutEffect(() => {
+    const scroller = ref.current?.closest('.scroll')
+    if (!scroller) return
+    scroller.addEventListener('scroll', measure, { passive: true })
+    const observer = new ResizeObserver(measure)
+    observer.observe(scroller)
+    return () => {
+      scroller.removeEventListener('scroll', measure)
+      observer.disconnect()
+    }
+  }, [measure])
+
+  const [from, to] = visibleRange(viewport.top, viewport.height, count, itemSize, overscan)
+  return { ref, from, to }
 }

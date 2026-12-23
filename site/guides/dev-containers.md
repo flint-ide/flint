@@ -30,7 +30,7 @@ Flint never starts a container by itself. It asks the same question again when t
 
 | | Where |
 |---|---|
-| Run configurations and tests, with coverage | In the container. The first line of the output says so. A path in the output opens the file on your computer. |
+| Run configurations and tests, with coverage | In the container. The first line of the output says so. A path in the output opens the file on your computer. pytest runs with the project's `.venv` or `venv` when it works in the container, else with the container's `python3`. |
 | Language servers | In the container. A server that isn't installed there runs on your computer; hover it in the status bar to see which one is used. |
 | **New Terminal in Container** | In the container. |
 | **New Terminal** | On your computer, where `git push` and your agents are signed in. |

@@ -15,6 +15,7 @@ concurrency:
 env:
   WAILS_VERSION: v3.1.0
   GOVULNCHECK_VERSION: v1.11.0
+  RIPGREP_VERSION: 16.0.0 # macOS
 
 jobs:
   test:
@@ -22,7 +23,7 @@ jobs:
     # Not macos-latest: GitHub cancels its arm64 jobs after 15 minutes when it
     # has no computer free, for hours at a time. Same macOS and SDK, on Intel.
     runs-on: macos-26-intel
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,7 +44,11 @@ jobs:
         run: npm ci --ignore-scripts
 
       - name: Install ripgrep (Flint's search engine; the built-in fallback is tested too)
-        run: brew install ripgrep
+        # Not with Homebrew: it has no packages for Intel any more, and builds
+        # ripgrep's whole toolchain (LLVM, Rust, Python) for longer than this job may take.
+        run: |
+          cargo install ripgrep --version "$RIPGREP_VERSION" --locked --root "$RUNNER_TEMP/ripgrep"
+          echo "$RUNNER_TEMP/ripgrep/bin" >> "$GITHUB_PATH"
 
       - name: Install wails3
         run: go install "github.com/wailsapp/wails/v3/cmd/wails3@${WAILS_VERSION}"

@@ -104,11 +104,4 @@ func TestForkNeedsAForker(t *testing.T) {
 	if _, err := m.ForkWith(context.Background(), "fake", "/w", "s1", "p", nil); !errors.Is(err, ErrNoFork) {
 		t.Errorf("err = %v", err)
 	}
-	info, err := m.Start(context.Background(), "fake", "/w")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if m.CanFork(info.ID) || m.CanFork("nobody") {
-		t.Error("CanFork for an agent that cannot")
-	}
 }

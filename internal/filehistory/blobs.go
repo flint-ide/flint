@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"time"
 )
 
 // maxText bounds what a read unpacks, above any allowed file size.
@@ -55,6 +56,8 @@ func (b *Blobs) Put(text []byte) (hash string, err error) {
 func (b *Blobs) write(hash string, text []byte) error {
 	path := b.path(hash)
 	if info, err := os.Lstat(path); err == nil && info.Size() > 0 {
+		now := time.Now()
+		_ = os.Chtimes(path, now, now) // Sweep: it is used again
 		return nil
 	}
 	var buf bytes.Buffer
@@ -122,6 +125,28 @@ func (b *Blobs) Remove(hash string) error {
 	if err := os.Remove(b.path(hash)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
+	return nil
+}
+
+// Sweep deletes the texts not in used that were last stored before the time
+// given: younger ones may belong to a list that is still being written.
+func (b *Blobs) Sweep(used map[string]bool, before time.Time) error {
+	sizes, err := b.Sizes()
+	if err != nil {
+		return err
+	}
+	for hash := range sizes {
+		if used[hash] {
+			continue
+		}
+		if info, err := os.Lstat(b.path(hash)); err != nil || !info.ModTime().Before(before) {
+			continue
+		}
+		if err := b.Remove(hash); err != nil {
+			return err
+		}
+	}
+	b.ResetAdded()
 	return nil
 }
 

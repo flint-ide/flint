@@ -23,7 +23,7 @@ func (a *App) notePrompt(id, text string) {
 // (feature.Instance.ChatEvent).
 func (a *App) featureChatEvent(e as.Event) {
 	switch e.Kind {
-	case as.KindTurnStart, as.KindTurnEnd, as.KindToolCall, as.KindToolCallUpdate:
+	case as.KindTurnStart, as.KindTurnEnd, as.KindToolCall, as.KindToolCallUpdate, as.KindPermission, as.KindPermissionSettled:
 	default:
 		return
 	}
@@ -52,4 +52,14 @@ func (a *App) committed(ctx context.Context, r *git.Repo, rev string) {
 	if hash, err := r.Resolve(ctx, rev); err == nil {
 		a.features.Committed(r.Root, hash)
 	}
+}
+
+// turnStarting lets the features note what a turn is about to change
+// (feature.Instance.TurnStarting); the agent waits for it.
+func (a *App) turnStarting(ctx context.Context, t as.Turn) {
+	turn := feature.ChatTurn{Turn: t}
+	if c, ok := a.usageChats.get(t.Session); ok && c.chat != t.Session {
+		turn.Continues = c.chat
+	}
+	a.features.TurnStarting(ctx, turn)
 }

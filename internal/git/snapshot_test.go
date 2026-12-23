@@ -108,7 +108,13 @@ func TestFilesAtACommit(t *testing.T) {
 	if changed, over, err = r.ChangedBetween(ctx, first, second, 2); err != nil || !over || len(changed) != 2 {
 		t.Errorf("ChangedBetween at the limit = %v, %v, %v", changed, over, err)
 	}
+	if n, err := r.CountBetween(ctx, first, second); err != nil || n != 1 {
+		t.Errorf("CountBetween = %d, %v", n, err)
+	}
 	for _, bad := range []string{"", "HEAD", "--output=x"} {
+		if _, err := r.CountBetween(ctx, bad, second); err == nil {
+			t.Errorf("CountBetween took %q", bad)
+		}
 		if _, err := r.FilesAt(ctx, bad, []string{"a"}); err == nil {
 			t.Errorf("FilesAt took %q", bad)
 		}

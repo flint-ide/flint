@@ -29,6 +29,7 @@ func newAgentManager(a *App) *as.Manager {
 	m := as.NewManager(a.agentEvent)
 	m.SetActionGate(a.actionGate()) // Flint's tools that act always ask (api_mcp_actions.go)
 	m.SetQuestionsHook(func() { a.emit(eventChatQuestions) })
+	m.SetTurnHook(a.turnStarting)
 	registerDrivers(m, a.untrusted, a.agentConfig, a.offerMCP)
 	syncCustomAgents(m, nil, a.currentSettings().CustomAgents, a.untrusted, a.offerMCP)
 	if p, ok := a.agentPolicy(); ok {
@@ -56,7 +57,7 @@ func (a *App) agentEvent(e as.Event) {
 	a.tasks.Observe(e)             // agent tasks follow their chats (tasks_state.go)
 	a.observeChat(e)               // states and output for orchestration, notices (chat_notify.go)
 	a.transcript.Load().observe(e) // flint chat show (chat_transcript.go)
-	a.featureChatEvent(e)          // local history, agent blame (chat_events.go)
+	a.featureChatEvent(e)          // local history, agent blame, going back (chat_events.go)
 	a.headlessEvent(e)             // the console answers what the chat would (daemon_headless.go)
 }
 

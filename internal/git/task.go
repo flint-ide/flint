@@ -63,6 +63,19 @@ func (r *Repo) Ahead(ctx context.Context, base, branch string) (int, error) {
 	return strconv.Atoi(strings.TrimSpace(string(out)))
 }
 
+// CountBetween counts the commits reachable from commit b and not from a (full
+// hashes).
+func (r *Repo) CountBetween(ctx context.Context, a, b string) (int, error) {
+	if !objectName.MatchString(a) || !objectName.MatchString(b) {
+		return 0, fmt.Errorf("invalid commits %q and %q", a, b)
+	}
+	out, err := r.git(ctx, "rev-list", "--count", a+".."+b, "--")
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(strings.TrimSpace(string(out)))
+}
+
 // IsAncestor reports whether commit a is reachable from b (a is merged into b).
 func (r *Repo) IsAncestor(ctx context.Context, a, b string) bool {
 	_, err := r.git(ctx, "merge-base", "--is-ancestor", a, b)

@@ -369,18 +369,6 @@ func (m *Manager) ForkWith(ctx context.Context, agent, cwd, sessionID, position 
 	})
 }
 
-// CanFork reports whether the open chat's agent can go back in it (Forker).
-func (m *Manager) CanFork(sessionID string) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	s := m.sessions[sessionID]
-	if s == nil {
-		return false
-	}
-	_, ok := s.driver.(Forker)
-	return ok
-}
-
 // SetTurnHook sets what runs before the prompt of every turn goes to the
 // agent, after its turn_start: the agent waits for it, so it must bound its
 // own time. Its context ends when the turn is cancelled. Set before any chat

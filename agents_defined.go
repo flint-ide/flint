@@ -104,6 +104,12 @@ func (a *App) startChat(ctx context.Context, drv as.Driver, name, cwd string) (a
 // the group's other worktrees again, derived from cwd here (withJointFolders),
 // not from what the UI remembered.
 func (a *App) resumeChatWith(ctx context.Context, loaded loadedAgents, name, cwd, sessionID, engine string) (as.SessionInfo, error) {
+	return a.reopenChat(ctx, loaded, name, cwd, sessionID, engine, "")
+}
+
+// reopenChat is resumeChatWith or, with forkAt, opens a copy of the
+// conversation that ends at that position (agentsession.Forker).
+func (a *App) reopenChat(ctx context.Context, loaded loadedAgents, name, cwd, sessionID, engine, forkAt string) (as.SessionInfo, error) {
 	drv, k, err := loaded.route(name, engine)
 	if err != nil {
 		return as.SessionInfo{}, err
@@ -116,12 +122,16 @@ func (a *App) resumeChatWith(ctx context.Context, loaded loadedAgents, name, cwd
 		return as.SessionInfo{}, err
 	}
 	var info as.SessionInfo
-	if drv != nil || len(as.Folders(ctx)) > 0 || as.Reviewer(ctx) || as.Confined(ctx) { // as startChat
+	if drv != nil || len(as.Folders(ctx)) > 0 || as.Reviewer(ctx) || as.Confined(ctx) || forkAt != "" { // as startChat
 		if a.agentMgr == nil {
 			sb.close()
 			return as.SessionInfo{}, errors.New("agent sessions are not available")
 		}
-		info, err = a.agentMgr.ResumeWith(ctx, name, cwd, sessionID, drv)
+		if forkAt != "" {
+			info, err = a.agentMgr.ForkWith(ctx, name, cwd, sessionID, forkAt, drv)
+		} else {
+			info, err = a.agentMgr.ResumeWith(ctx, name, cwd, sessionID, drv)
+		}
 	} else {
 		info, err = a.agents.Resume(ctx, name, cwd, sessionID)
 	}

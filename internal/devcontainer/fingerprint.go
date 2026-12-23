@@ -26,7 +26,8 @@ var errTooMuch = errors.New("the dev container's folder holds too much to check 
 
 // Fingerprint identifies what the user allowed: the configuration without its
 // comments and layout, everything else in its folder, the Dockerfile and
-// Compose files it names, and the project's files initializeCommand names.
+// Compose files it names with the project's files those take in, and the
+// project's files initializeCommand names.
 // An error means there is none, so a start asks every time.
 func (d *Definition) Fingerprint() (string, error) {
 	var members any
@@ -53,23 +54,40 @@ func (d *Definition) Fingerprint() (string, error) {
 		named = append(named, file)
 	}
 	for _, line := range commands(d.fields["initializeCommand"]) {
-		named = append(named, d.filesIn(line)...)
+		named = append(named, d.filesIn(d.Root, line)...)
 	}
 	for _, file := range named {
 		if err := f.file(d.Root, file); err != nil {
 			return "", err
 		}
 	}
+	// A Compose file takes in others (include, extends, env_file), and those more.
+	for files, read := d.composeFiles(), map[string]bool{}; len(files) > 0; files = files[1:] {
+		file := files[0]
+		if read[file] {
+			continue
+		}
+		read[file] = true
+		if err := f.file(d.Root, file); err != nil {
+			return "", err
+		}
+		if ext := filepath.Ext(file); ext == ".yml" || ext == ".yaml" {
+			if data, err := readInside(d.Root, file, maxReviewFile); err == nil {
+				files = append(files, d.filesIn(filepath.Dir(file), string(withoutComments(data)))...)
+			}
+		}
+	}
 	return hex.EncodeToString(f.h.Sum(nil)), nil
 }
 
-// filesIn are the project's files a command line names.
-func (d *Definition) filesIn(line string) []string {
+// filesIn are the project's files a text names (a command line, a Compose file),
+// relative to dir.
+func (d *Definition) filesIn(dir, text string) []string {
 	var out []string
-	for _, w := range strings.FieldsFunc(line, func(r rune) bool { return strings.ContainsRune(" \t\n\"'`;&|<>()=", r) }) {
+	for _, w := range strings.FieldsFunc(text, func(r rune) bool { return strings.ContainsRune(" \t\r\n\"'`;&|<>()[]{},=", r) }) {
 		w = strings.ReplaceAll(w, "${localWorkspaceFolder}", d.Root)
 		if !filepath.IsAbs(w) {
-			w = filepath.Join(d.Root, filepath.FromSlash(w))
+			w = filepath.Join(dir, filepath.FromSlash(w))
 		}
 		w = filepath.Clean(w)
 		if info, err := os.Stat(w); err == nil && info.Mode().IsRegular() && pathcmp.Within(d.Root, w) {

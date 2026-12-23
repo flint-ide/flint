@@ -67,7 +67,8 @@ func (d *Definition) Review() Review {
 		env = append(env, envNames(withoutComments(data), composeEnvName)...)
 	}
 
-	if string(d.fields["privileged"]) == "true" {
+	// The CLI takes any value JavaScript holds for true.
+	if v := d.fields["privileged"]; len(v) > 0 && !slices.Contains([]string{"false", "null", "0", `""`}, string(v)) {
 		r.Risks = append(r.Risks, "privileged: the container can do anything to this computer")
 	}
 	if caps := d.list("capAdd"); len(caps) > 0 {
@@ -156,36 +157,49 @@ func gitTop(root string) string {
 	}
 }
 
-// mountRisk describes a mount of this computer's files, "" for a volume.
-// m is docker's "type=bind,source=…,target=…" or the same as a JSON object.
+// mountRisk describes a mount, "" for one that reaches nothing of this computer:
+// a named volume, a tmpfs or the project itself. m is docker's
+// "type=bind,source=…,target=…" or the same as a JSON object. Whatever is not
+// plainly harmless is shown: a volume's options can mount any folder.
 func mountRisk(m string) string {
-	fields := map[string]string{}
 	if strings.HasPrefix(m, "{") {
-		var raw map[string]json.RawMessage
-		if json.Unmarshal([]byte(m), &raw) != nil {
+		var o struct{ Type, Source, Target string }
+		if json.Unmarshal([]byte(m), &o) != nil {
 			return "mount " + m
 		}
-		for k, v := range raw {
-			fields[k] = asText(v)
-		}
-	} else {
-		for _, part := range strings.Split(m, ",") {
-			k, v, _ := strings.Cut(part, "=")
-			fields[strings.TrimSpace(k)] = v
-		}
+		// The CLI joins the parts like this, so a comma in one starts an option.
+		m = "type=" + o.Type + ",source=" + o.Source + ",target=" + o.Target
 	}
-	source := fields["source"] + fields["src"]
-	switch {
-	case strings.Contains(m, "docker.sock"):
+	if strings.Contains(m, "docker.sock") {
 		return "mounts the Docker socket: the container controls Docker, and through it this computer"
-	case fields["type"] == "volume", fields["type"] == "tmpfs":
+	}
+	fields, plain := map[string]string{}, !strings.Contains(m, `"`)
+	for _, part := range strings.Split(m, ",") {
+		k, v, _ := strings.Cut(part, "=")
+		switch k {
+		case "src":
+			k = "source"
+		case "dst", "destination":
+			k = "target"
+		case "type", "source", "target", "readonly", "ro", "consistency":
+		default:
+			plain = false
+		}
+		_, twice := fields[k]
+		plain = plain && !twice
+		fields[k] = v
+	}
+	source, target := fields["source"], fields["target"]
+	switch {
+	case !plain || target == "":
+		return "mount " + m
+	case fields["type"] == "tmpfs",
+		fields["type"] == "volume" && !strings.ContainsAny(source, `/\~`),
+		fields["type"] == "bind" && source == "${localWorkspaceFolder}":
 		return ""
-	case source == "${localWorkspaceFolder}":
-		return "" // the project itself
-	case source == "":
+	case fields["type"] != "bind" || source == "":
 		return "mount " + m
 	}
-	target := fields["target"] + fields["dst"] + fields["destination"]
 	return fmt.Sprintf("mounts %s of this computer at %s", source, target)
 }
 

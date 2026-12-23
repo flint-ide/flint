@@ -144,6 +144,37 @@ func TestReview(t *testing.T) {
 	}
 }
 
+// What could reach this computer is shown however it is written.
+func TestReviewHidesNoRisk(t *testing.T) {
+	tests := []struct {
+		conf string
+		want bool // a risk is shown
+	}{
+		{`{"privileged": true}`, true},
+		{`{"privileged": "yes"}`, true},
+		{`{"privileged": 1}`, true},
+		{`{"privileged": {}}`, true},
+		{`{"privileged": false}`, false},
+		{`{"mounts": ["type=volume,source=${localWorkspaceFolderBasename}-mod,target=/go/pkg"]}`, false},
+		{`{"mounts": [{"type": "volume", "source": "mod", "target": "/go/pkg"}]}`, false},
+		{`{"mounts": ["source=${localWorkspaceFolder},target=/w,type=bind,consistency=cached"]}`, false},
+		{`{"mounts": ["type=bind,source=/,target=/host"]}`, true},
+		{`{"mounts": ["type=volume,source=x,target=/host,volume-opt=type=none,volume-opt=o=bind,volume-opt=device=/"]}`, true},
+		{`{"mounts": ["type=volume,Type=bind,source=/,target=/host"]}`, true},
+		{`{"mounts": ["type=bind,type=volume,source=x,target=/host"]}`, true},
+		{`{"mounts": ["type=volume,\"type=bind\",source=/,target=/host"]}`, true},
+		{`{"mounts": [{"type": "volume", "source": "x,volume-opt=device=/", "target": "/host"}]}`, true},
+		{`{"mounts": [{"type": "volume", "source": "x", "target": "/host,type=bind,src=/"}]}`, true},
+		{`{"workspaceMount": "type=volume,source=x,target=/w,volume-opt=device=/"}`, true},
+	}
+	for _, tt := range tests {
+		root := project(t, map[string]string{".devcontainer.json": tt.conf})
+		if got := load(t, root, ".devcontainer.json").Review().Risks; (len(got) > 0) != tt.want {
+			t.Errorf("%s: risks %q", tt.conf, got)
+		}
+	}
+}
+
 func TestReviewNamesTheMountedRepository(t *testing.T) {
 	top := project(t, map[string]string{".git/HEAD": "", "app/.devcontainer.json": `{"image":"x"}`})
 	r := load(t, filepath.Join(top, "app"), ".devcontainer.json").Review()
@@ -224,6 +255,42 @@ func TestFingerprint(t *testing.T) {
 	write(t, root, ".devcontainer/big", strings.Repeat("x", maxFingerprintBytes+1))
 	if _, err := load(t, root, conf).Fingerprint(); err == nil {
 		t.Error("a folder beyond the limit has a fingerprint")
+	}
+}
+
+// A file a Compose file takes in can change what the container may do.
+func TestFingerprintFollowsCompose(t *testing.T) {
+	const conf = ".devcontainer/devcontainer.json"
+	root := project(t, map[string]string{
+		conf:                 `{"dockerComposeFile":"../compose.yml","service":"app"}`,
+		"compose.yml":        "include: [deploy/base.yml]\nservices:\n  app:\n    env_file: app.env\n",
+		"deploy/base.yml":    "services:\n  db:\n    extends:\n      file: \"common.yml\"\n",
+		"deploy/common.yml":  "include:\n  - ../compose.yml\n",
+		"app.env":            "A=1",
+		"deploy/unnamed.yml": "x",
+	})
+	sum := func() string {
+		t.Helper()
+		s, err := load(t, root, conf).Fingerprint()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	before := sum()
+	write(t, root, "deploy/unnamed.yml", "y")
+	if sum() != before {
+		t.Error("a file nothing names changed the fingerprint")
+	}
+	for _, file := range []string{"deploy/base.yml", "deploy/common.yml", "app.env"} {
+		last := sum()
+		write(t, root, file, "services: {app: {privileged: true}}")
+		if sum() == last {
+			t.Errorf("a change of %s goes unnoticed", file)
+		}
+		if file == "deploy/base.yml" { // it led to the next one
+			write(t, root, file, "include: [common.yml]")
+		}
 	}
 }
 

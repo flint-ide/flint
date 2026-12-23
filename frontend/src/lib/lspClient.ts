@@ -40,6 +40,8 @@ export interface LspClient {
   signatureTriggers?(): Promise<string[]>
   documentSymbols?(): Promise<lsp.Symbol[]>
   callHierarchy?(line: number, character: number): Promise<lsp.CallItem[]>
+  /** The document's symbols for the breadcrumbs and sticky headers (lib/outlineField.ts); null means the server offers none. */
+  outline?(): Promise<lsp.Symbol[] | null>
   // What the editor draws by itself for the visible lines (lib/lspDraw.ts); null means the server offers none.
   inlayHints?(range: lsp.Range): Promise<lsp.InlayHint[] | null>
   inlayHintTooltip?(id: number): Promise<string>

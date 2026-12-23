@@ -10,6 +10,7 @@ import { modKey } from './platform'
 import { fileTypeFor } from './fileTypes'
 import { extensionQuickFixes } from './editorDecorations'
 import { lspDrawings } from './lspDraw'
+import { serverOutline } from './outlineField'
 import { editsToChanges, fromLsp, signatureParts, sortCodeActions, toLsp, type DocChange } from './lspText'
 
 export { fromLsp, toLsp }
@@ -555,6 +556,7 @@ export function lspExtension(client: LspClient, hooks: LspHooks): Extension {
     sync,
     triggers,
     lspDrawings(client, flushed, (v, lens) => void openLens(v, lens)),
+    client.outline ? serverOutline({ symbols: client.outline, subscribe: client.subscribeRefresh }, flushed) : [],
     renameField,
     renameTooltip,
     signatureField,

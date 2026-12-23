@@ -52,6 +52,8 @@ skip flint/internal/dap - tests run sh and Unix debug adapters
 skip flint/internal/db - tests assert Unix file modes
 skip flint/internal/depdirs - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/desktop - tests not yet run on Windows (candidates for a later widening)
+skip flint/internal/devcontainer - dev containers are not offered on Windows yet; tests drive fake docker scripts written for sh
+skip flint/internal/devcontainer/devcontainertest - the fake docker of the tests, sh scripts
 skip flint/internal/diag - tests assert Unix file modes (0600)
 test flint/internal/egress
 test flint/internal/execpath
@@ -65,6 +67,7 @@ test flint/internal/extensions/vars
 test flint/internal/feature
 test flint/internal/feature/featuretest
 skip flint/internal/features/database - tests not yet run on Windows (candidates for a later widening)
+skip flint/internal/features/devcontainer - dev containers are not offered on Windows yet; tests drive fake docker scripts written for sh
 skip flint/internal/features/extensions - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/features/projects - tests not yet run on Windows (candidates for a later widening)
 test flint/internal/features/todo

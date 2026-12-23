@@ -25,6 +25,9 @@ type Command struct {
 	// (cmd.exe does not read the quoting Go would apply to Args); empty
 	// everywhere else and for every other command.
 	CmdLine string `json:"-"`
+	// Line is the shell line Shell was given ("" for any other command):
+	// what runs it somewhere else picks the shell there.
+	Line string `json:"-"`
 }
 
 // Launch is a resolved configuration: the processes to run in order (a failing
@@ -48,6 +51,10 @@ type Launch struct {
 type Tools struct {
 	// Python runs python configurations; "" is python3 on PATH.
 	Python string
+	// Container: the launch runs in a Linux container (package
+	// devcontainer), so it uses /tmp and the container's own python3 rather
+	// than this computer's temporary folder and interpreter.
+	Container bool
 }
 
 // GoTarget is what a Go configuration builds and runs.
@@ -91,7 +98,7 @@ func ResolveWith(root string, c Config, tools Tools) (Launch, error) {
 			Package:    c.Package,
 			BuildFlags: slices.Clone(c.BuildFlags),
 			Args:       slices.Clone(c.Args),
-			Binary:     goBinary(root, c),
+			Binary:     goBinary(root, c, tools),
 		}
 		build := append(append([]string{"build"}, target.BuildFlags...), "-o", target.Binary, target.Package)
 		launch.Steps = append(launch.Steps, NewCommand("go", build...), NewCommand(target.Binary, target.Args...))
@@ -100,7 +107,7 @@ func ResolveWith(root string, c Config, tools Tools) (Launch, error) {
 		launch.Steps = append(launch.Steps, scriptCommand(PackageManager(cwd), c.Script, c.Args))
 	case TypePython:
 		python := tools.Python
-		if python == "" {
+		if python == "" || tools.Container {
 			python = "python3"
 		}
 		target := PythonTarget{Interpreter: python, Program: c.Program, Module: c.Module, Args: slices.Clone(c.Args)}
@@ -130,7 +137,7 @@ func NewCommand(program string, args ...string) Command {
 // pipes, globs and && work as in a terminal.
 func Shell(line string) Command {
 	lc := shellenv.LineCommand(line)
-	return Command{Label: line, Program: lc.Program, Args: lc.Args, CmdLine: lc.CmdLine}
+	return Command{Label: line, Program: lc.Program, Args: lc.Args, CmdLine: lc.CmdLine, Line: line}
 }
 
 // Quote quotes s for a POSIX shell when it needs it.
@@ -184,9 +191,13 @@ func envList(env map[string]string) []string {
 
 // goBinary is a stable per-project, per-configuration path, overwritten on each
 // run (like GoLand's ___go_build files) so temp space doesn't grow.
-func goBinary(root string, c Config) string {
+func goBinary(root string, c Config, tools Tools) string {
 	sum := sha256.Sum256([]byte(root + "\x00" + c.ID))
-	return filepath.Join(os.TempDir(), "flint-run", hex.EncodeToString(sum[:6]), Slug(c.Name))
+	name := []string{"flint-run", hex.EncodeToString(sum[:6]), Slug(c.Name)}
+	if tools.Container {
+		return "/tmp/" + strings.Join(name, "/")
+	}
+	return filepath.Join(append([]string{os.TempDir()}, name...)...)
 }
 
 // CommandArgs are the interpreter's arguments that run t.

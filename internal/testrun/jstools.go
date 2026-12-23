@@ -424,6 +424,25 @@ func jsToolPattern(tests, files []string) string {
 	return "^ ?(?:" + strings.Join(alternatives, "|") + ")$"
 }
 
+// Programs are the files the plans of jest and vitest run, and the folder of
+// this computer the plans name them in: a run in a container gets copies.
+func Programs() (dir string, files map[string][]byte, err error) {
+	if dir, err = jsProgramDir(); err != nil {
+		return "", nil, err
+	}
+	entries, err := fs.ReadDir(jsPrograms, "js")
+	if err != nil {
+		return "", nil, err
+	}
+	files = map[string][]byte{}
+	for _, e := range entries {
+		if files[e.Name()], err = jsPrograms.ReadFile("js/" + e.Name()); err != nil {
+			return "", nil, err
+		}
+	}
+	return dir, files, nil
+}
+
 // jsProgramDir writes the programs in js/ to the user's cache directory, once
 // per content, and returns where they are: node needs them as files, and
 // nothing may be written into the project.

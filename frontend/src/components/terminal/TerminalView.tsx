@@ -7,7 +7,7 @@ import {
   TerminalBackend,
   attachSink,
   claimStart,
-  failRemoteTerminal,
+  failTerminal,
   registerOutputReader,
   registerSelectionReader,
   sendInput,
@@ -21,6 +21,7 @@ import { findPathLinks, firstExisting, linkBases, linkCandidates } from '../../l
 import { showToast } from '../../store/dialog'
 import { errorMessage } from '../../api/backend'
 import { focusSoon } from '../../lib/focusSoon'
+import { fromContainer } from '../../lib/containerPaths'
 import { fitTerminal } from '../../lib/terminalFit'
 import { registerUrlLinks } from '../../lib/terminalLinks'
 import { NEWLINE_SEQUENCE, isNewlineKey, macLineKey, terminalClipboardKey } from '../../lib/terminalKeys'
@@ -132,8 +133,8 @@ export function TerminalView({ tab, active }: Props) {
       startSession(tab, xterm.cols, xterm.rows)
         .then(() => tab.initialInput && sendInput(tab.id, `${tab.initialInput}\r`))
         .catch((err) => {
-          // A terminal on a machine is never replaced by a local shell: the tab says why and ends.
-          if (tab.machine) failRemoteTerminal(tab.id, errorMessage(err))
+          // A terminal on a machine or in a container is never replaced by a local shell: the tab says why and ends.
+          if (tab.machine || tab.container) failTerminal(tab.id, errorMessage(err))
           showToast(`Terminal failed: ${errorMessage(err)}`, 'error')
         })
     } else {
@@ -260,6 +261,7 @@ function startSession(tab: TerminalTab, cols: number, rows: number): Promise<voi
     if (!tab.attach) return TerminalBackend.StartRemote(tab.id, cols, rows)
     return TerminalBackend.Attach(tab.id).then(() => TerminalBackend.Resize(tab.id, cols, rows))
   }
+  if (tab.container) return tab.container.start(tab.id, cols, rows).then(() => undefined)
   const start = () => TerminalBackend.Start(tab.id, tab.cwd, cols, rows, tab.env ?? {})
   if (!tab.attach) return start()
   return TerminalBackend.Attach(tab.id).then(() => TerminalBackend.Resize(tab.id, cols, rows), start)
@@ -272,6 +274,13 @@ function startSession(tab: TerminalTab, cols: number, rows: number): Promise<voi
  * wins. When none has it the first candidate is opened, so its error shows as before.
  */
 async function openLink(tab: TerminalTab, path: string, reveal?: { line: number; from: number; to: number }): Promise<void> {
+  if (tab.container && path.startsWith('/')) {
+    // Never this computer's file of the same name.
+    const file = fromContainer(tab.cwd, path)
+    if (file) useEditor.getState().openFile(file, reveal)
+    else showToast(`${path} is only in the container`)
+    return
+  }
   const workspace = useWorkspace.getState()
   const live = await TerminalBackend.Cwd(tab.id).catch(() => '')
   const candidates = linkCandidates(linkBases([live, tab.cwd, tab.project, workspace.root, ...workspace.roots]), path)

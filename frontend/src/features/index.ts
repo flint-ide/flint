@@ -4,9 +4,10 @@
 import type { FeatureModule } from '../lib/features'
 import projects from './projects'
 import database from './database'
+import devcontainer from './devcontainer'
 import extensions from './extensions'
 import todo from './todo'
 import update from './update'
 import workflows from './workflows'
 
-export const FEATURES: readonly FeatureModule[] = [database, todo, update, extensions, projects, workflows]
+export const FEATURES: readonly FeatureModule[] = [database, todo, update, extensions, projects, workflows, devcontainer]

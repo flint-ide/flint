@@ -16,8 +16,13 @@ describe('runs started for an agent', () => {
     assert.equal(a?.kind, 'config')
     assert.equal(a?.kind === 'config' && a.config.id, 'dev')
   })
+  it('reads a feature’s program', () => {
+    const a = parseRunAdoption({ id: 'tool-1', kind: 'tool', title: 'Dev container', root: '/p', config: { id: 'x' } })
+    assert.deepEqual(a, { kind: 'tool', id: 'tool-1', title: 'Dev container', root: '/p' })
+  })
   it('refuses anything else', () => {
     for (const bad of [
+      { id: 'a', kind: 'tool', title: '', root: '/p' },
       null,
       'run',
       { id: '', kind: 'tests', title: 't', root: '/p', request: { lang: 'go', dirs: ['/p'] } },

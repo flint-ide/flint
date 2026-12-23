@@ -99,7 +99,8 @@ async function captureTab(t: Tab, roots: string[]): Promise<SavedTab | null> {
       return inWorkspace(t.path) ? { kind: 'history', path: t.path } : null
     case 'terminal': {
       const term = useTerminal.getState().tabs.find((x) => x.id === t.termId)
-      if (!term || (!roots.includes(term.project ?? '') && !inWorkspace(term.cwd))) return null
+      // A shell in a container is not reopened as one of this computer.
+      if (!term || term.container || (!roots.includes(term.project ?? '') && !inWorkspace(term.cwd))) return null
       const live = term.exitCode === null
       const cwd = live ? await TerminalBackend.Cwd(t.termId).catch(() => '') : ''
       // Only while a command runs: at the prompt there is no agent to come back to.

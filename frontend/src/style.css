@@ -477,6 +477,10 @@ kbd:where(:not([data-slot], [data-slot] *), .modal :not([data-slot], .modal [dat
 .status-error {
   color: var(--danger);
 }
+/* A container's name comes from the repository: any length. */
+.devcontainer-status {
+  max-width: 180px;
+}
 
 /* ---------- panels & trees ---------- */
 

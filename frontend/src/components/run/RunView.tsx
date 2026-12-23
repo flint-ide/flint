@@ -42,9 +42,11 @@ export function RunView({ runKey, active }: Props) {
   return (
     <div className="run-view">
       <ViewToolbar aria-label="Run">
-        <IconButton variant="ghost" size="sm" aria-label="Rerun" title={`Rerun (${keyHint('run.selected')})`} onClick={() => void rerun(runKey)}>
-          {session.running ? <RerunIcon /> : <PlayIcon />}
-        </IconButton>
+        {session.kind !== 'tool' && (
+          <IconButton variant="ghost" size="sm" aria-label="Rerun" title={`Rerun (${keyHint('run.selected')})`} onClick={() => void rerun(runKey)}>
+            {session.running ? <RerunIcon /> : <PlayIcon />}
+          </IconButton>
+        )}
         <IconButton variant="ghost" size="sm" aria-label="Stop" title={`Stop (${formatKeys('Mod+F2')})`} disabled={!session.running} onClick={() => void stopRun(runKey)} className="run-stop">
           <StopIcon />
         </IconButton>

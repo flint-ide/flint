@@ -36,6 +36,12 @@ export interface TerminalTab {
   agentState?: TerminalAgentState
   /** The machine this terminal runs on (its id is "<machine>:<session>"); absent for a local shell. */
   machine?: string
+  /** A shell in the project's dev container (features/devcontainer), which Go starts another way. */
+  container?: ContainerShell
+}
+
+export interface ContainerShell {
+  readonly start: (id: string, cols: number, rows: number) => Promise<unknown>
 }
 
 export interface CreateOptions {
@@ -55,6 +61,8 @@ export interface CreateOptions {
   attachId?: string
   /** Open a new shell on this machine (its home folder; the cwd and env are not sent). */
   machine?: string
+  /** Open a shell in the dev container of the folder cwd. */
+  container?: ContainerShell
   /** Open the tab already ended, showing this text: a remote session that cannot be reached again. */
   endedWith?: string
 }
@@ -85,7 +93,7 @@ export const useTerminal = createStore<TerminalState>((set, get) => ({
     const title = opts.title ?? tabTitle({ command: '', cwd, tag: opts.tag, machine })
     const tab: TerminalTab = {
       id, title, pinned: opts.title !== undefined, command: '', cwd, exitCode: opts.endedWith === undefined ? null : -1, initialInput: opts.input, restored: opts.endedWith ?? opts.restored, project: opts.project ?? cwd,
-      env: opts.env, tag: opts.tag, ...(opts.attachId ? { attach: true } : {}), ...(machine ? { machine } : {}),
+      env: opts.env, tag: opts.tag, ...(opts.attachId ? { attach: true } : {}), ...(machine ? { machine } : {}), ...(opts.container ? { container: opts.container } : {}),
     }
     if (opts.endedWith !== undefined) started.add(id) // nothing to start: the session is gone
     set((s) => ({ tabs: [...s.tabs, tab] }))
@@ -156,11 +164,11 @@ function showNotice(id: string, text: string): void {
 }
 
 /**
- * A terminal on a machine that could not be started or re-attached (the user declined the ssh
- * command, ssh failed, the session is gone): the tab says why and shows as ended. Nothing starts
+ * A terminal on a machine or in a container that could not be started or re-attached (the user
+ * declined the ssh command, ssh failed, the session is gone): the tab says why and shows as ended. Nothing starts
  * a new shell in its place.
  */
-export function failRemoteTerminal(id: string, why: string): void {
+export function failTerminal(id: string, why: string): void {
   if (closed.has(id)) return
   showNotice(id, why)
   useTerminal.setState((s) => ({ tabs: s.tabs.map((t) => (t.id === id && t.exitCode === null ? { ...t, exitCode: -1, agentState: undefined } : t)) }))

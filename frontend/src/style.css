@@ -5970,7 +5970,8 @@ body.file-drop-target-active::after {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.wf-detail > .fact-line {
+.wf-detail > .fact-line,
+.wf-run-body > .fact-line {
   padding-inline: 0;
 }
 /* One line per window (LowPlanNote). */

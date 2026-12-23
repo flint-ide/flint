@@ -228,3 +228,31 @@ func BenchmarkEnded(b *testing.B) {
 		w.Ended(c, time.Unix(0, 0))
 	}
 }
+
+func TestTestRun(t *testing.T) {
+	for _, tc := range []struct {
+		call        Call
+		ran, failed bool
+		names       string
+	}{
+		{run("go test ./...", "ok  \tx\t0.1s"), true, false, ""},
+		{run("cd web && CI=1 npm test 2>&1 | tail -5", "ok"), true, false, ""},
+		{run("npm run test:unit", "ok"), true, false, ""},
+		{run("go vet ./... && go test ./a", goFail("TestLimit", "x", 0.1)), true, true, "TestLimit"},
+		{fails("python -m pytest -q", "boom"), true, true, ""},
+		{run("./gradlew :app:test --info", "BUILD SUCCESSFUL"), false, false, ""},
+		{run("./gradlew clean test", "BUILD SUCCESSFUL"), true, false, ""},
+		{run("make check", ""), true, false, ""},
+		{run("node --import tsx --test", ""), true, false, ""},
+		{run("grep -rn 'go test' docs", ""), false, false, ""},
+		{run("cat test/pytest.ini", ""), false, false, ""},
+		{run("npm run testimonials", ""), false, false, ""},
+		{run("npm install jest", ""), false, false, ""},
+		{read("go test ./..."), false, false, ""},
+	} {
+		ran, failed, names := TestRun(tc.call)
+		if ran != tc.ran || failed != tc.failed || strings.Join(names, ",") != tc.names {
+			t.Errorf("%s: got %v %v %v", tc.call.Input, ran, failed, names)
+		}
+	}
+}

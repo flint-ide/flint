@@ -67,9 +67,12 @@ func TestStuckCanBeOff(t *testing.T) {
 	f, _ := usageFakeApp(t, func(*settings.Usage) {})
 	f.a.settings.NoticeStuck = false
 	f.start()
-	f.tool("1", as.ToolExecute, "Run: make", "make", "", false)
-	if len(f.a.watches.turns) != 0 {
-		t.Error("a turn is followed although the setting is off")
+	for i := range 9 {
+		f.tool(fmt.Sprint(i), as.ToolExecute, "Run: make", "make", "", false)
+	}
+	f.a.settings.NoticeStuck = true
+	if s := (&AgentChatAPI{app: f.a}).Stuck(); len(s) != 0 {
+		t.Errorf("a turn that started while it was off: %+v", s)
 	}
 }
 

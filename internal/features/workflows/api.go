@@ -35,6 +35,8 @@ type API struct {
 	engine *engine
 	// sched starts the runs of workflows.schedules (schedule_timer.go).
 	sched *scheduler
+	// away are the runs the user left (away.go).
+	away awayRuns
 
 	// askMu asks one question about script steps without a sandbox at a
 	// time; consentMu guards the accepted checkouts (unsandboxed.go).

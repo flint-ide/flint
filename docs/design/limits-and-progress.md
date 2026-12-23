@@ -1,4 +1,4 @@
-# Limits and progress: what is left of the plan, and agents that go nowhere
+# Limits and progress: what is left of the plan, agents that go nowhere, and what happened meanwhile
 
 Status: implemented.
 
@@ -46,3 +46,17 @@ The state of the code is `git.WorkState`: HEAD and a hash of every changed file,
 It is shown as one muted line in the chat, on the agent task and on the workflow step, and by `flint chat list`, `flint task show` and `flint run show`. With Flint in the background there is one notification per episode, through the path every finished turn uses. The command goes through redaction before it is shown. `noticeStuck: false` switches all of it off.
 
 Left out: stopping or telling the agent (the fact may be harmless, and the user decides), a count across turns (the user has just answered in between), and thresholds in the settings. A workflow step that only plans may be told that it changed no file: that is true, and the line goes with the step.
+
+## "Since you last looked"
+
+The user leaves a chat or a workflow run that works, does something else and comes back to a page of tool calls. One muted line at the top of the tab says what happened: "Since you last looked, 12m ago: 1 question waiting for you · 2 turns · 5 files changed +120 −8 · 3 test runs, the last one failed (TestLimit) · $0.420". For a run: the steps that ended, the files and the cost. An agent task is seen through its chat.
+
+- **Who says that the user looks.** The window: the active tab while Flint is in front (`lib/since.ts` `createLooks`, `store/since.ts`). Three seconds elsewhere is leaving. It sends an id only (`AgentChatAPI.Left`/`Back`, the workflows `API.Left`/`Back`); the folders are Flint's own.
+- **What Go keeps** (`internal/away`): the usage at that moment, and from then on a count of turns and test commands. The code is a `git.WorkState`: HEAD, hashes, and the texts of the files with uncommitted changes (1 MiB at most) so that +/- counts from there and not from the last commit. It is read when the chat works, or with its next turn, on a goroutine. At most 16 chats and 16 runs, in memory only.
+- **When it says nothing.** Less than a minute away; no turn, step, test run or changed file; a changed file when the agent did nothing (it is the user's own). A waiting question alone is no news: the chat, the badge and the notification show it already.
+- **The files are the folder's.** Flint cannot know who changed a file in a folder that several work in, and the hover text says so.
+- **When it goes.** With ×, with the next message or decision, or when the user leaves again.
+
+A test run is a command that Flint recognises (`progress.TestRun`: `go test`, `npm test`, `pytest` and other common ones). A project's own script under another name is not counted.
+
+Left out: a summary written by a model (it costs money and may be wrong), the history of earlier absences, chats opened in the background that the user never saw (nothing was looked at), and a terminal command: `flint` cannot know when somebody looked.

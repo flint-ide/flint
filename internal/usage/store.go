@@ -330,6 +330,23 @@ func (s *Store) prune(f file, today string) file {
 	return f
 }
 
+// ChatTotals is what chat (the id it started as) has used over every day
+// kept, with estimates from prices.
+func (s *Store) ChatTotals(chat string, prices Prices) Totals {
+	var out Totals
+	if s == nil || chat == "" {
+		return out
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.f.Rows {
+		if r.Chat == chat {
+			out = out.add(priced(r, prices).t)
+		}
+	}
+	return out
+}
+
 // Turns is how many turns chat (the id it started as) has reported usage
 // for, over every day kept: a chat's turn count for max-turns, which
 // survives a restart and a resume.

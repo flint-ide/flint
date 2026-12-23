@@ -18,7 +18,7 @@ const (
 	maxStateFiles = 2000
 	// maxStateText bounds the texts one WorkState keeps, for the +/- of files
 	// with uncommitted changes.
-	maxStateText = 2 << 20
+	maxStateText = 1 << 20
 	// maxSinceCounted is how many changed files get their +/- counted: each
 	// may take a git process.
 	maxSinceCounted = 100

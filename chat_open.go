@@ -263,6 +263,7 @@ func (a *App) forgetChat(id string) {
 	a.endUsageTurn(id) // a ledger never outlives its session
 	a.usageChats.unbind(id)
 	a.endWatch(id)
+	a.away.Take(id)
 	// The grant goes before the registry entry: a child registered in between
 	// finds its parent still there but inherits nothing, never a grant at a
 	// depth the registry no longer knows.

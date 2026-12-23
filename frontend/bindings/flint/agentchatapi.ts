@@ -14,6 +14,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as agentsession$0 from "./internal/agentsession/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as away$0 from "./internal/away/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -27,6 +30,16 @@ import * as $models from "./models.js";
 export function Agents(): $CancellablePromise<string[]> {
     return $Call.ByID(2156074381).then(($result: any) => {
         return $$createType0($result);
+    });
+}
+
+/**
+ * Back says that the user looks at the chat again and returns what happened
+ * since Left, nil when that is nothing worth a line.
+ */
+export function Back(id: string): $CancellablePromise<away$0.Since | null> {
+    return $Call.ByID(2884213488, id).then(($result: any) => {
+        return $$createType2($result);
     });
 }
 
@@ -47,12 +60,19 @@ export function DraftChanged(sessionID: string, open: boolean): $CancellableProm
 }
 
 /**
+ * Left says that the user stopped looking at the chat.
+ */
+export function Left(id: string): $CancellablePromise<void> {
+    return $Call.ByID(3133744526, id);
+}
+
+/**
  * Live lists the chats open in this process and whether each works, so a
  * page restores a chat that is still open as live instead of dormant.
  */
 export function Live(): $CancellablePromise<$models.LiveChat[]> {
     return $Call.ByID(2109943309).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType4($result);
     });
 }
 
@@ -61,7 +81,7 @@ export function Live(): $CancellablePromise<$models.LiveChat[]> {
  */
 export function Policy(): $CancellablePromise<agentsession$0.Policy> {
     return $Call.ByID(818634841).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType5($result);
     });
 }
 
@@ -79,7 +99,7 @@ export function Prompt(sessionID: string, text: string, attachments: agentsessio
  */
 export function Questions(): $CancellablePromise<agentsession$0.Question[]> {
     return $Call.ByID(3885292480).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
     });
 }
 
@@ -90,7 +110,7 @@ export function Questions(): $CancellablePromise<agentsession$0.Question[]> {
  */
 export function RedactContext($in: $models.ChatContext): $CancellablePromise<$models.ChatContext> {
     return $Call.ByID(988007957, $in).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType8($result);
     });
 }
 
@@ -109,7 +129,7 @@ export function Respond(sessionID: string, requestID: string, optionID: string):
  */
 export function Resume(agent: string, cwd: string, sessionID: string, engine: string): $CancellablePromise<agentsession$0.SessionInfo> {
     return $Call.ByID(2087199420, agent, cwd, sessionID, engine).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType9($result);
     });
 }
 
@@ -129,7 +149,7 @@ export function SetPolicy(p: agentsession$0.Policy): $CancellablePromise<void> {
  */
 export function Start(agent: string, cwd: string): $CancellablePromise<agentsession$0.SessionInfo> {
     return $Call.ByID(3723444173, agent, cwd).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType9($result);
     });
 }
 
@@ -147,18 +167,20 @@ export function Stop(sessionID: string): $CancellablePromise<void> {
  */
 export function Stuck(): $CancellablePromise<$models.StuckChat[]> {
     return $Call.ByID(3416631189).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType11($result);
     });
 }
 
 // Private type creation functions
 const $$createType0 = $Create.Array($Create.Any);
-const $$createType1 = $models.LiveChat.createFrom;
-const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = agentsession$0.Policy.createFrom;
-const $$createType4 = agentsession$0.Question.createFrom;
-const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = $models.ChatContext.createFrom;
-const $$createType7 = agentsession$0.SessionInfo.createFrom;
-const $$createType8 = $models.StuckChat.createFrom;
-const $$createType9 = $Create.Array($$createType8);
+const $$createType1 = away$0.Since.createFrom;
+const $$createType2 = $Create.Nullable($$createType1);
+const $$createType3 = $models.LiveChat.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = agentsession$0.Policy.createFrom;
+const $$createType6 = agentsession$0.Question.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = $models.ChatContext.createFrom;
+const $$createType9 = agentsession$0.SessionInfo.createFrom;
+const $$createType10 = $models.StuckChat.createFrom;
+const $$createType11 = $Create.Array($$createType10);

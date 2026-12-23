@@ -665,6 +665,12 @@ It appears within a turn when the agent
 
 Commands that wait for something (`sleep`, `gh run view`, a background job) never count. It is an observation and may be fine: Flint stops nothing and tells the agent nothing. The line goes when the agent goes on, and × closes it. Settings ▸ Agents ▸ Notifications ▸ **Say when an agent may be stuck** switches it off.
 
+### Since you last looked
+
+Leave a chat or a workflow run while it works, and come back after a minute or more: one line at the top sums up what happened, for example *Since you last looked, 12m ago: 1 question waiting for you · 2 turns · 5 files changed +120 −8 · 3 test runs, the last one failed (TestLimit) · $0.42*. For a run it names the steps that passed or failed. Hover over it to see the files. An agent task shows it in its chat.
+
+Flint counts this itself: no agent is asked, and it costs nothing. The files are all that changed in the chat's folder since then, also what you or another agent changed there. Test runs are commands Flint recognises, such as `go test`, `npm test` or `pytest`. The line goes with your next message, with ×, or when you leave again. Nothing is shown when nothing happened.
+
 ## Notifications
 
 Flint tells you when an agent needs you, whoever started it: a chat you wrote in, an [agent task](#agent-tasks-agents-in-parallel) that left the queue, a [project](projects.md) item Flint delegated, an agent another agent started, or an agent CLI in a terminal tab.

@@ -38,6 +38,7 @@ test flint/internal/agentsession/claude
 test flint/internal/agentsession/codex
 skip flint/internal/agentsession/confinetest d tests the OS sandbox, which Windows does not have yet
 test flint/internal/agenttask
+skip flint/internal/away - not yet tried on Windows
 test flint/internal/cilog
 skip flint/internal/cli b tests assert Unix paths (/home/u/proj)
 test flint/internal/cli/clisock

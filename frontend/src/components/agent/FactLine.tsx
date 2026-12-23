@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
 import { IconButton } from '@flint-ide/ui'
-import { Repeat, X, type LucideIcon } from '@flint-ide/ui/icons'
+import { History, Repeat, X, type LucideIcon } from '@flint-ide/ui/icons'
+import { sinceHint, sinceLabel, sinceText } from '../../lib/since'
 import { STUCK_HINT } from '../../lib/stuck'
 import { chatLocalId } from '../../store/agentChat'
+import { dropSince, useSince } from '../../store/since'
 import { dismissStuck, useStuck } from '../../store/stuck'
 
 /** One quiet line that states a fact about an agent's work: details on hover, closed for good with ×. */
@@ -27,6 +29,17 @@ export function StuckLine({ chatId, agent }: { chatId: string; agent: string }) 
   return (
     <FactLine icon={Repeat} hint={STUCK_HINT} onDismiss={() => dismissStuck(stuck)}>
       {agent} {stuck.text}
+    </FactLine>
+  )
+}
+
+/** What happened in a chat's or a run's tab while the user looked elsewhere. */
+export function SinceLine({ tab }: { tab: string }) {
+  const since = useSince((s) => s.since[tab])
+  if (!since) return null
+  return (
+    <FactLine icon={History} hint={sinceHint(since)} onDismiss={() => dropSince(tab)}>
+      {sinceLabel(since)}: {sinceText(since)}
     </FactLine>
   )
 }

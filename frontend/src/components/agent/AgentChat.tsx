@@ -21,7 +21,8 @@ import {
 } from '@flint-ide/ui'
 import { Plus, Square } from '@flint-ide/ui/icons'
 import { Workspace } from '../../api/backend'
-import { useAgentChat, type ChatSession } from '../../store/agentChat'
+import { dropSince } from '../../store/since'
+import { chatTabId, useAgentChat, type ChatSession } from '../../store/agentChat'
 import { editedFiles } from '../../lib/agentReducer'
 import { totalsOf } from '../../lib/usage'
 import { FILE_MENTION_LIMIT, fileMentionItems } from '../../lib/fileMentions'
@@ -33,7 +34,7 @@ import { rootOf } from '../../lib/workspaceRoots'
 import { FileLink, PermissionCard, ToolCallRow, UsageLine, ChatUsage } from './ChatItems'
 import { Dropdown, type DropdownItem } from '../ui/Dropdown'
 import { BudgetWarning } from './BudgetWarning'
-import { StuckLine } from './FactLine'
+import { SinceLine, StuckLine } from './FactLine'
 import { SandboxChip, UnconfinedChip } from './SandboxChip'
 import { usePromptPicker } from './PromptPicker'
 import { formatKeys } from '../../lib/commands'
@@ -64,7 +65,10 @@ function ProfileChip({ session }: { session: ChatSession }) {
 /** Conversation with a coding agent: streamed replies, tool calls, plan and questions. */
 // memo: chunks for one session must not re-render the others (actions are stable).
 export const AgentChat = memo(function AgentChat({ session, active }: { session: ChatSession; active: boolean }) {
-  const send = useAgentChat((s) => s.send)
+  const send = (id: string) => {
+    dropSince(chatTabId(id)) // answered: what happened before is history
+    void useAgentChat.getState().send(id)
+  }
   const cancel = useAgentChat((s) => s.cancel)
   const respond = useAgentChat((s) => s.respond)
   const setDraft = useAgentChat((s) => s.setDraft)
@@ -139,6 +143,7 @@ export const AgentChat = memo(function AgentChat({ session, active }: { session:
         }
       />
       <BudgetWarning chatId={session.id} />
+      <SinceLine tab={chatTabId(session.id)} />
       <StuckLine chatId={session.id} agent={session.agent} />
       <ChatPlan entries={chat.plan} />
       <ChatTranscript follow={chat.items} busy={chat.busy} aria-label={`Conversation with ${session.agent}`}>
@@ -250,7 +255,7 @@ export const AgentChat = memo(function AgentChat({ session, active }: { session:
           const ime = isImeKey({ key: e.key, keyCode: e.keyCode, isComposing: e.nativeEvent.isComposing })
           if (e.key === 'Enter' && !e.shiftKey && !ime) {
             e.preventDefault()
-            void send(session.id)
+            send(session.id)
           } else if (e.key === 'Escape' && chat.busy) {
             e.preventDefault()
             cancel(session.id)
@@ -272,7 +277,7 @@ export const AgentChat = memo(function AgentChat({ session, active }: { session:
               Stop
             </Button>
           ) : (
-            <Button variant="primary" size="sm" disabled={!session.draft.trim()} onClick={() => void send(session.id)}>
+            <Button variant="primary" size="sm" disabled={!session.draft.trim()} onClick={() => send(session.id)}>
               Send
             </Button>
           )

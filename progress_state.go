@@ -38,6 +38,7 @@ type StuckChat struct {
 // turnWatch is a chat's running turn.
 type turnWatch struct {
 	calls progress.Calls
+	off   bool // noticeStuck: the watch gets nothing
 	watch progress.Watch
 	shown progress.Signal
 	// code is the state of the code at the last look.
@@ -56,19 +57,31 @@ type turnWatches struct {
 func (a *App) observeProgress(e as.Event) {
 	switch e.Kind {
 	case as.KindTurnStart:
-		if c, ok := a.usageChats.get(e.SessionID); ok && a.currentSettings().NoticeStuck {
-			a.watches.start(e.SessionID, &turnWatch{cwd: c.cwd, watch: progress.Watch{
+		if c, ok := a.usageChats.get(e.SessionID); ok {
+			a.watches.start(e.SessionID, &turnWatch{cwd: c.cwd, off: !a.currentSettings().NoticeStuck, watch: progress.Watch{
 				// A chat in several worktrees at once may change another one.
 				ChangesCode: c.edits && len(a.tasksByFolder(c.cwd)) == 1,
 			}})
+			if l := a.away.Get(e.SessionID); l != nil {
+				l.Read(a.ctx, a.chatFolders(c.cwd))
+			}
 		}
 	case as.KindTurnEnd:
 		a.endWatch(e.SessionID)
+		if l := a.away.Get(e.SessionID); l != nil {
+			l.TurnEnded()
+		}
 	case as.KindToolCall, as.KindToolCallUpdate:
 		if e.ToolCall == nil {
 			return
 		}
-		look, changed := a.watches.call(e.SessionID, e.ToolCall, time.Now())
+		c, look, changed := a.watches.call(e.SessionID, e.ToolCall, time.Now())
+		if c == nil {
+			return
+		}
+		if l := a.away.Get(e.SessionID); l != nil {
+			l.Called(*c)
+		}
 		if look != nil {
 			go look(a)
 		}
@@ -103,23 +116,27 @@ func (w *turnWatches) end(session string) bool {
 	return t != nil && t.shown.Text != ""
 }
 
-// call takes a tool call of the turn. look reads the code for the watch, nil
-// when it need not; changed: what is shown is another fact now.
-func (w *turnWatches) call(session string, tc *as.ToolCall, now time.Time) (look func(*App), changed bool) {
+// call takes a tool call of the turn and returns the whole call when it ended,
+// nil until then. look reads the code for the watch, nil when it need not;
+// changed: what is shown is another fact now.
+func (w *turnWatches) call(session string, tc *as.ToolCall, now time.Time) (ended *progress.Call, look func(*App), changed bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	t := w.turns[session]
 	if t == nil {
-		return nil, false
+		return nil, nil, false
 	}
-	c, ended := t.calls.Observe(tc)
-	if !ended {
-		return nil, false
+	c, ok := t.calls.Observe(tc)
+	if !ok {
+		return nil, nil, false
+	}
+	if t.off {
+		return &c, nil, false
 	}
 	if id := t.watch.Ended(c, now); id > 0 {
 		look = func(a *App) { a.lookAtCode(t, id) }
 	}
-	return look, t.show()
+	return &c, look, t.show()
 }
 
 // show takes over the watch's fact and reports whether it is another one.

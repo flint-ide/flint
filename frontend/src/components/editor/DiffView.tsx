@@ -15,8 +15,8 @@ import { ThreadLayout, setThreadAnchors, threadDecorations } from '../../lib/prT
 import { findingThreads, type PlacedFinding } from '../../lib/agentReview'
 import { cancelReview, reviewChanges, useAgentReview } from '../../store/agentReview'
 import { coverageGutter } from '../../lib/coverageGutter'
-import { changedCoverage, type ChangedCoverage } from '../../lib/coverage'
-import { coverChangedPackages, isGoFile, testUncoveredWithAgent } from '../../store/coverage'
+import { CHANGED_TESTS, changedCoverage, coverageLang, type ChangedCoverage } from '../../lib/coverage'
+import { coverChanges, testUncoveredWithAgent } from '../../store/coverage'
 import { modifierName } from '../../lib/platform'
 import { FindingCard } from '../review/FindingCard'
 
@@ -46,6 +46,7 @@ export function DiffView({ tab }: { tab: DiffTab }) {
   // Fixed revisions never change: only a working-tree side follows saves, and only a
   // HEAD base follows commits (a commit diff must not refetch on every git event).
   const working = !tab.rev
+  const lang = coverageLang(tab.path)
   const headBase = !tab.baseRev
   const headVersion = useGit((s) => (headBase ? headVersionOf(s, tab.repoRoot) : 0))
   const openFile = useEditor((s) => s.openFile)
@@ -149,7 +150,7 @@ export function DiffView({ tab }: { tab: DiffTab }) {
         <span className="muted">{tab.label ?? (tab.rev ? tab.rev.slice(0, 7) : 'Working tree')}</span>
         <span className="fui-grow" />
         {coverage && coverage.total > 0 && (
-          <span className="muted" title="Changed lines with statements that the last test run with coverage ran">
+          <span className="muted" title="Changed lines with code that the last test run with coverage ran">
             {coverage.covered} of {coverage.total} changed lines tested
           </span>
         )}
@@ -163,8 +164,8 @@ export function DiffView({ tab }: { tab: DiffTab }) {
             ✦ Add tests
           </Button>
         )}
-        {working && isGoFile(tab.path) && (
-          <Button variant="ghost" size="sm" onClick={() => void coverChangedPackages(tab.repoRoot, tab.baseRev)} title="Run the tests of every changed Go package with coverage">
+        {working && lang && (
+          <Button variant="ghost" size="sm" onClick={() => void coverChanges(tab.repoRoot, tab.baseRev, tab.path)} title={CHANGED_TESTS[lang]}>
             Coverage
           </Button>
         )}

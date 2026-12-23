@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -128,8 +129,32 @@ func (a *App) planInContainer(c *devcontainer.Container, plan testrun.Plan) (tes
 	return plan, l.Signal, err
 }
 
+// containerTestTools find what a test run in c needs: the project's virtualenv
+// when it works there (one made on this computer usually doesn't), else the
+// container's python3.
+func containerTestTools(c *devcontainer.Container) testrun.Tools {
+	return testrun.Tools{
+		Python: func(root string) (string, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), containerCopyTimeout)
+			defer cancel()
+			for _, venv := range []string{".venv", "venv"} {
+				if there, ok := c.Path(filepath.Join(root, venv, "bin", "python")); ok {
+					if python, err := c.LookPath(ctx, there); err == nil {
+						return python, nil
+					}
+				}
+			}
+			return c.LookPath(ctx, "python3")
+		},
+		Command: func(ctx context.Context, root, program string, args ...string) *exec.Cmd {
+			run := c.Command(runconfig.NewCommand(program, args...), devcontainer.ExecOptions{Dir: root})
+			return exec.CommandContext(ctx, run.Program, run.Args...)
+		},
+	}
+}
+
 // containerPrograms are the containers that have the programs Flint runs
-// jest and vitest with.
+// jest, vitest and pytest with.
 type containerPrograms struct {
 	mu   sync.Mutex
 	have map[string]*devcontainer.Container // by container id
@@ -138,7 +163,7 @@ type containerPrograms struct {
 // copy puts the programs into c when plan runs one, and makes plan name the
 // copies.
 func (p *containerPrograms) copy(c *devcontainer.Container, plan *testrun.Plan) error {
-	if plan.Format != testrun.FormatJSTool {
+	if plan.Format != testrun.FormatJSTool && plan.Format != testrun.FormatPytest {
 		return nil
 	}
 	dir, files, err := testrun.Programs()

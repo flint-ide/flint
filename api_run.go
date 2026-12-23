@@ -295,12 +295,15 @@ func (a *App) startConfigWith(id, root string, cfg runconfig.Config, tools runco
 func (r *RunAPI) StartTests(id string, req testrun.Request) (string, error) {
 	var plan testrun.Plan
 	var err error
-	where := testsHere
-	if req.Lang == testrun.LangExt {
+	where := testsInContainer
+	switch req.Lang {
+	case testrun.LangExt:
 		shellenv.Wait() // PATH from the login shell, to find the runner
+		where = testsHere
 		plan, err = r.app.planExtensionTests(req)
-	} else {
-		where = testsInContainer
+	case testrun.LangPy:
+		plan, err = r.app.planPytest(req)
+	default:
 		plan, err = testrun.PlanRun(req)
 	}
 	if err != nil {
@@ -310,6 +313,25 @@ func (r *RunAPI) StartTests(id string, req testrun.Request) (string, error) {
 		return "", err
 	}
 	return plan.Title, nil
+}
+
+// planPytest plans a rerun of tests a coverage run started (CoverageAPI).
+func (a *App) planPytest(req testrun.Request) (testrun.Plan, error) {
+	if len(req.Dirs) > 0 && a.sandboxedWorktree(req.Dirs[0]) {
+		return testrun.Plan{}, errors.New("The agent of this worktree worked in a sandbox, so its tests run in one too: run them with coverage.")
+	}
+	if len(req.Dirs) == 0 || !a.isTrusted(req.Dirs[0]) {
+		return testrun.Plan{}, fmt.Errorf("Running pytest is off in Restricted Mode, because it runs this folder's code. %s, then try again.", trustHint)
+	}
+	c, err := a.containerFor(req.Dirs[0])
+	if err != nil {
+		return testrun.Plan{}, err
+	}
+	if c != nil {
+		return testrun.PlanPytest(req, containerTestTools(c))
+	}
+	shellenv.Wait() // PATH from the login shell, to find the interpreter
+	return testrun.PlanPytest(req, testrun.Tools{Python: a.pythonForTests})
 }
 
 // testsWhere says where startTestPlan runs a plan.

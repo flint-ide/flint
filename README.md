@@ -70,7 +70,7 @@ The full reference, with every detail and all keyboard shortcuts, is in [docs/FE
 - Run configurations in `.flint/run.json` (command, go, npm, make, python), with auto-detection
 - Gutter ▶ for Go and JS tests, a test tree with rerun of failed tests
 - Debugger for Go (Delve), Python (debugpy, scripts and pytest) and JavaScript/TypeScript (js-debug), through Flint's own DAP client
-- Go test coverage in the editor and in diffs: see which changed lines no test runs, and ask the agent for the tests
+- Test coverage in the editor and in diffs (Go, jest, vitest, pytest): see which changed lines no test runs, and ask the agent for the tests
 - Go CPU and memory profiling with a flame graph
 - Dev containers: a project's terminals, runs, tests and language servers in the container its `devcontainer.json` describes, after Flint showed what it runs on your computer
 

@@ -13,6 +13,7 @@ import { coverTestsInFile } from '../../store/coverage'
 import { profileTestsInFile } from '../../store/profile'
 import { debugFile, debugTestsInFile } from '../../store/debug'
 import { testLang } from '../../lib/testFiles'
+import { coverableTests } from '../../lib/coverage'
 import { extensionDebuggerFor, extensionTestRunnerFor } from '../../lib/extensionTools'
 import { builtinDebugger, canDebugFile, DEBUGGER_LABELS } from '../../lib/debugFiles'
 import { formatKeys } from '../../lib/commands'
@@ -80,9 +81,12 @@ export function fileTreeMenu(roots: string[], targets: TreeEntry[], actions: Men
     items.push({ type: 'separator' }, { label: 'Run Tests', hint: single!.name, onSelect: () => void runTestsInFile(single!.path) })
     items.push({ label: 'Debug Tests', hint: single!.name, onSelect: () => void debugTestsInFile(single!.path) })
     if (lang === 'go') {
-      items.push({ label: 'Run Tests with Coverage', hint: single!.name, onSelect: () => void coverTestsInFile(single!.path) })
       items.push({ label: 'Profile Tests', hint: single!.name, onSelect: () => void profileTestsInFile(single!.path) })
     }
+  }
+  if (single && !single.isDir && coverableTests(single.path)) {
+    if (!lang) items.push({ type: 'separator' })
+    items.push({ label: 'Run Tests with Coverage', hint: single.name, onSelect: () => void coverTestsInFile(single.path) })
   }
   // Debuggers and test runners extensions add for the file's language.
   const runner = single && !single.isDir && extensionTestFile(single.path) ? extensionTestRunnerFor(single.path) : undefined

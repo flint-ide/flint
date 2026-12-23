@@ -78,7 +78,7 @@ export class Profiles {
  */
 export class Request {
     /**
-     * LangGo | LangJS | LangExt
+     * LangGo | LangJS | LangPy | LangExt
      */
     "lang": string;
 
@@ -97,6 +97,13 @@ export class Request {
      * Files limits a JavaScript run to several files (rerunning what failed).
      */
     "files"?: string[];
+
+    /**
+     * Related are changed source files whose coverage is asked for: jest and
+     * vitest run only the tests that reach them, pytest can't tell and runs
+     * all. Only for runs with coverage.
+     */
+    "related"?: string[];
 
     /**
      * Tests limits the run to these tests (Node.Test / Mark.Name).
@@ -122,6 +129,7 @@ export class Request {
         const $$createField1_0 = $$createType0;
         const $$createField3_0 = $$createType0;
         const $$createField4_0 = $$createType0;
+        const $$createField5_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("dirs" in $$parsedSource) {
             $$parsedSource["dirs"] = $$createField1_0($$parsedSource["dirs"]);
@@ -129,8 +137,11 @@ export class Request {
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField3_0($$parsedSource["files"]);
         }
+        if ("related" in $$parsedSource) {
+            $$parsedSource["related"] = $$createField4_0($$parsedSource["related"]);
+        }
         if ("tests" in $$parsedSource) {
-            $$parsedSource["tests"] = $$createField4_0($$parsedSource["tests"]);
+            $$parsedSource["tests"] = $$createField5_0($$parsedSource["tests"]);
         }
         return new Request($$parsedSource as Partial<Request>);
     }

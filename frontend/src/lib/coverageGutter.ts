@@ -1,11 +1,11 @@
-// Coverage bars next to the line numbers of Go files: which lines the last test run
+// Coverage bars next to the line numbers: which lines the last test run
 // with coverage ran. Go maps the lines to the text in the editor (CoverageAPI.Marks),
 // so an edited line loses its bar until the tests run again.
 import { RangeSet, StateEffect, StateField, type Extension, type Text } from '@codemirror/state'
 import { EditorView, GutterMarker, ViewPlugin, gutter, type ViewUpdate } from '@codemirror/view'
 import * as CoverageAPI from '../../bindings/flint/coverageapi'
 import { useCoverage } from '../store/coverage'
-import type { CoverageMark, CoverageStatus } from './coverage'
+import { coverageLang, type CoverageMark, type CoverageStatus } from './coverage'
 
 const TITLES: Record<CoverageStatus, string> = {
   covered: 'Run by the tests',
@@ -51,9 +51,9 @@ export function coverageMarkers(doc: Text, marks: readonly CoverageMark[]): Rang
 
 const DEBOUNCE_MS = 300
 
-/** Coverage bars for a Go file; [] for other files. onMarks hears the lines each time they are drawn. */
+/** Coverage bars for a file in a language with coverage; [] for others. onMarks hears the lines each time they are drawn. */
 export function coverageGutter(path: string, onMarks?: (marks: CoverageMark[]) => void): Extension {
-  if (!path.endsWith('.go')) return []
+  if (!coverageLang(path)) return []
   const loader = ViewPlugin.fromClass(
     class {
       timer: ReturnType<typeof setTimeout> | undefined

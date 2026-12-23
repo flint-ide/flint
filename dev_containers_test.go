@@ -53,6 +53,7 @@ func newContainerFixture(t *testing.T) *containerFixture {
 	f.c = f.fake.Attach(root, ".devcontainer.json")
 
 	a := &App{ctx: t.Context(), configDir: t.TempDir(), roots: []string{root}, profiles: newProfiles()}
+	a.state.TrustedFolders = []string{cleanFolder(root)}
 	a.emitHook = f.event
 	a.runEvents = newRunEvents(a)
 	a.runs = runner.NewManager(a.runEvents)
@@ -196,7 +197,7 @@ func TestCoverageInContainer(t *testing.T) {
 	if _, err := cov.StartTests("c", testrun.Request{Lang: testrun.LangGo, Dirs: []string{f.root}}); err != nil {
 		t.Fatal(err)
 	}
-	profile := cov.runs["c"].containerProfile
+	profile := cov.runs["c"].containerDir + "/cover.out"
 	out, _ := f.wait("c")
 	sum, err := cov.Load("c")
 	if err != nil || sum.Covered != 1 || sum.Files[0].Path != filepath.Join(f.root, "a.go") {
@@ -204,6 +205,69 @@ func TestCoverageInContainer(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Dir(profile)); err == nil || !strings.HasPrefix(profile, containerTemp) {
 		t.Errorf("%s stays in the container", profile)
+	}
+}
+
+// The container's own interpreter runs pytest, and the report's paths are this
+// computer's again.
+func TestPytestCoverageInContainer(t *testing.T) {
+	f := newContainerFixture(t)
+	bin := t.TempDir()
+	const python = `#!/bin/sh
+[ "$IN_CONTAINER" = yes ] || exit 9
+if [ "$1" = -c ]; then exit; fi
+[ -f "$1" ] || exit 8
+dir=$(printf %s "$FLINT_TEST_RUN" | sed 's/.*"coverage":"\([^"]*\)".*/\1/')
+echo "at $dir"
+printf 'SF:%s/shop.py\nDA:1,1\nDA:2,0\nend_of_record\n' "$PWD" >"$dir/lcov.info"
+printf '\036{"kind":"file","file":"%s/test_shop.py"}\n' "$PWD"
+`
+	old := time.Now().Add(-time.Minute)
+	for name, text := range map[string]string{
+		filepath.Join(bin, "python3"):       python,
+		filepath.Join(f.root, "pytest.ini"): "",
+		filepath.Join(f.root, "shop.py"):    "def a():\n    return 1\n",
+	} {
+		if err := os.WriteFile(name, []byte(text), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(name, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.fake.Environ("PATH="+bin+":"+os.Getenv("PATH"), "HOME="+os.Getenv("HOME"), "IN_CONTAINER=yes")
+	f.c = f.fake.Attach(f.root, ".devcontainer.json")
+	t.Cleanup(func() { _ = os.RemoveAll(containerTemp + "/testrun") })
+
+	cov := &CoverageAPI{app: f.app}
+	if _, err := cov.StartTests("c", testrun.Request{Lang: testrun.LangPy, Dirs: []string{f.root}, Related: []string{filepath.Join(f.root, "shop.py")}}); err != nil {
+		t.Fatal(err)
+	}
+	dir := cov.runs["c"].containerDir
+	out, res := f.wait("c")
+	if res.Code != 0 || !strings.Contains(out, "at "+dir) {
+		t.Errorf("code %d\n%s", res.Code, out)
+	}
+	sum, err := cov.Load("c")
+	if err != nil || len(sum.Files) != 1 || sum.Files[0].Path != filepath.Join(f.root, "shop.py") || sum.Covered != 1 || sum.Statements != 2 {
+		t.Errorf("coverage = %+v, %v", sum, err)
+	}
+	if _, err := os.Stat(dir); err == nil {
+		t.Errorf("%s stays in the container", dir)
+	}
+
+	// A run that wrote no report says so.
+	if err := os.WriteFile(filepath.Join(bin, "python3"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.fake.Environ("PATH="+bin+":"+os.Getenv("PATH"), "HOME="+os.Getenv("HOME"), "IN_CONTAINER=yes")
+	f.c = f.fake.Attach(f.root, ".devcontainer.json")
+	if _, err := cov.StartTests("n", testrun.Request{Lang: testrun.LangPy, Dirs: []string{f.root}}); err != nil {
+		t.Fatal(err)
+	}
+	f.wait("n")
+	if _, err := cov.Load("n"); err == nil {
+		t.Error("a run without a report has coverage")
 	}
 }
 

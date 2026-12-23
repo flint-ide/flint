@@ -139,7 +139,7 @@ export interface TestRequestInfo {
   tests?: string[]
 }
 
-const LANG_NAMES: Record<string, string> = { go: 'Go', js: 'JavaScript', ext: "an extension's runner" }
+const LANG_NAMES: Record<string, string> = { go: 'Go', js: 'JavaScript', py: 'Python', ext: "an extension's runner" }
 
 /** "Go tests in internal/db (TestOpen, TestClose)". */
 export function describeTestRequest(r: TestRequestInfo, root: string): string {

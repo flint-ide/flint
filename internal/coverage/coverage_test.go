@@ -44,7 +44,7 @@ func load(t *testing.T, profile string, started time.Time) (*Report, string, err
 	if err := os.WriteFile(out, []byte(profile), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	r, err := Load(out, root, started, func(p string) string {
+	r, err := LoadGo(out, root, started, func(p string) string {
 		if rel, ok := strings.CutPrefix(p, "example.com/m/"); ok {
 			return filepath.Join(root, rel)
 		}
@@ -153,12 +153,12 @@ func TestMarksFollowEdits(t *testing.T) {
 func TestLineMarksPartial(t *testing.T) {
 	// `if a() { b() }` on one line: the condition ran, the body did not.
 	line := "\tif a() { b() }"
-	got := lineMarks(line, []block{{1, 2, 1, 9, 1, true}, {1, 9, 1, 16, 1, false}})
+	got := blockMarks(line, []block{{1, 2, 1, 9, 1, true}, {1, 9, 1, 16, 1, false}})
 	if want := []Mark{{1, Partial}}; !slices.Equal(got, want) {
 		t.Errorf("marks = %v, want %v", got, want)
 	}
 	// Positions past the text are clamped.
-	if got := lineMarks("x", []block{{1, 9, 7, 9, 1, true}, {0, 0, 0, 0, 1, true}}); len(got) != 0 {
+	if got := blockMarks("x", []block{{1, 9, 7, 9, 1, true}, {0, 0, 0, 0, 1, true}}); len(got) != 0 {
 		t.Errorf("marks = %v", got)
 	}
 }

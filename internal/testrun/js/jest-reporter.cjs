@@ -1,7 +1,14 @@
 'use strict'
+const { readFileSync, writeFileSync } = require('fs')
 const { ownFrame, send, withoutForeignFrames } = require('./report.cjs')
 
 const STATUS = { passed: 'passed', failed: 'failed' } // everything else is skipped, pending or todo
+
+/** An LCOV record of a file no line of which ran. */
+const notRun = (file) => {
+  const lines = readFileSync(file, 'utf8').split('\n').flatMap((text, i) => (text.trim() ? [`DA:${i + 1},0\n`] : []))
+  return `SF:${file}\n${lines.join('')}end_of_record\n`
+}
 
 const keyOf = (r) => JSON.stringify([...r.ancestorTitles, r.title])
 const base = (test) => ({ file: test.path, project: test.context.config.displayName?.name })
@@ -43,6 +50,9 @@ module.exports = class FlintReporter {
 
   onRunComplete(_contexts, results) {
     if (results.runExecError) send({ kind: 'error', error: results.runExecError.stack || results.runExecError.message })
+    // Without any test to run, jest leaves the changed files out of its report: none of their lines ran.
+    const untested = globalThis[Symbol.for('flint.untested')]
+    if (untested && results.numTotalTestSuites === 0) process.on('exit', () => writeFileSync(untested.report, untested.files.map(notRun).join('')))
   }
 
   result(test, r, again) {

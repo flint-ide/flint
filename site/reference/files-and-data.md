@@ -88,7 +88,7 @@ The log rotates at 5 MB, keeping one old file (`flint.log.1`). Secrets and your 
 | The clones of [repository sources](../guides/extensions.md#from-another-source) | Shallow clones in `~/Library/Caches/Flint/extension-sources/<hash>`, made by **Fetch Extensions** on the source and deleted when you remove it. Safe to delete. |
 | Binaries of `go` run configurations | `$TMPDIR/flint-run/`, overwritten on every run |
 | CPU and memory profiles from profiling runs | `$TMPDIR/flint-profile-*/`, removed when the profile tab closes and when Flint quits |
-| Coverage profiles from test runs with coverage | `$TMPDIR/flint-profile-*/`, removed as soon as the run ended |
+| Coverage reports from test runs with coverage | `$TMPDIR/flint-profile-*/`, removed as soon as the run ended |
 | HTTP responses and cookies | Memory only; "Save to file" writes a body where you choose |
 | Pull requests, files and review threads | Memory only, cached for a short time |
 | Deleted files | The macOS Trash; use **Put Back** in Finder to restore them |

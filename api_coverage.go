@@ -10,32 +10,52 @@ import (
 	"time"
 
 	"flint/internal/coverage"
+	"flint/internal/dap"
 	"flint/internal/devcontainer"
+	"flint/internal/feature"
 	"flint/internal/git"
+	"flint/internal/pathcmp"
+	"flint/internal/runconfig"
+	"flint/internal/shellenv"
 	"flint/internal/testrun"
 )
 
-// maxCoverageChanges bounds the changed files ChangedPackages looks at.
-const maxCoverageChanges = 5000
+const (
+	// maxCoverageChanges bounds the changed files Changed looks at.
+	maxCoverageChanges = 5000
+	// maxCoverageReports bounds the reports kept (their sources together stay
+	// within coverage.MaxContents): a change can span a few projects.
+	maxCoverageReports = 6
+)
 
-// CoverageAPI runs Go tests with coverage and answers which lines of a file
-// they ran. It keeps the report of the latest run only, in memory.
+// CoverageAPI runs tests with coverage and answers which lines of a file they
+// ran. It keeps the latest report of each project, in memory.
 type CoverageAPI struct {
 	app *App
 	git *GitAPI
 
-	mu     sync.Mutex
-	runs   map[string]coverageRun // started, not loaded or discarded yet
-	report *coverage.Report
+	mu      sync.Mutex
+	runs    map[string]coverageRun // started, not loaded or discarded yet
+	reports []coverageReport       // the latest first
 }
 
 type coverageRun struct {
-	dir, profile string
-	// container has the profile at containerProfile; nil: it is at profile.
-	container        *devcontainer.Container
-	containerProfile string
-	plan             testrun.Plan
-	started          time.Time
+	testrun.CoverageRun
+	lang string
+	dir  string
+	// container has the report in containerDir; nil: it is in dir.
+	container    *devcontainer.Container
+	containerDir string
+	started      time.Time
+	// cleanup removes what a sandboxed run leaves; nil without a sandbox.
+	cleanup func()
+}
+
+type coverageReport struct {
+	*coverage.Report
+	lang, root string
+	// partial: only some of the project's tests ran.
+	partial bool
 }
 
 // CoverageSummary is what the last run covered.
@@ -45,76 +65,166 @@ type CoverageSummary struct {
 	Covered    int             `json:"covered"`
 }
 
-// StartTests runs Go tests under id like RunAPI.StartTests (results stream as
-// RunEvent.Tests), with a coverage profile in a temporary directory. Once the
-// run exited the caller calls Load or Discard.
+// StartTests runs tests under id like RunAPI.StartTests (results stream as
+// RunEvent.Tests), with their coverage in a temporary directory. Once the run
+// exited the caller calls Load or Discard.
 func (c *CoverageAPI) StartTests(id string, req testrun.Request) (string, error) {
+	if len(req.Dirs) > 0 && !c.app.isTrusted(req.Dirs[0]) {
+		return "", fmt.Errorf("Coverage is off in Restricted Mode, because it runs this folder's code. %s, then try again.", trustHint)
+	}
 	dirs := c.app.profiles.dirs
 	dir, err := dirs.New()
 	if err != nil {
 		return "", err
 	}
-	plan, profile, err := testrun.PlanCoverage(req, dir)
-	run := coverageRun{dir: dir, profile: profile, plan: plan}
+	shellenv.Wait() // PATH from the login shell, to find the runner
+	run := coverageRun{lang: req.Lang, dir: dir}
+	at, tools := dir, testrun.Tools{Python: c.app.pythonForTests}
+	if len(req.Dirs) > 0 {
+		run.container, err = c.app.containerFor(req.Dirs[0])
+	}
+	if run.container != nil {
+		run.containerDir = containerTemp + "/" + filepath.Base(dir)
+		at, tools = run.containerDir, containerTestTools(run.container)
+	}
 	if err == nil {
-		if run.container, err = c.app.containerFor(plan.Cwd); err == nil && run.container != nil {
-			run.plan, run.containerProfile, err = testrun.PlanCoverage(req, containerTemp+"/"+filepath.Base(dir))
-			if err == nil {
-				err = run.makeProfile()
-			}
-		}
+		run.CoverageRun, err = testrun.PlanCoverage(req, at, tools)
+	}
+	if err == nil && run.container != nil {
+		err = run.makeDir()
 	}
 	if err != nil {
 		_ = dirs.Remove(dir)
 		return "", err
 	}
+	if run.container == nil && c.app.sandboxedWorktree(run.Plan.Root) {
+		if run.cleanup, err = c.app.confineTests(&run.Plan, dir); err != nil {
+			_ = dirs.Remove(dir)
+			return "", err
+		}
+	}
+	run.started = time.Now()
 	c.mu.Lock()
 	if c.runs == nil {
 		c.runs = map[string]coverageRun{}
 	}
-	run.started = time.Now()
 	c.runs[id] = run
 	c.mu.Unlock()
-	if err := c.app.startTestPlanIn(id, run.plan, testsInContainer, run.container); err != nil {
+	if err := c.app.startTestPlanIn(id, run.Plan, testsInContainer, run.container); err != nil {
 		c.Discard(id)
 		return "", err
 	}
-	return plan.Title, nil
+	return run.Plan.Title, nil
 }
 
-// makeProfile creates the profile's folder in the container.
-func (r coverageRun) makeProfile() error {
+// makeDir creates the report's folder in the container, with an empty report.
+func (r coverageRun) makeDir() error {
 	ctx, cancel := context.WithTimeout(context.Background(), containerCopyTimeout)
 	defer cancel()
-	return r.container.WriteFile(ctx, r.containerProfile, nil)
+	return r.container.WriteFile(ctx, r.containerDir+"/"+r.Report, nil)
 }
 
-// fetch brings the profile from the container, which keeps nothing of it.
+// fetch brings the report from the container, which keeps nothing of it, with
+// this computer's paths.
 func (r coverageRun) fetch() error {
 	if r.container == nil {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), containerCopyTimeout)
 	defer cancel()
-	data, err := r.container.TakeFile(ctx, r.containerProfile, maxCoverProfile)
+	data, err := r.container.TakeFile(ctx, r.containerDir+"/"+r.Report, maxCoverProfile)
 	if err != nil {
 		return fmt.Errorf("read the coverage from the dev container: %w", err)
 	}
-	return os.WriteFile(r.profile, data, 0o600)
+	if len(data) == 0 {
+		return nil // makeDir's: the run wrote none, which Load reports
+	}
+	return os.WriteFile(filepath.Join(r.dir, r.Report), []byte(r.container.ToHost(string(data))), 0o600)
 }
 
-// ChangedPackages lists the directories of the Go packages with changes in
-// the work tree at dir since base ("": since HEAD), for StartTests.
-func (c *CoverageAPI) ChangedPackages(dir, base string) ([]string, error) {
+// confineTests makes plan run in the sandbox script steps run in: the worktree
+// holds what a confined agent wrote, which never runs with the user's rights
+// (runTrusted). dir is where the coverage goes.
+func (a *App) confineTests(plan *testrun.Plan, dir string) (cleanup func(), err error) {
+	sb, err := a.stepSandbox(plan.Root, feature.Sandbox{Network: feature.NetworkLoopback, Writable: []string{realPath(dir)}})
+	if err != nil {
+		return nil, fmt.Errorf("the agent of this worktree worked in a sandbox, so its tests run in one too: %w", err)
+	}
+	launch, _, err := sb.confine(runconfig.Launch{Steps: plan.Steps, Cwd: plan.Cwd, Env: plan.Env})
+	if err != nil {
+		sb.cleanup()
+		return nil, err
+	}
+	plan.Steps = launch.Steps
+	return sb.cleanup, nil
+}
+
+// pythonForTests is the interpreter for the tests of the project in root: the
+// one of Settings, else the closest virtualenv of the repository, else PATH's.
+func (a *App) pythonForTests(root string) (string, error) {
+	st, home := a.debugTools()
+	if st.Python != "" {
+		return dap.FindPython(root, st.Python, home)
+	}
+	for _, dir := range a.venvFolders(root) {
+		if python, err := dap.FindPython(dir, "", home); err == nil && pathcmp.Within(dir, python) {
+			return python, nil
+		}
+	}
+	return dap.FindPython("", "", home)
+}
+
+// venvFolders are where root's virtualenv may be, the closest first: root and
+// its parents within the repository. An agent task's worktree has none (it is
+// git-ignored), so the same folders of its checkout follow; they are the only
+// ones when the agent was confined, which could have written the worktree's.
+func (a *App) venvFolders(root string) []string {
+	top := cleanFolder(root)
+	folders := []string{top}
+	for !isRepository(top) {
+		if filepath.Dir(top) == top {
+			return folders[:1]
+		}
+		top = filepath.Dir(top)
+		folders = append(folders, top)
+	}
+	store := a.taskStore()
+	_, task, ok := store.Find(store.ByWorktree(top))
+	if !ok {
+		return folders
+	}
+	var checkout []string
+	for _, f := range folders {
+		if rel, ok := pathcmp.Rel(top, f); ok {
+			checkout = append(checkout, filepath.Join(task.Checkout, rel))
+		}
+	}
+	if a.sandboxedWorktree(top) {
+		return checkout
+	}
+	return append(folders, checkout...)
+}
+
+// isRepository: dir is the top of a git checkout or worktree.
+func isRepository(dir string) bool {
+	_, err := os.Lstat(filepath.Join(dir, ".git"))
+	return err == nil
+}
+
+// Changed returns the test run that covers the changes in the work tree at dir
+// since base ("": since HEAD), for StartTests. file is the changed file a diff
+// shows, "" for all of them (testrun.CoverChanged).
+func (c *CoverageAPI) Changed(dir, base, file string) (testrun.Request, error) {
 	if base == "" {
 		base = "HEAD"
 	}
-	return with(c.git, dir, gitTimeout, func(ctx context.Context, r *git.Repo) ([]string, error) {
+	return with(c.git, dir, gitTimeout, func(ctx context.Context, r *git.Repo) (testrun.Request, error) {
 		files, err := r.ChangedPaths(ctx, base, maxCoverageChanges)
 		if err != nil {
-			return nil, err
+			return testrun.Request{}, err
 		}
-		return testrun.ChangedPackages(r.Root, files)
+		front, _ := pathcmp.Rel(cleanFolder(r.Root), filepath.Join(cleanFolder(filepath.Dir(file)), filepath.Base(file)))
+		return testrun.CoverChanged(r.Root, files, front)
 	})
 }
 
@@ -127,24 +237,30 @@ func (c *CoverageAPI) take(id string) (coverageRun, bool) {
 	return run, ok
 }
 
-// Load reads the coverage run id wrote, which replaces the previous report,
-// and removes its temporary directory.
+// remove deletes the run's temporary directories.
+func (c *CoverageAPI) remove(run coverageRun) {
+	_ = c.app.profiles.dirs.Remove(run.dir)
+	if run.cleanup != nil {
+		run.cleanup()
+	}
+}
+
+// Load reads the coverage run id wrote, which replaces the project's previous
+// report, and removes its temporary directory.
 func (c *CoverageAPI) Load(id string) (CoverageSummary, error) {
 	run, ok := c.take(id)
 	if !ok {
 		return CoverageSummary{}, errors.New("this run has no coverage")
 	}
-	defer func() { _ = c.app.profiles.dirs.Remove(run.dir) }()
+	defer c.remove(run)
 	if err := run.fetch(); err != nil {
 		return CoverageSummary{}, err
 	}
-	report, err := coverage.Load(run.profile, run.plan.Root, run.started, run.plan.PackageDir)
+	report, err := run.Load(run.dir, run.started)
 	if err != nil {
 		return CoverageSummary{}, err
 	}
-	c.mu.Lock()
-	c.report = report
-	c.mu.Unlock()
+	c.keep(coverageReport{Report: report, lang: run.lang, root: run.Plan.Root, partial: run.Partial})
 	sum := CoverageSummary{Files: report.Files()}
 	for _, f := range sum.Files {
 		sum.Statements += f.Statements
@@ -153,29 +269,56 @@ func (c *CoverageAPI) Load(id string) (CoverageSummary, error) {
 	return sum, nil
 }
 
+// keep puts r first and drops what it replaces and what no longer fits.
+func (c *CoverageAPI) keep(r coverageReport) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	kept, size := []coverageReport{r}, r.Size()
+	for _, old := range c.reports {
+		if old.lang == r.lang && old.root == r.root {
+			continue
+		}
+		if size += old.Size(); size > coverage.MaxContents || len(kept) == maxCoverageReports {
+			break
+		}
+		kept = append(kept, old)
+	}
+	c.reports = kept
+}
+
 // Discard drops run id without reading it (it was stopped or did not start).
 func (c *CoverageAPI) Discard(id string) {
 	if run, ok := c.take(id); ok {
 		_ = run.fetch() // removes it in the container
-		_ = c.app.profiles.dirs.Remove(run.dir)
+		c.remove(run)
 	}
+}
+
+// reportOf is the latest report with lines of path.
+func (c *CoverageAPI) reportOf(path string) (coverageReport, bool) {
+	c.mu.Lock()
+	reports := c.reports
+	c.mu.Unlock()
+	for _, r := range reports {
+		if r.Has(path) {
+			return r, true
+		}
+	}
+	return coverageReport{}, false
 }
 
 // Marks returns the coverage of path's lines in content, its current text.
 // Lines changed since the tests ran have none.
 func (c *CoverageAPI) Marks(path, content string) []coverage.Mark {
-	c.mu.Lock()
-	report := c.report
-	c.mu.Unlock()
-	if report == nil {
-		return []coverage.Mark{}
+	if r, ok := c.reportOf(path); ok {
+		return r.Marks(path, content)
 	}
-	return report.Marks(path, content)
+	return []coverage.Mark{}
 }
 
-// Clear forgets the report.
+// Clear forgets the reports.
 func (c *CoverageAPI) Clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.report = nil
+	c.reports = nil
 }

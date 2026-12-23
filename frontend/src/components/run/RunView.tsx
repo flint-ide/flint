@@ -154,7 +154,7 @@ function CoverageView({ bases }: { bases: string[] }) {
         })),
       ]}
       trigger={(t) => (
-        <Button {...t} variant="ghost" size="sm" title="Statements the tests ran in the last run with coverage">
+        <Button {...t} variant="ghost" size="sm" title="How much of the code the last run with coverage ran">
           Coverage {coveragePercent(summary) || '–'}
         </Button>
       )}

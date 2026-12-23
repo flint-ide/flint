@@ -24,12 +24,14 @@ export interface TestNode {
 /** What selects tests (testrun.Request). */
 export interface TestRequest {
   /** 'ext': an extension's test runner; dirs[0] is then the project folder and file the file. */
-  lang: 'go' | 'js' | 'ext'
+  lang: 'go' | 'js' | 'py' | 'ext'
   dirs: string[]
   file?: string
   /** Several test files (JavaScript): what "rerun failed" limits a run to. */
   files?: string[]
   tests?: string[]
+  /** Changed source files a run with coverage is about (JavaScript, Python). */
+  related?: string[]
 }
 
 export interface TestTree {
@@ -107,7 +109,9 @@ export function rerunFailedRequest(tree: TestTree, last: TestRequest): TestReque
     return { lang: 'go', dirs: dirs.length ? dirs : last.dirs, tests }
   }
   if (last.lang === 'js' && failed.every((n) => n.file)) return inFiles(last, unique(failed.map((n) => n.file!)), tests)
-  return { ...last, tests }
+  // Names select the tests; what they were chosen for doesn't matter any more.
+  const { related: _, ...rest } = last
+  return { ...rest, tests }
 }
 
 /** A JavaScript request limited to files. */
@@ -118,7 +122,11 @@ const inFiles = (last: TestRequest, files: string[], tests: string[]): TestReque
 export function nodeRequest(node: TestNode, last: TestRequest): TestRequest {
   if (last.lang === 'go') return { lang: 'go', dirs: node.dir ? [node.dir] : last.dirs, tests: node.test ? [node.test] : [] }
   const tests = node.test ? [node.test] : []
-  return last.lang === 'js' && node.file ? inFiles(last, [node.file], tests) : { ...last, tests }
+  if (last.lang === 'js' && node.file) return inFiles(last, [node.file], tests)
+  // pytest's names hold the file.
+  if (last.lang === 'py') return node.test || !node.file ? { lang: 'py', dirs: last.dirs, tests } : { lang: 'py', dirs: last.dirs, file: node.file, tests }
+  const { related: _, ...rest } = last
+  return { ...rest, tests }
 }
 
 // Nodes by full test name, in arrival order, built once per tree (trees are immutable):

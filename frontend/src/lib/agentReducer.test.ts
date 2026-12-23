@@ -9,6 +9,7 @@ import {
   editedFiles,
   emptyChat,
   settleItems,
+  showsImage,
   type AgentEvent,
   type ChatState,
 } from './agentReducer'
@@ -21,6 +22,20 @@ describe('agent reducer', () => {
   it('shows a notice from Flint like an error line', () => {
     const s = run([{ kind: 'notice', text: 'The sandbox refused a connection to `x.test:443`.' }])
     assert.deepEqual(s.items, [{ type: 'error', text: 'The sandbox refused a connection to `x.test:443`.' }])
+  })
+
+  it('keeps the images of a tool call, and knows which the transcript shows', () => {
+    const image = { id: 'a/b.png', width: 2, height: 1 }
+    const s = run(
+      [
+        { kind: 'tool_call', toolCall: { id: 't1' } },
+        { kind: 'tool_call_update', toolCall: { id: 't1', images: [image] } },
+        { kind: 'tool_call_update', toolCall: { id: 't1', status: 'completed' } },
+      ],
+      addUserMessage(emptyChat, '', [{ path: 'x.png', image: { ...image, id: 'a/sent.png' } }]),
+    )
+    assert.deepEqual(s.items[1], { type: 'tool', call: { id: 't1', images: [image], status: 'completed' } })
+    assert.deepEqual(['a/b.png', 'a/sent.png', 'a/other.png'].map((id) => showsImage(s, id)), [true, true, false])
   })
 
   it('merges streamed chunks into one assistant message', () => {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@flint-ide/ui'
-import { Modal } from '../../components/layout/Modal'
+import { LargeImage } from '../../components/ui/LargeImage'
 import { showsAtOnce } from './evidence'
 import { readArtifact } from './store'
 
@@ -33,19 +33,7 @@ export function ArtifactImage({ path, url }: { path: string; url: string }) {
       <button type="button" className="wf-shot" title={`Show ${path} large`} onClick={() => setLarge(true)}>
         <img src={url} alt={nameOf(path)} onError={() => setBroken(true)} />
       </button>
-      {large && <LargeImage path={path} url={url} onClose={() => setLarge(false)} />}
+      {large && <LargeImage name={path} url={url} onClose={() => setLarge(false)} />}
     </>
-  )
-}
-
-/** The image in a dialog: fit to the window, or its own size after a click on it. */
-function LargeImage({ path, url, onClose }: { path: string; url: string; onClose: () => void }) {
-  const [full, setFull] = useState(false)
-  return (
-    <Modal title={path} onClose={onClose} className="wf-shot-large">
-      <button type="button" className="wf-shot-stage" data-full={full || undefined} title={full ? 'Fit to the window' : 'Actual size'} onClick={() => setFull(!full)}>
-        <img src={url} alt={nameOf(path)} />
-      </button>
-    </Modal>
   )
 }

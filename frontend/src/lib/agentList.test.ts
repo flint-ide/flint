@@ -53,6 +53,8 @@ describe('chatTitle', () => {
     assert.equal(chatTitle(chat([user('  Fix the\nbug  ')])), 'Fix the bug')
     assert.equal(chatTitle(chat([user('x'.repeat(100))])), `${'x'.repeat(59)}…`)
   })
+  it('names a chat that starts with an image alone by the image', () =>
+    assert.equal(chatTitle(chat([{ type: 'user', text: '', attachments: [{ path: '/p/shot.png', image: { id: 'a', width: 1, height: 1 } }] }])), 'shot.png'))
   it('names a chat without messages', () => assert.equal(chatTitle(chat([])), 'New chat'))
 })
 

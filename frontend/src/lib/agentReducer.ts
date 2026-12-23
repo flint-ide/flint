@@ -1,4 +1,5 @@
 // Pure reducer turning agent session events into a chat transcript.
+import type { ChatImageRef } from './chatImages'
 
 export interface Diff {
   path: string
@@ -14,6 +15,8 @@ export interface ToolCall {
   paths?: string[]
   input?: string
   output?: string
+  /** Pictures the call returned. */
+  images?: ChatImageRef[]
   diffs?: Diff[]
 }
 
@@ -96,7 +99,13 @@ export interface Attachment {
   text?: string
   startLine?: number
   endLine?: number
+  /** A picture the agent sees; path is then only its name. */
+  image?: ChatImageRef
 }
+
+/** Whether a picture is anywhere in the transcript: sent, or returned by a tool. */
+export const showsImage = (chat: ChatState, id: string): boolean =>
+  chat.items.some((it) => (it.type === 'user' ? it.attachments.some((a) => a.image?.id === id) : it.type === 'tool' && !!it.call.images?.some((i) => i.id === id)))
 
 export type ChatItem =
   | { type: 'user'; text: string; attachments: Attachment[]; /** Who sent it, when another agent did. */ from?: string }

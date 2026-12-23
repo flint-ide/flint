@@ -13,6 +13,7 @@ import { showToast } from '../../store/dialog'
 import { useSettings } from '../../store/settings'
 import { useWorkspace } from '../../store/workspace'
 import { machineLabel } from '../../lib/machines'
+import { pastedImages } from '../../lib/chatImages'
 import { RemoteWorkspaceAPI, connectMachine, disconnectMachine, machineName, onRemoteChanged, openRemoteFolder, refreshStatus, useRemote } from './store'
 
 // The remote workspace tab (docs/design/remote-workspaces.md). Everything shown here is data from another
@@ -429,7 +430,12 @@ function ChatPane({ machineName, transcript, chat, enabled, onSend, onStop }: {
         }
       })}
       <form className="rw-form" onSubmit={(e) => { e.preventDefault(); const t = text; setText(''); void onSend(t).then((ok) => { if (!ok) setText((cur) => cur || t) }) }}>
-        <Textarea aria-label="Message" placeholder={canSend ? 'Message the agent' : 'The agent is working or waiting for you'} value={text} disabled={!canSend} onChange={(e) => setText(e.target.value)} />
+        <Textarea aria-label="Message" placeholder={canSend ? 'Message the agent' : 'The agent is working or waiting for you'} value={text} disabled={!canSend} onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => {
+            if (pastedImages([...e.clipboardData.files], e.clipboardData.getData('text/plain')).length === 0) return
+            e.preventDefault()
+            showToast(`Images can't be sent to a chat on another machine yet: put the file in the project on ${machineName} and name it in the message.`, 'info')
+          }} />
         <Button type="submit" size="sm" variant="primary" disabled={!canSend || text.trim() === ''}>Send</Button>
         <Button type="button" size="sm" variant="plain" disabled={!enabled || !chat?.live} onClick={() => void onStop().then((ok) => { if (ok) showToast('Chat stopped', 'info') })}>Stop</Button>
       </form>

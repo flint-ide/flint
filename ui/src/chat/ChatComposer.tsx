@@ -4,6 +4,8 @@ import type { ComponentProps, ReactNode } from 'react'
 export type ChatComposerProps = Omit<ComponentProps<typeof Textarea>, 'label' | 'helper' | 'error' | 'optional' | 'wrapperClassName' | 'children'> & {
   /** Removable attachment badges above the field. */
   attachments?: ReactNode
+  /** A quiet line under the attachments about them (a picture that was scaled, or is not taken). */
+  note?: ReactNode
   /** Between the attachments and the field: a prompt picker or another popup that pushes the field down. */
   above?: ReactNode
   /** Left side of the bar under the field (attach buttons). */
@@ -18,10 +20,11 @@ export type ChatComposerProps = Omit<ComponentProps<typeof Textarea>, 'label' | 
  * textarea props (ref, value, onKeyDown…) go straight to the kit's Textarea, so
  * the caller keeps its keyboard handling.
  */
-export function ChatComposer({ attachments, above, toolbar, actions, ...textarea }: ChatComposerProps) {
+export function ChatComposer({ attachments, note, above, toolbar, actions, ...textarea }: ChatComposerProps) {
   return (
     <div className="fui-chat-composer">
       {attachments && <div className="fui-chat-chips">{attachments}</div>}
+      {note && <div className="fui-chat-composer-note" role="status">{note}</div>}
       {above}
       <Textarea {...textarea} />
       <div className="fui-chat-composer-bar">

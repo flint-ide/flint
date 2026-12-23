@@ -65,10 +65,10 @@ func (e *ext) start() (*proc, error) {
 		return nil, err
 	}
 	cmd.Env = append(e.h.o.Environ(), "FLINT_EXTENSION_ID="+e.id, "FLINT_EXTENSION_DIR="+e.dir, "FLINT_EXTENSION_DATA="+data, "FLINT_VERSION="+e.h.o.App.Version())
-	// run.env: the user's values of the variables the manifest names (Environ
-	// waited for the login shell's environment).
+	// run.env: the user's values of the variables the manifest names, from
+	// Flint's environment or the login shell's (Environ waited for it).
 	for _, name := range e.m.Run.Env {
-		if v, ok := os.LookupEnv(name); ok {
+		if v, ok := shellenv.Lookup(name); ok {
 			cmd.Env = append(cmd.Env, name+"="+v)
 		}
 	}

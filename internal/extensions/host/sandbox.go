@@ -14,6 +14,7 @@ import (
 	"flint/internal/agenthost/hostmode"
 	"flint/internal/extensions/manifest"
 	"flint/internal/extensions/sandbox"
+	"flint/internal/shellenv"
 )
 
 // How an extension's process is confined (docs/design/extensions.md,
@@ -198,7 +199,7 @@ func (e *ext) sandboxRequest(tmp string, env []string) (sandbox.Request, error) 
 	if real, err := resolve(home); err == nil {
 		home = real
 	}
-	lookup := os.Getenv
+	lookup := func(name string) string { v, _ := shellenv.Lookup(name); return v }
 	if env != nil {
 		vars := map[string]string{}
 		for _, kv := range env {

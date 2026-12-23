@@ -197,3 +197,24 @@ func TestDevProxyAllowsWailsHost(t *testing.T) {
 		}
 	}
 }
+
+// Extension webviews load dist/webview.html in a frame: the page's policy must
+// let Flint's own pages be framed, and still run no inline script.
+func TestBuildCopiesTheWebviewPage(t *testing.T) {
+	root := newFrontend(t, map[string]string{
+		"index.html":   indexHTML,
+		"src/main.tsx": "document.title = 'x'\n",
+		"webview.html": "<p>frame</p>",
+	})
+	if err := build(root); err != nil {
+		t.Fatal(err)
+	}
+	page, err := os.ReadFile(filepath.Join(root, distDir, "webview.html"))
+	if err != nil || string(page) != "<p>frame</p>" {
+		t.Errorf("dist/webview.html = %q, %v", page, err)
+	}
+	html, _ := os.ReadFile(filepath.Join(root, distDir, "index.html"))
+	if !strings.Contains(string(html), "script-src 'self';") || !strings.Contains(string(html), "frame-src 'self';") {
+		t.Errorf("policy of index.html:\n%s", html)
+	}
+}

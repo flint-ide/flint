@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { WEBVIEW_CSP, parseFrameMessage, webviewDocument, type WebviewInit } from './webviewBridge'
 
@@ -23,6 +24,41 @@ describe('webviewDocument', () => {
     const doc = webviewDocument('<head></head>', init)
     const script = doc.slice(doc.indexOf('<script>'), doc.indexOf('</script>') + 9)
     assert.ok(!script.slice(8, -9).includes('</script>'), 'init data closed the script element')
+  })
+})
+
+describe('webview.html', () => {
+  const page = readFileSync('webview.html', 'utf8')
+
+  it('has the same policy as the document it loads', () => {
+    assert.ok(page.includes(`<meta http-equiv="Content-Security-Policy" content="${WEBVIEW_CSP}">`))
+  })
+
+  /** Runs the page's script; returns what it wrote after a message from source. */
+  function load(origin: string, fromParent: boolean, data: unknown) {
+    const code = page.slice(page.indexOf('<script>') + 8, page.indexOf('</script>'))
+    const written: string[] = []
+    let handler: ((e: unknown) => void) | undefined
+    const parent = {}
+    const window = { origin, parent, addEventListener: (_: string, fn: (e: unknown) => void) => void (handler = fn), removeEventListener: () => void (handler = undefined) }
+    vm.runInNewContext(code, { window, document: { open: () => {}, close: () => {}, write: (h: string) => written.push(h) } })
+    handler?.({ source: fromParent ? parent : {}, data })
+    handler?.({ source: fromParent ? parent : {}, data })
+    return written
+  }
+  const doc = { flint: 1, type: 'document', html: '<p>x</p>' }
+
+  it('writes the document Flint sends, once', () => {
+    assert.deepEqual(load('null', true, doc), ['<p>x</p>'])
+  })
+
+  it('ignores other senders and other messages', () => {
+    assert.deepEqual(load('null', false, doc), [])
+    assert.deepEqual(load('null', true, { flint: 1, type: 'message', html: '<p>x</p>' }), [])
+  })
+
+  it("does nothing with Flint's own origin (no sandbox)", () => {
+    assert.deepEqual(load('wails://wails', true, doc), [])
   })
 })
 

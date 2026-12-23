@@ -370,7 +370,7 @@ The `flint` command line ([site/reference/cli.md](../site/reference/cli.md)) is 
 
 Markdown files, PR descriptions and comments, HTTP responses and terminal output are untrusted. With Wails, any script running in the page can call every bound Go method, so injected markup must never execute.
 
-- `cmd/webbuild` writes a Content Security Policy into `index.html`: only the app's own scripts run (no inline scripts, no `eval`), nothing is framed, forms post nowhere, `object-src` and `base-uri` are disabled. Inline styles are allowed (CodeMirror and xterm set them), and images may come from `https:`, `data:` and `blob:` URLs (avatars, Markdown). In dev mode the policy additionally allows the live-reload script by hash and its event stream.
+- `cmd/webbuild` writes a Content Security Policy into `index.html`: only the app's own scripts run (no inline scripts, no `eval`), only Flint's own pages are framed (`webview.html`, which shows an extension's webview in a sandboxed frame under its own policy), forms post nowhere, `object-src` and `base-uri` are disabled. Inline styles are allowed (CodeMirror and xterm set them), and images may come from `https:`, `data:` and `blob:` URLs (avatars, Markdown). In dev mode the policy additionally allows the live-reload script by hash and its event stream.
 - Markdown is rendered in Go without raw HTML, and `javascript:` links are dropped. Relative images load only from open folders.
 - HTTP response bodies are shown in a read-only editor, never as HTML.
 
@@ -558,7 +558,7 @@ internal/prompts            prompt library: Markdown prompts (project, personal,
 internal/agentdefs          agent definitions: Markdown files naming an agent (engine, model, instructions)
 internal/orchestrate        chat tree, per-chat state and output, draft guard, role templates for agent-to-agent orchestration
 internal/agent              claude / codex: headless runs and interactive commands
-internal/shellenv           PATH from the login shell (git hooks, brew, nvm inside a GUI app)
+internal/shellenv           PATH from the login shell (git hooks, brew, nvm inside a GUI app), and its variables for extensions' run.env
 internal/watcher            FSEvents (macOS) / inotify (Linux) + debounce
 internal/lsp                LSP client (JSON-RPC, Content-Length), server manager, workspace edits (rename, code actions, formatting)
 internal/acp                Agent Client Protocol client (newline-delimited JSON-RPC); acptest: a fake agent for tests

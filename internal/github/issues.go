@@ -76,6 +76,9 @@ type Issue struct {
 	StateReason string   `json:"stateReason"`
 	Labels      []string `json:"labels"`
 	Author      string   `json:"author"`
+	// Association is what GitHub says the author is to the repository
+	// (OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE, …).
+	Association string `json:"association"`
 	// URL is the issue's page, built by Flint on the configured web host.
 	URL     string    `json:"url"`
 	Updated time.Time `json:"updated"`
@@ -245,6 +248,7 @@ type restIssue struct {
 	User struct {
 		Login string `json:"login"`
 	} `json:"user"`
+	Association   string          `json:"author_association"`
 	UpdatedAt     time.Time       `json:"updated_at"`
 	RepositoryURL string          `json:"repository_url"`
 	PullRequest   json.RawMessage `json:"pull_request"`
@@ -300,7 +304,7 @@ func (r restIssue) issue(a Auth, owner, name string) Issue {
 	}
 	return Issue{
 		Number: r.Number, Title: strings.ToValidUTF8(r.Title, ""), Body: body, BodyCut: cut, State: state, StateReason: reason, Labels: labels,
-		Author: r.User.Login, URL: issueURL(a.Web, owner, name, r.Number), Updated: r.UpdatedAt, Owner: owner, Repo: name,
+		Author: r.User.Login, Association: r.Association, URL: issueURL(a.Web, owner, name, r.Number), Updated: r.UpdatedAt, Owner: owner, Repo: name,
 	}
 }
 

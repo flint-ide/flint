@@ -44,19 +44,21 @@ type Fake struct {
 	// DevicePolls answer "authorization_pending" until the device is approved.
 	approved bool
 
-	mu          sync.Mutex
-	pulls       []*pull
-	issues      []*Issue
-	builds      []Build
-	comments    []string
-	requests    []Request
-	logRequests []Request
-	mutations   []string
-	created     []map[string]any
-	reruns      int
-	notModified int
-	failNext    map[string]failure
-	nextID      int
+	mu     sync.Mutex
+	pulls  []*pull
+	issues []*Issue
+	builds []Build
+	// collaborators is nil until SetCollaborators.
+	collaborators []string
+	comments      []string
+	requests      []Request
+	logRequests   []Request
+	mutations     []string
+	created       []map[string]any
+	reruns        int
+	notModified   int
+	failNext      map[string]failure
+	nextID        int
 }
 
 type failure struct {

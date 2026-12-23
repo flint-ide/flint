@@ -85,7 +85,7 @@ repos: api, web
 ---
 Limit POST /checkout to 10 requests a minute per customer.
 
-Done when:
+## Acceptance criteria
 - the API answers 429 with Retry-After past the limit
 - the web client shows "Try again in a moment" on 429
 ```
@@ -103,7 +103,7 @@ Done when:
 | `workflow` | Optional, the name of a [workflow](workflows.md#run-a-workflow-from-a-project-item). Delegate then starts a workflow run for each of the item's agent tasks instead of a plain chat. It can't be combined with `together: true`. The item's status follows the run. |
 | `labels` | Optional, comma-separated labels (at most 20, each at most 50 characters, none twice). Shown on rows and cards. Imported issues get their labels. |
 | `issue` | Optional, the GitHub issue the item is linked to: `owner/repo#123`. See [Issues from GitHub](#issues-from-github). Flint also writes `issue-sync` next to it; leave that line alone. |
-| Text after the front matter | What to do and how to tell it is done. |
+| Text after the front matter | What to do and how to tell it is done. A section `## Acceptance criteria` with a list is what a [workflow shows with its evidence](workflows.md#see-the-evidence-for-each-criterion) when it asks for your approval. |
 
 The title and the text together become the agent task's description, the first message the agent gets. They may be at most 8,000 bytes, as for New Agent Task (a letter outside ASCII takes two to four bytes). With several repositories, Delegate adds a note naming them, and the note counts too. With `together: true` there is no note: the agent is told which folder is which repository in its first message, and that text doesn't count.
 
@@ -124,7 +124,7 @@ priority: normal
 ---
 What to do.
 
-Done when:
+## Acceptance criteria
 - 
 ```
 
@@ -633,7 +633,7 @@ model: strong
 ---
 You plan work for a Flint project. Read the project's backlog first.
 Split the goal into items that one agent can finish in one go.
-Every item ends with "Done when:" and a list of checks that can be run.
+Every item ends with a section "## Acceptance criteria", a list of checks that can be run.
 Put work that must come first in `after`, and keep each item to one repository
 unless one change must stay consistent across several, then use `together: true`.
 Do not write code and do not change files.

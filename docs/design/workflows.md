@@ -847,7 +847,7 @@ Status: implemented (the first slice of "the gate in your pocket", idea 7 of [th
 
 ## What you are approving
 
-Status: implemented (a first slice of ideas 1 and 2 of [the feature ideas](../discovery/2026-12-16-feature-ideas.md): no evidence per criterion and no diff sorted by risk yet). At a gate the run tab showed the gate's text and **Show changes**; nothing next to Approve said what the run produced, though Flint knew it.
+Status: implemented (a first slice of idea 2 of [the feature ideas](../discovery/2026-12-16-feature-ideas.md): no diff sorted by risk yet; the evidence per acceptance criterion that opens the card is in [evidence.md](evidence.md)). At a gate the run tab showed the gate's text and **Show changes**; nothing next to Approve said what the run produced, though Flint knew it.
 
 **What the user sees.** While a run waits at a gate, a card **What you are approving** sits under the header and its Approve button, one line per fact: the files changed with `+`/`−` totals (per repository in a run across several); how many of them you marked reviewed in the Agent Tasks panel with their content unchanged since ("Reviewed by you: 2 of 12 files", shown whenever files changed, also at 0; never a warning); how many changed files lie outside the requested scope, the first three named and "and N more"; when the task's file list was cut, that only the first files were checked; the other live tasks of the repository that changed some of the same files, with how many; each review step's verdict before the gate ("review passed", or "review failed" for one the user continued past); the steps work was sent back to and how often; the steps continued past a failure and those whose condition did not hold; the files kept per step (and how many were not kept); the cost so far. A line with nothing to say is left out. What could not be read (the worktree is gone, git failed) is said in its line, never shown as "no files changed", and overlaps that could not be compared say so. Lines with a place to go have a button that already existed elsewhere: **Show changes** (the Agent Tasks panel at the task, where the scope marks and the overlap warning are) or **Show step** (selects the step, as clicking its block does). Lines that need a look (outside the scope, shared files, a failed review, a failure continued past) carry a warning-coloured label.
 
@@ -863,7 +863,7 @@ Status: implemented (a first slice of ideas 1 and 2 of [the feature ideas](../di
 
 **Tests**: `gate_test.go` (the records: reviews, sent back, continued, not run, artifacts, a step after the gate ignored; bounds; an unreadable task said; the CLI words; `API.GateSummary` only at a gate and changing nothing), `cli_test.go` (`run show` text and `--json` `gate`, none before the gate, open to agents, the run unmoved), `features_changes_test.go` (the host's read against real worktrees: counts, overlaps with titles, a gone worktree and an invalid id are errors), `gate.test.ts` (wording, order, left-out lines, targets, attention).
 
-**Not yet**: acceptance criteria with evidence per criterion (idea 1), a diff ordered by risk (idea 2), the summary in `flint run approve`'s own dialog and in the waiting command's payload.
+**Not yet**: a diff ordered by risk (idea 2), the summary in `flint run approve`'s own dialog and in the waiting command's payload.
 
 ## Not yet
 

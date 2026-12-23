@@ -38,7 +38,7 @@ A run stops and shows its state when it needs a decision. The buttons are:
 
 | Button | When | What it does |
 |---|---|---|
-| **Approve** | Your approval is awaited | The step passes and the run finishes (or goes on). Read the diff first: **Show changes**. |
+| **Approve** | Your approval is awaited | The step passes and the run finishes (or goes on). Read the [evidence](#see-the-evidence-for-each-criterion) and the diff first: **Show changes**. |
 | **Send back…** | Waiting, failed or paused | Asks which earlier agent step to take again and for a note ("What should be different this time?"). That step and the ones after it run again, and the note goes to its agent. |
 | **Check again** | An agent or review step failed and has a chat | Reads the end of the step's chat again, for after you answered the agent there. A result line of `RESULT: DONE` (or `PASS` for a review) passes the step and the run goes on; `RESULT: FAIL` from a review sends the work back as usual; otherwise the run stays failed. |
 | **Retry** | A step failed | Takes the failed step again, in a new chat. |
@@ -68,7 +68,41 @@ $ flint chat allow 7c1e0a92 toolu_02   # Flint asks you first, in its own dialog
 
 `flint run show` names the question a run waits on, with the command that answers it.
 
-When the run is Done, click **Show changes**. The result is a normal agent task: review the diff, then Merge or Create PR from the Agent Tasks panel.
+### See the evidence for each criterion
+
+Say in the task, or in the [project item](projects.md#items), how to tell that the work is done:
+
+```markdown
+Limit POST /checkout per customer.
+
+## Acceptance criteria
+- The 101st request in a minute gets a 429
+- The limit can be changed in the settings
+```
+
+The agents of the run are told these criteria, and each one says what shows that a criterion is met. When the run waits for your approval, the card **What you are approving** starts with the list, and you know where to read the diff:
+
+| State | What it means |
+|---|---|
+| **Missing** | Nothing shows this criterion, or the step that should did not run or did not pass. |
+| **Out of date** | A script step passed, but the code changed since, changed while the script ran, or is not all committed. |
+| **Claimed by the agent** | The agent says so, in its own words. Flint checked nothing. |
+| **Checked by Flint** | A script step of this run passed, and the code is still the code it ran on. |
+
+**Show step** opens the step's output or the file it wrote, **Show changes** the diff. `flint run show <run>` prints the same list. Approve works the same whatever the list says: the decision is yours.
+
+What to know about it:
+
+- **"Checked" means that the step passed, not that it shows the criterion.** The agent chose the step. If you doubt that the tests cover a criterion, look at the tests.
+- **Only a [script step](#add-a-test-step) can be checked.** The built-in workflows have none, so with them every criterion is claimed or missing. A reviewer's verdict and a file an agent wrote count as claims.
+- **A file counts when the script wrote it**: name it under [`artifacts`](#ask-a-step-for-a-file), and delete an old copy or write it anew each time.
+- **A script that leaves new files makes its own result out of date**, because the code is no longer what it started with. Add such files to `.gitignore`, or name them under `artifacts`.
+- The criteria are read when the run starts. Editing the item later, by you or by an agent, changes the next run.
+- The list needs that heading, at any level. At most 20 criteria are followed; the card says how many were left out.
+
+### When the run is done
+
+Click **Show changes**. The result is a normal agent task: review the diff, then Merge or Create PR from the Agent Tasks panel.
 
 ## Look at a workflow before you run it
 
@@ -151,6 +185,8 @@ The first time you start a workflow with a script step in a repository, and you 
 **First run in a Go or npm project.** The step runs in the [sandbox](#the-sandbox), which writes only in the run's folder, its own temporary folder and the shared temp folders, and reaches only its own loopback, so local test servers work. A first failure is usually a build cache or a download. Add the cache folder under **Settings ▸ Workflows ▸ Extra folders a script may write**: `~/Library/Caches/go-build` (macOS) or `~/.cache/go-build` (Linux) for Go, `~/.npm` for npm. Set **Network in the sandbox** to **Full network** if the test downloads dependencies, and turn on **Pseudo-terminals** or **Unix sockets** if its tests open them. A failed sandboxed step names what was refused, and the setting that allows it, in the run's error.
 
 `on-fail` decides what a failure does. With it, the work goes back to that agent step with the reason and the steps from there run again, until the step passes or has been taken `maxAttempts` times. Without it, a failed step makes the run Failed at once and waits for you.
+
+A script step is also the only thing Flint can check your [acceptance criteria](#see-the-evidence-for-each-criterion) against.
 
 ### When a script fails
 

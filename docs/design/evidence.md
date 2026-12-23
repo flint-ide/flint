@@ -27,7 +27,7 @@ While the run waits at a gate, the card **What you are approving** opens with th
 | **Claimed by the agent** | The agent says so. Its words are quoted and attributed; Flint checked nothing. |
 | **Checked by Flint** | A script step of this run passed, and the code is still the code it ran on. |
 
-Every row leads on: to the step's output or file (**Show step**), and to the diff (**Show changes**) unless the row is checked. `flint run show <run>` prints the same list and `--json` has it under `gate.evidence`. A run without criteria looks exactly as before.
+Every row leads on: to the step's output or file (**Show step**), and to the diff (**Show changes**) unless the row is checked. While the card shows a checked row it is read again every 10 seconds and when the window gets the focus, because an edit in a worktree sends no event. `flint run show <run>` prints the same list and `--json` has it under `gate.evidence`. A run without criteria looks exactly as before.
 
 **Evidence never approves anything.** Approve is the same with four rows missing as with four rows checked, reading the list changes nothing, and there is no rule or setting that passes a gate on it ([principle 4](../PRINCIPLES.md)).
 

@@ -111,10 +111,11 @@ func TestUnsandboxedNotAskedWhenSandboxedOrNoScripts(t *testing.T) {
 	}{
 		{"sandbox on", "check", SandboxOn, true},
 		{"sandbox unavailable", "check", SandboxOn, false},
-		{"no script step", "feature", SandboxOff, true},
+		{"no script step", "plain", SandboxOff, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := consentFixture(t)
+			writeFile(t, ProjectDir(f.root)+"/plain.md", plainWorkflow)
 			f.settings(base(func(s *Settings) { s.Sandbox = tc.sandbox }))
 			f.h.SetScriptSandbox(feature.SandboxSupport{Available: tc.available})
 			if _, err := f.api.Start(StartRequest{Dir: f.root, Workflow: tc.workflow, Description: "Fix it"}); err != nil {

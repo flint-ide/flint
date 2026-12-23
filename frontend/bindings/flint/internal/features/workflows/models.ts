@@ -1971,6 +1971,12 @@ export class WorkflowView {
     "steps": StepView[];
 
     /**
+     * LeftOut says which steps of a built-in workflow a run here would not
+     * have, and why ("" when it has them all; fitBuiltins).
+     */
+    "leftOut": string;
+
+    /**
      * Problem says why the workflow cannot run ("" when it can).
      */
     "problem": string;
@@ -1991,6 +1997,9 @@ export class WorkflowView {
         }
         if (!("steps" in $$source)) {
             this["steps"] = [];
+        }
+        if (!("leftOut" in $$source)) {
+            this["leftOut"] = "";
         }
         if (!("problem" in $$source)) {
             this["problem"] = "";

@@ -448,7 +448,8 @@ func (h featureHost) ScriptSandbox() feature.SandboxSupport {
 }
 
 // checkoutConfig finds the configuration called name in checkout: the saved
-// ones (.flint/run.json) first, then the detected ones.
+// ones (.flint/run.json) first, then the detected ones, then for "test" how
+// the project runs its tests (runconfig.DetectTest).
 func checkoutConfig(checkout, name string) (runconfig.Config, error) {
 	if name == "" || len(name) > maxStepConfigName {
 		return runconfig.Config{}, fmt.Errorf("invalid run configuration name %q", shortText(name, 80))
@@ -461,6 +462,11 @@ func checkoutConfig(checkout, name string) (runconfig.Config, error) {
 	}
 	for _, c := range runconfig.Detect(checkout) {
 		if c.Name == name {
+			return c, nil
+		}
+	}
+	if name == runconfig.TestName {
+		if c, ok := runconfig.DetectTest(checkout); ok {
 			return c, nil
 		}
 	}

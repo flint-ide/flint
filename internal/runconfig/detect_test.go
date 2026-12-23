@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -54,5 +55,34 @@ func TestDetect(t *testing.T) {
 func TestDetectEmpty(t *testing.T) {
 	if got := Detect(t.TempDir()); len(got) != 0 {
 		t.Errorf("empty dir: %+v", got)
+	}
+}
+
+func TestDetectTest(t *testing.T) {
+	const pkg, mod = `{"scripts":{"test":"node --test"}}`, "module x\n"
+	for name, tc := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"make first":       {map[string]string{"Makefile": "test:\n\tgo test\n", "package.json": pkg, "go.mod": mod}, "make test"},
+		"then npm":         {map[string]string{"Makefile": "build:\n\tgo build\n", "package.json": pkg, "go.mod": mod}, "npm test"},
+		"npm's own no-op":  {map[string]string{"package.json": `{"scripts":{"test":"echo \"Error: no test specified\" && exit 1"}}`, "go.mod": mod}, "command go test ./..."},
+		"nothing to run":   {map[string]string{"package.json": `{"scripts":{"build":"tsc"}}`}, ""},
+		"a broken package": {map[string]string{"package.json": `{`}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			for f, text := range tc.files {
+				write(t, root, f, text)
+			}
+			c, ok := DetectTest(root)
+			got := strings.TrimSpace(strings.Join(append([]string{string(c.Type), c.Target + c.Script + c.Command}, c.Args...), " "))
+			if got != tc.want || ok != (tc.want != "") {
+				t.Fatalf("DetectTest = %q, %v", got, ok)
+			}
+			if ok && c.Name != TestName {
+				t.Errorf("name %q", c.Name)
+			}
+		})
 	}
 }

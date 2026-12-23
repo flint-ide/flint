@@ -27,16 +27,27 @@ func (a *API) List(dir string) (Listing, error) {
 		out.Problems = []string{}
 	}
 	find := Find(list)
+	checkout := ""
+	ctx, cancel := a.ctx(requestTimeout)
+	if repo, err := a.host.Repository(ctx, clean); err == nil {
+		checkout = repo.Root
+	}
+	cancel()
 	for _, w := range list {
 		v := WorkflowView{Name: w.Name, Description: w.Description, Source: string(w.Source), Path: w.Path, Steps: []StepView{}}
 		if steps, err := Resolve(w, find); err != nil {
 			v.Problem = err.Error()
 		} else {
+			// In Restricted Mode Flint resolves no command, so it cannot
+			// tell; nothing starts there either.
+			if checkout != "" && a.host.Trusted(clean) {
+				steps, v.LeftOut = a.fitBuiltins(checkout, steps)
+			}
 			v.Steps = stepViews(steps)
 		}
 		out.Workflows = append(out.Workflows, v)
 	}
-	return a.withConsent(clean, a.withScripts(clean, out)), nil
+	return a.withConsent(clean, a.withScripts(clean, checkout, out)), nil
 }
 
 // load reads the workflows offered under root (Merge's order), the

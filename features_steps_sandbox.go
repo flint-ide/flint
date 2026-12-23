@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"flint/internal/agenthost/hostmode"
@@ -196,11 +197,34 @@ func (sb *stepSandbox) confine(l runconfig.Launch) (runconfig.Launch, string, er
 			return runconfig.Launch{}, "", fmt.Errorf("the sandbox cannot run %s: %w", c.Label, err)
 		}
 		env = append(env, "TMPDIR="+sb.private, "TMP="+sb.private, "TEMP="+sb.private)
+		env = append(env, sb.goCache(append(append([]string{}, l.Env...), c.Env...))...)
 		steps[i] = runconfig.Command{Label: c.Label, Program: args[0], Args: args[1:], Env: append(append([]string{}, c.Env...), env...)}
 	}
 	out := l
 	out.Steps = steps
 	return out, sb.banner(), nil
+}
+
+// goCache points the go command at a build cache in the step's temporary
+// folder when the step may not write the user's: go test fails without one.
+// The cache starts empty each time, so nothing an agent or an earlier script
+// wrote to a cache decides whether the step passes. A cache the run
+// configuration names (GOCACHE in env), or one the user lets scripts write
+// (workflows.sandboxWritable), stays.
+func (sb *stepSandbox) goCache(env []string) []string {
+	if slices.ContainsFunc(env, func(e string) bool { return strings.HasPrefix(e, "GOCACHE=") }) {
+		return nil
+	}
+	for _, c := range sandbox.BuildCaches(runtime.GOOS, sb.home, os.Getenv) {
+		if c.Var != "GOCACHE" {
+			continue
+		}
+		dir := realPath(c.Path)
+		if slices.ContainsFunc(sb.policy.Write, func(w string) bool { return dir == w || strings.HasPrefix(dir, w+"/") }) {
+			return nil
+		}
+	}
+	return []string{"GOCACHE=" + filepath.Join(sb.private, "go-build")}
 }
 
 // programPath is the absolute path of a command's program, found as the

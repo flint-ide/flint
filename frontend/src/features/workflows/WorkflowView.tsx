@@ -69,7 +69,7 @@ function Diagram({ dir, workflow, problem, sandbox, allowed }: { dir: string; wo
           workflow.steps.length > 0 && <p className="wf-hint muted">Choose a step to read what it is told.</p>
         )}
         <MetricsCard workflow={workflow.name} />
-        <ScriptNotice steps={workflow.steps} sandbox={sandbox} allowed={allowed} dir={dir} />
+        <ScriptNotice steps={workflow.steps} leftOut={workflow.leftOut} sandbox={sandbox} allowed={allowed} dir={dir} />
       </div>
     </div>
   )

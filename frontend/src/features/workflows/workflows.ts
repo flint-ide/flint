@@ -168,6 +168,8 @@ export interface WorkflowInfo {
   source: string
   path: string
   steps: StepInfo[]
+  /** Which steps a run here goes without, and why ('' or none: it has them all). */
+  leftOut?: string
   problem: string
 }
 

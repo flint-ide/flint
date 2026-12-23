@@ -207,7 +207,7 @@ function RunDialog({ dir, initial }: { dir: string; initial: string }) {
               {models.some((m) => m.note) && <FieldDescription>{models.filter((m) => m.note && !m.off).map((m) => previewNote(m)).join(' ')}</FieldDescription>}
             </Field>
           )}
-          {workflow && <ScriptNotice steps={workflow.steps} sandbox={listed?.listing?.sandbox ?? ''} allowed={listed?.listing?.unsandboxedOK ?? false} dir={dir} onSettings={closeDialog} />}
+          {workflow && <ScriptNotice steps={workflow.steps} leftOut={workflow.leftOut} sandbox={listed?.listing?.sandbox ?? ''} allowed={listed?.listing?.unsandboxedOK ?? false} dir={dir} onSettings={closeDialog} />}
           <Textarea
             autoFocus
             label="What should be done?"

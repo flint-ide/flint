@@ -56,6 +56,9 @@ type WorkflowView struct {
 	// Steps are the steps a run would take, with the workflows it names put
 	// in (empty when Problem is set).
 	Steps []StepView `json:"steps"`
+	// LeftOut says which steps of a built-in workflow a run here would not
+	// have, and why ("" when it has them all; fitBuiltins).
+	LeftOut string `json:"leftOut"`
 	// Problem says why the workflow cannot run ("" when it can).
 	Problem string `json:"problem"`
 }

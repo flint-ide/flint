@@ -1,5 +1,5 @@
 ---
-description: Plan a feature, implement it, have it reviewed, then approve
+description: Plan a feature, implement it, test it, have it reviewed, then approve
 ---
 
 ## Plan
@@ -11,6 +11,13 @@ Read the task below and the code it touches. Write a short plan to PLAN.md: what
 model: balanced
 
 Do what PLAN.md says, and nothing more. Add tests for the new behaviour, run the tests, and make sure they pass. Commit your work.
+
+## Test
+type: script
+run: test
+on-fail: Implement
+
+The project's tests, run by Flint on what the agent wrote.
 
 ## Review
 type: review

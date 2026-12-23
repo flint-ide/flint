@@ -285,6 +285,9 @@ func (a *API) cliShow(_ context.Context, c *cli.Call) (cli.Result, error) {
 			b.WriteString("cannot run: " + w.Problem + "\n")
 		}
 		b.WriteString("\n" + stepTable(w.Steps, false))
+		if w.LeftOut != "" {
+			b.WriteString(w.LeftOut + "\n")
+		}
 		if c.Has("agent") {
 			text, models, err := a.showModels(c, w)
 			if err != nil {

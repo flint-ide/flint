@@ -33,6 +33,9 @@ func Builtins() (list []Workflow, problems []string) {
 			var w Workflow
 			if w, err = Parse(name, data); err == nil {
 				w.Source = SourceBuiltin
+				for i := range w.Steps {
+					w.Steps[i].builtin = w.Steps[i].Kind == KindScript
+				}
 				list = append(list, w)
 				continue
 			}

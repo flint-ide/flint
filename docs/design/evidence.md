@@ -104,8 +104,18 @@ The code: `criteria.go` (the list), `evidence.go` (the lines, the prompt section
 - Flint sees the code through git. Files git ignores (`node_modules`, build output), a change of a file's mode alone, and what someone told git to overlook (`git update-index --assume-unchanged`, a filter in the repository's git config) are not in the fingerprint.
 - A process the agent left running could change a file and change it back while the script runs.
 - In a run across several repositories, a script vouches for the repository it ran in, and only that one is compared. The row names it.
-- The built-in workflows have no script step, because Flint does not know your test command. With them every criterion is claimed or missing until you [add a test step](../../site/guides/workflows.md#add-a-test-step).
+- The built-in workflows have a Test step (`run: test`, [below](#the-built-in-workflows-test-step)). Where a project has no tests Flint can find, the step is left out and every criterion is claimed or missing until you [add a test step](../../site/guides/workflows.md#add-a-test-step).
 
 ## Left out
 
 More than one piece of evidence per criterion; a reviewer that judges whether the evidence fits; screenshots, queries and HTTP responses as kinds of their own (a script that writes one as an artifact works today); criteria in the front matter or on the project's board; the list in the dialog of `flint run approve`, in the waiting command, in the agents' `get_workflow_runs`, and after the gate was passed.
+
+## The built-in workflows' Test step
+
+A built-in is offered in every project, so its script step cannot name a command that exists everywhere, and a step that fails for want of one would break workflows that worked before.
+
+- **The name `test` stands for the project's tests** (`runconfig.DetectTest`): a configuration of that name, else the Makefile's `test` target, `package.json`'s `test` script (not the one `npm init` writes, which only fails) or `go test ./...`. It holds for every workflow's `run: test`. The command comes from the checkout, as any configuration's.
+- **Where it cannot run, the step is left out at the start** (`fitBuiltins`): no tests found, or the sandbox is on and the system has none. The list, `flint workflow show`, the start's confirmation and the run's log say so. A script step from a user's or a repository's file is never left out: it fails and says why.
+- **Go's build cache is the step's own** (`stepSandbox.goCache`), empty each time, unless the user lets scripts write theirs. Without one a sandboxed `go test` cannot run. The agents' cache is not used: what an agent wrote there could decide whether the tests pass.
+- **Across repositories** the step runs in the first one, as the review reads it.
+- **A schedule of a built-in** runs a new command now, so its fingerprint differs and it waits until the user saves it again.

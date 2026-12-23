@@ -52,6 +52,7 @@ Flint looks for a newer release and can download signed updates on supported mac
 - Settings, connections, query history, sessions, local file history and the log are readable only by your user.
 - **Prompts** Flint keeps to show [which agent made a commit](../guides/git-and-github.md#which-agent-made-a-commit) have recognized secrets removed, stay on this computer, and Flint gives them to no agent.
 - **Local file history** leaves out files whose names say they hold credentials and files git ignores. A credential in an ordinary source file is in its earlier versions until they expire or you clear them ([Local history](../guides/local-history.md)).
+- **Going back in a chat** keeps copies of changed files the same way, and leaves out the same files. They stay on this computer until they expire or you clear them in Settings ▸ Going Back.
 
 ## Redaction
 

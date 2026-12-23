@@ -210,6 +210,23 @@ A chat shows:
 
 Type in the box at the bottom. `↵` sends, `⇧↵` adds a new line. While the agent works, `Esc` or **■ Stop** stops it.
 
+### Go back to an earlier message
+
+Point at one of your messages and click **↶** (**Go Back to Here…**), or run "Go Back to the Last Message…" from the command palette. The dialog shows what would change, before anything does:
+
+- **Files**: every file that comes back to what it was before the message. Click one for its diff. Only what this agent changed is ticked. Files you or another chat changed, files changed since, and files with unsaved edits are listed below with the reason; they stay as they are unless you tick them.
+- **Conversation**: with Claude Code and Codex, a copy of the chat that ends before the message. Other agents can't do that, so you can open a new chat whose draft quotes the last messages instead. Either way your message is the draft, nothing is sent, and the old chat stays.
+
+Pick one or both. After the files are back, **Undo** puts them as they were; later, use "Undo Going Back in the Chat" in the palette.
+
+What it doesn't do:
+
+- It doesn't undo what commands did in databases, on the network or outside the chat's folder.
+- It doesn't touch commits or branches. If the agent committed since, the files that come back show up as changes.
+- Files git ignores, files that hold credentials, and very large files are not kept, so they can't come back.
+
+It is off while the agent works. How long the files are kept is in [Settings ▸ Going Back](settings.md#going-back); from a terminal, see [`flint chat back`](../reference/cli.md).
+
 ### Usage and cost
 
 The chat header shows cumulative input and output tokens, the cost in USD when the agent reports it, and a context bar (for example "42% context") with details in a tooltip. The status bar shows the total for the folder, or for the whole workspace when several folders are open. For totals over days, budgets and an export, see [Usage and budgets](#usage-and-budgets).

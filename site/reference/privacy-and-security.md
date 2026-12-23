@@ -27,6 +27,8 @@ Apart from the update check, data leaves your Mac only when you do something tha
 | Markdown preview | Requests for remote images, only after you click **Load remote images** | The image hosts |
 | Application updates | One anonymous request for the latest release. Supported macOS builds also request the signed update when a newer version is available. | GitHub's API (`api.github.com`) and GitHub release downloads |
 
+**Images you attach** to a chat go to your AI provider without their metadata (EXIF, GPS), but what they show is not redacted. Claude Code and Codex keep the conversation, images included, in their own folders, as they do in the terminal; Claude Code also writes a copy to its temporary folder. Closing the chat deletes Flint's copies, not theirs.
+
 Agents decide what they read and send to their provider. The [approval policy](../guides/ai-agents.md#what-the-agent-may-do-without-asking) controls what they may do without asking.
 
 Flint's own tools for agents only read, unless you turn on [tools that act](../guides/ai-agents.md#letting-agents-act-in-flint) (run tests, run a configuration, send a request from a `.http` file, query a read-only database connection, add an item to a Flint project). Those are off by default, and each call needs your yes, in the chat or in a dialog Flint shows itself: no approval policy and no "always allow" covers them. What they return goes to the agent's provider like anything else the agent reads, so a response body or query result you approve is shared with it (bounded, with recognized credentials removed).

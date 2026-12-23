@@ -22,6 +22,7 @@ Or run "New Chat with claude" / "New Chat with codex" from the command palette. 
 - **The current file:** press `⌘L` with nothing selected, or click **＋ current file** in the chat.
 - **Any file:** right-click it in the file tree and choose **Add to Agent Chat**.
 - **Terminal output:** select it and press `⌘L`, or right-click ▸ **Send to agent**.
+- **A screenshot or another image:** paste it into the message box (`⌘V`), drop it there, or click **image**. See [Images](../guides/ai-agents.md#images).
 
 Attachments appear as chips above the message box. Click ✕ on a chip to remove it.
 

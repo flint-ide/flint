@@ -45,7 +45,7 @@ The full reference, with every detail and all keyboard shortcuts, is in [docs/FE
 - Project board: work items as files in a project folder, for one or more repositories; Delegate starts agent tasks or workflow runs, an item's status follows the work, and agents can propose items for you to review; items can be imported from GitHub Issues, refreshed, and reported back to the issue
 - Agents can coordinate: with your yes to each call, an agent starts and steers workflow runs. It can never approve a gate or continue past a failed step
 - The `flint` command does what the panels do (`flint workflow run`, `flint run wait`, `flint task new`, `flint project add`), for scripts, with exit statuses; on a server, in CI or over SSH, the headless build's `flint daemon <folder>` serves it with no window, GTK or WebKit ([Run Flint headless](site/how-to/run-flint-headless.md))
-- Native Claude Code and Codex chat drivers, no npm: streamed responses, tool calls with mini diffs, plan, changed files, token usage and cost
+- Native Claude Code and Codex chat drivers, no npm: streamed responses, tool calls with mini diffs, plan, changed files, pasted screenshots, token usage and cost
 - Any other agent with an Agent Client Protocol mode (Gemini CLI, OpenCode, …), added in Settings with no code
 - *Fix with agent* on any LSP problem, a failed run, SQL statement or HTTP request, or a debugger stopped on a panic, with secrets redacted; `⌘L` to send a selection or terminal output to the chat
 - Generated commit messages and agent-assisted merge conflict resolution

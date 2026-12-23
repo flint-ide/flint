@@ -133,7 +133,7 @@ export function taskActions(t: TaskView): TaskActions {
 export function preparationNote(t: TaskView): { text: string; failed: boolean } | null {
   switch (t.preparation) {
     case 'running':
-      return { text: 'Preparing the worktree…', failed: false }
+      return { text: 'Preparing the worktree (see the run panel)…', failed: false }
     case 'asks':
       return { text: 'Worktree not prepared: the command needs your yes', failed: false }
     case 'failed':

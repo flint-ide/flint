@@ -305,6 +305,15 @@ func (d *Driver) Prompt(ctx context.Context, sessionID, text string, attachments
 	return s.prompt(ctx, text, attachments)
 }
 
+// RefusesImages implements agentsession.ImageTaker by the thread's model.
+func (d *Driver) RefusesImages(ctx context.Context, sessionID string) string {
+	s, err := d.session(sessionID)
+	if err != nil {
+		return err.Error()
+	}
+	return s.refusesImages(ctx)
+}
+
 // Cancel interrupts the running turn (turn/interrupt) and withdraws its
 // pending approvals. It is a no-op when no turn is running.
 func (d *Driver) Cancel(sessionID string) error {

@@ -193,10 +193,12 @@ func (s *session) onToolResult(b contentBlock, structured json.RawMessage) {
 	if b.IsError {
 		status = agentsession.StatusFailed
 	}
+	text, images := toolResultText(b.Content)
 	upd := &agentsession.ToolCall{
 		ID:     b.ToolUseID,
 		Status: status,
-		Output: truncate(toolResultText(b.Content), maxOutputBytes),
+		Output: truncate(text, maxOutputBytes),
+		Images: images,
 	}
 	if st != nil && st.name == toolWrite && !b.IsError && len(st.call.Diffs) == 1 {
 		if orig, ok := writeOriginal(structured); ok {

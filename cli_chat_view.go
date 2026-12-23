@@ -70,9 +70,13 @@ func (c *AgentChatAPI) viewCommands() []cli.Command {
 		},
 		{
 			Path: "chat send", Summary: "Send a message to a chat", Kind: cli.Acts, Args: chatArg,
-			Flags: []cli.Flag{{Name: "text", Value: "<text>", Usage: "the message", Required: true, File: true, Max: cli.MaxText}},
-			Help:  "Like typing in the chat. Refused while the chat waits for a permission answer or works on the previous message.",
-			Run:   c.cliChatSend,
+			Flags: []cli.Flag{
+				{Name: "text", Value: "<text>", Usage: "the message", Required: true, File: true, Max: cli.MaxText},
+				{Name: "image", Value: "<path>", Usage: "a PNG, JPEG, GIF or WebP image to send with it", Max: cli.MaxPath},
+			},
+			Help: "Like typing in the chat. Refused while the chat waits for a permission answer or works on the previous message.\n" +
+				"An image is sent without its metadata (EXIF, GPS). Refused when the chat's agent takes none, or the image is over 3.75 MB or 8000 pixels a side.",
+			Run: c.cliChatSend,
 		},
 		{
 			Path: "chat stop", Summary: "End a chat and the agents it started", Kind: cli.Acts, Args: chatArg,
@@ -237,6 +241,9 @@ func transcriptText(events []json.RawMessage) string {
 			b.WriteString(e.Text)
 		case e.Kind == as.KindUserMessage:
 			b.WriteString("\n> " + e.Text + "\n")
+			for _, at := range e.Attachments {
+				b.WriteString("> [" + at.Path + "]\n")
+			}
 		case e.Kind == as.KindToolCall && e.ToolCall != nil && e.ToolCall.Title != "":
 			b.WriteString("\n[" + e.ToolCall.Title + "]\n")
 		case e.Kind == as.KindTurnEnd:
@@ -271,14 +278,26 @@ func (c *AgentChatAPI) cliChatSend(_ context.Context, call *cli.Call) (cli.Resul
 	if err := a.usageGate(id); err != nil {
 		return cli.Result{}, err
 	}
+	var attachments, shown []as.Attachment
+	if path := call.String("image"); path != "" {
+		img, err := imageFile(call.Path(path))
+		if err != nil {
+			return cli.Result{}, err
+		}
+		attachments = []as.Attachment{{Path: filepath.Base(path), Image: img}}
+		if attachments, err = a.withImages(id, attachments); err != nil {
+			return cli.Result{}, err // before it is announced
+		}
+		shown = []as.Attachment{{Path: filepath.Base(path)}} // the transcript keeps its name only
+	}
 	// The window's chat shows what it sent itself; a transcript has none to
 	// show, so the message is announced into it.
 	if an, ok := a.agents.(announcer); ok && a.transcript.Load() != nil {
-		if err := an.Announce(id, as.Event{Kind: as.KindUserMessage, Text: text}); err != nil {
+		if err := an.Announce(id, as.Event{Kind: as.KindUserMessage, Text: text, Attachments: shown}); err != nil {
 			return cli.Result{}, err
 		}
 	}
-	if err := a.promptChat(id, text, nil, true, nil); err != nil {
+	if err := a.promptChat(id, text, attachments, true, nil); err != nil {
 		return cli.Result{}, err
 	}
 	return cli.Result{Text: "Sent.", JSON: map[string]any{"chat": id}}, nil

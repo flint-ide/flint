@@ -40,6 +40,8 @@ const (
 	ModeHeadless = "headless"
 	// ModeEcho answers every prompt with "echo:" and the prompt's text.
 	ModeEcho = "echo"
+	// ModeTextOnly takes no images (promptCapabilities.image).
+	ModeTextOnly = "text-only"
 	// ModeRelaunch behaves like gemini-cli stuck before its handshake: the
 	// agent relaunches itself as a child that shares its stdio, both ignore
 	// SIGTERM, and the child never answers `initialize` and keeps running
@@ -356,7 +358,7 @@ func (a *fakeAgent) initialize(m fakeMsg) {
 		"protocolVersion": version,
 		"agentCapabilities": map[string]any{
 			"loadSession":        true,
-			"promptCapabilities": map[string]any{"image": true, "audio": false, "embeddedContext": true},
+			"promptCapabilities": map[string]any{"image": a.mode != ModeTextOnly, "audio": false, "embeddedContext": true},
 			"mcpCapabilities":    map[string]any{"http": true, "sse": false},
 		},
 		"authMethods": []any{map[string]any{"id": "agent-login", "name": "Log in", "description": "Use your account"}},
@@ -397,7 +399,7 @@ type fakePrompt struct {
 
 func (a *fakeAgent) prompt(m fakeMsg) {
 	var p fakePrompt
-	if err := json.Unmarshal(m.Params, &p); err != nil || len(p.Prompt) == 0 || p.Prompt[0]["type"] != "text" {
+	if err := json.Unmarshal(m.Params, &p); err != nil || len(p.Prompt) == 0 || p.Prompt[0]["type"] != "text" && p.Prompt[0]["type"] != "image" {
 		a.fail(m.ID, -32602, "bad prompt")
 		return
 	}
@@ -417,6 +419,11 @@ func (a *fakeAgent) prompt(m fakeMsg) {
 		return
 	case ModeEcho:
 		a.message(p.SessionID, "echo:"+fmt.Sprint(p.Prompt[0]["text"]))
+		a.endTurn(m.ID, "end_turn")
+		return
+	}
+	if p.Prompt[0]["type"] == "image" { // a picture alone
+		a.message(p.SessionID, fmt.Sprintf("image:%v:%v", p.Prompt[0]["mimeType"], p.Prompt[0]["data"]))
 		a.endTurn(m.ID, "end_turn")
 		return
 	}

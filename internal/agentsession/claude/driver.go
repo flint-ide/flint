@@ -322,6 +322,11 @@ func (d *Driver) Prompt(ctx context.Context, sessionID, text string, attachments
 	return t.stop, t.err
 }
 
+// RefusesImages implements agentsession.ImageTaker: every Claude Code that
+// speaks stream-json takes image blocks in a user message, and every Claude
+// model reads them.
+func (d *Driver) RefusesImages(context.Context, string) string { return "" }
+
 // Cancel interrupts the running turn, if any.
 func (d *Driver) Cancel(sessionID string) error {
 	s, err := d.session(sessionID)

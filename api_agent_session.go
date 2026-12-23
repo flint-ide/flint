@@ -40,6 +40,7 @@ func newAgentManager(a *App) *as.Manager {
 // agentEvent fans one session event out to everything in Flint that follows
 // chats. The order matters.
 func (a *App) agentEvent(e as.Event) {
+	e = a.keepToolImages(e) // before anyone gets it: from here on it is a reference
 	// First: the next prompt's gate must see this turn. The UI, the task
 	// queue and a notice (observeChat starts its delivery) can all start a
 	// turn once they see a turn_end; counting it later let a defined agent's

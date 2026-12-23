@@ -13,10 +13,10 @@ import {
 } from './workflows'
 import { closeDialog, coordinateWithAgent, createWorkflow, loadStepModels, openAgentContextSettings, sendBack, startRun, trustWorkflowFolder, useWorkflows } from './store'
 import { Alert, Button, Checkbox, Field, FieldDescription, FieldLabel, Form, FormActions, Input, Textarea } from '@flint-ide/ui'
+import { folderName } from '../../lib/paths'
 
 export type DialogHost = 'panel' | 'run'
 
-const basename = (p: string) => p.replace(/\/+$/, '').slice(p.replace(/\/+$/, '').lastIndexOf('/') + 1)
 
 /** The dialog of the panel (Run Workflow…, New Workflow…) or of a run tab (Send back…): only the host it was asked for draws it. */
 export function WorkflowDialogs({ host, runId }: { host: DialogHost; runId?: string }) {
@@ -252,11 +252,11 @@ function RunDialog({ dir, initial }: { dir: string; initial: string }) {
           {others.length > 0 && (
             <Field>
               <FieldLabel>Repositories</FieldLabel>
-              <Checkbox label={`${basename(dir)} (the folder you started from)`} checked disabled onCheckedChange={() => undefined} />
+              <Checkbox label={`${folderName(dir)} (the folder you started from)`} checked disabled onCheckedChange={() => undefined} />
               {others.map((f) => (
                 <Checkbox
                   key={f}
-                  label={basename(f) || f}
+                  label={folderName(f)}
                   title={f}
                   checked={repos.includes(f)}
                   onCheckedChange={(on) => setRepos((cur) => (on === true ? [...cur, f] : cur.filter((x) => x !== f)))}
@@ -270,7 +270,7 @@ function RunDialog({ dir, initial }: { dir: string; initial: string }) {
             </Field>
           )}
           <Field>
-            <FieldDescription>{whereItRuns(basename(dir))} You can stop, send back or approve from the run tab.</FieldDescription>
+            <FieldDescription>{whereItRuns(folderName(dir))} You can stop, send back or approve from the run tab.</FieldDescription>
           </Field>
           {error && <Alert size="inline" variant="negative">{error}</Alert>}
         </div>
@@ -320,7 +320,7 @@ function NewDialog({ dir }: { dir: string }) {
         />
         <Field>
           <FieldDescription>
-            Lowercase letters, digits and dashes. Flint writes a starter file to .flint/workflows/{problem ? 'name' : name || 'name'}.md in {basename(dir)}, shares it
+            Lowercase letters, digits and dashes. Flint writes a starter file to .flint/workflows/{problem ? 'name' : name || 'name'}.md in {folderName(dir)}, shares it
             through git with your team, and opens it so you can change the steps.
           </FieldDescription>
         </Field>

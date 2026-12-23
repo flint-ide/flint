@@ -1,5 +1,6 @@
 // The @-mention picker's rows for the files of a workspace folder (pure: no React, no backend).
 import { matchPath, type FileMatch } from './highlight'
+import { relativeTo } from './paths'
 
 /** The picker's only group so far. */
 export const FILES_GROUP = 'Files'
@@ -18,7 +19,7 @@ export interface FileMention {
 function toMention(match: FileMatch, root: string): FileMention {
   const id = matchPath(match, root)
   const base = match.root || root
-  const rel = id.startsWith(`${base}/`) ? id.slice(base.length + 1) : id
+  const rel = relativeTo(base, id) || id
   const cut = rel.lastIndexOf('/')
   return { id, label: rel.slice(cut + 1), detail: cut > 0 ? rel.slice(0, cut) : undefined, group: FILES_GROUP }
 }

@@ -1,4 +1,5 @@
 // Naming terminal tabs after what they run, pure so it is testable.
+import { folderName } from './paths'
 
 /** Longest tab name; longer program titles are cut. */
 const MAX_TITLE = 40
@@ -20,7 +21,7 @@ export interface TitleSource {
  * at the prompt, the folder the shell is in.
  */
 export function terminalTitle({ command, cwd, programTitle, tag }: TitleSource): string {
-  const name = command ? programTitle?.trim() || command : cwd.split('/').filter(Boolean).pop() || '~'
+  const name = command ? programTitle?.trim() || command : (cwd === '/' ? '' : folderName(cwd)) || '~'
   const cut = name.length > MAX_TITLE ? `${name.slice(0, MAX_TITLE - 1)}…` : name
   return tag ? `${tag} · ${cut}` : cut
 }

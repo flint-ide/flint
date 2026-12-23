@@ -4,6 +4,7 @@ import type { Diff, PermissionRequest, ToolCall as ToolCallData, Usage, UsageTot
 import { formatCost, formatTokens, hasUsage, usageTooltip } from '../../lib/usage'
 import { countLines, previewLines, useHunks } from '../../lib/editDiff'
 import { useEditor } from '../../store/editor'
+import { relativeTo } from '../../lib/paths'
 
 // The transcript's items bound to Flint's data and stores; the look is the kit's (ui/src/chat).
 // memo: streaming appends to one item; the rest must not re-render.
@@ -54,7 +55,7 @@ function DiffPreview({ diff, root }: { diff: Diff; root: string }) {
 
 export function FileLink({ path, root }: { path: string; root: string }) {
   const openFile = useEditor((s) => s.openFile)
-  const rel = root && path.startsWith(root + '/') ? path.slice(root.length + 1) : path
+  const rel = (root && relativeTo(root, path)) || path
   return <ChatFileLink label={rel} path={path} onOpen={() => openFile(path)} />
 }
 

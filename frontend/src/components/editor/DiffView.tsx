@@ -22,6 +22,7 @@ import { useTasks } from '../../store/agentTasks'
 import { Dropdown } from '../ui/Dropdown'
 import { modifierName } from '../../lib/platform'
 import { FindingCard } from '../review/FindingCard'
+import { relativeTo } from '../../lib/paths'
 
 const COLLAPSE = { margin: 3, minSize: 6 }
 const NO_FINDINGS: PlacedFinding[] = []
@@ -53,7 +54,7 @@ export function DiffView({ tab }: { tab: DiffTab }) {
   const headBase = !tab.baseRev
   const headVersion = useGit((s) => (headBase ? headVersionOf(s, tab.repoRoot) : 0))
   const openFile = useEditor((s) => s.openFile)
-  const rel = tab.path.startsWith(tab.repoRoot) ? tab.path.slice(tab.repoRoot.length + 1) : tab.path
+  const rel = relativeTo(tab.repoRoot, tab.path) ?? tab.path
 
   // Review findings: only where the Commit panel's view applies (HEAD vs working tree).
   const reviewable = working && headBase

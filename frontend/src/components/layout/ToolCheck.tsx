@@ -5,6 +5,7 @@ import { closeToolCheck, recheckTools, useToolCheck } from '../../store/toolChec
 import { showToast } from '../../store/dialog'
 import { groupTools, lookedFor, statusLabel, summarize, toolTone, type ToolStatus } from '../../lib/toolCheck'
 import { Modal } from './Modal'
+import { pathName } from '../../lib/platform'
 
 /**
  * Which external tools are installed, what each enables, and how to install
@@ -34,7 +35,7 @@ export function ToolCheck() {
         ))}
       </div>
       <p className="muted tool-check-note">
-        Flint looks for tools on your login shell&apos;s PATH. If a tool you installed still shows as missing, check that it runs in a new terminal window, then restart Flint.
+        Flint looks for tools on {pathName()}. If a tool you installed still shows as missing, check that it runs in a new terminal window, then restart Flint.
       </p>
       <FormActions>
         <span className="fui-grow">

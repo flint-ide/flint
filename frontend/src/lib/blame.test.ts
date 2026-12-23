@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { EditorState, Text } from '@codemirror/state'
-import { NOT_COMMITTED, blameLabel, blameTooltip, joinRoot, lineCommits, relativeTo, shortAuthor, type BlameCommit } from './blame'
+import { NOT_COMMITTED, blameLabel, blameTooltip, lineCommits, shortAuthor, type BlameCommit } from './blame'
 import { blameAt, blameGutter, blameMarkers, blameShown, setBlame, setBlameNotes } from './blameGutter'
 
 const commit = (hash: string, author = 'Ada Lovelace', time = 1_700_000_000): BlameCommit => ({
@@ -51,15 +51,6 @@ describe('blame labels', () => {
     assert.ok(tip.startsWith('d'.repeat(40)))
     assert.ok(tip.includes('Ada Lovelace <ada@example.com>'))
     assert.ok(tip.endsWith('summary of ' + 'd'.repeat(40)))
-  })
-})
-
-describe('paths', () => {
-  it('converts between absolute and repo-relative paths', () => {
-    assert.equal(relativeTo('/repo', '/repo/src/a.go'), 'src/a.go')
-    assert.equal(relativeTo('/repo/', '/repo/a.go'), 'a.go')
-    assert.equal(relativeTo('/repo', '/repository/a.go'), '')
-    assert.equal(joinRoot('/repo/', 'a.go'), '/repo/a.go')
   })
 })
 

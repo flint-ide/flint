@@ -33,6 +33,7 @@ import { newTerminalOnMachine, useMachines } from '../../store/machines'
 import { useSettings } from '../../store/settings'
 import { useChangeMap } from '../../store/git'
 import { KIND_LABEL } from '../../lib/changeStatus'
+import { dirname } from '../../lib/paths'
 
 // CodeMirror, the SQL console and the agent chat load on first use, keeping startup
 // to the layout plus the terminal.
@@ -366,7 +367,7 @@ function HttpTabIcon({ path }: { path: string }) {
 function newFileDir(): string {
   const { tabs, activeId } = useEditor.getState()
   const tab = tabs.find((t) => t.id === activeId)
-  if (tab?.kind === 'file') return tab.path.slice(0, Math.max(tab.path.lastIndexOf('/'), 1))
+  if (tab?.kind === 'file') return dirname(tab.path)
   return activeRoot()
 }
 

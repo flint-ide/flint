@@ -10,6 +10,7 @@ import { Icon } from '../ui/Icon'
 import { Button, FormActions, IconButton, Input } from '@flint-ide/ui'
 import { ExternalLink, X } from '@flint-ide/ui/icons'
 import { PaletteSearch } from '../ui/PaletteSearch'
+import { folderName } from '../../lib/paths'
 
 /** IntelliJ-like branches popup: filter, checkout, new branch, worktrees, remote ops. */
 export function BranchesPopup({ onClose, initialMode = 'list' }: { onClose: () => void; initialMode?: BranchesMode }) {
@@ -144,7 +145,7 @@ export function BranchesPopup({ onClose, initialMode = 'list' }: { onClose: () =
               <div key={b.name} className={`quick-item${b.current ? ' current' : ''}`} onClick={() => !b.current && void checkout(b)}>
                 <span className="file-name">{b.current ? '● ' : ''}{b.name}</span>
                 <span className="muted path-hint">
-                  {b.worktree && b.worktree !== root ? `in worktree ${b.worktree.split('/').pop()}` : b.track || b.upstream}
+                  {b.worktree && b.worktree !== root ? `in worktree ${folderName(b.worktree)}` : b.track || b.upstream}
                 </span>
                 {!b.current && !b.worktree && (
                   <span className="row-actions inline">

@@ -1,4 +1,5 @@
 // Which files get a preview, and the small path/heading helpers the previews use.
+import { dirname, resolvePath } from './paths'
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|ico|bmp)$/i
 const MARKDOWN_EXT = /\.(md|markdown|mdx)$/i
@@ -11,14 +12,7 @@ export function resolveRelative(fromFile: string, ref: string): string | null {
   if (!ref || ref.startsWith('#') || /^[a-z][a-z0-9+.-]*:/i.test(ref) || ref.startsWith('//')) return null
   const clean = decodeURIComponent(ref.split(/[?#]/)[0])
   if (!clean) return null
-  const parts = (clean.startsWith('/') ? clean : `${fromFile.slice(0, fromFile.lastIndexOf('/'))}/${clean}`).split('/')
-  const out: string[] = []
-  for (const p of parts) {
-    if (p === '' || p === '.') continue
-    if (p === '..') out.pop()
-    else out.push(p)
-  }
-  return `/${out.join('/')}`
+  return resolvePath(clean.startsWith('/') ? '/' : dirname(fromFile), clean.replace(/^\/+/, ''))
 }
 
 /**

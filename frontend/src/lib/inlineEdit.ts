@@ -3,6 +3,7 @@
 // the run live in lib/inlineEditWidget.ts; Go builds the prompt
 // (internal/agent/inlineedit.go) and enforces its own limits.
 import type { ChangeDesc, Text } from '@codemirror/state'
+import { basename } from './paths'
 
 /** Characters of context sent at most on each side of the selection (Go refuses > 32 KB). */
 export const MAX_CONTEXT_CHARS = 10_000
@@ -62,7 +63,7 @@ export function editContext(doc: Text, range: Range, lines: number, maxChars = M
 
 /** The language name the agent is told: the file's extension, or its name (Dockerfile, Makefile). */
 export function languageOf(path: string): string {
-  const name = path.split('/').pop() ?? ''
+  const name = basename(path)
   const dot = name.lastIndexOf('.')
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : name
 }

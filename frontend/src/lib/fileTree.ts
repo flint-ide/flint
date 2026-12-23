@@ -1,5 +1,6 @@
 // Pure helpers behind the file tree: flattening, selection and path bookkeeping
 // for rename / delete. Kept free of React and Wails so node:test can cover them.
+import { basename, dirname, isWithin, relativeTo } from './paths'
 
 export interface TreeEntry {
   name: string
@@ -15,13 +16,7 @@ export interface Row {
   isRoot?: boolean
 }
 
-export const dirname = (p: string) => p.slice(0, Math.max(p.lastIndexOf('/'), 1))
-export const basename = (p: string) => p.slice(p.lastIndexOf('/') + 1)
-
-/** True when path is base itself or lies under it. */
-export function isWithin(base: string, path: string): boolean {
-  return path === base || path.startsWith(base.endsWith('/') ? base : `${base}/`)
-}
+export { basename, dirname, isWithin }
 
 /** Flattens the expanded part of the tree into rows for virtualized rendering. */
 export function visibleRows(root: string, children: Record<string, TreeEntry[]>, expanded: Record<string, boolean>, depth = 0): Row[] {
@@ -90,8 +85,7 @@ export function remapKeys<T>(record: Record<string, T>, from: string, to: string
 
 /** Path relative to root ("" for the root itself). */
 export function relativePath(root: string, path: string): string {
-  if (path === root) return ''
-  return isWithin(root, path) ? path.slice(root.replace(/\/$/, '').length + 1) : path
+  return relativeTo(root, path) ?? path
 }
 
 /** Search include glob that scopes a search to folder ("" means the whole project). */

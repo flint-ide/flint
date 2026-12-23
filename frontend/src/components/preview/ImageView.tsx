@@ -7,6 +7,7 @@ import { formatKeys } from '../../lib/commands'
 import { modKey } from '../../lib/platform'
 import { Button, IconButton, ViewToolbar } from '@flint-ide/ui'
 import { Minus, Plus } from '@flint-ide/ui/icons'
+import { basename } from '../../lib/paths'
 
 const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8]
 
@@ -95,7 +96,7 @@ export function ImageView({ path, active }: { path: string; active: boolean }) {
         <img
           className="image-checker"
           src={img.url}
-          alt={path.split('/').pop()}
+          alt={basename(path)}
           draggable={false}
           onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
           style={natural ? { width: natural.w * scale, height: natural.h * scale } : { maxWidth: '100%', maxHeight: '100%' }}

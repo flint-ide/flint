@@ -1,6 +1,9 @@
 // Settings of the debuggers' programs (Go: internal/settings/debug.go):
 // Settings ▸ Debugger. Go validates on save; this mirrors it for the page.
 
+import { isAbsolute } from './paths'
+import { isWindows } from './platform'
+
 /** The part of settings.json under "debug". */
 export interface DebugSettings {
   /** Interpreter for python configurations and debugpy; '' finds one. */
@@ -19,7 +22,9 @@ const MAX_TOOL_PATH = 1024
 export function validToolPath(p: string): boolean {
   if (p === '') return true
   if (p.length > MAX_TOOL_PATH || p !== p.trim() || /\p{Cc}/u.test(p) || p.startsWith('-')) return false
-  return !p.includes('/') || p.startsWith('/') || p.startsWith('~/')
+  if (p.startsWith('~/')) return true
+  if (isWindows()) return !/[\\/:]/.test(p) || (isAbsolute(p) && !p.startsWith('/'))
+  return !p.includes('/') || p.startsWith('/')
 }
 
 /** Reads untrusted settings JSON the way Go's normalizeDebug does. */

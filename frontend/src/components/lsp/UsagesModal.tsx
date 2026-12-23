@@ -8,6 +8,7 @@ import { sourceOpener } from '../../lib/debugTargets'
 import { Modal } from '../layout/Modal'
 import { useListCursor } from '../../lib/useListCursor'
 import { useEventCallback } from '../../lib/useEventCallback'
+import { basename } from '../../lib/paths'
 
 /** The path a remote address names, to show it as the usage's file. */
 const remoteAddressPath = (path: string): string | null => {
@@ -85,7 +86,7 @@ const UsageRow = memo(function UsageRow({ location, path, index, selected, onHov
 }) {
   return (
     <div className={`quick-item${selected ? ' selected' : ''}`} onMouseMove={() => onHover(index)} onClick={() => onPick(index)}>
-      <span className="file-name">{path.split('/').pop()}:{location.range.start.line + 1}</span>
+      <span className="file-name">{basename(path)}:{location.range.start.line + 1}</span>
       <code className="muted usage-preview">{location.preview}</code>
       <span className="muted path-hint">{path}</span>
     </div>

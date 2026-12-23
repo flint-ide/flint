@@ -1,6 +1,7 @@
 import type { Extension } from '@codemirror/state'
 import { StreamLanguage, type StreamParser } from '@codemirror/language'
 import { commentTokens, compileGrammar, extensionLanguageFor, type LanguageSpec } from './extensionLanguages'
+import { basename } from './paths'
 
 type Loader = () => Promise<Extension>
 
@@ -60,14 +61,14 @@ function legacy(parser: Promise<StreamParser<unknown>>): Promise<Extension> {
 
 /** Returns the lowercase extension of a path ("" if none). */
 export function extensionOf(path: string): string {
-  const base = path.split('/').pop() ?? ''
+  const base = basename(path)
   const dot = base.lastIndexOf('.')
   return dot > 0 ? base.slice(dot + 1).toLowerCase() : ''
 }
 
 /** Loads the CodeMirror language support for a file path: Flint's own, else an extension's (empty extension if unknown). */
 export async function languageFor(path: string): Promise<Extension> {
-  const base = path.split('/').pop() ?? ''
+  const base = basename(path)
   const loader = byName[base] ?? (base.startsWith('Dockerfile') ? byName.Dockerfile : undefined) ?? (base.startsWith('.env') ? byName['.env'] : undefined) ?? byExtension[extensionOf(path)]
   if (loader) return loader()
   const spec = extensionLanguageFor(path)

@@ -12,6 +12,7 @@
 //    Flint was in the background. It counts until the user is back.
 import type { AgentEvent, PermissionRequest } from './agentReducer'
 import { approvalNotice } from './approvalAlerts'
+import { folderName } from './paths'
 
 export type NeedKind = 'approval' | 'terminal' | 'question'
 
@@ -150,11 +151,6 @@ export function inAppNotice(a: Attention, activeTab: string | null, dismissed: R
     if (n.inApp && n.tab !== activeTab && !dismissed.has(n.key)) return n
   }
   return null
-}
-
-const folderName = (p: string) => {
-  const trimmed = p.replace(/\/+$/, '')
-  return trimmed.slice(trimmed.lastIndexOf('/') + 1)
 }
 
 // ---- Chats

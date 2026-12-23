@@ -7,6 +7,7 @@ import { openToolCheck } from '../../store/toolCheck'
 import { formatKeys, runCommandById } from '../../lib/commands'
 import { useActiveFeatures } from '../../lib/activeFeatures'
 import { openNewTask } from '../../store/agentTasks'
+import { folderName } from '../../lib/paths'
 
 const SHORTCUTS: [string, string][] = [
   [formatKeys('Mod+P'), 'Go to file'],
@@ -75,7 +76,7 @@ export function Welcome() {
             <div className="recent">
               {recent.map((p) => (
                 <Button key={p} variant="ghost" size="sm" onClick={() => void openFolder(p)} title={p}>
-                  {p.split('/').pop()} <span className="muted">{p}</span>
+                  {folderName(p)} <span className="muted">{p}</span>
                 </Button>
               ))}
             </div>

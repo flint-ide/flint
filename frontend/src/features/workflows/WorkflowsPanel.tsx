@@ -20,8 +20,8 @@ import {
 } from './store'
 import { Button, IconButton, PanelHeader, StatusTracker, TaskCard, TreeRow, TreeSection } from '@flint-ide/ui'
 import { Ellipsis, Plus, RefreshCw } from '@flint-ide/ui/icons'
+import { folderName } from '../../lib/paths'
 
-const basename = (p: string) => p.replace(/\/+$/, '').slice(p.replace(/\/+$/, '').lastIndexOf('/') + 1)
 
 /** The Workflows panel: the runs (the ones that need you first) and the workflows of the active folder. */
 export function WorkflowsPanel() {
@@ -160,7 +160,7 @@ function Available({ dir, listed }: { dir: string; listed: Listed | undefined })
   const listing = listed?.listing
   return (
     <div className="panel-section-divided">
-      <TreeRow emphasis="group" label={`Workflows in ${basename(dir)}`} badge={listing?.workflows.length} />
+      <TreeRow emphasis="group" label={`Workflows in ${folderName(dir)}`} badge={listing?.workflows.length} />
       {listed?.error && <div className="placeholder error">{listed.error}</div>}
       {listing?.restricted && <Restricted dir={dir} hidden={listing.hidden} />}
       {listing?.workflows.map((w) => <WorkflowRow key={w.name} dir={dir} workflow={w} />)}

@@ -18,6 +18,7 @@ import { restoreMode } from '../lib/backgroundTerminals'
 import { isRemoteTermId, restoreRemoteTab } from '../lib/machines'
 import { configuredMachineIds } from './machines'
 import { liveTerminalIds, noteUnclaimedTerminals } from './backgroundTerminals'
+import { basename } from '../lib/paths'
 
 // What was open in a project (tabs, terminals, agent chats) is saved per project
 // so a restart comes back as it was left. Terminals reopen as new shells in their
@@ -179,7 +180,7 @@ async function apply(root: string, snap: Snapshot, roots: string[]): Promise<voi
           kind: 'file',
           path: t.path,
           openedIn: root,
-          title: t.path.split('/').pop() ?? t.path,
+          title: basename(t.path),
           dirty: false,
           reveal: t.line ? { line: t.line, from: t.col ?? 0, to: t.col ?? 0, nonce: 0, quiet: true } : undefined,
         })
@@ -212,7 +213,7 @@ async function apply(root: string, snap: Snapshot, roots: string[]): Promise<voi
         break
       }
       case 'history':
-        editor.addTab({ id: historyTabId(t.path), kind: 'history', path: t.path, title: `History: ${t.path.split('/').pop() ?? t.path}`, dirty: false })
+        editor.addTab({ id: historyTabId(t.path), kind: 'history', path: t.path, title: `History: ${basename(t.path)}`, dirty: false })
         ids.push(historyTabId(t.path))
         break
       case 'terminal': {

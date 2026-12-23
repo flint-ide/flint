@@ -15,6 +15,7 @@ import {
 } from '../../store/stash'
 import { formatDateTime } from '../../lib/blame'
 import { Modal } from '../layout/Modal'
+import { folderName } from '../../lib/paths'
 
 const KIND_LETTER: Record<string, string> = {
   modified: 'M', added: 'A', deleted: 'D', renamed: 'R', copied: 'C', typechange: 'T', untracked: 'U',
@@ -88,7 +89,7 @@ function StashDialog({ root, busy }: { root: string; busy: boolean }) {
   const [untracked, setUntracked] = useState(false)
   const submit = () => void stashChanges(message, untracked)
   return (
-    <Modal title={`Stash Changes in ${root.split('/').pop()}`} onClose={closeStashDialog}>
+    <Modal title={`Stash Changes in ${folderName(root)}`} onClose={closeStashDialog}>
       <Form
         onSubmit={(e) => {
           e.preventDefault()

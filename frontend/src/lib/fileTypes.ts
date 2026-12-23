@@ -3,6 +3,7 @@
 // Go decides which language owns a file type; this table only mirrors that
 // answer, so the editor attaches the language-server client to every file
 // whose language has a server.
+import { basename } from './paths'
 
 export interface FileType {
   readonly language: string
@@ -51,7 +52,7 @@ function find(list: readonly FileType[], base: string, ext: string): FileType | 
  * name before an extension, and extensions regardless of case.
  */
 export function fileTypeFor(path: string): FileKind | undefined {
-  const base = path.slice(path.lastIndexOf('/') + 1)
+  const base = basename(path)
   const dot = base.lastIndexOf('.')
   const ext = dot > 0 ? base.slice(dot).toLowerCase() : ''
   const hit =

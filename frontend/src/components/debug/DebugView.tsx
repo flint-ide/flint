@@ -10,6 +10,7 @@ import { formatKeys } from '../../lib/commands'
 import { modifierName } from '../../lib/platform'
 import { isExceptionStop } from '../../lib/failurePrompts'
 import { Button, IconButton, Input, ViewToolbar, ToolbarSeparator } from '@flint-ide/ui'
+import { basename } from '../../lib/paths'
 
 /** The debug tab: stepping toolbar, frames, variables and the console. */
 export function DebugView() {
@@ -103,7 +104,7 @@ function Frames({ session }: { session: DebugSession }) {
           onClick={() => void selectFrame(f.id)}
         >
           <span className="truncate">{f.name}</span>
-          {f.source?.path && <span className="debug-hint">{f.source.path.split('/').pop()}:{f.line}</span>}
+          {f.source?.path && <span className="debug-hint">{basename(f.source.path)}:{f.line}</span>}
         </div>
       ))}
     </div>

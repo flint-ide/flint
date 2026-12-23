@@ -24,6 +24,7 @@ import { Button, Checkbox, IconButton, PanelHeader, Textarea, TreeRow, TreeSecti
 import { Archive, ArrowDownToLine, Download, ExternalLink, FileSearch, RefreshCw, Sparkles, Undo2, Upload } from '@flint-ide/ui/icons'
 import { KIND_LETTER } from '../../lib/changeStatus'
 import { openMergeEditor } from '../../store/mergeEditor'
+import { folderName, joinPath } from '../../lib/paths'
 
 interface Group {
   key: string
@@ -124,7 +125,7 @@ export function CommitPanel({ focusToken }: { focusToken: number }) {
   const anyChanges = sections.some((sec) => (sec.status.files ?? []).length > 0)
   const conflicted = (status?.files ?? []).filter((f) => f.kind === 'conflicted')
   const labels = rootLabels(roots)
-  const labelOfFolder = (f: string) => labels[roots.indexOf(f)] ?? f.slice(f.lastIndexOf('/') + 1)
+  const labelOfFolder = (f: string) => labels[roots.indexOf(f)] ?? folderName(f)
 
   // Generates a message for exactly what is ticked (in the shown repository, else the first ticked one).
   const generateMessage = async () => {
@@ -346,11 +347,11 @@ function ChangeGroups({
   const openFile = useEditor((s) => s.openFile)
   const agents = useAgent()
   const groups = groupsOf(status)
-  const abs = (f: FileChange) => `${root}/${f.path}`
+  const abs = (f: FileChange) => joinPath(root, f.path)
   const resolve = (paths: string[]) => void resolveConflictsWithAgent(root, status.operation ?? '', paths)
   const openChange = (f: FileChange) => f.kind === 'conflicted'
     ? openMergeEditor(root, abs(f))
-    : openDiff(root, abs(f), f.origPath ? `${root}/${f.origPath}` : abs(f))
+    : openDiff(root, abs(f), f.origPath ? joinPath(root, f.origPath) : abs(f))
   const resolveWithAgent = (paths: string[]): DropdownItem[] => agents.conflictAgent
     ? [{ label: `Resolve with ${agents.conflictAgent}`, onSelect: () => resolve(paths) }]
     : []

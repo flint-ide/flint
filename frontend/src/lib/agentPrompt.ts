@@ -3,6 +3,7 @@
 
 import type { Attachment } from './agentReducer'
 import { inside } from './sessionSnapshot'
+import { relativeTo } from './paths'
 
 /** One editor problem, with 1-based line/column numbers. */
 export interface Problem {
@@ -29,7 +30,7 @@ export const MAX_SNIPPETS = 8
 
 /** Path as the agent (running in the project root) sees it. */
 export function relativePath(path: string, root: string): string {
-  return root && path !== root && inside(path, root) ? path.slice(root.replace(/\/$/, '').length + 1) : path
+  return (root && relativeTo(root, path)) || path
 }
 
 /** A backtick fence longer than any backtick run inside text (same rule as the Go side). */

@@ -7,6 +7,7 @@ import { useLsp } from '../../store/lsp'
 import { useEditor } from '../../store/editor'
 import { useWorkspace } from '../../store/workspace'
 import { displayPath } from '../../lib/workspaceRoots'
+import { basename } from '../../lib/paths'
 import { callRows, callTarget, emptyCallTree, nextCall, parentRow, setLevel, setOpen, type CallRow, type CallTree } from '../../lib/callTree'
 import { symbolKindName } from '../../lib/lspText'
 import { Modal } from '../layout/Modal'
@@ -148,7 +149,7 @@ const Row = memo(function Row({ row, index, place, outgoing, selected, onHover, 
   if (row.type === 'note') return <TreeRow className="calls-note" depth={row.depth} twisty="none" label={row.text} />
   const { item, depth, twisty } = row
   const sites = item.sites ?? []
-  const file = place.split('/').pop()
+  const file = basename(place)
   return (
     <TreeRow
       className={selected ? 'selected' : undefined}

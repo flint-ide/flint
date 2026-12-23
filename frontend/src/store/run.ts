@@ -11,7 +11,6 @@ import {
 } from '../lib/runTree'
 import { testLang, type TestGutterHooks, type TestMark } from '../lib/testFiles'
 import { extensionTestRunnerFor } from '../lib/extensionTools'
-import { resolvePath } from '../lib/pathLinks'
 import { showToast } from './dialog'
 import { useEditor, viewFor } from './editor'
 import { onFileChanged } from './fsEvents'
@@ -27,6 +26,7 @@ import { alertDone } from './alerts'
 import { parseRunAdoption } from '../lib/runAdopt'
 import { afterClose, shownRunKey } from '../lib/runPanel'
 import { fromContainer } from '../lib/containerPaths'
+import { basename, dirname, isAbsolute, resolvePath } from '../lib/paths'
 
 // Run configurations (.flint/run.json + detected ones) and test runs. Every
 // action is a plain exported function so the toolbar, shortcuts, the editor
@@ -295,8 +295,6 @@ export async function runTests(req: TestRequest, launch?: TestLaunch): Promise<v
     launch?.onExit,
   )
 }
-
-const dirname = (p: string) => p.slice(0, Math.max(p.lastIndexOf('/'), 1))
 
 /** A file whose tests an extension's test runner runs (Flint's own test files excluded). */
 export const extensionTestFile = (path: string | null | undefined): path is string =>
@@ -637,7 +635,7 @@ export async function openRunLink(key: string, path: string, line?: number, colu
   const session = useRun.getState().sessions[key]
   const root = session?.root ?? rootFor(session?.bases[0])
   const dirs = new Set([dir ?? '', ...(session?.bases ?? []), ...Object.values(session?.tests.nodes ?? {}).flatMap((n) => (n.dir ? [n.dir] : [])), root])
-  const candidates = path.startsWith('/') ? [fromContainer(root, path) ?? path] : [...dirs].filter(Boolean).map((d) => resolvePath(d, path))
+  const candidates = isAbsolute(path) ? [fromContainer(root, path) ?? path] : [...dirs].filter(Boolean).map((d) => resolvePath(d, path))
   for (const candidate of candidates) {
     if (await fileExists(candidate)) {
       useEditor.getState().openFile(candidate, line ? { line, from: Math.max(0, (column ?? 1) - 1), to: Math.max(0, (column ?? 1) - 1) } : undefined)
@@ -650,7 +648,7 @@ export async function openRunLink(key: string, path: string, line?: number, colu
 /** Whether path is an existing file (a listing of its folder: no binding for a single stat). */
 export async function fileExists(path: string): Promise<boolean> {
   const entries = await Workspace.ListDir(dirname(path)).catch(() => null)
-  const name = path.slice(path.lastIndexOf('/') + 1)
+  const name = basename(path)
   return !!entries?.some((e) => e.name === name && !e.isDir)
 }
 

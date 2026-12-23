@@ -1,6 +1,7 @@
 // The "workflows" key of settings.json (Go: internal/features/workflows/settings.go).
 import { defineSection } from '../../lib/settingsSections'
 import { nameProblem } from './workflows'
+import { isAbsolute } from '../../lib/paths'
 
 export const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
 export type Day = (typeof DAYS)[number]
@@ -120,7 +121,7 @@ const byteLength = (s: string) => new TextEncoder().encode(s).length
 const cleanPath = (v: string): boolean => v.length < 4096 && !/[\u0000-\u001f\u007f]/.test(v)
 
 /** An absolute folder path without control characters (a schedule's folder). */
-export const isFolderPath = (v: string): boolean => v.startsWith('/') && cleanPath(v)
+export const isFolderPath = (v: string): boolean => isAbsolute(v) && cleanPath(v)
 
 /** A folder the sandbox may write: absolute, or under the home folder as ~/path (Go does not take a bare ~/). */
 export const isWritablePath = (v: string): boolean => isFolderPath(v) || (/^~\/.+/.test(v) && cleanPath(v))
@@ -175,7 +176,6 @@ export function writableProblem(lines: readonly string[]): string {
 }
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/
-const isAbsoluteProgram = (v: string): boolean => v.startsWith('/') || /^[A-Za-z]:[\\/]/.test(v) || v.startsWith('\\\\')
 
 /**
  * Why a waiting command (the program, then one argument per entry) cannot be saved; '' when it can, and for none.
@@ -187,7 +187,7 @@ export function waitingCommandProblem(argv: readonly string[]): string {
   const program = argv[0] ?? ''
   if (program.startsWith('-')) return 'The first line is the program: it cannot start with -.'
   if (program !== program.trim()) return 'The program cannot start or end with a space.'
-  if (/[\\/]/.test(program) && !isAbsoluteProgram(program)) return 'The program must be a command name or an absolute path.'
+  if (/[\\/]/.test(program) && !isAbsolute(program)) return 'The program must be a command name or an absolute path.'
   for (const a of argv) {
     if (a === '') return 'An entry is empty.'
     if (CONTROL.test(a)) return 'An entry has a control character.'

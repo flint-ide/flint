@@ -4,6 +4,7 @@
 import { isWithin } from '../../lib/fileTree'
 import { jointLead, stateInfo } from '../../lib/agentTasks'
 import type { IssueView } from './issues'
+import { isAbsolute, joinPath } from '../../lib/paths'
 
 export interface RepoView {
   name: string
@@ -358,10 +359,9 @@ export const canClose = (info: ProjectInfo | undefined): boolean => !!info && !i
 /** Whether a changed file is one the project reads: flint-project.json or a file in items/. */
 export function touchesProject(folder: string, paths: readonly string[]): boolean {
   if (!folder) return false
-  const base = folder.replace(/\/+$/, '')
   // The old format's file too: renamed or removed by hand, the project changes format.
-  const configs = [`${base}/${CONFIG_FILE}`, `${base}/${OLD_CONFIG_FILE}`]
-  const items = `${base}/items`
+  const configs = [joinPath(folder, CONFIG_FILE), joinPath(folder, OLD_CONFIG_FILE)]
+  const items = joinPath(folder, 'items')
   return paths.some((p) => configs.includes(p) || isWithin(items, p))
 }
 
@@ -378,7 +378,7 @@ export interface BoardData {
 export function coerceBoardData(data: unknown): BoardData | null {
   if (typeof data !== 'object' || data === null) return null
   const folder = (data as { folder?: unknown }).folder
-  return typeof folder === 'string' && folder.startsWith('/') && folder.length < 4096 ? { folder } : null
+  return typeof folder === 'string' && isAbsolute(folder) && folder.length < 4096 ? { folder } : null
 }
 
 /** What a board shows instead of columns: null when the project is known and readable (infos null: not listed yet). */

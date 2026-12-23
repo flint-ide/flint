@@ -2,6 +2,7 @@
 // picker offers and what the toast says afterwards. Pure, so it is testable
 // with node:test; store/git.ts wires it.
 import { rootLabels } from './workspaceRoots'
+import { folderName } from './paths'
 
 /** What the picker needs of a repository (store/git.ts RepoView). */
 interface Repo {
@@ -32,7 +33,7 @@ export function pullTargets(repos: readonly Repo[], roots: string[], current: st
   const labels = rootLabels(roots)
   return repos.map((r) => ({
     root: r.root,
-    label: labels[roots.indexOf(r.folder)] ?? r.folder.slice(r.folder.lastIndexOf('/') + 1),
+    label: labels[roots.indexOf(r.folder)] ?? folderName(r.folder),
     branch: r.status.branch || `detached ${r.status.head.slice(0, 7)}`,
     behind: r.status.behind,
     noUpstream: !r.status.upstream,

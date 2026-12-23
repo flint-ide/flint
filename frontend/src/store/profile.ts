@@ -7,6 +7,7 @@ import type { TestRequest } from '../lib/runTree'
 import { showToast } from './dialog'
 import { profileTabId, useEditor } from './editor'
 import { configKey, editRunConfig, runConfiguration, runTests, selectedRunConfig, useRun, type RunConfig, type RunExit } from './run'
+import { basename, dirname } from '../lib/paths'
 
 // Profiling: Go tests run with -cpuprofile / -memprofile into a temporary directory
 // (the reliable path), or a running configuration's net/http/pprof endpoint
@@ -115,9 +116,6 @@ export function closeProfile(id: string): void {
 }
 
 // ---------- tests ----------
-
-const dirname = (p: string) => p.slice(0, Math.max(p.lastIndexOf('/'), 1))
-const basename = (p: string) => p.slice(p.lastIndexOf('/') + 1)
 
 /** Runs Go tests in the Tests tab with CPU and memory profiling, then opens the profile. */
 export async function profileTests(req: TestRequest): Promise<void> {

@@ -54,10 +54,9 @@ import {
 import { Ellipsis, Plus } from '@flint-ide/ui/icons'
 import { fileLabel } from '../../lib/taskFiles'
 import { markLabel, reviewLabel, reviewTooltip } from '../../lib/taskReview'
+import { basename, folderName } from '../../lib/paths'
 
 type TaskFile = TaskChanges['files'][number]
-
-const basename = (p: string) => p.slice(p.lastIndexOf('/') + 1)
 
 /** One row per agent task: state, branch, changes and actions; the tasks of a group stand together. */
 export function TasksPanel() {
@@ -79,7 +78,7 @@ export function TasksPanel() {
         {groupRows(tasks).map((row) => {
           const labels = row.group ? attemptLabels(row.tasks) : {}
           const rows = row.tasks.map((t) => (
-            <TaskRow key={t.id} t={t} changes={changes[t.id]} open={!!expanded[t.id]} busy={!!busy[t.id]} label={labels[t.id]} heading={row.joint ? basename(t.checkout) : undefined} />
+            <TaskRow key={t.id} t={t} changes={changes[t.id]} open={!!expanded[t.id]} busy={!!busy[t.id]} label={labels[t.id]} heading={row.joint ? folderName(t.checkout) : undefined} />
           ))
           if (row.joint) {
             const lead = row.tasks[0]

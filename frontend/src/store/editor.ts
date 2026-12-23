@@ -6,6 +6,7 @@ import type { ScratchKind, ScratchPad } from '../api/backend'
 import { isWithin, remapPath } from '../lib/fileTree'
 import type { ContributedTab } from '../lib/features'
 import { remoteUri, addressName, type RemoteAddress } from '../lib/remoteUri'
+import { basename } from '../lib/paths'
 
 export interface Reveal {
   line: number // 1-based
@@ -291,8 +292,6 @@ export const httpTabId = (path: string) => `http:${path}`
 export const pullRequestTabId = (root: string, number: number) => `pr:${root}#${number}`
 export const ciLogTabId = (root: string, runId: number, jobId: number) => `cilog:${root}#${runId}/${jobId}`
 export const pullRequestDiffTabId = (root: string, number: number, path: string) => `prdiff:${root}#${number}:${path}`
-const baseName = (path: string) => path.split('/').pop() ?? path
-
 let revealSeq = 0
 
 /** Switches to id, remembering the previous tab for Back. */
@@ -381,7 +380,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
         const tabs = s.tabs.map((t) => (t.id === id && nextReveal ? { ...t, reveal: nextReveal } : t))
         return { tabs, ...activate(s, id) }
       }
-      const tab: FileTab = { id, kind: 'file', path, openedIn: useWorkspace.getState().root ?? '', title: baseName(path), dirty: false, reveal: nextReveal }
+      const tab: FileTab = { id, kind: 'file', path, openedIn: useWorkspace.getState().root ?? '', title: basename(path), dirty: false, reveal: nextReveal }
       return { tabs: insertAfterActive(s.tabs, s.activeId, tab), ...activate(s, id) }
     }),
 
@@ -425,7 +424,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
     set((s) => {
       const id = diffTabId(path)
       if (s.tabs.some((t) => t.id === id)) return activate(s, id)
-      const tab: DiffTab = { id, kind: 'diff', path, basePath, repoRoot, title: `Δ ${baseName(path)}`, dirty: false }
+      const tab: DiffTab = { id, kind: 'diff', path, basePath, repoRoot, title: `Δ ${basename(path)}`, dirty: false }
       return { tabs: insertAfterActive(s.tabs, s.activeId, tab), ...activate(s, id) }
     }),
 
@@ -434,7 +433,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
       const id = revisionDiffTabId(d)
       if (s.tabs.some((t) => t.id === id)) return activate(s, id)
       const at = d.rev ? ` @ ${d.label ?? d.rev.slice(0, 7)}` : ` vs ${d.baseLabel ?? d.baseRev.slice(0, 7)}`
-      const tab: DiffTab = { id, kind: 'diff', ...d, title: `Δ ${baseName(d.path)}${at}`, dirty: false }
+      const tab: DiffTab = { id, kind: 'diff', ...d, title: `Δ ${basename(d.path)}${at}`, dirty: false }
       return { tabs: insertAfterActive(s.tabs, s.activeId, tab), ...activate(s, id) }
     }),
 
@@ -442,7 +441,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
     set((s) => {
       const id = mergeTabId(path)
       if (s.tabs.some((t) => t.id === id)) return activate(s, id)
-      const tab: MergeTab = { id, kind: 'merge', path, repoRoot, title: `Merge ${baseName(path)}`, dirty: false }
+      const tab: MergeTab = { id, kind: 'merge', path, repoRoot, title: `Merge ${basename(path)}`, dirty: false }
       return { tabs: insertAfterActive(s.tabs, s.activeId, tab), ...activate(s, id) }
     }),
 
@@ -450,7 +449,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
     set((s) => {
       const id = historyTabId(path)
       if (s.tabs.some((t) => t.id === id)) return activate(s, id)
-      const tab: HistoryTab = { id, kind: 'history', path, title: `History: ${baseName(path)}`, dirty: false }
+      const tab: HistoryTab = { id, kind: 'history', path, title: `History: ${basename(path)}`, dirty: false }
       return { tabs: insertAfterActive(s.tabs, s.activeId, tab), ...activate(s, id) }
     }),
 
@@ -458,7 +457,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
     set((s) => {
       const id = httpTabId(path)
       if (s.tabs.some((t) => t.id === id)) return activate(s, id)
-      const tab: HttpTab = { id, kind: 'http', path, title: `Response: ${baseName(path)}`, dirty: false }
+      const tab: HttpTab = { id, kind: 'http', path, title: `Response: ${basename(path)}`, dirty: false }
       const after = s.tabs.some((t) => t.id === fileTabId(path)) ? fileTabId(path) : s.activeId
       return { tabs: insertAfterActive(s.tabs, after, tab), ...activate(s, id) }
     }),
@@ -478,7 +477,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
     set((s) => {
       const id = pullRequestDiffTabId(root, number, path)
       if (s.tabs.some((t) => t.id === id)) return activate(s, id)
-      const tab: PullRequestDiffTab = { id, kind: 'prdiff', root, number, path, title: `Δ ${baseName(path)} #${number}`, dirty: false }
+      const tab: PullRequestDiffTab = { id, kind: 'prdiff', root, number, path, title: `Δ ${basename(path)} #${number}`, dirty: false }
       // Next to the pull request (after the files already opened from it), else after the active tab.
       const prId = pullRequestTabId(root, number)
       const siblings = s.tabs.filter((t) => t.id === prId || (t.kind === 'prdiff' && t.root === root && t.number === number))
@@ -582,14 +581,14 @@ function movedTab(t: Tab, from: string, to: string): Tab | null {
   const path = remapPath(t.path, from, to)
   switch (t.kind) {
     case 'file':
-      return { ...t, id: fileTabId(path), path, title: baseName(path) }
+      return { ...t, id: fileTabId(path), path, title: basename(path) }
     case 'history':
-      return { ...t, id: historyTabId(path), path, title: `History: ${baseName(path)}` }
+      return { ...t, id: historyTabId(path), path, title: `History: ${basename(path)}` }
     case 'diff':
-      if (!t.baseRev && !t.rev) return { ...t, id: diffTabId(path), path, basePath: remapPath(t.basePath, from, to), title: `Δ ${baseName(path)}` }
+      if (!t.baseRev && !t.rev) return { ...t, id: diffTabId(path), path, basePath: remapPath(t.basePath, from, to), title: `Δ ${basename(path)}` }
       // A committed side stays where it was in that commit; only the working-tree side moves.
       if (t.rev) return null
-      return { ...t, id: revisionDiffTabId({ ...t, path }), path, title: `Δ ${baseName(path)} vs ${t.baseLabel ?? t.baseRev?.slice(0, 7)}` }
+      return { ...t, id: revisionDiffTabId({ ...t, path }), path, title: `Δ ${basename(path)} vs ${t.baseLabel ?? t.baseRev?.slice(0, 7)}` }
   }
 }
 

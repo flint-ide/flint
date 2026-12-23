@@ -1,6 +1,7 @@
 // Test files and marks, without CodeMirror: stores and the title bar use these
 // at startup, while the gutter itself loads with the editor.
 import type { TestStatus } from './runTree'
+import { basename } from './paths'
 
 /** A runnable spot (testrun.Mark): the file itself, a suite or a test. */
 export interface TestMark {
@@ -24,7 +25,7 @@ export interface TestGutterHooks {
 
 /** Mirrors testrun.Lang: which test runner a file belongs to. */
 export function testLang(path: string): 'go' | 'js' | null {
-  const base = path.slice(path.lastIndexOf('/') + 1)
+  const base = basename(path)
   if (base.endsWith('_test.go')) return 'go'
   return /\.(test|spec)\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(base) ? 'js' : null
 }

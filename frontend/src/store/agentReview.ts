@@ -16,6 +16,7 @@ import { onFileChanged } from './fsEvents'
 import { useGit, type FileChange } from './git'
 import { useAgent } from './agent'
 import { useSettings } from './settings'
+import { joinPath, relativeTo } from '../lib/paths'
 
 interface Running {
   root: string
@@ -78,7 +79,7 @@ export async function reviewChanges(extraPath?: string): Promise<void> {
   const { root } = useGit.getState()
   if (!root) return showToast('Not a git repository', 'error')
   if (useAgentReview.getState().running) return showToast('A review is already running')
-  const extra = extraPath?.startsWith(root + '/') ? extraPath.slice(root.length + 1) : undefined
+  const extra = extraPath ? (relativeTo(root, extraPath) ?? undefined) : undefined
   const files = scopeFiles(extra)
   if (files.length === 0) {
     const scope = useSettings.getState().settings.agentReview.scope
@@ -135,15 +136,13 @@ export function clearReview(): void {
   watchFiles()
 }
 
-const absPath = (root: string, rel: string) => `${root}/${rel}`
-
 /** Opens the finding's file in a diff tab, scrolled to its line. */
 export function revealFinding(id: string): void {
   const { findings, root } = useAgentReview.getState()
   const f = findings.find((x) => x.id === id)
   if (!f || !root) return
-  const path = absPath(root, f.path)
-  useEditor.getState().openDiff(root, path, origPaths[f.path] ? absPath(root, origPaths[f.path]) : path)
+  const path = joinPath(root, f.path)
+  useEditor.getState().openDiff(root, path, origPaths[f.path] ? joinPath(root, origPaths[f.path]) : path)
   if (f.at > 0) useAgentReview.setState({ reveal: { path, line: f.at, token: Date.now() } })
 }
 
@@ -169,7 +168,7 @@ async function handToChat(findings: PlacedFinding[], prompt: string): Promise<vo
   const attachments = (
     await Promise.all(
       [...byPath].map(async ([rel, fs]) => {
-        const path = absPath(root, rel)
+        const path = joinPath(root, rel)
         return findingAttachments(path, await readLines(path) ?? [], fs)
       }),
     )
@@ -193,7 +192,7 @@ const watchers = new Map<string, () => void>()
 /** Watches the files that have findings; a change re-places their findings. */
 function watchFiles(): void {
   const { root, findings } = useAgentReview.getState()
-  const wanted = new Set(root ? findings.map((f) => absPath(root, f.path)) : [])
+  const wanted = new Set(root ? findings.map((f) => joinPath(root, f.path)) : [])
   for (const [path, off] of watchers) {
     if (!wanted.has(path)) {
       off()
@@ -202,15 +201,15 @@ function watchFiles(): void {
   }
   for (const path of wanted) {
     if (!watchers.has(path) && root) {
-      const rel = path.slice(root.length + 1)
-      watchers.set(path, onFileChanged(path, () => void replace(root, [rel])))
+      const rel = relativeTo(root, path)
+      if (rel) watchers.set(path, onFileChanged(path, () => void replace(root, [rel])))
     }
   }
 }
 
 /** Reads the files rels (repo-relative) and places their findings anew. */
 async function replace(root: string, rels: string[]): Promise<void> {
-  const read = await Promise.all(rels.map(async (rel) => [rel, await readLines(absPath(root, rel))] as const))
+  const read = await Promise.all(rels.map(async (rel) => [rel, await readLines(joinPath(root, rel))] as const))
   const s = useAgentReview.getState()
   if (s.root !== root) return // cleared or reviewed again meanwhile
   const findings = reanchorPaths(s.findings, new Map(read))

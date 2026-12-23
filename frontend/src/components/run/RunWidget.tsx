@@ -19,6 +19,7 @@ import { Dropdown, type DropdownItem } from '../ui/Dropdown'
 import { formatKeys, keyHint } from '../../lib/commands'
 import { openContextMenu } from '../../store/contextMenu'
 import { runWidgetMenu } from '../../lib/runMenu'
+import { basename } from '../../lib/paths'
 
 /** Title bar run toolbar like IntelliJ: configuration selector, ▶ Run / ↻ Rerun, ■ Stop. */
 export function RunWidget() {
@@ -63,7 +64,7 @@ export function RunWidget() {
     const builtin = !debuggerSpec && canDebugFile(path, false) ? builtinDebugger(path) : null
     const debugHint = debuggerSpec?.label ?? (builtin ? DEBUGGER_LABELS[builtin] : undefined)
     if (!runner && !debugHint) return []
-    const file = path.split('/').pop()
+    const file = basename(path)
     return [
       { type: 'section', label: file } as DropdownItem,
       ...(runner ? [{ label: `Run Tests in ${file}`, hint: runner.label, onSelect: () => void runTestsInFile(path) }] : []),
@@ -104,14 +105,14 @@ export function RunWidget() {
     ...(testFile
       ? [
           { type: 'section', label: 'Tests' } as DropdownItem,
-          { label: `Run Tests in ${testFile.split('/').pop()}`, kbd: keyHint('run.context'), onSelect: () => void runTestsInFile(testFile) },
+          { label: `Run Tests in ${basename(testFile)}`, kbd: keyHint('run.context'), onSelect: () => void runTestsInFile(testFile) },
           { label: testLang(testFile) === 'go' ? 'Run Package Tests' : 'Run All Tests', onSelect: () => void runTestsInPackage(testFile) },
-          { label: `Debug Tests in ${testFile.split('/').pop()}`, onSelect: () => void debugTestsInFile(testFile) },
-          { label: `Run Tests in ${testFile.split('/').pop()} with Coverage`, onSelect: () => void coverTestsInFile(testFile) },
+          { label: `Debug Tests in ${basename(testFile)}`, onSelect: () => void debugTestsInFile(testFile) },
+          { label: `Run Tests in ${basename(testFile)} with Coverage`, onSelect: () => void coverTestsInFile(testFile) },
           { label: allTestsWithCoverage(testLang(testFile)!), onSelect: () => void coverTestsInPackage(testFile) },
           ...(testLang(testFile) === 'go'
             ? [
-                { label: `Profile Tests in ${testFile.split('/').pop()}`, hint: 'CPU + memory', onSelect: () => void profileTestsInFile(testFile) },
+                { label: `Profile Tests in ${basename(testFile)}`, hint: 'CPU + memory', onSelect: () => void profileTestsInFile(testFile) },
                 { label: 'Profile Package Tests', onSelect: () => void profileTestsInPackage(testFile) },
               ]
             : []),

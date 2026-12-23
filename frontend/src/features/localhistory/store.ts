@@ -4,7 +4,7 @@ import * as LocalHistory from '../../../bindings/flint/internal/features/localhi
 import { errorMessage, type Hunk } from '../../api/backend'
 import { minimalChange } from '../../lib/textDiff'
 import { revertChange } from '../../lib/gitRevert'
-import { dirname } from '../../lib/fileTree'
+import { basename, dirname } from '../../lib/paths'
 import { confirmAction, showToast } from '../../store/dialog'
 import { activeFilePath } from '../../store/gitHistory'
 import { activeRoot } from '../../store/activeRoot'
@@ -13,18 +13,16 @@ import { useWorkspace } from '../../store/workspace'
 import { DELETED_VIEW, HISTORY_VIEW } from './versions'
 import type { EditorView } from '@codemirror/view'
 
-const baseName = (path: string) => path.split('/').pop() ?? path
-
 /** Opens the local history of a file (default: the active one). */
 export function showLocalHistory(path = activeFilePath()): void {
   if (!path) return showToast('Open a file to see its local history')
-  useEditor.getState().openContributed(HISTORY_VIEW, path, `${baseName(path)} history`, { path })
+  useEditor.getState().openContributed(HISTORY_VIEW, path, `${basename(path)} history`, { path })
 }
 
 /** Lists the deleted files of a folder (default: the project folder in use). */
 export function showDeletedFiles(folder = activeRoot()): void {
   if (!folder) return showToast('Open a folder first')
-  useEditor.getState().openContributed(DELETED_VIEW, folder, `Deleted in ${baseName(folder)}`, { path: folder })
+  useEditor.getState().openContributed(DELETED_VIEW, folder, `Deleted in ${basename(folder)}`, { path: folder })
 }
 
 /** The file tree's entry: a file's history, a folder's deleted files. */
@@ -42,14 +40,14 @@ const OPEN_TIMEOUT_MS = 10_000
 async function editorOf(path: string): Promise<EditorView> {
   const id = fileTabId(path)
   if (!viewFor(id)) {
-    useEditor.getState().addTab({ id, kind: 'file', path, openedIn: useWorkspace.getState().root ?? '', title: baseName(path), dirty: false })
+    useEditor.getState().addTab({ id, kind: 'file', path, openedIn: useWorkspace.getState().root ?? '', title: basename(path), dirty: false })
   }
   for (const start = Date.now(); Date.now() - start < OPEN_TIMEOUT_MS; ) {
     const view = viewFor(id)
     if (view) return view
     await new Promise((done) => setTimeout(done, 30))
   }
-  throw new Error(`${baseName(path)} did not open`)
+  throw new Error(`${basename(path)} did not open`)
 }
 
 const isDirty = (path: string) => !!useEditor.getState().tabs.find((t) => t.id === fileTabId(path))?.dirty
@@ -65,7 +63,7 @@ async function editAndSave(path: string, change: (view: EditorView) => boolean):
 /** Puts a version of an existing file back, after asking when that replaces unsaved text. */
 export async function restoreVersion(path: string, text: string, when: string): Promise<void> {
   try {
-    if (isDirty(path) && !(await confirmAction(`${baseName(path)} has unsaved changes. Replace them with the version from ${when}?`, 'Replace'))) return
+    if (isDirty(path) && !(await confirmAction(`${basename(path)} has unsaved changes. Replace them with the version from ${when}?`, 'Replace'))) return
     await editAndSave(path, (view) => {
       const change = minimalChange(view.state.doc.toString(), text.replace(/\r\n?/g, '\n'))
       if (!change) return false
@@ -86,7 +84,7 @@ export async function restoreHunk(path: string, base: string, current: string, h
       view.dispatch({ changes: revertChange(view.state.doc, base, hunk, view.state.lineBreak), userEvent: 'input.restore' })
       return true
     })
-    if (!done) showToast(`${baseName(path)} changed meanwhile. Nothing was restored; look at the difference again.`, 'error')
+    if (!done) showToast(`${basename(path)} changed meanwhile. Nothing was restored; look at the difference again.`, 'error')
   } catch (err) {
     showToast(`Restore failed: ${errorMessage(err)}`, 'error')
   }

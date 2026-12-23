@@ -1,5 +1,6 @@
 // Pure helpers for test results streamed by the Go test runner (internal/testrun):
 // the tree of packages / suites / tests, counts and what "rerun failed" selects.
+import { dirname, isWithin } from './paths'
 
 export type TestStatus = 'running' | 'passed' | 'failed' | 'skipped' | 'cancelled'
 
@@ -149,13 +150,13 @@ function testIndex(tree: TestTree): Map<string, TestNode[]> {
 
 /** Status of a test (by its full name) in file, or whose package directory contains it when the runner names no files. */
 export function statusOf(tree: TestTree, file: string, test: string): TestStatus | undefined {
-  const dir = file.slice(0, file.lastIndexOf('/'))
+  const dir = dirname(file)
   for (const n of testIndex(tree).get(test) ?? []) {
     if (n.file) {
       if (n.file === file) return n.status
       continue
     }
-    if (!n.dir || n.dir === dir || dir.startsWith(`${n.dir}/`)) return n.status
+    if (!n.dir || isWithin(n.dir, dir)) return n.status
   }
   return undefined
 }

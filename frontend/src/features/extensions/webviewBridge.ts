@@ -1,5 +1,6 @@
 // Webviews (docs/design/extensions.md, "Webviews"): the document Flint loads into a
 // sandboxed frame, and the checks on what the frame sends back. Framework-free.
+import { isAbsolute } from '../../lib/paths'
 
 /** The policy put first in the webview's <head>: inline code only, no network, no loads. */
 export const WEBVIEW_CSP =
@@ -187,7 +188,7 @@ export function parseFrameMessage(raw: unknown, ext: string): FrameMessage | nul
       return str(m.text, LIMITS.text) && m.text ? { type: 'showMessage', level, text: m.text } : null
     }
     case 'openFile':
-      return str(m.path, 4096) && m.path.startsWith('/') ? { type: 'openFile', path: m.path, line: Number.isSafeInteger(m.line) ? Math.max(0, m.line as number) : 0 } : null
+      return str(m.path, 4096) && isAbsolute(m.path) ? { type: 'openFile', path: m.path, line: Number.isSafeInteger(m.line) ? Math.max(0, m.line as number) : 0 } : null
     case 'key':
       if (!str(m.key, 32) || !str(m.code, 32)) return null
       return { type: 'key', key: m.key, code: m.code, meta: m.meta === true, ctrl: m.ctrl === true, alt: m.alt === true, shift: m.shift === true }

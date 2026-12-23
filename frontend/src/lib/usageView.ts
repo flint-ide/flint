@@ -2,6 +2,7 @@
 // money and token labels, chart scaling, alert text. Framework-free, so they
 // are testable with node:test.
 import { formatCost, formatTokens } from './usage'
+import { folderName } from './paths'
 
 /** Mirrors Go's usage.Totals. */
 export interface UsageTotals {
@@ -102,7 +103,7 @@ export function barHeights(values: number[]): number[] {
 }
 
 /** Last path element of a project folder. */
-export const projectName = (path: string): string => path.slice(path.lastIndexOf('/') + 1) || path
+export const projectName = (path: string): string => folderName(path)
 
 /** "Nov 1" for "2026-11-01" (local day, no time zone shift). */
 export function shortDay(day: string): string {

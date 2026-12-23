@@ -1,4 +1,5 @@
 import { isWithin } from './fileTree'
+import { dirname, joinPath } from './paths'
 
 /** One letter per git status kind: the Commit panel and the file tree. */
 export const KIND_LETTER: Record<string, string> = {
@@ -35,12 +36,12 @@ export function changeMap(repos: readonly Repo[]): ChangeMap {
   const map = new Map<string, string>()
   for (const repo of repos) {
     for (const f of repo.files) {
-      const abs = `${repo.root}/${f.path}`.replace(/\/$/, '')
+      const abs = joinPath(repo.root, f.path.replace(/\/$/, ''))
       if (repos.some((o) => o.root !== repo.root && o.root.length > repo.root.length && isWithin(o.root, abs))) continue
       const kind = toTone(f.kind)
       map.set(abs, kind)
       if (kind === 'deleted') continue // gone from disk, so it colours no folder
-      for (let dir = abs.slice(0, abs.lastIndexOf('/')); dir.length >= repo.root.length && isWithin(repo.root, dir); dir = dir.slice(0, dir.lastIndexOf('/'))) {
+      for (let dir = dirname(abs); dir.length >= repo.root.length && isWithin(repo.root, dir); dir = dirname(dir)) {
         const old = map.get(dir)
         if (!old || FOLDER_RANK.indexOf(kind) > FOLDER_RANK.indexOf(old)) map.set(dir, kind)
         if (dir === repo.root) break

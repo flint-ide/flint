@@ -1,6 +1,7 @@
 // `func main` of a Go `package main` file: where the editor shows its ▶ (like
 // IntelliJ's run marker), and which run configuration that marker starts.
 // Pure, so it is testable; the gutter (mainGutter.ts) and store (mainRun.ts) use it.
+import { dirname, folderName, relativeTo } from './paths'
 
 /** A Go file that can hold a program's entry point (tests run from the test gutter instead). */
 export function isGoProgramFile(path: string): boolean {
@@ -31,9 +32,7 @@ export interface GoConfigLike {
 
 /** The folder of path relative to root ('' for root itself); null when path is outside root. */
 export function relativeDir(root: string, path: string): string | null {
-  const dir = path.slice(0, Math.max(path.lastIndexOf('/'), 0))
-  if (dir === root) return ''
-  return dir.startsWith(`${root}/`) ? dir.slice(root.length + 1) : null
+  return relativeTo(root, dirname(path))
 }
 
 /** The Go package path of a folder relative to the project, as configurations write it. */
@@ -55,7 +54,7 @@ export function mainConfigFor<C extends GoConfigLike>(root: string, path: string
       ((!c.cwd && normalizePackage(c.package) === pkg) || (!!rel && normalizeDir(c.cwd) === rel && normalizePackage(c.package) === '.')),
   )
   if (existing) return existing
-  const dir = rel ? rel.slice(rel.lastIndexOf('/') + 1) : root.slice(root.lastIndexOf('/') + 1)
+  const dir = folderName(rel || root)
   return { id: `detected:go-main:${pkg}`, name: dir || 'main', type: 'go', package: '.', cwd: rel || undefined }
 }
 

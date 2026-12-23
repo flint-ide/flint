@@ -3,8 +3,8 @@ import type { ScheduleView } from '../../../bindings/flint/internal/features/wor
 import { SCHEDULE_CHANGED_NOTE, scheduleLines, scheduleWhen } from './workflows'
 import { ReviewButton } from './ScheduleReview'
 import { Button, TaskCard, TreeRow } from '@flint-ide/ui'
+import { folderName } from '../../lib/paths'
 
-const basename = (p: string) => p.replace(/\/+$/, '').slice(p.replace(/\/+$/, '').lastIndexOf('/') + 1)
 
 /** The schedules (Settings ▸ Workflows) with their next start. Nothing is drawn while there are none. */
 export function Schedules() {
@@ -29,7 +29,7 @@ function ScheduleRow({ schedule }: { schedule: ScheduleView }) {
     <TaskCard
       tooltip={`${schedule.task}\n${schedule.folder}`}
       label={schedule.name}
-      meta={[schedule.workflow, scheduleWhen(schedule), basename(schedule.folder)]}
+      meta={[schedule.workflow, scheduleWhen(schedule), folderName(schedule.folder)]}
       notes={[
         schedule.changed && { text: SCHEDULE_CHANGED_NOTE, tone: 'warn' },
         { text: next, tone: schedule.next > 0 ? undefined : 'warn' },

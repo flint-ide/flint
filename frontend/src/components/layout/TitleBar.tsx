@@ -18,6 +18,7 @@ import { activeRoot } from '../../store/activeRoot'
 import { rootLabels } from '../../lib/workspaceRoots'
 import { formatKeys } from '../../lib/commands'
 import { modifierName } from '../../lib/platform'
+import { folderName } from '../../lib/paths'
 
 const BranchesPopup = lazyPreload(() => import('../git/BranchesPopup').then((m) => ({ default: m.BranchesPopup })))
 
@@ -88,7 +89,7 @@ function ProjectWidget() {
   const roots = useWorkspace((s) => s.roots)
   const openFolder = useWorkspace((s) => s.openFolder)
   const [recent, setRecent] = useState<string[]>([])
-  const name = root?.split('/').pop() ?? 'Open folder'
+  const name = root ? folderName(root) : 'Open folder'
   const labels = rootLabels(roots)
 
   const pick = async () => {
@@ -117,9 +118,9 @@ function ProjectWidget() {
     ...recent.map(
       (p): DropdownItem => ({
         key: p,
-        label: p.split('/').pop() ?? p,
+        label: folderName(p),
         hint: p.replace(/^\/Users\/[^/]+/, '~'),
-        icon: <FileIcon name={p.split('/').pop() ?? p} isDir />,
+        icon: <FileIcon name={folderName(p)} isDir />,
         // ⌘-click / ⌘Enter opens it in a new window, ⌥ attaches it to this workspace.
         onSelect: (e) => void (e.metaKey ? Git.OpenWindow(p) : e.altKey && root ? useWorkspace.getState().addRoot(p) : openFolder(p)),
         action: {

@@ -15,6 +15,7 @@ import * as SettingsAPI from '../../../bindings/flint/settingsapi'
 import { settings as models } from '../../wails/models'
 import { CheckedField, Row } from './fields'
 import { Button, Input, Textarea } from '@flint-ide/ui'
+import { pathName } from '../../lib/platform'
 
 /** Go's verdict on every entry of a list, in order (the same check Save runs). */
 const checkList = (list: CustomLanguageServer[]): Promise<CustomLanguageCheck[]> =>
@@ -84,7 +85,7 @@ function EntryRows({ entry, index, list, check }: { entry: CustomLanguageServer;
           onCommit={(text) => commit({ filenames: parseLines(text) })}
         />
       </Row>
-      <Row label="Command" hint="A command on your login shell's PATH or an absolute path.">
+      <Row label="Command" hint={`A command on ${pathName()} or an absolute path.`}>
         <CheckedField value={entry.command} check={(command) => verdict({ command })} onCommit={(command) => commit({ command })} />
       </Row>
       <Row label="Arguments" hint="One per line (--stdio).">
@@ -142,7 +143,7 @@ function AddEntry({ list }: { list: CustomLanguageServer[] }) {
       <Row label="Name" hint="Optional.">{field('label', 'Elixir')}</Row>
       <Row label="Extensions" hint="One per line, with the dot.">{area('extensions', '.ex\n.exs')}</Row>
       <Row label="File names" hint="Optional; one per line.">{area('filenames', 'mix.lock')}</Row>
-      <Row label="Command" hint="A command on your login shell's PATH or an absolute path.">{field('command', 'elixir-ls')}</Row>
+      <Row label="Command" hint={`A command on ${pathName()} or an absolute path.`}>{field('command', 'elixir-ls')}</Row>
       <Row label="Arguments" hint="Optional; one per line.">{area('args', '--stdio')}</Row>
       <div className="settings-actions">
         <Button variant="plain" onClick={() => void add()} disabled={!draft.language.trim() || !draft.command.trim()}>

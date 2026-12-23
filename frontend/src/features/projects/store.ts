@@ -63,6 +63,7 @@ import {
 } from './projects'
 import { importSummary, refreshSummary, type IssueQueryInfo } from './issues'
 import type { IssuePreview, IssueSources } from '../../../bindings/flint/internal/features/projects/models'
+import { joinPath } from '../../lib/paths'
 
 /** Where a dialog is drawn: in the panel (the commands switch to it) or in a board tab. */
 export type DialogHost = 'panel' | 'board'
@@ -781,6 +782,6 @@ export async function showBoard(): Promise<void> {
 
 /** Ask the agent: hands a problem file to the agent chat. */
 export function askAboutProblem(project: ProjectData, p: ProblemInfo): void {
-  const path = `${project.path}/${p.file}`
+  const path = joinPath(project.path, p.file)
   void askAgent({ prompt: problemPrompt(project.name, project.path, p), attachments: [{ path }], root: rootFor(path) })
 }

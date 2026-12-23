@@ -1,6 +1,7 @@
 // Custom agents: CLIs Flint talks to over the Agent Client Protocol
 // ("customAgents" in settings.json; Go: internal/settings/customagents.go).
 // Go validates every value; these helpers shape what Settings edits.
+import { basename } from './paths'
 
 export interface CustomAgent {
   /** Lowercase id used by the agent pickers and "defaultAgent". */
@@ -78,7 +79,8 @@ export function idAvailable(id: string, list: readonly CustomAgent[], except = -
  */
 export function suggestId(text: string, list: readonly CustomAgent[]): string {
   const base =
-    (text.split('/').pop() ?? '')
+    basename(text)
+      .replace(/\.(exe|cmd|bat)$/i, '')
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^[^a-z]+|-+$/g, '')

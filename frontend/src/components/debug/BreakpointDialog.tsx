@@ -3,6 +3,7 @@ import { Alert, Button, Form, FormActions, Input } from '@flint-ide/ui'
 import { MAX_EXPRESSION, type BreakpointOptions } from '../../lib/breakpoints'
 import { breakpointProblem, closeBreakpointDialog, setBreakpointOptions, toggleBreakpoint, useDebug } from '../../store/debug'
 import { Modal } from '../layout/Modal'
+import { basename } from '../../lib/paths'
 
 /** Edits what the breakpoint on a line does: its condition, hits and log message (all empty: a plain breakpoint). */
 export function BreakpointDialog({ at: { path, line } }: { at: { path: string; line: number } }) {
@@ -17,7 +18,7 @@ export function BreakpointDialog({ at: { path, line } }: { at: { path: string; l
     onChange: (e: { target: { value: string } }) => setOptions((o) => ({ ...o, [name]: e.target.value })),
   })
   return (
-    <Modal title={`${existing ? 'Edit' : 'New'} breakpoint: ${path.slice(path.lastIndexOf('/') + 1)}:${line}`} onClose={closeBreakpointDialog} className="breakpoint-dialog">
+    <Modal title={`${existing ? 'Edit' : 'New'} breakpoint: ${basename(path)}:${line}`} onClose={closeBreakpointDialog} className="breakpoint-dialog">
       <Form
         onSubmit={(e) => {
           e.preventDefault()

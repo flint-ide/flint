@@ -1,6 +1,6 @@
 // The workspace model: a primary project folder plus folders attached to it (like
 // IntelliJ's "attach project"). Pure helpers so node:test can cover them.
-import { isWithin } from './fileTree'
+import { dirname, folderName, isWithin, relativeTo } from './paths'
 
 /** The workspace folder containing path, or null. Roots never nest. */
 export function rootOf(roots: string[], path: string): string | null {
@@ -9,11 +9,10 @@ export function rootOf(roots: string[], path: string): string | null {
 
 /** Why folder can't be attached (already there, nested in or around a root), or null. */
 export function addRootError(roots: string[], folder: string): string | null {
-  const name = (p: string) => p.slice(p.lastIndexOf('/') + 1)
   for (const r of roots) {
-    if (r === folder) return `${name(folder)} is already in the workspace`
-    if (isWithin(r, folder)) return `${name(folder)} is inside ${name(r)}, which is already in the workspace`
-    if (isWithin(folder, r)) return `${name(folder)} contains ${name(r)}, which is already in the workspace`
+    if (r === folder) return `${folderName(folder)} is already in the workspace`
+    if (isWithin(r, folder)) return `${folderName(folder)} is inside ${folderName(r)}, which is already in the workspace`
+    if (isWithin(folder, r)) return `${folderName(folder)} contains ${folderName(r)}, which is already in the workspace`
   }
   return null
 }
@@ -24,15 +23,14 @@ export function addRootError(roots: string[], folder: string): string | null {
  * in Go, which prefixes ⌘P results with the same names.
  */
 export function rootLabels(roots: string[]): string[] {
-  const base = roots.map((r) => r.slice(r.lastIndexOf('/') + 1))
+  const base = roots.map(folderName)
   const count = new Map<string, number>()
   for (const b of base) count.set(b, (count.get(b) ?? 0) + 1)
   const used = new Set<string>()
   return roots.map((r, i) => {
     let label = base[i]
     if ((count.get(label) ?? 0) > 1) {
-      const parent = r.slice(0, r.lastIndexOf('/'))
-      label = `${label} (${parent.slice(parent.lastIndexOf('/') + 1)})`
+      label = `${label} (${folderName(dirname(r))})`
     }
     for (let n = 2; used.has(label); n++) label = `${base[i]} ${n}`
     used.add(label)
@@ -43,7 +41,7 @@ export function rootLabels(roots: string[]): string[] {
 /** The label of root, or its folder name when it isn't in the workspace. */
 export function labelOf(roots: string[], root: string): string {
   const i = roots.indexOf(root)
-  return i >= 0 ? rootLabels(roots)[i] : root.slice(root.lastIndexOf('/') + 1)
+  return i >= 0 ? rootLabels(roots)[i] : folderName(root)
 }
 
 /**
@@ -63,7 +61,7 @@ export function withoutRoot<T>(record: Record<string, T>, root: string): Record<
 export function displayPath(roots: string[], path: string): string {
   const root = rootOf(roots, path)
   if (!root) return path
-  const rel = path === root ? '' : path.slice(root.length + 1)
+  const rel = relativeTo(root, path)
   if (roots.length < 2) return rel || labelOf(roots, root)
   return rel ? `${labelOf(roots, root)}/${rel}` : labelOf(roots, root)
 }

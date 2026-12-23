@@ -22,6 +22,7 @@ import { evidenceState } from './evidence'
 import { isImage } from '../../lib/previewFiles'
 import type { GateSummaryInfo } from './gate'
 import { chatButton, pullRequestsSummary, sizeText, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, needsYou, workflowForPath, workflowViewKey, workflowViewTitle, type ArtifactShown, type OutputContent, type QuestionInfo, type RepoChangeInfo, type RepoInfo, type MetricsInfo, type RunCostInfo, type RunInfo, type StepInfo, type StepModelInfo, type WorkflowInfo } from './workflows'
+import { joinPath } from '../../lib/paths'
 
 export interface Listing {
   workflows: WorkflowInfo[]
@@ -614,7 +615,7 @@ export async function openInWorktree(run: Pick<RunInfo, 'task'>, path: string): 
   const task = await taskOf(run)
   if (!task) return showToast(TASK_GONE, 'error')
   if (!(await showFolder(task.worktree))) return
-  useEditor.getState().openFile(`${task.worktree.replace(/\/+$/, '')}/${path}`)
+  useEditor.getState().openFile(joinPath(task.worktree, path))
 }
 
 /** The runs that wait for the user: the activity bar's badge and the status bar item (a hook). */

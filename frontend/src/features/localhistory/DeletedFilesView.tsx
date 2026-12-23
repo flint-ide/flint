@@ -4,6 +4,7 @@ import * as LocalHistory from '../../../bindings/flint/internal/features/localhi
 import type { DeletedFile } from '../../../bindings/flint/internal/features/localhistory/models'
 import { errorMessage } from '../../api/backend'
 import type { ContributedTab } from '../../lib/features'
+import { basename } from '../../lib/paths'
 import { EventsOn } from '../../wails/runtime'
 import { HistoryList } from './HistoryList'
 import { ReadOnlyText } from './ReadOnlyText'
@@ -54,7 +55,7 @@ export function DeletedFilesView({ tab, active }: { tab: ContributedTab; active:
   return (
     <div className="history-view">
       <ViewToolbar aria-label="Deleted files">
-        <span className="truncate" title={folder}>Deleted files in {folder.split('/').pop()}</span>
+        <span className="truncate" title={folder}>Deleted files in {basename(folder)}</span>
         <span className="fui-grow" />
         <Button variant="ghost" size="sm" disabled={!file} onClick={() => file && showLocalHistory(file.path)}>
           Earlier versions

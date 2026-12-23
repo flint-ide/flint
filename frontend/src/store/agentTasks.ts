@@ -37,6 +37,7 @@ import { chatTabId, setTaskFolderOpener, useAgentChat } from './agentChat'
 import { resolveConflictsWithAgent } from './agent'
 import { activeRoot } from './activeRoot'
 import { useCoverage } from './coverage'
+import { joinPath } from '../lib/paths'
 
 export type TaskChanges = main.TaskChanges
 export type TaskComparison = main.TaskComparison
@@ -367,8 +368,8 @@ export function openTaskFileDiff(t: TaskView, f: git.FileStat): void {
   if (!changes) return
   useEditor.getState().openRevisionDiff({
     repoRoot: t.worktree,
-    path: `${t.worktree}/${f.path}`,
-    basePath: `${t.worktree}/${f.origPath || f.path}`,
+    path: joinPath(t.worktree, f.path),
+    basePath: joinPath(t.worktree, f.origPath || f.path),
     baseRev: changes.mergeBase,
     baseLabel: t.base,
   })
@@ -577,8 +578,8 @@ export async function setComparePair(pair: [string, string]): Promise<void> {
 export function openComparedFileDiff(c: main.ComparedTask, path: string, origPath: string): void {
   useEditor.getState().openRevisionDiff({
     repoRoot: c.task.worktree,
-    path: `${c.task.worktree}/${path}`,
-    basePath: `${c.task.worktree}/${origPath || path}`,
+    path: joinPath(c.task.worktree, path),
+    basePath: joinPath(c.task.worktree, origPath || path),
     baseRev: c.mergeBase,
     baseLabel: c.task.base,
   })

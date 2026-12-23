@@ -6,6 +6,8 @@ import { globProblem } from './expectedPaths'
 import { emptyChat } from './agentReducer'
 import type { SavedChat } from './sessionSnapshot'
 import { coerceAllowedHosts, coerceSandboxCaches, coerceSandboxMode, coerceSandboxNetwork, coerceWorkspaceChats, coerceWritableFolders } from './agentSandbox'
+import { isAbsolute } from './paths'
+import { isWindows } from './platform'
 
 /** Mirrors Go's TaskView. */
 export interface TaskView {
@@ -433,7 +435,7 @@ export function validBranchPrefix(p: string): boolean {
 /** Same rules as Go's checkWorktreeDir. */
 export function validWorktreeDir(d: string): boolean {
   if (d === '') return true
-  return d.length <= 1024 && !/[\x00-\x1f\x7f]/.test(d) && (d.startsWith('/') || d === '~' || d.startsWith('~/'))
+  return d.length <= 1024 && !/[\x00-\x1f\x7f]/.test(d) && (isAbsolute(d) || d === '~' || d.startsWith('~/') || (isWindows() && d.startsWith('~\\')))
 }
 
 export function coerceAgentTasks(v: unknown): AgentTaskSettings {

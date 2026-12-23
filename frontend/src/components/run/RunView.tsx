@@ -23,6 +23,7 @@ import { PlayIcon, RerunIcon, StopIcon } from './RunWidget'
 import { formatKeys, keyHint } from '../../lib/commands'
 import { modifierName } from '../../lib/platform'
 import { Button, Checkbox, IconButton, ViewToolbar } from '@flint-ide/ui'
+import { basename } from '../../lib/paths'
 
 interface Props {
   runKey: string
@@ -290,7 +291,7 @@ function TestDetails({ runKey, node }: { runKey: string; node: TestNode }) {
     <div className="test-details selectable">
       {node.location && (
         <Button variant="link" size="sm" onClick={() => void openRunLink(runKey, node.location!.path, node.location!.line, node.location!.column)}>
-          {node.location.path.split('/').pop()}:{node.location.line}
+          {basename(node.location.path)}:{node.location.line}
         </Button>
       )}
       <pre>

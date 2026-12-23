@@ -1,4 +1,5 @@
 // Breakpoint bookkeeping, pure: lines are 1-based, kept sorted and unique per file.
+import { isAbsolute, isWithin } from './paths'
 
 /** What a breakpoint does besides stopping at its line (DAP SourceBreakpoint's fields, in the debuggee's language). */
 export interface BreakpointOptions {
@@ -99,7 +100,7 @@ export function parseBreakpoints(raw: unknown): BreakpointMap {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
   let map: BreakpointMap = {}
   for (const [path, list] of Object.entries(raw)) {
-    if (path.startsWith('/') && Array.isArray(list)) map = withBreakpoints(map, path, list.flatMap(parseOne))
+    if (isAbsolute(path) && Array.isArray(list)) map = withBreakpoints(map, path, list.flatMap(parseOne))
   }
   return map
 }
@@ -117,10 +118,9 @@ function parseOne(raw: unknown): Breakpoint[] {
  * still reads it.
  */
 export function savedBreakpoints(map: BreakpointMap, root: string): SavedBreakpoints {
-  const prefix = root.endsWith('/') ? root : `${root}/`
   return Object.fromEntries(
     Object.entries(map)
-      .filter(([path]) => path.startsWith(prefix))
+      .filter(([path]) => isWithin(root, path))
       .map(([path, list]) => [path, list.map((bp) => (breakpointKind(bp) === 'plain' ? bp.line : bp))]),
   )
 }

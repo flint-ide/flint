@@ -1,6 +1,7 @@
 // Agent tasks' agents in the operating system's sandbox (Go: agents_sandbox.go,
 // docs/design/agent-sandbox.md): the chip a confined chat shows in its header
 // and on a workflow's step card, and the text of Settings ▸ Agents ▸ Agent tasks.
+import { isAbsolute, resolvePath } from './paths'
 
 /** Mirrors Go's agentsession.SandboxView: what a confined chat may do. */
 export interface SandboxView {
@@ -236,9 +237,8 @@ const cleanPath = (v: string): boolean => v.length < 4096 && !/[\u0000-\u001f\u0
 export function isWritableFolder(v: string): boolean {
   if (!cleanPath(v)) return false
   const abs = v.startsWith('~/') ? v.slice(1) : v
-  if (!abs.startsWith('/') || (abs === '/' && v.startsWith('~/'))) return false
-  const parts = abs.split('/').slice(1)
-  return abs === '/' || parts.every((p) => p !== '' && p !== '.' && p !== '..')
+  if (v === '~/' || !isAbsolute(abs)) return false
+  return resolvePath(abs, '.') === abs
 }
 
 /** At most MAX_AGENT_WRITABLE distinct well-formed folders (Go's NormalizeSandboxWritable). */

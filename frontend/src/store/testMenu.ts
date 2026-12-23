@@ -8,6 +8,7 @@ import { coverTestAt, coverTestsInFile, coverTestsInPackage } from './coverage'
 import { debugTestMark } from './debug'
 import { profileTestAt, profileTestsInFile, profileTestsInPackage } from './profile'
 import { runTestAt, runTestsInFile, runTestsInPackage } from './run'
+import { basename } from '../lib/paths'
 
 export function testMarkMenu(path: string, mark: TestMark, x: number, y: number): void {
   openContextMenu(x, y, testMarkItems(path, mark), { minWidth: 240 })
@@ -15,7 +16,7 @@ export function testMarkMenu(path: string, mark: TestMark, x: number, y: number)
 
 function testMarkItems(path: string, mark: TestMark): DropdownItem[] {
   const go = testLang(path) === 'go'
-  const file = path.slice(path.lastIndexOf('/') + 1)
+  const file = basename(path)
   if (mark.kind === 'file') {
     return [
       { label: `Run Tests in ${file}`, onSelect: () => void runTestsInFile(path) },

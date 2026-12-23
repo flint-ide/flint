@@ -17,6 +17,7 @@ import { formatKeys } from '../../lib/commands'
 import { modKey } from '../../lib/platform'
 import { IconButton, Input, PanelHeader, TreeRow } from '@flint-ide/ui'
 import { Plus, RefreshCw } from '@flint-ide/ui/icons'
+import { joinPath, relativeTo } from '../../lib/paths'
 
 const ROW_HEIGHT = 22
 
@@ -312,9 +313,10 @@ function treeKey(e: KeyboardEvent, rows: Row[], lead: string | null, act: KeyAct
 
 /** root, then each folder down to dir (dir included); [root] when dir is root. */
 function ancestorsFrom(root: string, dir: string): string[] {
-  if (dir === root || !dir.startsWith(`${root}/`)) return [root]
-  const parts = dir.slice(root.length + 1).split('/')
-  return [root, ...parts.map((_, i) => `${root}/${parts.slice(0, i + 1).join('/')}`)]
+  const rel = relativeTo(root, dir)
+  if (!rel) return [root]
+  const parts = rel.split('/')
+  return [root, ...parts.map((_, i) => joinPath(root, parts.slice(0, i + 1).join('/')))]
 }
 
 function scrollToIndex(el: HTMLElement | null, index: number): void {

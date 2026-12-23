@@ -67,13 +67,3 @@ export function lineCommits(commits: BlameCommit[], ranges: BlameRange[], lines:
   return out
 }
 
-/** Relative path of an absolute one under root ("" when outside). */
-export function relativeTo(root: string, path: string): string {
-  const prefix = root.endsWith('/') ? root : `${root}/`
-  return path.startsWith(prefix) ? path.slice(prefix.length) : ''
-}
-
-/** Absolute path of a repo-relative one. */
-export function joinRoot(root: string, rel: string): string {
-  return `${root.replace(/\/$/, '')}/${rel}`
-}

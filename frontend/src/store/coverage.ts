@@ -9,6 +9,7 @@ import type { TestRequest } from '../lib/runTree'
 import { rootFor } from './activeRoot'
 import { showToast } from './dialog'
 import { runTests, type RunExit } from './run'
+import { dirname } from '../lib/paths'
 
 // Test coverage (Go, jest, vitest, pytest): a test run in the Tests tab that also says
 // which lines ran. Go keeps each project's latest report (CoverageAPI); editors and diffs ask it for their lines
@@ -52,8 +53,6 @@ export async function clearCoverage(): Promise<void> {
   await CoverageAPI.Clear()
   useCoverage.setState({ summary: null })
 }
-
-const dirname = (p: string) => p.slice(0, Math.max(p.lastIndexOf('/'), 1))
 
 export function coverTestAt(path: string, name: string): Promise<void> {
   const lang = coverableTests(path)

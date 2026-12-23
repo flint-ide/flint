@@ -20,6 +20,7 @@ import { rootFor } from './activeRoot'
 import { extensionDebuggerFor } from '../lib/extensionTools'
 import { askAgent } from '../lib/askAgent'
 import { DEBUG_VARIABLES, debugStopPrompt, isExceptionStop } from '../lib/failurePrompts'
+import { basename, dirname } from '../lib/paths'
 
 // One debug session at a time (Go via Delve, Python via debugpy, Node via
 // js-debug, or an extension's debugger), shown in the "debug" tab: the
@@ -288,18 +289,15 @@ export function debugTests(dir: string, tests: string[], title: string): Promise
   return run()
 }
 
-const dirOf = (path: string) => path.slice(0, path.lastIndexOf('/'))
-const baseOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
-
 /** Debugs one Go test (a subtest's full name works too). */
 export function debugTestAt(path: string, name: string): Promise<void> {
-  return debugTests(dirOf(path), [name], name)
+  return debugTests(dirname(path), [name], name)
 }
 
 /** Debugs JavaScript tests of a file with js-debug: the named ones where the runner can select them. */
 export function debugJSTests(path: string, tests: string[]): Promise<void> {
   const root = rootFor(path)
-  const title = tests.length === 1 ? tests[0] : baseOf(path)
+  const title = tests.length === 1 ? tests[0] : basename(path)
   if (!root) {
     showToast(`Can't debug ${title}: it isn't inside an open folder. Open its folder, then try again.`)
     return Promise.resolve()
@@ -315,20 +313,20 @@ export async function debugTestsInFile(path: string): Promise<void> {
   const content = view?.state.doc.toString() ?? ''
   const marks = ((await RunAPI.TestMarks(path, content).catch(() => [])) ?? []) as TestMark[]
   const names = marks.filter((m) => m.kind === 'test').map((m) => m.name)
-  return debugTests(dirOf(path), names, baseOf(path))
+  return debugTests(dirname(path), names, basename(path))
 }
 
 /** Debugs a file with the debugger an extension adds for its language, else debugpy or js-debug (in a trusted folder). */
 export function debugFile(path: string): Promise<void> {
   const root = rootFor(path)
   if (!root) {
-    showToast(`Can't debug ${baseOf(path)}: it isn't inside an open folder. Open its folder, then try again.`)
+    showToast(`Can't debug ${basename(path)}: it isn't inside an open folder. Open its folder, then try again.`)
     return Promise.resolve()
   }
   const builtin = builtinDebugger(path)
   const label = extensionDebuggerFor(path)?.label ?? (builtin ? DEBUGGER_LABELS[builtin] : 'the debugger')
   const run = () =>
-    start(`Debug ${baseOf(path)}`, (id) => DebugAPI.StartFile(id, root, path, launchBreakpoints()), run, `Starting ${baseOf(path)} with ${label}…`)
+    start(`Debug ${basename(path)}`, (id) => DebugAPI.StartFile(id, root, path, launchBreakpoints()), run, `Starting ${basename(path)} with ${label}…`)
   return run()
 }
 

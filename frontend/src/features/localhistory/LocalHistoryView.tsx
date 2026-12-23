@@ -5,6 +5,7 @@ import type { FileVersions } from '../../../bindings/flint/internal/features/loc
 import { errorMessage, Workspace } from '../../api/backend'
 import { TextDiff } from '../../components/editor/TextDiff'
 import type { ContributedTab } from '../../lib/features'
+import { basename } from '../../lib/paths'
 import { fileTabId, useEditor, viewFor } from '../../store/editor'
 import { useSettings } from '../../store/settings'
 import { EventsOn } from '../../wails/runtime'
@@ -75,7 +76,7 @@ export function LocalHistoryView({ tab, active }: { tab: ContributedTab; active:
     }
   }, [path, history, version?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const name = path.split('/').pop()
+  const name = basename(path)
   const shown = texts && texts.id === version?.id ? texts : null
   const restore = () => {
     if (!shown || !version) return

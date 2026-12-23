@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"flint/internal/feature"
 	"flint/internal/git"
 	"flint/internal/redact"
 )
@@ -60,6 +61,7 @@ func (g *GitAPI) inRepo(path string, fn func(context.Context, *git.Repo, string)
 		if err != nil {
 			return err
 		}
+		defer g.app.features.FileWrites(feature.FileWrite{Path: path, What: "save"})()
 		return fn(ctx, r, rel)
 	})
 }

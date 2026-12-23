@@ -4,7 +4,7 @@ import { ICONS, isIconName } from './icons'
 
 describe('icons', () => {
   it('maps every name to a component', () => {
-    assert.equal(Object.keys(ICONS).length, 17)
+    assert.equal(Object.keys(ICONS).length, 18)
     for (const [name, glyph] of Object.entries(ICONS)) {
       // Lucide icons are forwardRef objects (or functions), never undefined.
       assert.ok(typeof glyph === 'function' || (typeof glyph === 'object' && glyph !== null), name)

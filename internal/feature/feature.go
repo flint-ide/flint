@@ -30,6 +30,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"flint/internal/agentsession"
 	"flint/internal/cli"
 	"flint/internal/devcontainer"
 	"flint/internal/github"
@@ -155,6 +156,18 @@ type Instance struct {
 	// used with is gone; it is reported once. It asks Docker, so it must not
 	// be called where a keystroke waits.
 	Container func(ctx context.Context, root string) (*devcontainer.Container, error)
+	// FilesChanged runs when the file watcher saw changes in the workspace
+	// folder root (absolute paths, git's own files left out), whoever made
+	// them; no paths means that some were lost. It must return quickly.
+	FilesChanged func(root string, paths []string)
+	// FileWrites runs just before Flint itself writes, renames or deletes
+	// project files for the user, and the function it returns (which may be
+	// nil) just after, whether that worked or not. Both run in the save, so
+	// they read at most the files named and leave the rest to a goroutine.
+	FileWrites func(files []FileWrite) (done func())
+	// ChatEvent runs for the turns and the tool calls of every agent chat,
+	// in the order of the chat's events; it must return quickly.
+	ChatEvent func(e ChatEvent)
 	// CLI are the feature's commands of the flint command line (package
 	// cli): each calls the functions the feature's bound API calls, and says
 	// whether it reads or acts.
@@ -184,6 +197,34 @@ func (s *Set) Container(ctx context.Context, root string) (*devcontainer.Contain
 		}
 	}
 	return nil, nil
+}
+
+// FileWrite is one project file Flint is about to change for the user
+// (Instance.FileWrites).
+type FileWrite struct {
+	Path string
+	// From is where the file or folder is now, for a rename to Path.
+	From string
+	// What is how: save, create, rename, replace (in files), refactor (a
+	// language server's edits), rollback (to the last commit) or delete.
+	What string
+}
+
+// ChatEvent is something Flint saw an agent chat do (Instance.ChatEvent).
+type ChatEvent struct {
+	// Chat is the chat's session id, Agent the agent's name, Cwd its folder.
+	Chat, Agent, Cwd string
+	// Tasks are the agent tasks the chat works for, a joint group's lead
+	// first; none for a chat in a workspace folder.
+	Tasks []ChatTask
+	// Prompt is, for the start of a turn, the message it answers.
+	Prompt string
+	Event  agentsession.Event
+}
+
+// ChatTask is an agent task of a ChatEvent.
+type ChatTask struct {
+	ID, Title, Branch, Worktree string
 }
 
 // PlannedWorkflow is a workflow run planned for an agent task that does not
@@ -1006,6 +1047,51 @@ func (s *Set) RootsChanged() {
 	for _, p := range s.parts {
 		if p.RootsChanged != nil {
 			p.RootsChanged()
+		}
+	}
+}
+
+// FilesChanged runs the FilesChanged hooks.
+func (s *Set) FilesChanged(root string, paths []string) {
+	if s == nil {
+		return
+	}
+	for _, p := range s.parts {
+		if p.FilesChanged != nil {
+			p.FilesChanged(root, paths)
+		}
+	}
+}
+
+// FileWrites runs the FileWrites hooks; the function it returns runs what
+// they returned.
+func (s *Set) FileWrites(files ...FileWrite) (done func()) {
+	var after []func()
+	if s != nil && len(files) > 0 {
+		for _, p := range s.parts {
+			if p.FileWrites == nil {
+				continue
+			}
+			if fn := p.FileWrites(files); fn != nil {
+				after = append(after, fn)
+			}
+		}
+	}
+	return func() {
+		for _, fn := range after {
+			fn()
+		}
+	}
+}
+
+// ChatEvent runs the ChatEvent hooks.
+func (s *Set) ChatEvent(e ChatEvent) {
+	if s == nil {
+		return
+	}
+	for _, p := range s.parts {
+		if p.ChatEvent != nil {
+			p.ChatEvent(e)
 		}
 	}
 }

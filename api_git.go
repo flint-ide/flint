@@ -148,7 +148,10 @@ func (g *GitAPI) LastCommitMessage(dir string) (string, error) {
 
 // Rollback discards local changes of repo-relative paths.
 func (g *GitAPI) Rollback(dir string, paths []string) error {
-	return do(g, dir, gitTimeout, func(ctx context.Context, r *git.Repo) error { return r.Rollback(ctx, paths) })
+	return do(g, dir, gitTimeout, func(ctx context.Context, r *git.Repo) error {
+		defer g.app.features.FileWrites(fileWrites("rollback", absPaths(r.Root, paths))...)()
+		return r.Rollback(ctx, paths)
+	})
 }
 
 // Branches lists local and remote branches.

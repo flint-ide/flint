@@ -63,6 +63,8 @@ Checkouts and commits you make in a terminal refresh the UI, because Flint watch
 
 **Show History** (file tree context menu, or "Show File History" in the palette) opens the file's commits in a tab, following renames. Select a commit to see its diff below the list, or use **Compare with current**.
 
+For what was never committed, see [Local history](local-history.md).
+
 ## Stash
 
 The Stash button in the Commit panel (or "Stash Changes…" in the palette) saves your changes with a message, optionally including untracked files. The **Stashes** list in the panel shows each stash with a diff of each file, and these actions:

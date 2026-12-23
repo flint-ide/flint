@@ -69,10 +69,12 @@ test flint/internal/feature/featuretest
 skip flint/internal/features/database - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/features/devcontainer - dev containers are not offered on Windows yet; tests drive fake docker scripts written for sh
 skip flint/internal/features/extensions - tests not yet run on Windows (candidates for a later widening)
+skip flint/internal/features/localhistory - tests not yet run on Windows (candidates for a later widening)
 skip flint/internal/features/projects - tests not yet run on Windows (candidates for a later widening)
 test flint/internal/features/todo
 test flint/internal/features/update
 skip flint/internal/features/workflows - newCLIFixture and the fixtures are darwin || linux; the code runs on Windows, its tests move in a later widening
+skip flint/internal/filehistory - tests not yet run on Windows (candidates for a later widening)
 test flint/internal/fuzzy
 skip flint/internal/git - tests drive fake git scripts written for sh
 skip flint/internal/github - tests drive fake gh scripts written for sh

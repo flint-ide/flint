@@ -24,3 +24,8 @@ func OpenRegular(path string) (*os.File, error) {
 func LinkCount(string) (uint32, error) {
 	return 0, errors.New("link counts are not available on this system")
 }
+
+// Lock is not available here.
+func Lock(string) (unlock func(), err error) {
+	return nil, errors.New("file locks are not available on this system")
+}

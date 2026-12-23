@@ -208,3 +208,33 @@ func TestSetChecksWorkflowsAndJoinsFolderProjects(t *testing.T) {
 		t.Errorf("projects %+v", fp)
 	}
 }
+
+func TestFileAndChatHooks(t *testing.T) {
+	var got []string
+	s := &Set{parts: []Instance{
+		{},
+		{
+			FilesChanged: func(root string, paths []string) { got = append(got, root+":"+strings.Join(paths, ",")) },
+			FileWrites: func(files []FileWrite) func() {
+				got = append(got, "before "+files[0].What)
+				return func() { got = append(got, "after") }
+			},
+			ChatEvent: func(e ChatEvent) { got = append(got, "chat "+e.Chat) },
+		},
+		{FileWrites: func([]FileWrite) func() { return nil }},
+	}}
+	s.FilesChanged("/p", []string{"/p/a", "/p/b"})
+	done := s.FileWrites(FileWrite{Path: "/p/a", What: "save"})
+	got = append(got, "write")
+	done()
+	s.FileWrites()()
+	s.ChatEvent(ChatEvent{Chat: "c1"})
+	if want := []string{"/p:/p/a,/p/b", "before save", "write", "after", "chat c1"}; !slices.Equal(got, want) {
+		t.Errorf("hooks ran as %q, want %q", got, want)
+	}
+	// Without features there is nothing to run.
+	var none *Set
+	none.FilesChanged("/p", nil)
+	none.FileWrites(FileWrite{Path: "/p/a"})()
+	none.ChatEvent(ChatEvent{})
+}

@@ -24,7 +24,7 @@ The Files view (`▤` on the activity bar) shows a tree of the open folders.
 
 - Select with click, `⌘`-click and `⇧`-click, or move with the arrow keys.
 - `F2` or `↵` renames the selected item in place.
-- `⌘⌫` moves the selection to the Trash, after a confirmation. Use Finder's **Put Back** to restore it.
+- `⌘⌫` moves the selection to the Trash, after a confirmation. Use Finder's **Put Back** to restore it, or [local history](local-history.md#get-a-deleted-file-back) for a text file.
 
 Right-click an item for the context menu:
 
@@ -36,6 +36,7 @@ Right-click an item for the context menu:
 | Copy Path / Copy Relative Path | Copies the path to the clipboard |
 | Reveal in Finder | Shows the item in Finder |
 | Open in Terminal | Opens a terminal in that folder |
+| Show Local History | The file's [earlier versions](local-history.md); for a folder, its deleted files |
 | Find in Folder | Searches only inside that folder |
 | Add to Agent Chat | Attaches the file to the agent chat |
 | Run Tests / Debug Tests | On test files (Debug Tests for Go) |

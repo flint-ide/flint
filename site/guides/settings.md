@@ -8,7 +8,7 @@ Flint's settings open in a tab. Every change applies immediately, without a rest
 - **flint ▸ Settings…** in the menu bar
 - "Settings…" in the command palette
 
-The tab has these sections: Appearance, Editor, Terminal, Accounts, Agents, Agent Context, Usage, AI in the Editor, Language Servers, File Watching (Linux only), CI, TODO List, Keymap, Updates, Extensions and Import, followed by a page for each installed extension that has settings (for example Docker, Kubernetes or AWS Profiles).
+The tab has these sections: Appearance, Editor, Terminal, Accounts, Agents, Agent Context, Usage, AI in the Editor, Language Servers, File Watching (Linux only), Local History, CI, TODO List, Keymap, Updates, Extensions and Import, followed by a page for each installed extension that has settings (for example Docker, Kubernetes or AWS Profiles).
 
 ## Appearance
 
@@ -101,6 +101,10 @@ A change restarts that language's servers for the open files. Rust and Python se
 ## File Watching
 
 On Linux, the folders the file watcher skips (`watchExclude`), one name per line. macOS watches a whole tree at once and has nothing to set, so the page isn't shown there.
+
+## Local History
+
+Whether Flint keeps [earlier versions of files](local-history.md), for how long, how many and how much, and what is stored now. **Clear…** deletes every version, in all folders.
 
 ## CI
 

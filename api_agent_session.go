@@ -53,6 +53,7 @@ func (a *App) agentEvent(e as.Event) {
 	a.tasks.Observe(e)             // agent tasks follow their chats (tasks_state.go)
 	a.observeChat(e)               // states and output for orchestration, notices (chat_notify.go)
 	a.transcript.Load().observe(e) // flint chat show (chat_transcript.go)
+	a.featureChatEvent(e)          // local history, agent blame (chat_events.go)
 	a.headlessEvent(e)             // the console answers what the chat would (daemon_headless.go)
 }
 

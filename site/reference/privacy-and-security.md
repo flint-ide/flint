@@ -49,7 +49,8 @@ Flint looks for a newer release and can download signed updates on supported mac
 - **`GH_TOKEN` / `GITHUB_TOKEN`** (or `GH_ENTERPRISE_TOKEN` for an Enterprise Server) in Flint's environment is used while no account is signed in and is never stored.
 - **HTTP client** headers and variable values are never written to the log. Responses and cookies stay in memory.
 - **Terminal sessions** are saved with recognized credentials removed from the output.
-- Settings, connections, query history, sessions and the log are readable only by your user.
+- Settings, connections, query history, sessions, local file history and the log are readable only by your user.
+- **Local file history** leaves out files whose names say they hold credentials and files git ignores. A credential in an ordinary source file is in its earlier versions until they expire or you clear them ([Local history](../guides/local-history.md)).
 
 ## Redaction
 

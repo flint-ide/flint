@@ -123,6 +123,15 @@ type undoFile struct {
 	before, after []byte
 }
 
+// Paths are the files Restore puts back.
+func (u *Undo) Paths() []string {
+	out := make([]string, len(u.files))
+	for i, f := range u.files {
+		out[i] = f.path
+	}
+	return out
+}
+
 // errChanged marks a file whose selected lines no longer match.
 var errChanged = errors.New("changed since the search")
 

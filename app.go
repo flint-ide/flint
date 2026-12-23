@@ -132,6 +132,7 @@ type App struct {
 	sessions      *restore.Store
 	usage         *usage.Store // agent usage per day (usage_state.go)
 	usageChats    usageChats
+	chatPrompts   sync.Map         // chat id to the message its next turn answers (chat_events.go)
 	usageAnnounce sync.WaitGroup   // usageSettled runs, for tests to wait for
 	chatSandboxes chatSandboxes    // the confined chats' views (agents_sandbox.go)
 	reopened      reopenedChats    // the conversations resumeChat reopened, one at a time each (chat_open.go)

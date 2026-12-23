@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"flint/internal/feature"
 	"flint/internal/lsp"
 )
 
@@ -292,6 +293,7 @@ func (l *LSPAPI) ApplyToDisk(path string, edits []lsp.TextEdit) error {
 	if _, err := l.app.rootOf(path); err != nil {
 		return err
 	}
+	defer l.app.features.FileWrites(feature.FileWrite{Path: path, What: "refactor"})()
 	return l.app.lsp.ApplyToDisk(path, edits)
 }
 

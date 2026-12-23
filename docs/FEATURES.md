@@ -123,6 +123,17 @@ You can attach more folders to the one open in a window, its workspace (like "At
 
 FSEvents with one recursive subscription per folder. The file tree refreshes and open files reload in place with a minimal diff. If you have unsaved changes, you get a warning.
 
+### Local file history
+
+Earlier versions of the project's files, kept on this computer ([design](design/local-history.md); `internal/filehistory`, `internal/features/localhistory`, `frontend/src/features/localhistory`).
+
+- A version is recorded for Flint's own writes (saves, renames, Replace in Files, refactorings, rollbacks, restores) and for changes the file watcher reports. It says what made it only as far as Flint saw: you, an agent's own edit tool with its chat, else "Changed outside Flint". Before the first change the text comes from `HEAD`, or was read when the folder was opened.
+- **Show Local History** (palette, file tree, editor gutter): the versions on top, the selected one against the file as it is (unsaved edits included) below. **Restore** puts the whole version back, the arrow next to a change only its lines; both are one undo step in the editor and saved, and Restore asks before it replaces unsaved text.
+- **Show Deleted Files** (palette; on a folder in the file tree **Show Local History**): what was deleted in the folder, with its last text and **Restore**, which never writes over a file.
+- Left out: binary, git-ignored and credential-like files, dependency folders, files over the size limit, remote files, and agent tasks' worktrees unless opened as a folder.
+- Limits in **Settings ▸ Local History** (`localHistory`: on, 14 days since a version was replaced, 100 versions per file, 500 MB, files up to 1 MB), with the space used and **Clear…**.
+- The same from a terminal: `flint file history|show|restore|deleted|clear`.
+
 ### Markdown and image preview
 
 - **Markdown**: an Editor / Split / Preview switch on `.md` files (`⇧⌘V`). Rendering happens in Go (goldmark, GFM: tables, task lists, strikethrough, autolinks), live while you type. In Split mode the two halves have the same width (long source lines scroll) and the preview follows the editor: headings line up, and a long section follows line by line (`previewScroll`). Raw HTML and `javascript:` links are dropped. Relative links open files in the editor, external links open in the browser, and relative images load only from open folders.
@@ -590,7 +601,7 @@ Docker / Compose, Kubernetes and AWS Profiles are not part of Flint any more: th
 
 ### Settings
 
-`⌘,` (flint menu ▸ Settings…, or "Settings…" in the palette) opens a settings tab with Appearance, Editor, Terminal, Accounts, Agents, Agent Context, Usage, AI in the Editor, Language Servers, File Watching (Linux only), CI, TODO List, Keymap, Updates, Extensions and Import sections, then a page per installed extension with settings. Every change applies immediately, without a restart, and saves itself (agent settings apply to sessions started afterwards).
+`⌘,` (flint menu ▸ Settings…, or "Settings…" in the palette) opens a settings tab with Appearance, Editor, Terminal, Accounts, Agents, Agent Context, Usage, AI in the Editor, Language Servers, File Watching (Linux only), Local History, CI, TODO List, Keymap, Updates, Extensions and Import sections, then a page per installed extension with settings. Every change applies immediately, without a restart, and saves itself (agent settings apply to sessions started afterwards).
 
 - **Theme**: Dark, Light or System (follows the macOS appearance, `prefers-color-scheme`). Colors are CSS variables in `style.css` (`:root` and `[data-theme="light"]`); terminals have their own palette (`lib/terminalTheme.ts`); Go switches the title bar and window buttons (`NSApp.appearance`). The theme from the last run is applied before the first render (a copy in `localStorage`, and the window appearance set in Go before the window is created), so a light theme never flashes dark.
 - **Editor**: font family, size and line height for all CodeMirror editors (files, diffs, scratchpads); optional save on window focus loss; optional format and organize imports on save, through the file's language server.

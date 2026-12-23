@@ -26,7 +26,7 @@ const REFACTOR = ['editor.rename', 'editor.quickFix', 'editor.format']
 // run.context ("Run Test at Cursor") only makes sense in a test file, i.e. when test.file is available.
 const TESTS = ['run.context', 'test.file', 'debug.testsInFile', 'debug.file']
 const AGENT = ['agent.inlineEdit', 'agent.sendSelection', 'agent.fixFileProblems']
-const GIT = ['git.blame', 'git.closeBlame', 'git.fileHistory']
+const GIT = ['git.blame', 'git.closeBlame', 'git.fileHistory', 'localHistory.show']
 
 export function editorContextMenu(input: EditorMenuInput): DropdownItem[] {
   const commands = (ids: string[]): DropdownItem[] =>

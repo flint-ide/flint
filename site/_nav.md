@@ -32,6 +32,7 @@
 - [Projects](guides/projects.md)
 - [Workflows](guides/workflows.md)
 - [Git and GitHub](guides/git-and-github.md)
+- [Local history](guides/local-history.md)
 - [Run, debug and test](guides/run-debug-test.md)
 - [Dev containers](guides/dev-containers.md)
 - [Databases](guides/databases.md)

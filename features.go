@@ -17,6 +17,7 @@ import (
 	"flint/internal/features/database"
 	"flint/internal/features/devcontainer"
 	"flint/internal/features/extensions"
+	"flint/internal/features/localhistory"
 	"flint/internal/features/projects"
 	"flint/internal/features/todo"
 	"flint/internal/features/update"
@@ -32,6 +33,7 @@ import (
 var features = []feature.Module{
 	database.Module,
 	todo.Module,
+	localhistory.Module,
 	update.Module,
 	extensions.Module,
 	projects.Module,

@@ -19,7 +19,7 @@ Flint must be running: otherwise every command says `flint: Flint is not running
 
 On macOS `flint` is a small script: `flint [folder]` opens a folder as before, and for a command it runs the app's own binary (`flint.app/Contents/MacOS/flint`), which sends the command and exits within milliseconds, without a window or a Dock icon.
 
-A folder whose name is a command word (`workflow`, `run`, `project`, `task`, `help`) opens with a path: `flint ./task`. A command quoted as one argument, `flint "workflow list"`, is not taken for a folder (unless one of that name exists): `flint` says `flint: "workflow list" is one argument: write flint workflow list` and exits with 2.
+A folder whose name is a command word (`workflow`, `run`, `project`, `task`, `chat`, `file`, `help`) opens with a path: `flint ./task`. A command quoted as one argument, `flint "workflow list"`, is not taken for a folder (unless one of that name exists): `flint` says `flint: "workflow list" is one argument: write flint workflow list` and exits with 2.
 
 ## Conventions
 
@@ -210,6 +210,25 @@ The permission questions agents wait on (a step of a run, a chat in a window you
 ```sh
 flint chat questions
 flint chat deny 7c1e0a92 toolu_01
+```
+
+## Files
+
+The versions of [local history](../guides/local-history.md). The file must be in a folder open in Flint.
+
+| Command | | What it does |
+|---|---|---|
+| `flint file history <path>` | reads | Lists the versions of a file, newest first: id, when, size and what made it. A path where no file is any more works too. |
+| `flint file show <path> <version>` | reads | Prints a version. Without `--json` control characters are left out. |
+| `flint file restore <path> <version>` | acts | Writes a version back to disk, also of a deleted file; the text it replaces becomes a version first. An open tab with unsaved edits keeps them and says that the file changed on disk. |
+| `flint file deleted` | reads, folder | Lists the deleted files `file restore` can bring back. |
+| `flint file clear` | your decision | Deletes the local history of every file, after Flint asked you in its own dialog. |
+
+`<version>` is the id `flint file history` prints.
+
+```sh
+flint file history src/cart.go
+flint file show src/cart.go 5f0c21ab > /tmp/cart.go
 ```
 
 ## Dev containers

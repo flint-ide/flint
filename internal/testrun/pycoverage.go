@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"flint/internal/proctree"
 	"flint/internal/runconfig"
 )
 
@@ -169,6 +170,7 @@ func checkPytest(tools Tools, python, root string, cover bool) error {
 	if tools.Command != nil {
 		cmd = tools.Command(ctx, root, python, "-c", pytestCheck)
 	}
+	proctree.NoWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {
 		return fmt.Errorf("%s could not be asked for pytest: %w", python, err)

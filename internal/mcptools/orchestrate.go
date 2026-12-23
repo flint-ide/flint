@@ -172,7 +172,7 @@ func (s *Sources) orchestrationTools(cfg Config) []mcpserver.Tool {
 				`"task":{"type":"string","maxLength":%d,"description":"What the new agent should do; it knows nothing else about your work."},`+
 				`"worktree":{"type":"boolean","description":"Run it in its own git branch and worktree (a task in Flint's Tasks panel), so its changes do not touch yours. Refused while the limit of tasks working at once is reached."},`+
 				`"base":{"type":"string","maxLength":%d,"description":"Local branch the worktree starts from (default: the branch of this folder). Only with worktree."}`+
-				`},"required":["task"],"additionalProperties":false}`, maxAgentName, maxAgentName, maxTaskBytes, maxBaseLen), 2*time.Minute,
+				`},"required":["task"],"additionalProperties":false}`, maxAgentName, maxAgentName, maxTaskBytes, maxBaseLen), mcpserver.MaxCallTimeout, // the worktree may be prepared first
 			func(ctx context.Context, caller, root string, args json.RawMessage) (string, error) {
 				r, err := startRequest(args)
 				if err != nil {

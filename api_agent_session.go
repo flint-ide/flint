@@ -73,6 +73,9 @@ func (c *AgentChatAPI) Agents() []string {
 // the error comes back redacted: an agent that exits at launch quotes its
 // stderr, and this error is shown and logged.
 func (c *AgentChatAPI) Start(agent, cwd string) (as.SessionInfo, error) {
+	if err := c.app.prepareFolder(c.app.ctx, cwd); err != nil {
+		return as.SessionInfo{}, err
+	}
 	ctx, cancel := context.WithTimeout(c.app.ctx, agentStartTimeout)
 	defer cancel()
 	// The UI adds the tab itself when this returns; the "chat:opened" event

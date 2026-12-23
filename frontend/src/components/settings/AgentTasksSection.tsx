@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Switch, Textarea } from '@flint-ide/ui'
 import * as SettingsAPI from '../../../bindings/flint/settingsapi'
 import { useSettings } from '../../store/settings'
-import { MAX_PARALLEL_LIMIT, sensitivePathsProblem, validBranchPrefix, validWorktreeDir, type AgentTaskSettings } from '../../lib/agentTasks'
+import { MAX_PARALLEL_LIMIT, MAX_PREPARE_MINUTES, sensitivePathsProblem, validBranchPrefix, validWorktreeDir, type AgentTaskSettings } from '../../lib/agentTasks'
 import {
   AGENT_SANDBOX_TEXT,
   cacheLine,
@@ -73,6 +73,12 @@ export function AgentTasksSection() {
         hint="A task started beyond this number waits in the queue (its chat is not started and nothing is sent) until a working task finishes, fails or is stopped. 0 means no limit."
       >
         <NumberField value={tasks.maxParallel} min={0} max={MAX_PARALLEL_LIMIT} step={1} onCommit={(maxParallel) => set({ maxParallel: Math.round(maxParallel) })} />
+      </Row>
+      <Row
+        label="Minutes to prepare a worktree"
+        hint="How long the run configuration that prepares agent tasks' worktrees may take before Flint stops it and starts the agent anyway."
+      >
+        <NumberField value={tasks.prepareMinutes} min={1} max={MAX_PREPARE_MINUTES} step={1} onCommit={(prepareMinutes) => set({ prepareMinutes: Math.round(prepareMinutes) })} />
       </Row>
       <Row
         label="Sensitive paths"

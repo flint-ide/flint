@@ -79,6 +79,7 @@ func (a *App) openChatWith(ctx context.Context, r ChatRequest, loaded loadedAgen
 	if err != nil {
 		return as.SessionInfo{}, err
 	}
+	ctx = as.WithEnv(ctx, a.taskEnv(r.Cwd))
 	// An agent task's chat with agentTasks.sandbox on starts confined, or
 	// not at all (agents_sandbox.go).
 	ctx, sb, err := a.confine(ctx, loaded, r.Agent, engine, r.Cwd)

@@ -71,6 +71,9 @@ func (h featureHost) StartStepChat(ctx context.Context, taskID, agent, prompt st
 	if err := a.checkStepFolder("the worktree", task.Worktree); err != nil {
 		return "", err
 	}
+	if err := a.prepareFolder(ctx, task.Worktree); err != nil {
+		return "", err
+	}
 	sctx, cancel := context.WithTimeout(ctx, agentStartTimeout)
 	defer cancel()
 	if opts.Reviewer {
@@ -301,6 +304,9 @@ func (h featureHost) RunConfiguration(ctx context.Context, taskID, name string, 
 	}
 	cfg, err := checkoutConfig(task.Checkout, name)
 	if err != nil {
+		return feature.RunResult{}, err
+	}
+	if err := a.prepareFolder(ctx, task.Worktree); err != nil { // a run whose first step is a script
 		return feature.RunResult{}, err
 	}
 	var confine func(runconfig.Launch) (runconfig.Launch, string, error)

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
-import { attemptLabels, formatChanges, formatTaskUsage, groupRows, groupSummary, stateInfo, taskActions, type TaskView } from '../../lib/agentTasks'
+import { attemptLabels, formatChanges, formatTaskUsage, groupRows, groupSummary, preparationNote, stateInfo, taskActions, type TaskView } from '../../lib/agentTasks'
 import {
   askAgentAboutFile,
   askAgentAboutTask,
@@ -12,6 +12,7 @@ import {
   openTask,
   openTaskDiffByPath,
   openTaskFileDiff,
+  prepareTask,
   readPullRequestText,
   removeTask,
   revealTask,
@@ -147,11 +148,12 @@ function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
   const ci = useTaskCIBadge(t)
   const status = t.stale ? 'worktree gone' : t.merged ? 'merged' : t.state === 'queued' ? '' : formatChanges(changes)
   const usage = formatTaskUsage(t)
+  const preparation = t.stale || t.merged ? null : preparationNote(t)
   const review = t.stale ? '' : reviewLabel(changes, open)
   return (
     <TaskCard
       data-task-id={t.id}
-      tooltip={`${t.prompt}\n\n${t.worktree}`}
+      tooltip={`${t.prompt}\n\n${t.worktree}${t.ports ? `\nPorts ${t.ports} (FLINT_PORT is the first)` : ''}`}
       onOpen={a.diff ? () => toggleChanges(t) : undefined}
       twisty={a.diff ? (open ? 'open' : 'closed') : 'none'}
       status={
@@ -184,6 +186,7 @@ function TaskRow({ t, changes, open, busy, label, heading }: RowProps) {
         },
         t.state === 'failed' && !!t.error && { text: t.error, tone: 'danger' },
         t.state === 'queued' && !!t.blocked && { text: t.blocked, tone: 'danger' },
+        !!preparation && { text: preparation.text, tone: preparation.failed ? 'danger' : undefined },
       ]}
       actions={<TaskActions t={t} open={open} busy={busy} keep={!!label} />}
     >
@@ -416,6 +419,7 @@ function TaskActions({ t, open, busy, keep }: { t: TaskView; open: boolean; busy
       {a.startNow && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void startQueuedNow(t)} title="Start this task now, although the limit of working tasks is reached">Start now</Button>}
       {a.open && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void openTask(t)} title={t.joint && !t.lead ? "Open the group's chat (in the lead task's folder)" : 'Open the folder and the agent chat'}>Open</Button>}
       {a.diff && <Button variant="ghost" size="sm" onClick={() => toggleChanges(t)}>{open ? 'Hide diff' : 'Show diff'}</Button>}
+      {a.prepare && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void prepareTask(t)} title="Run the repository's command that prepares the worktree (.flint/run.json)">{a.prepare}</Button>}
       {a.askAgent && <Button variant="ghost" size="sm" onClick={() => void askAgentAboutTask(t)} title="Put the error in the task's chat for the agent">✦ Ask agent</Button>}
       {a.merge && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void (keep ? keepTask(t, 'merge') : mergeTask(t))} title={`Merge into ${t.base} where it is checked out${keep ? ', then offer to remove the other tasks of the comparison' : ''}`}>{keep ? 'Keep: Merge' : 'Merge'}</Button>}
       {a.pr && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void (keep ? keepTask(t, 'pr') : createTaskPullRequest(t))} title={`Push the branch and create a pull request on GitHub (asks first)${keep ? ', then offer to remove the other tasks of the comparison' : ''}`}>{keep ? 'Keep: PR' : 'Create PR'}</Button>}

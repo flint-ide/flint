@@ -65,6 +65,9 @@ type appState struct {
 	AgentSandboxNotice string `json:"agentSandboxNotice,omitempty"`
 	// AgentTasks are the agent tasks per repository (tasks_state.go).
 	AgentTasks agenttask.Store `json:"agentTasks,omitempty"`
+	// PreparationsAllowed are the commands that prepare agent tasks' worktrees
+	// the user said yes to (preparation.print), the newest last.
+	PreparationsAllowed []string `json:"preparationsAllowed,omitempty"`
 	// Accounts are the signed-in accounts (api_accounts.go): login, avatar,
 	// host and scopes only. Their tokens are in the keyring.
 	Accounts []accounts.Account `json:"accounts,omitempty"`
@@ -138,6 +141,7 @@ type App struct {
 	chatSandboxes chatSandboxes    // the confined chats' views (agents_sandbox.go)
 	reopened      reopenedChats    // the conversations resumeChat reopened, one at a time each (chat_open.go)
 	queue         taskQueue        // slots of agent tasks being started (tasks_queue.go)
+	prepares      prepares         // worktrees being prepared (tasks_prepare.go)
 	files         fuzzy.Index      // quick-open file list of the open folder
 	http          *httpfile.Client // requests of .http files, sent only on demand
 	features      *feature.Set     // the feature modules (features.go)

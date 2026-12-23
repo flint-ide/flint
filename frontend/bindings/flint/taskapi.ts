@@ -149,6 +149,17 @@ export function Overlaps(dir: string): $CancellablePromise<agenttask$0.TaskOverl
 }
 
 /**
+ * Prepare runs the command that prepares the task's worktree, whatever became
+ * of an earlier run, and waits for it: the user's Prepare in the panel or on
+ * the command line. It asks first when the user has not allowed the command.
+ */
+export function Prepare(id: string): $CancellablePromise<$models.TaskView> {
+    return $Call.ByID(725844048, id).then(($result: any) => {
+        return $$createType3($result);
+    });
+}
+
+/**
  * PullRequestText returns the title and the description CreatePullRequest
  * would publish now, for reading them first. It publishes nothing and ends
  * with ctx.

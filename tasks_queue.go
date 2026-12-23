@@ -123,7 +123,7 @@ func (a *App) activeTasks() int {
 	a.queue.startMu.Lock()
 	defer a.queue.startMu.Unlock()
 	for id, since := range a.queue.starting {
-		if time.Since(since) > startGrace && !a.queue.held[id] {
+		if time.Since(since) > startGrace && !a.queue.held[id] && !a.preparing(store, id) {
 			delete(a.queue.starting, id)
 			continue
 		}
@@ -242,6 +242,10 @@ func (a *App) startTaskChat(task agenttask.Task) {
 		prompt = jointPrompt(members)
 	}
 	if a.chatIn(task.Worktree) {
+		return
+	}
+	if err := a.prepareFolder(a.ctx, task.Worktree); err != nil {
+		a.logf("start the chat of task %s: not started: %v", task.ID, err)
 		return
 	}
 	start := a.taskStart(task)

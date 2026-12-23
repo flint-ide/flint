@@ -92,7 +92,19 @@ type TaskView struct {
 	// output tokens; reported cost plus estimates from settings prices).
 	Tokens  int64   `json:"tokens"`
 	CostUSD float64 `json:"costUsd"`
+	// Ports are the task's own ports ("20010-20019"; "" for none), told to
+	// what runs in its worktree (agenttask.Task.Env).
+	Ports string `json:"ports"`
+	// Preparation is where the task stands with the command that prepares its
+	// worktree: agenttask.Prepare…, PrepareRunning, or "" when the repository
+	// has none. The error and the end of the output are those of a failed one.
+	Preparation       string `json:"preparation"`
+	PreparationError  string `json:"preparationError"`
+	PreparationOutput string `json:"preparationOutput"`
 }
+
+// PrepareRunning is TaskView.Preparation while the command runs.
+const PrepareRunning = "running"
 
 // MergeResult tells whether a task was merged or which files conflict.
 type MergeResult struct {
@@ -254,7 +266,13 @@ func (t *TaskAPI) view(ctx context.Context, r *git.Repo, task agenttask.Task) Ta
 		Worktree: task.Worktree, Checkout: task.Checkout, CreatedAt: task.CreatedAt, PullRequest: task.PullRequest,
 		State: live.State, Error: live.Error, Stale: !isDir(task.Worktree), Group: task.Group,
 		Joint: task.Joint, Lead: task.Lead, FlintStarts: flintStarts(task),
-		Session: task.Session, Engine: task.Engine,
+		Session: task.Session, Engine: task.Engine, Ports: task.PortRange(),
+	}
+	if p := task.Preparation; p != nil {
+		v.Preparation, v.PreparationError, v.PreparationOutput = p.State, p.Error, p.Output
+	}
+	if t.app.prepares.running(task.ID) {
+		v.Preparation, v.PreparationError, v.PreparationOutput = PrepareRunning, "", ""
 	}
 	if task.Queued && !agenttask.Busy(live.State) {
 		v.State, v.Error = agenttask.Queued, ""
@@ -334,6 +352,9 @@ type NewTaskGroup struct {
 // of the others only, and the queue starts that one later (tasks_queue.go).
 // When one cannot be created, none is kept.
 func (t *TaskAPI) CreateGroup(req NewTaskGroup) ([]TaskView, error) {
+	if strings.TrimSpace(req.Description) != "" && len(req.Agents) > 0 {
+		t.app.offerPreparation(req.Dir) // the user is here; a task that starts later cannot ask
+	}
 	ctx, cancel := t.ctx(gitRemoteTimeout) // checkout hooks may run
 	defer cancel()
 	made, r, err := t.app.createTasks(ctx, req, true, false)
@@ -429,6 +450,7 @@ func (a *App) createTasksWith(ctx context.Context, req NewTaskGroup, opts create
 		return nil, nil, fmt.Errorf("list worktrees: %v", err)
 	}
 	checkout := wts[0].Path
+	preparation := a.newPreparation(checkout)
 	home, _ := os.UserHomeDir()
 	pathOf := func(branch string) string {
 		return agenttask.WorktreePath(s.AgentTasks.WorktreeDir, home, checkout, branch)
@@ -450,6 +472,7 @@ func (a *App) createTasksWith(ctx context.Context, req NewTaskGroup, opts create
 			Branch: agenttask.BranchName(s.AgentTasks.BranchPrefix, desc, agent, group != ""),
 			Base:   base, BaseCommit: baseCommit, Checkout: cleanFolder(checkout),
 			CreatedAt: time.Now().Unix(), Group: group, Origin: opts.origin, ExpectedPaths: expected,
+			Port: a.taskStore().Ports(portFree), Preparation: preparation,
 			Queued: agenttask.Slots(s.AgentTasks.MaxParallel, a.activeTasks()) == 0,
 		}
 		slot := !task.Queued // its chat starts next: it holds a slot
@@ -777,6 +800,7 @@ func (t *TaskAPI) Remove(id string, opts RemoveOptions) (RemoveResult, error) {
 			_ = a.agents.Stop(s)
 		}
 	}
+	a.prepares.stop(id)
 	a.tasks.Forget(id)
 	a.releaseStart(id)
 	res := RemoveResult{}

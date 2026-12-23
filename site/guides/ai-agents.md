@@ -453,10 +453,36 @@ The actions:
 
 - **Open** shows the task's folder and its chat (a new chat if you closed it).
 - **Show diff** lists the changed files, first [those a person should look at](#what-to-look-at-first); click one for a side-by-side diff against the point where the branch started.
-- **✦ Ask agent** (failed tasks) puts the error into the task's chat draft, so you can add a hint and send it.
+- **✦ Ask agent** (failed tasks, and worktrees that could not be [prepared](#ports-and-preparing-the-worktree)) puts the error into the task's chat draft, so you can add a hint and send it.
 - **Merge** merges the branch into its base, in the checkout where the base is checked out. Flint refuses while the task or that checkout has uncommitted changes, or while the agent is working. When the merge would conflict, nothing is changed: Flint offers to merge the base into the task's branch instead (always with a merge commit) and let an agent resolve the conflicts there, in a terminal (as **Resolve with claude** does); then merge again.
 - **Create PR** pushes the task's branch (whatever the worktree has checked out at the moment) and creates a pull request into its base on GitHub (with your [GitHub account](git-and-github.md#signing-in); a branch pushed to your fork becomes `you:branch`), titled with the task's first line and described by its text and [what Flint recorded](#what-a-pull-request-says). Flint asks first, because it publishes both. **PR ↗** opens it afterwards.
 - **✕** removes the task: it stops the task's chats, closes its folder and deletes the worktree. Uncommitted work, new files, ignored files such as `.env` or build output, and a branch with commits its base doesn't have are deleted only if you confirm; otherwise the branch is kept.
+
+### Ports and preparing the worktree
+
+**Ports.** Each task gets ten ports of its own, so the servers two agents start don't fight over one. Everything Flint runs in the task's worktree (the agent, terminals, run configurations, workflow scripts, tests) gets these variables:
+
+| Variable | Value |
+|---|---|
+| `FLINT_PORT` | The task's first port, for example `20010` |
+| `FLINT_PORT_LAST` | Its last one, `20019` |
+| `FLINT_TASK_ID` | The task's id, 16 letters and digits: use it to name a database or a container |
+
+Make your project read them, for example `"dev": "vite --port ${FLINT_PORT:-5173}"`. The ports stay the task's until you remove it, also after a restart. Nothing listened on them when the task was made; Flint can't stop another program from taking one later. The tooltip of the task's row and `flint task show` name them. An agent confined to an [allowlist of hosts](#the-sandbox-for-agent-tasks) has a network of its own, so you can't open its server in your browser: run it yourself from the worktree's folder.
+
+**Preparing the worktree.** A new worktree has the files of a commit and nothing else. To have something done there before the agent starts (install the dependencies, copy an example configuration, create a database), tick **Prepares agent tasks' worktrees** in a [run configuration](run-debug-test.md#run-configurations), or set `preparesWorktree` in `.flint/run.json`:
+
+```json
+{ "id": "setup", "name": "Set up", "type": "command", "command": "npm ci && cp config.example.json config.json", "preparesWorktree": true }
+```
+
+- When you start a task, Flint shows the command and asks. It remembers a yes until the command changes. If you say no, the task starts without it, and **Prepare…** in its row runs it later.
+- It runs once per task, just before the agent starts, in a tab of the run panel. When agent tasks run in [the sandbox](#the-sandbox-for-agent-tasks), so does the command.
+- If it fails, or takes longer than 10 minutes ([`prepareMinutes`](../reference/settings.md#agenttasks)), the agent starts anyway and the row says what went wrong. **Prepare again** repeats it, and **✦ Ask agent** puts the end of its output in the chat's draft.
+- Tasks that start without you (a schedule, a project item, another agent) never ask. The command runs for them only if you allowed it before.
+- It never runs in [Restricted Mode](restricted-mode.md). The command is read from your checkout, so an agent can't change it from its worktree.
+
+Flint never copies `.env` files or other secrets into a worktree by itself. On the command line, `flint task prepare <task>` runs the command.
 
 ### What to look at first
 

@@ -409,6 +409,16 @@ async function withBusy<T>(t: TaskView, fn: () => Promise<T>): Promise<T | undef
   }
 }
 
+/** Runs the repository's command that prepares the task's worktree (Go asks first unless the user allowed it). */
+export async function prepareTask(t: TaskView): Promise<void> {
+  try {
+    await TaskAPI.Prepare(t.id) // the row shows how it goes, and a failure
+  } catch (err) {
+    const message = errorMessage(err)
+    if (!message.includes('cancelled')) showToast(message, 'error')
+  }
+}
+
 /** Merges the task into its base checkout; on conflicts offers the agent hand-off. True when it was merged. */
 export async function mergeTask(t: TaskView): Promise<boolean> {
   if (!(await confirmAction(`Merge ${t.branch} (${t.ahead} commit(s)) into ${t.base}?`, 'Merge'))) return false

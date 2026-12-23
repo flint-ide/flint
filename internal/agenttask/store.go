@@ -81,6 +81,13 @@ type Task struct {
 	// it runs git there (git.Guard). Set only by Go.
 	Sandboxed bool   `json:"sandboxed,omitempty"`
 	GitCommon string `json:"gitCommon,omitempty"`
+	// Port is the first of the PortCount ports that are the task's own for as
+	// long as it exists (ports.go). 0 in state files written before them, and
+	// when none were free.
+	Port int `json:"port,omitempty"`
+	// Preparation is where the task stands with the repository's command that
+	// prepares a worktree (tasks_prepare.go); nil when there is none.
+	Preparation *Preparation `json:"preparation,omitempty"`
 	// ExpectedPaths are globs (relative to the worktree, a profile scope's
 	// syntax: CheckExpected) of where the user expects the agent to work.
 	// A review aid only: the task's changes outside them are marked in its
@@ -98,6 +105,26 @@ type Task struct {
 	// in state files written before marks; removed with the task.
 	Reviewed map[string]string `json:"reviewed,omitempty"`
 }
+
+// Preparation is the repository's command that prepares the task's worktree
+// before its agent starts: a run configuration with preparesWorktree.
+type Preparation struct {
+	State string `json:"state"`
+	// Error is why it failed, and Output the end of what it printed then
+	// (redacted, bounded by the caller).
+	Error  string `json:"error,omitempty"`
+	Output string `json:"output,omitempty"`
+}
+
+// The states of a Preparation.
+const (
+	// PrepareAsks: the user has not allowed the command, so it does not run.
+	PrepareAsks = "asks"
+	// PreparePending: it runs before the task's first chat starts.
+	PreparePending = "pending"
+	PrepareDone    = "done"
+	PrepareFailed  = "failed"
+)
 
 // MaxOrigin bounds Task.Origin (bytes).
 const MaxOrigin = 8 << 10

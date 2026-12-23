@@ -141,7 +141,9 @@ func runLSP() {
 		}
 		switch m.Method {
 		case "initialize":
-			reply(m.ID, map[string]any{"capabilities": map[string]any{"documentFormattingProvider": true}})
+			reply(m.ID, map[string]any{"capabilities": map[string]any{
+				"definitionProvider": true, "referencesProvider": true, "documentFormattingProvider": true,
+			}})
 		case "shutdown":
 			reply(m.ID, nil)
 		case "exit":

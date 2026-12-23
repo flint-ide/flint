@@ -836,6 +836,104 @@ kbd:where(:not([data-slot], [data-slot] *), .modal :not([data-slot], .modal [dat
   -webkit-user-select: text;
 }
 
+/* Where the cursor is (components/editor/Breadcrumbs.tsx): one quiet line that never wraps.
+   In a narrow editor the outer parts give way first, the innermost last. */
+.breadcrumbs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 6px;
+  overflow: hidden;
+  background: var(--bg-editor);
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+.crumb {
+  flex: 0 4 auto;
+  min-width: 28px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 5px;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.crumb-file {
+  flex-shrink: 20;
+}
+.crumb:last-child {
+  flex-shrink: 0.001; /* only once the others are as small as they get */
+}
+button.crumb:hover,
+button.crumb[data-open='true'] {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+.crumb:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.crumb-separator {
+  flex: none;
+  color: var(--fg-faint);
+}
+
+/* CodeMirror's dotted focus line would be drawn between the breadcrumbs and the text; the cursor shows the focus. */
+.breadcrumbs ~ * .cm-focused {
+  outline: none;
+}
+
+/* The first lines of the function and types being scrolled through (lib/stickyHeaders.ts).
+   A box without a size that sticks to the scroller's corner, so nothing in the text moves
+   and the wheel still scrolls over it; above the gutters, under the find bar. */
+.cm-sticky {
+  position: sticky;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  z-index: 250;
+}
+.cm-sticky-lines {
+  position: relative;
+}
+.cm-sticky-line {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  overflow: hidden;
+  background: var(--bg-editor);
+  cursor: pointer;
+}
+.cm-sticky-last {
+  box-shadow: 0 1px 0 var(--border);
+}
+.cm-sticky-line:hover {
+  background: var(--bg-raised);
+}
+.cm-sticky-number {
+  position: absolute;
+  left: 0;
+  box-sizing: border-box;
+  padding-right: 3px; /* as CodeMirror's own line numbers */
+  text-align: right;
+  color: var(--fg-faint);
+}
+.cm-sticky-clip {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+}
+.cm-sticky-text {
+  white-space: pre;
+}
+
 /* ---------- query console ---------- */
 
 .query-panel,

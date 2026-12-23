@@ -50,6 +50,10 @@ export interface EditorSettings extends FontSettings {
   semanticHighlighting: boolean
   /** The language server's code lenses after a line (run go generate, 3 references). */
   codeLens: boolean
+  /** The type and function around the cursor, in a line above a file. */
+  breadcrumbs: boolean
+  /** Keep the first lines of the function and types around the top of the editor in view. */
+  stickyHeaders: boolean
 }
 
 /** A palette laid over the dark or light one (Theme "custom"), e.g. imported from VS Code. */
@@ -137,7 +141,7 @@ export type AppSettings = CoreSettings & FeatureSettings
 export const DEFAULT_SETTINGS: CoreSettings = Object.freeze({
   version: 1,
   theme: 'dark',
-  editor: Object.freeze({ fontFamily: `'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace`, fontSize: 13, lineHeight: 1.55, vimMode: false, formatOnSave: false, organizeImportsOnSave: false, inlayHints: false, semanticHighlighting: true, codeLens: true }),
+  editor: Object.freeze({ fontFamily: `'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace`, fontSize: 13, lineHeight: 1.55, vimMode: false, formatOnSave: false, organizeImportsOnSave: false, inlayHints: false, semanticHighlighting: true, codeLens: true, breadcrumbs: true, stickyHeaders: true }),
   terminal: Object.freeze({ fontFamily: `"JetBrains Mono", "SF Mono", Menlo, monospace`, fontSize: 13, lineHeight: 1.2, shell: '', shellArgs: [] as string[] }),
   customTheme: Object.freeze({
     name: '', base: 'dark', colors: Object.freeze({}) as Record<string, string>, terminal: Object.freeze({}) as Record<string, string>, source: '',
@@ -298,6 +302,8 @@ function coerceCore(v: Record<string, unknown>): CoreSettings {
       semanticHighlighting:
         isObject(v.editor) && typeof v.editor.semanticHighlighting === 'boolean' ? v.editor.semanticHighlighting : d.editor.semanticHighlighting,
       codeLens: isObject(v.editor) && typeof v.editor.codeLens === 'boolean' ? v.editor.codeLens : d.editor.codeLens,
+      breadcrumbs: isObject(v.editor) && typeof v.editor.breadcrumbs === 'boolean' ? v.editor.breadcrumbs : d.editor.breadcrumbs,
+      stickyHeaders: isObject(v.editor) && typeof v.editor.stickyHeaders === 'boolean' ? v.editor.stickyHeaders : d.editor.stickyHeaders,
     },
     terminal: coerceTerminal(v.terminal, d.terminal),
     customTheme: coerceCustomTheme(v.customTheme, d.customTheme),

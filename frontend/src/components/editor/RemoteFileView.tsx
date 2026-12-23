@@ -27,6 +27,11 @@ import { RemoteWorkspaceAPI, connectMachine, machineName, useRemote } from '../.
 import { openRemoteDiff } from '../../features/remoteworkspace/diff'
 import { refreshChangesIfShown } from '../../features/remoteworkspace/filesStore'
 import { remoteLspClient, remoteSaved } from '../../features/remoteworkspace/remoteCode'
+import { outlineExtension } from '../../lib/outlineField'
+import { hasTreeOutline } from '../../lib/outlineTree'
+import { stickyHeaders } from '../../lib/stickyHeaders'
+import { crumbTracker } from '../../lib/crumbTracker'
+import { Breadcrumbs } from './Breadcrumbs'
 import { CodeEditor } from './CodeEditor'
 
 // A file of a remote workspace's folder (docs/design/remote-workspaces-files.md). It builds its editor
@@ -118,9 +123,12 @@ export function RemoteFileView({ tab, active }: { tab: RemoteFileTab; active: bo
     () => (uri && tabHas('remote-file', 'remoteBreakpoints') && builtinDebugger(tab.path) ? breakpointGutter(uri, { ...breakpointHooks, menu: breakpointMenu }) : []),
     [uri, tab.path],
   )
+  // Breadcrumbs and sticky headers, from the syntax tree alone.
+  const outlined = hasTreeOutline(tab.path)
+  const crumbs = useMemo(() => crumbTracker(), [])
   const extensions = useMemo(
-    () => [language, breakpoints, lspExt, file?.readOnly ? READ_ONLY : [], crlf ? EditorState.lineSeparator.of('\r\n') : []],
-    [language, breakpoints, lspExt, file?.readOnly, crlf],
+    () => [language, outlined ? [outlineExtension, stickyHeaders, crumbs.extension] : [], breakpoints, lspExt, file?.readOnly ? READ_ONLY : [], crlf ? EditorState.lineSeparator.of('\r\n') : []],
+    [language, outlined, crumbs, breakpoints, lspExt, file?.readOnly, crlf],
   )
 
   // Saves are chained so two writes cannot land out of order. A save always sends the version the
@@ -281,6 +289,7 @@ export function RemoteFileView({ tab, active }: { tab: RemoteFileTab; active: bo
       )}
       {bar?.kind === 'unavailable' && <div className="remote-file-bar warn" role="alert">{unavailableNotice(machine)}: your buffer is kept, and it cannot be saved here.</div>}
       {bar?.kind === 'gone' && <div className="remote-file-bar warn" role="alert">{goneNotice(machine)}: your buffer is kept, and it cannot be saved here.</div>}
+      {outlined && <Breadcrumbs tracker={crumbs} path={tab.path} />}
       <div className="remote-file-editor">
         <CodeEditor fileCommands initialDoc={file.content} language={extensions} keys={keys} reveal={tab.reveal} active={active} onDocChange={onDocChange} onReady={onReady} />
       </div>

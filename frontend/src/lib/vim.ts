@@ -12,6 +12,7 @@ import { EditorView, ViewPlugin } from '@codemirror/view'
 import type { Extension } from '@codemirror/state'
 import { getCommand, isAvailable, runCommand, VIM_EDITOR } from './commands'
 import { vimFileCommands } from './vimFacet'
+import { scrollToTop } from './stickyHeaders'
 import { vimModeLabel, vimStateLabel, type VimModeEvent } from './vimMode'
 
 type ExCM = Parameters<Parameters<typeof Vim.defineEx>[2]>[0]
@@ -41,14 +42,21 @@ function exec(...ids: string[]): (cm: ExCM) => void {
   }
 }
 
-let exDefined = false
-function defineExCommands(): void {
-  if (exDefined) return
-  exDefined = true
+let defined = false
+function defineCommands(): void {
+  if (defined) return
+  defined = true
   Vim.defineEx('write', 'w', exec('editor.save'))
   Vim.defineEx('quit', 'q', exec('editor.closeTab'))
   Vim.defineEx('wq', 'wq', exec('editor.save', 'editor.closeTab'))
   Vim.defineEx('xit', 'x', exec('editor.save', 'editor.closeTab'))
+  // zt, zz and zb scroll as Flint does: the line doesn't end under the sticky headers.
+  Vim.defineAction('scrollToCursor', (cm: ExCM, { position }: { position?: string }) => {
+    const view = cm.cm6
+    const { head } = view.state.selection.main
+    if (position === 'top') scrollToTop(view, head)
+    else view.dispatch({ effects: EditorView.scrollIntoView(head, { y: position === 'bottom' ? 'end' : 'center', yMargin: 0 }) })
+  })
 }
 
 /**
@@ -56,7 +64,7 @@ function defineExCommands(): void {
  * 'INSERT', …) whenever it changes or another editor takes focus.
  */
 export function vimExtension(onMode: (label: string) => void): Extension {
-  defineExCommands()
+  defineCommands()
   const reporter = ViewPlugin.define((view) => {
     const cm = getCM(view)
     const changed = (e: VimModeEvent) => {

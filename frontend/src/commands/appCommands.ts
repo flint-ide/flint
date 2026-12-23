@@ -36,6 +36,7 @@ import { useSettings } from '../store/settings'
 import { useLsp } from '../store/lsp'
 import { openVSCodeImport } from '../store/vscodeImport'
 import { fileManagerName } from '../lib/platform'
+import { stepFunction } from '../lib/outlineField'
 import { useTrailPopup } from '../store/trail'
 
 // Where a global shortcut belongs to the focused widget instead: ⌘B in an editor is
@@ -55,6 +56,13 @@ const hasEditor = () => {
 }
 /** The active tab is a file in an editor (the commands below are its language server's own keys there). */
 const hasLanguageServer = () => activeTab()?.kind === 'file' && hasEditor()
+const step = (by: 1 | -1) => {
+  const view = viewFor(useEditor.getState().activeId ?? '')
+  if (view) stepFunction(view, by)
+}
+/** The innermost breadcrumb of the file in front. */
+const lastCrumb = () => document.querySelector<HTMLElement>('.tab-panel:not([hidden]) button.crumb:last-child')
+
 /** Registers everything below; returns the matching unregister. */
 export function registerAppCommands(): () => void {
   const offStatic = registerCommands(appCommands())
@@ -170,6 +178,18 @@ function appCommands(): Command[] {
     {
       id: 'nav.goToSymbol', title: 'Go to Symbol in Workspace…', category: 'Navigate', keys: 'Mod+Alt+O', keywords: 'class function type lsp',
       when: () => !!ws().root, run: () => useLsp.getState().showWorkspaceSymbols(),
+    },
+    {
+      id: 'nav.nextFunction', title: 'Next Function', category: 'Navigate', keys: 'Alt+PageDown', keysIgnoredIn: IN_TERMINAL, keywords: 'method down symbol',
+      when: hasEditor, run: () => step(1),
+    },
+    {
+      id: 'nav.previousFunction', title: 'Previous Function', category: 'Navigate', keys: 'Alt+PageUp', keysIgnoredIn: IN_TERMINAL, keywords: 'method up symbol',
+      when: hasEditor, run: () => step(-1),
+    },
+    {
+      id: 'nav.breadcrumbs', title: 'Show Breadcrumbs…', category: 'Navigate', keys: 'Alt+Home', keysIgnoredIn: IN_TERMINAL, keywords: 'siblings navigation bar type method',
+      when: () => !!lastCrumb(), run: () => lastCrumb()?.click(),
     },
     {
       id: 'nav.recentFunctions', title: 'Recent Functions…', category: 'Navigate', keys: 'Mod+E', keywords: 'trail history visited methods jump back',

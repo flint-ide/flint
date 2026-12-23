@@ -180,6 +180,13 @@ function EditorSection() {
       <Row label="Organize imports on save" hint="The language server sorts the file's imports, adds missing ones and removes unused ones before each save, where it offers that.">
         <Switch checked={editor.organizeImportsOnSave} onCheckedChange={(checked) => update({ editor: { ...editor, organizeImportsOnSave: checked } })} />
       </Row>
+      <h3>Finding your way</h3>
+      <Row label="Breadcrumbs" hint="The type and function the cursor is in, in a line above the file. Click one to go to another next to it.">
+        <Switch checked={editor.breadcrumbs} onCheckedChange={(checked) => update({ editor: { ...editor, breadcrumbs: checked } })} />
+      </Row>
+      <Row label="Sticky headers" hint="While you scroll through a long function or type, its first line stays at the top. Click it to go there.">
+        <Switch checked={editor.stickyHeaders} onCheckedChange={(checked) => update({ editor: { ...editor, stickyHeaders: checked } })} />
+      </Row>
       <h3>In the text</h3>
       <Row label="Semantic highlighting" hint="The language server refines the syntax colors: a type, a function or a package is colored as one wherever it is used.">
         <Switch checked={editor.semanticHighlighting} onCheckedChange={(checked) => update({ editor: { ...editor, semanticHighlighting: checked } })} />

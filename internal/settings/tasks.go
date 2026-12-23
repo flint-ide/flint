@@ -74,6 +74,10 @@ type AgentTasks struct {
 	// first (internal/risk): globs relative to the worktree, as an agent's
 	// scope. One with "!" in front takes a path out, built-in ones included.
 	SensitivePaths []string `json:"sensitivePaths"`
+	// PullRequestEvidence adds what Flint recorded about a task (criteria,
+	// results, tests, files to look at) to the description of the pull
+	// request Create PR makes.
+	PullRequestEvidence bool `json:"pullRequestEvidence"`
 }
 
 // MaxSensitivePaths bounds AgentTasks.SensitivePaths.
@@ -123,7 +127,7 @@ const (
 )
 
 func defaultAgentTasks() AgentTasks {
-	return AgentTasks{BranchPrefix: defaultBranchPrefix, MaxParallel: defaultMaxParallel, Sandbox: SandboxDefault, SandboxCaches: CachesSeparate, SandboxWorkspaceChats: SandboxOff, SandboxWritable: []string{}, SandboxNetwork: NetworkOpen, SandboxAllowedHosts: []string{}, SensitivePaths: []string{}}
+	return AgentTasks{BranchPrefix: defaultBranchPrefix, MaxParallel: defaultMaxParallel, Sandbox: SandboxDefault, SandboxCaches: CachesSeparate, SandboxWorkspaceChats: SandboxOff, SandboxWritable: []string{}, SandboxNetwork: NetworkOpen, SandboxAllowedHosts: []string{}, SensitivePaths: []string{}, PullRequestEvidence: true}
 }
 
 // prefixChars are the characters a prefix may use; git allows more, but these

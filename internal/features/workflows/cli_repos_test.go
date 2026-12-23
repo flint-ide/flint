@@ -70,6 +70,13 @@ func TestCLIRunAcrossRepositories(t *testing.T) {
 	if _, errs, code := f.flint("", "run", "pr", single.ID); code != 1 || !strings.Contains(errs, "one repository") {
 		t.Errorf("run pr of a single run = %d %q", code, errs)
 	}
+	if _, errs, code := f.flint("", "run", "pr", single.ID, "--preview"); code != 1 || !strings.Contains(errs, "one repository") {
+		t.Errorf("run pr --preview of a single run = %d %q", code, errs)
+	}
+	stored, _ := f.e.get(v.ID)
+	if out, _, code := f.flint("", "run", "pr", v.ID, "--preview"); code != 0 || !strings.Contains(out, "==> web <==\n"+stored.Title+"\n\ndescription of "+stored.Repos[1].Task+"\n") {
+		t.Errorf("run pr --preview = %d\n%s", code, out)
+	}
 	f.e.change(v.ID, func(r Run) (Run, error) { return r.Stop("test", f.clock.Load()) })
 	r, _ := f.e.get(v.ID)
 	f.h.SetPullRequests([]feature.PullRequestResult{{Task: r.Repos[0].Task, URL: "https://github.com/acme/api/pull/3"}, {Task: r.Repos[1].Task, Error: "push rejected"}}, nil)

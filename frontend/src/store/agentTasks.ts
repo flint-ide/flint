@@ -43,6 +43,7 @@ export type TaskChanges = main.TaskChanges
 export type TaskComparison = main.TaskComparison
 export type FileComparison = main.FileComparison
 export type TaskFileDiff = main.TaskFileDiff
+export type PullRequestText = main.PullRequestText
 
 /** The comparison of a group of tasks that is open (components/tasks/CompareView.tsx). */
 export interface CompareState {
@@ -435,6 +436,16 @@ async function resolveInTask(t: TaskView): Promise<void> {
   }
   await showFolder(t.worktree)
   await resolveConflictsWithAgent(t.worktree, 'merging', files)
+}
+
+/** What Create PR would publish for t now; null when that could not be read (a toast says why). */
+export async function readPullRequestText(t: TaskView): Promise<PullRequestText | null> {
+  try {
+    return await TaskAPI.PullRequestText(t.id)
+  } catch (err) {
+    showToast(errorMessage(err), 'error')
+    return null
+  }
 }
 
 /** Pushes the branch and opens a pull request (Go asks for confirmation first). True when it was created. */

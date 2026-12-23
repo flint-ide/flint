@@ -248,3 +248,16 @@ func TestSensitivePathsNormalize(t *testing.T) {
 		t.Errorf("got %q, want %q", s.AgentTasks.SensitivePaths, want)
 	}
 }
+
+// The part of a pull request's description is on until the user takes it out.
+func TestPullRequestEvidenceDefault(t *testing.T) {
+	for raw, want := range map[string]bool{`{}`: true, `{"agentTasks":{"branchPrefix":"me/"}}`: true, `{"agentTasks":{"pullRequestEvidence":false}}`: false} {
+		s, err := decode([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.AgentTasks.PullRequestEvidence != want {
+			t.Errorf("%s: %v", raw, s.AgentTasks.PullRequestEvidence)
+		}
+	}
+}

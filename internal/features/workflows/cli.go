@@ -186,8 +186,12 @@ func (a *API) cliCommands() []cli.Command {
 		steer(act("run stop", "Stop the run and its running step; the agent task stays", "", a.Stop)),
 		{
 			Path: "run pr", Summary: "Create one pull request per repository of a run across several, each linking the others", Kind: cli.Acts, Args: runArg,
-			Help: "Only repositories whose branch has commits beyond its base and no pull request yet get one. Flint asks you in its own dialog first.",
-			Run: func(_ context.Context, c *cli.Call) (cli.Result, error) {
+			Flags: []cli.Flag{{Name: "preview", Usage: "print the title and the descriptions instead, and publish nothing"}},
+			Help:  "Only repositories whose branch has commits beyond its base and no pull request yet get one. Flint asks you in its own dialog first.",
+			Run: func(ctx context.Context, c *cli.Call) (cli.Result, error) {
+				if c.Bool("preview") {
+					return a.cliPullRequestTexts(ctx, c.Arg(0))
+				}
 				results, err := a.CreatePullRequests(c.Arg(0))
 				if err != nil {
 					return cli.Result{}, err

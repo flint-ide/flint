@@ -4179,7 +4179,7 @@ button.keymap-chord:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  padding: 0 8px 0 28px;
+  padding: 0 8px 0 20px;
 }
 .order-line > [data-slot='button'] {
   color: var(--fg-muted);
@@ -4707,6 +4707,24 @@ button.wf-node:focus-visible {
   flex: 1;
   min-height: 0;
   gap: 12px;
+}
+/* The description a pull request would get: its Markdown, which scrolls. */
+.modal.pr-text {
+  width: min(760px, 94vw);
+  gap: 10px;
+}
+.pr-text pre {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 10px 12px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-editor);
+  font: 12px/1.6 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .wf-dialog-body {
   display: flex;

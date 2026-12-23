@@ -85,8 +85,8 @@ export function CreateGroup(req: $models.NewTaskGroup): $CancellablePromise<$mod
 
 /**
  * CreatePullRequest pushes the task's branch and opens a pull request into
- * its base through the GitHub API, after the user confirmed in a native dialog (it
- * publishes the branch and the description). It returns the URL.
+ * its base through the GitHub API, after the user confirmed in a native dialog
+ * (it publishes the branch and the description). It returns the URL.
  */
 export function CreatePullRequest(id: string): $CancellablePromise<string> {
     return $Call.ByID(299220719, id);
@@ -149,13 +149,24 @@ export function Overlaps(dir: string): $CancellablePromise<agenttask$0.TaskOverl
 }
 
 /**
+ * PullRequestText returns the title and the description CreatePullRequest
+ * would publish now, for reading them first. It publishes nothing and ends
+ * with ctx.
+ */
+export function PullRequestText(id: string): $CancellablePromise<$models.PullRequestText> {
+    return $Call.ByID(967293096, id).then(($result: any) => {
+        return $$createType9($result);
+    });
+}
+
+/**
  * Remove stops the task's chats, deletes its worktree and forgets it. The
  * branch goes too when base has all of its commits, or when the user said
  * so; uncommitted work is only deleted when the user said so.
  */
 export function Remove(id: string, opts: $models.RemoveOptions): $CancellablePromise<$models.RemoveResult> {
     return $Call.ByID(1802742321, id, opts).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType10($result);
     });
 }
 
@@ -164,7 +175,7 @@ export function Remove(id: string, opts: $models.RemoveOptions): $CancellablePro
  */
 export function RemoveCheck(id: string): $CancellablePromise<$models.RemoveInfo> {
     return $Call.ByID(1339110611, id).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType11($result);
     });
 }
 
@@ -187,7 +198,7 @@ export function RemoveCheck(id: string): $CancellablePromise<$models.RemoveInfo>
  */
 export function RevertFile(id: string, path: string): $CancellablePromise<$models.RevertResult> {
     return $Call.ByID(3517854017, id, path).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType12($result);
     });
 }
 
@@ -199,7 +210,7 @@ export function RevertFile(id: string, path: string): $CancellablePromise<$model
  */
 export function ReviewOrder(id: string): $CancellablePromise<risk$0.File[]> {
     return $Call.ByID(1826072911, id).then(($result: any) => {
-        return $$createType13($result);
+        return $$createType14($result);
     });
 }
 
@@ -258,7 +269,7 @@ export function StartQueued(): $CancellablePromise<void> {
  */
 export function UpdateFromBase(id: string): $CancellablePromise<string[]> {
     return $Call.ByID(1406706837, id).then(($result: any) => {
-        return $$createType14($result);
+        return $$createType15($result);
     });
 }
 
@@ -272,9 +283,10 @@ const $$createType5 = $models.TaskFileDiff.createFrom;
 const $$createType6 = $models.MergeResult.createFrom;
 const $$createType7 = agenttask$0.TaskOverlaps.createFrom;
 const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = $models.RemoveResult.createFrom;
-const $$createType10 = $models.RemoveInfo.createFrom;
-const $$createType11 = $models.RevertResult.createFrom;
-const $$createType12 = risk$0.File.createFrom;
-const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = $Create.Array($Create.Any);
+const $$createType9 = $models.PullRequestText.createFrom;
+const $$createType10 = $models.RemoveResult.createFrom;
+const $$createType11 = $models.RemoveInfo.createFrom;
+const $$createType12 = $models.RevertResult.createFrom;
+const $$createType13 = risk$0.File.createFrom;
+const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = $Create.Array($Create.Any);

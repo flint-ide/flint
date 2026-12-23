@@ -80,6 +80,12 @@ export function AgentTasksSection() {
       >
         <Lines placeholder="src/billing" problemOf={sensitivePathsProblem} saved={tasks.sensitivePaths} onCommit={(sensitivePaths) => set({ sensitivePaths })} />
       </Row>
+      <Row
+        label="Evidence in pull requests"
+        hint="Create PR adds to the description the acceptance criteria and what shows each one, the workflow's script steps and checks, which changed lines the tests ran, and the files to look at first. Off: only the task's text."
+      >
+        <Switch checked={tasks.pullRequestEvidence} onCheckedChange={(pullRequestEvidence) => set({ pullRequestEvidence })} />
+      </Row>
       <h4>{AGENT_SANDBOX_TEXT.groupLabel}</h4>
       <Row label={AGENT_SANDBOX_TEXT.label} hint={AGENT_SANDBOX_TEXT.hint}>
         <div className="settings-control settings-control-stack">

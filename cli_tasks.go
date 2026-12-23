@@ -133,8 +133,19 @@ func (t *TaskAPI) cliCommands() []cli.Command {
 		{
 			Path: "task pr", Summary: "Push the branch and open a pull request", Kind: cli.Acts, Args: idArg,
 			Agents: cli.AgentAsks, AgentCheck: t.agentTaskCheck,
-			Help: "Flint shows what it will push in its own dialog first; the command waits for your answer.",
-			Run: func(_ context.Context, c *cli.Call) (cli.Result, error) {
+			Flags: []cli.Flag{{Name: "preview", Usage: "print the title and the description instead, and publish nothing"}},
+			Help: "Flint shows what it will push in its own dialog first; the command waits for your answer.\n" +
+				"The description is the task's text and what Flint recorded: the acceptance criteria with the state of each,\n" +
+				"the workflow's script steps and checks, which changed lines the tests ran, and the files to look at first\n" +
+				"(agentTasks.pullRequestEvidence leaves that out).",
+			Run: func(ctx context.Context, c *cli.Call) (cli.Result, error) {
+				if c.Bool("preview") {
+					p, err := t.PullRequestText(ctx, c.Arg(0))
+					if err != nil {
+						return cli.Result{}, err
+					}
+					return cli.Result{Text: p.Title + "\n\n" + p.Body, JSON: p}, nil
+				}
 				url, err := t.CreatePullRequest(c.Arg(0))
 				if err != nil {
 					return cli.Result{}, err

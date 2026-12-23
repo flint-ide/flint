@@ -173,18 +173,11 @@ func (e *engine) readCode(ctx context.Context, r Run, m int, base string) (codeR
 	return e.codeState(ctx, t.Worktree, base, r.scriptFiles(m))
 }
 
-// watchCode reads the code just before a script step runs. The function it
-// returns reads it again when the script has ended and gives the step's
-// state. In a run without criteria nothing asks for it, so nothing is read.
+// watchCode reads the code just before a script step runs or a gate's checks
+// are made. The function it returns reads it again afterwards and gives the
+// state to keep with the result, so that Flint can say at a gate and in a pull
+// request whether the result is still about this code.
 func (e *engine) watchCode(ctx context.Context, r Run, m int) func() *CodeState {
-	if len(r.Criteria) == 0 {
-		return func() *CodeState { return nil }
-	}
-	return e.watchWorktree(ctx, r, m)
-}
-
-// watchWorktree is watchCode for any step and run.
-func (e *engine) watchWorktree(ctx context.Context, r Run, m int) func() *CodeState {
 	before, errBefore := e.readCode(ctx, r, m, "")
 	return func() *CodeState {
 		after, errAfter := e.readCode(ctx, r, m, "")

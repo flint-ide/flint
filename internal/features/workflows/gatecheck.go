@@ -217,7 +217,7 @@ func (e *engine) takeChecks(ctx context.Context, r Run, v *gateVisit, allowed []
 			out[i].Why = err.Error()
 		}
 	} else {
-		code := e.watchWorktree(ctx, r, m)
+		code := e.watchCode(ctx, r, m)
 		if changed := e.makeChecks(ctx, r, plans, out, allowed); len(changed) > 0 {
 			// As after a script step (takeScript), also when the user approved
 			// meanwhile: nothing more runs in this worktree.

@@ -446,6 +446,9 @@ func (r Run) namedCheck(name string) (m, k int) {
 	return -1, -1
 }
 
+// asExpectedBut starts checkState's reason of a check that is out of date.
+const asExpectedBut = "It was as expected, but "
+
 // checkState is what check k of the gate m is worth now, and why. Only
 // a query's line and the last one say checked.
 func (r Run) checkState(m, k int, src sources) (state, why, answer string) {
@@ -467,13 +470,13 @@ func (r Run) checkState(m, k int, src sources) (state, why, answer string) {
 		return EvidenceMissing, "Not as expected: " + res.Why + ".", res.Answer
 	}
 	if stale := staleCode(res.Code, func(base string) (codeRead, error) { return src.code(m, base) }); stale != "" {
-		return EvidenceStale, "It was as expected, but " + stale + ".", res.Answer
+		return EvidenceStale, asExpectedBut + stale + ".", res.Answer
 	}
 	if c.Kind == checkQuery {
 		return EvidenceChecked, c.On + " answered as expected. That is what it holds, not what put it there.", res.Answer
 	}
 	if !res.Served {
-		return EvidenceStale, "It was as expected, but Flint did not start what answered, so it cannot tell which code that runs.", res.Answer
+		return EvidenceStale, asExpectedBut + "Flint did not start what answered, so it cannot tell which code that runs.", res.Answer
 	}
 	return EvidenceChecked, r.Steps[m].Server + " answered as expected on the code as it is now.", res.Answer
 }
@@ -535,9 +538,15 @@ func (r Run) namedStep(ev Evidence) int {
 func namedFile(p string) string { return path.Clean(strings.TrimPrefix(p, "./")) }
 
 // evidence is the criteria of a run that waits at a gate, and the gate's
-// checks. It reads each repository's code once per commit the scripts and
-// the checks ran on.
+// checks.
 func (a *API) evidence(ctx context.Context, r Run) ([]GateEvidence, []GateCheck) {
+	src := a.engine.sources(ctx, r)
+	return evidenceRows(r, src), checkRows(r, src)
+}
+
+// sources reads what the results of r are judged by: each repository's code
+// once per commit the scripts and the checks ran on.
+func (e *engine) sources(ctx context.Context, r Run) sources {
 	type key struct{ task, base string }
 	type result struct {
 		code codeRead
@@ -548,13 +557,12 @@ func (a *API) evidence(ctx context.Context, r Run) ([]GateEvidence, []GateCheck)
 		k := key{r.workTask(m), base}
 		got, ok := reads[k]
 		if !ok {
-			got.code, got.err = a.engine.readCode(ctx, r, m, base)
+			got.code, got.err = e.readCode(ctx, r, m, base)
 			reads[k] = got
 		}
 		return got.code, got.err
 	}
-	src := sources{making: a.engine.checkingNow(r.ID), code: read, tests: func(m int) testsRead { return a.engine.stepTests(r, m) }}
-	return evidenceRows(r, src), checkRows(r, src)
+	return sources{making: e.checkingNow(r.ID), code: read, tests: func(m int) testsRead { return e.stepTests(r, m) }}
 }
 
 // GateCheck is one check of the gate a run waits at.

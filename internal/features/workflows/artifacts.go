@@ -374,9 +374,10 @@ type ArtifactContent struct {
 	Binary bool   `json:"binary"`
 }
 
-// artifact reads the kept copy of path, which step's record in run r
-// lists.
-func (e *engine) artifact(r Run, step, path string) (ArtifactContent, error) {
+// readKept is the kept copy of path, which step's record in run r lists, and
+// where the copy is. A copy that is no longer what the step left is refused:
+// the user may approve on what it shows.
+func (e *engine) readKept(r Run, step, path string) (data []byte, at string, _ error) {
 	i := -1
 	for k, s := range r.Steps {
 		if s.ID == step {
@@ -384,7 +385,7 @@ func (e *engine) artifact(r Run, step, path string) (ArtifactContent, error) {
 		}
 	}
 	if i < 0 {
-		return ArtifactContent{}, fmt.Errorf("the run has no step %q", step)
+		return nil, "", fmt.Errorf("the run has no step %q", step)
 	}
 	n := -1
 	for k, a := range r.Records[i].Artifacts {
@@ -394,19 +395,33 @@ func (e *engine) artifact(r Run, step, path string) (ArtifactContent, error) {
 	}
 	root := e.artifactsRoot()
 	if n < 0 || root == "" {
-		return ArtifactContent{}, errors.New("Flint keeps no copy of that file for this step")
+		return nil, "", errors.New("Flint keeps no copy of that file for this step")
 	}
 	// The record lists the files in the step's order: n is the copy's name.
-	f, err := os.Open(keptPath(root, r.ID, step, n))
+	at = keptPath(root, r.ID, step, n)
+	f, err := os.Open(at)
 	if err != nil {
-		return ArtifactContent{}, errors.New("the kept copy is gone")
+		return nil, "", errors.New("the kept copy is gone")
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, maxArtifactShown+1))
+	left := r.Records[i].Artifacts[n]
+	data, err = io.ReadAll(io.LimitReader(f, left.Size+1))
+	if err != nil {
+		return nil, "", err
+	}
+	if sum := sha256.Sum256(data); hex.EncodeToString(sum[:]) != left.SHA256 {
+		return nil, "", errors.New("the kept copy was changed: it is not what the step left")
+	}
+	return data, at, nil
+}
+
+// artifact is a kept copy as text.
+func (e *engine) artifact(r Run, step, path string) (ArtifactContent, error) {
+	data, _, err := e.readKept(r, step, path)
 	if err != nil {
 		return ArtifactContent{}, err
 	}
-	c := ArtifactContent{Path: path, Size: r.Records[i].Artifacts[n].Size}
+	c := ArtifactContent{Path: path, Size: int64(len(data))}
 	if len(data) > maxArtifactShown {
 		data, c.Cut = data[:maxArtifactShown], true
 		for len(data) > 0 && !utf8.Valid(data) && len(data) > maxArtifactShown-4 {

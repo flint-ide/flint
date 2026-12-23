@@ -1,9 +1,9 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkAgainLabel, evidenceCounts, evidenceState, evidenceTargets, EVIDENCE_STATES, otherChecks, type GateCheckInfo, type GateEvidenceInfo } from './evidence'
+import { checkAgainLabel, evidenceCounts, evidenceState, evidenceTargets, EVIDENCE_STATES, otherChecks, showsAtOnce, type GateCheckInfo, type GateEvidenceInfo } from './evidence'
 
 const row = (over: Partial<GateEvidenceInfo> = {}): GateEvidenceInfo => ({
-  criterion: 1, text: 'It works', state: 'checked', detail: '', claim: '', by: 'Implement', index: 2, task: 't1', check: '', answer: '', ...over,
+  criterion: 1, text: 'It works', state: 'checked', detail: '', claim: '', by: 'Implement', index: 2, task: 't1', step: 'test', path: '', image: false, check: '', answer: '', ...over,
 })
 
 describe('evidence at a gate', () => {
@@ -34,5 +34,10 @@ describe('evidence at a gate', () => {
     assert.equal(checkAgainLabel([check('a')], false), 'Check again')
     assert.equal(checkAgainLabel([check('a'), check('b', true)], false), 'Check again…')
     assert.equal(checkAgainLabel([check('a', true)], true), 'Checking…')
+  })
+
+  it('shows an image at once only when Go checked its size', () => {
+    for (const p of ['a/limit.png', 'B.JPG', 'c.jpeg', 'd.gif']) assert.equal(showsAtOnce(p), true)
+    for (const p of ['a.svg', 'b.webp', 'c.bmp', 'png', 'x.png.svg']) assert.equal(showsAtOnce(p), false)
   })
 })

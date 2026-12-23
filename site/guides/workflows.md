@@ -194,6 +194,12 @@ The first time you start a workflow with a script step in a repository, and you 
 
 A script step is also what Flint checks your [acceptance criteria](#see-the-evidence-for-each-criterion) against. For a question a request can answer, there is a shorter way: the next section.
 
+### See a screenshot at the approval
+
+Let the script step that takes the screenshot leave it: `artifacts: shots/limit.png` ([Ask a step for a file](#ask-a-step-for-a-file)). When an agent names it as evidence for a criterion (`file shots/limit.png`), the picture is in that criterion's row. Click it to see it large, and once more for its actual size.
+
+Flint knows which step made the picture and on which code. Whether it shows what it should is yours to judge. An SVG, WebP or BMP appears after you click **Show**. A file may have up to 1 MiB unless you raise **`workflows.artifactMaxKiB`**.
+
 ### Let Flint ask your server or database
 
 An approval step can name requests from a [`.http` file](http-client.md) that Flint sends itself when the run gets there, and what you expect back:
@@ -292,7 +298,7 @@ on-fail: Implement
 
 When the step would pass, Flint checks each file: it must be in the worktree (not a link, not outside it), not empty, and at most **Settings ▸ Workflows ▸ Largest file a step may leave** (1 MiB by default). A script step that misses one fails like a non-zero exit, so `on-fail` sends the work back with the reason ("the step did not leave reports/junit.xml"). An agent step that misses one waits for you: ask the agent in its chat to write the file and choose **Check again**, or choose **Retry**, whose new chat is told what was missing.
 
-Flint keeps a copy of each file with the run (at most 32 MiB per run, removed with the run). The step's detail in the run tab lists the files with their size: **Show** shows the copy as plain text, **Open in worktree** opens the file as it is now. Later steps are told which files earlier steps left ("PLAN.md (from Plan)"); they read them in the worktree. From the terminal, `flint run artifact <run> --step plan --path PLAN.md` prints the copy.
+Flint keeps a copy of each file with the run (at most 32 MiB per run, removed with the run). The step's detail in the run tab lists the files with their size: **Show** shows the copy, an image as a picture and everything else as plain text, **Open in worktree** opens the file as it is now. Later steps are told which files earlier steps left ("PLAN.md (from Plan)"); they read them in the worktree. From the terminal, `flint run artifact <run> --step plan --path PLAN.md` prints the copy.
 
 ## Run a step only when it is needed
 

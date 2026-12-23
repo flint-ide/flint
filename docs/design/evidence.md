@@ -78,6 +78,16 @@ Flint reads only the unbroken block of such lines directly above the result line
 
 Agent steps are asked, when the run has criteria and a gate comes after them; the prompt then has a section with the numbered criteria, the script steps and their files, and these rules. When several steps report on a criterion, the latest one before the gate counts. The messages Flint sends to a chat that ended without a result line, or that is continued after a restart, repeat the request. A step taken again starts without its old evidence.
 
+## Images
+
+A script step that takes a screenshot leaves it like any other file, `artifacts: shots/limit.png`, and an agent names it with `EVIDENCE 2: file shots/limit.png`. There is no kind of its own, so all of the rules for files hold: the script must have written it, on the code as it is now, and Flint keeps a copy. At the gate the row then shows the image, and its reason ends with "What it shows is yours to judge": Flint knows which step made it and on which code, not that the picture is right.
+
+- The image is small under the row and opens large on a click. An image an agent's step left is shown too, as *claimed by the agent*.
+- What is shown is Flint's copy, compared with the SHA-256 of when the step passed. A copy that was changed is refused; so is its text.
+- An image comes to the page as a data URL for an `<img>`, as in the image tab (`preview.GivenImage`). An SVG there runs no script and loads nothing.
+- The person did not open this file, so more care than in the image tab: a PNG, JPEG or GIF must be one, of at most 50 million pixels, before the page draws it. An SVG, WebP, BMP or ICO, whose size Flint does not read, waits for **Show**.
+- `flint run show` prints the reason; `flint run artifact` says where the copy is.
+
 ## Checks at the gate
 
 A script proves what its author wrote into it. Some things are easier to ask than to script: does the server answer 429, has the migration left orphans? A **check** is such a question, declared in the workflow file on the gate and asked by Flint itself when a run gets there:
@@ -171,7 +181,7 @@ All keys are new and left out when empty, so an old run loads and a run without 
 
 A stored run is checked like the rest of it (`validate.go`): bounds, known kinds, numbers inside the list, evidence on agent steps only, fingerprints on script steps only, and results only for checks the gate declares. The state of a row is never stored.
 
-The code: `criteria.go` (the list), `evidence.go` (the lines, the prompt section, the rows), `codestate.go` (the fingerprint), `checks.go` (the `request` line and what an answer must hold), `gatecheck.go` (making the checks), `internal/httpfile/check.go` (the request, sent once), `gate.go` and `cli_gate.go` (the summary), `frontend/src/features/workflows/evidence.ts` and `GateEvidence.tsx`.
+The code: `criteria.go` (the list), `evidence.go` (the lines, the prompt section, the rows), `codestate.go` (the fingerprint), `checks.go` (the `request` line and what an answer must hold), `gatecheck.go` (making the checks), `internal/httpfile/check.go` (the request, sent once), `internal/preview/preview.go` (`GivenImage`), `gate.go` and `cli_gate.go` (the summary), `frontend/src/features/workflows/evidence.ts` and `GateEvidence.tsx`.
 
 ## Limits worth knowing
 
@@ -185,7 +195,7 @@ The code: `criteria.go` (the list), `evidence.go` (the lines, the prompt section
 
 ## Left out
 
-More than one piece of evidence per criterion; a reviewer that judges whether the evidence fits; screenshots as a kind of their own (a script that writes one as an artifact works today); parameters for a query, and comparing two results; a check on a step other than a gate, and one that stops the run or sends the work back by itself (that is what a script step does); criteria in the front matter or on the project's board; the list in the dialog of `flint run approve`, in the waiting command, in the agents' `get_workflow_runs`, and after the gate was passed.
+More than one piece of evidence per criterion; a reviewer that judges whether the evidence fits; comparing a screenshot with an earlier one; parameters for a query, and comparing two results; a check on a step other than a gate, and one that stops the run or sends the work back by itself (that is what a script step does); criteria in the front matter or on the project's board; the list in the dialog of `flint run approve`, in the waiting command, in the agents' `get_workflow_runs`, and after the gate was passed.
 
 ## The built-in workflows' Test step
 

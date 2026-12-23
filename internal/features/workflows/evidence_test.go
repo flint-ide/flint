@@ -96,6 +96,8 @@ func TestEvidenceRow(t *testing.T) {
 		{"a file a script and an agent declare is the script's", "file", "both.txt", nil, nil, EvidenceChecked, "Unit tests wrote both.txt and passed on the code as it is now.", 2},
 		{"a claim", "claim", "Checked by Flint", nil, nil, EvidenceClaimed, "Flint checked nothing.", 1},
 		{"a reviewer's verdict", "step", "review", nil, nil, EvidenceClaimed, "Review is an agent's step. Flint checked nothing.", 4},
+		{"an image the script wrote", "file", "shot.png", func(r *Run) { r.Steps[2].Artifacts[0], r.Records[2].Artifacts[0].Path = "shot.png", "shot.png" }, nil,
+			EvidenceChecked, "Unit tests wrote shot.png and passed on the code as it is now. What it shows is yours to judge.", 2},
 		{"an agent's file", "file", "PLAN.md", nil, nil, EvidenceClaimed, "PLAN.md was left by Plan, an agent. Flint checked nothing in it.", 0},
 		{"a file that was there before the script", "file", "report.xml", func(r *Run) { r.Records[2].Artifacts[0].Written = false }, nil,
 			EvidenceClaimed, "report.xml was not written by Unit tests: it was there before.", 2},
@@ -142,6 +144,9 @@ func TestEvidenceRow(t *testing.T) {
 			}
 			if g.State != c.state || g.Detail != detail || g.Index != c.index || g.By != "Implement" {
 				t.Errorf("row %+v", g)
+			}
+			if g.Image != (c.text == "shot.png") {
+				t.Errorf("image %v", g.Image)
 			}
 			if (g.Claim != "") != (c.kind == "claim") {
 				t.Errorf("claim %q", g.Claim)

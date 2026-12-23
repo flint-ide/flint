@@ -19,8 +19,9 @@ import { loadTasks, openTask as openAgentTask, showFolder, toggleChanges, useTas
 import { useAgentDefs, loadAgentDefs } from '../../store/agentDefs'
 import type { ScheduleView } from '../../../bindings/flint/internal/features/workflows/models'
 import { evidenceState } from './evidence'
+import { isImage } from '../../lib/previewFiles'
 import type { GateSummaryInfo } from './gate'
-import { chatButton, pullRequestsSummary, sizeText, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, needsYou, workflowForPath, workflowViewKey, workflowViewTitle, type OutputContent, type QuestionInfo, type RepoChangeInfo, type RepoInfo, type MetricsInfo, type RunCostInfo, type RunInfo, type StepInfo, type StepModelInfo, type WorkflowInfo } from './workflows'
+import { chatButton, pullRequestsSummary, sizeText, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, needsYou, workflowForPath, workflowViewKey, workflowViewTitle, type ArtifactShown, type OutputContent, type QuestionInfo, type RepoChangeInfo, type RepoInfo, type MetricsInfo, type RunCostInfo, type RunInfo, type StepInfo, type StepModelInfo, type WorkflowInfo } from './workflows'
 
 export interface Listing {
   workflows: WorkflowInfo[]
@@ -585,8 +586,12 @@ export function followGateSummary(runId: string, onRead: (summary: GateSummaryIn
 export const openWorkflowFile = (path: string): void => useEditor.getState().openFile(path)
 
 /** The copy Flint keeps of a file a step left, as plain text for the step's detail; note says why there is none. */
-export async function readArtifact(runId: string, step: string, path: string): Promise<{ text: string; note: string }> {
+export async function readArtifact(runId: string, step: string, path: string): Promise<ArtifactShown> {
   try {
+    if (isImage(path)) {
+      const img = await API.ArtifactImage(runId, step, path)
+      return { text: '', note: img.tooLarge ? 'This image is too large to show here: open it in the worktree.' : '', image: img.dataUrl }
+    }
     const c = await API.Artifact(runId, step, path)
     if (c.binary) return { text: '', note: `This file is not text (${sizeText(c.size)}): open it in the worktree.` }
     return { text: c.text, note: c.cut ? 'Only the first 1 MiB is shown.' : '' }

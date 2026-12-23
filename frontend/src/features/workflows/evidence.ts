@@ -19,6 +19,10 @@ export interface GateEvidenceInfo {
   /** The step the evidence is in (-1: none), and the task whose changes to read instead. */
   index: number
   task: string
+  /** The file it is, and whether that is an image Flint keeps a copy of. */
+  step: string
+  path: string
+  image: boolean
   /** The gate's check it names ('' none), and the start of what that check got back. */
   check: string
   answer: string
@@ -58,6 +62,12 @@ export function evidenceCounts(rows: Pick<GateEvidenceInfo, 'state'>[]): string 
     .map((c) => `${c.n} ${c.label}`)
     .join(', ')
 }
+
+/**
+ * Whether a row shows its image at once: only the formats whose size Go checks before it hands them out (preview.go,
+ * measured). Another may take a lot to draw, so it waits for a click.
+ */
+export const showsAtOnce = (path: string): boolean => /\.(png|jpe?g|gif)$/i.test(path)
 
 /** The checks no criterion names: those have their rows above. */
 export const otherChecks = (checks: GateCheckInfo[], rows: Pick<GateEvidenceInfo, 'check'>[]): GateCheckInfo[] => checks.filter((c) => !rows.some((r) => r.check === c.id))

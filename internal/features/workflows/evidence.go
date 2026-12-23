@@ -12,6 +12,7 @@ import (
 
 	"flint/internal/agenttask"
 	"flint/internal/cli"
+	"flint/internal/preview"
 	"flint/internal/textsafe"
 )
 
@@ -194,6 +195,8 @@ type GateEvidence struct {
 	Index int    `json:"index"`
 	Step  string `json:"step"`
 	Path  string `json:"path"`
+	// Image: Path is an image Flint keeps a copy of (API.ArtifactImage).
+	Image bool `json:"image"`
 	// Check is the id of the check it names, Answer the start of what that
 	// check got.
 	Check  string `json:"check"`
@@ -248,6 +251,14 @@ func (r Run) reported(n int) (int, Evidence, bool) {
 
 // show makes step m the one the row leads to.
 func (g *GateEvidence) show(r Run, m int) { g.Index, g.Step = m, r.Steps[m].ID }
+
+// file makes g about the file at path, one of rec's, and says which (-1: not
+// one of them).
+func (g *GateEvidence) file(rec Record, path string) int {
+	i := slices.IndexFunc(rec.Artifacts, func(a Artifact) bool { return a.Path == path })
+	g.Path, g.Image = path, i >= 0 && rec.Artifacts[i].Kept && preview.IsImage(path)
+	return i
+}
 
 // judge decides the row of a step or a file an agent named, from what Flint
 // recorded of it. Only its last line says checked.
@@ -307,7 +318,7 @@ func (g *GateEvidence) judge(r Run, ev Evidence, making bool, read func(int, str
 		set(EvidenceMissing, "%s has not run.", title)
 		return
 	case step.Kind != KindScript && ev.Kind == evidenceFile:
-		g.Path = namedFile(ev.Text)
+		g.file(rec, namedFile(ev.Text))
 		set(EvidenceClaimed, "%s was left by %s, an agent. Flint checked nothing in it.", g.Path, title)
 		return
 	case step.Kind != KindScript:
@@ -315,8 +326,7 @@ func (g *GateEvidence) judge(r Run, ev Evidence, making bool, read func(int, str
 		return
 	}
 	if ev.Kind == evidenceFile {
-		g.Path = namedFile(ev.Text)
-		i := slices.IndexFunc(rec.Artifacts, func(a Artifact) bool { return a.Path == g.Path })
+		i := g.file(rec, namedFile(ev.Text))
 		if i < 0 || !rec.Artifacts[i].Written {
 			set(EvidenceClaimed, "%s was not written by %s: it was there before.", g.Path, title)
 			return
@@ -335,7 +345,11 @@ func (g *GateEvidence) judge(r Run, ev Evidence, making bool, read func(int, str
 		in = " in " + repo
 	}
 	if g.Path != "" {
-		set(EvidenceChecked, "%s wrote %s and passed on the code as it is now%s.", title, g.Path, in)
+		look := ""
+		if g.Image {
+			look = " What it shows is yours to judge."
+		}
+		set(EvidenceChecked, "%s wrote %s and passed on the code as it is now%s.%s", title, g.Path, in, look)
 		return
 	}
 	set(EvidenceChecked, "%s passed on the code as it is now%s.", title, in)

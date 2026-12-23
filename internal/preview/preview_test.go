@@ -1,7 +1,12 @@
 package preview
 
 import (
+	"bytes"
+	"encoding/binary"
 	"errors"
+	"hash/crc32"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -103,5 +108,46 @@ func TestRemoteImagesWaitForTheUser(t *testing.T) {
 	}
 	if !strings.Contains(html, `src="img/a.png"`) {
 		t.Errorf("local image lost:\n%s", html)
+	}
+}
+
+func TestGivenImage(t *testing.T) {
+	picture := func(w, h int) []byte {
+		var b bytes.Buffer
+		if err := png.Encode(&b, image.NewGray(image.Rect(0, 0, w, h))); err != nil {
+			t.Fatal(err)
+		}
+		return b.Bytes()
+	}
+	small := picture(3, 2)
+	// The header alone says how large it is: nothing is drawn.
+	huge := bytes.Clone(small)
+	binary.BigEndian.PutUint32(huge[16:], 50_000)
+	binary.BigEndian.PutUint32(huge[20:], 50_000)
+	binary.BigEndian.PutUint32(huge[29:], crc32.ChecksumIEEE(huge[12:29]))
+	for _, c := range []struct {
+		name     string
+		data     []byte
+		mime     string
+		tooLarge bool
+		err      string
+	}{
+		{"shots/a.png", small, "image/png", false, ""},
+		{"a.jpg", small, "image/png", false, ""},
+		{"a.png", huge, "image/png", true, ""},
+		{"a.png", []byte("<html><script>"), "", false, "a.png holds no image"},
+		{"a.svg", []byte("<svg><script>1</script></svg>"), "image/svg+xml", false, ""},
+		{"a.txt", small, "", false, "not an image"},
+	} {
+		img, err := GivenImage(c.name, c.data)
+		if c.err != "" {
+			if err == nil || !strings.Contains(err.Error(), c.err) {
+				t.Errorf("%s: %v", c.name, err)
+			}
+			continue
+		}
+		if err != nil || img.Mime != c.mime || img.TooLarge != c.tooLarge || (img.DataURL == "") != c.tooLarge {
+			t.Errorf("%s: %+v, %v", c.name, img, err)
+		}
 	}
 }

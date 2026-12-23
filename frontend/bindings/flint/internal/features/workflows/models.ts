@@ -147,8 +147,8 @@ export class GateCheck {
     "id": string;
 
     /**
-     * Title is the request's name, Expects what its answer must hold and
-     * File where it is.
+     * Title is the request's or the query's name, Expects what its answer
+     * must hold and File where it is, with a query's connection.
      */
     "title": string;
     "expects": string;
@@ -277,6 +277,11 @@ export class GateEvidence {
     "path": string;
 
     /**
+     * Image: Path is an image Flint keeps a copy of (API.ArtifactImage).
+     */
+    "image": boolean;
+
+    /**
      * Check is the id of the check it names, Answer the start of what that
      * check got.
      */
@@ -316,6 +321,9 @@ export class GateEvidence {
         }
         if (!("path" in $$source)) {
             this["path"] = "";
+        }
+        if (!("image" in $$source)) {
+            this["image"] = false;
         }
         if (!("check" in $$source)) {
             this["check"] = "";

@@ -145,7 +145,7 @@ func (a *API) cliCommands() []cli.Command {
 				case err != nil:
 					return cli.Result{}, err
 				case content.Binary:
-					return cli.Result{}, fmt.Errorf("%s is not text (%d bytes)", content.Path, content.Size)
+					return cli.Result{}, a.notText(c.Arg(0), c.String("step"), content)
 				}
 				res := cli.Result{Text: content.Text, JSON: content}
 				if content.Cut {
@@ -303,6 +303,20 @@ func (a *API) cliShow(_ context.Context, c *cli.Call) (cli.Result, error) {
 		return cli.Result{Text: b.String(), JSON: w}, nil
 	}
 	return cli.Result{}, fmt.Errorf("there is no workflow named %q here", name)
+}
+
+// notText says where the copy of a file is that cannot be printed, such as a
+// screenshot.
+func (a *API) notText(id, step string, c ArtifactContent) error {
+	r, err := a.run(id)
+	if err != nil {
+		return err
+	}
+	_, at, err := a.engine.readKept(r, step, c.Path)
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("%s is not text (%d bytes). Flint's copy: %s", c.Path, c.Size, at)
 }
 
 // gateChecks lists what Flint checks itself at the gates of steps.

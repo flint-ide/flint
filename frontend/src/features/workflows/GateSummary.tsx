@@ -26,7 +26,7 @@ export function GateSummary({ run, active, onStep }: { run: RunInfo; active: boo
       <div className="wf-pane-head">What you are approving</div>
       {error && <p className="wf-prose muted">This summary could not be read: {error}</p>}
       {!error && !summary && <p className="wf-prose muted">Reading the changes…</p>}
-      {summary && <GateEvidence summary={summary} onOpen={open} onCheck={() => void checkGate(run.id)} />}
+      {summary && <GateEvidence runId={run.id} summary={summary} onOpen={open} onCheck={() => void checkGate(run.id)} />}
       {summary && (
         <ul className="wf-gate-lines">
           {gateLines(summary).map((l) => (

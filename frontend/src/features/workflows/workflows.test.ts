@@ -446,12 +446,12 @@ describe('script steps before a run', () => {
     assert.deepEqual(scriptNotice([gate], 'off'), {
       lines: [
         { key: 'ok:0', before: 'Approve runs ', command: 'node server.js', after: ' on the code the agent wrote.' },
-        { key: 'ok:0:0', before: 'At Approve, Flint sends ', command: 'a.http#x expects 200', after: '' },
+        { key: 'ok:0:0', before: 'At Approve, Flint checks ', command: 'a.http#x expects 200', after: '' },
       ],
       sandbox: sandboxText('off'), warn: true,
     })
     assert.deepEqual(scriptNotice([{ ...gate, server: '', command: '' }], 'off'), {
-      lines: [{ key: 'ok:0:0', before: 'At Approve, Flint sends ', command: 'a.http#x expects 200', after: '' }], sandbox: '', warn: false,
+      lines: [{ key: 'ok:0:0', before: 'At Approve, Flint checks ', command: 'a.http#x expects 200', after: '' }], sandbox: '', warn: false,
     })
   })
   it('warns when the sandbox is not on', () => {

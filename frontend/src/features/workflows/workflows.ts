@@ -84,6 +84,13 @@ export interface OutputInfo {
   kept: boolean
 }
 
+/** The kept copy of a file a step left, as the run tab shows it: plain text, or an image as a data URL; the note says why there is neither, or only a part. */
+export interface ArtifactShown {
+  text: string
+  note: string
+  image?: string
+}
+
 /** A kept output as the run tab reads it (API.StepOutput). */
 export interface OutputContent {
   step: string
@@ -830,7 +837,7 @@ export function scriptNotice(steps: readonly Pick<StepInfo, 'id' | 'title' | 'ki
       return { key, before: `${s.title} runs the run configuration “${s.run}” on the code the agent wrote.`, command: '', after: '' }
     })
   const sends = steps.flatMap((s, i) =>
-    (s.checks ?? []).map((c, k): ScriptLine => ({ key: `${s.id}:${i}:${k}`, before: `At ${s.title}, Flint sends `, command: c, after: '' })),
+    (s.checks ?? []).map((c, k): ScriptLine => ({ key: `${s.id}:${i}:${k}`, before: `At ${s.title}, Flint checks `, command: c, after: '' })),
   )
   if (lines.length === 0 && sends.length === 0) return null
   // Without anything that runs, the sandbox has nothing to do with it.

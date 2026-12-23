@@ -17,7 +17,7 @@ export class Image {
     "size": number;
 
     /**
-     * TooLarge: over MaxImageBytes, not sent.
+     * TooLarge: over MaxImageBytes, or too many pixels (GivenImage), not sent.
      */
     "tooLarge": boolean;
 

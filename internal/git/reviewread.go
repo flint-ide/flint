@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"flint/internal/proctree"
 	"flint/internal/redact"
 )
 
@@ -62,7 +63,7 @@ const (
 // reviewOverrides are the configuration overrides of every review read.
 // Command-line configuration wins over every file.
 var reviewOverrides = [][2]string{
-	{"core.hooksPath", "/dev/null"},
+	{"core.hooksPath", noHooks},
 	{"core.fsmonitor", "false"},
 	{"core.untrackedCache", "false"},
 	{"core.pager", "cat"},
@@ -164,6 +165,7 @@ func (r ReviewRepo) git(ctx context.Context, args ...string) (string, bool, erro
 	}
 	full := append([]string{"--no-pager", "--no-optional-locks", "--literal-pathspecs"}, args...)
 	cmd := exec.CommandContext(ctx, gitBinary(), full...)
+	proctree.NoWindow(cmd)
 	cmd.Dir = r.WorkTree
 	cmd.Env = r.reviewEnv()
 	stdout := &capped{max: maxReviewOutput}

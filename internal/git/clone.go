@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"flint/internal/proctree"
 )
 
 // CloneOptions are a clone of a repository whose URL came from elsewhere (a
@@ -38,7 +40,7 @@ const maxCloneMessage = 2000
 
 // Clone runs git clone for a URL Flint does not control: only the given
 // transports (protocol.allow=never otherwise, ext and fd always off), no
-// submodules, no hooks (core.hooksPath=/dev/null, so neither the user's
+// submodules, no hooks (core.hooksPath=noHooks, so neither the user's
 // template hooks nor anything else runs), no fsmonitor, and nothing asked on
 // a terminal (GIT_TERMINAL_PROMPT=0; credentials come from the user's helper
 // or SSH agent). ctx cancels it (git is killed). What git leaves behind on
@@ -64,10 +66,11 @@ func Clone(ctx context.Context, o CloneOptions) error {
 	args = append(args,
 		"-c", "protocol.ext.allow=never",
 		"-c", "protocol.fd.allow=never",
-		"-c", "core.hooksPath=/dev/null",
+		"-c", "core.hooksPath="+noHooks,
 		"-c", "submodule.recurse=false",
 		"clone", "--progress", "--no-recurse-submodules", "--", o.URL, o.Dir)
 	cmd := exec.CommandContext(ctx, gitBinary(), args...)
+	proctree.NoWindow(cmd)
 	cmd.Dir = filepath.Dir(o.Dir)
 	cmd.Env = append(os.Environ(),
 		"GIT_TERMINAL_PROMPT=0",     // no hidden password prompts: fail instead

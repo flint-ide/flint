@@ -13,6 +13,7 @@ import (
 	"unicode/utf16"
 
 	"flint/internal/osfile"
+	"flint/internal/proctree"
 	"flint/internal/shellenv"
 )
 
@@ -248,5 +249,6 @@ func (l Launch) Command(ctx context.Context, env []string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, l.Path, l.Args...)
 	cmd.Env = l.Env(env)
 	setCmdLine(cmd, l.CmdLine)
+	proctree.NoWindow(cmd)
 	return cmd
 }

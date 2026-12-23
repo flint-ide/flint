@@ -112,3 +112,31 @@ func TestLanguageFor(t *testing.T) {
 		t.Errorf("resolveCommand = %v %v", argv, ok)
 	}
 }
+
+func TestFileURIs(t *testing.T) {
+	tests := []struct{ goos, path, uri string }{
+		{"linux", "/src/a b.go", "file:///src/a%20b.go"},
+		{"linux", `/src/a\b.go`, "file:///src/a%5Cb.go"},
+		{"windows", `C:\src\a b.go`, "file:///C:/src/a%20b.go"},
+		{"windows", `C:\src\żółw#1.go`, "file:///C:/src/%C5%BC%C3%B3%C5%82w%231.go"},
+		{"windows", `\\srv\share\a.go`, "file://srv/share/a.go"},
+	}
+	for _, tt := range tests {
+		if got := pathToURI(tt.goos, tt.path); got != tt.uri {
+			t.Errorf("pathToURI(%s, %q) = %q, want %q", tt.goos, tt.path, got, tt.uri)
+		}
+		if got := uriToPath(tt.goos, tt.uri); got != tt.path {
+			t.Errorf("uriToPath(%s, %q) = %q, want %q", tt.goos, tt.uri, got, tt.path)
+		}
+	}
+	for uri, want := range map[string]string{
+		"file:///c%3A/src/a.go":        `C:\src\a.go`, // VS Code's libraries
+		"file://localhost/C:/src/a.go": `C:\src\a.go`,
+		"file:///src/a.go":             "",
+		"https://example.com/a.go":     "",
+	} {
+		if got := uriToPath("windows", uri); got != want {
+			t.Errorf("uriToPath(windows, %q) = %q, want %q", uri, got, want)
+		}
+	}
+}

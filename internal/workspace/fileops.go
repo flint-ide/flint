@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -31,14 +32,16 @@ func requireInside(root, path string) error {
 	if err := requireAbs(path); err != nil {
 		return err
 	}
-	if !Within(root, path) || filepath.Clean(path) == filepath.Clean(root) {
+	if !Within(root, path) || pathcmp.Same(root, path) {
 		return fmt.Errorf("%w: %s", ErrOutsideProject, path)
 	}
 	return nil
 }
 
 // ValidName checks a single file or folder name typed in the tree.
-func ValidName(name string) error {
+func ValidName(name string) error { return validName(runtime.GOOS, name) }
+
+func validName(goos, name string) error {
 	switch {
 	case strings.TrimSpace(name) == "":
 		return errors.New("name is empty")
@@ -46,6 +49,14 @@ func ValidName(name string) error {
 		return fmt.Errorf("%q is not a valid name", name)
 	case strings.ContainsAny(name, "/\x00"):
 		return fmt.Errorf("%q must not contain '/'", name)
+	case goos != "windows":
+		return nil
+	// "\\" is a separator there and "a:b" a hidden stream of the file a; the
+	// system refuses the others with a less helpful message.
+	case strings.ContainsAny(name, `\:*?"<>|`):
+		return fmt.Errorf(`%q must not contain any of \ : * ? " < > |`, name)
+	case pathcmp.DeviceName(name):
+		return fmt.Errorf("%q can't be a file name on Windows: it is reserved, or ends in a dot or a space", name)
 	}
 	return nil
 }
@@ -129,7 +140,8 @@ func Rename(root, path, newName string) (string, error) {
 func TopLevel(paths []string) []string {
 	cleaned := make([]string, 0, len(paths))
 	for _, p := range paths {
-		if c := filepath.Clean(p); !slices.Contains(cleaned, c) {
+		c := filepath.Clean(p)
+		if !slices.ContainsFunc(cleaned, func(other string) bool { return pathcmp.Same(other, c) }) {
 			cleaned = append(cleaned, c)
 		}
 	}

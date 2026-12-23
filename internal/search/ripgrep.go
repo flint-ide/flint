@@ -8,7 +8,10 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"runtime"
 	"strings"
+
+	"flint/internal/proctree"
 )
 
 // rgEvent mirrors the subset of `rg --json` output Flint consumes.
@@ -65,6 +68,7 @@ func runRipgrep(ctx context.Context, rg string, opts Options, b *batcher) (Summa
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, rg, ripgrepArgs(opts)...)
+	proctree.NoWindow(cmd)
 	cmd.Dir = opts.Root
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
@@ -133,7 +137,7 @@ func parseRipgrep(r io.Reader, max int, emit func(Match)) (Summary, error) {
 			for _, sm := range ev.Data.Submatches {
 				spans = append(spans, [2]int{sm.Start, sm.End})
 			}
-			emit(newMatch(strings.TrimPrefix(ev.Data.Path.Text, "./"), ev.Data.LineNumber, text, spans))
+			emit(newMatch(matchPath(runtime.GOOS, ev.Data.Path.Text), ev.Data.LineNumber, text, spans))
 			sum.Matches++
 			if sum.Matches >= max {
 				sum.Truncated = true
@@ -145,6 +149,15 @@ func parseRipgrep(r io.Reader, max int, emit func(Match)) (Summary, error) {
 		return sum, fmt.Errorf("read rg output: %w", err)
 	}
 	return sum, nil
+}
+
+// matchPath is rg's path of a match as Match has it: relative to the root,
+// with "/" (rg writes .\src\a.go on Windows).
+func matchPath(goos, p string) string {
+	if goos == "windows" {
+		p = strings.ReplaceAll(p, `\`, "/")
+	}
+	return strings.TrimPrefix(p, "./")
 }
 
 func splitGlobs(s string) []string {

@@ -19,6 +19,7 @@ import (
 	"flint/internal/acp"
 	as "flint/internal/agentsession"
 	"flint/internal/config"
+	"flint/internal/lsp"
 	"flint/internal/osfile"
 	"flint/internal/shellenv"
 	"flint/internal/workspace"
@@ -208,7 +209,7 @@ func (d *Driver) Prompt(ctx context.Context, sessionID, text string, attachments
 func promptBlocks(text string, attachments []as.Attachment, embed bool) []acp.ContentBlock {
 	blocks := []acp.ContentBlock{acp.TextBlock(text)}
 	for _, a := range attachments {
-		uri := "file://" + a.Path
+		uri := lsp.PathToURI(a.Path)
 		switch {
 		case a.Text == "":
 			blocks = append(blocks, acp.ResourceLinkBlock(uri, a.Path))

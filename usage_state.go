@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	as "flint/internal/agentsession"
+	"flint/internal/pathcmp"
 	"flint/internal/redact"
 	"flint/internal/settings"
 	"flint/internal/usage"
@@ -274,7 +275,7 @@ func (a *App) usageProject(cwd, task string) string {
 	}
 	best := ""
 	for _, root := range a.projectRoots() {
-		if (cwd == root || strings.HasPrefix(cwd, root+"/")) && len(root) > len(best) {
+		if pathcmp.Within(root, cwd) && len(root) > len(best) {
 			best = root
 		}
 	}

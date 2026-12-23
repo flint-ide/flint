@@ -17,6 +17,9 @@ func Isolate(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 }
 
+// NoWindow does nothing: only Windows opens a console window for a child.
+func NoWindow(*exec.Cmd) {}
+
 // Kill force-kills p's process group (SIGKILL); a group that is already gone
 // is not an error, nor is a process that never started.
 func Kill(p *os.Process) error { return signal(p, syscall.SIGKILL) }

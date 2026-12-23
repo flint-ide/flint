@@ -5,6 +5,7 @@ package ripgrep
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sync"
 )
 
@@ -35,6 +36,9 @@ func locate() string {
 		return p
 	}
 	for _, c := range candidates {
+		if !filepath.IsAbs(c) {
+			break // on Windows these are folders of the current drive, where anyone may put a program
+		}
 		if info, err := os.Stat(c); err == nil && !info.IsDir() {
 			return c
 		}

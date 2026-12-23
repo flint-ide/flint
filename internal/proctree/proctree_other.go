@@ -13,6 +13,9 @@ import (
 // Isolate keeps the default.
 func Isolate(*exec.Cmd) {}
 
+// NoWindow does nothing: only Windows opens a console window for a child.
+func NoWindow(*exec.Cmd) {}
+
 // Kill kills p.
 func Kill(p *os.Process) error {
 	if p == nil {

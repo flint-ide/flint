@@ -6,11 +6,14 @@ import (
 )
 
 func TestInstallForPicksThePlatformCommand(t *testing.T) {
-	if got := installFor("darwin", "brew install x", "sudo apt install x"); got != "brew install x" {
+	if got := installFor("darwin", "brew install x", "sudo apt install x", "winget install x"); got != "brew install x" {
 		t.Errorf("darwin: %q", got)
 	}
-	if got := installFor("linux", "brew install x", "sudo apt install x"); got != "sudo apt install x" {
+	if got := installFor("linux", "brew install x", "sudo apt install x", "winget install x"); got != "sudo apt install x" {
 		t.Errorf("linux: %q", got)
+	}
+	if got := installFor("windows", "brew install x", "sudo apt install x", "winget install x"); got != "winget install x" {
+		t.Errorf("windows: %q", got)
 	}
 }
 

@@ -144,6 +144,13 @@ func requireDir(path string) (string, error) {
 	if !info.IsDir() {
 		return "", fmt.Errorf("%s is not a directory", abs)
 	}
+	if runtime.GOOS == "windows" {
+		// c:\src opens C:\Src, but Git, language servers and the watcher name
+		// files as the disk does, and the UI finds them by their path.
+		if onDisk, err := filepath.EvalSymlinks(abs); err == nil && pathcmp.Same(onDisk, abs) {
+			return onDisk, nil
+		}
+	}
 	return abs, nil
 }
 

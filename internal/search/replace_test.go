@@ -3,6 +3,7 @@ package search
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -77,7 +78,7 @@ func TestApplyOnlySelectedLinesKeepingEndingsAndMode(t *testing.T) {
 	if got := readFile(t, path); got != "new one\r\nold two\r\nnew three" {
 		t.Fatalf("content %q", got)
 	}
-	if info, _ := os.Stat(path); info.Mode().Perm() != 0o640 {
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o640 && runtime.GOOS != "windows" { // which has no mode bits
 		t.Fatalf("mode %v", info.Mode().Perm())
 	}
 	if n, skipped := undo.Restore(); n != 1 || len(skipped) != 0 {

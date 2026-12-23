@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"strconv"
 
+	"flint/internal/proctree"
 	"flint/internal/remoteproto"
 	"flint/internal/settings"
 )
@@ -95,7 +96,9 @@ func newCommand(argv []string) (*exec.Cmd, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w (%v)", ErrNoSSH, err)
 	}
-	return exec.Command(path, argv[1:]...), nil
+	cmd := exec.Command(path, argv[1:]...)
+	proctree.NoWindow(cmd)
+	return cmd, nil
 }
 
 // DaemonArgv is the argument vector that reaches the headless daemon of

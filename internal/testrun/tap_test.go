@@ -3,6 +3,7 @@ package testrun
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -133,6 +134,24 @@ func TestTAPParser(t *testing.T) {
 	for _, unwanted := range []string{"TAP version", "# Subtest", "duration_ms", "1..3"} {
 		if strings.Contains(console, unwanted) {
 			t.Errorf("console shows raw TAP %q:\n%s", unwanted, console)
+		}
+	}
+}
+
+func TestStackFrames(t *testing.T) {
+	tests := []struct {
+		goos, src string
+		want      []frame
+	}{
+		{"linux", "at x (file:///p/a.test.js:3:9)\nat /p/b.js:1:2", []frame{{"/p/a.test.js", 3, 9}, {"/p/b.js", 1, 2}}},
+		{"windows", "at x (file:///C:/p/a.test.js:3:9)", []frame{{`C:\p\a.test.js`, 3, 9}}},
+		{"windows", `at Object.<anonymous> (C:\p\a.test.js:3:9)`, []frame{{`C:\p\a.test.js`, 3, 9}}},
+		{"windows", `C:\\p\\a.test.js:12:1`, []frame{{`C:\p\a.test.js`, 12, 1}}},
+		{"windows", "at node:internal/process:3:9", nil},
+	}
+	for _, tt := range tests {
+		if got := stackFrames(tt.goos, tt.src); !slices.Equal(got, tt.want) {
+			t.Errorf("stackFrames(%s, %q) = %v, want %v", tt.goos, tt.src, got, tt.want)
 		}
 	}
 }

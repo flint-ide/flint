@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"flint/internal/extensions/manifest"
+	"flint/internal/proctree"
 )
 
 // DefaultURL is the repository of Flint's own extensions.
@@ -44,7 +45,7 @@ const (
 var ErrUnknown = errors.New("this extension is no longer in the extensions repository. Click Refresh Repository to see what it offers now")
 
 // errGitMissing: Flint reads the repository with git.
-var errGitMissing = errors.New("Flint downloads extensions with git, and git isn't installed. Install it (on macOS, run `xcode-select --install` in Terminal; or `brew install git`), then click Refresh Repository")
+var errGitMissing = errors.New("Flint downloads extensions with git, and git isn't installed. Install it (on macOS, run `xcode-select --install` in Terminal, or `brew install git`; on Windows, `winget install --id Git.Git -e`), then click Refresh Repository")
 
 // Options configure a Catalog.
 type Options struct {
@@ -304,6 +305,7 @@ func (c *Catalog) goBuild(ctx context.Context, dir, name, command string) error 
 	ctx, cancel := context.WithTimeout(ctx, buildTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, goBin, "build", "-trimpath", "-o="+out, ".")
+	proctree.NoWindow(cmd)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	b, err := cmd.CombinedOutput()
@@ -354,17 +356,21 @@ func findGo(name string) (string, error) {
 		return p, nil
 	}
 	for _, p := range []string{"/usr/local/go/bin/go", "/opt/homebrew/bin/go", "/usr/lib/go/bin/go"} {
+		if !filepath.IsAbs(p) {
+			break // on Windows these are folders of the current drive, where anyone may put a program
+		}
 		if info, err := os.Stat(p); err == nil && !info.IsDir() {
 			return p, nil
 		}
 	}
-	return "", fmt.Errorf("%s is a program that Flint builds on your computer with Go, and Go isn't installed. Install Go from https://go.dev/dl (or `brew install go`), then click Install… again", name)
+	return "", fmt.Errorf("%s is a program that Flint builds on your computer with Go, and Go isn't installed. Install Go from https://go.dev/dl (or `brew install go`, on Windows `winget install --id GoLang.Go -e`), then click Install… again", name)
 }
 
 func (c *Catalog) git(ctx context.Context, dir string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", args...)
+	proctree.NoWindow(cmd)
 	cmd.Dir = dir
 	// Never wait for a prompt: credentials come from the user's credential
 	// helper or SSH agent and keys (their own ssh config is kept), or the

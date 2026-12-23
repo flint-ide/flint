@@ -76,3 +76,14 @@ func TestEscapes(t *testing.T) {
 		}
 	}
 }
+
+func TestDeviceName(t *testing.T) {
+	for name, want := range map[string]bool{
+		"nul": true, "CON": true, "com1.txt": true, "LPT9": true, "a.": true, "a ": true,
+		"console": false, "com10": false, "a.txt": false, ".env": false,
+	} {
+		if got := DeviceName(name); got != want {
+			t.Errorf("DeviceName(%q) = %v, want %v", name, got, want)
+		}
+	}
+}

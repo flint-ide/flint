@@ -1,6 +1,6 @@
 # Command line
 
-The `flint` command does everything the Workflows panel, the Projects panel and board, and the Agent Tasks panel do, and answers the permission questions agents wait on, from a terminal or a script. It talks to the Flint that is running for your user and prints the answer; it never opens a window.
+The `flint` command does everything the Workflows panel, the Projects panel and board, and the Agent Tasks panel do, answers the permission questions agents wait on, and asks the language servers about your code, from a terminal or a script. It talks to the Flint that is running for your user and prints the answer; it never opens a window.
 
 ```sh
 flint workflow run bug-fix --task "The export button does nothing on Safari"
@@ -19,7 +19,7 @@ Flint must be running: otherwise every command says `flint: Flint is not running
 
 On macOS `flint` is a small script: `flint [folder]` opens a folder as before, and for a command it runs the app's own binary (`flint.app/Contents/MacOS/flint`), which sends the command and exits within milliseconds, without a window or a Dock icon.
 
-A folder whose name is a command word (`workflow`, `run`, `project`, `task`, `chat`, `file`, `help`) opens with a path: `flint ./task`. A command quoted as one argument, `flint "workflow list"`, is not taken for a folder (unless one of that name exists): `flint` says `flint: "workflow list" is one argument: write flint workflow list` and exits with 2.
+A folder whose name is a command word (`workflow`, `run`, `project`, `task`, `chat`, `file`, `code`, `help`) opens with a path: `flint ./task`. A command quoted as one argument, `flint "workflow list"`, is not taken for a folder (unless one of that name exists): `flint` says `flint: "workflow list" is one argument: write flint workflow list` and exits with 2.
 
 ## Conventions
 
@@ -233,6 +233,31 @@ The versions of [local history](../guides/local-history.md), and blame with the 
 flint file history src/cart.go
 flint file show src/cart.go 5f0c21ab > /tmp/cart.go
 ```
+
+## Code
+
+`flint code` asks the language servers about the code of the current folder, like the editor's Go to Definition, Find Usages and [Find Call Path](../guides/editor-and-navigation.md#language-servers).
+
+| Command | What it does |
+|---|---|
+| `flint code definition <symbol>` | Where it is declared. |
+| `flint code usages <symbol>` | Where it is used, with the function around each place. |
+| `flint code implementations <symbol>` | What implements an interface or its method. |
+| `flint code callers <function>` | Who calls it. |
+| `flint code calls <function>` | What it calls. |
+| `flint code symbols <file or name>` | A file's declarations, or those of the folder whose name contains the text. |
+| `flint code path <from> <to>` | The chains of calls that lead from one function to the other, up to three. |
+
+A symbol is a name (`LoadLCOV`), a type and its member (`CoverageAPI.StartTests`), a file and a name (`api_run.go:StartTests`) or a file and a line (`api_run.go:300`, the function around it). When several fit, Flint lists them and exits with 1.
+
+- `--file <path>`: only the symbol of this name in this file (not for `path`).
+- `--limit <n>`: at most so many lines (default 40, at most 200; not for `path`). A cut answer says how many there are.
+
+`flint code path` exits with 1 when it finds no chain, and says where the calls it knows end. That is no proof that there is none: calls of function values can't be followed.
+
+The folder must be one you trust. For Go and TypeScript Flint starts the language server if none runs, so a first question in a big project takes a while; for other languages, open a file of the language in Flint first. Folders that a sandboxed agent wrote get no answer, because a language server runs outside the sandbox.
+
+To open a folder named `code`, write `flint ./code`.
 
 ## Dev containers
 

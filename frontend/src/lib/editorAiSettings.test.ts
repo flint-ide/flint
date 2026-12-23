@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { coerceCompletions, coerceInlineEdit, DEFAULT_COMPLETIONS, DEFAULT_INLINE_EDIT, validEndpoint, validModel } from './editorAiSettings'
+import { coerceCompletions, coerceInlineEdit, coercePredictions, DEFAULT_COMPLETIONS, DEFAULT_INLINE_EDIT, DEFAULT_PREDICTIONS, validEndpoint, validModel } from './editorAiSettings'
 import { coerceSettings } from './settings'
 
 describe('completion settings', () => {
@@ -17,6 +17,15 @@ describe('completion settings', () => {
     assert.deepEqual(got, { ...DEFAULT_COMPLETIONS, enabled: true, maxTokens: 128 })
     assert.deepEqual(coerceInlineEdit({ contextLines: 0 }), { contextLines: 0 })
     assert.deepEqual(coerceInlineEdit({ contextLines: 9999 }), DEFAULT_INLINE_EDIT)
+  })
+
+  it('are read the same way for predictions', () => {
+    assert.equal(DEFAULT_PREDICTIONS.enabled, false)
+    assert.deepEqual(coerceSettings({}).predictions, DEFAULT_PREDICTIONS)
+    assert.deepEqual(
+      coercePredictions({ enabled: true, provider: 'openai', endpoint: 'http://example.com', model: 'zeta-2', debounceMs: 9, maxTokens: 5 }),
+      { ...DEFAULT_PREDICTIONS, enabled: true, provider: 'openai', model: 'zeta-2' },
+    )
   })
 
   it('allow plain http only to this machine', () => {

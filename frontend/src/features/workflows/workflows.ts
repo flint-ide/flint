@@ -58,6 +58,9 @@ export interface StepInfo {
   modelFrom?: string
   /** The repositories the step works in, by name (empty or absent: all of the run's, or its only one). */
   repos?: string[]
+  /** What Flint checks itself at a gate, as the workflow file writes it, and the run configuration that serves its requests ('' none). */
+  checks?: string[]
+  server?: string
 }
 
 /** The permission question a running step's chat waits on (Go: QuestionView); answered through the chat (AgentChatAPI.Respond). */
@@ -79,6 +82,13 @@ export interface OutputInfo {
   cut: boolean
   /** False when it did not fit the run's 32 MiB. */
   kept: boolean
+}
+
+/** The kept copy of a file a step left, as the run tab shows it: plain text, or an image as a data URL; the note says why there is neither, or only a part. */
+export interface ArtifactShown {
+  text: string
+  note: string
+  image?: string
 }
 
 /** A kept output as the run tab reads it (API.StepOutput). */
@@ -812,22 +822,27 @@ export const UNSANDBOXED_ALLOWED = 'You allowed scripts without a sandbox in thi
 export const consentText = (sandbox: string, allowed: boolean): string => (sandbox !== 'off' && sandbox !== 'unconfined' ? '' : allowed ? UNSANDBOXED_ALLOWED : UNSANDBOXED_ASKS)
 
 /**
- * What the script steps of a workflow run, before the run starts: one line per script step, then the sandbox.
- * null when there is no script step. A command Go could not resolve shows its problem instead; Go decides
+ * What the script steps of a workflow run, before the run starts: one line per script step and per server of a gate, one per
+ * request and query Flint makes at a gate, then the sandbox. null when there is none. A command Go could not resolve shows its problem instead; Go decides
  * whether the run may start.
  */
-export function scriptNotice(steps: readonly Pick<StepInfo, 'id' | 'title' | 'kind' | 'run' | 'command' | 'commandProblem'>[], sandbox: string): ScriptNotice | null {
+export function scriptNotice(steps: readonly Pick<StepInfo, 'id' | 'title' | 'kind' | 'run' | 'command' | 'commandProblem' | 'checks' | 'server'>[], sandbox: string): ScriptNotice | null {
   const lines = steps
-    .map((s, i) => ({ s, i }))
-    .filter(({ s }) => s.kind === 'script')
+    .map((s, i) => ({ s: { ...s, run: s.run || s.server }, i }))
+    .filter(({ s }) => s.run)
     .map(({ s, i }): ScriptLine => {
       const key = `${s.id}:${i}`
       if (s.commandProblem) return { key, before: `${s.title} cannot run: ${s.commandProblem}`, command: '', after: '' }
       if (s.command) return { key, before: `${s.title} runs `, command: s.command, after: ' on the code the agent wrote.' }
       return { key, before: `${s.title} runs the run configuration “${s.run}” on the code the agent wrote.`, command: '', after: '' }
     })
-  if (lines.length === 0) return null
-  return { lines, sandbox: sandboxText(sandbox), warn: sandbox !== 'on' }
+  const sends = steps.flatMap((s, i) =>
+    (s.checks ?? []).map((c, k): ScriptLine => ({ key: `${s.id}:${i}:${k}`, before: `At ${s.title}, Flint checks `, command: c, after: '' })),
+  )
+  if (lines.length === 0 && sends.length === 0) return null
+  // Without anything that runs, the sandbox has nothing to do with it.
+  if (lines.length === 0) return { lines: sends, sandbox: '', warn: false }
+  return { lines: [...lines, ...sends], sandbox: sandboxText(sandbox), warn: sandbox !== 'on' }
 }
 
 // ---- the diagram view of one workflow

@@ -15,7 +15,7 @@ import (
 
 // Request selects tests to run.
 type Request struct {
-	Lang string `json:"lang"` // LangGo | LangJS | LangExt
+	Lang string `json:"lang"` // LangGo | LangJS | LangPy | LangExt
 	// Dirs: Go package directories; JS: a directory inside the package (the
 	// nearest package.json is used).
 	Dirs []string `json:"dirs"`
@@ -23,6 +23,10 @@ type Request struct {
 	File string `json:"file,omitempty"`
 	// Files limits a JavaScript run to several files (rerunning what failed).
 	Files []string `json:"files,omitempty"`
+	// Related are changed source files whose coverage is asked for: jest and
+	// vitest run only the tests that reach them, pytest can't tell and runs
+	// all. Only for runs with coverage.
+	Related []string `json:"related,omitempty"`
 	// Tests limits the run to these tests (Node.Test / Mark.Name).
 	Tests []string `json:"tests,omitempty"`
 }
@@ -33,6 +37,8 @@ const (
 	FormatTAP    = "tap"
 	// FormatJSTool: jest or vitest with Flint's reporter (JSParser).
 	FormatJSTool = "js-tool"
+	// FormatPytest: pytest with Flint's reporter, which writes the same lines.
+	FormatPytest = "pytest"
 	// FormatPlain: an unknown test runner; only the exit code is known.
 	FormatPlain = "plain"
 )
@@ -62,6 +68,8 @@ func (p Plan) NewParser() Parser {
 		return NewTAPParser(p.Root)
 	case FormatJSTool:
 		return NewJSParser(p.Root, p.wanted)
+	case FormatPytest:
+		return newPytestParser(p.Root)
 	}
 	return newPlainParser(p.Title, p.Root)
 }
@@ -85,10 +93,8 @@ func planRun(req Request, debug bool) (Plan, error) {
 	if len(req.Dirs) == 0 {
 		return Plan{}, errors.New("no test directory given")
 	}
-	for _, d := range append(slices.Clone(req.Dirs), req.files()...) {
-		if d != "" && !filepath.IsAbs(d) {
-			return Plan{}, fmt.Errorf("path %q is not absolute", d)
-		}
+	if err := req.checkPaths(); err != nil {
+		return Plan{}, err
 	}
 	switch req.Lang {
 	case LangGo:
@@ -97,6 +103,15 @@ func planRun(req Request, debug bool) (Plan, error) {
 		return planJS(req, debug)
 	}
 	return Plan{}, fmt.Errorf("unknown test language %q", req.Lang)
+}
+
+func (r Request) checkPaths() error {
+	for _, d := range slices.Concat(r.Dirs, r.files(), r.Related) {
+		if d != "" && !filepath.IsAbs(d) {
+			return fmt.Errorf("path %q is not absolute", d)
+		}
+	}
+	return nil
 }
 
 func planGo(req Request) (Plan, error) {
@@ -190,19 +205,15 @@ func goModulePath(gomod string) string {
 	return ""
 }
 
-func planJS(req Request, debug bool) (Plan, error) {
+// jsBase is what every plan of a JavaScript request starts from.
+func jsBase(req Request) (Plan, packageJSON, error) {
 	pkgDir := findUp(req.Dirs[0], "package.json")
 	if pkgDir == "" {
-		return Plan{}, fmt.Errorf("no package.json above %s", req.Dirs[0])
+		return Plan{}, packageJSON{}, fmt.Errorf("no package.json above %s", req.Dirs[0])
 	}
 	pkg, err := readPackageJSON(pkgDir)
 	if err != nil {
-		return Plan{}, err
-	}
-	script := pkg.testScript()
-	var flags []string
-	if len(req.Tests) > 0 {
-		flags = append(flags, "--test-name-pattern="+JSNamePattern(req.Tests))
+		return Plan{}, packageJSON{}, err
 	}
 	title := filepath.Base(pkgDir)
 	switch {
@@ -214,22 +225,38 @@ func planJS(req Request, debug bool) (Plan, error) {
 		title = filepath.Base(req.files()[0])
 	case len(req.Files) > 0:
 		title = fmt.Sprintf("%d test files", len(req.files()))
+	case len(req.Related) == 1:
+		title = "tests related to " + filepath.Base(req.Related[0])
+	case len(req.Related) > 1:
+		title = fmt.Sprintf("tests related to %d changed files", len(req.Related))
 	}
-	plan := Plan{
+	return Plan{
 		Title:  title,
 		Cwd:    pkgDir,
 		Root:   pkgDir,
 		Format: FormatTAP,
 		// Local binaries first, as npm run does.
 		Env: []string{"PATH=" + filepath.Join(pkgDir, "node_modules", ".bin") + string(os.PathListSeparator) + os.Getenv("PATH")},
+	}, pkg, nil
+}
+
+func planJS(req Request, debug bool) (Plan, error) {
+	plan, pkg, err := jsBase(req)
+	if err != nil {
+		return Plan{}, err
+	}
+	script := pkg.testScript()
+	var flags []string
+	if len(req.Tests) > 0 {
+		flags = append(flags, "--test-name-pattern="+JSNamePattern(req.Tests))
 	}
 	files := req.files()
 	first := ""
 	if len(files) > 0 {
 		first = files[0]
 	}
-	if tool, ok := findJSTool(pkgDir, first); ok {
-		if p, ok, err := tool.plan(plan, req, debug); ok || err != nil {
+	if tool, ok := findJSTool(plan.Root, first); ok {
+		if p, ok, err := tool.plan(plan, req, jsRun{Report: !debug, Debug: debug}); ok || err != nil {
 			return p, err
 		}
 	}

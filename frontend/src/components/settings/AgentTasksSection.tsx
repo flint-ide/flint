@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Switch, Textarea } from '@flint-ide/ui'
 import * as SettingsAPI from '../../../bindings/flint/settingsapi'
 import { useSettings } from '../../store/settings'
-import { MAX_PARALLEL_LIMIT, validBranchPrefix, validWorktreeDir, type AgentTaskSettings } from '../../lib/agentTasks'
+import { MAX_PARALLEL_LIMIT, sensitivePathsProblem, validBranchPrefix, validWorktreeDir, type AgentTaskSettings } from '../../lib/agentTasks'
 import {
   AGENT_SANDBOX_TEXT,
   cacheLine,
@@ -74,6 +74,12 @@ export function AgentTasksSection() {
       >
         <NumberField value={tasks.maxParallel} min={0} max={MAX_PARALLEL_LIMIT} step={1} onCommit={(maxParallel) => set({ maxParallel: Math.round(maxParallel) })} />
       </Row>
+      <Row
+        label="Sensitive paths"
+        hint="Shown first when you review a task's changes, besides the ones Flint knows (authentication, cryptography, migrations, CI, dependencies). One per line, relative to the worktree: src/billing (a folder) or *.sql (a name at any depth). Start a line with ! to take a path out."
+      >
+        <Lines placeholder="src/billing" problemOf={sensitivePathsProblem} saved={tasks.sensitivePaths} onCommit={(sensitivePaths) => set({ sensitivePaths })} />
+      </Row>
       <h4>{AGENT_SANDBOX_TEXT.groupLabel}</h4>
       <Row label={AGENT_SANDBOX_TEXT.label} hint={AGENT_SANDBOX_TEXT.hint}>
         <div className="settings-control settings-control-stack">
@@ -113,7 +119,7 @@ export function AgentTasksSection() {
         </div>
       </Row>
       <Row label={AGENT_SANDBOX_TEXT.writableLabel} hint={AGENT_SANDBOX_TEXT.writableHint(MAX_AGENT_WRITABLE)}>
-        <FolderLines disabled={off} saved={tasks.sandboxWritable} onCommit={(sandboxWritable) => set({ sandboxWritable })} />
+        <Lines disabled={off} placeholder="~/.cache/go-build" problemOf={writableFoldersProblem} saved={tasks.sandboxWritable} onCommit={(sandboxWritable) => set({ sandboxWritable })} />
       </Row>
       <Row label={AGENT_SANDBOX_TEXT.networkLabel} hint={AGENT_SANDBOX_TEXT.networkHint}>
         <div className="settings-control settings-control-stack">
@@ -131,7 +137,7 @@ export function AgentTasksSection() {
       </Row>
       {tasks.sandboxNetwork === 'allowlist' && (
         <Row label={AGENT_SANDBOX_TEXT.hostsLabel} hint={AGENT_SANDBOX_TEXT.hostsHint(MAX_ALLOWED_HOSTS)}>
-          <HostLines disabled={off} saved={tasks.sandboxAllowedHosts} onCommit={(sandboxAllowedHosts) => set({ sandboxAllowedHosts })} />
+          <Lines disabled={off} placeholder="registry.npmjs.org" problemOf={allowedHostsProblem} saved={tasks.sandboxAllowedHosts} onCommit={(sandboxAllowedHosts) => set({ sandboxAllowedHosts })} />
         </Row>
       )}
       {support?.localSocketsAlwaysOpen ? (
@@ -145,15 +151,21 @@ export function AgentTasksSection() {
   )
 }
 
-/** Folders as a text field, one per line; saved on blur when valid, the reason shown under the field. */
-function FolderLines({ saved, disabled, onCommit }: { saved: readonly string[]; disabled: boolean; onCommit: (folders: string[]) => void }) {
+/** Folders, hosts or globs as a text field, one per line; saved on blur when valid, the reason shown under the field. */
+function Lines({ saved, disabled, placeholder, problemOf, onCommit }: {
+  saved: readonly string[]
+  disabled?: boolean
+  placeholder: string
+  problemOf: (lines: string[]) => string
+  onCommit: (lines: string[]) => void
+}) {
   const text = saved.join('\n')
   const [draft, setDraft] = useState(text)
   useEffect(() => setDraft(text), [text])
-  const folders = parseFolderLines(draft)
-  const problem = writableFoldersProblem(folders)
+  const lines = parseFolderLines(draft) // one per line, blanks dropped
+  const problem = problemOf(lines)
   const commit = () => {
-    if (!problem && folders.join('\n') !== text) onCommit(folders)
+    if (!problem && lines.join('\n') !== text) onCommit(lines)
   }
   return (
     <div className="settings-control settings-control-stack">
@@ -163,34 +175,7 @@ function FolderLines({ saved, disabled, onCommit }: { saved: readonly string[]; 
         aria-invalid={problem ? true : undefined}
         value={draft}
         spellCheck={false}
-        placeholder="~/.cache/go-build"
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-      />
-      {problem && <span className="error">{problem}</span>}
-    </div>
-  )
-}
-
-/** Hosts as a text field, one per line; saved on blur when valid, the reason shown under the field. */
-function HostLines({ saved, disabled, onCommit }: { saved: readonly string[]; disabled: boolean; onCommit: (hosts: string[]) => void }) {
-  const text = saved.join('\n')
-  const [draft, setDraft] = useState(text)
-  useEffect(() => setDraft(text), [text])
-  const hosts = parseFolderLines(draft) // one per line, blanks dropped
-  const problem = allowedHostsProblem(hosts)
-  const commit = () => {
-    if (!problem && hosts.join('\n') !== text) onCommit(hosts)
-  }
-  return (
-    <div className="settings-control settings-control-stack">
-      <Textarea
-        className="wide-field"
-        disabled={disabled}
-        aria-invalid={problem ? true : undefined}
-        value={draft}
-        spellCheck={false}
-        placeholder="registry.npmjs.org"
+        placeholder={placeholder}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
       />

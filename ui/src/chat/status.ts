@@ -11,6 +11,14 @@ export function isNearBottom(box: ScrollBox, threshold = FOLLOW_THRESHOLD): bool
   return box.scrollHeight - box.scrollTop - box.clientHeight < threshold
 }
 
+/**
+ * Whether the view follows the stream after a scroll event. Only scrolling up stops it: text that arrives faster
+ * than its scroll events also leaves the view above the bottom for a moment.
+ */
+export function followsAfterScroll(following: boolean, lastTop: number, box: ScrollBox): boolean {
+  return isNearBottom(box) || (following && box.scrollTop >= lastTop)
+}
+
 /** ACP tool-call states. `cancelled`: left running by a turn that was stopped or failed. */
 export type ToolCallStatus = 'pending' | 'in_progress' | 'completed' | 'failed' | 'cancelled'
 

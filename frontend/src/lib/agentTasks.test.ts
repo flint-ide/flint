@@ -23,6 +23,7 @@ import {
   removeOthersQuestion,
   removeQuestions,
   resumableChat,
+  sensitivePathsProblem,
   startsOwnChat,
   stateInfo,
   taskActions,
@@ -203,10 +204,10 @@ describe('agent task settings', () => {
   it('coerces untrusted JSON', () => {
     assert.deepEqual(coerceAgentTasks(undefined), DEFAULT_AGENT_TASKS)
     assert.deepEqual(coerceAgentTasks({ worktreeDir: 'rel', branchPrefix: 'me/' }), {
-      worktreeDir: '', branchPrefix: 'me/', maxParallel: 3, sandbox: '', sandboxWritable: [], sandboxCaches: 'separate', sandboxWorkspaceChats: 'off', sandboxLocalSockets: false, sandboxNetwork: 'open', sandboxAllowedHosts: [],
+      worktreeDir: '', branchPrefix: 'me/', maxParallel: 3, sandbox: '', sandboxWritable: [], sandboxCaches: 'separate', sandboxWorkspaceChats: 'off', sandboxLocalSockets: false, sandboxNetwork: 'open', sandboxAllowedHosts: [], sensitivePaths: [],
     })
     assert.deepEqual(coerceAgentTasks({ sandbox: 'strict', sandboxWritable: ['~/.npm', 'rel'], sandboxLocalSockets: 'yes' }), {
-      worktreeDir: '', branchPrefix: 'agent/', maxParallel: 3, sandbox: 'on', sandboxWritable: ['~/.npm'], sandboxCaches: 'separate', sandboxWorkspaceChats: 'off', sandboxLocalSockets: false, sandboxNetwork: 'open', sandboxAllowedHosts: [],
+      worktreeDir: '', branchPrefix: 'agent/', maxParallel: 3, sandbox: 'on', sandboxWritable: ['~/.npm'], sandboxCaches: 'separate', sandboxWorkspaceChats: 'off', sandboxLocalSockets: false, sandboxNetwork: 'open', sandboxAllowedHosts: [], sensitivePaths: [],
     })
     const ws = coerceAgentTasks({ sandbox: 'auto', sandboxCaches: 'yours', sandboxWorkspaceChats: 'on' })
     assert.deepEqual([ws.sandbox, ws.sandboxCaches, ws.sandboxWorkspaceChats], ['auto', 'yours', 'on'])
@@ -385,5 +386,18 @@ describe('joint groups (one agent across repositories)', () => {
     assert.match(removeJointNote({ jointTasks: 1, stopsJointChat: true }), /with 1 other task:/)
     assert.match(removeJointNote({ jointTasks: 1, stopsJointChat: false }), /the other task stays/)
     assert.match(removeJointNote({ jointTasks: 2, stopsJointChat: false }), /the other 2 tasks stay/)
+  })
+})
+
+describe('sensitive paths', () => {
+  it('keeps the globs Go would keep', () => {
+    assert.deepEqual(coerceAgentTasks({ sensitivePaths: ['billing', '/etc', 'billing', '!docs/**', '', 4] }).sensitivePaths, ['billing', '!docs/**'])
+    assert.deepEqual(coerceAgentTasks({ sensitivePaths: 'billing' }).sensitivePaths, [])
+  })
+  it('says what is wrong while typing', () => {
+    assert.equal(sensitivePathsProblem(['billing/**', '!docs']), '')
+    assert.match(sensitivePathsProblem(['ok', '../x']), /not allowed/)
+    assert.match(sensitivePathsProblem(['!']), /Name a path/)
+    assert.match(sensitivePathsProblem(Array.from({ length: 51 }, (_, i) => `d${i}`)), /At most 50/)
   })
 })

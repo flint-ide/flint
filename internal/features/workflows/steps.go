@@ -20,11 +20,15 @@ func (e *engine) advance(id string) {
 
 // launch takes the steps change has just started in r (those started after
 // the run's Exec was from): a chat or a script each, in a goroutine. A gate
-// waits for the user, and the first step's first start is the task's own
+// waits for the user while Flint makes its checks, and the first step's first start is the task's own
 // first chat (taskContext). The conditions of a group's members are read
 // together, before any member is taken, so a sibling's script never
 // changes what a member's condition sees.
 func (e *engine) launch(r Run, from int) {
+	if atGate(r) {
+		e.startChecks(r, nil)
+		return
+	}
 	if r.State != StateRunning || !r.valid() {
 		return
 	}

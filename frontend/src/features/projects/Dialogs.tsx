@@ -11,8 +11,8 @@ import { goalLength, goalProblem, isRestrictedError, MAX_GOAL, NO_WORKFLOW, pick
 import { closeDialog, createProject, createItem, listWorkflows, planWithAgent, trustProject, useProjects, type DialogHost } from './store'
 import { ImportIssuesDialog } from './IssuesDialog'
 import { Alert, Button, Field, FieldDescription, FieldLabel, Form, FormActions, Input, Textarea } from '@flint-ide/ui'
+import { folderName } from '../../lib/paths'
 
-const basename = (p: string) => p.replace(/\/+$/, '').slice(p.replace(/\/+$/, '').lastIndexOf('/') + 1)
 
 /** The dialog of the panel or of a board: only the host it was asked for draws it. */
 export function ProjectDialogs({ host }: { host: DialogHost }) {
@@ -136,7 +136,7 @@ function NewProjectDialog({ folder }: { folder: string }) {
             label="Name (shown in the panel; optional)"
             autoFocus
             value={name}
-            placeholder={basename(folder)}
+            placeholder={folderName(folder)}
             onChange={(e) => {
               setName(e.target.value)
               setError('')

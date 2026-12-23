@@ -4,15 +4,18 @@
 package featuretest
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"os/exec"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"flint/internal/agenttask"
 	"flint/internal/feature"
@@ -69,11 +72,14 @@ type Host struct {
 	// tasksChanged counts TasksChanged calls.
 	taskWorkflow func(context.Context, feature.NewAgentTask) (feature.PlannedWorkflow, error)
 	taskRun      func(string) (feature.TaskRun, bool)
+	chatRuns     map[string]feature.ChatRun // SetChatRun
 	tasksChanged int
 	// workflowCheck answers CheckTaskWorkflow (SetTaskWorkflowCheck);
 	// folderProjects answers FolderProjects (SetFolderProjects).
 	workflowCheck  func(context.Context, feature.NewAgentTask) error
 	folderProjects func(context.Context, string) feature.FolderProjects
+	// readSQL answers ReadSQL (SetReadSQL).
+	readSQL func(ctx context.Context, connection, sql string) (feature.SQLResult, error)
 
 	// The workflow steps part: the StartStepChat calls, the scripted chat
 	// results and outputs, the tasks' latest chats, the stopped chats, and
@@ -96,7 +102,7 @@ type Host struct {
 	stopped      []string
 	runResults   map[string]runScript
 	runs         []RunCall
-	onRun        map[string]func()
+	onRun        map[string]func(context.Context)
 	// launches answer RunLaunch, by checkout and name; sandbox answers
 	// ScriptSandbox.
 	launches map[string]feature.RunLaunch
@@ -112,6 +118,8 @@ type Host struct {
 	budget error
 	// issues is GitHubIssues' answer (SetGitHubIssues).
 	issues feature.GitHubIssues
+	// moved are the ContainerChanged calls.
+	moved []string
 }
 
 // StepPrompt is one PromptStepChat call that sent a message.
@@ -199,6 +207,9 @@ func (h *Host) Trusted(path string) bool {
 	}
 	return false
 }
+
+// RunTrusted is Trusted: the fake host has no sandboxed agents.
+func (h *Host) RunTrusted(path string) bool { return h.Trusted(path) }
 
 // SetTrusted marks folders as trusted.
 func (h *Host) SetTrusted(paths ...string) {
@@ -293,6 +304,24 @@ func (h *Host) TasksChanged() {
 	h.tasksChanged++
 }
 
+// ChatRun answers with the run SetChatRun gave the chat.
+func (h *Host) ChatRun(chat string) (feature.ChatRun, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	run, ok := h.chatRuns[chat]
+	return run, ok
+}
+
+// SetChatRun makes a step of run the one that opened the chat.
+func (h *Host) SetChatRun(chat string, run feature.ChatRun) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.chatRuns == nil {
+		h.chatRuns = map[string]feature.ChatRun{}
+	}
+	h.chatRuns[chat] = run
+}
+
 // TasksChangedCount is how many times TasksChanged was called.
 func (h *Host) TasksChangedCount() int {
 	h.mu.Lock()
@@ -366,6 +395,24 @@ func (h *Host) FolderProjects(ctx context.Context, dir string) feature.FolderPro
 	return fn(ctx, dir)
 }
 
+// SetReadSQL makes ReadSQL answer with fn; nil: no feature has connections.
+func (h *Host) SetReadSQL(fn func(ctx context.Context, connection, sql string) (feature.SQLResult, error)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.readSQL = fn
+}
+
+// ReadSQL answers as SetReadSQL says (outside the lock).
+func (h *Host) ReadSQL(ctx context.Context, connection, sql string) (feature.SQLResult, error) {
+	h.mu.Lock()
+	fn := h.readSQL
+	h.mu.Unlock()
+	if fn == nil {
+		return feature.SQLResult{}, errors.New("the Databases feature is switched off in Settings ▸ Features")
+	}
+	return fn(ctx, connection, sql)
+}
+
 // withRuns fills in the tasks' runs (outside the lock: fn may call the host).
 func (h *Host) withRuns(tasks map[string]feature.AgentTask) {
 	h.mu.Lock()
@@ -418,6 +465,54 @@ func (h *Host) StartStream(termID, _ string, st terminal.Stream) error {
 	defer h.mu.Unlock()
 	h.streams[termID] = st
 	return nil
+}
+
+// Stream is the stream started in the terminal tab termID.
+func (h *Host) Stream(termID string) terminal.Stream {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.streams[termID]
+}
+
+// RunTool runs the program to its end, without a tab; its id is "tool".
+func (h *Host) RunTool(ctx context.Context, t feature.ToolRun) (feature.RunResult, error) {
+	if t.Started != nil {
+		t.Started("tool")
+	}
+	cmd := exec.CommandContext(ctx, t.Command.Program, t.Command.Args...)
+	cmd.Dir, cmd.Env = t.Root, t.Env
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	if ctx.Err() != nil {
+		return feature.RunResult{}, ctx.Err()
+	}
+	res := feature.RunResult{ID: "tool"}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		res.Code = exit.ExitCode()
+	} else if err != nil {
+		res.Error = err.Error()
+	}
+	for line := range bytes.Lines(out) {
+		if t.Line != nil {
+			t.Line(line)
+		}
+	}
+	return res, nil
+}
+
+// ContainerChanged records the call.
+func (h *Host) ContainerChanged(root string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.moved = append(h.moved, root)
+}
+
+// ContainersChanged are the folders of the ContainerChanged calls so far.
+func (h *Host) ContainersChanged() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.moved)
 }
 
 // CreateAgentTasks records the requests and makes a task for each, working
@@ -1126,11 +1221,11 @@ func (h *Host) RunConfiguration(ctx context.Context, taskID, name string, opts f
 	h.runs = append(h.runs, call)
 	if fn := h.onRun[name]; fn != nil {
 		h.mu.Unlock()
-		fn()
+		fn(ctx)
 		h.mu.Lock()
 	}
 	if err := ctx.Err(); err != nil {
-		return feature.RunResult{}, err
+		return feature.RunResult{Changed: h.runResults[name].res.Changed}, err
 	}
 	if _, ok := h.tasks[taskID]; !ok {
 		return feature.RunResult{}, fmt.Errorf("no agent task %s (it was removed)", taskID)
@@ -1180,10 +1275,16 @@ func (h *Host) SetRunResult(name string, res feature.RunResult, err error) {
 
 // OnRun makes fn what the configuration name does while it runs.
 func (h *Host) OnRun(name string, fn func()) {
+	h.OnRunUntil(name, func(context.Context) { fn() })
+}
+
+// OnRunUntil is OnRun for a configuration that runs until it is stopped: fn
+// returns when its context ends.
+func (h *Host) OnRunUntil(name string, fn func(context.Context)) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.onRun == nil {
-		h.onRun = map[string]func(){}
+		h.onRun = map[string]func(context.Context){}
 	}
 	h.onRun[name] = fn
 }

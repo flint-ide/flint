@@ -19,6 +19,8 @@ export interface InlineCompletionConfig {
   /** Read on every keystroke, so a settings change applies right away. */
   options: () => CompletionOptions
   complete: (editor: string, prefix: string, suffix: string) => Cancellable<string>
+  /** Whether an edit prediction is shown, which Tab would take first. */
+  busy: (view: EditorView) => boolean
   onSuccess: () => void
   onError: (err: unknown) => void
 }
@@ -112,7 +114,7 @@ class Controller {
         this.inflight = null
         this.config.onSuccess()
         const now = this.view.state
-        if (now.doc !== doc || now.selection.main.head !== pos || !now.selection.main.empty) return
+        if (now.doc !== doc || now.selection.main.head !== pos || !now.selection.main.empty || this.config.busy(this.view)) return
         const line = now.doc.lineAt(pos)
         const shown = cleanSuggestion(text, line.text.slice(pos - line.from))
         if (shown) this.view.dispatch({ effects: setGhost.of({ pos, text: shown }) })
@@ -152,6 +154,9 @@ function accept(view: EditorView): boolean {
   })
   return true
 }
+
+/** Whether a suggestion is shown. */
+export const hasSuggestion = (view: EditorView): boolean => !!view.state.field(ghostField, false)
 
 /** Hides a shown suggestion (Esc, bound in store/editorAi.ts); false when none is shown. */
 export function dismissSuggestion(view: EditorView): boolean {

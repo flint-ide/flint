@@ -84,6 +84,13 @@ type Step struct {
 	// ("" = the run's only one). See repos.go.
 	Repos []string `json:"repos,omitempty"`
 	Repo  string   `json:"repo,omitempty"`
+	// Checks are what Flint asks itself when the run reaches this gate
+	// (checks.go). Server is the run configuration that serves the
+	// requests of them, by name ("": one that runs already), Environment the HTTP
+	// environment they are sent with ("": none).
+	Checks      []Check `json:"checks,omitempty"`
+	Server      string  `json:"server,omitempty"`
+	Environment string  `json:"environment,omitempty"`
 
 	// builtin: a script step of a workflow shipped with Flint, which cannot
 	// know the project (fitBuiltins). It is not stored: a run holds only
@@ -112,7 +119,7 @@ type Workflow struct {
 }
 
 var (
-	stepKeys = []string{"type", "agent", "run", "on-fail", "workflow", "parallel", "artifacts", "if", "model", "repos", "repo"}
+	stepKeys = []string{"type", "agent", "run", "on-fail", "workflow", "parallel", "artifacts", "if", "model", "repos", "repo", "request", "query", "server", "environment"}
 	keyLine  = regexp.MustCompile(`^([A-Za-z][A-Za-z-]*):(.*)$`)
 )
 
@@ -274,6 +281,8 @@ func (s *Step) set(key, value string) error {
 		return s.setNew(key, value)
 	case "repos", "repo":
 		return s.setRepos(key, value)
+	case "request", "query", "server", "environment":
+		return s.setCheck(key, value)
 	}
 	return nil
 }
@@ -313,7 +322,7 @@ func (s Step) check() error {
 	if s.Model != "" && !agent.IsTier(s.Model) && s.Agent == "" && (s.Kind == KindAgent || s.Kind == KindReview) {
 		errs = append(errs, fmt.Errorf("model %s needs agent: model names belong to one engine (or use a tier: fast, balanced or strong)", s.Model))
 	}
-	errs = append(errs, s.checkNew(), s.checkRepos())
+	errs = append(errs, s.checkNew(), s.checkRepos(), s.checkChecks())
 	return errors.Join(errs...)
 }
 

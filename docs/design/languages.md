@@ -166,6 +166,25 @@ At startup the app calls `lsp.SetCustomLanguages(s.CustomLanguages())`; a saved 
 
 One new key in `settings.json`, `customLanguageServers` (default `[]`). The index entry gains an optional `languages` list. No stored file or state is added.
 
+## What the editor draws from a server
+
+Inlay hints, semantic colors and code lenses are answers nobody asked for by hand: the editor wants them for the lines it shows, again after every edit and scroll. They have to be there without ever being in the way of typing, scrolling, start-up or a large file, so all three take one path. They work for built-in, custom and extension servers alike, because they depend only on what the server says it can do.
+
+- **Go: `Manager.draw`** (`internal/lsp/draw.go`) runs such a request. A newer one of the same kind, an edit and closing the document cancel it, on the server too (`$/cancelRequest`). "Content modified" is asked once more after 200 ms. No server, no such capability and a cancelled request are nothing to report, so nothing pops up while scrolling.
+- **Frontend: `lib/lspDraw.ts`** has one view plugin, used once per kind. It asks 350 ms after the last keystroke and 80 ms after the last scroll, for the viewport and 100 lines around it, and only when those lines aren't drawn yet and the tab is shown. An answer for a text that has changed since is dropped. What is drawn moves with the text until the next answer.
+- **Capabilities come and go.** `client/registerCapability` and `unregisterCapability` are honored for every feature Flint has (`capabilities.go`), and tell the editor to ask again, as `workspace/…/refresh` and a restarted server do. An editor whose server has nothing to offer stops asking until then.
+- **Ids, not objects.** What a later request needs back (a hint to resolve, a lens's command, a function of a call hierarchy) stays in Go under an id, like code actions. A new list replaces the ids of the one before it.
+- **Bounds**: 2,000 hints, 20,000 tokens and 100 lenses per answer; 5,000 lenses and 2 million numbers of tokens kept per open document; 5,000 functions per call hierarchy.
+
+Decisions per feature:
+
+- **Inlay hints are off by default**, as they put text into the lines. Servers send few or none unless told to, so Flint's specs hold the settings that turn them on (`serverSpec.Settings`, which answers `workspace/configuration`, and typescript-language-server's `preferences`). With the setting off nothing is asked, so those settings cost nothing.
+- **Semantic colors are on by default** and use the theme's `--syn-*` colors: a theme needs nothing new, and a file looks the same before and after its server is up, except where the grammar guessed wrong. Variables, parameters, operators and unknown types keep the grammar's color. Token modifiers (`readonly`, `deprecated`) are not used, because no theme variable stands for them.
+- **Code lenses are on by default, after their line** instead of on a line of their own above it, which would move the text whenever an answer comes. The protocol lists them for a whole document; only the visible ones are resolved.
+- **The call hierarchy** opens in a dialog in the look of Find Usages, the closest thing Flint has to it. A level is asked for when it is opened. vtsls leaves out the `data` of an item below the first level and then fails on it, so Flint passes on the parent's (`withDataOf`).
+
+**A lens's command runs only through `workspace/executeCommand`, only by its id, and only if the server lists it as its own** in `executeCommandProvider`. The edits it causes are collected and applied like a code action's. A command that is meant for the editor is never guessed: Flint knows `editor.action.showReferences` (the usages list) and leaves the others out, which also keeps rust-analyzer's *Run* next to Flint's own ▶ away. A lens without a command is text. Because a lens can run the project's code (gopls: `go generate`), running one is refused in Restricted Mode, also for the servers that start there. The server's next message after a run is shown as its result; its other messages are still dropped.
+
 ## Security
 
 - **No shell.** A custom server starts with `exec.Command(argv[0], argv[1:]…)`, as every server does.
@@ -198,10 +217,13 @@ A remote file's server is chosen by the remote, with these same rules: the daemo
 
 ## Not yet
 
+- **Hints, semantic colors, code lenses and the call hierarchy in remote file tabs.** The remote client doesn't relay them (see [remote-workspaces-code.md](remote-workspaces-code.md)), so those tabs have no key, menu entry or request for them.
+- **References lenses for TypeScript.** Both servers have them off by default and Flint leaves them so: counting references for every member of a file is work for every edit.
+- **Actions on a hint** (go to a type from its label, insert the type) and token modifiers.
 - **Suggestions from the network.** The lookup is cached-only on purpose. A user who has never opened Settings ▸ Extensions ▸ Repository (and has no index cache) gets the generic message.
 - **The tool check** (*Help ▸ Check Tools*, `internal/tools`) lists only the four built-in servers.
 - **Per-entry on/off, extra arguments and environment** for custom servers. An entry is turned off by removing it.
-- **Initialization options and `workspace/configuration`** for custom servers.
+- **Initialization options and `workspace/configuration`** for custom servers, so one that needs a setting for its hints shows none.
 - **Project-level language servers** (in `.flint/`). They would be project code choosing a program to run, and need their own trust design.
 - **`flint` commands** to list language servers and their state.
 - **Renaming `ExtensionLanguage`** to a name that covers custom languages too.

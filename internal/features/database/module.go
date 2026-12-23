@@ -26,6 +26,7 @@ var Module = feature.Module{
 		return feature.Instance{
 			Services:   []application.Service{application.NewService(api)},
 			AgentTools: api.agentTools,
+			ReadSQL:    api.readSQL,
 			Close:      api.close,
 		}
 	},

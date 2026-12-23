@@ -50,27 +50,29 @@ The full reference, with every detail and all keyboard shortcuts, is in [docs/FE
 - *Fix with agent* on any LSP problem, a failed run, SQL statement or HTTP request, or a debugger stopped on a panic, with secrets redacted; `⌘L` to send a selection or terminal output to the chat
 - Generated commit messages and agent-assisted merge conflict resolution
 - Agents see what Flint sees through its own MCP server: language server problems, open files and the selection, the last test results
-- Agent tasks: one click gives an agent its own branch and worktree, so several work in parallel; a panel shows their state and diff, with Merge and Create PR; optionally their agents run in the operating system's sandbox
+- Agent tasks: one click gives an agent its own branch and worktree, so several work in parallel; a panel shows their state and diff, first the files a person should look at, with Merge and Create PR; optionally their agents run in the operating system's sandbox
 - Defined agents (planner, reviewer, …) with a permission profile that only narrows yours: tool set, edit scope, turn limit and daily budget
 
 **Editor and navigation**
 - One tab area for files, terminals, agent chats, SQL consoles and diffs, with IntelliJ-style back/forward history
 - File tree with in-place rename, Move to Trash and a full context menu; several folders in one window
 - `⌘P` go to file and workspace-wide search and replace, powered by ripgrep, with no up-front indexing
-- Language servers for Go, TypeScript/JavaScript, Python and Rust (gopls, vtsls / typescript-language-server, basedpyright / pyright, rust-analyzer) out of the box; other languages come as extensions from the catalog (Flint suggests the right one when you open a file it doesn't know), and any other server can be set in Settings: completion, hover and parameter info, go to definition, implementations and symbols, find usages, rename, quick fixes and refactorings, formatting (also on save), live diagnostics
+- Language servers for Go, TypeScript/JavaScript, Python and Rust (gopls, vtsls / typescript-language-server, basedpyright / pyright, rust-analyzer) out of the box; other languages come as extensions from the catalog (Flint suggests the right one when you open a file it doesn't know), and any other server can be set in Settings: completion, hover and parameter info, go to declaration, implementations and symbols, find usages, Peek (read and edit a definition or usages under the current line), call hierarchy, rename, quick fixes and refactorings, semantic highlighting, inlay hints and code lenses, formatting (also on save), live diagnostics
 - Files edited by agents reload in place as they change
-- `⌘I` *Edit with Agent* on the selection, optional ghost-text completions from a local model (Ollama or any OpenAI-compatible server), and a Vim mode
+- Local history: earlier versions of every file, with who or what changed it, to restore whole, line by line, or after a deletion
+- `⌘I` *Edit with Agent* on the selection, optional ghost-text completions and next-edit predictions from a local model (Ollama or any OpenAI-compatible server), and a Vim mode
 
 **Git and GitHub**
-- IntelliJ-style Commit panel, side-by-side diffs, gutter markers, blame, file history, stash, branches and worktrees
+- IntelliJ-style Commit panel, side-by-side diffs, gutter markers, blame that also names the agent chat behind a commit, file history, stash, branches and worktrees
 - Pull request review with your GitHub account (Sign in with GitHub, or the GitHub CLI's token in one click; GitHub Enterprise too): PR list with CI and review state, inline comment threads in the diff, replies, resolve, and submitting reviews
 
 **Run, debug, test and profile**
 - Run configurations in `.flint/run.json` (command, go, npm, make, python), with auto-detection
 - Gutter ▶ for Go and JS tests, a test tree with rerun of failed tests
 - Debugger for Go (Delve), Python (debugpy, scripts and pytest) and JavaScript/TypeScript (js-debug), through Flint's own DAP client
-- Go test coverage in the editor and in diffs: see which changed lines no test runs, and ask the agent for the tests
+- Test coverage in the editor and in diffs (Go, jest, vitest, pytest): see which changed lines no test runs, and ask the agent for the tests
 - Go CPU and memory profiling with a flame graph
+- Dev containers: a project's terminals, runs, tests and language servers in the container its `devcontainer.json` describes, after Flint showed what it runs on your computer
 
 **Databases**
 - PostgreSQL, MySQL/MariaDB, SQLite and ClickHouse with passwords in the system keyring (macOS Keychain, Secret Service on Linux), schema browsing and SQL autocompletion
@@ -117,7 +119,7 @@ make install    # macOS: builds build/bin/flint.app, copies it to /Applications,
 
 On Linux, download `Flint-vX.Y.Z-linux-amd64.tar.gz` (or `-arm64`) from the releases page and unpack it into `~/.local`, or build it with `wails3 task package:linux` ([Building on Linux](docs/DEVELOPMENT.md#building-on-linux), [Installation](site/installation.md#linux)).
 
-On Windows (preview), `go install github.com/wailsapp/wails/v3/cmd/wails3` in the checkout (the version of `go.mod`), then `wails3 task package:windows` builds `build\bin\flint.exe`, unsigned; CI uploads one from every run. Terminals, agents and workflows are not there yet ([design](docs/design/windows.md), [Installation](site/installation.md#windows-preview)).
+On Windows (preview), `go install github.com/wailsapp/wails/v3/cmd/wails3` in the checkout (the version of `go.mod`), then `wails3 task package:windows` builds `build\bin\flint.exe`, unsigned; CI uploads one from every run. Terminals work; agents and workflows run without a sandbox, after you allow it ([design](docs/design/windows.md), [Installation](site/installation.md#windows-preview)).
 
 ### Headless (servers, CI, containers)
 
@@ -129,7 +131,7 @@ To run Flint:
 
 - macOS 12 or later, or
 - Linux on x86_64 or arm64 with GTK 4 and WebKitGTK 6.0 (Ubuntu 24.04+, Debian 13+, Fedora 39+), and a Secret Service (GNOME Keyring or KWallet) for stored passwords, or
-- Windows 10 (1809+) or 11 on x86_64 or arm64, as a preview built from source: no terminals, agents or workflows yet ([Installation](site/installation.md#windows-preview)), or
+- Windows 10 (1809+) or 11 on x86_64 or arm64, as a preview built from source: no sandbox for agents, no installer ([Installation](site/installation.md#windows-preview)), or
 - for the headless build: Linux on x86_64 or arm64, nothing else (no GTK, WebKit or display)
 
 To build Flint:
@@ -143,6 +145,7 @@ Optional tools, used by the features that need them:
 
 - `ripgrep` (`brew install ripgrep`): fast search and `⌘P` (a slower Go fallback is used without it)
 - `docker`, `kubectl`, `aws` (and `saml2aws` if you use it): the Docker, Kubernetes and AWS Profiles extensions
+- `docker` and `devcontainer` (`npm install -g @devcontainers/cli`): dev containers
 - `dlv` (Go), `debugpy` (Python), js-debug (Node), language servers, `claude` / `codex`: debugging, LSP and agents
 
 Flint uses the tools already installed on your machine and launches them with your login shell's `PATH`, so authentication and configuration work the same as in your terminal.

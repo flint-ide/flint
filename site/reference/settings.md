@@ -32,7 +32,12 @@ The file is readable only by your user. It never contains secrets: database pass
     "lineHeight": 1.55,
     "vimMode": false,
     "formatOnSave": false,
-    "organizeImportsOnSave": false
+    "organizeImportsOnSave": false,
+    "inlayHints": false,
+    "semanticHighlighting": true,
+    "codeLens": true,
+    "breadcrumbs": true,
+    "stickyHeaders": true
   },
   "terminal": {
     "fontFamily": "\"JetBrains Mono\", \"SF Mono\", Menlo, monospace",
@@ -81,8 +86,9 @@ The file is readable only by your user. It never contains secrets: database pass
     "maxTokens": 64,
     "contextLines": 100
   },
+  "predictions": { "enabled": true, "provider": "ollama", "endpoint": "http://localhost:11434", "model": "zeta2", "debounceMs": 300 },
   "inlineEdit": { "contextLines": 60 },
-  "agentTasks": { "worktreeDir": "~/worktrees", "branchPrefix": "agent/", "maxParallel": 3, "sandbox": "auto", "sandboxCaches": "separate", "sandboxWorkspaceChats": "off", "sandboxWritable": ["~/data/agent-output"], "sandboxLocalSockets": false, "sandboxNetwork": "open", "sandboxAllowedHosts": [] },
+  "agentTasks": { "worktreeDir": "~/worktrees", "branchPrefix": "agent/", "maxParallel": 3, "sandbox": "auto", "sandboxCaches": "separate", "sandboxWorkspaceChats": "off", "sandboxWritable": ["~/data/agent-output"], "sandboxLocalSockets": false, "sandboxNetwork": "open", "sandboxAllowedHosts": [], "sensitivePaths": ["src/billing"] },
   "windows": { "allowUnconfined": { "agents": false, "scriptSteps": false, "extensions": false } },
   "orchestration": { "enabled": false, "maxChildren": 4, "maxDepth": 2, "maxWaitSeconds": 600, "notifyParent": true, "outputLines": 200, "maxAutoTurns": 40 },
   "usage": {
@@ -123,6 +129,7 @@ The file is readable only by your user. It never contains secrets: database pass
 | `customLanguageServers` | array | `[]` | Language servers you add for languages no extension covers, or to replace an extension's. See [customLanguageServers](#customlanguageservers). |
 | `mcpServer` | object | see below | What Flint's own MCP server tells the agents Flint starts. See [mcpServer](#mcpserver). |
 | `completions` | object | see below | Inline suggestions from a code model (off by default). See [completions](#completions). |
+| `predictions` | object | see below | Next-edit predictions from a code model (off by default). See [predictions](#predictions). |
 | `inlineEdit` | object | see below | Edit with Agent (`⌘I`). See [inlineEdit](#inlineedit). |
 | `agentTasks` | object | see below | Where agent task worktrees go, how their branches are named and how many tasks work at the same time. See [agentTasks](#agenttasks). |
 | `windows` | object | see below | Windows only: whether agents, workflow script steps and extension programs may run without a sandbox. See [windows](#windows). |
@@ -153,6 +160,16 @@ The file is readable only by your user. It never contains secrets: database pass
 `editor` also has `vimMode` (boolean, default `false`): Vim key bindings in every editor. See [Use Vim key bindings](../how-to/customize-flint.md#use-vim-key-bindings).
 
 `editor.formatOnSave` and `editor.organizeImportsOnSave` (booleans, default `false`) make the file's language server format it, or put its imports in order, before every save. Files whose server has no formatter are saved as they are, and a save never waits more than 3 seconds for the server. See [Language servers](../guides/editor-and-navigation.md#language-servers).
+
+`editor.breadcrumbs` (the type and function the cursor is in, in a line above the file) and `editor.stickyHeaders` (the first lines of the function and types you scroll through stay at the top) are booleans, default `true`. See [Find your way in a file](../guides/editor-and-navigation.md#find-your-way-in-a-file).
+
+What the file's language server draws in the text (booleans; see [Language servers](../guides/editor-and-navigation.md#language-servers)):
+
+| Key | Default | Meaning |
+|---|---|---|
+| `editor.inlayHints` | `false` | Hints inside the lines: parameter names at arguments, the types of variables that don't state one. |
+| `editor.semanticHighlighting` | `true` | The server refines the syntax colors, so a type, a function or a package is colored as one wherever it is used. |
+| `editor.codeLens` | `true` | What the server offers for a line, shown after it, for example `run go generate`. |
 
 ### terminal shell
 
@@ -293,6 +310,7 @@ Flint's own MCP server for agent chats: read-only tools, and tools that act when
 | `tools.editor` | boolean | | `true` | `get_editor_state`: open files, the active file and the selection. When `false`, Flint also stops sending the editor state to its backend. |
 | `tools.terminals` | boolean | | `false` | `get_terminal_output`: recent output terminals and run consoles printed in the chat's folder. The agent asks before each call. |
 | `tools.tests` | boolean | | `true` | `get_test_results`: the last test run. |
+| `tools.code` | boolean | | `true` | `query_code` and `find_call_path`: definitions, usages, implementations, callers, calls, symbols and call paths from the language servers. Offered only where a server could answer, and never to a sandboxed agent. |
 | `actions.tests` | boolean | | `false` | `run_tests`: run tests in Flint's test runner. Like every `actions` tool, it isn't offered while `false`, and you are asked before each call. |
 | `actions.run` | boolean | | `false` | `run_configuration` (start a run configuration by name) and `get_run_output` (read a run's output and state). |
 | `actions.http` | boolean | | `false` | `send_http_request`: send a named request of a `.http` file in the chat's folder. |
@@ -322,6 +340,20 @@ Ghost-text suggestions in file editors from a fill-in-the-middle code model. See
 
 An API key, if the endpoint needs one, is set in Settings ▸ AI in the Editor and stored in the macOS Keychain (service `flint-completions`, one entry per endpoint origin), never in this file. It is sent as a bearer token, and only to the endpoint it was stored for: after you change `endpoint` to another server, set its key again. Completions are never asked for in files that hold credentials (`.env*`, `*.pem`, `*.key`, SSH keys, `credentials`, `.npmrc`, `.netrc`, kubeconfig). Code sent to an endpoint that isn't on this machine has secrets redacted first. Each request has a 30-second timeout and a 1 MB answer limit, and redirects are not followed. Each new request cancels the editor's previous one.
 
+### predictions
+
+Predictions of your next edit, shown as an inline diff in file editors. See [AI in the editor](../guides/editor-and-navigation.md#ai-in-the-editor).
+
+| Key | Type | Range | Default | Meaning |
+|---|---|---|---|---|
+| `enabled` | boolean | | `false` | Ask for a prediction after your edits. Off by default, because it sends the code around the cursor and your recent edits to `endpoint`. |
+| `provider` | string | `"ollama"`, `"openai"` | `"ollama"` | As in [completions](#completions). Ollama gets the prompt as it is (`raw`). |
+| `endpoint` | string | up to 256 characters | `"http://localhost:11434"` | As in [completions](#completions). |
+| `model` | string | up to 200 characters | `"zeta2"` | A model trained on the Zeta 2 prompt format, under the name your server has it. |
+| `debounceMs` | integer (ms) | 50–5000 | `300` | Pause after an edit before a prediction is asked for. |
+
+The rules for files that hold credentials, the API key, timeouts, redirects and cancelling are those of [completions](#completions); two endpoints on one server share one key. Sent are about 1,000 characters of lines around the cursor (the ones the model may change), about 450 around those, and at most 6 recent edits (6 KB) of files in the same workspace folder, with paths relative to it. For an endpoint that isn't on this machine secrets in them are redacted; when the lines the model may change hold a secret, nothing is sent.
+
 ### inlineEdit
 
 | Key | Type | Range | Default | Meaning |
@@ -345,6 +377,7 @@ Used by [agent tasks](../guides/ai-agents.md#agent-tasks-agents-in-parallel).
 | `sandboxLocalSockets` | boolean | `false` | Lets a confined agent open Unix sockets (the Docker socket, `ssh-agent`). Linux only: on macOS they stay open while the network is. |
 | `sandboxNetwork` | string | `"open"` | What a confined agent may reach: `"open"` (any host) or `"allowlist"`, only its engine's model provider and login hosts and `sandboxAllowedHosts`, through a proxy Flint runs (HTTPS only). Linux only: the agent also runs in a network namespace of its own with local sockets closed. A chat with `"allowlist"` does not start on macOS, with `sandboxLocalSockets` on, or on a Linux without the seccomp socket filter or unprivileged user namespaces. It narrows where the agent can connect; it is not data-loss prevention, since the allowed hosts (the model provider included, under any account's key) still receive what it sends. No effect while neither `sandbox` nor `sandboxWorkspaceChats` confines a chat. An unknown value reads as `"allowlist"`. See [The sandbox for agent tasks](../guides/ai-agents.md#the-sandbox-for-agent-tasks). |
 | `sandboxAllowedHosts` | string[] | `[]` | With `"allowlist"`, the hosts a confined agent may reach besides its engine's: `host`, `*.suffix` (every host below it, not the suffix itself) or either with `:port` (443 without), at most 50. IP addresses, `localhost`, `*.com` and non-ASCII names are refused (write `xn--…`), and a listed name that resolves to a loopback, private, link-local or cloud metadata address is not connected. Each one can receive what the agent reads. |
+| `sensitivePaths` | string[] | `[]` | More paths the [review of a task's changes](../guides/ai-agents.md#what-to-look-at-first) puts first, at most 50: globs relative to the worktree (`src/billing` a folder, `*.sql` a name at any depth). `!` in front takes a path out, also one Flint lists itself (`!vendor`). |
 
 Slashes in a branch name become dashes in the folder name. The tasks themselves are kept in `state.json`.
 

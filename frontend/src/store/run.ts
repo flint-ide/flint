@@ -2,6 +2,7 @@ import { createStore } from '../lib/store'
 import * as RunAPI from '../../bindings/flint/runapi'
 import { EventsOn } from '../wails/runtime'
 import { runconfig, testrun } from '../wails/models'
+import type { CoverageSummary } from '../../bindings/flint/models'
 import { Workspace, errorMessage } from '../api/backend'
 import { createReorderer } from '../lib/reorder'
 import {
@@ -10,12 +11,12 @@ import {
 } from '../lib/runTree'
 import { testLang, type TestGutterHooks, type TestMark } from '../lib/testFiles'
 import { extensionTestRunnerFor } from '../lib/extensionTools'
-import { resolvePath } from '../lib/pathLinks'
 import { showToast } from './dialog'
 import { useEditor, viewFor } from './editor'
 import { onFileChanged } from './fsEvents'
 import { decodeBase64 } from './terminal'
 import { useWorkspace } from './workspace'
+import { coverTests, useCoverage } from './coverage'
 import { followedRoot, rootFor } from './activeRoot'
 import { askAgent } from '../lib/askAgent'
 import { failedTestsPrompt } from '../lib/agentPrompt'
@@ -24,6 +25,8 @@ import { runSummary } from '../lib/alerts'
 import { alertDone } from './alerts'
 import { parseRunAdoption } from '../lib/runAdopt'
 import { afterClose, shownRunKey } from '../lib/runPanel'
+import { fromContainer } from '../lib/containerPaths'
+import { basename, dirname, isAbsolute, resolvePath } from '../lib/paths'
 
 // Run configurations (.flint/run.json + detected ones) and test runs. Every
 // action is a plain exported function so the toolbar, shortcuts, the editor
@@ -50,7 +53,8 @@ export interface RunSession {
   key: string
   /** Current process; a rerun gets a new id so late events of the old one are dropped. */
   runId: string
-  kind: 'config' | 'tests'
+  /** tool: a program a feature runs here (Go: Host.RunTool); it has no Rerun, the feature starts it. */
+  kind: 'config' | 'tests' | 'tool'
   title: string
   config?: RunConfig
   /** Workspace folder a configuration runs in. */
@@ -111,6 +115,8 @@ export const runAlertId = (key: string) => `run:${key}`
 export const runKeyOfAlert = (id: string) => (id.startsWith('run:') ? id.slice(4) : null)
 /** Session key of a configuration; ids are only unique within one folder. */
 export const configKey = (root: string, id: string) => `cfg:${id}@${root}`
+/** Session key of a feature's program in a folder. */
+const toolKey = (root: string, title: string) => `tool:${title}@${root}`
 
 export const useRun = createStore<RunState>(() => ({
   root: null,
@@ -290,8 +296,6 @@ export async function runTests(req: TestRequest, launch?: TestLaunch): Promise<v
   )
 }
 
-const dirname = (p: string) => p.slice(0, Math.max(p.lastIndexOf('/'), 1))
-
 /** A file whose tests an extension's test runner runs (Flint's own test files excluded). */
 export const extensionTestFile = (path: string | null | undefined): path is string =>
   !!path && !testLang(path) && !!extensionTestRunnerFor(path)
@@ -360,7 +364,7 @@ export async function fixFailedTestsWithAgent(send = false): Promise<void> {
  */
 export function canFixRunExit(session: RunSession | undefined | null): session is RunSession {
   if (!session || session.running || !failedExit(session.exit)) return false
-  return session.kind === 'config' || failedNodes(session.tests).length === 0
+  return session.kind !== 'tests' || failedNodes(session.tests).length === 0
 }
 
 /** The session "Fix Failed Run with Agent" acts on: the one in the open panel, else the last run. */
@@ -378,7 +382,7 @@ export async function fixRunExitWithAgent(key: string | null = fixableRunKey(), 
   const prompt = runExitPrompt(
     {
       title: session.title,
-      kind: session.kind,
+      kind: session.kind === 'tests' ? 'tests' : 'config',
       command: config ? describeRunCommand(config) : session.request ? describeTestRequest(session.request, root) : session.title,
       cwd: session.bases[0] ?? root,
       // Names only: values may be credentials and are never read into a prompt.
@@ -413,7 +417,7 @@ export async function stopRun(key: string | null = currentKey()): Promise<void> 
 /** Runs a session again with what it ran last (a configuration edited meanwhile runs as saved). */
 export async function rerun(key: string | null = currentKey()): Promise<void> {
   const session = key ? useRun.getState().sessions[key] : undefined
-  if (!session) return runSelected()
+  if (!session || session.kind === 'tool') return runSelected()
   if (session.again) return session.again()
   if (session.kind === 'tests' && session.request) return runTests(session.request)
   if (session.config) {
@@ -497,15 +501,16 @@ async function startSession(
 
 /**
  * Shows a run the backend started by itself (an agent's run_tests or
- * run_configuration tool) in the run panel, like one started here. It runs
+ * run_configuration tool, a feature's program) in the run panel, like one started here. It runs
  * synchronously in the event handler: the run's first output follows at once.
  */
 function adoptRun(payload: unknown): void {
   const a = parseRunAdoption(payload)
   if (!a || runKeys.has(a.id)) return
-  const key = a.kind === 'tests' ? TESTS_KEY : configKey(a.root, a.config.id)
-  const base: Pick<RunSession, 'kind' | 'title' | 'config' | 'root' | 'request' | 'bases'> = a.kind === 'tests'
-    ? { kind: 'tests', title: 'Tests', request: a.request, bases: [...a.request.dirs, a.root].filter(Boolean) }
+  const key = a.kind === 'tests' ? TESTS_KEY : a.kind === 'tool' ? toolKey(a.root, a.title) : configKey(a.root, a.config.id)
+  const base: Pick<RunSession, 'kind' | 'title' | 'config' | 'root' | 'request' | 'bases' | 'again'> = a.kind === 'tests'
+    ? { kind: 'tests', title: 'Tests', request: a.request, bases: [...a.request.dirs, a.root].filter(Boolean), again: a.coverage ? () => coverTests(a.request) : undefined }
+    : a.kind === 'tool' ? { kind: 'tool', title: a.title, root: a.root, bases: [a.root] }
     : { kind: 'config', title: a.config.name, config: runconfig.Config.createFrom(a.config), root: a.root, bases: [resolvePath(a.root, a.config.cwd || '.')] }
   const prev = useRun.getState().sessions[key]
   if (prev?.running) void RunAPI.Stop(prev.runId).catch(() => undefined)
@@ -515,7 +520,16 @@ function adoptRun(payload: unknown): void {
   const session: RunSession = { key, runId: a.id, running: true, exit: null, tests: emptyTree, startedAt: Date.now(), ...base, title: a.title || base.title }
   useRun.setState((s) => ({ sessions: { ...s.sessions, [key]: session }, lastKey: key }))
   notifyResults()
-  // The panel stays as it is: the user is in the chat, and the session is there to look at.
+  // An agent's run leaves the panel as it is: the user is in the chat, and the session is
+  // there to look at. A feature's program was asked for by the user just now.
+  if (a.kind === 'tool') showRun(key)
+}
+
+/** Opens the panel on the session process runId belongs to; false when it was closed. */
+export function showRunOf(runId: string): boolean {
+  const key = runKeys.get(runId)
+  if (key) showRun(key)
+  return key !== undefined
 }
 
 /** Updates a session only while runId is still its current process. */
@@ -621,7 +635,7 @@ export async function openRunLink(key: string, path: string, line?: number, colu
   const session = useRun.getState().sessions[key]
   const root = session?.root ?? rootFor(session?.bases[0])
   const dirs = new Set([dir ?? '', ...(session?.bases ?? []), ...Object.values(session?.tests.nodes ?? {}).flatMap((n) => (n.dir ? [n.dir] : [])), root])
-  const candidates = path.startsWith('/') ? [path] : [...dirs].filter(Boolean).map((d) => resolvePath(d, path))
+  const candidates = isAbsolute(path) ? [fromContainer(root, path) ?? path] : [...dirs].filter(Boolean).map((d) => resolvePath(d, path))
   for (const candidate of candidates) {
     if (await fileExists(candidate)) {
       useEditor.getState().openFile(candidate, line ? { line, from: Math.max(0, (column ?? 1) - 1), to: Math.max(0, (column ?? 1) - 1) } : undefined)
@@ -634,7 +648,7 @@ export async function openRunLink(key: string, path: string, line?: number, colu
 /** Whether path is an existing file (a listing of its folder: no binding for a single stat). */
 export async function fileExists(path: string): Promise<boolean> {
   const entries = await Workspace.ListDir(dirname(path)).catch(() => null)
-  const name = path.slice(path.lastIndexOf('/') + 1)
+  const name = basename(path)
   return !!entries?.some((e) => e.name === name && !e.isDir)
 }
 
@@ -729,6 +743,8 @@ export function subscribeRunEvents(): void {
   subscribed = true
   EventsOn('run:event', (ev: RunEventMsg) => deliver(ev.id, ev))
   EventsOn('run:adopt', adoptRun)
+  // The coverage of a run `flint task coverage` started: Go read it already.
+  EventsOn('coverage:loaded', (summary: CoverageSummary) => useCoverage.setState({ summary }))
 
   // Configurations follow the active tab's workspace folder and edits of its .flint/run.json.
   let unwatch: (() => void) | null = null

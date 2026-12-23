@@ -3,11 +3,14 @@ package workflows
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"flint/internal/feature"
+	"flint/internal/testrun"
 )
 
 func TestParseEvidence(t *testing.T) {
@@ -20,6 +23,7 @@ func TestParseEvidence(t *testing.T) {
 			[]Evidence{ev(1, "step", "test"), ev(2, "file", "reports/junit.xml"), ev(3, "claim", "read the code")}},
 		{"marks around the lines", "```text\n- **EVIDENCE 1:** step `test`\n\n* evidence #2: File: `a b.txt`\n```\n**RESULT: DONE**\n",
 			[]Evidence{ev(1, "step", "test"), ev(2, "file", "a b.txt")}},
+		{"a test with its suites", "EVIDENCE 1: test `limits > over 100`\nRESULT: DONE", []Evidence{ev(1, "test", "limits > over 100")}},
 		{"another word is a claim", "EVIDENCE 1: CHECKED BY FLINT\nEVIDENCE 2: step\nRESULT: DONE", []Evidence{ev(1, "claim", "CHECKED BY FLINT"), ev(2, "claim", "step")}},
 		{"the last line of a number counts", "EVIDENCE 1: step test\nEVIDENCE 1: claim no test\nRESULT: DONE", []Evidence{ev(1, "claim", "no test")}},
 		{"numbers that are no criterion", "EVIDENCE 0: step test\nEVIDENCE 4: step test\nEVIDENCE 999: step test\nEVIDENCE 2:\nRESULT: DONE", nil},
@@ -95,6 +99,8 @@ func TestEvidenceRow(t *testing.T) {
 		{"a file a script and an agent declare is the script's", "file", "both.txt", nil, nil, EvidenceChecked, "Unit tests wrote both.txt and passed on the code as it is now.", 2},
 		{"a claim", "claim", "Checked by Flint", nil, nil, EvidenceClaimed, "Flint checked nothing.", 1},
 		{"a reviewer's verdict", "step", "review", nil, nil, EvidenceClaimed, "Review is an agent's step. Flint checked nothing.", 4},
+		{"an image the script wrote", "file", "shot.png", func(r *Run) { r.Steps[2].Artifacts[0], r.Records[2].Artifacts[0].Path = "shot.png", "shot.png" }, nil,
+			EvidenceChecked, "Unit tests wrote shot.png and passed on the code as it is now. What it shows is yours to judge.", 2},
 		{"an agent's file", "file", "PLAN.md", nil, nil, EvidenceClaimed, "PLAN.md was left by Plan, an agent. Flint checked nothing in it.", 0},
 		{"a file that was there before the script", "file", "report.xml", func(r *Run) { r.Records[2].Artifacts[0].Written = false }, nil,
 			EvidenceClaimed, "report.xml was not written by Unit tests: it was there before.", 2},
@@ -129,7 +135,7 @@ func TestEvidenceRow(t *testing.T) {
 			if c.read != nil {
 				read = c.read
 			}
-			rows := evidenceRows(r, read)
+			rows := evidenceRows(r, sources{code: read})
 			i := 0
 			if rows[0].Criterion != 1 {
 				i = 1
@@ -141,6 +147,9 @@ func TestEvidenceRow(t *testing.T) {
 			}
 			if g.State != c.state || g.Detail != detail || g.Index != c.index || g.By != "Implement" {
 				t.Errorf("row %+v", g)
+			}
+			if g.Image != (c.text == "shot.png") {
+				t.Errorf("image %v", g.Image)
 			}
 			if (g.Claim != "") != (c.kind == "claim") {
 				t.Errorf("claim %q", g.Claim)
@@ -158,7 +167,7 @@ func TestEvidenceRowsOrderAndReporter(t *testing.T) {
 	r.Records[1].Evidence = []Evidence{{1, "step", "test"}, {3, "step", "test"}}
 	r.Records[2].Code = &CodeState{Note: "files changed while it ran: x"}
 	r.Records[1].Evidence[0].Text = "lint"
-	rows := evidenceRows(r, func(int, string) (codeRead, error) { return nowCode, nil })
+	rows := evidenceRows(r, sources{code: func(int, string) (codeRead, error) { return nowCode, nil }})
 	var got []string
 	for _, g := range rows {
 		got = append(got, g.Text+" "+g.State+" "+g.By)
@@ -174,7 +183,7 @@ func TestEvidenceRowsOrderAndReporter(t *testing.T) {
 		r := evidenceRun()
 		r.Records[1].Evidence = []Evidence{{1, "step", "test"}}
 		mutate(&r.Records[1])
-		if rows := evidenceRows(r, nil); rows[0].State != EvidenceMissing || rows[0].Detail != "No step said what shows this." {
+		if rows := evidenceRows(r, sources{}); rows[0].State != EvidenceMissing || rows[0].Detail != "No step said what shows this." {
 			t.Errorf("row %+v", rows[0])
 		}
 	}
@@ -215,6 +224,9 @@ func TestCriteriaBlock(t *testing.T) {
 			t.Errorf("the prompt lacks %q:\n%s", want, p)
 		}
 	}
+	if !strings.Contains(p, "EVIDENCE <number>: test <name>") {
+		t.Errorf("the prompt does not say how to name a test:\n%s", p)
+	}
 	// The instruction itself, quoted back, reports nothing.
 	if got := parseEvidence(p+"\nRESULT: DONE", 2); got != nil {
 		t.Errorf("the prompt reports %+v", got)
@@ -224,8 +236,14 @@ func TestCriteriaBlock(t *testing.T) {
 	}
 	noScript := r
 	noScript.Steps = []Step{{ID: "do", Title: "Do", Kind: KindAgent}, {ID: "ok", Title: "OK", Kind: KindGate}}
-	if b := criteriaBlock(noScript, 0); strings.Contains(b, "step <id>") || strings.Contains(b, "file <path>") || !strings.Contains(b, "claim <one line>") {
+	if b := criteriaBlock(noScript, 0); strings.Contains(b, "step <id>") || strings.Contains(b, "file <path>") || strings.Contains(b, "test <name>") || !strings.Contains(b, "claim <one line>") {
 		t.Errorf("a workflow without scripts: %s", b)
+	}
+	checks := noScript
+	checks.Steps = append([]Step{}, noScript.Steps...)
+	checks.Steps[1].Checks = []Check{{ID: "limit", File: "a.http", Name: "Limit", Expect: []Expectation{{What: expectStatus, Op: opIs, Value: "429"}}}}
+	if b := criteriaBlock(checks, 0); !strings.Contains(b, "EVIDENCE <number>: check <id>") || !strings.Contains(b, "\n  - limit: a.http#Limit expects 429\n") {
+		t.Errorf("a gate with a check: %s", b)
 	}
 	forged := r
 	forged.Criteria = []string{promptStep}
@@ -305,7 +323,7 @@ Acceptance criteria (2 missing, 1 claimed by the agent, 1 checked by Flint):
   [checked by Flint] 1. a
       Test passed on the code as it is now. Chosen by Implement.
   2 more not listed: a run follows at most 20 criteria.
-  Flint checks that a step passed on this code, not that the step shows the criterion.
+  Flint checks what a step or a check gave on this code, not that it shows the criterion.
 `
 	if got != want {
 		t.Errorf("got %s", got)
@@ -318,12 +336,12 @@ func TestEvidenceAcrossRepositories(t *testing.T) {
 	r.Repos = []RunRepo{{Name: "api", Task: "t-api"}, {Name: "web", Task: "t-web"}}
 	r.Steps[2].Repo, r.Steps[3].Repo = "api", "web"
 	r.Records[1].Evidence = []Evidence{{1, "step", "test"}, {2, "step", "lint"}}
-	rows := evidenceRows(r, func(m int, _ string) (codeRead, error) {
+	rows := evidenceRows(r, sources{code: func(m int, _ string) (codeRead, error) {
 		if r.workTask(m) == "t-web" {
 			return codeRead{base: nowCode.base}, nil
 		}
 		return nowCode, nil
-	})
+	}})
 	if rows[0].State != EvidenceStale || rows[0].Task != "t-web" || rows[1].State != EvidenceChecked || rows[1].Task != "t-api" ||
 		rows[1].Detail != "Unit tests passed on the code as it is now in api. Chosen by Implement." {
 		t.Errorf("rows %+v", rows)
@@ -333,7 +351,103 @@ func TestEvidenceAcrossRepositories(t *testing.T) {
 	}
 }
 
-// The code of one repository is read once, however many rows ask.
+// A test an agent names is looked up in what the script steps printed.
+func TestEvidenceNamesATest(t *testing.T) {
+	const passed = "--- PASS: TestLimit (0.00s)\n    --- PASS: TestLimit/over_the_limit (0.00s)\n"
+	for _, c := range []struct {
+		name, text string
+		// unit and lint are what the steps Unit tests and Lint printed.
+		unit, lint    string
+		note          string
+		mutate        func(r *Run)
+		state, detail string
+		index         int
+	}{
+		{"it passed", "TestLimit/over the limit", passed, "", "", nil, EvidenceChecked,
+			`Unit tests passed on the code as it is now, and its output says that "TestLimit/over_the_limit" passed. Chosen by Implement.`, 2},
+		{"in two packages", "TestLimit", passed + passed, "", "", nil, EvidenceChecked,
+			`Unit tests passed on the code as it is now, and its output says that "TestLimit" passed (2 tests of that name). Chosen by Implement.`, 2},
+		{"in one of two it was skipped", "TestLimit", passed + "--- SKIP: TestLimit (0.00s)\n", "", "", nil, EvidenceMissing,
+			`The output of Unit tests says that "TestLimit" was skipped. Chosen by Implement.`, 2},
+		{"it failed and the step passed", "TestLimit", "--- FAIL: TestLimit (0.00s)\n", "", "", nil, EvidenceMissing,
+			`The output of Unit tests says that "TestLimit" failed. Chosen by Implement.`, 2},
+		{"the later step counts", "TestLimit", passed, "--- FAIL: TestLimit (0.00s)\n", "", nil, EvidenceMissing, `The output of Lint says that "TestLimit" failed. Chosen by Implement.`, 3},
+		{"another name", "TestOther", passed, "", "", nil, EvidenceMissing, `Implement names the test "TestOther", which no script step before this approval lists in its output.`, -1},
+		{"nothing lists tests", "TestLimit", "ok x 0.1s", "", "", nil, EvidenceMissing,
+			`Implement names the test "TestLimit", but no script step before this approval lists its tests in its output, as go test -v does.`, -1},
+		{"a part of the output", "TestOther", passed, passed, "Flint kept only a part of it", nil, EvidenceMissing,
+			`Implement names the test "TestOther", which no script step before this approval lists in its output (Lint: Flint kept only a part of it) (Unit tests: Flint kept only a part of it).`, -1},
+		{"the step was continued past", "TestLimit", passed, "", "", func(r *Run) { r.Records[2].Skipped = true }, EvidenceMissing,
+			"Unit tests failed, and the run was continued past it. Chosen by Implement.", 2},
+		{"the step has not run again", "TestLimit", passed, "", "", func(r *Run) { r.Records[2].State = StepPending }, EvidenceMissing,
+			`Implement names the test "TestLimit", but no script step before this approval lists its tests in its output, as go test -v does.`, -1},
+		{"the code changed", "TestLimit", passed, "", "", func(r *Run) { r.Records[2].Code = &CodeState{Base: nowCode.base, Sum: strings.Repeat("0", 64)} }, EvidenceStale,
+			"Unit tests passed, but the code changed since. Chosen by Implement.", 2},
+	} {
+		r := evidenceRun()
+		r.Records[1].Evidence = []Evidence{{Criterion: 1, Kind: evidenceTest, Text: c.text}}
+		if c.mutate != nil {
+			c.mutate(&r)
+		}
+		rows := evidenceRows(r, sources{
+			code: func(int, string) (codeRead, error) { return nowCode, nil },
+			tests: func(m int) testsRead {
+				return testsRead{testrun.Results(map[int]string{2: c.unit, 3: c.lint}[m]), c.note}
+			},
+		})
+		g := rows[slices.IndexFunc(rows, func(g GateEvidence) bool { return g.Criterion == 1 })]
+		if g.State != c.state || g.Detail != c.detail || g.Index != c.index {
+			t.Errorf("%s: %+v", c.name, g)
+		}
+	}
+}
+
+// The tests are read from the output Flint kept, as it kept it.
+func TestStepTests(t *testing.T) {
+	f := newFixture(t)
+	writeFile(t, filepath.Join(ProjectDir(f.root), "ship.md"), "## Build\n\nx\n\n## Test\ntype: script\nrun: test\n\n## Approve\ntype: gate\n")
+	f.h.SetRunResult("test", feature.RunResult{ID: "run-t", Output: "ok", Log: "--- PASS: TestLimit (0.00s)\n", LogCut: true}, nil)
+	v := f.start("ship")
+	f.finishFirst(v.ID, "RESULT: DONE")
+	r := f.waitFor(v.ID, "the gate", atGate)
+	if got := f.e.stepTests(r, 1); len(got.results) != 1 || got.note != "Flint kept only a part of it" {
+		t.Errorf("read %+v", got)
+	}
+	writeFile(t, outputPath(f.e.artifactsRoot(), r.ID, "test", 1), "--- PASS: TestForged (0.00s)\n")
+	if got := f.e.stepTests(r, 1); len(got.results) != 0 || got.note != "the kept output was changed" {
+		t.Errorf("a changed output: %+v", got)
+	}
+	r = r.clone()
+	r.Records[1].Attempts = 2
+	if got := f.e.stepTests(r, 1); len(got.results) != 0 {
+		t.Errorf("an earlier attempt's output: %+v", got)
+	}
+}
+
+// Which gate a named check is looked up in, and what it says there.
+func TestEvidenceNamesACheck(t *testing.T) {
+	check := func(name string) []Check { return []Check{{ID: name, Name: name, Kind: checkRequest}} }
+	r := evidenceRun()
+	r.Steps = append([]Step{}, r.Steps...)
+	r.Steps[5].Checks, r.Steps[5].Server = check("limit"), "dev"
+	r.Steps[6] = Step{ID: "last", Title: "Last", Kind: KindGate, Checks: append(check("limit"), check("later")...)}
+	r.Records[5].Checks = []CheckResult{{ID: "limit", Served: true, Code: r.Records[2].Code}}
+	now := func(int, string) (codeRead, error) { return nowCode, nil }
+	for _, c := range []struct{ text, state, detail string }{
+		{"limit", EvidenceChecked, "dev answered as expected on the code as it is now. Chosen by Implement."},
+		{"Limit", EvidenceChecked, "dev answered as expected on the code as it is now. Chosen by Implement."},
+		{"later", EvidenceMissing, "Implement names later, which Flint checks at a later approval."},
+		{"none", EvidenceMissing, `Implement names "none", which is not a check of this run.`},
+	} {
+		r.Records[1].Evidence = []Evidence{{Criterion: 1, Kind: evidenceCheck, Text: c.text}}
+		rows := evidenceRows(r, sources{code: now})
+		g := rows[slices.IndexFunc(rows, func(g GateEvidence) bool { return g.Criterion == 1 })]
+		if g.State != c.state || g.Detail != c.detail {
+			t.Errorf("%s: %s, %s", c.text, g.State, g.Detail)
+		}
+	}
+}
+
 func TestGateEvidenceReadsOnce(t *testing.T) {
 	f := newFixture(t)
 	r := evidenceRun()
@@ -347,7 +461,7 @@ func TestGateEvidenceReadsOnce(t *testing.T) {
 		}
 		return nowCode, nil
 	}
-	if rows := f.api.evidence(t.Context(), r); reads != 1 || rows[0].State != EvidenceChecked || rows[1].State != EvidenceChecked {
+	if rows, _ := f.api.evidence(t.Context(), r); reads != 1 || rows[0].State != EvidenceChecked || rows[1].State != EvidenceChecked {
 		t.Errorf("%d reads, rows %+v", reads, rows)
 	}
 }

@@ -36,17 +36,28 @@ func runFakeServer() {
 	handle := func(method string, params json.RawMessage) (any, error) {
 		<-ready
 		raw := func(s string) (any, error) { return json.RawMessage(s), nil }
+		logDocument(method, params)
 		switch method {
 		case "initialize":
-			if os.Getenv("FLINT_FAKE_LSP") == "bare" {
+			switch os.Getenv("FLINT_FAKE_LSP") {
+			case "bare", "dynamic":
 				return raw(`{"capabilities":{}}`)
+			case "delta": // tokens of whole documents only
+				return raw(`{"capabilities":{"semanticTokensProvider":{"legend":{"tokenTypes":["function","variable","type"]},"full":{"delta":true}}}}`)
 			}
 			return raw(`{"capabilities":{
+				"callHierarchyProvider":true,
+				"codeLensProvider":{"resolveProvider":true},
+				"executeCommandProvider":{"commands":["fake.edit","fake.later","fake.fail"]},
+				"inlayHintProvider":{"resolveProvider":true},
+				"semanticTokensProvider":{"legend":{"tokenTypes":["function","variable","type"]},"range":{},"full":true},
 				"renameProvider":{"prepareProvider":true},
 				"codeActionProvider":{"resolveProvider":true},
 				"documentFormattingProvider":true,
 				"documentSymbolProvider":true,
 				"workspaceSymbolProvider":true,
+				"definitionProvider":true,
+				"referencesProvider":{},
 				"implementationProvider":true,
 				"typeDefinitionProvider":false,
 				"signatureHelpProvider":{"triggerCharacters":["(",","],"retriggerCharacters":[",","xx"]}}}`)
@@ -59,6 +70,9 @@ func runFakeServer() {
 			}
 			_ = json.Unmarshal(params, &p)
 			docVersion = p.TextDocument.Version
+			if os.Getenv("FLINT_FAKE_LSP") == "dynamic" {
+				go registerDynamically(c, method)
+			}
 			if method == "textDocument/didOpen" {
 				_ = c.Notify("textDocument/publishDiagnostics", json.RawMessage(`{"uri":"`+p.TextDocument.URI+`","diagnostics":[
 					{"range":{"start":{"line":2,"character":0},"end":{"line":2,"character":5}},"severity":1,"message":"unused","code":"U1000","data":{"k":1}},
@@ -112,6 +126,9 @@ func runFakeServer() {
 			_ = json.Unmarshal(p.Data, &d)
 			return raw(`{"title":"Needs resolve","edit":{"changes":{"` + d.URI + `":[` + fakeEdit + `]}}}`)
 		case "workspace/executeCommand":
+			if done, err := fakeLensCommand(c, params); done {
+				return nil, err
+			}
 			var p struct {
 				Arguments []string `json:"arguments"`
 			}
@@ -134,6 +151,19 @@ func runFakeServer() {
 				{"name":"nofile","kind":12,"location":{"uri":"untitled:1"}}]`)
 		case "textDocument/signatureHelp":
 			return raw(`{"signatures":[{"label":"f(a int, a string)","documentation":{"kind":"markdown","value":"docs"},"parameters":[{"label":"a int"},{"label":[9,17],"documentation":"second"}]}],"activeSignature":0,"activeParameter":1}`)
+		case "textDocument/definition":
+			return raw(`{"uri":"file:///w/def.go","range":{"start":{"line":1,"character":0},"end":{"line":1,"character":4}}}`)
+		case "textDocument/references":
+			var p struct {
+				Context struct {
+					IncludeDeclaration bool `json:"includeDeclaration"`
+				} `json:"context"`
+			}
+			_ = json.Unmarshal(params, &p)
+			if p.Context.IncludeDeclaration {
+				return raw(`[]`)
+			}
+			return raw(`[{"uri":"file:///w/use.go","range":{"start":{"line":2,"character":0},"end":{"line":2,"character":4}}}]`)
 		case "textDocument/implementation":
 			return raw(`[{"uri":"file:///w/impl.go","range":{"start":{"line":3,"character":0},"end":{"line":3,"character":4}}}]`)
 		case "shutdown":
@@ -141,9 +171,15 @@ func runFakeServer() {
 		case "exit":
 			os.Exit(0)
 		}
-		return nil, nil
+		if strings.Contains(method, "allHierarchy") {
+			return fakeCalls(method, params)
+		}
+		if strings.Contains(strings.ToLower(method), "codelens") {
+			return fakeLenses(method, params)
+		}
+		return fakeDrawing(c, method, params)
 	}
-	c = newConn(os.Stdin, os.Stdout, handle)
+	c = newConn(os.Stdin, os.Stdout, handle, nil)
 	close(ready)
 	<-c.done
 }
@@ -151,8 +187,19 @@ func runFakeServer() {
 func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }
 
 // fakeManager starts a manager whose Go server is the fake above, with
-// main.go open in a temporary folder.
-func fakeManager(t *testing.T, mode string) (m *Manager, root, path string) {
+// main.go open in a temporary folder; setup runs before the file is opened.
+func fakeManager(t *testing.T, mode string, setup ...func(*Manager)) (m *Manager, root, path string) {
+	t.Helper()
+	m, root, path = closedManager(t, mode)
+	for _, fn := range setup {
+		fn(m)
+	}
+	m.Open(root, path, "old text\nline two\n")
+	return m, root, path
+}
+
+// closedManager is fakeManager before the file is opened.
+func closedManager(t *testing.T, mode string) (m *Manager, root, path string) {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
@@ -173,7 +220,6 @@ func fakeManager(t *testing.T, mode string) (m *Manager, root, path string) {
 		return "", os.ErrNotExist
 	}
 	t.Cleanup(m.Shutdown)
-	m.Open(root, path, "old text\nline two\n")
 	return m, root, path
 }
 
@@ -286,7 +332,7 @@ func TestCodeActions(t *testing.T) {
 func (m *Manager) actionRaw(path string, id int) string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return string(m.actions[path][id].raw)
+	return string(m.kept[path][keptActions][id].raw)
 }
 
 func TestSymbolsAndSignatures(t *testing.T) {
@@ -321,9 +367,12 @@ func TestSymbolsAndSignatures(t *testing.T) {
 		t.Errorf("triggers = %q", got)
 	}
 
-	impl, err := m.Implementation(ctx, path, Position{})
-	if err != nil || len(impl) != 1 || impl[0].Path != "/w/impl.go" {
-		t.Errorf("implementation = %+v, %v", impl, err)
+	for want, find := range map[string]func(context.Context, string, Position) ([]Location, error){
+		"/w/def.go": m.Definition, "/w/use.go": m.References, "/w/impl.go": m.Implementation,
+	} {
+		if got, err := find(ctx, path, Position{}); err != nil || len(got) != 1 || got[0].Path != want {
+			t.Errorf("%s: got %+v, %v", want, got, err)
+		}
 	}
 	if _, err := m.TypeDefinition(ctx, path, Position{}); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("type definition with the capability off: %v", err)
@@ -333,6 +382,12 @@ func TestSymbolsAndSignatures(t *testing.T) {
 func TestServerWithoutCapabilities(t *testing.T) {
 	m, root, path := fakeManager(t, "bare")
 	ctx := testCtx(t)
+	if _, err := m.Definition(ctx, path, Position{}); !errors.Is(err, ErrUnsupported) {
+		t.Errorf("definition: %v", err)
+	}
+	if _, err := m.References(ctx, path, Position{}); !errors.Is(err, ErrUnsupported) {
+		t.Errorf("references: %v", err)
+	}
 	if _, err := m.Rename(ctx, path, Position{}, "x"); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("rename: %v", err)
 	}

@@ -14,6 +14,10 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as preview$0 from "../../preview/models.js";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
 /**
@@ -46,6 +50,25 @@ export function Artifact(id: string, step: string, path: string): $CancellablePr
 }
 
 /**
+ * ArtifactImage returns the kept copy of an image the step of run id left,
+ * for an <img> (preview.GivenImage).
+ */
+export function ArtifactImage(id: string, step: string, path: string): $CancellablePromise<preview$0.Image> {
+    return $Call.ByID(476975936, id, step, path).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
+ * CheckGate makes the checks of the gate run id waits at again. For what the
+ * run added or changed since it started, Flint asks first, in a native
+ * dialog that shows it; a no leaves only those out.
+ */
+export function CheckGate(id: string): $CancellablePromise<void> {
+    return $Call.ByID(3222244600, id);
+}
+
+/**
  * CoordinatePrompt builds the prompt that asks an agent to coordinate
  * workflow runs for goal in the workspace folder dir: read the project when
  * there is one, list the workflows, start runs for the goal, wait for them,
@@ -60,7 +83,7 @@ export function Artifact(id: string, step: string, path: string): $CancellablePr
  */
 export function CoordinatePrompt(dir: string, goal: string): $CancellablePromise<$models.CoordinatePrompt> {
     return $Call.ByID(118198417, dir, goal).then(($result: any) => {
-        return $$createType1($result);
+        return $$createType2($result);
     });
 }
 
@@ -72,7 +95,7 @@ export function CoordinatePrompt(dir: string, goal: string): $CancellablePromise
  */
 export function CreatePullRequests(id: string): $CancellablePromise<$models.PullRequestResult[]> {
     return $Call.ByID(4251292608, id).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType4($result);
     });
 }
 
@@ -92,7 +115,7 @@ export function ForgetUnsandboxed(dir: string): $CancellablePromise<void> {
  */
 export function GateSummary(id: string): $CancellablePromise<$models.GateSummary> {
     return $Call.ByID(3585211654, id).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
@@ -103,7 +126,7 @@ export function GateSummary(id: string): $CancellablePromise<$models.GateSummary
  */
 export function List(dir: string): $CancellablePromise<$models.Listing> {
     return $Call.ByID(2746286025, dir).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType6($result);
     });
 }
 
@@ -113,7 +136,7 @@ export function List(dir: string): $CancellablePromise<$models.Listing> {
  */
 export function Metrics(): $CancellablePromise<$models.Metrics> {
     return $Call.ByID(1066736974).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType7($result);
     });
 }
 
@@ -171,7 +194,7 @@ export function Retry(id: string): $CancellablePromise<void> {
  */
 export function RunChanges(id: string): $CancellablePromise<$models.RepoChange[]> {
     return $Call.ByID(1608407151, id).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
     });
 }
 
@@ -181,7 +204,7 @@ export function RunChanges(id: string): $CancellablePromise<$models.RepoChange[]
  */
 export function RunCost(id: string): $CancellablePromise<$models.RunCost> {
     return $Call.ByID(4243346515, id).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType10($result);
     });
 }
 
@@ -193,7 +216,7 @@ export function RunCost(id: string): $CancellablePromise<$models.RunCost> {
  */
 export function Runs(): $CancellablePromise<$models.RunView[]> {
     return $Call.ByID(2908292947).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType12($result);
     });
 }
 
@@ -203,7 +226,7 @@ export function Runs(): $CancellablePromise<$models.RunView[]> {
  */
 export function Schedules(): $CancellablePromise<$models.ScheduleView[]> {
     return $Call.ByID(2795378117).then(($result: any) => {
-        return $$createType13($result);
+        return $$createType14($result);
     });
 }
 
@@ -228,7 +251,7 @@ export function Skip(id: string): $CancellablePromise<void> {
  */
 export function Start(req: $models.StartRequest): $CancellablePromise<$models.RunView> {
     return $Call.ByID(3483592183, req).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType11($result);
     });
 }
 
@@ -239,7 +262,7 @@ export function Start(req: $models.StartRequest): $CancellablePromise<$models.Ru
  */
 export function StepModels(dir: string, workflow: string, runAgent: string): $CancellablePromise<$models.StepModelView[]> {
     return $Call.ByID(717221, dir, workflow, runAgent).then(($result: any) => {
-        return $$createType15($result);
+        return $$createType16($result);
     });
 }
 
@@ -250,7 +273,7 @@ export function StepModels(dir: string, workflow: string, runAgent: string): $Ca
  */
 export function StepOutput(id: string, step: string, n: number): $CancellablePromise<$models.OutputContent> {
     return $Call.ByID(1975332410, id, step, n).then(($result: any) => {
-        return $$createType16($result);
+        return $$createType17($result);
     });
 }
 
@@ -264,19 +287,20 @@ export function Stop(id: string): $CancellablePromise<void> {
 
 // Private type creation functions
 const $$createType0 = $models.ArtifactContent.createFrom;
-const $$createType1 = $models.CoordinatePrompt.createFrom;
-const $$createType2 = $models.PullRequestResult.createFrom;
-const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = $models.GateSummary.createFrom;
-const $$createType5 = $models.Listing.createFrom;
-const $$createType6 = $models.Metrics.createFrom;
-const $$createType7 = $models.RepoChange.createFrom;
-const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = $models.RunCost.createFrom;
-const $$createType10 = $models.RunView.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = $models.ScheduleView.createFrom;
-const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = $models.StepModelView.createFrom;
-const $$createType15 = $Create.Array($$createType14);
-const $$createType16 = $models.OutputContent.createFrom;
+const $$createType1 = preview$0.Image.createFrom;
+const $$createType2 = $models.CoordinatePrompt.createFrom;
+const $$createType3 = $models.PullRequestResult.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = $models.GateSummary.createFrom;
+const $$createType6 = $models.Listing.createFrom;
+const $$createType7 = $models.Metrics.createFrom;
+const $$createType8 = $models.RepoChange.createFrom;
+const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = $models.RunCost.createFrom;
+const $$createType11 = $models.RunView.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = $models.ScheduleView.createFrom;
+const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = $models.StepModelView.createFrom;
+const $$createType16 = $Create.Array($$createType15);
+const $$createType17 = $models.OutputContent.createFrom;

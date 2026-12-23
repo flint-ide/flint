@@ -39,10 +39,22 @@ export interface LspClient {
   signatureHelp?(line: number, character: number): Promise<lsp.SignatureHelp>
   signatureTriggers?(): Promise<string[]>
   documentSymbols?(): Promise<lsp.Symbol[]>
+  callHierarchy?(line: number, character: number): Promise<lsp.CallItem[]>
+  /** The document's symbols for the breadcrumbs and sticky headers (lib/outlineField.ts); null means the server offers none. */
+  outline?(): Promise<lsp.Symbol[] | null>
+  // What the editor draws by itself for the visible lines (lib/lspDraw.ts); null means the server offers none.
+  inlayHints?(range: lsp.Range): Promise<lsp.InlayHint[] | null>
+  inlayHintTooltip?(id: number): Promise<string>
+  codeLenses?(range: lsp.Range): Promise<lsp.CodeLens[] | null>
+  codeLensUsages?(id: number): Promise<ClientLocation[]>
+  runCodeLens?(id: number): Promise<lsp.LensResult>
+  semanticTokens?(range: lsp.Range): Promise<lsp.SemanticTokens | null>
+  /** Hears that answers of a kind (all kinds: '') are out of date although the document is the same. */
+  subscribeRefresh?(fn: (kind: string) => void): () => void
 }
 
 /** Which optional features a client has: the editor adds a key or a menu entry for those only. */
-export function lspFeatures(c: LspClient): Record<'implementation' | 'typeDefinition' | 'rename' | 'codeActions' | 'organizeImports' | 'signatureHelp' | 'documentSymbols', boolean> {
+export function lspFeatures(c: LspClient): Record<'implementation' | 'typeDefinition' | 'rename' | 'codeActions' | 'organizeImports' | 'signatureHelp' | 'documentSymbols' | 'callHierarchy', boolean> {
   return {
     implementation: !!c.implementation,
     typeDefinition: !!c.typeDefinition,
@@ -51,5 +63,15 @@ export function lspFeatures(c: LspClient): Record<'implementation' | 'typeDefini
     organizeImports: !!c.organizeImports,
     signatureHelp: !!c.signatureHelp,
     documentSymbols: !!c.documentSymbols,
+    callHierarchy: !!c.callHierarchy,
   }
+}
+
+/**
+ * The client of a second view of a document whose editor already keeps the server in step: it opens and closes nothing,
+ * and `flush` sends the editor's edits. `draws` is false while that editor is shown too: a server answers what an editor
+ * draws by itself (hints, colors) once per document, and two views would cancel each other's requests.
+ */
+export function secondClient(c: LspClient, flush: () => Promise<unknown>, draws: boolean): LspClient {
+  return { ...c, open: () => undefined, close: () => undefined, change: flush, ...(draws ? {} : { inlayHints: undefined, codeLenses: undefined, semanticTokens: undefined }) }
 }

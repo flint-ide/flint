@@ -3,9 +3,10 @@ import { GitHub, errorMessage } from '../../api/backend'
 import type { CILogTab } from '../../store/editor'
 import { useEditor } from '../../store/editor'
 import { showToast } from '../../store/dialog'
-import { findPathLinks, resolvePath } from '../../lib/pathLinks'
+import { findPathLinks } from '../../lib/pathLinks'
 import { fixCIWithAgent, rerunFailedJobs } from '../../store/ci'
 import { Button, ViewToolbar } from '@flint-ide/ui'
+import { resolvePath } from '../../lib/paths'
 
 /** Lines rendered at a time: the end of the log first, earlier pages on request. */
 export const LOG_PAGE = 1000

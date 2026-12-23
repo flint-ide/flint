@@ -11,6 +11,7 @@ import (
 
 	"flint/internal/depdirs"
 	"flint/internal/desktop"
+	"flint/internal/feature"
 	"flint/internal/fuzzy"
 	"flint/internal/git"
 	"flint/internal/pathcmp"
@@ -143,6 +144,13 @@ func requireDir(path string) (string, error) {
 	if !info.IsDir() {
 		return "", fmt.Errorf("%s is not a directory", abs)
 	}
+	if runtime.GOOS == "windows" {
+		// c:\src opens C:\Src, but Git, language servers and the watcher name
+		// files as the disk does, and the UI finds them by their path.
+		if onDisk, err := filepath.EvalSymlinks(abs); err == nil && pathcmp.Same(onDisk, abs) {
+			return onDisk, nil
+		}
+	}
 	return abs, nil
 }
 
@@ -199,6 +207,7 @@ func (w *WorkspaceAPI) WriteFile(path, content string) error {
 	if err := w.app.guardConfig(path); err != nil {
 		return err
 	}
+	defer w.app.features.FileWrites(feature.FileWrite{Path: path, What: "save"})()
 	return workspace.WriteFile(path, content)
 }
 
@@ -223,6 +232,7 @@ func (w *WorkspaceAPI) CreateFile(dir, name string) (string, error) {
 	if err := w.app.guardConfig(filepath.Join(dir, name)); err != nil {
 		return "", err
 	}
+	defer w.app.features.FileWrites(feature.FileWrite{Path: filepath.Join(dir, name), What: "create"})()
 	return workspace.CreateFile(root, dir, name)
 }
 
@@ -247,6 +257,7 @@ func (w *WorkspaceAPI) RenamePath(path, newName string) (string, error) {
 	if err := w.app.guardConfig(path, filepath.Join(filepath.Dir(path), newName)); err != nil {
 		return "", err
 	}
+	defer w.app.features.FileWrites(feature.FileWrite{Path: filepath.Join(filepath.Dir(path), newName), From: path, What: "rename"})()
 	return workspace.Rename(root, path, newName)
 }
 
@@ -269,6 +280,7 @@ func (w *WorkspaceAPI) TrashPaths(paths []string) ([]string, error) {
 		}
 		byRoot[root] = append(byRoot[root], p)
 	}
+	defer w.app.features.FileWrites(fileWrites("delete", paths)...)()
 	moved := []string{}
 	for _, root := range order {
 		done, err := workspace.Trash(root, byRoot[root], workspace.MoveToTrash)
@@ -313,6 +325,7 @@ func (w *WorkspaceAPI) watchFolder(root string) (*watcher.Watcher, error) {
 		files, gitChanged := watcher.Classify(paths, gitDirs)
 		if len(files) > 0 {
 			w.app.emit(eventFSChanged, files)
+			w.app.features.FilesChanged(root, files)
 		}
 		if gitChanged {
 			w.app.emit(eventGitChanged, root)
@@ -325,10 +338,29 @@ func (w *WorkspaceAPI) watchFolder(root string) (*watcher.Watcher, error) {
 		},
 		Lost: func() {
 			w.app.emit(eventFSRescan, root)
+			w.app.features.FilesChanged(root, nil)
 			w.app.emit(eventGitChanged, root)
 		},
 		Limit: func(err error) { w.app.emit(eventFSWarning, err.Error()) },
 	})
+}
+
+// fileWrites are the paths Flint is about to change, for the features.
+func fileWrites(what string, paths []string) []feature.FileWrite {
+	out := make([]feature.FileWrite, len(paths))
+	for i, p := range paths {
+		out[i] = feature.FileWrite{Path: p, What: what}
+	}
+	return out
+}
+
+// absPaths are the slash-separated paths relative to root as absolute ones.
+func absPaths(root string, rels []string) []string {
+	out := make([]string, len(rels))
+	for i, rel := range rels {
+		out[i] = filepath.Join(root, filepath.FromSlash(rel))
+	}
+	return out
 }
 
 func within(path, dir string) bool { return withinFor(runtime.GOOS, path, dir) }

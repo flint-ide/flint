@@ -10,9 +10,10 @@ import { fileKey, matchKey } from '../../lib/replaceTargets'
 import { formatKeys } from '../../lib/commands'
 import { modKey } from '../../lib/platform'
 import { Badge, Button, Checkbox, Input, InputGroup, InputGroupAddon, PanelHeader, TreeRow } from '@flint-ide/ui'
+import { basename, joinPath } from '../../lib/paths'
 
-const basename = (p: string) => p.slice(p.lastIndexOf('/') + 1)
-const dirname = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
+/** The folder part of a path in a list, '' for none. */
+const folderOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
 
 const ROW_HEIGHT = 22
 const DEBOUNCE_MS = 250
@@ -26,7 +27,7 @@ type Row = { kind: 'file'; path: string; count: number } | { kind: 'match'; matc
 function groupRows(matches: SearchMatch[], collapsed: Set<string>): Row[] {
   const byFile = new Map<string, SearchMatch[]>()
   for (const m of matches) {
-    const abs = `${m.root}/${m.path}`
+    const abs = joinPath(m.root, m.path)
     const list = byFile.get(abs)
     if (list) list.push(m)
     else byFile.set(abs, [m])
@@ -82,7 +83,7 @@ export function SearchPanel({ focusToken }: { focusToken: number }) {
 
   const open = (m: SearchMatch) => {
     const range = m.ranges[0] ?? { start: 0, end: 0 }
-    openFile(`${m.root || root}/${m.path}`, { line: m.line, from: range.start, to: range.end })
+    openFile(joinPath(m.root || root || '', m.path), { line: m.line, from: range.start, to: range.end })
   }
   const scoped = roots.length > 1 && roots.includes(params.scope)
 
@@ -181,7 +182,7 @@ export function SearchPanel({ focusToken }: { focusToken: number }) {
                   leading={params.replaceOn && <Tick on={!excluded.has(row.path)} onToggle={() => useSearch.getState().toggleExcluded(row.path)} />}
                   icon={<FileIcon name={basename(row.path)} />}
                   label={basename(row.path)}
-                  hint={dirname(displayPath(roots, row.path))}
+                  hint={folderOf(displayPath(roots, row.path))}
                   badge={row.count}
                   onClick={() => toggleFile(row.path)}
                   title={row.path}

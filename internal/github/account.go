@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"flint/internal/accounts"
+	"flint/internal/proctree"
 	"flint/internal/shellenv"
 )
 
@@ -67,6 +68,7 @@ func CLIToken(ctx context.Context, host string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, cliTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "auth", "token", "--hostname", host)
+	proctree.NoWindow(cmd)
 	cmd.Env = append(cmd.Environ(), "GH_PROMPT_DISABLED=1", "GH_NO_UPDATE_NOTIFIER=1", "NO_COLOR=1")
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout

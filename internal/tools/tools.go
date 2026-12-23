@@ -16,18 +16,23 @@ import (
 )
 
 // Install picks the install command for this system: Homebrew on macOS, the
-// Debian/Ubuntu package on Linux (for tools that features register).
-func Install(mac, linux string) string { return install(mac, linux) }
+// Debian/Ubuntu package on Linux, WinGet on Windows (for tools that features
+// register).
+func Install(mac, linux, windows string) string { return install(mac, linux, windows) }
 
 // install picks the install command for this system: Homebrew on macOS, the
-// Debian/Ubuntu package (or the vendor's npm/snap package) on Linux.
-func install(mac, linux string) string {
-	return installFor(runtime.GOOS, mac, linux)
+// Debian/Ubuntu package (or the vendor's npm/snap package) on Linux, WinGet
+// (part of Windows 10 1809 and later) or npm on Windows.
+func install(mac, linux, windows string) string {
+	return installFor(runtime.GOOS, mac, linux, windows)
 }
 
-func installFor(goos, mac, linux string) string {
-	if goos == "linux" {
+func installFor(goos, mac, linux, windows string) string {
+	switch goos {
+	case "linux":
 		return linux
+	case "windows":
+		return windows
 	}
 	return mac
 }
@@ -142,25 +147,25 @@ func builtin() []Tool {
 		{
 			ID: "git", Name: "Git", Group: GroupCore, Required: true,
 			Feature: "Commit panel, diffs, blame, history and branches",
-			Install: install("xcode-select --install", "sudo apt install git"), Docs: "guides/git-and-github.md",
+			Install: install("xcode-select --install", "sudo apt install git", "winget install --id Git.Git -e"), Docs: "guides/git-and-github.md",
 			candidates: one("git", "--version"),
 		},
 		{
 			ID: "rg", Name: "ripgrep", Group: GroupCore,
 			Feature: "Fast Find in Files, Go to File and the TODO list",
-			Install: install("brew install ripgrep", "sudo apt install ripgrep"), Docs: "how-to/search-and-replace.md#make-search-faster",
+			Install: install("brew install ripgrep", "sudo apt install ripgrep", "winget install --id BurntSushi.ripgrep.MSVC -e"), Docs: "how-to/search-and-replace.md#make-search-faster",
 			candidates: one("rg", "--version"),
 		},
 		{
 			ID: "claude", Name: "Claude Code", Group: GroupAgents,
 			Feature: "Agent chat, commit messages and merge conflict help",
-			Install: install("brew install --cask claude-code", "npm install -g @anthropic-ai/claude-code"), Docs: agentDocs,
+			Install: install("brew install --cask claude-code", "npm install -g @anthropic-ai/claude-code", "winget install --id Anthropic.ClaudeCode -e"), Docs: agentDocs,
 			candidates: one("claude", "--version"),
 		},
 		{
 			ID: "codex", Name: "Codex", Group: GroupAgents,
 			Feature: "Agent chat, commit messages and merge conflict help",
-			Install: install("brew install --cask codex", "npm install -g @openai/codex"), Docs: agentDocs,
+			Install: install("brew install --cask codex", "npm install -g @openai/codex", "npm install -g @openai/codex"), Docs: agentDocs,
 			candidates: one("codex", "--version"),
 		},
 		{
@@ -197,7 +202,7 @@ func builtin() []Tool {
 			// Only needed to install and run the npm-based language servers.
 			ID: "node", Name: "Node.js", Group: GroupLanguages,
 			Feature: "Runs the npm-installed TypeScript and Pyright language servers",
-			Install: install("brew install node", "sudo apt install nodejs npm"), Docs: langDocs,
+			Install: install("brew install node", "sudo apt install nodejs npm", "winget install --id OpenJS.NodeJS.LTS -e"), Docs: langDocs,
 			candidates: one("node", "--version"),
 		},
 	}

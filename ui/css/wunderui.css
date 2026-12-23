@@ -1846,6 +1846,9 @@
   .indent-3 {
     text-indent: calc(var(--spacing) * 3);
   }
+  .indent-5 {
+    text-indent: calc(var(--spacing) * 5);
+  }
   .align-middle {
     vertical-align: middle;
   }
@@ -2083,6 +2086,9 @@
   .text-white {
     color: var(--color-white);
   }
+  .capitalize {
+    text-transform: capitalize;
+  }
   .lowercase {
     text-transform: lowercase;
   }
@@ -2095,6 +2101,9 @@
   .tabular-nums {
     --tw-numeric-spacing: tabular-nums;
     font-variant-numeric: var(--tw-ordinal, ) var(--tw-slashed-zero, ) var(--tw-numeric-figure, ) var(--tw-numeric-spacing, ) var(--tw-numeric-fraction, );
+  }
+  .line-through {
+    text-decoration-line: line-through;
   }
   .underline {
     text-decoration-line: underline;
@@ -2273,10 +2282,6 @@
   }
   .blur-none {
     --tw-blur:  ;
-    filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, );
-  }
-  .invert {
-    --tw-invert: invert(100%);
     filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, );
   }
   .filter {
@@ -5152,9 +5157,6 @@
   .data-selected\:\[\&_\[data-slot\=card-title\]\]\:text-tint-text-indigo[data-selected] [data-slot=card-title] {
     color: var(--tint-text-indigo);
   }
-  .has-\[label_\[data-checked\]\:not\(\[data-slot\^\=switch\]\)\]\:\[\&_\[data-slot\=radio-group-indicator\]_span\]\:bg-tint-indigo:has(:is(label [data-checked]:not([data-slot^=switch]))) [data-slot=radio-group-indicator] span {
-    background-color: var(--tint-indigo);
-  }
   .has-\[label_\[data-checked\]\:not\(\[data-slot\^\=switch\]\)\]\:\[\&_\[data-slot\=selector-item-control\]_\[data-checked\]\:not\(\[data-slot\$\=indicator\]\)\]\:border-primary:has(:is(label [data-checked]:not([data-slot^=switch]))) [data-slot=selector-item-control] [data-checked]:not([data-slot$=indicator]) {
     border-color: var(--primary);
   }
@@ -5169,13 +5171,6 @@
   }
   .dark\:has-\[label_\[data-checked\]\:not\(\[data-slot\^\=switch\]\)\]\:\[\&_\[data-slot\=selector-item-control\]_\[data-checked\]\:not\(\[data-slot\$\=indicator\]\)\]\:bg-tint-text-indigo:is(.dark, .dark *):not(:is(.dark .light, .dark .light *)):has(:is(label [data-checked]:not([data-slot^=switch]))) [data-slot=selector-item-control] [data-checked]:not([data-slot$=indicator]) {
     background-color: var(--tint-text-indigo);
-  }
-  .has-\[\[data-slot\=selector-item-description\]\]\:\[\&_\[data-slot\=selector-item-leading\]\>\[data-slot\=avatar\]\[data-size\=default\]\]\:size-11:has(:is([data-slot=selector-item-description])) [data-slot=selector-item-leading] > [data-slot=avatar][data-size=default] {
-    width: calc(var(--spacing) * 11);
-    height: calc(var(--spacing) * 11);
-  }
-  .has-\[\[data-slot\=selector-item-description\]\]\:\[\&_\[data-slot\=selector-item-leading\]\>\[data-slot\=avatar\]\[data-size\=default\]_\[data-slot\=avatar-fallback\]\]\:text-\[15px\]:has(:is([data-slot=selector-item-description])) [data-slot=selector-item-leading] > [data-slot=avatar][data-size=default] [data-slot=avatar-fallback] {
-    font-size: 15px;
   }
   .\[\&_\[data-slot\=tabs-trigger\]\]\:rounded-full [data-slot=tabs-trigger] {
     border-radius: calc(infinity * 1px);
@@ -5742,14 +5737,6 @@
   .\[\&\>svg\]\:ease-move > svg {
     --tw-ease: var(--ease-move);
     transition-timing-function: var(--ease-move);
-  }
-  :is(:where(.group\/avatar-group):has([data-size="lg"]) .group-has-data-\[size\=lg\]\/avatar-group\:\[\&\>svg\]\:size-5) > svg {
-    width: calc(var(--spacing) * 5);
-    height: calc(var(--spacing) * 5);
-  }
-  :is(:where(.group\/avatar-group):has([data-size="sm"]) .group-has-data-\[size\=sm\]\/avatar-group\:\[\&\>svg\]\:size-3) > svg {
-    width: calc(var(--spacing) * 3);
-    height: calc(var(--spacing) * 3);
   }
   :is(:where(.group\/avatar)[data-size="3xs"] .group-data-\[size\=3xs\]\/avatar\:\[\&\>svg\]\:hidden) > svg {
     display: none;

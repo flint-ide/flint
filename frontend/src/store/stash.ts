@@ -1,11 +1,11 @@
 import { createStore } from '../lib/store'
-import { joinRoot } from '../lib/blame'
 import type { git } from '../wails/models'
 import { errorMessage } from '../api/backend'
 import { Git, useGit, type FileChange } from './git'
 import { confirmAction, showToast } from './dialog'
 import { useEditor } from './editor'
 import { useWorkspace } from './workspace'
+import { joinPath } from '../lib/paths'
 
 // Stashes of the repository open in the Commit panel. Stashes are addressed by hash:
 // the stash list is shared by all worktrees, so stash@{n} may shift under us.
@@ -123,8 +123,8 @@ export function openStashFileDiff(hash: string, f: FileChange): void {
   const short = hash.slice(0, 7)
   useEditor.getState().openRevisionDiff({
     repoRoot: root,
-    path: joinRoot(root, f.path),
-    basePath: joinRoot(root, f.origPath || f.path),
+    path: joinPath(root, f.path),
+    basePath: joinPath(root, f.origPath || f.path),
     baseRev: `${hash}^1`,
     // Untracked files live in the stash's third parent.
     rev: f.kind === 'untracked' ? `${hash}^3` : hash,

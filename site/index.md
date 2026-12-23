@@ -19,7 +19,7 @@ Flint is a single native process that uses the macOS system WebView (WKWebView) 
 
 - Files, terminals, agent chats, SQL consoles and diffs share one tab area with back/forward history.
 - Go to file with `⌘P`, search and replace across the workspace with `⇧⌘F` / `⇧⌘R`.
-- Language servers for Go, Rust, TypeScript and Python: completion, hover, go to definition, find usages, rename, quick fixes, formatting and live diagnostics.
+- Language servers for Go, Rust, TypeScript and Python: completion, hover, go to definition, find usages, call hierarchy, inlay hints, rename, quick fixes, formatting and live diagnostics.
 - Several folders in one window.
 
 See [Editor and navigation](guides/editor-and-navigation.md) and [Terminals](guides/terminals.md).
@@ -43,8 +43,9 @@ See [Git and GitHub](guides/git-and-github.md).
 ### Run, test, debug and profile
 
 - Run configurations, gutter buttons for Go and JavaScript tests, a debugger for Go, Python and JavaScript/TypeScript, and a CPU/memory flame graph.
+- Projects with a `devcontainer.json`: terminals, runs, tests and language servers in the container it describes.
 
-See [Run, debug and test](guides/run-debug-test.md).
+See [Run, debug and test](guides/run-debug-test.md) and [Dev containers](guides/dev-containers.md).
 
 ### Databases and APIs
 

@@ -36,6 +36,8 @@ import { useSettings } from '../store/settings'
 import { useLsp } from '../store/lsp'
 import { openVSCodeImport } from '../store/vscodeImport'
 import { fileManagerName } from '../lib/platform'
+import { stepFunction } from '../lib/outlineField'
+import { useTrailPopup } from '../store/trail'
 
 // Where a global shortcut belongs to the focused widget instead: ⌘B in an editor is
 // "go to declaration" (IntelliJ), ⌘K in a terminal clears the screen.
@@ -54,6 +56,14 @@ const hasEditor = () => {
 }
 /** The active tab is a file in an editor (the commands below are its language server's own keys there). */
 const hasLanguageServer = () => activeTab()?.kind === 'file' && hasEditor()
+const step = (by: 1 | -1) => {
+  const view = viewFor(useEditor.getState().activeId ?? '')
+  if (view) stepFunction(view, by)
+}
+/** The innermost breadcrumb of the file in front. */
+const lastCrumb = () => document.querySelector<HTMLElement>('.tab-panel:not([hidden]) button.crumb:last-child')
+/** Definitions and usages, which the server of a remote file's machine gives too. */
+const hasNavigation = () => ['file', 'remote-file'].includes(activeTab()?.kind ?? '') && hasEditor()
 /** Registers everything below; returns the matching unregister. */
 export function registerAppCommands(): () => void {
   const offStatic = registerCommands(appCommands())
@@ -143,16 +153,36 @@ function appCommands(): Command[] {
     { id: 'nav.nextTab', title: 'Next Tab', category: 'Navigate', keys: 'Ctrl+Tab', keywords: 'switch cycle window terminal editor', run: () => useEditor.getState().cycleTab(1) },
     { id: 'nav.previousTab', title: 'Previous Tab', category: 'Navigate', keys: 'Ctrl+Shift+Tab', keywords: 'switch cycle window terminal editor', run: () => useEditor.getState().cycleTab(-1) },
     {
-      id: 'nav.goToDeclaration', title: 'Go to Declaration', category: 'Navigate', hintKeys: 'Mod+B', keywords: 'definition lsp',
-      when: () => activeTab()?.kind === 'file' && hasEditor(), run: () => pressInEditor('Mod+B'),
+      id: 'nav.goToDeclaration', title: 'Go to Declaration', category: 'Navigate', hintKeys: 'Mod+B', keywords: 'definition usages lsp',
+      when: hasNavigation, run: () => pressInEditor('Mod+B'),
     },
     {
       id: 'nav.findUsages', title: 'Find Usages', category: 'Navigate', hintKeys: 'Alt+F7', keywords: 'references lsp',
-      when: () => activeTab()?.kind === 'file' && hasEditor(), run: () => pressInEditor('Alt+F7'),
+      when: hasNavigation, run: () => pressInEditor('Alt+F7'),
+    },
+    {
+      id: 'nav.peekDefinition', title: 'Peek Definition', category: 'Navigate', hintKeys: 'Alt+F12', keywords: 'quick definition inline declaration lsp',
+      when: hasNavigation, run: () => pressInEditor('Alt+F12'),
+    },
+    {
+      id: 'nav.peekUsages', title: 'Peek Usages', category: 'Navigate', hintKeys: 'Shift+Alt+F12', keywords: 'references inline lsp',
+      when: hasNavigation, run: () => pressInEditor('Shift+Alt+F12'),
+    },
+    {
+      id: 'nav.peekImplementations', title: 'Peek Implementations', category: 'Navigate', hintKeys: 'Mod+Shift+F12', keywords: 'inline interface lsp',
+      when: hasLanguageServer, run: () => pressInEditor('Mod+Shift+F12'),
     },
     {
       id: 'nav.goToImplementation', title: 'Go to Implementation', category: 'Navigate', hintKeys: 'Mod+Alt+B', keywords: 'implementations lsp',
       when: hasLanguageServer, run: () => pressInEditor('Mod+Alt+B'),
+    },
+    {
+      id: 'nav.callHierarchy', title: 'Call Hierarchy', category: 'Navigate', hintKeys: 'Shift+Alt+H', keywords: 'callers calls incoming outgoing lsp',
+      when: hasLanguageServer, run: () => pressInEditor('Shift+Alt+H'),
+    },
+    {
+      id: 'nav.callPath', title: 'Find Call Path…', category: 'Navigate', hintKeys: 'Mod+Alt+Shift+H', keywords: 'how does function reach chain of calls lsp',
+      when: hasLanguageServer, run: () => pressInEditor('Mod+Alt+Shift+H'),
     },
     {
       id: 'nav.goToTypeDefinition', title: 'Go to Type Declaration', category: 'Navigate', hintKeys: 'Mod+Shift+B', keywords: 'type definition lsp',
@@ -165,6 +195,22 @@ function appCommands(): Command[] {
     {
       id: 'nav.goToSymbol', title: 'Go to Symbol in Workspace…', category: 'Navigate', keys: 'Mod+Alt+O', keywords: 'class function type lsp',
       when: () => !!ws().root, run: () => useLsp.getState().showWorkspaceSymbols(),
+    },
+    {
+      id: 'nav.nextFunction', title: 'Next Function', category: 'Navigate', keys: 'Alt+PageDown', keysIgnoredIn: IN_TERMINAL, keywords: 'method down symbol',
+      when: hasEditor, run: () => step(1),
+    },
+    {
+      id: 'nav.previousFunction', title: 'Previous Function', category: 'Navigate', keys: 'Alt+PageUp', keysIgnoredIn: IN_TERMINAL, keywords: 'method up symbol',
+      when: hasEditor, run: () => step(-1),
+    },
+    {
+      id: 'nav.breadcrumbs', title: 'Show Breadcrumbs…', category: 'Navigate', keys: 'Alt+Home', keysIgnoredIn: IN_TERMINAL, keywords: 'siblings navigation bar type method',
+      when: () => !!lastCrumb(), run: () => lastCrumb()?.click(),
+    },
+    {
+      id: 'nav.recentFunctions', title: 'Recent Functions…', category: 'Navigate', keys: 'Mod+E', keywords: 'trail history visited methods jump back',
+      run: () => useTrailPopup.setState((s) => ({ open: !s.open })),
     },
     { id: 'nav.goToLine', title: 'Go to Line…', category: 'Navigate', hintKeys: 'Mod+Alt+G', when: hasEditor, run: () => pressInEditor('Mod+Alt+G') },
 
@@ -216,6 +262,15 @@ function appCommands(): Command[] {
       id: 'editor.toggleCompletions', title: 'Toggle Inline Completions', category: 'Editor',
       keywords: 'ai suggestions ghost text ollama local model autocomplete copilot',
       run: () => useSettings.getState().update((s) => ({ completions: { ...s.completions, enabled: !s.completions.enabled } })),
+    },
+    {
+      id: 'editor.toggleInlayHints', title: 'Toggle Inlay Hints', category: 'Editor', keywords: 'parameter names types lsp',
+      run: () => useSettings.getState().update((s) => ({ editor: { ...s.editor, inlayHints: !s.editor.inlayHints } })),
+    },
+    {
+      id: 'editor.togglePredictions', title: 'Toggle Edit Predictions', category: 'Editor',
+      keywords: 'ai next edit suggestion ollama local model zeta tab',
+      run: () => useSettings.getState().update((s) => ({ predictions: { ...s.predictions, enabled: !s.predictions.enabled } })),
     },
     ...policyToggles(),
 

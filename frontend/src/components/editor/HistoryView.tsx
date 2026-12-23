@@ -4,9 +4,10 @@ import { Git, useHeadVersion } from '../../store/git'
 import { revisionDiffTabId, type DiffTab, type HistoryTab } from '../../store/editor'
 import { compareWithCurrent, openCommitDiff, type FileRevision } from '../../store/gitHistory'
 import { errorMessage } from '../../api/backend'
-import { formatDateTime, joinRoot } from '../../lib/blame'
+import { formatDateTime } from '../../lib/blame'
 import type { git } from '../../wails/models'
 import { DiffView } from './DiffView'
+import { basename, joinPath } from '../../lib/paths'
 
 const LIMIT = 500
 
@@ -62,8 +63,8 @@ export function HistoryView({ tab, active }: { tab: HistoryTab; active: boolean 
     const rev = revisionOf(current)
     const d = {
       repoRoot: history.root,
-      path: joinRoot(history.root, rev.path),
-      basePath: joinRoot(history.root, rev.basePath),
+      path: joinPath(history.root, rev.path),
+      basePath: joinPath(history.root, rev.basePath),
       baseRev: `${rev.hash}^`,
       rev: rev.hash,
       baseLabel: `${rev.hash.slice(0, 7)}^`,
@@ -83,7 +84,7 @@ export function HistoryView({ tab, active }: { tab: HistoryTab; active: boolean 
   return (
     <div className="history-view">
       <ViewToolbar aria-label="File history">
-        <span className="truncate" title={tab.path}>History of {tab.path.split('/').pop()}</span>
+        <span className="truncate" title={tab.path}>History of {basename(tab.path)}</span>
         <span className="muted">{history ? `${commits.length}${commits.length === LIMIT ? '+' : ''} commits` : ''}</span>
         <span className="fui-grow" />
         <Button

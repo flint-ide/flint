@@ -2,6 +2,7 @@
 // JavaScript and TypeScript: js-debug; Go: internal/dap PythonFiles and
 // JSFiles), and the debugger's words in the UI. Pure, so it is testable.
 import { testLang } from './testFiles'
+import { basename } from './paths'
 
 export type BuiltinDebugger = 'dlv' | 'debugpy' | 'js-debug'
 
@@ -9,7 +10,7 @@ const PYTHON = ['.py']
 const JS = ['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts']
 
 const extOf = (path: string) => {
-  const base = path.slice(path.lastIndexOf('/') + 1)
+  const base = basename(path)
   const dot = base.lastIndexOf('.')
   return dot > 0 ? base.slice(dot).toLowerCase() : ''
 }
@@ -25,7 +26,7 @@ export function builtinDebugger(path: string): BuiltinDebugger | null {
 
 /** pytest's default test file names (Debug File runs them under pytest). */
 export function isPytestFile(path: string): boolean {
-  return /^(test_.*|.*_test)\.py$/.test(path.slice(path.lastIndexOf('/') + 1))
+  return /^(test_.*|.*_test)\.py$/.test(basename(path))
 }
 
 /** Breakpoints go in files a debugger handles: built-in, or an enabled extension's. */

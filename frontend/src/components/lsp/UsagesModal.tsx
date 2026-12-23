@@ -1,13 +1,15 @@
-import { memo, useEffect } from 'react'
+import { Fragment, memo, useEffect, useMemo } from 'react'
 import type { lsp } from '../../wails/models'
 import { useLsp } from '../../store/lsp'
-import { useEditor } from '../../store/editor'
+import { openPlace } from '../../store/codePeek'
 import { useWorkspace } from '../../store/workspace'
 import { displayPath } from '../../lib/workspaceRoots'
 import { sourceOpener } from '../../lib/debugTargets'
+import { countOf, placesOf } from '../../lib/declaration'
 import { Modal } from '../layout/Modal'
 import { useListCursor } from '../../lib/useListCursor'
 import { useEventCallback } from '../../lib/useEventCallback'
+import { basename } from '../../lib/paths'
 
 /** The path a remote address names, to show it as the usage's file. */
 const remoteAddressPath = (path: string): string | null => {
@@ -20,25 +22,24 @@ export function UsagesModal() {
   const usages = useLsp((s) => s.usages)
   const close = useLsp((s) => s.closeUsages)
   const roots = useWorkspace((s) => s.roots)
-  const openFile = useEditor((s) => s.openFile)
-  const openRemoteFile = useEditor((s) => s.openRemoteFile)
   const { listRef, cursor, setCursor, hover } = useListCursor()
 
   useEffect(() => setCursor(0), [usages, setCursor])
 
+  const locations = useMemo(() => (usages ? placesOf(usages) : []), [usages])
   const choose = useEventCallback((i: number) => {
-    const loc = usages?.locations[i]
-    if (!loc) return
-    const { start, end } = loc.range
-    // A usage on a machine opens as a remote file tab (the address was built from the machine's relative path); anything else that is not a local path opens nothing.
-    const target = sourceOpener(loc.path)
-    if (target?.kind === 'remote') openRemoteFile(target.address, start.line + 1)
-    else if (target?.kind === 'local') openFile(target.path, { line: start.line + 1, from: start.character, to: end.line === start.line ? end.character : start.character })
+    // A usage on a machine opens as a remote file tab; anything else that is not a local path opens nothing.
+    if (locations[i]) openPlace(locations[i])
     close()
   })
 
   if (!usages) return null
-  const { locations, symbol } = usages
+  const { what, symbol } = usages
+  // Of an interface: its implementations first, then its usages.
+  const implementations = usages.implementations?.length ?? 0
+  const others = usages.locations.length
+  const counts = [...(implementations ? [countOf('implementations', implementations)] : []), ...(others ? [countOf(what, others)] : [])]
+  const heading = (i: number) => (!implementations || !others ? null : i === 0 ? 'Implementations' : i === implementations ? 'Usages' : null)
 
   return (
     <Modal onClose={close} className="quick-open usages">
@@ -55,19 +56,21 @@ export function UsagesModal() {
           e.preventDefault()
         }}
       >
-        {locations.length} {locations.length === 1 ? 'usage' : 'usages'} of <code>{symbol || 'symbol'}</code>
+        {counts.join(' and ')} of <code>{symbol || 'symbol'}</code>
       </div>
       <div className="quick-list" ref={listRef}>
         {locations.map((loc, i) => (
-          <UsageRow
-            key={`${loc.path}:${loc.range.start.line}:${loc.range.start.character}`}
-            location={loc}
-            path={remoteAddressPath(loc.path) ?? displayPath(roots, loc.path)}
-            index={i}
-            selected={i === cursor}
-            onHover={hover}
-            onPick={choose}
-          />
+          <Fragment key={`${i}:${loc.path}:${loc.range.start.line}:${loc.range.start.character}`}>
+            {heading(i) && <div className="usages-heading">{heading(i)}</div>}
+            <UsageRow
+              location={loc}
+              path={remoteAddressPath(loc.path) ?? displayPath(roots, loc.path)}
+              index={i}
+              selected={i === cursor}
+              onHover={hover}
+              onPick={choose}
+            />
+          </Fragment>
         ))}
       </div>
     </Modal>
@@ -85,7 +88,7 @@ const UsageRow = memo(function UsageRow({ location, path, index, selected, onHov
 }) {
   return (
     <div className={`quick-item${selected ? ' selected' : ''}`} onMouseMove={() => onHover(index)} onClick={() => onPick(index)}>
-      <span className="file-name">{path.split('/').pop()}:{location.range.start.line + 1}</span>
+      <span className="file-name">{basename(path)}:{location.range.start.line + 1}</span>
       <code className="muted usage-preview">{location.preview}</code>
       <span className="muted path-hint">{path}</span>
     </div>

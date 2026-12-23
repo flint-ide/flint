@@ -1,5 +1,5 @@
 import * as LSP from '../../bindings/flint/lspapi'
-import { onDiagnostics, currentDiagnostics } from '../store/lsp'
+import { onDiagnostics, currentDiagnostics, onRefresh } from '../store/lsp'
 import type { LspClient } from './lspClient'
 
 /** The client of a file on this computer: LSPAPI, with every method (the local language server does it all). */
@@ -27,5 +27,14 @@ export function localLspClient(root: string, path: string): LspClient {
     signatureHelp: (l, c) => LSP.SignatureHelp(path, l, c),
     signatureTriggers: () => LSP.SignatureTriggers(path),
     documentSymbols: () => LSP.DocumentSymbols(path),
+    outline: () => LSP.Outline(path),
+    callHierarchy: (l, c) => LSP.CallHierarchy(path, l, c),
+    inlayHints: (range) => LSP.InlayHints(path, range),
+    inlayHintTooltip: (id) => LSP.InlayHintTooltip(path, id),
+    codeLenses: (range) => LSP.CodeLenses(path, range),
+    codeLensUsages: (id) => LSP.CodeLensUsages(path, id),
+    runCodeLens: (id) => LSP.RunCodeLens(path, id),
+    semanticTokens: (range) => LSP.SemanticTokens(path, range),
+    subscribeRefresh: (fn) => onRefresh(root, path, fn),
   }
 }

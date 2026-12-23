@@ -10,7 +10,7 @@ import {
   binaryNotice, changedNotice, conflictDecision, goneNotice, reportedFromStat, unavailableNotice, isNotConnected, readOnlyNotice, saveFailure, saveOutcome, type Reported,
 } from '../../lib/remoteFiles'
 import { workspaceLine } from '../../lib/remoteWorkspace'
-import { registerSaver, registerView, useEditor, type RemoteFileTab } from '../../store/editor'
+import { registerProblem, registerSaver, registerView, useEditor, type RemoteFileTab } from '../../store/editor'
 import { tabHas } from '../../lib/editorKinds'
 import { lspActions, lspExtension, type LspHooks } from '../../lib/lsp'
 import { breakpointGutter } from '../../lib/breakpointGutter'
@@ -20,6 +20,7 @@ import { remoteUri } from '../../lib/remoteUri'
 import { breakpointHooks } from '../../store/debug'
 import { breakpointMenu } from '../../store/breakpointMenu'
 import { useLsp } from '../../store/lsp'
+import { openPeek } from '../../store/codePeek'
 import { openContextMenu } from '../../store/contextMenu'
 import { confirmAction, showToast } from '../../store/dialog'
 import { useSettings } from '../../store/settings'
@@ -27,6 +28,11 @@ import { RemoteWorkspaceAPI, connectMachine, machineName, useRemote } from '../.
 import { openRemoteDiff } from '../../features/remoteworkspace/diff'
 import { refreshChangesIfShown } from '../../features/remoteworkspace/filesStore'
 import { remoteLspClient, remoteSaved } from '../../features/remoteworkspace/remoteCode'
+import { outlineExtension } from '../../lib/outlineField'
+import { hasTreeOutline } from '../../lib/outlineTree'
+import { stickyHeaders } from '../../lib/stickyHeaders'
+import { crumbTracker } from '../../lib/crumbTracker'
+import { Breadcrumbs } from './Breadcrumbs'
 import { CodeEditor } from './CodeEditor'
 
 // A file of a remote workspace's folder (docs/design/remote-workspaces-files.md). It builds its editor
@@ -98,10 +104,12 @@ export function RemoteFileView({ tab, active }: { tab: RemoteFileTab; active: bo
         const a = locationAddress(loc.path, tab.machine, tab.folder)
         if (a) useEditor.getState().openRemoteFile(a, loc.range.start.line + 1)
       },
-      showUsages: (locs, symbol) => useLsp.getState().showUsages(symbol, locs),
+      showTargets: (targets) => useLsp.getState().showTargets(targets),
+      peek: openPeek,
       notify: (message) => showToast(message),
       applyEdit: async () => false, // no multi-file edit is relayed from a machine yet
       menu: (x, y, items, onClose) => openContextMenu(x, y, items.map((it, i) => ({ key: String(i), ...it })), { minWidth: 260, onClose }),
+      showCalls: () => undefined,
       showOutline: () => undefined,
       indent: () => {
         const state = view.current?.state
@@ -117,9 +125,12 @@ export function RemoteFileView({ tab, active }: { tab: RemoteFileTab; active: bo
     () => (uri && tabHas('remote-file', 'remoteBreakpoints') && builtinDebugger(tab.path) ? breakpointGutter(uri, { ...breakpointHooks, menu: breakpointMenu }) : []),
     [uri, tab.path],
   )
+  // Breadcrumbs and sticky headers, from the syntax tree alone.
+  const outlined = hasTreeOutline(tab.path)
+  const crumbs = useMemo(() => crumbTracker(), [])
   const extensions = useMemo(
-    () => [language, breakpoints, lspExt, file?.readOnly ? READ_ONLY : [], crlf ? EditorState.lineSeparator.of('\r\n') : []],
-    [language, breakpoints, lspExt, file?.readOnly, crlf],
+    () => [language, outlined ? [outlineExtension, stickyHeaders, crumbs.extension] : [], breakpoints, lspExt, file?.readOnly ? READ_ONLY : [], crlf ? EditorState.lineSeparator.of('\r\n') : []],
+    [language, outlined, crumbs, breakpoints, lspExt, file?.readOnly, crlf],
   )
 
   // Saves are chained so two writes cannot land out of order. A save always sends the version the
@@ -247,6 +258,10 @@ export function RemoteFileView({ tab, active }: { tab: RemoteFileTab; active: bo
     setDirty(tab.id, !(length === saved.current.length && state.sliceDoc() === saved.current))
   }, [tab.id, setDirty])
 
+  // Said in the tab below; a peek of this file says it too.
+  const problem = !known || (!file && !connected) ? `Not connected to ${machine}` : !file ? error : file.binary ? binaryNotice(machine) : null
+  useEffect(() => (problem === null ? undefined : registerProblem(tab.id, problem)), [tab.id, problem])
+
   if (!known) return <div className="placeholder error">{tab.machine} is no longer in Settings ▸ Machines.</div>
   if (!file) {
     if (!connected) {
@@ -280,6 +295,7 @@ export function RemoteFileView({ tab, active }: { tab: RemoteFileTab; active: bo
       )}
       {bar?.kind === 'unavailable' && <div className="remote-file-bar warn" role="alert">{unavailableNotice(machine)}: your buffer is kept, and it cannot be saved here.</div>}
       {bar?.kind === 'gone' && <div className="remote-file-bar warn" role="alert">{goneNotice(machine)}: your buffer is kept, and it cannot be saved here.</div>}
+      {outlined && <Breadcrumbs tracker={crumbs} path={tab.path} />}
       <div className="remote-file-editor">
         <CodeEditor fileCommands initialDoc={file.content} language={extensions} keys={keys} reveal={tab.reveal} active={active} onDocChange={onDocChange} onReady={onReady} />
       </div>

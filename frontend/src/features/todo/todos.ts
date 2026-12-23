@@ -1,5 +1,6 @@
 // Grouping and filtering of the TODO list, pure so it is testable.
 import type { todo } from '../../wails/models'
+import { isWithin, joinPath, slashed } from '../../lib/paths'
 
 export type TodoItem = todo.Item
 
@@ -17,7 +18,7 @@ export function groupTodos(items: readonly TodoItem[], tags: ReadonlySet<string>
   for (const it of items) {
     if (tags.size > 0 && !tags.has(it.tag)) continue
     if (q && !`${it.text} ${it.owner ?? ''} ${it.path}`.toLowerCase().includes(q)) continue
-    const key = `${it.root}/${it.path}`
+    const key = joinPath(it.root, it.path)
     const file = files.get(key) ?? { key, root: it.root, path: it.path, items: [] }
     file.items.push(it)
     files.set(key, file)
@@ -37,5 +38,5 @@ const IGNORED = /\/(\.git|node_modules|\.venv|venv|__pycache__|vendor)\//
 
 /** Whether a file change can alter the list: not in .git or a dependency folder the scan skipped. */
 export function affectsTodos(path: string, skipped: readonly string[]): boolean {
-  return !IGNORED.test(path) && !skipped.some((dir) => path.startsWith(`${dir}/`))
+  return !IGNORED.test(slashed(path)) && !skipped.some((dir) => isWithin(dir, path))
 }

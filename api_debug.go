@@ -164,11 +164,20 @@ func (d *DebugAPI) Start(id, root string, cfg runconfig.Config, breakpoints Brea
 	if err := checkRoot(root); err != nil {
 		return err
 	}
+	d.sayWhere(id, root)
 	_, err := d.app.debugConfig(context.Background(), d.app.debugs, d.app.debugConsole(id), id, root, cfg, breakpoints)
 	if err != nil {
 		d.app.debugEvents.finish(id)
 	}
 	return err
+}
+
+// sayWhere tells the session's console that debugging does not follow the
+// project's runs into its dev container.
+func (d *DebugAPI) sayWhere(id, path string) {
+	if line := d.app.onThisComputer("Debugging", path); line != "" {
+		d.app.debugConsole(id)("console", line+"\n")
+	}
 }
 
 // StartTest debugs Go tests: those named in tests (all when empty) of the
@@ -181,6 +190,7 @@ func (d *DebugAPI) StartTest(id, dir string, tests []string, breakpoints Breakpo
 	if len(tests) > 0 {
 		args = []string{"-test.run", testrun.GoRunPattern(tests)}
 	}
+	d.sayWhere(id, dir)
 	return d.start(id, nil, dap.LaunchConfig{Mode: "test", Program: dir, Cwd: dir, Args: args}, breakpoints)
 }
 
@@ -189,6 +199,7 @@ func (d *DebugAPI) StartTest(id, dir string, tests []string, breakpoints Breakpo
 // or js-debug (JavaScript, TypeScript). It starts only in a trusted folder;
 // errors say what to do (install the debugger, trust the folder).
 func (d *DebugAPI) StartFile(id, root, path string, breakpoints Breakpoints) error {
+	d.sayWhere(id, root)
 	if adapter := builtinDebugger(path); adapter != "" && !extensionDebugsFile(path) {
 		if err := fileInRoot(root, path); err != nil {
 			return err
@@ -217,6 +228,7 @@ func (d *DebugAPI) StartFile(id, root, path string, breakpoints Breakpoints) err
 // the runner can select them, else the file's) with js-debug, running what
 // a test run of them would.
 func (d *DebugAPI) StartJSTest(id, root, file string, tests []string, breakpoints Breakpoints) error {
+	d.sayWhere(id, root)
 	p, err := d.app.planJSTestDebug(root, file, tests)
 	if err != nil {
 		return err

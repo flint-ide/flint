@@ -30,9 +30,12 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"flint/internal/agentsession"
 	"flint/internal/cli"
+	"flint/internal/devcontainer"
 	"flint/internal/github"
 	"flint/internal/mcpserver"
+	"flint/internal/runconfig"
 	"flint/internal/settings"
 	"flint/internal/terminal"
 	"flint/internal/tools"
@@ -121,6 +124,9 @@ type Instance struct {
 	// lets the feature that owns workflows scope a coordinating agent to
 	// its projects' runs. It must return quickly and must not ask the user.
 	FolderProjects func(ctx context.Context, dir string) FolderProjects
+	// ReadSQL is offered by the feature that owns database connections:
+	// Host.ReadSQL's answer.
+	ReadSQL func(ctx context.Context, connection, sql string) (SQLResult, error)
 	// TaskRun is the workflow run that takes the agent task with this id
 	// (the feature that owns workflows answers), ok false when none does.
 	// It must return quickly: it is asked for every task Host.AgentTasks
@@ -144,6 +150,30 @@ type Instance struct {
 	// agent task's start runs on (a workflow's first step: its model:). A
 	// zero ModelChoice leaves the model to the agent. It must return quickly.
 	TaskChatModel func(start TaskStart) ModelChoice
+	// Container is offered by the feature that owns dev containers: the
+	// running container the workspace folder root is used with, nil when its
+	// tools run on this computer. An error means that the container it was
+	// used with is gone; it is reported once. It asks Docker, so it must not
+	// be called where a keystroke waits.
+	Container func(ctx context.Context, root string) (*devcontainer.Container, error)
+	// FilesChanged runs when the file watcher saw changes in the workspace
+	// folder root (absolute paths, git's own files left out), whoever made
+	// them; no paths means that some were lost. It must return quickly.
+	FilesChanged func(root string, paths []string)
+	// FileWrites runs just before Flint itself writes, renames or deletes
+	// project files for the user, and the function it returns (which may be
+	// nil) just after, whether that worked or not. Both run in the save, so
+	// they read at most the files named and leave the rest to a goroutine.
+	FileWrites func(files []FileWrite) (done func())
+	// ChatEvent runs for the turns and the tool calls of every agent chat,
+	// in the order of the chat's events; it must return quickly.
+	ChatEvent func(e ChatEvent)
+	// Committed runs after Flint itself made a commit for the user in the
+	// repository of the folder dir (hash is the full one).
+	Committed func(dir, hash string)
+	// ChatRun is the workflow run whose step opened the agent chat; ok is
+	// false when none did. The first feature that knows one answers.
+	ChatRun func(chat string) (run ChatRun, ok bool)
 	// CLI are the feature's commands of the flint command line (package
 	// cli): each calls the functions the feature's bound API calls, and says
 	// whether it reads or acts.
@@ -160,6 +190,63 @@ func (s *Set) CLI() []cli.Command {
 		out = append(out, p.CLI...)
 	}
 	return out
+}
+
+// Container asks the module that owns dev containers (Instance.Container);
+// nil when none runs.
+func (s *Set) Container(ctx context.Context, root string) (*devcontainer.Container, error) {
+	if s != nil {
+		for _, p := range s.parts {
+			if p.Container != nil {
+				return p.Container(ctx, root)
+			}
+		}
+	}
+	return nil, nil
+}
+
+// FileWrite is one project file Flint is about to change for the user
+// (Instance.FileWrites).
+type FileWrite struct {
+	Path string
+	// From is where the file or folder is now, for a rename to Path.
+	From string
+	// What is how: save, create, rename, replace (in files), refactor (a
+	// language server's edits), rollback (to the last commit) or delete.
+	What string
+}
+
+// ChatEvent is something Flint saw an agent chat do (Instance.ChatEvent).
+type ChatEvent struct {
+	// Chat is the chat's session id, Agent the agent's name, Cwd its folder.
+	Chat, Agent, Cwd string
+	// Tasks are the agent tasks the chat works for, a joint group's lead
+	// first; none for a chat in a workspace folder.
+	Tasks []ChatTask
+	// Prompt is, for the start of a turn, the message it answers.
+	Prompt string
+	Event  agentsession.Event
+}
+
+// ChatRun is the workflow run whose step opened an agent chat (Host.ChatRun).
+type ChatRun struct {
+	// ID is the run's id, Workflow the workflow's name, Step the title of
+	// the step that opened the chat.
+	ID, Workflow, Step string
+	// Approvals are the user's approvals of the run so far, oldest first.
+	Approvals []Approval
+}
+
+// Approval is a gate of a workflow run the user approved.
+type Approval struct {
+	// Step is the gate's title, At when (unix seconds).
+	Step string
+	At   int64
+}
+
+// ChatTask is an agent task of a ChatEvent.
+type ChatTask struct {
+	ID, Title, Branch, Worktree string
 }
 
 // PlannedWorkflow is a workflow run planned for an agent task that does not
@@ -182,6 +269,14 @@ type PlannedJointWorkflow struct {
 	Agent string
 	Bind  func(taskIDs []string) error
 	Drop  func()
+}
+
+// SQLResult is what a query gave (Host.ReadSQL), every value as text.
+type SQLResult struct {
+	Columns []string
+	Rows    [][]string
+	// More: there were more rows than Flint reads.
+	More bool
 }
 
 // FolderProjects are the projects a workspace folder is in
@@ -242,6 +337,9 @@ type Host interface {
 	// Trusted reports whether the user trusts the folder (Restricted Mode is
 	// off there).
 	Trusted(path string) bool
+	// RunTrusted reports whether Flint may run the folder's own code outside
+	// the sandbox: it is trusted and no sandboxed agent wrote it.
+	RunTrusted(path string) bool
 	// ConfigDir is Flint's configuration folder (settings.json lives there).
 	ConfigDir() string
 	// Confirm asks the user in a native dialog that the web view can't
@@ -263,6 +361,9 @@ type Host interface {
 	// "tasks:changed" and every feature's TasksChanged hook runs. It must
 	// not be called with a lock the hooks take.
 	TasksChanged()
+	// ChatRun is the workflow run whose step opened the agent chat
+	// (Instance.ChatRun), ok false when none did or Flint no longer has it.
+	ChatRun(chat string) (run ChatRun, ok bool)
 	// LoadState decodes the feature's state.json key into v (left as is when
 	// the key is absent); SaveState replaces it. Keys must be in Module.State.
 	LoadState(key string, v any) error
@@ -270,6 +371,13 @@ type Host interface {
 	// StartStream shows st in the terminal tab termID (the frontend picked the
 	// id) and lets agents read it like a terminal (get_terminal_output).
 	StartStream(termID, title string, st terminal.Stream) error
+	// RunTool runs a program of the feature in a tab of the run panel, where
+	// the user sees its output and can stop it, and waits until it ended. When
+	// ctx ends the program is stopped. The caller asked the user first.
+	RunTool(ctx context.Context, t ToolRun) (RunResult, error)
+	// ContainerChanged tells Flint that Instance.Container answers something
+	// else for root now: its language servers start again where they belong.
+	ContainerChanged(root string)
 
 	// The agent tasks part (the Projects feature): the narrowest view of agent
 	// tasks, agents and repositories that lets a feature hand work to agents
@@ -323,6 +431,12 @@ type Host interface {
 	// their items' agent tasks (Instance.FolderProjects of the feature that
 	// owns projects; nothing when none runs).
 	FolderProjects(ctx context.Context, dir string) FolderProjects
+	// ReadSQL runs one reading statement on the user's saved connection of
+	// that name, under the rules of the agents' SQL tool: only while
+	// mcpServer.actions.sql is on, only on a connection in read-only mode,
+	// at most 60 seconds and 500 rows, recorded in the connection's history.
+	// It asks nothing: the caller has the user's word for the statement.
+	ReadSQL(ctx context.Context, connection, sql string) (SQLResult, error)
 	// TaskOrigin is the Origin of the agent task the chat with this session
 	// id works for (a chat of a joint group: its lead's), "" when the chat is
 	// no task's or its task has none. The id comes from Flint (an agent
@@ -636,6 +750,21 @@ type ChatResult struct {
 	NetworkRefused []string
 }
 
+// ToolRun is a program Host.RunTool runs.
+type ToolRun struct {
+	// Title names the tab; Root is the workspace folder it is about and
+	// where it runs.
+	Title, Root string
+	Command     runconfig.Command
+	// Env is the program's whole environment: nothing of Flint's is added.
+	Env []string
+	// Started, when set, gets the run's id before the program starts.
+	Started func(id string)
+	// Line, when set, sees each line of standard output and says whether the
+	// tab shows it. It must return quickly.
+	Line func(line []byte) (show bool)
+}
+
 // RunResult is how a run configuration ended (Host.RunConfiguration).
 type RunResult struct {
 	// ID is the run's id (its run tab).
@@ -947,6 +1076,79 @@ func (s *Set) RootsChanged() {
 	}
 }
 
+// FilesChanged runs the FilesChanged hooks.
+func (s *Set) FilesChanged(root string, paths []string) {
+	if s == nil {
+		return
+	}
+	for _, p := range s.parts {
+		if p.FilesChanged != nil {
+			p.FilesChanged(root, paths)
+		}
+	}
+}
+
+// FileWrites runs the FileWrites hooks; the function it returns runs what
+// they returned.
+func (s *Set) FileWrites(files ...FileWrite) (done func()) {
+	var after []func()
+	if s != nil && len(files) > 0 {
+		for _, p := range s.parts {
+			if p.FileWrites == nil {
+				continue
+			}
+			if fn := p.FileWrites(files); fn != nil {
+				after = append(after, fn)
+			}
+		}
+	}
+	return func() {
+		for _, fn := range after {
+			fn()
+		}
+	}
+}
+
+// ChatEvent runs the ChatEvent hooks.
+func (s *Set) ChatEvent(e ChatEvent) {
+	if s == nil {
+		return
+	}
+	for _, p := range s.parts {
+		if p.ChatEvent != nil {
+			p.ChatEvent(e)
+		}
+	}
+}
+
+// Committed runs the Committed hooks.
+func (s *Set) Committed(dir, hash string) {
+	if s == nil {
+		return
+	}
+	for _, p := range s.parts {
+		if p.Committed != nil {
+			p.Committed(dir, hash)
+		}
+	}
+}
+
+// ChatRun is the workflow run whose step opened the chat (Instance.ChatRun).
+func (s *Set) ChatRun(chat string) (ChatRun, bool) {
+	if s == nil {
+		return ChatRun{}, false
+	}
+	for _, p := range s.parts {
+		if p.ChatRun == nil {
+			continue
+		}
+		if run, ok := p.ChatRun(chat); ok {
+			return run, true
+		}
+	}
+	return ChatRun{}, false
+}
+
 // TasksChanged runs the TasksChanged hooks.
 func (s *Set) TasksChanged() {
 	if s == nil {
@@ -1095,6 +1297,18 @@ func (s *Set) FolderProjects(ctx context.Context, dir string) FolderProjects {
 		out.Tasks = append(out.Tasks, fp.Tasks...)
 	}
 	return out
+}
+
+// ReadSQL asks the feature that owns database connections (Instance.ReadSQL).
+func (s *Set) ReadSQL(ctx context.Context, connection, sql string) (SQLResult, error) {
+	if s != nil {
+		for _, p := range s.parts {
+			if p.ReadSQL != nil {
+				return p.ReadSQL(ctx, connection, sql)
+			}
+		}
+	}
+	return SQLResult{}, errors.New("the Databases feature is switched off in Settings ▸ Features")
 }
 
 // TaskRun is the workflow run that takes the task (Instance.TaskRun), the

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"flint/internal/agenttask"
 	"flint/internal/extensions/sandbox"
@@ -72,7 +73,7 @@ func (c checkedRun) stepCheckout(s Step) string {
 func (c checkedRun) scriptCheckouts() []string {
 	var out []string
 	for _, s := range c.steps {
-		if s.Kind != KindScript {
+		if s.runs() == "" {
 			continue
 		}
 		if co := c.stepCheckout(s); !slices.Contains(out, co) {
@@ -115,7 +116,7 @@ func (a *API) checkRun(req runRequest) (checkedRun, error) {
 	// Script steps that would be sandboxed where there is no sandbox to ask
 	// for, and the user has not allowed them without one: refused as a
 	// whole, before a run exists, with the way to allow them (Windows).
-	if slices.ContainsFunc(steps, func(s Step) bool { return s.Kind == KindScript }) {
+	if slices.ContainsFunc(steps, func(s Step) bool { return s.runs() != "" }) {
 		if state, why := a.sandboxStateWhy(); state == SandboxUnavailable && why != "" {
 			return checkedRun{}, errors.New(why)
 		}
@@ -228,7 +229,7 @@ func (a *API) planRun(req runRequest) (checkedRun, string, error) {
 		id = e.newID()
 	}
 	now := e.now()
-	r := NewRun(id, c.workflow.Name, c.steps, c.desc, c.agent, c.checkout, now)
+	r := NewRun(id, c.workflow.Name, a.withSums(c), c.desc, c.agent, c.checkout, now)
 	for _, cr := range c.repos {
 		r.Repos = append(r.Repos, RunRepo{Name: cr.name, Dir: cr.checkout})
 	}
@@ -444,6 +445,31 @@ func (e *engine) taskRun(taskID string) (feature.TaskRun, bool) {
 		}
 	}
 	return feature.TaskRun{}, false
+}
+
+// chatRun is the run one of whose steps opened the chat, with the gates the
+// user approved in it.
+func (e *engine) chatRun(chat string) (feature.ChatRun, bool) {
+	if chat == "" {
+		return feature.ChatRun{}, false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for i := len(e.runs) - 1; i >= 0; i-- {
+		r := e.runs[i]
+		at := slices.IndexFunc(r.Chats, func(c StepChat) bool { return c.Chat == chat })
+		if at < 0 {
+			continue
+		}
+		run := feature.ChatRun{ID: r.ID, Workflow: r.Workflow, Step: r.stepTitle(r.Chats[at].Step)}
+		for _, l := range r.Log {
+			if strings.HasPrefix(l.Text, approvedLog) {
+				run.Approvals = append(run.Approvals, feature.Approval{Step: r.stepTitle(l.Step), At: l.At})
+			}
+		}
+		return run, true
+	}
+	return feature.ChatRun{}, false
 }
 
 // checkUnconfined is a variable so a test can make the system refuse.

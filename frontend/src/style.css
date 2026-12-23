@@ -477,6 +477,10 @@ kbd:where(:not([data-slot], [data-slot] *), .modal :not([data-slot], .modal [dat
 .status-error {
   color: var(--danger);
 }
+/* A container's name comes from the repository: any length. */
+.devcontainer-status {
+  max-width: 180px;
+}
 
 /* ---------- panels & trees ---------- */
 
@@ -827,8 +831,107 @@ kbd:where(:not([data-slot], [data-slot] *), .modal :not([data-slot], .modal [dat
 .code-editor {
   flex: 1;
   min-height: 0;
+  min-width: 0; /* in a row (Markdown's Split mode) a long line must scroll, not widen the editor over its neighbor */
   user-select: text;
   -webkit-user-select: text;
+}
+
+/* Where the cursor is (components/editor/Breadcrumbs.tsx): one quiet line that never wraps.
+   In a narrow editor the outer parts give way first, the innermost last. */
+.breadcrumbs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 6px;
+  overflow: hidden;
+  background: var(--bg-editor);
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+.crumb {
+  flex: 0 4 auto;
+  min-width: 28px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 5px;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.crumb-file {
+  flex-shrink: 20;
+}
+.crumb:last-child {
+  flex-shrink: 0.001; /* only once the others are as small as they get */
+}
+button.crumb:hover,
+button.crumb[data-open='true'] {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+.crumb:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.crumb-separator {
+  flex: none;
+  color: var(--fg-faint);
+}
+
+/* CodeMirror's dotted focus line would be drawn between the breadcrumbs and the text; the cursor shows the focus. */
+.breadcrumbs ~ * .cm-focused {
+  outline: none;
+}
+
+/* The first lines of the function and types being scrolled through (lib/stickyHeaders.ts).
+   A box without a size that sticks to the scroller's corner, so nothing in the text moves
+   and the wheel still scrolls over it; above the gutters, under the find bar. */
+.cm-sticky {
+  position: sticky;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  z-index: 250;
+}
+.cm-sticky-lines {
+  position: relative;
+}
+.cm-sticky-line {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  overflow: hidden;
+  background: var(--bg-editor);
+  cursor: pointer;
+}
+.cm-sticky-last {
+  box-shadow: 0 1px 0 var(--border);
+}
+.cm-sticky-line:hover {
+  background: var(--bg-raised);
+}
+.cm-sticky-number {
+  position: absolute;
+  left: 0;
+  box-sizing: border-box;
+  padding-right: 3px; /* as CodeMirror's own line numbers */
+  text-align: right;
+  color: var(--fg-faint);
+}
+.cm-sticky-clip {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+}
+.cm-sticky-text {
+  white-space: pre;
 }
 
 /* ---------- query console ---------- */
@@ -2168,6 +2271,18 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
 .cm-blame-entry:hover {
   color: var(--accent);
 }
+/* An agent made the commit (features/agentblame): ✦ at the end of the column. */
+.cm-blame-entry.agent {
+  position: relative;
+  padding-right: 2ch;
+}
+.cm-blame-entry.agent::after {
+  content: "✦";
+  position: absolute;
+  right: 0;
+  font-size: 14px;
+  color: var(--fg-muted);
+}
 .cm-blame-entry.uncommitted {
   color: var(--fg-faint);
   font-style: italic;
@@ -2239,6 +2354,37 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   flex: 1;
   min-height: 0;
 }
+.history-detail {
+  margin-left: 8px;
+}
+.history-note {
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+.history-text {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+/* The arrow that puts one changed block back, at the block's first line. */
+.cm-diff-restore {
+  width: 18px;
+}
+.cm-diff-restore-arrow {
+  width: 18px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--fg-faint);
+  font-size: 12px;
+  line-height: inherit;
+  cursor: pointer;
+}
+.cm-diff-restore-arrow:hover,
+.cm-diff-restore-arrow:focus-visible {
+  color: var(--accent);
+}
 
 .status-update .fui-statusitem.on {
   color: var(--accent);
@@ -2304,6 +2450,55 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   font: 12px/1.45 var(--font-mono);
   user-select: text;
   -webkit-user-select: text;
+}
+/* Hints stand back: smaller, muted, no box. */
+.cm-lsp-inlay {
+  color: var(--fg-faint);
+  font-size: 0.88em;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cm-lsp-inlay.pad-left {
+  margin-left: 0.5ch;
+}
+.cm-lsp-inlay.pad-right {
+  margin-right: 0.5ch;
+}
+.cm-lsp-lens {
+  margin-left: 2em;
+  color: var(--fg-faint);
+  font-size: 0.88em;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cm-lsp-lens-action {
+  cursor: pointer;
+}
+.cm-lsp-lens-action:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+/* Semantic tokens (Go: tokenStyles) take the grammar's colors. */
+.cm-lsp-token-keyword {
+  color: var(--syn-keyword);
+}
+.cm-lsp-token-string {
+  color: var(--syn-string);
+}
+.cm-lsp-token-number {
+  color: var(--syn-number);
+}
+.cm-lsp-token-comment {
+  color: var(--syn-comment);
+}
+.cm-lsp-token-function {
+  color: var(--syn-function);
+}
+.cm-lsp-token-type {
+  color: var(--syn-type);
+}
+.cm-lsp-token-property {
+  color: var(--syn-property);
 }
 .cm-lsp-signature {
   max-width: 640px;
@@ -2384,9 +2579,180 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   border-bottom: 1px solid var(--border);
   outline: none;
 }
+.calls-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.calls-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.calls .quick-list {
+  outline: none;
+}
+.calls-note {
+  color: var(--fg-muted);
+  cursor: default;
+}
+.usages-heading {
+  padding: 6px 10px 2px;
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+.call-path-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.call-path-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 6px 8px 6px 14px;
+  border-top: 1px solid var(--border);
+}
 .usage-preview {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- peek in the editor ---------- */
+
+/* Over the line numbers and the text of the editor it is in (lib/peekFrame.ts). */
+.cm-code-peek {
+  position: absolute;
+  z-index: 201;
+}
+.code-peek {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border: solid var(--accent-dim);
+  border-width: 1px 0;
+  background: var(--bg-editor);
+  color: var(--fg);
+  font: 12px/1.45 var(--font-ui);
+  outline: none;
+  cursor: default;
+}
+.code-peek-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 6px 0 12px;
+  background: var(--bg-sidebar);
+  white-space: nowrap;
+}
+.code-peek-head nav {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg-muted);
+}
+.code-peek-head nav [aria-current] {
+  color: var(--fg);
+}
+.code-peek-head nav button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.code-peek-head nav button:hover {
+  color: var(--accent);
+}
+.code-peek-place {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg-faint);
+}
+.code-peek-body {
+  display: flex;
+  flex-direction: row-reverse; /* the list is first for Tab */
+  flex: 1;
+  min-height: 0;
+}
+.code-peek-code {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.code-peek-code p {
+  margin: 10px 14px;
+}
+.code-peek .cm-scroller {
+  overscroll-behavior: contain;
+}
+.cm-peek-place {
+  background: var(--selection-match);
+  border-radius: 2px;
+}
+.code-peek-list {
+  flex: none;
+  width: 300px;
+  padding: 2px 4px 4px;
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+.code-peek.narrow .code-peek-body {
+  flex-direction: column;
+}
+.code-peek.narrow .code-peek-list {
+  width: auto;
+  max-height: 40%;
+  border-left: none;
+  border-bottom: 1px solid var(--border);
+}
+.code-peek-list .usages-heading {
+  padding: 5px 6px 1px;
+}
+.code-peek-file {
+  padding: 3px 6px 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.code-peek-file span {
+  color: var(--fg-faint);
+}
+.code-peek-row {
+  display: flex;
+  gap: 8px;
+  padding: 1px 6px 1px 14px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.code-peek-row:hover {
+  background: var(--bg-hover);
+}
+.code-peek-row.selected {
+  background: var(--bg-active);
+}
+.code-peek-row span {
+  flex: none;
+  min-width: 3ch;
+  text-align: right;
+  color: var(--fg-faint);
+  font-family: var(--font-mono);
+}
+.code-peek-row code {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3329,14 +3695,21 @@ input.breakpoint-expression {
 .md-editor[hidden] {
   display: none;
 }
-.md-editor + .markdown-preview {
+.md-editor + .markdown-pane {
   border-left: 1px solid var(--border);
 }
-.markdown-preview {
+.markdown-pane {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.markdown-preview {
+  position: relative; /* the headings' offsetTop, which Split mode scrolls to, counts from here */
+  flex: 1;
+  min-height: 0;
   overflow: auto;
-  padding: 28px 40px 60px;
+  padding: 28px clamp(16px, 5%, 40px) 60px;
   background: var(--bg-editor);
   color: var(--fg);
   font: 14px/1.65 var(--font-ui);
@@ -3796,6 +4169,25 @@ button.keymap-chord:hover {
 /* The scope globs of the files outside a task's expected paths: wrap, not an ellipsis. */
 .scope-hint {
   padding: 0 8px 2px 50px;
+  color: var(--fg-muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+/* How a task's files are ordered, and what is not measured. */
+.order-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 0 8px 0 28px;
+}
+.order-line > [data-slot='button'] {
+  color: var(--fg-muted);
+  font-weight: normal;
+}
+/* Why a person should look at a file: under its row, where it can wrap. */
+.risk-why {
+  padding: 0 8px 4px 74px;
   color: var(--fg-muted);
   font-size: 11px;
   overflow-wrap: anywhere;
@@ -4507,6 +4899,12 @@ button.wf-node:focus-visible {
   margin-left: 4px;
   font-weight: 400;
 }
+.wf-evidence-again {
+  float: right;
+}
+.wf-evidence-answer {
+  flex-basis: 100%;
+}
 .wf-evidence-rows {
   display: flex;
   flex-direction: column;
@@ -4540,6 +4938,56 @@ button.wf-node:focus-visible {
   display: flex;
   flex: none;
   gap: 4px;
+}
+/* An image a step left: small under its row, large in a dialog. */
+.wf-shot,
+.wf-shot-stage {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.wf-shot {
+  margin-top: 6px;
+}
+.wf-shot > img {
+  display: block;
+  max-width: min(280px, 100%);
+  max-height: 160px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+}
+.wf-shot-ask {
+  margin-top: 4px;
+}
+.modal.wf-shot-large {
+  top: 5vh;
+  width: fit-content;
+  min-width: min(320px, 94vw);
+  max-width: 94vw;
+}
+.wf-shot-stage {
+  max-width: 100%;
+  max-height: 78vh;
+  margin: 0 auto;
+  overflow: auto;
+}
+.wf-shot-stage > img {
+  display: block;
+  box-sizing: border-box;
+  max-width: calc(94vw - 34px);
+  max-height: 78vh;
+  border: 1px solid var(--border);
+  background: #fff;
+}
+.wf-shot-stage[data-full] {
+  cursor: zoom-out;
+}
+.wf-shot-stage[data-full] > img {
+  max-width: none;
+  max-height: none;
 }
 .wf-detail-head {
   display: flex;
@@ -5417,7 +5865,7 @@ body.file-drop-target-active::after {
   padding: 4px 12px;
   font-size: 12px;
   color: var(--fg-muted);
-  border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--border);
 }
 
 /* Usage panel (components/usage/UsagePanel.tsx) and the chat's budget warning. */

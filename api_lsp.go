@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"sync"
 	"time"
 
+	"flint/internal/feature"
 	"flint/internal/lsp"
 )
 
@@ -12,6 +14,8 @@ const (
 	eventLSPDiagnostics = "lsp:diagnostics"
 	eventLSPStatus      = "lsp:status"
 	eventLSPApplyEdit   = "lsp:applyEdit"
+	eventLSPRefresh     = "lsp:refresh"
+	eventLSPMessage     = "lsp:message"
 	// lspWorkspaceTimeout is for requests that search or change the whole
 	// workspace (references, rename, symbols, code actions with commands).
 	lspWorkspaceTimeout = 60 * time.Second
@@ -26,6 +30,10 @@ type LSPDiagnostics struct {
 // LSPAPI exposes language-server features to the editor.
 type LSPAPI struct {
 	app *App
+
+	pathMu     sync.Mutex
+	pathID     string             // of the last FindCallPath
+	pathCancel context.CancelFunc // nil when it ended
 }
 
 func (l *LSPAPI) wire() {
@@ -38,6 +46,12 @@ func (l *LSPAPI) wire() {
 	}
 	l.app.lsp.OnApplyEdit = func(e lsp.WorkspaceEdit) {
 		l.app.emit(eventLSPApplyEdit, e)
+	}
+	l.app.lsp.OnRefresh = func(r lsp.Refresh) {
+		l.app.emit(eventLSPRefresh, r)
+	}
+	l.app.lsp.OnMessage = func(msg lsp.Message) {
+		l.app.emit(eventLSPMessage, msg)
 	}
 }
 
@@ -182,6 +196,18 @@ func (l *LSPAPI) DocumentSymbols(path string) ([]lsp.Symbol, error) {
 	return l.app.lsp.DocumentSymbols(ctx, path)
 }
 
+// Outline returns the symbols of an open document for the breadcrumbs and
+// sticky headers, nil when its server offers none. Cancelled like InlayHints.
+func (l *LSPAPI) Outline(path string) ([]lsp.Symbol, error) {
+	ctx, cancel := context.WithTimeout(l.app.ctx, lspTimeout)
+	defer cancel()
+	symbols, ok, err := l.app.lsp.Outline(ctx, path)
+	if !ok {
+		return nil, err
+	}
+	return symbols, nil
+}
+
 // WorkspaceSymbols searches the declarations of the open folders' running
 // language servers.
 func (l *LSPAPI) WorkspaceSymbols(query string) ([]lsp.WorkspaceSymbol, error) {
@@ -204,6 +230,79 @@ func (l *LSPAPI) SignatureTriggers(path string) []string {
 	return l.app.lsp.SignatureTriggers(ctx, path)
 }
 
+// InlayHints returns the hints of a range (the lines the editor shows), nil
+// when the document's server offers none. A newer call, an edit and closing
+// the document cancel it.
+func (l *LSPAPI) InlayHints(path string, rng lsp.Range) ([]lsp.InlayHint, error) {
+	ctx, cancel := context.WithTimeout(l.app.ctx, lspTimeout)
+	defer cancel()
+	hints, ok, err := l.app.lsp.InlayHints(ctx, path, rng)
+	if !ok {
+		return nil, err
+	}
+	return hints, nil
+}
+
+// InlayHintTooltip returns the tooltip of a hint InlayHints listed.
+func (l *LSPAPI) InlayHintTooltip(path string, id int) (string, error) {
+	ctx, cancel := context.WithTimeout(l.app.ctx, lspTimeout)
+	defer cancel()
+	return l.app.lsp.InlayHintTooltip(ctx, path, id)
+}
+
+// SemanticTokens returns the tokens of a range (the lines the editor shows),
+// nil when the document's server offers none. Cancelled like InlayHints.
+func (l *LSPAPI) SemanticTokens(path string, rng lsp.Range) (*lsp.SemanticTokens, error) {
+	ctx, cancel := context.WithTimeout(l.app.ctx, lspTimeout)
+	defer cancel()
+	tokens, ok, err := l.app.lsp.SemanticTokens(ctx, path, rng)
+	if !ok {
+		return nil, err
+	}
+	return &tokens, nil
+}
+
+// CodeLenses returns the lenses of a range (the lines the editor shows), nil
+// when the document's server offers none. Cancelled like InlayHints.
+func (l *LSPAPI) CodeLenses(path string, rng lsp.Range) ([]lsp.CodeLens, error) {
+	ctx, cancel := context.WithTimeout(l.app.ctx, lspTimeout)
+	defer cancel()
+	lenses, ok, err := l.app.lsp.CodeLenses(ctx, path, rng)
+	if !ok {
+		return nil, err
+	}
+	return lenses, nil
+}
+
+// CodeLensUsages returns the places a lens CodeLenses listed counts.
+func (l *LSPAPI) CodeLensUsages(path string, id int) ([]lsp.Location, error) {
+	return l.app.lsp.CodeLensUsages(path, id)
+}
+
+// RunCodeLens has the language server run the command of a lens CodeLenses
+// listed and returns the edits it asked for. Refused in Restricted Mode.
+func (l *LSPAPI) RunCodeLens(path string, id int) (lsp.LensResult, error) {
+	ctx, cancel := context.WithTimeout(l.app.ctx, lspWorkspaceTimeout)
+	defer cancel()
+	return l.app.lsp.RunCodeLens(ctx, path, id)
+}
+
+// CallHierarchy returns the function at a position, whose callers and calls
+// Calls lists; none when there is no function.
+func (l *LSPAPI) CallHierarchy(path string, line, character int) ([]lsp.CallItem, error) {
+	ctx, cancel := context.WithTimeout(l.app.ctx, lspTimeout)
+	defer cancel()
+	return l.app.lsp.CallHierarchy(ctx, path, lsp.Position{Line: line, Character: character})
+}
+
+// Calls returns the callers of a function of the hierarchy CallHierarchy
+// started in path or, with outgoing, what it calls.
+func (l *LSPAPI) Calls(path string, id int, outgoing bool) (lsp.CallList, error) {
+	ctx, cancel := context.WithTimeout(l.app.ctx, lspWorkspaceTimeout)
+	defer cancel()
+	return l.app.lsp.Calls(ctx, path, id, outgoing)
+}
+
 // ApplyToDisk applies a language server's edits to a file that is not open
 // in an editor (the other files of a rename). Only files inside an open
 // folder with a running language server are written.
@@ -211,6 +310,7 @@ func (l *LSPAPI) ApplyToDisk(path string, edits []lsp.TextEdit) error {
 	if _, err := l.app.rootOf(path); err != nil {
 		return err
 	}
+	defer l.app.features.FileWrites(feature.FileWrite{Path: path, What: "refactor"})()
 	return l.app.lsp.ApplyToDisk(path, edits)
 }
 

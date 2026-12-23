@@ -7,10 +7,10 @@ import { DAYS, firstProblem, hasProblem, scheduleProblems, type Day, type Schedu
 import { loadList, useWorkflows } from './store'
 import { usable } from './workflows'
 import { Alert, Button, Checkbox, Field, FieldDescription, FieldLabel, Fieldset, FieldsetLegend, Form, FormActions, Input, Textarea } from '@flint-ide/ui'
+import { folderName } from '../../lib/paths'
 
 const DAY_LABELS: Record<Day, string> = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' }
 
-const basename = (p: string) => p.replace(/\/+$/, '').slice(p.replace(/\/+$/, '').lastIndexOf('/') + 1)
 
 const EMPTY: Schedule = { name: '', workflow: '', folder: '', task: '', agent: '', at: '02:30', days: [] }
 
@@ -63,7 +63,7 @@ export function ScheduleDialog({ initial, taken, onSave, onClose }: {
             {folders.length === 0 ? (
               <FieldDescription>Open a folder in Flint first.</FieldDescription>
             ) : (
-              <Select block value={draft.folder} options={folders.map((f) => ({ value: f, label: basename(f) || f, hint: f }))} onChange={(folder) => set({ folder, workflow: '' })} />
+              <Select block value={draft.folder} options={folders.map((f) => ({ value: f, label: folderName(f), hint: f }))} onChange={(folder) => set({ folder, workflow: '' })} />
             )}
             <Problem text={problems.folder} show={tried} />
           </Field>

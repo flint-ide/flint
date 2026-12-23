@@ -131,7 +131,7 @@ func unixRel(base, targ string) (string, bool) {
 			return "", false
 		}
 	}
-	out := make([]string, 0, len(bs)-i+len(ts)-i)
+	var out []string
 	for range bs[i:] {
 		out = append(out, "..")
 	}
@@ -140,6 +140,20 @@ func unixRel(base, targ string) (string, bool) {
 		return ".", true
 	}
 	return strings.Join(out, "/"), true
+}
+
+// DeviceName reports whether Windows opens name as a device or changes it: a
+// reserved name (CON, PRN, AUX, NUL, COM0-9, LPT0-9, with or without an
+// extension, in any case), or one ending in "." or a space, which it drops.
+func DeviceName(name string) bool {
+	stem, _, _ := strings.Cut(name, ".")
+	switch up := strings.ToUpper(strings.TrimRight(stem, " ")); {
+	case up == "CON", up == "PRN", up == "AUX", up == "NUL",
+		len(up) == 4 && (strings.HasPrefix(up, "COM") || strings.HasPrefix(up, "LPT")) && up[3] >= '0' && up[3] <= '9',
+		strings.HasSuffix(name, "."), strings.HasSuffix(name, " "):
+		return true
+	}
+	return false
 }
 
 func equalFoldSlices(a, b []string) bool {

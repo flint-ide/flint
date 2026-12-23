@@ -18,6 +18,8 @@ import { agentOption, DEFAULT_TIERS, MODEL_TIERS, type ModelTier } from '../../l
 import { AgentDefsSection } from './AgentDefsSection'
 import { NotificationsSection } from './NotificationsSection'
 import { Button } from '@flint-ide/ui'
+import { AgentBlameRows } from '../../features/agentblame/AgentBlameRows'
+import { pathName } from '../../lib/platform'
 
 // The agent CLIs Flint drives (Go: agent.known).
 const AGENTS = [
@@ -55,6 +57,7 @@ export function AgentsSection() {
           />
         )}
       </Row>
+      <AgentBlameRows />
       {AGENTS.map((a) => (
         <AgentRows key={a.id} id={a.id} label={a.label} modelHint={a.modelHint} />
       ))}
@@ -88,7 +91,7 @@ function AgentRows({ id, label, modelHint }: { id: string; label: string; modelH
   return (
     <>
       <h3>{label}</h3>
-      <Row label="Path" hint={`Empty looks up ${id} on your login shell's PATH; otherwise a command name or an absolute path.`}>
+      <Row label="Path" hint={`Empty looks up ${id} on ${pathName()}; otherwise a command name or an absolute path.`}>
         <CheckedField value={agent.path} placeholder={id} check={(path) => check({ path })} onCommit={(path) => commit({ path })} />
       </Row>
       <Row label="Model" hint={`Empty uses the CLI's default. ${modelHint}`}>

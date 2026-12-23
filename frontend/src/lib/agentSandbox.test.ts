@@ -74,8 +74,8 @@ describe('supportLine', () => {
 
 describe('writable folders', () => {
   it('takes absolute and ~/ folders in Go form', () => {
-    for (const ok of ['/x', '/Users/me/.cache/go-build', '~/.npm', '/']) assert.ok(isWritableFolder(ok), ok)
-    for (const bad of ['', 'rel', '~', '~/', '/a/', '/a/../b', '/a/./b', '//a', '/a\nb', '~other/x']) assert.ok(!isWritableFolder(bad), bad)
+    for (const ok of ['/x', '/Users/me/.cache/go-build', '~/.npm', '/', 'C:\\cache', 'C:\\']) assert.ok(isWritableFolder(ok), ok)
+    for (const bad of ['', 'rel', '~', '~/', '/a/', '/a/../b', '/a/./b', '//a', '/a\nb', '~other/x', 'C:\\a\\..\\b', 'C:cache']) assert.ok(!isWritableFolder(bad), bad)
   })
   it('coerces and checks lists', () => {
     assert.deepEqual(coerceWritableFolders(['/a', 'rel', '/a', 3, '~/b']), ['/a', '~/b'])

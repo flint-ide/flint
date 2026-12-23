@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -28,27 +30,28 @@ func TestListDir(t *testing.T) {
 	for _, f := range []string{"b.txt", "A.txt", "c.go", ".DS_Store", ".env"} {
 		mustWrite(t, filepath.Join(root, f), []byte("x"), 0o644)
 	}
-	if err := os.Symlink(filepath.Join(root, "zeta"), filepath.Join(root, "link-dir")); err != nil {
-		t.Fatal(err)
+	type entry struct {
+		name  string
+		isDir bool
 	}
-	if err := os.Symlink(filepath.Join(root, "c.go"), filepath.Join(root, "link-file")); err != nil {
-		t.Fatal(err)
+	want := []entry{
+		{"Alpha", true}, {"beta", true}, {"link-dir", true}, {"zeta", true},
+		{".env", false}, {"A.txt", false}, {"b.txt", false}, {"c.go", false},
+		{"dangling", false}, {"link-file", false},
 	}
-	if err := os.Symlink(filepath.Join(root, "missing"), filepath.Join(root, "dangling")); err != nil {
-		t.Fatal(err)
+	if runtime.GOOS == "windows" { // creating a link needs a privilege there
+		want = slices.DeleteFunc(want, func(e entry) bool { return strings.Contains(e.name, "link") || e.name == "dangling" })
+	} else {
+		for link, target := range map[string]string{"link-dir": "zeta", "link-file": "c.go", "dangling": "missing"} {
+			if err := os.Symlink(filepath.Join(root, target), filepath.Join(root, link)); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 
 	entries, err := ListDir(root)
 	if err != nil {
 		t.Fatalf("ListDir() error = %v", err)
-	}
-	want := []struct {
-		name  string
-		isDir bool
-	}{
-		{"Alpha", true}, {"beta", true}, {"link-dir", true}, {"zeta", true},
-		{".env", false}, {"A.txt", false}, {"b.txt", false}, {"c.go", false},
-		{"dangling", false}, {"link-file", false},
 	}
 	if len(entries) != len(want) {
 		t.Fatalf("got %d entries %+v, want %d", len(entries), entries, len(want))
@@ -211,7 +214,7 @@ func assertFile(t *testing.T, path, content string, perm os.FileMode) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := info.Mode().Perm(); got != perm {
+	if got := info.Mode().Perm(); got != perm && runtime.GOOS != "windows" { // which has no mode bits
 		t.Errorf("perm = %o, want %o", got, perm)
 	}
 	data, err := os.ReadFile(path)
@@ -224,6 +227,9 @@ func assertFile(t *testing.T, path, content string, perm os.FileMode) {
 }
 
 func TestWriteFileFollowsSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating a link needs a privilege on Windows")
+	}
 	dir := t.TempDir()
 	target := filepath.Join(dir, "AGENTS.md")
 	link := filepath.Join(dir, "CLAUDE.md")

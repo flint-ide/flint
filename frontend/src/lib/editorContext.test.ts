@@ -70,7 +70,7 @@ describe('MCP server settings', () => {
   it('defaults to on, with terminal output opt-in', () => {
     assert.deepEqual(coerceSettings({}).mcpServer, DEFAULT_MCP_SERVER)
     assert.equal(sharesEditor(DEFAULT_MCP_SERVER), true)
-    assert.deepEqual(DEFAULT_MCP_SERVER.tools, { diagnostics: true, editor: true, terminals: false, tests: true })
+    assert.deepEqual(DEFAULT_MCP_SERVER.tools, { diagnostics: true, editor: true, terminals: false, tests: true, code: true })
   })
   it('keeps valid values and replaces invalid ones', () => {
     // "kubernetes" was a tool before the Kubernetes extension: it is dropped.

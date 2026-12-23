@@ -1,7 +1,8 @@
-import { describe, it } from 'node:test'
+import { afterEach, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { assertSubset } from '../testing/assertSubset'
-import { findPathLinks, firstExisting, linkBases, linkCandidates, resolvePath } from './pathLinks'
+import { findPathLinks, firstExisting, linkBases, linkCandidates } from './pathLinks'
+import { setMac, setWindows } from './platform'
 
 describe('findPathLinks', () => {
   it('finds paths with line and column', () => {
@@ -30,14 +31,21 @@ describe('findPathLinks', () => {
   })
 })
 
-describe('resolvePath', () => {
-  it('joins relative paths with the root', () => {
-    assert.equal(resolvePath('/p', './src/../a.go'), '/p/a.go')
-    assert.equal(resolvePath('/p', 'b/c.go'), '/p/b/c.go')
+describe('findPathLinks on Windows', () => {
+  afterEach(() => setMac(true))
+  const found = (text: string) => findPathLinks(text).map((l) => [l.path, l.line, l.column])
+
+  it('finds paths with either separator, and drives', () => {
+    setWindows()
+    assert.deepEqual(found('.\\main.go:3:1: undefined: x'), [['.\\main.go', 3, 1]])
+    assert.deepEqual(found('C:\\src\\app\\a.ts:42 and D:/src/b.ts'), [['C:\\src\\app\\a.ts', 42, undefined], ['D:/src/b.ts', undefined, undefined]])
+    assert.deepEqual(found('src\\db\\store.go internal/db/store.go'), [['src\\db\\store.go', undefined, undefined], ['internal/db/store.go', undefined, undefined]])
+    assert.deepEqual(found('open https://example.com/docs v1.2.3 hello'), [])
   })
 
-  it('keeps absolute paths', () => {
-    assert.equal(resolvePath('/p', '/etc/hosts'), '/etc/hosts')
+  it('leaves backslashes alone elsewhere', () => {
+    setMac(false)
+    assert.deepEqual(found('src\\db\\store.go'), [])
   })
 })
 
@@ -53,7 +61,10 @@ describe('linkCandidates', () => {
     assert.deepEqual(linkCandidates(['/b', '/a'], 'src/x.ts'), ['/b/src/x.ts', '/a/src/x.ts']))
   it('drops candidates that resolve to the same file', () =>
     assert.deepEqual(linkCandidates(['/a', '/a/b/..'], 'x.ts'), ['/a/x.ts']))
-  it('leaves an absolute path alone', () => assert.deepEqual(linkCandidates(['/a', '/b'], '/etc/x'), ['/etc/x']))
+  it('leaves an absolute path alone', () => {
+    assert.deepEqual(linkCandidates(['/a', '/b'], '/etc/x'), ['/etc/x'])
+    assert.deepEqual(linkCandidates(['C:\\a'], 'D:\\x'), ['D:\\x'])
+  })
   it('has none without a base', () => assert.deepEqual(linkCandidates([], 'x.ts'), []))
 })
 

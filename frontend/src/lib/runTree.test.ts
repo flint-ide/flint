@@ -54,6 +54,19 @@ describe('runTree', () => {
     const last = { lang: 'js' as const, dirs: ['/p/web/src'], file: '/p/web/src/a.test.ts' }
     assert.deepEqual(rerunFailedRequest(js, last), { ...last, tests: ['s t'] })
     assert.deepEqual(nodeRequest(js.nodes['s › t'], last), { ...last, tests: ['s t'] })
+    assert.deepEqual(rerunFailedRequest(js, { ...last, related: ['/p/a.ts'] }), { ...last, tests: ['s t'] })
+  })
+
+  it('reruns pytest tests by name and test files as a whole', () => {
+    const last = { lang: 'py' as const, dirs: ['/p'], related: ['/p/a.py'] }
+    const test = 'tests/test_a.py::test_b[1]'
+    const py = applyNodes(emptyTree, [
+      { id: 'f', name: 'tests/test_a.py', kind: 'package', status: 'failed', file: '/p/tests/test_a.py' },
+      { id: 't', parent: 'f', name: 'test_b[1]', kind: 'test', status: 'failed', test, file: '/p/tests/test_a.py' },
+    ])
+    assert.deepEqual(rerunFailedRequest(py, last), { lang: 'py', dirs: ['/p'], tests: [test] })
+    assert.deepEqual(nodeRequest(py.nodes.t, last), { lang: 'py', dirs: ['/p'], tests: [test] })
+    assert.deepEqual(nodeRequest(py.nodes.f, last), { lang: 'py', dirs: ['/p'], file: '/p/tests/test_a.py', tests: [] })
   })
 
   it('limits a rerun to the files the runner named', () => {

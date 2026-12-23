@@ -63,7 +63,7 @@ const (
 // no sandbox here the step fails closed instead (SandboxUnavailable).
 func (a *API) unsandboxedScripts(c checkedRun) bool {
 	state := a.sandboxState()
-	return (state == SandboxOff || state == SandboxUnconfined) && slices.ContainsFunc(c.steps, func(s Step) bool { return s.Kind == KindScript })
+	return (state == SandboxOff || state == SandboxUnconfined) && slices.ContainsFunc(c.steps, func(s Step) bool { return s.runs() != "" })
 }
 
 // scriptConsent is nil when c may start as far as its script steps go: they
@@ -113,14 +113,14 @@ func (a *API) unsandboxedMessage(c checkedRun) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "The workflow %q runs these script steps in agent tasks of %s, without a sandbox:\n\n", c.workflow.Name, strings.Join(c.scriptCheckouts(), ", "))
 	for _, st := range c.steps {
-		if st.Kind != KindScript {
+		if st.runs() == "" {
 			continue
 		}
-		line, problem := a.scriptCommand(c.stepCheckout(st), st.Run)
+		line, problem := a.scriptCommand(c.stepCheckout(st), st.runs())
 		if problem != "" {
 			line = "cannot be resolved: " + problem
 		}
-		fmt.Fprintf(&b, "- %s (%s): %s\n", st.Title, st.Run, cut(redact.Secrets(line), maxConsentLine))
+		fmt.Fprintf(&b, "- %s (%s): %s\n", st.Title, st.runs(), cut(redact.Secrets(line), maxConsentLine))
 	}
 	b.WriteString("\n" + unsandboxedWhy + "\n\nFlint remembers your answer for this folder.")
 	return b.String()

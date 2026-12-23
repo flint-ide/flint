@@ -3,6 +3,7 @@ import { parseBreakpoints, type SavedBreakpoints } from './breakpoints'
 import type { ChatItem, ChatState, ToolCall } from './agentReducer'
 import type { TerminalResume } from './terminalResume'
 import { remoteUri, toAddress } from './remoteUri'
+import { isAbsolute, isWithin } from './paths'
 
 export const SNAPSHOT_VERSION = 1
 const CHAT_ITEMS = 200
@@ -84,7 +85,7 @@ export interface Snapshot {
 
 /** Whether path is root or lies under it. */
 export function inside(path: string, root: string): boolean {
-  return path === root || path.startsWith(root.endsWith('/') ? root : `${root}/`)
+  return isWithin(root, path)
 }
 
 /** Keep files under attached folders and files first opened in this session. */
@@ -98,7 +99,7 @@ export function parseSnapshot(raw: string): Snapshot | null {
   try {
     const snap = JSON.parse(raw) as Snapshot
     if (snap?.version !== SNAPSHOT_VERSION || !Array.isArray(snap.tabs)) return null
-    const roots = Array.isArray(snap.roots) ? snap.roots.filter((r): r is string => typeof r === 'string' && r.startsWith('/')) : []
+    const roots = Array.isArray(snap.roots) ? snap.roots.filter((r): r is string => typeof r === 'string' && isAbsolute(r)) : []
     const runConfigs = parseRunConfigs(snap.runConfigs)
     return {
       version: snap.version,
@@ -125,7 +126,7 @@ export function migrateRenamedView(t: unknown): unknown {
   const tab = t as Record<string, unknown>
   const data = tab.data as { folder?: unknown } | null | undefined
   const folder = typeof data === 'object' && data !== null ? data.folder : undefined
-  if (typeof folder !== 'string' || !folder.startsWith('/') || folder.length >= 4096) return null
+  if (typeof folder !== 'string' || !isAbsolute(folder) || folder.length >= 4096) return null
   const title = typeof tab.title === 'string' ? tab.title.replace(/^Backlog: /, 'Project: ') : ''
   return { ...tab, view: 'projects.board', title, data: { folder } }
 }
@@ -134,7 +135,7 @@ export function migrateRenamedView(t: unknown): unknown {
 function parseRunConfigs(raw: unknown): Record<string, string> {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {}
   return Object.fromEntries(
-    Object.entries(raw).filter((e): e is [string, string] => e[0].startsWith('/') && typeof e[1] === 'string' && e[1] !== ''),
+    Object.entries(raw).filter((e): e is [string, string] => isAbsolute(e[0]) && typeof e[1] === 'string' && e[1] !== ''),
   )
 }
 

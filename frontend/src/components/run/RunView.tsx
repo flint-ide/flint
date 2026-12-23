@@ -23,6 +23,7 @@ import { PlayIcon, RerunIcon, StopIcon } from './RunWidget'
 import { formatKeys, keyHint } from '../../lib/commands'
 import { modifierName } from '../../lib/platform'
 import { Button, Checkbox, IconButton, ViewToolbar } from '@flint-ide/ui'
+import { basename } from '../../lib/paths'
 
 interface Props {
   runKey: string
@@ -42,9 +43,11 @@ export function RunView({ runKey, active }: Props) {
   return (
     <div className="run-view">
       <ViewToolbar aria-label="Run">
-        <IconButton variant="ghost" size="sm" aria-label="Rerun" title={`Rerun (${keyHint('run.selected')})`} onClick={() => void rerun(runKey)}>
-          {session.running ? <RerunIcon /> : <PlayIcon />}
-        </IconButton>
+        {session.kind !== 'tool' && (
+          <IconButton variant="ghost" size="sm" aria-label="Rerun" title={`Rerun (${keyHint('run.selected')})`} onClick={() => void rerun(runKey)}>
+            {session.running ? <RerunIcon /> : <PlayIcon />}
+          </IconButton>
+        )}
         <IconButton variant="ghost" size="sm" aria-label="Stop" title={`Stop (${formatKeys('Mod+F2')})`} disabled={!session.running} onClick={() => void stopRun(runKey)} className="run-stop">
           <StopIcon />
         </IconButton>
@@ -152,7 +155,7 @@ function CoverageView({ bases }: { bases: string[] }) {
         })),
       ]}
       trigger={(t) => (
-        <Button {...t} variant="ghost" size="sm" title="Statements the tests ran in the last run with coverage">
+        <Button {...t} variant="ghost" size="sm" title="How much of the code the last run with coverage ran">
           Coverage {coveragePercent(summary) || '–'}
         </Button>
       )}
@@ -288,7 +291,7 @@ function TestDetails({ runKey, node }: { runKey: string; node: TestNode }) {
     <div className="test-details selectable">
       {node.location && (
         <Button variant="link" size="sm" onClick={() => void openRunLink(runKey, node.location!.path, node.location!.line, node.location!.column)}>
-          {node.location.path.split('/').pop()}:{node.location.line}
+          {basename(node.location.path)}:{node.location.line}
         </Button>
       )}
       <pre>

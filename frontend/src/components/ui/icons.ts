@@ -8,6 +8,7 @@ import {
   Files,
   GitBranch,
   GitFork,
+  History,
   Pencil,
   Puzzle,
   Search,
@@ -29,6 +30,7 @@ export const ICONS = {
   fork: GitFork, // ⑂
   updown: ArrowDownUp, // ⇅ push / pull
   database: Database, // ⛁
+  history: History, // the Local History tabs
   pencil: Pencil, // ✎
   checkbox: SquareCheck, // ☑
   ship: Ship, // ⛴

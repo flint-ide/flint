@@ -8,7 +8,7 @@ Flint's settings open in a tab. Every change applies immediately, without a rest
 - **flint ▸ Settings…** in the menu bar
 - "Settings…" in the command palette
 
-The tab has these sections: Appearance, Editor, Terminal, Accounts, Agents, Agent Context, Usage, AI in the Editor, Language Servers, File Watching (Linux only), CI, TODO List, Keymap, Updates, Extensions and Import, followed by a page for each installed extension that has settings (for example Docker, Kubernetes or AWS Profiles).
+The tab has these sections: Appearance, Editor, Terminal, Accounts, Agents, Agent Context, Usage, AI in the Editor, Language Servers, File Watching (Linux only), Local History, CI, TODO List, Keymap, Updates, Extensions and Import, followed by a page for each installed extension that has settings (for example Docker, Kubernetes or AWS Profiles).
 
 ## Appearance
 
@@ -41,6 +41,7 @@ The GitHub account pull requests and CI use ([Signing in](git-and-github.md#sign
 ## Agents
 
 - **Default agent**: the agent used for new chats, generated commit messages and conflict resolution. Agents that aren't installed are marked. When none is chosen, Flint uses the first installed agent.
+- **Remember which agent made a commit**: git blame marks [commits Flint saw an agent make](git-and-github.md#which-agent-made-a-commit). **Forget all…** deletes the records.
 - **Claude Code** and **Codex**, each with:
   - **Path**: the executable. Empty looks the agent up on your login shell's `PATH`; otherwise a command name or an absolute path.
   - **Model**: empty uses the CLI's default; for Claude Code an alias such as `sonnet` or `opus`, or a full model name.
@@ -82,7 +83,8 @@ Agent usage and budgets (see [Usage and budgets](ai-agents.md#usage-and-budgets)
 - **Endpoint**: the server's base URL; plain `http` only for `localhost`.
 - **Model**: a fill-in-the-middle code model (default `qwen2.5-coder:1.5b-base`).
 - **Typing pause** (default 300 ms), **Longest suggestion** (default 64 tokens) and **Context lines** (default 100).
-- **API key**: only if the endpoint needs one. It is stored in the macOS Keychain, never in `settings.json`; **Remove** deletes it.
+- **Predict my next edit**: [edit predictions](editor-and-navigation.md#ai-in-the-editor) from a next-edit model, with a **Provider**, **Endpoint**, **Model** (default `zeta2`) and **Typing pause** of their own. Off by default.
+- **API key** (one for each of the two): only if the endpoint needs one. It is stored in the macOS Keychain, never in `settings.json`; **Remove** deletes it.
 
 See [AI in the editor](editor-and-navigation.md#ai-in-the-editor).
 
@@ -101,6 +103,10 @@ A change restarts that language's servers for the open files. Rust and Python se
 ## File Watching
 
 On Linux, the folders the file watcher skips (`watchExclude`), one name per line. macOS watches a whole tree at once and has nothing to set, so the page isn't shown there.
+
+## Local History
+
+Whether Flint keeps [earlier versions of files](local-history.md), for how long, how many and how much, and what is stored now. **Clear…** deletes every version, in all folders.
 
 ## CI
 

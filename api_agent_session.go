@@ -46,13 +46,17 @@ func (a *App) agentEvent(e as.Event) {
 	// max-turns be passed by one.
 	a.observeUsage(e)
 	if e.Kind == as.KindUsageCall {
-		return // only counted: nothing else needs it, and a transcript stays as it is
+		// Only counted: nothing else needs it, and a transcript stays as it is. The window gets
+		// just its number, or the chat would wait for it as for a lost event (lib/reorder.ts).
+		a.emit(eventAgentEvent, as.Event{SessionID: e.SessionID, Seq: e.Seq})
+		return
 	}
 	a.emit(eventAgentEvent, e)
 	a.observeTaskStart(e)          // before the tracker moves the queue (tasks_queue.go)
 	a.tasks.Observe(e)             // agent tasks follow their chats (tasks_state.go)
 	a.observeChat(e)               // states and output for orchestration, notices (chat_notify.go)
 	a.transcript.Load().observe(e) // flint chat show (chat_transcript.go)
+	a.featureChatEvent(e)          // local history, agent blame (chat_events.go)
 	a.headlessEvent(e)             // the console answers what the chat would (daemon_headless.go)
 }
 

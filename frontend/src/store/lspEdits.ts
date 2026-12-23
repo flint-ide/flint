@@ -36,9 +36,10 @@ export async function applyWorkspaceEdit(edit: lsp.WorkspaceEdit, what: string):
 }
 
 let subscribed = false
-/** Edits a language server sends on its own (a command it runs later) are applied the same way. */
+/** What a language server sends on its own: edits (applied the same way) and how the command of a code lens went. */
 export function subscribeLspEdits(): void {
   if (subscribed) return
   subscribed = true
   EventsOn('lsp:applyEdit', (edit: lsp.WorkspaceEdit) => void applyWorkspaceEdit(edit, 'Language server edit'))
+  EventsOn('lsp:message', (m: { title: string; text: string; error: boolean }) => showToast(`${m.title}: ${m.text}`, m.error ? 'error' : 'info'))
 }

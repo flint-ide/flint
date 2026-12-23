@@ -12,7 +12,8 @@ const REPLACED = [
   [/^--(watch|watchAll|json|listTests)(=|$)/, false],
   [/^(--outputFile|--testNamePattern|-t)$/, true],
   [/^(--outputFile|--testNamePattern|-t)=/, false],
-  ...(run.files.length || run.name ? [[/^--(coverage|collectCoverage)(=|$)/, false]] : []),
+  ...(run.coverage || run.files.length || run.name ? [[/^--(coverage|collectCoverage)(=|$)/, false]] : []),
+  ...(run.coverage ? [[/^--(coverageDirectory|coverageReporters|coverageThreshold)$/, true], [/^--(coverageDirectory|coverageReporters|coverageThreshold)=/, false]] : []),
 ]
 
 function kept(args) {
@@ -73,9 +74,14 @@ async function main() {
   if (run.report) args = await withReporter(args, flag(args, '--config', '-c'))
   args.push('--testLocationInResults')
   if (run.name) args.push(`--testNamePattern=${run.name}`)
-  if (run.files.length || run.name) args.push('--coverage=false')
+  if (run.coverage) {
+    // The report goes to Flint's folder; a threshold is about the project's whole run.
+    args.push('--coverage', `--coverageDirectory=${run.coverage}`, '--coverageReporters=lcovonly', '--coverageThreshold={}')
+    globalThis[Symbol.for('flint.untested')] = { files: run.related, report: path.join(run.coverage, 'lcov.info') }
+  } else if (run.files.length || run.name) args.push('--coverage=false')
   if (run.debug) args.push('--runInBand', '--testTimeout=86400000')
   if (run.files.length) args.push('--runTestsByPath', ...run.files)
+  else if (run.related.length) args.push('--passWithNoTests', '--findRelatedTests', ...run.related)
   process.argv = [process.argv[0], run.bin, ...args]
   require(run.bin)
 }

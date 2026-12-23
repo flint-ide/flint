@@ -95,23 +95,92 @@ type Parameter struct {
 	Documentation string `json:"documentation"`
 }
 
-// storedAction is a code action kept between listing and applying it.
-type storedAction struct {
+// keptItem is an object of a server's answer, kept as it was sent for the
+// request that follows up on it (applying an action, resolving a hint).
+type keptItem struct {
 	srv *server
 	raw json.RawMessage
 }
 
+const keptActions = "action"
+
+// keep stores items as the objects of path's list of a kind, in place of the
+// ones of the list before it, whose ids stop working. It returns their ids;
+// a nil item gets 0.
+func (m *Manager) keep(path, kind string, srv *server, items []json.RawMessage) []int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.kept[path], kind)
+	return m.keepLocked(path, kind, srv, items)
+}
+
+// keepMore adds items to the kept ones, up to max of them.
+func (m *Manager) keepMore(path, kind string, srv *server, items []json.RawMessage, max int) ([]int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.kept[path][kind])+len(items) > max {
+		return nil, fmt.Errorf("this list has grown past %d entries: open it again further down", max)
+	}
+	return m.keepLocked(path, kind, srv, items), nil
+}
+
+func (m *Manager) keepLocked(path, kind string, srv *server, items []json.RawMessage) []int {
+	ids := make([]int, len(items))
+	stored := m.kept[path][kind]
+	if stored == nil {
+		stored = make(map[int]keptItem, len(items))
+	}
+	for i, raw := range items {
+		if raw == nil {
+			continue
+		}
+		m.nextID++
+		ids[i] = m.nextID
+		stored[m.nextID] = keptItem{srv: srv, raw: raw}
+	}
+	if m.docs[path] == nil {
+		return ids // closed meanwhile: nothing to follow up on
+	}
+	if m.kept == nil {
+		m.kept = map[string]map[string]map[int]keptItem{}
+	}
+	if m.kept[path] == nil {
+		m.kept[path] = map[string]map[int]keptItem{}
+	}
+	m.kept[path][kind] = stored
+	return ids
+}
+
+// keptItem finds what keep stored under id, while its server still runs.
+func (m *Manager) keptItem(path, kind string, id int) (keptItem, error) {
+	m.mu.Lock()
+	it, ok := m.kept[path][kind][id]
+	m.mu.Unlock()
+	if !ok {
+		return it, errOutOfDate
+	}
+	if !it.srv.alive() {
+		return it, fmt.Errorf("the %s language server stopped; Flint restarts it, so try again in a moment", displayName(it.srv.language))
+	}
+	return it, nil
+}
+
+// errOutOfDate: the id is of a list a newer one replaced.
+var errOutOfDate = errors.New("that is out of date: the file or its list changed. Try again")
+
 // Implementation returns the implementations of the symbol at pos.
 func (m *Manager) Implementation(ctx context.Context, path string, pos Position) ([]Location, error) {
-	return m.locations(ctx, path, pos, "textDocument/implementation", "implementationProvider", "find implementations")
+	return m.locations(ctx, path, "textDocument/implementation", positionParams(path, pos), "implementationProvider", "find implementations")
 }
 
 // TypeDefinition returns where the type of the symbol at pos is defined.
 func (m *Manager) TypeDefinition(ctx context.Context, path string, pos Position) ([]Location, error) {
-	return m.locations(ctx, path, pos, "textDocument/typeDefinition", "typeDefinitionProvider", "go to a type's definition")
+	return m.locations(ctx, path, "textDocument/typeDefinition", positionParams(path, pos), "typeDefinitionProvider", "go to a type's definition")
 }
 
-func (m *Manager) locations(ctx context.Context, path string, pos Position, method, capability, what string) ([]Location, error) {
+// locations asks for places, when the server announced that it finds them:
+// one that didn't may answer with an error of its own, or never.
+func (m *Manager) locations(ctx context.Context, path, method string, params any, capability, what string) ([]Location, error) {
 	srv, err := m.serverFor(ctx, path)
 	if err != nil {
 		return []Location{}, err
@@ -120,7 +189,7 @@ func (m *Manager) locations(ctx context.Context, path string, pos Position, meth
 		return []Location{}, unsupported(srv.language, what)
 	}
 	var raw json.RawMessage
-	if err := m.request(ctx, path, method, positionParams(path, pos), &raw); err != nil {
+	if err := m.request(ctx, path, method, params, &raw); err != nil {
 		return []Location{}, err
 	}
 	return m.withPreviews(decodeLocations(raw)), nil
@@ -241,9 +310,7 @@ func (m *Manager) CodeActions(ctx context.Context, path string, rng Range, only 
 		raw = raw[:maxCodeActions]
 	}
 	out := make([]CodeAction, 0, len(raw))
-	stored := make(map[int]storedAction, len(raw))
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	items := make([]json.RawMessage, 0, len(raw))
 	for _, item := range raw {
 		var w struct {
 			Title       string `json:"title"`
@@ -256,18 +323,16 @@ func (m *Manager) CodeActions(ctx context.Context, path string, rng Range, only 
 		if json.Unmarshal(item, &w) != nil || w.Title == "" {
 			continue
 		}
-		m.nextAction++
-		a := CodeAction{ID: m.nextAction, Title: clip(w.Title, 300), Kind: w.Kind, Preferred: w.IsPreferred}
+		a := CodeAction{Title: clip(w.Title, 300), Kind: w.Kind, Preferred: w.IsPreferred}
 		if w.Disabled != nil {
 			a.Disabled = clip(w.Disabled.Reason, 300)
 		}
 		out = append(out, a)
-		stored[a.ID] = storedAction{srv: srv, raw: item}
+		items = append(items, item)
 	}
-	if m.actions == nil {
-		m.actions = map[string]map[int]storedAction{}
+	for i, id := range m.keep(path, keptActions, srv, items) {
+		out[i].ID = id
 	}
-	m.actions[path] = stored
 	return out, nil
 }
 
@@ -275,14 +340,12 @@ func (m *Manager) CodeActions(ctx context.Context, path string, rng Range, only 
 // and returns its edits, including those its command makes the server send.
 func (m *Manager) ApplyCodeAction(ctx context.Context, path string, id int) (WorkspaceEdit, error) {
 	none := WorkspaceEdit{Files: []FileEdit{}}
-	m.mu.Lock()
-	a, ok := m.actions[path][id]
-	m.mu.Unlock()
-	if !ok {
-		return none, errors.New("that quick fix is out of date: open the list again")
+	a, err := m.keptItem(path, keptActions, id)
+	if errors.Is(err, errOutOfDate) {
+		err = errors.New("that quick fix is out of date: open the list again")
 	}
-	if !a.srv.alive() {
-		return none, fmt.Errorf("the %s language server stopped; Flint restarts it, so try again in a moment", displayName(a.srv.language))
+	if err != nil {
+		return none, err
 	}
 	type wireAction struct {
 		Edit    json.RawMessage `json:"edit"`
@@ -325,18 +388,30 @@ func (m *Manager) ApplyCodeAction(ctx context.Context, path string, id int) (Wor
 	if err := json.Unmarshal(command, &cmd); err != nil || cmd.Command == "" {
 		return edit, nil
 	}
-	// The command's own changes arrive as workspace/applyEdit requests while
-	// it runs; they are collected and applied after the action's edit.
-	collected := a.srv.collectEdits()
-	params := map[string]any{"command": cmd.Command}
-	if !isNull(cmd.Arguments) {
-		params["arguments"] = cmd.Arguments
+	more, err := m.runCommand(ctx, a.srv, cmd.Command, cmd.Arguments)
+	if err != nil {
+		return none, err
 	}
-	err = a.srv.conn.Call(ctx, "workspace/executeCommand", params, nil)
+	edit.Files = append(edit.Files, more.Files...)
+	return edit, nil
+}
+
+// runCommand has the server run one of its commands. The command's changes
+// arrive as workspace/applyEdit requests while it runs; they are collected
+// and returned.
+func (m *Manager) runCommand(ctx context.Context, srv *server, name string, arguments json.RawMessage) (WorkspaceEdit, error) {
+	none := WorkspaceEdit{Files: []FileEdit{}}
+	params := map[string]any{"command": name}
+	if !isNull(arguments) {
+		params["arguments"] = arguments
+	}
+	collected := srv.collectEdits()
+	err := srv.conn.Call(ctx, "workspace/executeCommand", params, nil)
 	raws := collected()
 	if err != nil {
 		return none, err
 	}
+	edit := none
 	for _, raw := range raws {
 		more, err := decodeWorkspaceEdit(raw, m.docVersion)
 		if err != nil {
@@ -379,6 +454,10 @@ func (m *Manager) DocumentSymbols(ctx context.Context, path string) ([]Symbol, e
 	if !srv.can("documentSymbolProvider") {
 		return []Symbol{}, unsupported(srv.language, "list a file's symbols")
 	}
+	return m.documentSymbols(ctx, path)
+}
+
+func (m *Manager) documentSymbols(ctx context.Context, path string) ([]Symbol, error) {
 	var raw json.RawMessage
 	params := map[string]any{"textDocument": map[string]any{"uri": PathToURI(path)}}
 	if err := m.request(ctx, path, "textDocument/documentSymbol", params, &raw); err != nil {
@@ -559,6 +638,8 @@ func (m *Manager) docVersion(path string) (int, bool) {
 	return 0, false
 }
 
+var errNoEditor = errors.New("no editor to apply the edit")
+
 // applyEdit handles a workspace/applyEdit a server sent on its own (outside
 // ApplyCodeAction): the edit goes to the UI.
 func (m *Manager) applyEdit(raw json.RawMessage) error {
@@ -567,7 +648,7 @@ func (m *Manager) applyEdit(raw json.RawMessage) error {
 		return err
 	}
 	if m.OnApplyEdit == nil {
-		return errors.New("no editor to apply the edit")
+		return errNoEditor
 	}
 	if len(edit.Files) > 0 {
 		m.OnApplyEdit(edit)

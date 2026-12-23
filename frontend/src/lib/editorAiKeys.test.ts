@@ -24,6 +24,13 @@ describe('escapeKey', () => {
     assert.deepEqual(calls, ['dismiss', 'close'])
   })
 
+  it('goes on after a handler that lets the key through (Vim)', () => {
+    const calls: string[] = []
+    const pass = (name: string) => () => (calls.push(name), false)
+    assert.equal(escapeKey(pass('a'), pass('b'), pass('c'))(null), false)
+    assert.deepEqual(calls, ['a', 'b', 'c'])
+  })
+
   it('leaves Esc to the editor when neither is active', () => {
     assert.equal(setup(false, false).esc(null), false)
   })

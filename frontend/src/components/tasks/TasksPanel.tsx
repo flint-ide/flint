@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
+import { Fragment, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { attemptLabels, formatChanges, formatTaskUsage, groupRows, groupSummary, stateInfo, taskActions, type TaskView } from '../../lib/agentTasks'
 import {
   askAgentAboutFile,
@@ -15,6 +15,7 @@ import {
   removeTask,
   revealTask,
   revertTaskFile,
+  setByRisk,
   setFileReviewed,
   startQueuedNow,
   toggleChanges,
@@ -22,6 +23,7 @@ import {
   type TaskChanges,
 } from '../../store/agentTasks'
 import { BrowserOpenURL } from '../../wails/runtime'
+import type { risk } from '../../wails/models'
 import { NewTaskForm } from './NewTaskForm'
 import { Icon } from '../ui/Icon'
 import { fileMarkers, moreFilesText, overlapEntries, overlapNote, type TaskOverlap } from '../../lib/taskOverlap'
@@ -29,6 +31,8 @@ import { MarkerBadge, TaskStateBadge } from './badges'
 import { TaskCIFix, TaskReviewComments, useTaskCIBadge } from './TaskCI'
 import { CompareView } from './CompareView'
 import { groupByScope, scopeWording } from '../../lib/taskScope'
+import { inRiskOrder, riskNotes, riskSections, unmeasuredLabel } from '../../lib/riskOrder'
+import { coverChanges } from '../../store/coverage'
 import {
   BadgeProcessing,
   Button,
@@ -50,10 +54,9 @@ import {
 import { Ellipsis, Plus } from '@flint-ide/ui/icons'
 import { fileLabel } from '../../lib/taskFiles'
 import { markLabel, reviewLabel, reviewTooltip } from '../../lib/taskReview'
+import { basename, folderName } from '../../lib/paths'
 
 type TaskFile = TaskChanges['files'][number]
-
-const basename = (p: string) => p.slice(p.lastIndexOf('/') + 1)
 
 /** One row per agent task: state, branch, changes and actions; the tasks of a group stand together. */
 export function TasksPanel() {
@@ -75,7 +78,7 @@ export function TasksPanel() {
         {groupRows(tasks).map((row) => {
           const labels = row.group ? attemptLabels(row.tasks) : {}
           const rows = row.tasks.map((t) => (
-            <TaskRow key={t.id} t={t} changes={changes[t.id]} open={!!expanded[t.id]} busy={!!busy[t.id]} label={labels[t.id]} heading={row.joint ? basename(t.checkout) : undefined} />
+            <TaskRow key={t.id} t={t} changes={changes[t.id]} open={!!expanded[t.id]} busy={!!busy[t.id]} label={labels[t.id]} heading={row.joint ? folderName(t.checkout) : undefined} />
           ))
           if (row.joint) {
             const lead = row.tasks[0]
@@ -200,8 +203,40 @@ const rowButton = (open: () => void) => ({
 })
 
 /**
+ * How the files are ordered, a click away from the other order, and whether tests ran on this code: what nobody
+ * measured is said, not taken as fine.
+ */
+function OrderLine({ t, byRisk, order }: { t: TaskView; byRisk: boolean; order: risk.File[] | string | undefined }) {
+  const unmeasured = byRisk && Array.isArray(order) ? unmeasuredLabel(order) : ''
+  return (
+    <div className="order-line">
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => setByRisk(!byRisk)}
+        title={byRisk ? 'Ordered by where a person is needed, by fixed rules. Click for the plain file order.' : 'In plain file order. Click to see first where a person is needed.'}
+      >
+        {byRisk ? 'By risk' : 'By file'}
+      </Button>
+      {byRisk && typeof order === 'string' && <span className="fui-muted" title={order}>could not be read</span>}
+      {unmeasured && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => void coverChanges(t.worktree, t.base)}
+          title="Flint does not know which changed lines the tests run. Click to run the tests of what changed, with coverage."
+        >
+          {unmeasured}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/**
  * The task's changed files. With files outside its expected paths (or, without them, its defined
- * agent's scope), those come first and the rest fold under a second section; otherwise one flat list.
+ * agent's scope), those come first. The rest is in the sections of the risk order, or in plain file order: folded
+ * under a second section then, or one flat list when nothing is outside.
  */
 function TaskFiles(props: { t: TaskView; changes: TaskChanges; busy: boolean }) {
   // One menu for the rows of this change list: right-click, Shift+F10, the menu key or a row's ⋯ button.
@@ -214,6 +249,10 @@ function TaskFiles(props: { t: TaskView; changes: TaskChanges; busy: boolean }) 
 
 function TaskFileRows({ t, changes, busy }: { t: TaskView; changes: TaskChanges; busy: boolean }) {
   const g = groupByScope(changes.files, changes.outside)
+  const byRisk = useTasks((s) => s.byRisk)
+  const order = useTasks((s) => s.orders[t.id])
+  const ranked = byRisk && Array.isArray(order) ? order : null
+  const notes = useMemo(() => riskNotes(ranked ?? []), [ranked])
   const overlap = useTasks((s) => s.overlaps[t.id])
   const tasks = useTasks((s) => s.tasks)
   // Only the shared files the data lists are marked; a file without a marker may still be shared (`more`).
@@ -233,53 +272,64 @@ function TaskFileRows({ t, changes, busy }: { t: TaskView; changes: TaskChanges;
   ]
   const rows = (files: TaskChanges['files'], depth: number) =>
     files.map((f) => (
-      <TreeRow
-        key={f.path}
-        depth={depth}
-        title={fileLabel(f)}
-        {...rowButton(() => openTaskFileDiff(t, f))}
-        onContextMenu={menu.onContextMenu(fileMenu(f))}
-        // Named by the file alone: the mark and the ⋯ button inside the row have names of their own.
-        aria-label={`${fileLabel(f)}, ${f.binary ? 'binary' : `+${f.added} −${f.deleted}`}: show diff`}
-        leading={
-          <Checkbox
-            aria-label={markLabel(f.path, reviewed.has(f.path)).control}
-            title={reviewed.has(f.path) ? 'Reviewed by you (clears when the file changes again)' : 'Mark reviewed by you'}
-            checked={reviewed.has(f.path)}
-            onCheckedChange={(on) => void setFileReviewed(t, f.path, on)}
-          />
-        }
-        label={<span className={f.untracked ? 'change-untracked' : undefined}>{basename(f.path)}</span>}
-        file
-        hint={f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : ''}
-        badge={<span className="fui-mono fui-muted">{f.binary ? 'bin' : `+${f.added} −${f.deleted}`}</span>}
-        actions={
-          <IconButton variant="ghost" size="sm" aria-label={`More actions for ${f.path}`} title="More actions" aria-haspopup="menu" onClick={menu.onOpenUnder(fileMenu(f))}>
-            <Ellipsis />
-          </IconButton>
-        }
-      >
-        {markers.has(f.path) && (
-          <span className="file-also" title={markers.get(f.path)!.tooltip} aria-label={markers.get(f.path)!.tooltip}>
-            {markers.get(f.path)!.label}
-          </span>
-        )}
-      </TreeRow>
+      <Fragment key={f.path}>
+        <TreeRow
+          depth={depth}
+          title={notes.has(f.path) ? `${fileLabel(f)}\n${notes.get(f.path)!.why}` : fileLabel(f)}
+          {...rowButton(() => openTaskFileDiff(t, f))}
+          onContextMenu={menu.onContextMenu(fileMenu(f))}
+          // Named by the file alone: the mark and the ⋯ button inside the row have names of their own.
+          aria-label={`${fileLabel(f)}, ${f.binary ? 'binary' : `+${f.added} −${f.deleted}`}: show diff`}
+          leading={
+            <Checkbox
+              aria-label={markLabel(f.path, reviewed.has(f.path)).control}
+              title={reviewed.has(f.path) ? 'Reviewed by you (clears when the file changes again)' : 'Mark reviewed by you'}
+              checked={reviewed.has(f.path)}
+              onCheckedChange={(on) => void setFileReviewed(t, f.path, on)}
+            />
+          }
+          label={<span className={f.untracked ? 'change-untracked' : undefined}>{basename(f.path)}</span>}
+          file
+          hint={f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : ''}
+          badge={<span className="fui-mono fui-muted">{f.binary ? 'bin' : `+${f.added} −${f.deleted}`}</span>}
+          actions={
+            <IconButton variant="ghost" size="sm" aria-label={`More actions for ${f.path}`} title="More actions" aria-haspopup="menu" onClick={menu.onOpenUnder(fileMenu(f))}>
+              <Ellipsis />
+            </IconButton>
+          }
+        >
+          {markers.has(f.path) && (
+            <span className="file-also" title={markers.get(f.path)!.tooltip} aria-label={markers.get(f.path)!.tooltip}>
+              {markers.get(f.path)!.label}
+            </span>
+          )}
+        </TreeRow>
+        {notes.get(f.path)?.look && <div className="risk-why">{notes.get(f.path)!.look}</div>}
+      </Fragment>
     ))
-  if (!g.scoped) return <>{rows(g.inside, 2)}</>
+  const line = <OrderLine t={t} byRisk={byRisk} order={order} />
+  // Until the order is there the list would only jump.
+  if (byRisk && order === undefined) return line
+  const inside = ranked && riskSections(g.inside, ranked).map((s) => (
+    <TreeSection key={s.title} depth={2} title={s.title} count={s.files.length} defaultOpen={!s.mechanical}>
+      {rows(s.files, 3)}
+    </TreeSection>
+  ))
+  if (!g.scoped) return <>{line}{inside ?? rows(g.inside, 2)}</>
   const words = scopeWording(changes.scope, changes.scopeFrom)
   return (
     <>
+      {line}
       <TreeSection depth={2} title={words.outside} count={g.outside.length}>
         {/* Below the header, where it can wrap: beside the title the globs were cut to two letters. */}
         <div className="scope-hint" title={words.tooltip}>{changes.scope.join(', ')}</div>
-        {rows(g.outside, 3)}
+        {rows(ranked ? inRiskOrder(g.outside, ranked) : g.outside, 3)}
       </TreeSection>
-      {g.inside.length > 0 && (
+      {inside ?? (g.inside.length > 0 && (
         <TreeSection depth={2} title={words.inside} count={g.inside.length} defaultOpen={false}>
           {rows(g.inside, 3)}
         </TreeSection>
-      )}
+      ))}
     </>
   )
 }

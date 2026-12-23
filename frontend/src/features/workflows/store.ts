@@ -19,8 +19,10 @@ import { loadTasks, openTask as openAgentTask, showFolder, toggleChanges, useTas
 import { useAgentDefs, loadAgentDefs } from '../../store/agentDefs'
 import type { ScheduleView } from '../../../bindings/flint/internal/features/workflows/models'
 import { evidenceState } from './evidence'
+import { isImage } from '../../lib/previewFiles'
 import type { GateSummaryInfo } from './gate'
-import { chatButton, pullRequestsSummary, sizeText, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, needsYou, workflowForPath, workflowViewKey, workflowViewTitle, type OutputContent, type QuestionInfo, type RepoChangeInfo, type RepoInfo, type MetricsInfo, type RunCostInfo, type RunInfo, type StepInfo, type StepModelInfo, type WorkflowInfo } from './workflows'
+import { chatButton, pullRequestsSummary, sizeText, orderedActions, runTabTitle, RUN_VIEW, WORKFLOW_VIEW, isWorkflowFile, needsYou, workflowForPath, workflowViewKey, workflowViewTitle, type ArtifactShown, type OutputContent, type QuestionInfo, type RepoChangeInfo, type RepoInfo, type MetricsInfo, type RunCostInfo, type RunInfo, type StepInfo, type StepModelInfo, type WorkflowInfo } from './workflows'
+import { joinPath } from '../../lib/paths'
 
 export interface Listing {
   workflows: WorkflowInfo[]
@@ -385,6 +387,17 @@ const CALLS: Record<string, (id: string) => Promise<void>> = {
   },
 }
 
+/** Makes the checks of the gate a run waits at again; Go asks natively first for what the run added or changed. */
+export async function checkGate(id: string): Promise<void> {
+  await withBusy(id, async () => {
+    try {
+      await API.CheckGate(id)
+    } catch (err) {
+      showToast(errorMessage(err), 'error')
+    }
+  })
+}
+
 /**
  * Does what a button of a run says: asks first when the action ends or overrides something, then calls Go,
  * whose refusal is shown as it is. Send back… opens its dialog instead. Removing a run closes its tab.
@@ -545,7 +558,7 @@ export function followGateSummary(runId: string, onRead: (summary: GateSummaryIn
       (s) => {
         if (done || mine !== seq) return
         const summary = s as GateSummaryInfo
-        checked = summary.evidence.some((e) => evidenceState(e.state) === 'checked')
+        checked = [...summary.evidence, ...summary.checks].some((e) => evidenceState(e.state) === 'checked')
         onRead(summary, '')
       },
       (e) => !done && mine === seq && onRead(null, errorMessage(e)),
@@ -574,8 +587,12 @@ export function followGateSummary(runId: string, onRead: (summary: GateSummaryIn
 export const openWorkflowFile = (path: string): void => useEditor.getState().openFile(path)
 
 /** The copy Flint keeps of a file a step left, as plain text for the step's detail; note says why there is none. */
-export async function readArtifact(runId: string, step: string, path: string): Promise<{ text: string; note: string }> {
+export async function readArtifact(runId: string, step: string, path: string): Promise<ArtifactShown> {
   try {
+    if (isImage(path)) {
+      const img = await API.ArtifactImage(runId, step, path)
+      return { text: '', note: img.tooLarge ? 'This image is too large to show here: open it in the worktree.' : '', image: img.dataUrl }
+    }
     const c = await API.Artifact(runId, step, path)
     if (c.binary) return { text: '', note: `This file is not text (${sizeText(c.size)}): open it in the worktree.` }
     return { text: c.text, note: c.cut ? 'Only the first 1 MiB is shown.' : '' }
@@ -598,7 +615,7 @@ export async function openInWorktree(run: Pick<RunInfo, 'task'>, path: string): 
   const task = await taskOf(run)
   if (!task) return showToast(TASK_GONE, 'error')
   if (!(await showFolder(task.worktree))) return
-  useEditor.getState().openFile(`${task.worktree.replace(/\/+$/, '')}/${path}`)
+  useEditor.getState().openFile(joinPath(task.worktree, path))
 }
 
 /** The runs that wait for the user: the activity bar's badge and the status bar item (a hook). */

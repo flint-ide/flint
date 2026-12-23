@@ -87,7 +87,7 @@ func TestCommandFor(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			trusted = tt.trusted
 			cfg[tt.key.language] = tt.cfg
-			got, err := m.commandFor(tt.key)
+			got, err := m.commandFor(tt.key, nil)
 			switch {
 			case tt.wantErr != nil:
 				if !errors.Is(err, tt.wantErr) {

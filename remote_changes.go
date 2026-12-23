@@ -41,7 +41,7 @@ func remoteTopic(name string, data []any) (remoteproto.Changed, bool) {
 		return remoteproto.Changed{Chats: true}, true
 	case eventAgentEvent:
 		if len(data) == 1 {
-			if e, ok := data[0].(as.Event); ok && e.SessionID != "" && e.Seq > 0 {
+			if e, ok := data[0].(as.Event); ok && e.SessionID != "" && e.Seq > 0 && e.Kind != "" {
 				return remoteproto.Changed{ChatSeqs: map[string]uint64{e.SessionID: e.Seq}}, true
 			}
 		}

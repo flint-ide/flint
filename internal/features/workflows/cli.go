@@ -145,7 +145,7 @@ func (a *API) cliCommands() []cli.Command {
 				case err != nil:
 					return cli.Result{}, err
 				case content.Binary:
-					return cli.Result{}, fmt.Errorf("%s is not text (%d bytes)", content.Path, content.Size)
+					return cli.Result{}, a.notText(c.Arg(0), c.String("step"), content)
 				}
 				res := cli.Result{Text: content.Text, JSON: content}
 				if content.Cut {
@@ -178,6 +178,7 @@ func (a *API) cliCommands() []cli.Command {
 			},
 		}),
 		act("run check", "Check again: read the failed step's chat for its result", "Use it after you answered the agent in the step's chat. A result line of RESULT: DONE or PASS passes the step and the run goes on; otherwise the run stays failed.", a.Recheck),
+		a.checkGateCommand(),
 		steer(act("run retry", "Take the failed step again", "", a.Retry)),
 		a.humanCommand("run continue", "Continue anyway: pass the failed step and go on", "Only you can continue past a failed step: agents cannot run this command.", continueDecision, a.Skip),
 		steer(act("run pause", "Pause the run before its next step", "", a.Pause)),
@@ -284,7 +285,7 @@ func (a *API) cliShow(_ context.Context, c *cli.Call) (cli.Result, error) {
 		if w.Problem != "" {
 			b.WriteString("cannot run: " + w.Problem + "\n")
 		}
-		b.WriteString("\n" + stepTable(w.Steps, false))
+		b.WriteString("\n" + stepTable(w.Steps, false) + gateChecks(w.Steps))
 		if w.LeftOut != "" {
 			b.WriteString(w.LeftOut + "\n")
 		}
@@ -304,6 +305,34 @@ func (a *API) cliShow(_ context.Context, c *cli.Call) (cli.Result, error) {
 	return cli.Result{}, fmt.Errorf("there is no workflow named %q here", name)
 }
 
+// notText says where the copy of a file is that cannot be printed, such as a
+// screenshot.
+func (a *API) notText(id, step string, c ArtifactContent) error {
+	r, err := a.run(id)
+	if err != nil {
+		return err
+	}
+	_, at, err := a.engine.readKept(r, step, c.Path)
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("%s is not text (%d bytes). Flint's copy: %s", c.Path, c.Size, at)
+}
+
+// gateChecks lists what Flint checks itself at the gates of steps.
+func gateChecks(steps []StepView) string {
+	var b strings.Builder
+	for _, s := range steps {
+		for _, c := range s.Checks {
+			fmt.Fprintf(&b, "\n%s: Flint checks %s", s.Title, c)
+		}
+	}
+	if b.Len() > 0 {
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
 // stepTable lists steps; withState adds what happened to them in a run.
 func stepTable(steps []StepView, withState bool) string {
 	header := []string{"#", "STEP", "KIND", "BY", "MODEL", "ON FAIL"}
@@ -313,8 +342,8 @@ func stepTable(steps []StepView, withState bool) string {
 	rows := make([][]string, len(steps))
 	for i, s := range steps {
 		by := s.Agent
-		if s.Kind == string(KindScript) {
-			by = s.Run
+		if run := cmp.Or(s.Run, s.Server); run != "" {
+			by = run
 		}
 		if s.TakenBy != "" {
 			by = s.TakenBy + " (fallback)"

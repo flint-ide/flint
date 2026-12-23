@@ -45,3 +45,14 @@ describe('workspace roots', () => {
     assert.equal(displayPath(roots, '/tmp/x'), '/tmp/x')
   })
 })
+
+describe('Windows folders', () => {
+  const roots = ['C:\\work\\api', 'D:\\api']
+  it('finds the root in any spelling, and labels both', () => {
+    assert.equal(rootOf(roots, 'c:\\Work\\api\\cmd\\main.go'), roots[0])
+    assert.equal(rootOf(roots, 'C:\\work\\api2\\main.go'), null)
+    assert.deepEqual(rootLabels(roots), ['api (work)', 'api (D:\\)'])
+    assert.equal(displayPath(['C:\\work\\api'], 'C:\\work\\api\\cmd\\main.go'), 'cmd/main.go')
+    assert.match(addRootError(roots, 'C:\\work\\api\\cmd') ?? '', /^cmd is inside api/)
+  })
+})

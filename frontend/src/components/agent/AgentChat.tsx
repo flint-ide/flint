@@ -39,6 +39,7 @@ import { formatKeys } from '../../lib/commands'
 import { definitionOf, profileDetails, profileSummary } from '../../lib/agentDefs'
 import { useAgentDefs } from '../../store/agentDefs'
 import { isMac } from '../../lib/platform'
+import { folderName, relativeTo } from '../../lib/paths'
 
 /**
  * What a defined agent's chat may do: its profile's summary, with the whole profile as the
@@ -94,7 +95,7 @@ export const AgentChat = memo(function AgentChat({ session, active }: { session:
   })
   const { chat } = session
   const totals = totalsOf(chat)
-  const folder = root.split('/').pop()
+  const folder = folderName(root)
 
   useEffect(() => {
     if (active) return focusSoon(() => input.current?.focus())
@@ -282,7 +283,7 @@ export const AgentChat = memo(function AgentChat({ session, active }: { session:
 const NONE: string[] = []
 
 function label(a: { path: string; startLine?: number; endLine?: number }, root: string): string {
-  const rel = a.path.startsWith(root + '/') ? a.path.slice(root.length + 1) : a.path
+  const rel = relativeTo(root, a.path) || a.path
   return a.startLine ? `${rel}:${a.startLine}${a.endLine && a.endLine !== a.startLine ? `-${a.endLine}` : ''}` : rel
 }
 

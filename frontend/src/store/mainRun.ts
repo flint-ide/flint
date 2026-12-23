@@ -10,8 +10,7 @@ import { debugConfiguration } from './debug'
 import { showToast } from './dialog'
 import { saveTab, useEditor } from './editor'
 import { allConfigs, editRunConfig, runConfiguration, useRun, type RunConfig } from './run'
-
-const baseOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+import { basename } from '../lib/paths'
 
 interface MainTarget {
   root: string
@@ -24,7 +23,7 @@ function targetFor(path: string, quiet = false): MainTarget | null {
   const known = useRun.getState().root === root ? allConfigs() : []
   const found = root ? mainConfigFor(root, path, known) : null
   if (!root || !found) {
-    if (!quiet) showToast(`Can't run ${baseOf(path)}: it isn't inside an open folder.`)
+    if (!quiet) showToast(`Can't run ${basename(path)}: it isn't inside an open folder.`)
     return null
   }
   return { root, config: known.find((c) => c.id === found.id) ?? runconfig.Config.createFrom(found) }
@@ -52,7 +51,7 @@ export async function debugMain(path: string): Promise<void> {
 
 /** Name the ▶ menu and tooltip use for the program at path. */
 export function mainName(path: string): string {
-  return targetFor(path)?.config.name ?? baseOf(path)
+  return targetFor(path)?.config.name ?? basename(path)
 }
 
 /** Menu entries for the program at path (gutter right click, editor context menu); none outside the workspace. */

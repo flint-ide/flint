@@ -7,7 +7,7 @@ This guide covers the Markdown and image previews and the TODO list, which colle
 Every `.md` file has an **Editor / Split / Preview** switch. `⇧⌘V` (or "Toggle Markdown Preview" in the palette) toggles the preview, and "Open Markdown Preview to the Side" opens the split view.
 
 - The preview updates live as you type.
-- In Split mode, the preview follows the heading visible in the editor.
+- In Split mode, the editor is on the left and the preview on the right. The preview follows as you scroll the editor: headings line up, and long sections follow line by line.
 - GitHub-flavored Markdown is supported: tables, task lists, strikethrough and autolinks.
 - Relative links open files in the editor; external links open in your browser.
 - Relative images load only from folders that are open in Flint.

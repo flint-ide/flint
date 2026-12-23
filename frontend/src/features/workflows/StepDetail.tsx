@@ -1,8 +1,9 @@
 import { useState, type ReactNode, type Ref } from 'react'
 import { Button } from '@flint-ide/ui'
-import { CircleX, FileText, Files, Hand, SquareTerminal } from '@flint-ide/ui/icons'
+import { CircleX, FileText, Files, Hand, ListChecks, SquareTerminal } from '@flint-ide/ui/icons'
 import { KindLabel, KindTile, LookBadge, ReworkNote } from './StepParts'
 import type { StepLook } from './stepLook'
+import { ArtifactImage } from './ArtifactImage'
 import {
   artifactRows,
   attemptsText,
@@ -19,6 +20,7 @@ import {
   sizeText,
   stepReposLabel,
   stepWho,
+  type ArtifactShown,
   type OutputContent,
   type QuestionInfo,
   type StepCostInfo,
@@ -27,8 +29,8 @@ import {
 
 /** What the run tab can do with a file a step left; omitted in the diagram of a definition. */
 export interface FileActions {
-  /** The kept copy as plain text, or a note why there is none. */
-  read: (path: string) => Promise<{ text: string; note: string }>
+  /** The kept copy, or a note why there is none. */
+  read: (path: string) => Promise<ArtifactShown>
   /** Opens the file as it is now in the run's worktree. */
   open: (path: string) => void
 }
@@ -105,6 +107,20 @@ export function StepDetail({ ref, step, index, steps, defaultAgent, look, action
           </div>
           {step.text ? <p className="wf-prose">{step.text}</p> : <p className="wf-prose muted">{noTextNote(step.kind)}</p>}
         </div>
+        {(step.checks?.length ?? 0) > 0 && (
+          <div className="wf-pane">
+            <div className="wf-pane-head">
+              <ListChecks aria-hidden />
+              Flint checks here
+            </div>
+            <ul className="wf-files">
+              {step.checks!.map((c) => (
+                <li key={c} className="wf-file fui-mono">{c}</li>
+              ))}
+            </ul>
+            {step.server && <p className="wf-prose muted">Asked of the run configuration “{step.server}”, which Flint starts for it.</p>}
+          </div>
+        )}
         {step.failures && (
           <div className="wf-pane">
             <div className="wf-pane-head">
@@ -206,11 +222,11 @@ function OutputPane({ step, label, output }: { step: StepInfo; label: string; ou
 }
 
 /**
- * The files a step must leave: each path and, after the step, its size, Show (the copy Flint keeps, as plain text:
- * never rendered) and Open in worktree.
+ * The files a step must leave: each path and, after the step, its size, Show (the copy Flint keeps: an image, else
+ * plain text, never rendered) and Open in worktree.
  */
 function FilesPane({ step, files }: { step: StepInfo; files?: FileActions }) {
-  const [shown, setShown] = useState<{ path: string; text: string; note: string } | null>(null)
+  const [shown, setShown] = useState<(ArtifactShown & { path: string }) | null>(null)
   const show = async (path: string) => {
     if (!files) return
     if (shown?.path === path) return setShown(null)
@@ -242,6 +258,7 @@ function FilesPane({ step, files }: { step: StepInfo; files?: FileActions }) {
         ))}
       </ul>
       {shown && (shown.note ? <p className="wf-prose muted">{shown.note}</p> : null)}
+      {shown?.image && <ArtifactImage path={shown.path} url={shown.image} />}
       {shown && shown.text && <pre className="wf-output fui-mono" aria-label={`The copy of ${shown.path}`}>{shown.text}</pre>}
     </div>
   )

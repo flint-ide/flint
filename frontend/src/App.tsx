@@ -21,6 +21,7 @@ import { subscribeDebugEvents, useDebug } from './store/debug'
 import { subscribeAutoSave, subscribeSettingsFile } from './store/settings'
 import { subscribeScratchAutosave } from './store/scratch'
 import { subscribeEditorContext } from './store/editorContext'
+import { subscribeTrail, useTrailPopup } from './store/trail'
 import { activeRoot } from './store/activeRoot'
 import { openDropped, openInitialFiles } from './store/drop'
 import { refreshTrust, useTrust } from './store/trust'
@@ -35,8 +36,11 @@ import { useVSCodeImport } from './store/vscodeImport'
 import { usePrompts } from './store/prompts'
 import { useAgentDefs } from './store/agentDefs'
 import type { DroppedPath } from './lib/drop'
+import { CallPathModal } from './components/lsp/CallPathModal'
+import { CallsModal } from './components/lsp/CallsModal'
 import { UsagesModal } from './components/lsp/UsagesModal'
 import { SymbolsModal } from './components/lsp/SymbolsModal'
+import { TrailModal } from './components/editor/TrailModal'
 import { showToast } from './store/dialog'
 import { errorMessage } from './api/backend'
 import { handleGlobalKey, setCommandErrorHandler } from './lib/commands'
@@ -83,6 +87,7 @@ export default function App() {
   const importOpen = useVSCodeImport((s) => s.open)
   const promptDialog = usePrompts((s) => s.dialog)
   const agentDefDialog = useAgentDefs((s) => s.dialog)
+  const trailOpen = useTrailPopup((s) => s.open)
   const root = useWorkspace((s) => s.root)
   const error = useWorkspace((s) => s.error)
   const editingRun = useRun((s) => s.editing)
@@ -112,6 +117,7 @@ subscribeUsageEvents()
     subscribeAlerts()
     subscribeAgents()
     subscribeEditorContext()
+    subscribeTrail()
     // Native File menu: Open Folder… / Open Recent ▸ <folder>.
     EventsOn('menu:open-recent', () => useWorkspace.getState().setRecentOpen(true))
     EventsOn('menu:open-folder', (path: string) => void useWorkspace.getState().openFolder(path))
@@ -233,7 +239,10 @@ subscribeUsageEvents()
         </Suspense>
       )}
       <UsagesModal />
+      <CallsModal />
+      <CallPathModal />
       <SymbolsModal />
+      {trailOpen && <TrailModal />}
       <Overlays />
     </div>
   )

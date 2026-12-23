@@ -14,8 +14,11 @@ import (
 	"flint/internal/config"
 	"flint/internal/diag"
 	"flint/internal/feature"
+	"flint/internal/features/agentblame"
 	"flint/internal/features/database"
+	"flint/internal/features/devcontainer"
 	"flint/internal/features/extensions"
+	"flint/internal/features/localhistory"
 	"flint/internal/features/projects"
 	"flint/internal/features/todo"
 	"flint/internal/features/update"
@@ -31,10 +34,13 @@ import (
 var features = []feature.Module{
 	database.Module,
 	todo.Module,
+	localhistory.Module,
+	agentblame.Module,
 	update.Module,
 	extensions.Module,
 	projects.Module,
 	workflows.Module,
+	devcontainer.Module,
 }
 
 // registerFeatures registers the modules' settings sections and tools, once
@@ -57,6 +63,9 @@ func (h featureHost) Settings() settings.Settings { return h.a.currentSettings()
 func (h featureHost) Roots() []string             { return h.a.projectRoots() }
 func (h featureHost) Trusted(path string) bool    { return h.a.isTrusted(path) }
 func (h featureHost) ConfigDir() string           { return h.a.configDir }
+func (h featureHost) ChatRun(chat string) (feature.ChatRun, bool) {
+	return h.a.features.ChatRun(chat)
+}
 func (h featureHost) Confirm(title, msg, ok string) bool {
 	return h.a.askUser(title, msg, ok)
 }

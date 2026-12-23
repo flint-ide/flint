@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -54,16 +55,16 @@ func NormalizeSandboxWritable(list []string) []string {
 // be a folder that exists.
 func WritableFolder(dir, home string) error {
 	rest, tilde := strings.CutPrefix(dir, "~/")
-	abs := dir
-	if tilde {
-		abs = "/" + rest // checked for cleanliness as an absolute path
+	clean := filepath.IsAbs(dir) && filepath.Clean(dir) == dir
+	if tilde { // "/" between the names on every system
+		clean = rest != "" && path.Clean("/"+rest) == "/"+rest && filepath.ToSlash(rest) == rest
 	}
 	switch {
 	case dir == "" || len(dir) > maxWritablePath:
 		return errors.New("a folder must be an absolute path")
 	case strings.IndexFunc(dir, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0:
 		return fmt.Errorf("%q contains control characters", dir)
-	case !filepath.IsAbs(abs) || filepath.Clean(abs) != abs || abs == "/" && tilde:
+	case !clean:
 		return fmt.Errorf("%q is not an absolute, clean path (like /Users/me/cache or ~/cache)", dir)
 	case home == "":
 		return nil

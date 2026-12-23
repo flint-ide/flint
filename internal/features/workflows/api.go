@@ -12,6 +12,7 @@ import (
 
 	"flint/internal/agenttask"
 	"flint/internal/feature"
+	"flint/internal/preview"
 	"flint/internal/textsafe"
 )
 
@@ -216,14 +217,32 @@ func (a *API) Stop(id string) error {
 // (an id of one of its steps, a path its record lists): text up to 1 MiB,
 // or that it is binary. Nothing else is read.
 func (a *API) Artifact(id, step, path string) (ArtifactContent, error) {
-	r, err := a.run(id)
+	r, err := a.runWithFile(id, step, path)
 	if err != nil {
 		return ArtifactContent{}, err
 	}
-	if len(step) > maxStoredID || len(path) > MaxArtifactPath {
-		return ArtifactContent{}, errors.New("Flint keeps no copy of that file for this step")
-	}
 	return a.engine.artifact(r, step, path)
+}
+
+// ArtifactImage returns the kept copy of an image the step of run id left,
+// for an <img> (preview.GivenImage).
+func (a *API) ArtifactImage(id, step, path string) (preview.Image, error) {
+	r, err := a.runWithFile(id, step, path)
+	if err != nil {
+		return preview.Image{}, err
+	}
+	data, _, err := a.engine.readKept(r, step, path)
+	if err != nil {
+		return preview.Image{}, err
+	}
+	return preview.GivenImage(path, data)
+}
+
+func (a *API) runWithFile(id, step, path string) (Run, error) {
+	if len(step) > maxStoredID || len(path) > MaxArtifactPath {
+		return Run{}, errors.New("Flint keeps no copy of that file for this step")
+	}
+	return a.run(id)
 }
 
 // StepOutput returns the whole output Flint keeps of attempt n (0: the

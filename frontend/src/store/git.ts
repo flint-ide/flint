@@ -6,11 +6,11 @@ import type { git } from '../wails/models'
 import { errorMessage } from '../api/backend'
 import { confirmAction, showToast } from './dialog'
 import { useWorkspace } from './workspace'
-import { isWithin } from '../lib/fileTree'
 import { followedRoot } from './activeRoot'
 import { useEditor } from './editor'
 import { changeMap, type ChangeMap } from '../lib/changeStatus'
 import { pullSummary, pullTargets, type PullFailure } from '../lib/pullTargets'
+import { dirname, folderName, isWithin, joinPath } from '../lib/paths'
 
 export type FileChange = git.FileChange
 export type GitStatus = git.Status
@@ -35,7 +35,7 @@ export interface RepoChanges {
 }
 
 /** Key of a file in the commit selection: absolute, so several repositories never clash. */
-export const selectionKey = (root: string, f: Pick<FileChange, 'path'>) => `${root}/${f.path}`
+export const selectionKey = (root: string, f: Pick<FileChange, 'path'>) => joinPath(root, f.path)
 
 type RemoteOp = 'fetch' | 'pull' | 'push' | 'commit' | null
 
@@ -175,10 +175,10 @@ export const useGit = createStore<GitState>((set, get) => ({
         // Renames need both sides so the deletion of the old path is committed too.
         const paths = [...new Set(t.files.flatMap((f) => (f.origPath ? [f.path, f.origPath] : [f.path])))]
         const hash = await Git.Commit(t.root, message, paths, amend)
-        done.push(`${hash}${many ? ` in ${baseName(t.root)}` : ''}${paths.length ? ` (${t.files.length} files)` : ''}`)
+        done.push(`${hash}${many ? ` in ${folderName(t.root)}` : ''}${paths.length ? ` (${t.files.length} files)` : ''}`)
       }
       // Forget the ticks of the committed repositories only: others keep what was unticked.
-      const committed = (key: string) => targets.some((t) => key.startsWith(`${t.root}/`))
+      const committed = (key: string) => targets.some((t) => isWithin(t.root, key))
       const keep = (m: Record<string, boolean>) => Object.fromEntries(Object.entries(m).filter(([k]) => !committed(k)))
       set((s) => ({ message: '', amend: false, excluded: keep(s.excluded), includedUntracked: keep(s.includedUntracked) }))
       showToast(`Committed ${done.join(', ')}`)
@@ -189,7 +189,7 @@ export const useGit = createStore<GitState>((set, get) => ({
           try {
             await Git.Push(t.root)
           } catch (err) {
-            failed.push(`${many ? `${baseName(t.root)}: ` : ''}${errorMessage(err)}`)
+            failed.push(`${many ? `${folderName(t.root)}: ` : ''}${errorMessage(err)}`)
           }
         }
         if (failed.length) showToast(`Push failed — ${failed.join('; ')}`, 'error')
@@ -249,7 +249,7 @@ export const useGit = createStore<GitState>((set, get) => ({
     try {
       // One at a time: each may ask for credentials, and the errors stay readable.
       for (const root of roots) {
-        const label = labels.get(root) ?? baseName(root)
+        const label = labels.get(root) ?? folderName(root)
         try {
           await Git.Pull(root)
           updated.push(label)
@@ -281,8 +281,6 @@ export function updateProject(): void {
 export function closePullPicker(): void {
   useGit.setState({ pullPicker: false })
 }
-
-const baseName = (p: string) => p.slice(p.lastIndexOf('/') + 1)
 
 /** Repositories with their freshest status: the shown one's comes from its own refresh. */
 function repoStatuses(s: Pick<GitState, 'root' | 'status' | 'repos'>): { root: string; status: GitStatus }[] {
@@ -351,7 +349,7 @@ export function tickedOf(files: FileChange[], root: string): FileChange[] {
 /** Changed files at or under any of the absolute paths, per repository (file tree ▸ Rollback). */
 export function changesUnder(paths: string[]): RepoChanges[] {
   return repoStatuses(useGit.getState())
-    .map((v) => ({ root: v.root, files: (v.status.files ?? []).filter((f) => paths.some((p) => isWithin(p, `${v.root}/${f.path}`))) }))
+    .map((v) => ({ root: v.root, files: (v.status.files ?? []).filter((f) => paths.some((p) => isWithin(p, joinPath(v.root, f.path)))) }))
     .filter((g) => g.files.length > 0)
 }
 
@@ -412,8 +410,6 @@ export function headVersionOf(s: Pick<GitState, 'root' | 'headVersion' | 'refsVe
   return workTree === s.root ? s.headVersion : s.refsVersion
 }
 
-const dirname = (p: string) => p.slice(0, Math.max(p.lastIndexOf('/'), 1))
-
 /**
  * Changes when HEAD of the work tree containing path may have moved. Only the opened
  * work tree's HEAD is tracked (headVersion); a file in another one (an agent's nested
@@ -433,7 +429,7 @@ export function useHeadVersion(path: string): number {
     }
   }, [path, root])
   // Until Info answers, a file under the opened folder is assumed to be in its work tree.
-  const tree = workTree ?? (root && path.startsWith(`${root}/`) ? root : '')
+  const tree = workTree ?? (root && isWithin(root, path) ? root : '')
   return useGit((s) => headVersionOf(s, tree))
 }
 

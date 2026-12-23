@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -78,6 +79,14 @@ type Spec struct {
 	// nothing but still produces an Output call, so the caller can flush state it
 	// collected (parsed test results) promptly.
 	Filter func(line []byte) []byte
+	// Environ, when set, is the whole environment of the steps instead of
+	// Flint's own (Env and a step's Env still come on top).
+	Environ []string
+	// Signal, when set, reaches processes that signalling the step's own
+	// does not: a command in a container goes on when the `docker exec` that
+	// started it ends. Stopping calls it with kill false first; the step
+	// itself is then left to end with them, and killed after the grace.
+	Signal func(kill bool)
 	// Banner, when set, is shown before the first step (dimmed; lines
 	// separated by "\n"): what the user should know about how it runs.
 	Banner string
@@ -138,11 +147,19 @@ func (m *Manager) Stop(id string) {
 	if r == nil {
 		return
 	}
-	r.signal(proctree.Interrupt)
+	if r.spec.Signal != nil {
+		r.signal(func(*os.Process) error { return nil }) // stopped: no further step starts
+		r.spec.Signal(false)
+	} else {
+		r.signal(proctree.Interrupt)
+	}
 	select {
 	case <-r.done:
 		return
 	case <-time.After(interruptGrace):
+	}
+	if r.spec.Signal != nil {
+		r.spec.Signal(true)
 	}
 	r.signal(proctree.Kill)
 	select {
@@ -190,6 +207,14 @@ func (m *Manager) CloseAll() {
 		all = append(all, r)
 	}
 	m.mu.Unlock()
+	var outside sync.WaitGroup
+	for _, r := range all {
+		r.signal(func(*os.Process) error { return nil })
+		if r.spec.Signal != nil {
+			outside.Go(func() { r.spec.Signal(true) })
+		}
+	}
+	outside.Wait()
 	for _, r := range all {
 		r.signal(proctree.Kill)
 	}
@@ -282,7 +307,11 @@ func (r *run) runStep(step runconfig.Command, chunks chan<- []byte, last bool) R
 	cmd := exec.Command(step.Program, step.Args...)
 	step.ApplyCmdLine(cmd)
 	cmd.Dir = r.spec.Cwd
-	cmd.Env = append(append(terminal.Environ(), r.spec.Env...), step.Env...)
+	environ := r.spec.Environ
+	if environ == nil {
+		environ = terminal.Environ()
+	}
+	cmd.Env = slices.Concat(environ, r.spec.Env, step.Env)
 
 	var (
 		ptmx     *os.File

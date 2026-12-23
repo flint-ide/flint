@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"sync"
 
 	"flint/internal/search"
@@ -44,6 +45,11 @@ func (s *SearchAPI) Replace(opts search.Options, targets []search.ReplaceTarget)
 	if err != nil {
 		return search.ReplaceResult{}, err
 	}
+	paths := make([]string, len(targets))
+	for i, t := range targets {
+		paths[i] = filepath.Join(t.Root, filepath.FromSlash(t.Path))
+	}
+	defer s.app.features.FileWrites(fileWrites("replace", paths)...)()
 	res, undo := r.Apply(targets)
 	s.undo.Set(undo)
 	return res, nil
@@ -56,6 +62,7 @@ func (s *SearchAPI) UndoReplace() (UndoResult, error) {
 	if u == nil {
 		return UndoResult{}, errors.New("nothing to undo")
 	}
+	defer s.app.features.FileWrites(fileWrites("replace", u.Paths())...)()
 	n, skipped := u.Restore()
 	if skipped == nil {
 		skipped = []string{}

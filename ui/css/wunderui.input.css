@@ -8,6 +8,14 @@
 /* The package installed for the app (frontend/), which also builds this one. */
 @import "../../frontend/node_modules/@wunderui/react/dist/styles.css";
 @source "../../frontend/node_modules/@wunderui/react/dist/*.js";
+/* Left out: rules of components Flint doesn't use (rich choice rows, avatar groups). Each looks for something
+   inside with :has() and styles every span, svg or avatar below, so one node added anywhere made the engine
+   restyle the whole page: tens of ms per token or key in a long chat. */
+@source not inline("has-[label_[data-checked]:not([data-slot^=switch])]:[&_[data-slot=radio-group-indicator]_span]:bg-tint-indigo");
+@source not inline("has-[[data-slot=selector-item-description]]:[&_[data-slot=selector-item-leading]>[data-slot=avatar][data-size=default]]:size-11");
+@source not inline("has-[[data-slot=selector-item-description]]:[&_[data-slot=selector-item-leading]>[data-slot=avatar][data-size=default]_[data-slot=avatar-fallback]]:text-[15px]");
+@source not inline("group-has-data-[size=lg]/avatar-group:[&>svg]:size-5");
+@source not inline("group-has-data-[size=sm]/avatar-group:[&>svg]:size-3");
 
 /* Tailwind's preflight, scoped to WunderUI elements (data-slot) and what they
    contain: the components expect it (no UA borders, margins or button fills), but

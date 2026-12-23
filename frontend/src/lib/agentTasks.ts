@@ -2,9 +2,12 @@
 // Go). Pure helpers for the Tasks panel and the settings, testable with node:test.
 import { isWithin } from './fileTree'
 import { formatCost, formatTokens } from './usage'
+import { globProblem } from './expectedPaths'
 import { emptyChat } from './agentReducer'
 import type { SavedChat } from './sessionSnapshot'
 import { coerceAllowedHosts, coerceSandboxCaches, coerceSandboxMode, coerceSandboxNetwork, coerceWorkspaceChats, coerceWritableFolders } from './agentSandbox'
+import { isAbsolute } from './paths'
+import { isWindows } from './platform'
 
 /** Mirrors Go's TaskView. */
 export interface TaskView {
@@ -372,6 +375,27 @@ export interface AgentTaskSettings {
   sandboxNetwork: 'open' | 'allowlist'
   /** Hosts a confined agent may reach besides its engine's, with 'allowlist'. */
   sandboxAllowedHosts: string[]
+  /** Paths the review of a task puts first, besides the built-in ones: globs; '!' in front takes one out. */
+  sensitivePaths: string[]
+}
+
+/** Go's settings.MaxSensitivePaths. */
+export const MAX_SENSITIVE_PATHS = 50
+
+/** Why Go would refuse globs typed one per line; '' when it would not (settings.checkSensitivePath). */
+export function sensitivePathsProblem(globs: readonly string[]): string {
+  if (globs.length > MAX_SENSITIVE_PATHS) return `At most ${MAX_SENSITIVE_PATHS} paths.`
+  for (const g of globs) {
+    const glob = g.replace(/^!/, '')
+    const problem = glob ? globProblem(glob) : 'Name a path after the !'
+    if (problem) return problem
+  }
+  return ''
+}
+
+function coerceSensitivePaths(v: unknown): string[] {
+  const globs = (Array.isArray(v) ? v : []).filter((g): g is string => typeof g === 'string' && !sensitivePathsProblem([g]))
+  return [...new Set(globs)].slice(0, MAX_SENSITIVE_PATHS)
 }
 
 export const DEFAULT_AGENT_TASKS: AgentTaskSettings = Object.freeze({
@@ -385,6 +409,7 @@ export const DEFAULT_AGENT_TASKS: AgentTaskSettings = Object.freeze({
   sandboxLocalSockets: false,
   sandboxNetwork: 'open',
   sandboxAllowedHosts: Object.freeze([]) as unknown as string[],
+  sensitivePaths: Object.freeze([]) as unknown as string[],
 })
 
 /** Go's maxMaxParallel. */
@@ -410,7 +435,7 @@ export function validBranchPrefix(p: string): boolean {
 /** Same rules as Go's checkWorktreeDir. */
 export function validWorktreeDir(d: string): boolean {
   if (d === '') return true
-  return d.length <= 1024 && !/[\x00-\x1f\x7f]/.test(d) && (d.startsWith('/') || d === '~' || d.startsWith('~/'))
+  return d.length <= 1024 && !/[\x00-\x1f\x7f]/.test(d) && (isAbsolute(d) || d === '~' || d.startsWith('~/') || (isWindows() && d.startsWith('~\\')))
 }
 
 export function coerceAgentTasks(v: unknown): AgentTaskSettings {
@@ -428,5 +453,6 @@ export function coerceAgentTasks(v: unknown): AgentTaskSettings {
     sandboxLocalSockets: o.sandboxLocalSockets === true,
     sandboxNetwork: coerceSandboxNetwork(o.sandboxNetwork),
     sandboxAllowedHosts: coerceAllowedHosts(o.sandboxAllowedHosts),
+    sensitivePaths: coerceSensitivePaths(o.sensitivePaths),
   }
 }

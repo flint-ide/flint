@@ -11,6 +11,9 @@ import (
 const (
 	LangGo = "go"
 	LangJS = "js"
+	// LangPy: pytest. Flint runs it only for coverage (and to run again what
+	// failed there); ▶ in the gutter is for the other two.
+	LangPy = "py"
 )
 
 // Mark kinds for the editor gutter.

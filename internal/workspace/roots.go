@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"strconv"
+
+	"flint/internal/pathcmp"
 )
 
 // RootOf returns the workspace root that contains path. Roots never nest
@@ -25,7 +27,7 @@ func CheckNewRoot(roots []string, path string) error {
 	}
 	for _, r := range roots {
 		switch {
-		case filepath.Clean(r) == filepath.Clean(path):
+		case pathcmp.Same(r, path):
 			return fmt.Errorf("%s is already in the workspace", filepath.Base(path))
 		case Within(r, path):
 			return fmt.Errorf("%s is inside %s, which is already in the workspace", filepath.Base(path), filepath.Base(r))

@@ -106,6 +106,7 @@ func (t *TaskAPI) RevertFile(id, path string) (RevertResult, error) {
 		if err != nil {
 			return RevertResult{}, fmt.Errorf("%s was restored in the worktree, but committing the undo failed (commit it before merging): %w", path, err)
 		}
+		t.app.committed(ctx, r, res.Commit)
 		return res, nil
 	})
 	if err != nil {

@@ -1,6 +1,6 @@
 # Run, debug and test
 
-This guide covers run configurations, running tests from the gutter, Go test coverage, the debugger (Go, Python, JavaScript and TypeScript) and Go profiling with a flame graph.
+This guide covers run configurations, running tests from the gutter, test coverage, the debugger (Go, Python, JavaScript and TypeScript) and Go profiling with a flame graph.
 
 ## Run configurations
 
@@ -102,15 +102,26 @@ Command palette entries: "Run Tests in File", "Run Package Tests", "Rerun Failed
 
 For jest and vitest, Flint reads your `test` script to find the runner. A script with shell variables, pipes, globs or a wrapper Flint doesn't know (`react-scripts test`) runs as it is and reports only the exit code. Flint writes nothing into your project. Rerunning one test, a file or the failed tests runs only those, without coverage. With jest before 29.2, reporters from your own configuration don't run in Flint.
 
-## Test coverage (Go)
+## Test coverage
 
-Coverage shows which lines your tests ran, which is most useful for code an agent has just written.
+Coverage shows which lines your tests ran, which is most useful for code an agent has just written. It works for Go, JavaScript and TypeScript with jest or vitest, and Python with pytest.
 
-1. Open a diff from the Commit panel and click **Coverage**, or choose "Run Tests of Changed Go Packages with Coverage" in the palette. For a single test, file or package, right-click a gutter ▶ or use the ▶ menu in the title bar.
-2. When the run ends, Go files show a bar next to the line numbers, in the editor and in the diff: thin green for lines the tests ran, wide red for lines they didn't, wide yellow for lines that ran only in part.
+1. Open a diff from the Commit panel and click **Coverage**, or choose "Run Tests of Changes with Coverage" in the palette, which runs each project with changes. For a single file, right-click it in the file tree, or use the ▶ menu in the title bar. Right-click a gutter ▶ for a single test.
+2. When the run ends, a bar appears next to the line numbers, in the editor and in the diff: thin green for lines the tests ran, wide red for lines they didn't, wide yellow for lines that ran only in part.
 3. The diff's toolbar says how many of the changed lines were tested. **✦ Add tests** writes a request for the missing tests into the agent chat; you review it before you send it.
 
-**Coverage 78.3%** in the Tests tab lists the files, the least covered first, and has "Clear Coverage". When you edit a line, its bar disappears until you run the tests again. Each package is covered by its own tests only, as with `go test -cover`.
+**Coverage 78.3%** in the Tests tab lists the files, the least covered first, and has "Clear Coverage". When you edit a line, its bar disappears until you run the tests again.
+
+| Language | What it needs | Tests run for a diff |
+|---|---|---|
+| Go | Nothing more | The changed packages, each covered by its own tests |
+| jest 27 or later | Nothing more | The tests that import a changed file |
+| vitest 1.6 or later | `@vitest/coverage-v8` or `@vitest/coverage-istanbul` | The tests that import a changed file |
+| pytest | coverage.py 6.3 or later | All tests of the project |
+
+Flint uses your project's own versions and configuration and never installs anything: when a package is missing, the message says which command installs it. The reports go to a temporary folder, not your project. For Python, Flint uses the interpreter from Settings ▸ Debugger, or the project's `.venv`.
+
+Coverage runs your project's code, so it is off in Restricted Mode. In the worktree of an agent that worked in the sandbox, the tests run in a sandbox too, without a network.
 
 ## Debugger
 
@@ -213,4 +224,5 @@ When a run or test run finishes while Flint isn't the active app, you get a desk
 ## Related
 
 - [Run and test](../how-to/run-and-test.md)
+- [Dev containers](dev-containers.md)
 - [Debug a Go service](../use-cases/debug-a-go-service.md)

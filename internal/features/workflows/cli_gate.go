@@ -2,6 +2,7 @@ package workflows
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -78,7 +79,7 @@ func gateCLIText(s GateSummary) string {
 		}
 		add("Cost so far: %s", cost)
 	}
-	criteria := evidenceCLIText(s)
+	criteria := evidenceCLIText(s) + checksCLIText(s)
 	if len(lines) == 0 {
 		return criteria
 	}
@@ -95,7 +96,7 @@ var stateWords = map[string]string{
 }
 
 // evidenceNote closes the list of criteria: what Flint cannot check.
-const evidenceNote = "Flint checks that a step passed on this code, not that the step shows the criterion."
+const evidenceNote = "Flint checks what a step or a check gave on this code, not that it shows the criterion."
 
 // evidenceCLIText is the "Acceptance criteria" part of run show, "" for a
 // run without criteria.
@@ -129,6 +130,22 @@ func evidenceCLIText(s GateSummary) string {
 		text += "  " + evidenceNote + "\n"
 	}
 	return text
+}
+
+// checksCLIText is the "Checks" part of run show: the gate's checks no
+// criterion names; "" without any.
+func checksCLIText(s GateSummary) string {
+	var b strings.Builder
+	for _, c := range s.Checks {
+		if slices.ContainsFunc(s.Evidence, func(g GateEvidence) bool { return g.Check == c.ID }) {
+			continue
+		}
+		if b.Len() == 0 {
+			b.WriteString("\nChecks:\n")
+		}
+		fmt.Fprintf(&b, "  [%s] %s %s\n      %s\n", stateWords[c.State], c.Title, c.Expects, c.Detail)
+	}
+	return b.String()
 }
 
 // changedText is "12 files, +340 −25" ("no files" when nothing changed).

@@ -2,7 +2,7 @@
 // run waits at a gate. Information only: nothing here decides, enables or takes an approval. `flint run show` says the
 // same in its "At this gate:" block (cli_gate.go).
 
-import type { GateEvidenceInfo } from './evidence'
+import type { GateCheckInfo, GateEvidenceInfo } from './evidence'
 import { costLabel, type CostTotals } from './workflows'
 
 export interface GateStepInfo {
@@ -49,6 +49,9 @@ export interface GateSummaryInfo {
   /** The acceptance criteria with their evidence, what is missing first; criteriaCut counts those past the bound. */
   evidence: GateEvidenceInfo[]
   criteriaCut: number
+  /** The gate's own checks; checking: Flint is making them now. */
+  checks: GateCheckInfo[]
+  checking: boolean
   repos: GateRepoInfo[]
   reviews: GateReviewInfo[]
   sentBack: GateStepInfo[]

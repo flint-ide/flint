@@ -12,7 +12,7 @@ export class File {
     "path": string;
 
     /**
-     * Statements in the file, and how many of them ran.
+     * Statements in the file (LCOV: lines with code), and how many of them ran.
      */
     "statements": number;
     "covered": number;
@@ -82,7 +82,7 @@ export enum Status {
     Uncovered = "uncovered",
 
     /**
-     * Partial: some of the line's statements ran and others did not.
+     * Partial: some of the line's statements or branches ran and others did not.
      */
     Partial = "partial",
 };

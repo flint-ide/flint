@@ -327,3 +327,31 @@ func TestTaskRunAtLastStepLooksAtTheGroup(t *testing.T) {
 		t.Error("a run at its last group is at its last step")
 	}
 }
+
+func TestChatRunNamesTheStepAndItsApprovals(t *testing.T) {
+	steps := []Step{
+		{ID: "code", Title: "Code", Kind: KindAgent, Text: "c"},
+		{ID: "ok", Title: "Your review", Kind: KindGate},
+		{ID: "ship", Title: "Ship", Kind: KindAgent, Text: "s"},
+	}
+	r := start(t, NewRun("0123456789abcdef", "w", steps, "x", "claude", "/repo", 100), 101).WithChat("chat1").Passed("RESULT: DONE", 102)
+	r, err := r.Started(103).Approve(104)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &engine{runs: []Run{start(t, r, 105).WithChat("chat2")}}
+	for chat, step := range map[string]string{"chat1": "Code", "chat2": "Ship"} {
+		run, ok := e.chatRun(chat)
+		if !ok || run.ID != "0123456789abcdef" || run.Workflow != "w" || run.Step != step {
+			t.Errorf("chatRun(%s) = %+v, %v", chat, run, ok)
+		}
+		if len(run.Approvals) != 1 || run.Approvals[0].Step != "Your review" || run.Approvals[0].At != 104 {
+			t.Errorf("approvals %+v", run.Approvals)
+		}
+	}
+	for _, chat := range []string{"", "other"} {
+		if run, ok := e.chatRun(chat); ok {
+			t.Errorf("chatRun(%q) = %+v", chat, run)
+		}
+	}
+}

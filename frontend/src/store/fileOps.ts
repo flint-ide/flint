@@ -11,6 +11,7 @@ import { setAllBreakpoints, useDebug } from './debug'
 import { applyChanges } from './fsEvents'
 import { useSearch } from './search'
 import { useWorkspace } from './workspace'
+import { trashName } from '../lib/platform'
 
 export type NewKind = 'file' | 'folder'
 
@@ -49,14 +50,14 @@ export async function renameEntry(path: string, newName: string): Promise<string
   }
 }
 
-/** Asks, then moves paths to the macOS Trash and closes their tabs. Returns whether it ran. */
+/** Asks, then moves paths to the Trash (the Recycle Bin on Windows) and closes their tabs. Returns whether it ran. */
 export async function trashEntries(paths: string[]): Promise<boolean> {
   const top = topLevel(paths)
   if (top.length === 0) return false
   const dirty = useEditor.getState().tabs.some((t) => t.kind === 'file' && t.dirty && top.some((p) => isWithin(p, t.path)))
   const what = top.length === 1 ? `"${basename(top[0])}"` : `${top.length} items`
   const extra = dirty ? ' Unsaved changes in open tabs will be lost.' : ''
-  if (!(await confirmAction(`Move ${what} to the Trash?${extra}`, 'Move to Trash'))) return false
+  if (!(await confirmAction(`Move ${what} to the ${trashName()}?${extra}`, `Move to ${trashName()}`))) return false
   try {
     const moved = (await Workspace.TrashPaths(top)) ?? []
     useEditor.getState().closePaths(moved)
@@ -64,7 +65,7 @@ export async function trashEntries(paths: string[]): Promise<boolean> {
     const kept = breakpoints.filter(([file]) => !moved.some((p) => isWithin(p, file)))
     if (kept.length !== breakpoints.length) setAllBreakpoints(Object.fromEntries(kept))
     await applyChanges(moved)
-    showToast(moved.length === 1 ? `Moved ${basename(moved[0])} to the Trash` : `Moved ${moved.length} items to the Trash`)
+    showToast(moved.length === 1 ? `Moved ${basename(moved[0])} to the ${trashName()}` : `Moved ${moved.length} items to the ${trashName()}`)
   } catch (err) {
     showToast(errorMessage(err), 'error')
     // Some items may have moved before the failure.

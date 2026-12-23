@@ -49,7 +49,9 @@ Flint looks for a newer release and can download signed updates on supported mac
 - **`GH_TOKEN` / `GITHUB_TOKEN`** (or `GH_ENTERPRISE_TOKEN` for an Enterprise Server) in Flint's environment is used while no account is signed in and is never stored.
 - **HTTP client** headers and variable values are never written to the log. Responses and cookies stay in memory.
 - **Terminal sessions** are saved with recognized credentials removed from the output.
-- Settings, connections, query history, sessions and the log are readable only by your user.
+- Settings, connections, query history, sessions, local file history and the log are readable only by your user.
+- **Prompts** Flint keeps to show [which agent made a commit](../guides/git-and-github.md#which-agent-made-a-commit) have recognized secrets removed, stay on this computer, and Flint gives them to no agent.
+- **Local file history** leaves out files whose names say they hold credentials and files git ignores. A credential in an ordinary source file is in its earlier versions until they expire or you clear them ([Local history](../guides/local-history.md)).
 
 ## Redaction
 
@@ -93,6 +95,7 @@ The signed [extension index](../extensions/index-format.md):
 - Folders you open for the first time are in [Restricted Mode](../guides/restricted-mode.md) until you trust them, so opening a repository doesn't run its code.
 - Markdown, pull request descriptions and comments are rendered without raw HTML, and `javascript:` links are dropped.
 - HTTP response bodies are shown as text in a read-only editor, never rendered as HTML.
+- A [dev container](../guides/dev-containers.md) starts only in a trusted folder, when you ask for it, and after a native dialog that lists what its configuration runs on your computer and the options that weaken its isolation. Flint asks again when those files change. Nothing of Flint's, and none of your environment variables except the ones the dialog names and those Docker needs, is passed on; `FLINT_*` never is.
 - Names that come from the UI or from tool output (containers, contexts, namespaces, pods) are validated before Flint passes them to a command.
 - Extensions are installed only when you choose to, from the signed extension index, the extensions repository or a folder you pick (also with `flint --install-extension <folder>`, which shows the same dialog), after a dialog that Flint's native code shows (code in the window can't answer it) with the extension's program and permissions. What an extension adds is data that Flint draws with its own components: it can't run code in the window. Its theme colors pass the same check as an imported theme (known color names, hex values only). Symlinks inside an extension's folder are refused when it is installed.
 

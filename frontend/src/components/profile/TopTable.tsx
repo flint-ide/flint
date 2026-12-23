@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { formatValue, IconButton, percent, shortName, sortTop, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, type TopRow, type TopSortKey } from '@flint-ide/ui'
 import { Search } from '@flint-ide/ui/icons'
+import { basename } from '../../lib/paths'
 
 interface Props {
   rows: TopRow[]
@@ -72,7 +73,7 @@ export function TopTable({ rows, total, unit, query, onOpen, onHighlight }: Prop
                   </IconButton>
                 </div>
               </TableCell>
-              <TableCell className="loc muted truncate">{r.file ? `${r.file.slice(r.file.lastIndexOf('/') + 1)}${r.line ? `:${r.line}` : ''}` : ''}</TableCell>
+              <TableCell className="loc muted truncate">{r.file ? `${basename(r.file)}${r.line ? `:${r.line}` : ''}` : ''}</TableCell>
             </TableRow>
           ))}
         </TableBody>

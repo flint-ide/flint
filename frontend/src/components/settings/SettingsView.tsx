@@ -180,6 +180,23 @@ function EditorSection() {
       <Row label="Organize imports on save" hint="The language server sorts the file's imports, adds missing ones and removes unused ones before each save, where it offers that.">
         <Switch checked={editor.organizeImportsOnSave} onCheckedChange={(checked) => update({ editor: { ...editor, organizeImportsOnSave: checked } })} />
       </Row>
+      <h3>Finding your way</h3>
+      <Row label="Breadcrumbs" hint="The type and function the cursor is in, in a line above the file. Click one to go to another next to it.">
+        <Switch checked={editor.breadcrumbs} onCheckedChange={(checked) => update({ editor: { ...editor, breadcrumbs: checked } })} />
+      </Row>
+      <Row label="Sticky headers" hint="While you scroll through a long function or type, its first line stays at the top. Click it to go there.">
+        <Switch checked={editor.stickyHeaders} onCheckedChange={(checked) => update({ editor: { ...editor, stickyHeaders: checked } })} />
+      </Row>
+      <h3>In the text</h3>
+      <Row label="Semantic highlighting" hint="The language server refines the syntax colors: a type, a function or a package is colored as one wherever it is used.">
+        <Switch checked={editor.semanticHighlighting} onCheckedChange={(checked) => update({ editor: { ...editor, semanticHighlighting: checked } })} />
+      </Row>
+      <Row label="Inlay hints" hint="The language server's hints inside the lines: parameter names at arguments, and the types of variables that don't state one.">
+        <Switch checked={editor.inlayHints} onCheckedChange={(checked) => update({ editor: { ...editor, inlayHints: checked } })} />
+      </Row>
+      <Row label="Code lenses" hint="What the language server offers for a line, shown after it: run go generate, 3 references.">
+        <Switch checked={editor.codeLens} onCheckedChange={(checked) => update({ editor: { ...editor, codeLens: checked } })} />
+      </Row>
       <h3>Keys</h3>
       <Row label="Vim mode" hint={`Vim key bindings in every editor; :w saves, :q closes the tab. ${isMac() ? "A focused Vim editor keeps Vim's ⌃ keys (⌃R redo, not Run)" : 'A focused Vim editor keeps Ctrl+R, Ctrl+D, Ctrl+U, Ctrl+V, Ctrl+A, Ctrl+X and Ctrl+['}; other Flint shortcuts keep working.`}>
         <Switch checked={editor.vimMode} onCheckedChange={(checked) => update({ editor: { ...editor, vimMode: checked } })} />

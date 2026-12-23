@@ -56,3 +56,8 @@ describe('changeMap', () => {
     assert.equal(m.get('/a'), 'modified')
   })
 })
+
+it('colours Windows files and the folders above them', () => {
+  const map = changeMap([{ root: 'C:\\p', files: [{ path: 'src/db/a.go', kind: 'modified' }] }] as unknown as Parameters<typeof changeMap>[0])
+  assert.deepEqual([...map.keys()].sort(), ['C:\\p', 'C:\\p\\src', 'C:\\p\\src\\db', 'C:\\p\\src\\db\\a.go'])
+})

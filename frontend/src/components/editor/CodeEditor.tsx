@@ -3,7 +3,9 @@ import { Compartment, EditorSelection, EditorState, type Extension } from '@code
 import { EditorView, keymap, type KeyBinding } from '@codemirror/view'
 import { baseExtensions } from '../../lib/editorSetup'
 import { focusSoon } from '../../lib/focusSoon'
+import { sharedDocument } from '../../lib/sharedDocument'
 import { vimFileCommands } from '../../lib/vimFacet'
+import { JUMP } from '../../lib/trail'
 import type { Reveal } from '../../store/editor'
 import { scheduleEditorContextSync } from '../../store/editorContext'
 
@@ -40,6 +42,7 @@ export function CodeEditor({ initialDoc, language, keys = [], reveal, active, on
           baseExtensions(),
           vimFileCommands.of(fileCommands),
           languageConf.current.of(language),
+          sharedDocument,
           EditorView.updateListener.of((u) => {
             if (u.docChanged) onChangeRef.current?.()
             if (u.selectionSet || u.focusChanged) scheduleEditorContextSync()
@@ -79,6 +82,7 @@ export function CodeEditor({ initialDoc, language, keys = [], reveal, active, on
     v.dispatch({
       selection: EditorSelection.range(from, to),
       effects: EditorView.scrollIntoView(from, { y: 'center' }),
+      ...(reveal.quiet ? {} : { userEvent: JUMP }),
     })
     if (!reveal.quiet) v.focus()
   }, [reveal])

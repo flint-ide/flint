@@ -6,6 +6,7 @@ import type { Resolution } from '../lib/mergeConflicts'
 import { activeFilePath } from './gitHistory'
 import { useEditor } from './editor'
 import { useGit } from './git'
+import { relativeTo } from '../lib/paths'
 
 /** What the commands can ask of a mounted merge editor. */
 export interface MergeController {
@@ -41,8 +42,8 @@ export function openMergeEditor(repoRoot: string, path: string): void {
 function activeConflictedFile(): { root: string; path: string } | null {
   const path = activeFilePath()
   const { root, status } = useGit.getState()
-  if (!path || !root || !path.startsWith(`${root}/`)) return null
-  const rel = path.slice(root.length + 1)
+  const rel = path && root ? relativeTo(root, path) : null
+  if (!path || !root || !rel) return null
   return status?.files.some((f) => f.kind === 'conflicted' && f.path === rel) ? { root, path } : null
 }
 

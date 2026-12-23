@@ -180,16 +180,39 @@ func validEvidence(r Run, i int) error {
 	}
 	for _, ev := range rec.Evidence {
 		if ev.Criterion < 1 || ev.Criterion > len(r.Criteria) || ev.Text == "" || !storedLine(ev.Text, maxEvidence) ||
-			ev.Kind != evidenceStep && ev.Kind != evidenceFile && ev.Kind != evidenceClaim {
+			!slices.Contains(evidenceKinds, ev.Kind) {
 			return errors.New("invalid evidence")
 		}
 	}
-	c := rec.Code
+	if rec.Code != nil && kind != KindScript {
+		return errors.New("unexpected code state")
+	}
+	if err := validChecks(r.Steps[i], rec.Checks); err != nil {
+		return err
+	}
+	return validCode(rec.Code)
+}
+
+// validChecks checks the results a gate's record holds: one for each of its
+// checks at most.
+func validChecks(st Step, results []CheckResult) error {
+	for k, c := range results {
+		if !slices.ContainsFunc(st.Checks, func(d Check) bool { return d.ID == c.ID }) || slices.ContainsFunc(results[:k], func(o CheckResult) bool { return o.ID == c.ID }) ||
+			c.At < 0 || !storedLine(c.Why, maxCheckWhy) || len(c.Answer) > maxAnswer || hasHidden(c.Answer) {
+			return errors.New("invalid result of a check")
+		}
+		if err := validCode(c.Code); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validCode checks a stored state of the code.
+func validCode(c *CodeState) error {
 	switch {
 	case c == nil:
 		return nil
-	case kind != KindScript:
-		return errors.New("unexpected code state")
 	case c.Sum == "" && c.Base == "" && storedLine(c.Note, maxCodeNote):
 		return nil
 	case !sha256Hex.MatchString(c.Sum) || !commitHex.MatchString(c.Base) || c.Note != "":
@@ -250,7 +273,15 @@ func validStep(st Step) error {
 	if len(st.Repos) > MaxRepos {
 		return errors.New("too many repositories")
 	}
-	return errors.Join(st.checkNew(), st.checkRepos())
+	if len(st.Checks) > MaxChecks || !storedLine(st.Server, MaxRunName) || !storedLine(st.Environment, maxEnvironment) {
+		return errors.New("invalid checks")
+	}
+	for _, c := range st.Checks {
+		if err := c.valid(); err != nil {
+			return err
+		}
+	}
+	return errors.Join(st.checkNew(), st.checkRepos(), st.checkChecks())
 }
 
 // validCondition checks a stored condition: patterns of the format's form,
@@ -303,7 +334,7 @@ func validRecord(rec Record) error {
 	last := 0
 	for _, o := range rec.Outputs {
 		// Oldest first: increasing attempts, none past the record's.
-		if o.Attempt <= last || o.Attempt > rec.Attempts || o.Size < 0 || o.Size > maxOutputFile {
+		if o.Attempt <= last || o.Attempt > rec.Attempts || o.SHA256 != "" && !sha256Hex.MatchString(o.SHA256) || o.Size < 0 || o.Size > maxOutputFile {
 			return errors.New("invalid output")
 		}
 		last = o.Attempt

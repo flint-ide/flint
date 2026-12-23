@@ -414,7 +414,8 @@ export function subscribeAgentChatEvents(): void {
   if (subscribed) return
   subscribed = true
   setChatNoter(noteInChat)
-  const deliver = createReorderer<AgentEvent>((id, e) => enqueue(localId(id), e))
+  // An event without a kind only fills its place in the order (Go: agentEvent).
+  const deliver = createReorderer<AgentEvent>((id, e) => { if (e.kind) enqueue(localId(id), e) })
   deliverAgent = deliver
   EventsOn('agent:event', (e: AgentEvent) => deliver(e.sessionId, e))
   EventsOn('chat:opened', (e: ChatOpened) => void chatOpened(e))

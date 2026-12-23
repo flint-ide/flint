@@ -1,3 +1,6 @@
+import { isAbsolute, resolvePath } from './paths'
+import { isWindows } from './platform'
+
 export interface PathLink {
   start: number // index in the line
   end: number
@@ -10,10 +13,13 @@ export interface PathLink {
 // A path needs a slash or an extension so plain words never become links.
 const PATH_RE = /(?:^|[\s'"`(\[<])((?:\.{0,2}\/)?(?:[\w@.+-]+\/)*[\w@+-][\w@.+-]*\.[A-Za-z0-9]{1,10}|(?:\.{0,2}\/)?(?:[\w@.+-]+\/)+[\w@.+-]+)(?::(\d+))?(?::(\d+))?/g
 
+// On Windows also `C:\src\app.ts:42:7`, `.\main.go:10` (the Go compiler) and `src\db\store.go`.
+const WINDOWS_PATH_RE = /(?:^|[\s'"`(\[<])((?:[A-Za-z]:[\\/]|\.{0,2}[\\/])?(?:[\w@.+-]+[\\/])*[\w@+-][\w@.+-]*\.[A-Za-z0-9]{1,10}|(?:[A-Za-z]:[\\/]|\.{0,2}[\\/])?(?:[\w@.+-]+[\\/])+[\w@.+-]+)(?::(\d+))?(?::(\d+))?/g
+
 /** Finds file-path references (optionally with :line[:col]) in a line of terminal output. */
 export function findPathLinks(text: string): PathLink[] {
   const links: PathLink[] = []
-  for (const m of text.matchAll(PATH_RE)) {
+  for (const m of text.matchAll(isWindows() ? WINDOWS_PATH_RE : PATH_RE)) {
     const path = m[1]
     if (/^v?\d+(\.\d+)+$/.test(path) || path.includes('://')) continue // versions, URLs
     const start = (m.index ?? 0) + m[0].indexOf(path)
@@ -27,19 +33,6 @@ export function findPathLinks(text: string): PathLink[] {
     })
   }
   return links
-}
-
-/** Resolves a link path against the project root. */
-export function resolvePath(root: string, path: string): string {
-  if (path.startsWith('/')) return path
-  const parts = `${root}/${path}`.split('/')
-  const out: string[] = []
-  for (const p of parts) {
-    if (p === '' || p === '.') continue
-    if (p === '..') out.pop()
-    else out.push(p)
-  }
-  return `/${out.join('/')}`
 }
 
 const trimSlash = (p: string) => (p.length > 1 ? p.replace(/\/+$/, '') : p)
@@ -61,7 +54,7 @@ export function linkBases(bases: readonly (string | null | undefined)[]): string
 
 /** The files a link may mean: an absolute path as it is, a relative one under each base. */
 export function linkCandidates(bases: readonly string[], path: string): string[] {
-  if (path.startsWith('/')) return [path]
+  if (isAbsolute(path)) return [path]
   return [...new Set(bases.map((b) => resolvePath(b, path)))]
 }
 

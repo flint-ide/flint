@@ -121,6 +121,7 @@ func TestActionToolsAreOptIn(t *testing.T) {
 		}
 		return out
 	}
+	s.Code = &fakeCoder{}
 	if got := names(allOn); len(got) != len(Names) {
 		t.Fatalf("with the defaults' groups off: %v", got)
 	}

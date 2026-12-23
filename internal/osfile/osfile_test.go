@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 )
 
 func TestOpenRegular(t *testing.T) {
@@ -71,5 +72,38 @@ func TestLinkCount(t *testing.T) {
 	}
 	if _, err := LinkCount(filepath.Join(dir, "none")); err == nil {
 		t.Error("LinkCount of a missing file succeeded")
+	}
+}
+
+func TestLock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lock")
+	unlock, err := Lock(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan error, 1)
+	go func() {
+		second, err := Lock(path)
+		if err == nil {
+			second()
+		}
+		got <- err
+	}()
+	select {
+	case <-got:
+		t.Fatal("two holders at once")
+	case <-time.After(100 * time.Millisecond):
+	}
+	unlock()
+	select {
+	case err := <-got:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the lock was not released")
+	}
+	if _, err := Lock(filepath.Join(path, "missing", "lock")); err == nil {
+		t.Error("a lock in a folder that does not exist")
 	}
 }

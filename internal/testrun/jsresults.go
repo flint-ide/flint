@@ -26,6 +26,8 @@ type JSParser struct {
 	inside map[string][]string
 	// errors counts the ones that belong to no test file.
 	errors int
+	// nodeID: tests are named as pytest does, file::suite::test.
+	nodeID bool
 }
 
 // NewJSParser creates a parser; dir is the package directory and wanted the
@@ -139,7 +141,7 @@ func (p *JSParser) parents(m jsMessage, path []string) (*Node, []Node) {
 		id += " › " + name
 		child := p.nodes[id]
 		if child == nil {
-			child = p.add(top, Node{ID: id, Parent: n.ID, Name: name, Kind: KindSuite, Test: strings.Join(path[:i+1], " "), File: file, Dir: p.dir, Status: Running})
+			child = p.add(top, Node{ID: id, Parent: n.ID, Name: name, Kind: KindSuite, Test: p.testName(m, path[:i+1]), File: file, Dir: p.dir, Status: Running})
 			updates = append(updates, *child)
 		}
 		n = child
@@ -159,7 +161,15 @@ func (p *JSParser) test(parent *Node, m jsMessage) *Node {
 		}
 		id = next
 	}
-	return p.add(p.fileID(m), Node{ID: id, Parent: parent.ID, Name: name, Kind: KindTest, Test: strings.Join(m.Path, " "), File: parent.File, Dir: p.dir})
+	return p.add(p.fileID(m), Node{ID: id, Parent: parent.ID, Name: name, Kind: KindTest, Test: p.testName(m, m.Path), File: parent.File, Dir: p.dir})
+}
+
+// testName is what a rerun selects the suite or test at path by.
+func (p *JSParser) testName(m jsMessage, path []string) string {
+	if p.nodeID {
+		return p.fileID(m) + "::" + strings.Join(path, "::")
+	}
+	return strings.Join(path, " ")
 }
 
 func (p *JSParser) add(top string, n Node) *Node {

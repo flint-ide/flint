@@ -4,6 +4,7 @@
 // (internal/extensions/manifest/languages.go); here a grammar is only turned
 // into regular expressions, and one that doesn't compile highlights nothing.
 // Flint's own languages (lib/language.ts) always come first.
+import { basename } from './paths'
 
 export interface GrammarRuleSpec {
   readonly regex: string
@@ -81,7 +82,7 @@ export function setExtensionLanguages(list: readonly LanguageSpec[]): void {
 
 /** The extension language for a path: an exact file name first, then the extension; the first one listed wins. */
 export function extensionLanguageFor(path: string): LanguageSpec | undefined {
-  const base = path.split('/').pop() ?? ''
+  const base = basename(path)
   const dot = base.lastIndexOf('.')
   const ext = dot > 0 ? base.slice(dot).toLowerCase() : ''
   return (

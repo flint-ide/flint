@@ -9,8 +9,8 @@ import { coerceCustomAgents, type CustomAgent } from './customAgents'
 import { coerceCustomLanguageServers, type CustomLanguageServer } from './customLanguageServers'
 import { coerceMcpServer, DEFAULT_MCP_SERVER, type McpServerSettings } from './mcpSettings'
 import {
-  coerceCompletions, coerceInlineEdit, DEFAULT_COMPLETIONS, DEFAULT_INLINE_EDIT,
-  type CompletionSettings, type InlineEditSettings,
+  coerceCompletions, coerceInlineEdit, coercePredictions, DEFAULT_COMPLETIONS, DEFAULT_INLINE_EDIT, DEFAULT_PREDICTIONS,
+  type CompletionSettings, type InlineEditSettings, type PredictionSettings,
 } from './editorAiSettings'
 import { coerceAgentTasks, DEFAULT_AGENT_TASKS, type AgentTaskSettings } from './agentTasks'
 import { coerceUsage, DEFAULT_USAGE, type UsageSettings } from './usageSettings'
@@ -44,6 +44,16 @@ export interface EditorSettings extends FontSettings {
   formatOnSave: boolean
   /** Run the language server's "organize imports" before each save. */
   organizeImportsOnSave: boolean
+  /** Show the language server's hints (parameter names, types) inside the lines. */
+  inlayHints: boolean
+  /** Let the language server refine the grammar's syntax colors. */
+  semanticHighlighting: boolean
+  /** The language server's code lenses after a line (run go generate, 3 references). */
+  codeLens: boolean
+  /** The type and function around the cursor, in a line above a file. */
+  breadcrumbs: boolean
+  /** Keep the first lines of the function and types around the top of the editor in view. */
+  stickyHeaders: boolean
 }
 
 /** A palette laid over the dark or light one (Theme "custom"), e.g. imported from VS Code. */
@@ -95,6 +105,8 @@ export interface CoreSettings {
   mcpServer: McpServerSettings
   /** Inline suggestions from a code model (lib/editorAiSettings.ts). */
   completions: CompletionSettings
+  /** Next-edit predictions (off by default). */
+  predictions: PredictionSettings
   /** Edit with Agent on the selection. */
   inlineEdit: InlineEditSettings
   /** Where agent task worktrees go and how their branches start. */
@@ -129,7 +141,7 @@ export type AppSettings = CoreSettings & FeatureSettings
 export const DEFAULT_SETTINGS: CoreSettings = Object.freeze({
   version: 1,
   theme: 'dark',
-  editor: Object.freeze({ fontFamily: `'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace`, fontSize: 13, lineHeight: 1.55, vimMode: false, formatOnSave: false, organizeImportsOnSave: false }),
+  editor: Object.freeze({ fontFamily: `'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace`, fontSize: 13, lineHeight: 1.55, vimMode: false, formatOnSave: false, organizeImportsOnSave: false, inlayHints: false, semanticHighlighting: true, codeLens: true, breadcrumbs: true, stickyHeaders: true }),
   terminal: Object.freeze({ fontFamily: `"JetBrains Mono", "SF Mono", Menlo, monospace`, fontSize: 13, lineHeight: 1.2, shell: '', shellArgs: [] as string[] }),
   customTheme: Object.freeze({
     name: '', base: 'dark', colors: Object.freeze({}) as Record<string, string>, terminal: Object.freeze({}) as Record<string, string>, source: '',
@@ -146,6 +158,7 @@ export const DEFAULT_SETTINGS: CoreSettings = Object.freeze({
   languageServers: Object.freeze({}) as Record<string, LanguageServerSettings>,
   mcpServer: DEFAULT_MCP_SERVER,
   completions: DEFAULT_COMPLETIONS,
+  predictions: DEFAULT_PREDICTIONS,
   inlineEdit: DEFAULT_INLINE_EDIT,
   agentTasks: DEFAULT_AGENT_TASKS,
   usage: DEFAULT_USAGE,
@@ -285,6 +298,12 @@ function coerceCore(v: Record<string, unknown>): CoreSettings {
       formatOnSave: isObject(v.editor) && typeof v.editor.formatOnSave === 'boolean' ? v.editor.formatOnSave : d.editor.formatOnSave,
       organizeImportsOnSave:
         isObject(v.editor) && typeof v.editor.organizeImportsOnSave === 'boolean' ? v.editor.organizeImportsOnSave : d.editor.organizeImportsOnSave,
+      inlayHints: isObject(v.editor) && typeof v.editor.inlayHints === 'boolean' ? v.editor.inlayHints : d.editor.inlayHints,
+      semanticHighlighting:
+        isObject(v.editor) && typeof v.editor.semanticHighlighting === 'boolean' ? v.editor.semanticHighlighting : d.editor.semanticHighlighting,
+      codeLens: isObject(v.editor) && typeof v.editor.codeLens === 'boolean' ? v.editor.codeLens : d.editor.codeLens,
+      breadcrumbs: isObject(v.editor) && typeof v.editor.breadcrumbs === 'boolean' ? v.editor.breadcrumbs : d.editor.breadcrumbs,
+      stickyHeaders: isObject(v.editor) && typeof v.editor.stickyHeaders === 'boolean' ? v.editor.stickyHeaders : d.editor.stickyHeaders,
     },
     terminal: coerceTerminal(v.terminal, d.terminal),
     customTheme: coerceCustomTheme(v.customTheme, d.customTheme),
@@ -300,6 +319,7 @@ function coerceCore(v: Record<string, unknown>): CoreSettings {
     languageServers: coerceServers(v.languageServers),
     mcpServer: coerceMcpServer(v.mcpServer),
     completions: coerceCompletions(v.completions),
+    predictions: coercePredictions(v.predictions),
     inlineEdit: coerceInlineEdit(v.inlineEdit),
     agentTasks: coerceAgentTasks(v.agentTasks),
     usage: coerceUsage(v.usage),

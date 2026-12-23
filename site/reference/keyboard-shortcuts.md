@@ -11,12 +11,13 @@ The keys below are the macOS ones. On Linux, read Ctrl for ⌘ and Alt for ⌥ (
 | `⇧⌘P` | Command palette |
 | `⌘,` | Settings (including the keymap) |
 | `⌘[` / `⌘]` | Back / forward |
+| `⌘E` | Recent functions |
 | `⌘O` | Open folder (Recent Folders) |
 | `⇧⌘O` | Add folder to workspace |
 | `⌘P` | Go to file |
 | `⇧⌘F` | Find in files |
 | `⇧⌘R` | Replace in files |
-| `⌘B` | Toggle sidebar (in an editor: go to definition) |
+| `⌘B` | Toggle sidebar (in an editor: go to declaration) |
 | `⌘W` | Close tab |
 | `⌘S` | Save |
 
@@ -41,11 +42,17 @@ The keys below are the macOS ones. On Linux, read Ctrl for ⌘ and Alt for ⌥ (
 |---|---|
 | `⌘F` | Find in file |
 | `⌥⌘G` | Go to line |
-| `⌘B` / `F12` / `⌘`-click | Go to definition |
+| `⌘B` / `F12` / `⌘`-click | Go to declaration; on a declaration, its usages |
+| `⌥F12` / `⌥Space` (macOS only) | Peek definition |
+| `⇧⌥F12` / `⇧⌘F12` | Peek usages / implementations |
 | `⌥F7` / `⇧F12` | Find usages |
+| `⇧⌥H` / `⌃⌥H` | Call hierarchy |
+| `⌥⇧⌘H` | Find call path |
 | `⌥⌘B` / `⇧⌘B` | Go to implementation / type declaration |
 | `⌘F12` | Go to symbol in file |
 | `⌥⌘O` | Go to symbol in workspace |
+| `⌥⇟` / `⌥⇞` (Page Down / Page Up) | Next / previous function |
+| `⌥↖` (Home) | Breadcrumbs: what is next to the function or type at the cursor |
 | `⇧F6` / `F2` | Rename symbol |
 | `⌥↵` / `⌘.` | Quick fixes and refactorings |
 | `⌥⇧↵` | Quick fixes of [extensions' marks](../guides/extensions.md#marks-in-the-editor) on the cursor's line |
@@ -55,6 +62,16 @@ The keys below are the macOS ones. On Linux, read Ctrl for ⌘ and Alt for ⌥ (
 | `⇧⌘M` | Problems list |
 | `F8` | Next problem (when not debugging) |
 | `⇧⌘V` | Markdown preview |
+
+### In a peek
+
+| Shortcut | Action |
+|---|---|
+| `⌘↵` | Open the place in a tab |
+| `⌘S` | Save the file |
+| `⌘[` | Back to the previous place |
+| `↑` / `↓`, `↵`, `Tab` | In the list: show a place, open it in a tab, go to the code |
+| `Esc` | Close the peek |
 
 ### Vim mode
 
@@ -81,8 +98,8 @@ With [Vim mode](../how-to/customize-flint.md#use-vim-key-bindings) on, editors t
 | `⌘L` | Send to agent (selection in the editor or terminal) |
 | `⌥⇧⌘L` | Fix all problems in file with the agent |
 | `⌘I` | Edit the selection (or the current line) with the agent; `Esc` closes the prompt or stops the agent |
-| `⇥` | Accept an inline completion (when one is shown; otherwise indent) |
-| `Esc` | Dismiss an inline completion |
+| `⇥` | Accept an inline completion or a predicted edit (when one is shown; otherwise indent). A predicted edit that is away from the cursor: go to it first |
+| `Esc` | Dismiss an inline completion or a predicted edit |
 | `↵` | Send the message (in the chat) |
 | `⇧↵` | New line (in the chat) |
 | `Esc` | Stop the agent while it works |

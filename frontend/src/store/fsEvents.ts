@@ -3,6 +3,7 @@ import { Workspace, type Entry } from '../api/backend'
 import { rescanPaths } from '../lib/fileTree'
 import { useWorkspace } from './workspace'
 import { showToast } from './dialog'
+import { dirname } from '../lib/paths'
 
 type FileListener = () => void
 
@@ -18,8 +19,6 @@ export function onFileChanged(path: string, listener: FileListener): () => void 
     if (set.size === 0) fileListeners.delete(path)
   }
 }
-
-const dirname = (p: string) => p.slice(0, Math.max(p.lastIndexOf('/'), 1))
 
 /** Applies a batch of changed paths: refresh loaded tree dirs, open files and quick-open. */
 export async function applyChanges(paths: string[]): Promise<void> {

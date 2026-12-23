@@ -4,6 +4,15 @@ package workspace
 
 import "testing"
 
+func TestOneFolderInTwoSpellings(t *testing.T) {
+	if got := TopLevel([]string{`C:\src\a`, `c:\SRC\A`}); len(got) != 1 || got[0] != `C:\src\a` {
+		t.Errorf("TopLevel = %q, want the first spelling once", got)
+	}
+	if err := requireInside(`C:\src`, `c:\SRC\`); err == nil {
+		t.Error("the root itself passed for a file inside it")
+	}
+}
+
 func TestWithinWindowsPaths(t *testing.T) {
 	for _, tc := range []struct {
 		root, p string

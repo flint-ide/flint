@@ -5,6 +5,7 @@ import { isMac } from '../lib/platform'
 import { isMarkdown } from '../lib/previewFiles'
 import { markdownMode, setMarkdownMode } from '../store/preview'
 import { testLang } from '../lib/testFiles'
+import { coverableTests, coverageLang } from '../lib/coverage'
 import { useEditor, viewFor } from '../store/editor'
 import { useGit } from '../store/git'
 import { activeFilePath, showFileHistory, toggleBlame, useGitHistory } from '../store/gitHistory'
@@ -48,7 +49,7 @@ import {
   profileTestsInFile,
   profileTestsInPackage,
 } from '../store/profile'
-import { clearCoverage, coverChangedPackages, coverTestsInFile, coverTestsInPackage, coverable, isGoFile, useCoverage } from '../store/coverage'
+import { clearCoverage, coverChanges, coverTestsInFile, coverTestsInPackage, useCoverage } from '../store/coverage'
 import {
   configKey,
   editRunConfig,
@@ -271,22 +272,21 @@ function workingDiff() {
 }
 
 function coverageCommands(): Command[] {
-  const goTestFile = () => coverable(filePath())
   return [
-    { id: 'coverage.file', title: 'Run Tests in File with Coverage', category: 'Run', keywords: 'go cover', when: goTestFile, run: () => coverTestsInFile(filePath()!) },
+    { id: 'coverage.file', title: 'Run Tests in File with Coverage', category: 'Run', keywords: 'cover', when: () => !!coverableTests(filePath()), run: () => coverTestsInFile(filePath()!) },
     {
-      id: 'coverage.package', title: 'Run Package Tests with Coverage', category: 'Run', keywords: 'go cover directory folder',
-      when: () => isGoFile(filePath()), run: () => coverTestsInPackage(filePath()!),
+      id: 'coverage.package', title: 'Run Package Tests with Coverage', category: 'Run', keywords: 'cover all directory folder project',
+      when: () => !!coverageLang(filePath()), run: () => coverTestsInPackage(filePath()!),
     },
     {
-      id: 'coverage.changed', title: 'Run Tests of Changed Go Packages with Coverage', category: 'Run', keywords: 'go cover diff review commit',
+      id: 'coverage.changed', title: 'Run Tests of Changes with Coverage', category: 'Run', keywords: 'cover changed packages files diff review commit',
       when: () => !!(workingDiff() ?? useGit.getState().root),
       run: () => {
         const diff = workingDiff()
-        return coverChangedPackages(diff?.repoRoot ?? useGit.getState().root!, diff?.baseRev)
+        return coverChanges(diff?.repoRoot ?? useGit.getState().root!, diff?.baseRev, diff?.path)
       },
     },
-    { id: 'coverage.clear', title: 'Clear Coverage', category: 'Run', keywords: 'go cover hide', when: () => !!useCoverage.getState().summary, run: () => clearCoverage() },
+    { id: 'coverage.clear', title: 'Clear Coverage', category: 'Run', keywords: 'cover hide', when: () => !!useCoverage.getState().summary, run: () => clearCoverage() },
   ]
 }
 

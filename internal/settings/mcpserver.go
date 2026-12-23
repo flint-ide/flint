@@ -44,8 +44,8 @@ type MCPActions struct {
 	Delegate bool `json:"delegate"`
 }
 
-// MCPTools switches the server's tools on and off. Diagnostics, the editor
-// and test results show the project's own state and are on by default.
+// MCPTools switches the server's tools on and off. Diagnostics, the editor,
+// test results and code show the project's own state and are on by default.
 // Terminal output can show anything the user saw (credentials printed
 // outside the project), so it is off by default and, when on, the agent asks
 // before each call.
@@ -54,6 +54,8 @@ type MCPTools struct {
 	Editor      bool `json:"editor"`
 	Terminals   bool `json:"terminals"`
 	Tests       bool `json:"tests"`
+	// Code: query_code and find_call_path (questions to the language servers).
+	Code bool `json:"code"`
 }
 
 // Bounds of MCPServer.TerminalLines.
@@ -73,7 +75,7 @@ const (
 func defaultMCPServer() MCPServer {
 	return MCPServer{
 		Enabled:         true,
-		Tools:           MCPTools{Diagnostics: true, Editor: true, Tests: true},
+		Tools:           MCPTools{Diagnostics: true, Editor: true, Tests: true, Code: true},
 		TerminalLines:   defaultTerminalLines,
 		TestWaitSeconds: defaultTestWaitSeconds,
 	}

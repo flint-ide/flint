@@ -112,3 +112,28 @@ func TestNoCLICommandPassesAStepWithoutTheDialog(t *testing.T) {
 		}
 	}
 }
+
+// run evidence makes the gate's checks again, only with the user's yes.
+func TestCLIRunEvidence(t *testing.T) {
+	c := checkedRunOf(t, servedGate)
+	c.write("api/limits.http", strings.Replace(strings.ReplaceAll(limitsFile, "ADDR", c.addr), "hello", "drop", 1))
+	commitAll(c.run, "changed")
+	c.atTheGate(namesCheck)
+	f := startCLIFixture(t, &cliFixture{fixture: c.fixture})
+	if out, _, _ := f.flint("", "run", "show", c.id); !strings.Contains(out, "[missing] 1. 429 after 100\n      Not made: this run added or changed it") || strings.Contains(out, "\nChecks:") {
+		t.Errorf("run show:\n%s", out)
+	}
+	f.decline.Store(true)
+	if _, errs, code := f.flint("", "run", "evidence", c.id); code != cli.ExitFailed || errs != "flint: not approved in Flint\n" || c.sent.Load() != 0 {
+		t.Errorf("declined: %d %q, sent %d", code, errs, c.sent.Load())
+	}
+	f.decline.Store(false)
+	out, errs, code := f.flint("", "run", "evidence", c.id)
+	if code != 0 || c.sent.Load() != 1 || !strings.Contains(out, "[checked by Flint] 1. 429 after 100") {
+		t.Errorf("approved: %d %q, sent %d\n%s", code, errs, c.sent.Load(), out)
+	}
+	f.agent.Store(true)
+	if _, _, code := f.flint("", "run", "evidence", c.id); code == 0 || c.sent.Load() != 1 {
+		t.Error("an agent sent the requests")
+	}
+}

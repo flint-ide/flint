@@ -63,3 +63,8 @@ describe('mainConfigFor', () => {
     assert.equal(mainConfigFor('/p', '/q/main.go', detected), null)
   })
 })
+
+it('builds the package of a Windows file with "/"', () => {
+  assert.equal(relativeDir('C:\\p', 'C:\\p\\cmd\\app\\main.go'), 'cmd/app')
+  assert.equal(mainConfigFor('C:\\p', 'C:\\p\\cmd\\app\\main.go', [])?.cwd, 'cmd/app')
+})

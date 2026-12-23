@@ -8,6 +8,7 @@
 // reducer built from the same session events onto the same rules (agenttask.Next).
 import type { ChatState } from './agentReducer'
 import type { TaskView } from './agentTasks'
+import { folderName } from './paths'
 
 export type AgentRunState = 'waiting' | 'failed' | 'finished-unseen' | 'working' | 'queued' | 'idle'
 
@@ -104,7 +105,6 @@ export interface AgentRow {
 }
 
 const trimSlash = (p: string) => p.replace(/\/+$/, '')
-const folderName = (p: string) => trimSlash(p).slice(trimSlash(p).lastIndexOf('/') + 1)
 
 const taskStateOf = (task: string, unseen: boolean): AgentRunState => {
   switch (task) {

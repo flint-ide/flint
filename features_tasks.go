@@ -376,6 +376,12 @@ func (h featureHost) FolderProjects(ctx context.Context, dir string) feature.Fol
 	return h.a.features.FolderProjects(ctx, dir)
 }
 
+// ReadSQL runs a reading statement on a read-only connection
+// (feature.Set.ReadSQL).
+func (h featureHost) ReadSQL(ctx context.Context, connection, sql string) (feature.SQLResult, error) {
+	return h.a.features.ReadSQL(ctx, connection, sql)
+}
+
 // TaskOrigin is the origin of the task the chat works for: the tasks the
 // tracker bound the chat to (by its folder), and for a joint group's chat
 // its lead's.

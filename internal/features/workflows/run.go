@@ -101,6 +101,9 @@ type Record struct {
 	// (codestate.go).
 	Evidence []Evidence `json:"evidence,omitempty"`
 	Code     *CodeState `json:"code,omitempty"`
+	// Checks are what Flint's checks at a gate gave, since the run last
+	// reached it (gatecheck.go).
+	Checks []CheckResult `json:"checks,omitempty"`
 	// Restarts counts how many times this attempt's chat was continued
 	// after Flint restarted (Continuing); a new attempt starts at 0.
 	Restarts int `json:"restarts,omitempty"`
@@ -299,6 +302,11 @@ func (r Run) title(i int) string {
 	return ""
 }
 
+// stepTitle is the title of the step with this id.
+func (r Run) stepTitle(id string) string {
+	return r.title(slices.IndexFunc(r.Steps, func(s Step) bool { return s.ID == id }))
+}
+
 // valid reports whether Current points at a step.
 func (r Run) valid() bool { return r.Current >= 0 && r.Current < len(r.Steps) }
 
@@ -359,6 +367,7 @@ func (r Run) Started(now int64) Run {
 	r = r.clone()
 	if r.Steps[r.Current].Kind == KindGate {
 		r.State = StateWaiting
+		r.Records[r.Current].Checks = nil
 		return r.logged(now, r.Current, "Waiting for your approval: "+r.title(r.Current))
 	}
 	if r.grouped() {
@@ -495,6 +504,9 @@ func (r Run) Failed(reason, output string, rework bool, maxAttempts int, now int
 	return r
 }
 
+// approvedLog starts the log line of a gate the user approved.
+const approvedLog = "Approved: "
+
 // Approve passes the gate the run waits at.
 func (r Run) Approve(now int64) (Run, error) {
 	if r.State != StateWaiting || !r.valid() || r.Steps[r.Current].Kind != KindGate {
@@ -502,7 +514,7 @@ func (r Run) Approve(now int64) (Run, error) {
 	}
 	r = r.clone()
 	r.Records[r.Current].State = StepDone
-	r = r.logged(now, r.Current, "Approved: "+r.title(r.Current))
+	r = r.logged(now, r.Current, approvedLog+r.title(r.Current))
 	return r.advance(now), nil
 }
 

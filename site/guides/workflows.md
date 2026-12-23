@@ -91,16 +91,17 @@ The agents of the run are told these criteria, and each one says what shows that
 | State | What it means |
 |---|---|
 | **Missing** | Nothing shows this criterion, or the step that should did not run or did not pass. |
-| **Out of date** | A script step passed, but the code changed since, changed while the script ran, or is not all committed. |
+| **Out of date** | A script step or check passed, but the code changed since, changed while the script ran, or is not all committed. |
 | **Claimed by the agent** | The agent says so, in its own words. Flint checked nothing. |
-| **Checked by Flint** | A script step of this run passed, and the code is still the code it ran on. |
+| **Checked by Flint** | A script step of this run passed, or a [check](#let-flint-ask-your-server-or-database) gave what you expected, and the code is still the code it ran on. |
 
 **Show step** opens the step's output or the file it wrote, **Show changes** the diff. `flint run show <run>` prints the same list. Approve works the same whatever the list says: the decision is yours.
 
 What to know about it:
 
 - **"Checked" means that the step passed, not that it shows the criterion.** The agent chose the step. If you doubt that the tests cover a criterion, look at the tests.
-- **Only a [script step](#add-a-test-step) can be checked.** In the built-in workflows that is the [Test step](#which-tests-the-test-step-runs); in a project without it, every criterion is claimed or missing. A reviewer's verdict and a file an agent wrote count as claims.
+- **An agent can name the one test that covers a criterion** when the step lists its tests: `go test -v`, `node --test`, `jest --verbose`, `vitest --reporter=verbose` or `pytest -v`. The row then says what the step's output says of that test. A test that failed or was skipped shows nothing, even when the step passed.
+- **Only a [script step](#add-a-test-step) or a [check](#let-flint-ask-your-server-or-database) can be checked.** In the built-in workflows that is the [Test step](#which-tests-the-test-step-runs); in a project without it, every criterion is claimed or missing. A reviewer's verdict and a file an agent wrote count as claims.
 - **A file counts when the script wrote it**: name it under [`artifacts`](#ask-a-step-for-a-file), and delete an old copy or write it anew each time.
 - **A script that leaves new files makes its own result out of date**, because the code is no longer what it started with. Add such files to `.gitignore`, or name them under `artifacts`.
 - The criteria are read when the run starts. Editing the item later, by you or by an agent, changes the next run.
@@ -161,7 +162,7 @@ Line by line:
 - **`type: review`** makes a new chat of another agent review the change. It passes when the reviewer ends with `RESULT: PASS`; otherwise its findings go back to `Implement`.
 - **`type: gate`** is a step for you. The run waits until you click Approve.
 
-A fifth kind, `type: workflow` with `workflow: <name>`, runs another workflow's steps in its place (at most 3 levels, no cycles). Five more keys are optional: `parallel` ([Run checks at the same time](#run-checks-at-the-same-time)), `artifacts` ([Ask a step for a file](#ask-a-step-for-a-file)), `if` ([Run a step only when it is needed](#run-a-step-only-when-it-is-needed)), and `repos` and `repo` ([Run across several repositories](#run-across-several-repositories)). The limits: 30 steps after sub-workflows are put in, 64 KiB per file, 16,000 characters per step, and the first step must be an agent step. A file that breaks a rule is listed under **Problems** in the Workflows panel with the reason and is not offered.
+A fifth kind, `type: workflow` with `workflow: <name>`, runs another workflow's steps in its place (at most 3 levels, no cycles). More keys are optional: `parallel` ([Run checks at the same time](#run-checks-at-the-same-time)), `artifacts` ([Ask a step for a file](#ask-a-step-for-a-file)), `if` ([Run a step only when it is needed](#run-a-step-only-when-it-is-needed)), `repos` and `repo` ([Run across several repositories](#run-across-several-repositories)), and `request`, `query`, `server` and `environment` on a gate ([Let Flint ask your server or database](#let-flint-ask-your-server-or-database)). The limits: 30 steps after sub-workflows are put in, 64 KiB per file, 16,000 characters per step, and the first step must be an agent step. A file that breaks a rule is listed under **Problems** in the Workflows panel with the reason and is not offered.
 
 A workflow file holds names, not commands: the agents and run configurations you already have. It cannot define a command line, an environment or a permission.
 
@@ -192,7 +193,45 @@ The first time you start a workflow with a script step in a repository, and you 
 
 `on-fail` decides what a failure does. With it, the work goes back to that agent step with the reason and the steps from there run again, until the step passes or has been taken `maxAttempts` times. Without it, a failed step makes the run Failed at once and waits for you.
 
-A script step is also the only thing Flint can check your [acceptance criteria](#see-the-evidence-for-each-criterion) against.
+A script step is also what Flint checks your [acceptance criteria](#see-the-evidence-for-each-criterion) against. For a question a request can answer, there is a shorter way: the next section.
+
+### See a screenshot at the approval
+
+Let the script step that takes the screenshot leave it: `artifacts: shots/limit.png` ([Ask a step for a file](#ask-a-step-for-a-file)). When an agent names it as evidence for a criterion (`file shots/limit.png`), the picture is in that criterion's row. Click it to see it large, and once more for its actual size.
+
+Flint knows which step made the picture and on which code. Whether it shows what it should is yours to judge. An SVG, WebP or BMP appears after you click **Show**. A file may have up to 1 MiB unless you raise **`workflows.artifactMaxKiB`**.
+
+### Let Flint ask your server or database
+
+An approval step can name requests from a [`.http` file](http-client.md) that Flint sends itself when the run gets there, and what you expect back:
+
+```markdown
+## Approve
+type: gate
+server: dev server
+environment: dev
+request: api/limits.http#Over the limit expects 429, header Retry-After, json error.code is limit
+request: api/limits.http#Health expects 200
+```
+
+- `request` names a file in the repository, `#`, and the name after `###`. After `expects` comes the status (`429`, or `4xx`), then, separated by commas, whatever else must hold: `header <name>`, `header <name> is <value>` or `contains <value>`, `body contains <value>`, `json <path> is <value>`. Put a value with a comma in double quotes. Up to 8 checks per step.
+- `server` is a [run configuration](run-debug-test.md) that Flint starts on the run's code, waits for, and stops when the requests are answered. Nothing else may use its port meanwhile. Without `server` Flint asks whatever answers, and then cannot say which code that is: the best a check can be is **Out of date**.
+- `environment` picks an environment from `http-client.env.json`. Flint reads it from your checkout, so your private tokens work and an agent cannot redirect them.
+
+A query works the same way:
+
+```markdown
+query: checks/orphans.sql on Local replica expects no rows
+query: checks/totals.sql on Local replica expects 1 row, total is 1200
+```
+
+It is one reading statement in a `.sql` file, run on a [connection](databases.md) you saved, by its name. You can expect `no rows`, `<n> rows`, `at least <n> rows` and `<column> is <value>` in the first row. The rules are those for agents: turn on **Run SQL queries** in **Settings ▸ Agent Context**, and set the connection to read-only. The run keeps the first 5 rows of the result.
+
+The answers are in the card **What you are approving**: an agent can name a check as evidence for a criterion (`check over-the-limit`), and the rest are listed under **Checks**. **Show answer** shows the start of what came back, **Check again** asks once more (`flint run evidence <run>` in the terminal).
+
+**Commit the file before you start the run.** Flint sends or runs by itself only what was committed then. A request or query that the run added or changed waits for you: **Check again…** shows it and goes on after your yes.
+
+On Linux, Flint reaches a server in the sandbox only with **Settings ▸ Workflows ▸ Network in the sandbox** set to **Full network**.
 
 ### When a script fails
 
@@ -260,7 +299,7 @@ on-fail: Implement
 
 When the step would pass, Flint checks each file: it must be in the worktree (not a link, not outside it), not empty, and at most **Settings ▸ Workflows ▸ Largest file a step may leave** (1 MiB by default). A script step that misses one fails like a non-zero exit, so `on-fail` sends the work back with the reason ("the step did not leave reports/junit.xml"). An agent step that misses one waits for you: ask the agent in its chat to write the file and choose **Check again**, or choose **Retry**, whose new chat is told what was missing.
 
-Flint keeps a copy of each file with the run (at most 32 MiB per run, removed with the run). The step's detail in the run tab lists the files with their size: **Show** shows the copy as plain text, **Open in worktree** opens the file as it is now. Later steps are told which files earlier steps left ("PLAN.md (from Plan)"); they read them in the worktree. From the terminal, `flint run artifact <run> --step plan --path PLAN.md` prints the copy.
+Flint keeps a copy of each file with the run (at most 32 MiB per run, removed with the run). The step's detail in the run tab lists the files with their size: **Show** shows the copy, an image as a picture and everything else as plain text, **Open in worktree** opens the file as it is now. Later steps are told which files earlier steps left ("PLAN.md (from Plan)"); they read them in the worktree. From the terminal, `flint run artifact <run> --step plan --path PLAN.md` prints the copy.
 
 ## Run a step only when it is needed
 

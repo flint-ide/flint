@@ -1,4 +1,5 @@
 import { formatKeys } from './commands'
+import { dirname } from './paths'
 // Pure helpers of the HTTP client (.http / .rest files); no React, no stores, so
 // node:test covers them.
 
@@ -9,8 +10,7 @@ export function isHttpFile(path: string): boolean {
 
 /** The folder whose http-client.env.json files apply to a request file. */
 export function envDir(path: string): string {
-  const slash = path.lastIndexOf('/')
-  return slash > 0 ? path.slice(0, slash) : '/'
+  return dirname(path)
 }
 
 /** "1.2 KB" style sizes for response bodies. */

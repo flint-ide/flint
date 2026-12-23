@@ -9,6 +9,7 @@ import { Select } from '../ui/Select'
 import { TopTable } from './TopTable'
 import { fileManagerName, modKey, modifierName } from '../../lib/platform'
 import { Button, FlameGraph, formatValue, Input, percent, searchFrames, Segment, ViewToolbar, frameAt, type FlameFrame, type TopRow } from '@flint-ide/ui'
+import { isAbsolute } from '../../lib/paths'
 
 interface Props {
   profileId: string
@@ -38,7 +39,7 @@ export function ProfileView({ profileId }: Props) {
   const zoomed = root ? frameAt(root, focus) : null
 
   const openSource = (target: Pick<FlameFrame, 'name' | 'file' | 'line'>) => {
-    if (!target.file?.startsWith('/')) return showToast(`No source location for ${target.name}`)
+    if (!target.file || !isAbsolute(target.file)) return showToast(`No source location for ${target.name}`)
     useEditor.getState().openFile(target.file, target.line ? { line: target.line, from: 0, to: 0 } : undefined)
   }
   const highlight = (row: TopRow) => {

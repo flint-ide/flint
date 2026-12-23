@@ -5,7 +5,7 @@ import { EditorState, type Extension } from '@codemirror/state'
 import type { EditorView, KeyBinding } from '@codemirror/view'
 import { Workspace, errorMessage, type FileContent } from '../../api/backend'
 import { languageFor } from '../../lib/language'
-import { registerSaver, registerView, useEditor, type FileTab } from '../../store/editor'
+import { registerProblem, registerSaver, registerView, useEditor, type FileTab } from '../../store/editor'
 import { confirmAction, showToast } from '../../store/dialog'
 import { onFileChanged } from '../../store/fsEvents'
 import { minimalChange } from '../../lib/textDiff'
@@ -28,6 +28,7 @@ import { Git, useGit, useHeadVersion } from '../../store/git'
 import { localLspClient } from '../../lib/lspLocal'
 import { lspActions, lspExtension, lspSupported, type LspHooks } from '../../lib/lsp'
 import { useLsp } from '../../store/lsp'
+import { openPeek, openPlace } from '../../store/codePeek'
 import { applyWorkspaceEdit } from '../../store/lspEdits'
 import { openContextMenu } from '../../store/contextMenu'
 import { indentUnit } from '@codemirror/language'
@@ -36,6 +37,12 @@ import { useWorkspace } from '../../store/workspace'
 import { rootOf } from '../../lib/workspaceRoots'
 import { isHttpFile } from '../../lib/httpFiles'
 import * as LSP from '../../../bindings/flint/lspapi'
+import { outlineExtension } from '../../lib/outlineField'
+import { hasTreeOutline } from '../../lib/outlineTree'
+import { stickyHeaders } from '../../lib/stickyHeaders'
+import { crumbTracker } from '../../lib/crumbTracker'
+import { trailRecorder } from '../../store/trail'
+import { Breadcrumbs } from './Breadcrumbs'
 import { CodeEditor } from './CodeEditor'
 import { useBlame } from './useBlame'
 import { useEditorContextMenu } from './useEditorContextMenu'
@@ -108,17 +115,15 @@ export function FileView({ tab, active }: Props) {
   const lsp = useMemo(() => {
     if (!root || !lspSupported(tab.path)) return []
     const hooks: LspHooks = {
-      goTo: (loc) =>
-        useEditor.getState().openFile(loc.path, {
-          line: loc.range.start.line + 1,
-          from: loc.range.start.character,
-          to: loc.range.end.line === loc.range.start.line ? loc.range.end.character : loc.range.start.character,
-        }),
-      showUsages: (locs, symbol) => useLsp.getState().showUsages(symbol, locs),
+      goTo: openPlace,
+      showTargets: (targets) => useLsp.getState().showTargets(targets),
+      peek: openPeek,
       notify: (message) => showToast(message),
       applyEdit: applyWorkspaceEdit,
       menu: (x, y, items, onClose) =>
         openContextMenu(x, y, items.map((it, i) => ({ key: String(i), ...it })), { minWidth: 260, onClose }),
+      showCalls: (roots) => useLsp.getState().showCalls(tab.path, roots),
+      showCallPath: (start) => useLsp.getState().showCallPath(start),
       showOutline: (symbols) => useLsp.getState().showOutline(tab.path, symbols),
       indent: () => {
         const state = view.current?.state
@@ -142,9 +147,13 @@ export function FileView({ tab, active }: Props) {
   const ai = useMemo(() => editorAi(tab.path), [tab.path])
   // Marks from features and extensions (gutter markers, underlines, hints, quick fixes).
   const decorations = useMemo(() => editorDecorations(tab.path), [tab.path])
+  // The file's functions and types: breadcrumbs, sticky headers and the trail (docs/design/code-orientation.md).
+  const outlined = hasTreeOutline(tab.path) || lspSupported(tab.path)
+  const crumbs = useMemo(() => crumbTracker(), [])
+  const orientation = useMemo(() => [outlineExtension, stickyHeaders, crumbs.extension, trailRecorder(tab.path)], [crumbs, tab.path])
   const extensions = useMemo(
-    () => [language, indentation, breakpoints, coverage, gitGutter(), blameGutter(), tests, program, http, lsp, ai, decorations, crlf ? EditorState.lineSeparator.of('\r\n') : []],
-    [crlf, language, indentation, breakpoints, coverage, tests, program, http, lsp, ai, decorations],
+    () => [language, indentation, breakpoints, coverage, gitGutter(), blameGutter(), tests, program, http, lsp, ai, decorations, outlined ? orientation : [], crlf ? EditorState.lineSeparator.of('\r\n') : []],
+    [crlf, language, indentation, breakpoints, coverage, tests, program, http, lsp, ai, decorations, outlined, orientation],
   )
 
   // Gutter baseline: the file at HEAD of the work tree that contains it (which may be
@@ -294,10 +303,12 @@ export function FileView({ tab, active }: Props) {
     }
   }, [mdMode, editorReady])
 
-  if (error) return <div className="placeholder error">{error}</div>
+  const problem =
+    error ??
+    (file?.binary ? `Binary or non-UTF-8 file (${formatSize(file.size)}) — not shown.` : file?.tooLarge ? `File too large to edit (${formatSize(file.size)}).` : null)
+  useEffect(() => (problem === null ? undefined : registerProblem(tab.id, problem)), [tab.id, problem])
+  if (problem !== null) return <div className={`placeholder${error ? ' error' : ''}`}>{problem}</div>
   if (!file) return <div className="placeholder">Loading…</div>
-  if (file.binary) return <div className="placeholder">Binary or non-UTF-8 file ({formatSize(file.size)}) — not shown.</div>
-  if (file.tooLarge) return <div className="placeholder">File too large to edit ({formatSize(file.size)}).</div>
 
   const editor = (
     <CodeEditor
@@ -311,7 +322,13 @@ export function FileView({ tab, active }: Props) {
       onReady={onReady}
     />
   )
-  if (!md) return editor
+  if (!md)
+    return (
+      <>
+        {outlined && <Breadcrumbs tracker={crumbs} path={tab.path} siblings />}
+        {editor}
+      </>
+    )
   return (
     <div className="md-layout">
       <div className="md-modes">

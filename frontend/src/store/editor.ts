@@ -6,6 +6,8 @@ import type { ScratchKind, ScratchPad } from '../api/backend'
 import { isWithin, remapPath } from '../lib/fileTree'
 import type { ContributedTab } from '../lib/features'
 import { remoteUri, addressName, type RemoteAddress } from '../lib/remoteUri'
+import { basename } from '../lib/paths'
+import { addVisit, type Place } from '../lib/trail'
 
 export interface Reveal {
   line: number // 1-based
@@ -224,7 +226,9 @@ interface EditorState {
   /** Previously active tabs (most recent last), for ⌘[ like IntelliJ's Back. */
   backStack: string[]
   forwardStack: string[]
-  /** Tabs kept but not drawn in the tab strip (settled agent chats); activating one draws it again. */
+  /** The functions gone to or worked in, newest first (lib/trail.ts; store/trail.ts records them). Not saved. */
+  trail: readonly Place[]
+  /** Tabs kept but not drawn in the tab strip (settled agent chats, a file a peek reads); activating one draws it again. */
   hidden: string[]
   /** background: add the tab without switching to it (session restore). */
   openTerminal: (termId: string, title: string, background?: boolean) => void
@@ -236,11 +240,15 @@ interface EditorState {
   openSettings: (page?: string) => void
   back: () => void
   forward: () => void
+  /** Puts a function on top of the trail. */
+  visit: (place: Place) => void
   openFile: (path: string, reveal?: Omit<Reveal, 'nonce'>) => void
   /** Opens a file of a remote workspace's folder; line: 1-based. */
   openRemoteFile: (address: RemoteAddress, line?: number) => void
   /** Appends a tab without switching to it; no-op when it is already open. */
   addTab: (tab: Tab) => void
+  /** Appends a tab that is not drawn: the file a peek shows (store/codePeek.ts). No-op when it is already open. */
+  addHidden: (tab: Tab) => void
   openScratch: (sc: ScratchPad) => void
   openDiff: (repoRoot: string, path: string, basePath?: string) => void
   openRevisionDiff: (d: RevisionDiff) => void
@@ -291,8 +299,6 @@ export const httpTabId = (path: string) => `http:${path}`
 export const pullRequestTabId = (root: string, number: number) => `pr:${root}#${number}`
 export const ciLogTabId = (root: string, runId: number, jobId: number) => `cilog:${root}#${runId}/${jobId}`
 export const pullRequestDiffTabId = (root: string, number: number, path: string) => `prdiff:${root}#${number}:${path}`
-const baseName = (path: string) => path.split('/').pop() ?? path
-
 let revealSeq = 0
 
 /** Switches to id, remembering the previous tab for Back. */
@@ -308,6 +314,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
   activeId: null,
   backStack: [],
   forwardStack: [],
+  trail: [],
   hidden: [],
 
   openTerminal: (termId, title, background) =>
@@ -372,6 +379,8 @@ export const useEditor = createStore<EditorState>((set, get) => ({
       return { activeId: target, forwardStack: stack, backStack: s.activeId ? [...s.backStack, s.activeId] : s.backStack }
     }),
 
+  visit: (place) => set((s) => ({ trail: addVisit(s.trail, place) })),
+
   openFile: (path, reveal) =>
     set((s) => {
       const id = fileTabId(path)
@@ -381,7 +390,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
         const tabs = s.tabs.map((t) => (t.id === id && nextReveal ? { ...t, reveal: nextReveal } : t))
         return { tabs, ...activate(s, id) }
       }
-      const tab: FileTab = { id, kind: 'file', path, openedIn: useWorkspace.getState().root ?? '', title: baseName(path), dirty: false, reveal: nextReveal }
+      const tab: FileTab = { ...fileTab(path), reveal: nextReveal }
       return { tabs: insertAfterActive(s.tabs, s.activeId, tab), ...activate(s, id) }
     }),
 
@@ -395,7 +404,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
         const tabs = s.tabs.map((t) => (t.id === id && reveal ? { ...t, reveal } : t))
         return { tabs, ...activate(s, id) }
       }
-      const tab: RemoteFileTab = { id, kind: 'remote-file', ...address, title: addressName(address), dirty: false, reveal }
+      const tab: RemoteFileTab = { ...remoteFileTab(uri, address), reveal }
       return { tabs: insertAfterActive(s.tabs, s.activeId, tab), ...activate(s, id) }
     }),
 
@@ -405,6 +414,9 @@ export const useEditor = createStore<EditorState>((set, get) => ({
       const withNonce = (tab.kind === 'file' || tab.kind === 'remote-file') && tab.reveal ? { ...tab, reveal: { ...tab.reveal, nonce: ++revealSeq } } : tab
       return { tabs: [...s.tabs, withNonce] }
     }),
+
+  addHidden: (tab) =>
+    set((s) => (s.tabs.some((t) => t.id === tab.id) ? {} : { tabs: insertAfterActive(s.tabs, s.activeId, tab), hidden: [...s.hidden, tab.id] })),
 
   openScratch: (sc) =>
     set((s) => {
@@ -425,7 +437,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
     set((s) => {
       const id = diffTabId(path)
       if (s.tabs.some((t) => t.id === id)) return activate(s, id)
-      const tab: DiffTab = { id, kind: 'diff', path, basePath, repoRoot, title: `Δ ${baseName(path)}`, dirty: false }
+      const tab: DiffTab = { id, kind: 'diff', path, basePath, repoRoot, title: `Δ ${basename(path)}`, dirty: false }
       return { tabs: insertAfterActive(s.tabs, s.activeId, tab), ...activate(s, id) }
     }),
 
@@ -434,7 +446,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
       const id = revisionDiffTabId(d)
       if (s.tabs.some((t) => t.id === id)) return activate(s, id)
       const at = d.rev ? ` @ ${d.label ?? d.rev.slice(0, 7)}` : ` vs ${d.baseLabel ?? d.baseRev.slice(0, 7)}`
-      const tab: DiffTab = { id, kind: 'diff', ...d, title: `Δ ${baseName(d.path)}${at}`, dirty: false }
+      const tab: DiffTab = { id, kind: 'diff', ...d, title: `Δ ${basename(d.path)}${at}`, dirty: false }
       return { tabs: insertAfterActive(s.tabs, s.activeId, tab), ...activate(s, id) }
     }),
 
@@ -442,7 +454,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
     set((s) => {
       const id = mergeTabId(path)
       if (s.tabs.some((t) => t.id === id)) return activate(s, id)
-      const tab: MergeTab = { id, kind: 'merge', path, repoRoot, title: `Merge ${baseName(path)}`, dirty: false }
+      const tab: MergeTab = { id, kind: 'merge', path, repoRoot, title: `Merge ${basename(path)}`, dirty: false }
       return { tabs: insertAfterActive(s.tabs, s.activeId, tab), ...activate(s, id) }
     }),
 
@@ -450,7 +462,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
     set((s) => {
       const id = historyTabId(path)
       if (s.tabs.some((t) => t.id === id)) return activate(s, id)
-      const tab: HistoryTab = { id, kind: 'history', path, title: `History: ${baseName(path)}`, dirty: false }
+      const tab: HistoryTab = { id, kind: 'history', path, title: `History: ${basename(path)}`, dirty: false }
       return { tabs: insertAfterActive(s.tabs, s.activeId, tab), ...activate(s, id) }
     }),
 
@@ -458,7 +470,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
     set((s) => {
       const id = httpTabId(path)
       if (s.tabs.some((t) => t.id === id)) return activate(s, id)
-      const tab: HttpTab = { id, kind: 'http', path, title: `Response: ${baseName(path)}`, dirty: false }
+      const tab: HttpTab = { id, kind: 'http', path, title: `Response: ${basename(path)}`, dirty: false }
       const after = s.tabs.some((t) => t.id === fileTabId(path)) ? fileTabId(path) : s.activeId
       return { tabs: insertAfterActive(s.tabs, after, tab), ...activate(s, id) }
     }),
@@ -478,7 +490,7 @@ export const useEditor = createStore<EditorState>((set, get) => ({
     set((s) => {
       const id = pullRequestDiffTabId(root, number, path)
       if (s.tabs.some((t) => t.id === id)) return activate(s, id)
-      const tab: PullRequestDiffTab = { id, kind: 'prdiff', root, number, path, title: `Δ ${baseName(path)} #${number}`, dirty: false }
+      const tab: PullRequestDiffTab = { id, kind: 'prdiff', root, number, path, title: `Δ ${basename(path)} #${number}`, dirty: false }
       // Next to the pull request (after the files already opened from it), else after the active tab.
       const prId = pullRequestTabId(root, number)
       const siblings = s.tabs.filter((t) => t.id === prId || (t.kind === 'prdiff' && t.root === root && t.number === number))
@@ -526,13 +538,16 @@ export const useEditor = createStore<EditorState>((set, get) => ({
         ids.set(t.id, moved.id)
         return moved
       })
-      if (ids.size === 0) return {}
+      const trail = s.trail.some((p) => isWithin(from, p.path)) ? s.trail.map((p) => (isWithin(from, p.path) ? { ...p, path: remapPath(p.path, from, to) } : p)) : s.trail
+      if (ids.size === 0) return { trail }
       const remap = (id: string) => ids.get(id) ?? id
       return {
         tabs,
+        trail,
         activeId: s.activeId && remap(s.activeId),
         backStack: s.backStack.map(remap),
         forwardStack: s.forwardStack.map(remap),
+        hidden: s.hidden.map(remap),
       }
     }),
 
@@ -544,7 +559,8 @@ export const useEditor = createStore<EditorState>((set, get) => ({
           // Pull requests belong to a project: they go when it leaves the workspace.
           ((t.kind === 'pr' || t.kind === 'prdiff' || t.kind === 'cilog') && paths.some((p) => isWithin(p, t.root))),
       )
-      return gone.reduce<Partial<EditorState>>((acc, t) => ({ ...acc, ...removeTab({ ...s, ...acc } as EditorState, t.id) }), {})
+      const trail = s.trail.filter((p) => !paths.some((x) => isWithin(x, p.path)))
+      return gone.reduce<Partial<EditorState>>((acc, t) => ({ ...acc, ...removeTab({ ...s, ...acc } as EditorState, t.id) }), trail.length < s.trail.length ? { trail } : {})
     }),
 
   setActive: (id) => set((s) => activate(s, id)),
@@ -572,9 +588,23 @@ export const useEditor = createStore<EditorState>((set, get) => ({
     set((s) => {
       const tab = s.tabs.find((t) => t.id === id)
       if (!tab || tab.dirty === dirty) return {}
-      return { tabs: s.tabs.map((t) => (t.id === id ? { ...t, dirty } : t)) }
+      // Unsaved text always has a tab to see it in: an edit made in a peek draws the file's.
+      return { tabs: s.tabs.map((t) => (t.id === id ? { ...t, dirty } : t)), ...(dirty && s.hidden.includes(id) ? { hidden: s.hidden.filter((x) => x !== id) } : {}) }
     }),
 }))
+
+/** The tab of a local file, as openFile makes it. */
+export function fileTab(path: string): FileTab {
+  return { id: fileTabId(path), kind: 'file', path, openedIn: useWorkspace.getState().root ?? '', title: basename(path), dirty: false }
+}
+
+/** The tab of a file at a remote address (uri: the same address, remoteUri). */
+export function remoteFileTab(uri: string, address: RemoteAddress): RemoteFileTab {
+  return { id: remoteFileTabId(uri), kind: 'remote-file', ...address, title: addressName(address), dirty: false }
+}
+
+/** Whether a tab is only there for a peek to read its file: not something the user opened. */
+export const isPeeked = (hidden: readonly string[], tab: Tab): boolean => (tab.kind === 'file' || tab.kind === 'remote-file') && hidden.includes(tab.id)
 
 /** A file, diff or history tab after a rename of from → to on disk; null when unaffected. */
 function movedTab(t: Tab, from: string, to: string): Tab | null {
@@ -582,14 +612,14 @@ function movedTab(t: Tab, from: string, to: string): Tab | null {
   const path = remapPath(t.path, from, to)
   switch (t.kind) {
     case 'file':
-      return { ...t, id: fileTabId(path), path, title: baseName(path) }
+      return { ...t, id: fileTabId(path), path, title: basename(path) }
     case 'history':
-      return { ...t, id: historyTabId(path), path, title: `History: ${baseName(path)}` }
+      return { ...t, id: historyTabId(path), path, title: `History: ${basename(path)}` }
     case 'diff':
-      if (!t.baseRev && !t.rev) return { ...t, id: diffTabId(path), path, basePath: remapPath(t.basePath, from, to), title: `Δ ${baseName(path)}` }
+      if (!t.baseRev && !t.rev) return { ...t, id: diffTabId(path), path, basePath: remapPath(t.basePath, from, to), title: `Δ ${basename(path)}` }
       // A committed side stays where it was in that commit; only the working-tree side moves.
       if (t.rev) return null
-      return { ...t, id: revisionDiffTabId({ ...t, path }), path, title: `Δ ${baseName(path)} vs ${t.baseLabel ?? t.baseRev?.slice(0, 7)}` }
+      return { ...t, id: revisionDiffTabId({ ...t, path }), path, title: `Δ ${basename(path)} vs ${t.baseLabel ?? t.baseRev?.slice(0, 7)}` }
   }
 }
 
@@ -603,7 +633,7 @@ function insertAfterActive(tabs: Tab[], activeId: string | null, tab: Tab): Tab[
 function removeTab(s: EditorState, id: string): Partial<EditorState> {
   const idx = s.tabs.findIndex((t) => t.id === id)
   if (idx < 0) return {}
-  const tabs = s.tabs.filter((t) => t.id !== id)
+  let tabs = s.tabs.filter((t) => t.id !== id)
   const backStack = s.backStack.filter((x) => x !== id)
   const forwardStack = s.forwardStack.filter((x) => x !== id)
   const hidden = s.hidden.filter((x) => x !== id)
@@ -611,8 +641,11 @@ function removeTab(s: EditorState, id: string): Partial<EditorState> {
   // Closing a tab must not bring a settled one back by accident: prefer tabs that are drawn.
   const drawn = (x: string) => !hidden.includes(x) && tabs.some((t) => t.id === x)
   const previous = [...backStack].reverse().find(drawn)
-  const activeId = previous ?? neighbourTab(s.tabs.map((t) => t.id), new Set(hidden), id) ?? tabs[Math.min(idx, tabs.length - 1)]?.id ?? null
-  return { tabs, activeId, backStack: backStack.filter((x) => x !== activeId), forwardStack, hidden: hidden.filter((x) => x !== activeId) }
+  const next = previous ?? neighbourTab(s.tabs.map((t) => t.id), new Set(hidden), id)
+  // With nothing else to show, the file a peek in this tab read goes with it instead of taking its place.
+  if (!next && tabs.some((t) => isPeeked(hidden, t))) tabs = tabs.filter((t) => !isPeeked(hidden, t))
+  const activeId = next ?? tabs[Math.min(idx, tabs.length - 1)]?.id ?? null
+  return { tabs, activeId, backStack: backStack.filter((x) => x !== activeId), forwardStack, hidden: hidden.filter((x) => x !== activeId && tabs.some((t) => t.id === x)) }
 }
 
 /** Save callbacks registered by mounted editors, keyed by tab id. */
@@ -631,14 +664,44 @@ export async function saveTab(tabId: string): Promise<void> {
 
 /** Live editor views by tab id, for features that need the real selection (⌘L). */
 const views = new Map<string, EditorView>()
+/** Why a file tab has no editor (binary, too large, unreadable), by tab id. */
+const problems = new Map<string, string>()
+const watchers = new Set<() => void>()
 
-export function registerView(tabId: string, view: EditorView): () => void {
-  views.set(tabId, view)
+function register<T>(map: Map<string, T>, tabId: string, value: T): () => void {
+  map.set(tabId, value)
+  watchers.forEach((fn) => fn())
   return () => {
-    if (views.get(tabId) === view) views.delete(tabId)
+    if (map.get(tabId) !== value) return
+    map.delete(tabId)
+    watchers.forEach((fn) => fn())
   }
 }
 
+export const registerView = (tabId: string, view: EditorView): (() => void) => register(views, tabId, view)
+export const registerProblem = (tabId: string, problem: string): (() => void) => register(problems, tabId, problem)
+
 export function viewFor(tabId: string): EditorView | undefined {
   return views.get(tabId)
+}
+
+export const problemFor = (tabId: string): string | undefined => problems.get(tabId)
+
+/** Hears that an editor or its problem appeared or went away. */
+export function watchViews(fn: () => void): () => void {
+  watchers.add(fn)
+  return () => void watchers.delete(fn)
+}
+
+let front: { view: EditorView; tabId: string } | null = null
+
+/** A second editor inside a tab (a peek's) got the focus; null when the tab's own editor has it again. */
+export function setFrontView(at: typeof front): void {
+  front = at
+}
+
+/** The editor an editor command acts on. */
+export function commandView(): EditorView | undefined {
+  const id = useEditor.getState().activeId
+  return front?.tabId === id ? front.view : viewFor(id ?? '')
 }

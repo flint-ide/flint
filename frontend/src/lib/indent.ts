@@ -1,5 +1,6 @@
 import { EditorState, type Extension } from '@codemirror/state'
 import { indentUnit } from '@codemirror/language'
+import { basename } from './paths'
 
 const SAMPLE_LINES = 2000
 
@@ -13,7 +14,7 @@ const MAKEFILES = new Set(['Makefile', 'makefile', 'GNUmakefile'])
  * indentation step between consecutive lines wins. Falls back to `fallback`.
  */
 export function detectIndent(text: string, path = '', fallback = '  '): string {
-  const base = path.split('/').pop() ?? ''
+  const base = basename(path)
   const ext = base.includes('.') ? base.split('.').pop()!.toLowerCase() : ''
   if (TAB_LANGUAGES.has(ext) || MAKEFILES.has(base)) return '\t'
 

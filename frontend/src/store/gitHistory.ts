@@ -1,7 +1,8 @@
 import { createStore } from '../lib/store'
-import { joinRoot, type BlameCommit } from '../lib/blame'
+import { type BlameCommit } from '../lib/blame'
 import { useEditor } from './editor'
 import { showToast } from './dialog'
+import { joinPath } from '../lib/paths'
 
 // Blame (Annotate) and file history. The actions are plain functions so they can be
 // bound to buttons, menus and commands alike; without a path they act on the
@@ -67,8 +68,8 @@ export function openCommitDiff(root: string, rev: FileRevision): void {
   const short = rev.hash.slice(0, 7)
   useEditor.getState().openRevisionDiff({
     repoRoot: root,
-    path: joinRoot(root, rev.path),
-    basePath: joinRoot(root, rev.basePath),
+    path: joinPath(root, rev.path),
+    basePath: joinPath(root, rev.basePath),
     baseRev: rev.baseRev || `${rev.hash}^`,
     rev: rev.hash,
     baseLabel: `${short}^`,
@@ -81,7 +82,7 @@ export function compareWithCurrent(root: string, hash: string, pathAtCommit: str
   useEditor.getState().openRevisionDiff({
     repoRoot: root,
     path: currentPath,
-    basePath: joinRoot(root, pathAtCommit),
+    basePath: joinPath(root, pathAtCommit),
     baseRev: hash,
     baseLabel: hash.slice(0, 7),
     label: 'Working tree',

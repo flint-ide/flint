@@ -13,6 +13,7 @@ import { openContextMenu } from './contextMenu'
 import { showToast } from './dialog'
 import { askAgent } from '../lib/askAgent'
 import { HTTP_CANCELLED, httpFailed, httpFailurePrompt } from '../lib/failurePrompts'
+import { basename } from '../lib/paths'
 
 // HTTP client for .http / .rest files (IntelliJ's HTTP Client): requests go out only
 // from Send (⌘↵ / ▶ / the palette), through Go. Responses stay in memory: the shown
@@ -139,7 +140,7 @@ async function showAgentResponse(path: string, id: string): Promise<void> {
     const [response, history] = await Promise.all([HTTP.Response(id), HTTP.History(path)])
     if (viewOf(path).pending) return update(path, { history })
     update(path, { response, history, error: null })
-    const name = path.slice(path.lastIndexOf('/') + 1)
+    const name = basename(path)
     useEditor.getState().addTab({ id: httpTabId(path), kind: 'http', path, title: `Response: ${name}`, dirty: false })
   } catch {
     // The response is no longer kept: nothing to show.

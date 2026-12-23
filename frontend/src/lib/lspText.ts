@@ -31,6 +31,48 @@ export function fromLsp(doc: Text, p: LspPosition): number {
   return Math.min(line.from + Math.max(0, p.character), line.to)
 }
 
+/** Lines asked for above and below the drawn ones, so a short scroll needs no new answer. */
+const LINES_AROUND = 100
+
+/** The whole lines to ask a server about for a viewport: its own and some around it. */
+export function linesToAsk(doc: Text, viewport: { from: number; to: number }): { from: number; to: number } {
+  const first = Math.max(1, doc.lineAt(viewport.from).number - LINES_AROUND)
+  const last = Math.min(doc.lines, doc.lineAt(Math.min(viewport.to, doc.length)).number + LINES_AROUND)
+  return { from: doc.line(first).from, to: doc.line(last).to }
+}
+
+export interface TokenRange {
+  from: number
+  to: number
+  style: number
+}
+
+/** Semantic tokens (four numbers each: line, character, length, style) as ranges of the document; what lies outside a line is dropped. */
+export function tokenRanges(doc: Text, data: readonly number[]): TokenRange[] {
+  const out: TokenRange[] = []
+  for (let i = 0; i + 3 < data.length; i += 4) {
+    if (data[i] >= doc.lines) break
+    const line = doc.line(data[i] + 1)
+    const from = line.from + data[i + 1]
+    const to = Math.min(from + data[i + 2], line.to)
+    if (to > from) out.push({ from, to, style: data[i + 3] })
+  }
+  return out
+}
+
+/** Code lenses by the line they belong to, with the end of that line, in document order. */
+export function lensLines<T extends { position: { line: number } }>(doc: Text, lenses: readonly T[]): { to: number; items: T[] }[] {
+  const lines = new Map<number, T[]>()
+  for (const lens of lenses) {
+    const { line } = lens.position
+    if (line < 0 || line >= doc.lines) continue
+    const items = lines.get(line)
+    if (items) items.push(lens)
+    else lines.set(line, [lens])
+  }
+  return [...lines].sort(([a], [b]) => a - b).map(([line, items]) => ({ to: doc.line(line + 1).to, items }))
+}
+
 export interface DocChange {
   from: number
   to: number
@@ -92,7 +134,8 @@ export function filterSymbols<T extends OutlineSymbol>(symbols: readonly T[], qu
   return symbols.filter((s) => subsequence(s.name.toLowerCase(), q))
 }
 
-function subsequence(text: string, query: string): boolean {
+/** Whether every character of the query is in the text, in order. */
+export function subsequence(text: string, query: string): boolean {
   let i = 0
   for (const ch of text) {
     if (ch === query[i]) i++

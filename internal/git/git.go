@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"flint/internal/pathcmp"
+	"flint/internal/proctree"
 	"flint/internal/shellenv"
 )
 
@@ -51,6 +52,9 @@ func gitBinary() string {
 			return
 		}
 		for _, c := range []string{"/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git"} {
+			if !filepath.IsAbs(c) {
+				break // on Windows these are folders of the current drive, where anyone may put a program
+			}
 			if _, err := os.Stat(c); err == nil {
 				binPath = c
 				return
@@ -78,7 +82,8 @@ func Open(ctx context.Context, dir string) (*Repo, error) {
 	if !filepath.IsAbs(common) {
 		common = filepath.Join(dir, common)
 	}
-	return &Repo{Root: lines[0], GitDir: lines[1], CommonDir: filepath.Clean(common)}, nil
+	// Git for Windows writes C:/src/app; everything else here is C:\src\app.
+	return &Repo{Root: filepath.FromSlash(lines[0]), GitDir: filepath.FromSlash(lines[1]), CommonDir: filepath.Clean(common)}, nil
 }
 
 // git runs a git command in the work tree.
@@ -124,7 +129,7 @@ var safeConfig = []string{
 // .git/modules/<name>/config, out of repoDriverOverrides' reach) can define
 // filters its .gitattributes select.
 var untrustedConfig = []string{
-	"-c", "core.hooksPath=/dev/null",
+	"-c", "core.hooksPath=" + noHooks,
 	"-c", "submodule.recurse=false",
 	"-c", "diff.ignoreSubmodules=all",
 }
@@ -183,6 +188,7 @@ func repoDriverOverrides(ctx context.Context, dir string) []string {
 		return e.overrides
 	}
 	cmd := exec.CommandContext(ctx, gitBinary(), append(slices.Clone(safeConfig), "config", "--local", "--includes", "--name-only", "--get-regexp", driverKeys)...)
+	proctree.NoWindow(cmd)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C")
 	out, _ := cmd.Output() // exit 1: none defined; outside a repository: nothing to switch off
@@ -235,6 +241,7 @@ func runIn(ctx context.Context, dir string, stdin []byte, untrusted bool, limit 
 		full = append(full, untrustedConfig...)
 	}
 	cmd := exec.CommandContext(ctx, gitBinary(), append(full, withSubmodulesIgnored(args, untrusted)...)...)
+	proctree.NoWindow(cmd)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(),
 		"GIT_OPTIONAL_LOCKS=0",  // never fight an agent's git for index.lock on read-only commands

@@ -3,7 +3,7 @@ package lsp
 import (
 	"encoding/json"
 	"net/url"
-	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -61,18 +61,46 @@ type Diagnostic struct {
 }
 
 // PathToURI converts an absolute path to a file:// URI.
-func PathToURI(path string) string {
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
+func PathToURI(path string) string { return pathToURI(runtime.GOOS, path) }
+
+// pathToURI is PathToURI for the system goos: on Windows C:\a is
+// file:///C:/a and \\server\share\a is file://server/share/a.
+func pathToURI(goos, path string) string {
+	u := url.URL{Scheme: "file", Path: path}
+	if goos == "windows" {
+		p := strings.ReplaceAll(path, `\`, "/")
+		if rest, ok := strings.CutPrefix(p, "//"); ok {
+			host, share, _ := strings.Cut(rest, "/")
+			u.Host, u.Path = host, "/"+share
+		} else {
+			u.Path = "/" + p
+		}
+	}
 	return u.String()
 }
 
 // URIToPath converts a file:// URI back to an absolute path ("" if not a file URI).
-func URIToPath(uri string) string {
+func URIToPath(uri string) string { return uriToPath(runtime.GOOS, uri) }
+
+// uriToPath is URIToPath for the system goos. On Windows the drive letter is
+// upper case, as Flint's own paths have it: servers built on VS Code's
+// libraries answer file:///c%3A/a for C:\a.
+func uriToPath(goos, uri string) string {
 	u, err := url.Parse(uri)
 	if err != nil || u.Scheme != "file" {
 		return ""
 	}
-	return filepath.FromSlash(u.Path)
+	if goos != "windows" {
+		return u.Path
+	}
+	p := strings.ReplaceAll(u.Path, "/", `\`)
+	switch {
+	case u.Host != "" && u.Host != "localhost":
+		return `\\` + u.Host + p
+	case len(p) >= 3 && p[0] == '\\' && p[2] == ':':
+		return strings.ToUpper(p[1:2]) + p[2:]
+	}
+	return "" // no drive: not a file of this computer
 }
 
 // wire types for decoding server responses -------------------------------------------

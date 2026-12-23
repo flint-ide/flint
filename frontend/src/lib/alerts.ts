@@ -2,7 +2,7 @@
 import type { TestCounts } from './runTree'
 
 export interface RunOutcome {
-  kind: 'config' | 'tests'
+  kind: 'config' | 'tests' | 'tool'
   exit: { code: number; stopped: boolean; elapsedMs: number; error?: string }
   tests: TestCounts
 }

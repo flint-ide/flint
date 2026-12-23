@@ -71,6 +71,19 @@ type EditorSettings struct {
 	// OrganizeImportsOnSave runs the language server's "organize imports"
 	// before each save.
 	OrganizeImportsOnSave bool `json:"organizeImportsOnSave"`
+	// InlayHints shows the language server's hints (parameter names, types)
+	// inside the lines.
+	InlayHints bool `json:"inlayHints"`
+	// SemanticHighlighting lets the language server refine the grammar's
+	// syntax colors.
+	SemanticHighlighting bool `json:"semanticHighlighting"`
+	// CodeLens shows the language server's code lenses after a line.
+	CodeLens bool `json:"codeLens"`
+	// Breadcrumbs shows the type and function around the cursor above a file.
+	Breadcrumbs bool `json:"breadcrumbs"`
+	// StickyHeaders keeps the first lines of the function and types around the
+	// top of the editor in view while they are scrolled through.
+	StickyHeaders bool `json:"stickyHeaders"`
 }
 
 // Settings is the whole settings.json document.
@@ -112,6 +125,8 @@ type Settings struct {
 	MCPServer MCPServer `json:"mcpServer"`
 	// Completions configures inline suggestions from a code model (editorai.go).
 	Completions Completions `json:"completions"`
+	// Predictions configures next-edit predictions (editorai.go).
+	Predictions Predictions `json:"predictions"`
 	// InlineEdit configures "Edit with Agent" on the selection (editorai.go).
 	InlineEdit InlineEdit `json:"inlineEdit"`
 	// AgentTasks configures agent tasks (worktree folder, branch prefix).
@@ -155,7 +170,7 @@ func Default() Settings {
 			FontFamily: `'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace`,
 			FontSize:   13,
 			LineHeight: 1.55,
-		}},
+		}, SemanticHighlighting: true, CodeLens: true, Breadcrumbs: true, StickyHeaders: true},
 		Terminal: TerminalSettings{Font: Font{
 			FontFamily: `"JetBrains Mono", "SF Mono", Menlo, monospace`,
 			FontSize:   13,
@@ -171,6 +186,7 @@ func Default() Settings {
 		LanguageServers:       map[string]LanguageServerSettings{},
 		MCPServer:             defaultMCPServer(),
 		Completions:           defaultCompletions(),
+		Predictions:           defaultPredictions(),
 		InlineEdit:            defaultInlineEdit(),
 		AgentTasks:            defaultAgentTasks(),
 		Usage:                 defaultUsage(),
@@ -249,6 +265,7 @@ func Normalize(s Settings) Settings {
 	out.CustomLanguageServers = normalizeCustomLanguageServers(s.CustomLanguageServers)
 	out.MCPServer = normalizeMCPServer(s.MCPServer)
 	out.Completions = normalizeCompletions(s.Completions)
+	out.Predictions = normalizePredictions(s.Predictions)
 	out.InlineEdit = normalizeInlineEdit(s.InlineEdit)
 	out.AgentTasks = normalizeAgentTasks(s.AgentTasks)
 	out.Usage = normalizeUsage(s.Usage)
@@ -346,6 +363,7 @@ var checks = []struct {
 	{"customLanguageServers", func(s Settings) error { return validateCustomLanguageServers(s.CustomLanguageServers) }},
 	{"mcpServer", func(s Settings) error { return validateMCPServer(s.MCPServer) }},
 	{"completions", func(s Settings) error { return validateCompletions(s.Completions) }},
+	{"predictions", func(s Settings) error { return validatePredictions(s.Predictions) }},
 	{"inlineEdit", func(s Settings) error { return validateInlineEdit(s.InlineEdit) }},
 	{"agentTasks", func(s Settings) error { return CheckAgentTasks(s.AgentTasks) }},
 	{"usage", func(s Settings) error { return CheckUsage(s.Usage) }},

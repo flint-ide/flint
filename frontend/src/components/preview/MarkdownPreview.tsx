@@ -4,7 +4,7 @@ import { BrowserOpenURL } from '../../wails/runtime'
 import { errorMessage } from '../../api/backend'
 import { useEditor } from '../../store/editor'
 import { useWorkspace } from '../../store/workspace'
-import { headingAt, headingLines, resolveRelative } from '../../lib/previewFiles'
+import { headingLines, previewScroll, resolveRelative } from '../../lib/previewFiles'
 import { inside } from '../../lib/sessionSnapshot'
 import { Button } from '@flint-ide/ui'
 
@@ -71,13 +71,8 @@ export function MarkdownPreview({ path, source, topLine }: Props) {
   useEffect(() => {
     const el = box.current
     if (!el || topLine === undefined) return
-    const k = headingAt(headingLines(source), topLine)
-    if (k < 0) {
-      el.scrollTop = 0
-      return
-    }
-    const heading = el.querySelectorAll('h1, h2, h3, h4, h5, h6')[k] as HTMLElement | undefined
-    if (heading) el.scrollTop = heading.offsetTop - 8
+    const tops = Array.from(el.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6'), (h) => h.offsetTop - 8)
+    el.scrollTop = previewScroll(headingLines(source), tops, topLine, source.split('\n').length, el.scrollHeight)
   }, [topLine, source, html])
 
   const onClick = (e: React.MouseEvent) => {
@@ -99,14 +94,15 @@ export function MarkdownPreview({ path, source, topLine }: Props) {
 
   if (error) return <div className="placeholder error">{error}</div>
   return (
-    <>
+    <div className="markdown-pane">
+      <div ref={box} className="markdown-preview" onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />
+      {/* Below the text: the Editor / Split / Preview switch floats over the top. */}
       {blocked && (
         <div className="preview-remote-bar">
           Remote images are blocked so the file can't track you.
           <Button variant="ghost" size="sm" onClick={loadRemote}>Load remote images</Button>
         </div>
       )}
-      <div ref={box} className="markdown-preview" onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />
-    </>
+    </div>
   )
 }

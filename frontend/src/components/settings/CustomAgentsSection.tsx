@@ -19,6 +19,7 @@ import * as SettingsAPI from '../../../bindings/flint/settingsapi'
 import { settings as models } from '../../wails/models'
 import { CheckedField, Row } from './fields'
 import { Button, Input, Textarea } from '@flint-ide/ui'
+import { pathName } from '../../lib/platform'
 
 /** Go's verdict on a whole list ('' = it would be saved). */
 const checkList = (list: CustomAgent[]) => SettingsAPI.CheckCustomAgents(list.map((c) => models.CustomAgent.createFrom(c)))
@@ -92,7 +93,7 @@ function CustomAgentRows({ agent, index, list }: { agent: CustomAgent; index: nu
       <Row label="Name" hint="Shown here; empty shows the id.">
         <CheckedField value={agent.name} placeholder={agent.id} check={(name) => check({ name })} onCommit={(name) => commit({ name })} />
       </Row>
-      <Row label="Command" hint="A command on your login shell's PATH or an absolute path.">
+      <Row label="Command" hint={`A command on ${pathName()} or an absolute path.`}>
         <CheckedField value={agent.command} check={(command) => check({ command })} onCommit={(command) => commit({ command })} />
       </Row>
       <Row label="Arguments" hint="Start the CLI in ACP mode. One per line.">
@@ -164,7 +165,7 @@ function AddCustomAgent({ list }: { list: CustomAgent[] }) {
           ))}
         </Row>
       )}
-      <Row label="Command" hint="A command on your login shell's PATH or an absolute path.">
+      <Row label="Command" hint={`A command on ${pathName()} or an absolute path.`}>
         {field('command', 'goose')}
       </Row>
       <Row label="Arguments" hint="Start the CLI in ACP mode. One per line.">

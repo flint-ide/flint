@@ -21,9 +21,10 @@ import (
 // jest and vitest report each test through a small program of Flint's (js/):
 // it runs the project's installed runner, with the project's configuration and
 // reporters, and adds a reporter that streams results on stdout (JSParser).
+// pytest's is in py/ and does the same.
 //
-//go:embed js
-var jsPrograms embed.FS
+//go:embed js py
+var programs embed.FS
 
 // jsTool is a project's jest or vitest as its test script runs it.
 type jsTool struct {
@@ -334,34 +335,35 @@ type jsRun struct {
 	// Report streams results; a debugged run only shows the runner's output.
 	Report bool `json:"report"`
 	Debug  bool `json:"debug"`
+	// Coverage is the directory lcov.info goes to, "" for a run without.
+	Coverage string `json:"coverage"`
+	// Related limits the run to the tests that reach these source files.
+	Related []string `json:"related"`
+	// Provider is the only coverage provider vitest has installed, "" when
+	// its default one is there.
+	Provider string `json:"provider"`
 }
 
-// plan runs the tool for req. ok is false when Flint can't run the project's
-// whole script this way.
-func (t jsTool) plan(plan Plan, req Request, debug bool) (_ Plan, ok bool, _ error) {
+// plan runs the tool for req; run says how. ok is false when Flint can't run
+// the project's whole script this way.
+func (t jsTool) plan(plan Plan, req Request, run jsRun) (_ Plan, ok bool, _ error) {
 	files := req.files()
-	whole := len(files) == 0 && len(req.Tests) == 0
+	whole := len(files) == 0 && len(req.Tests) == 0 && len(req.Related) == 0
 	if whole && t.after {
 		return Plan{}, false, nil
 	}
-	programs, err := jsProgramDir()
+	dir, err := programDir()
 	if err != nil {
 		return Plan{}, false, err
 	}
-	run := jsRun{Runner: t.dir, Bin: t.bin, Args: append([]string{}, t.args...), Files: []string{}, Name: jsToolPattern(req.Tests, files), Report: !debug, Debug: debug}
-	for _, f := range files {
-		// Both tools know files by their real path.
-		if real, err := filepath.EvalSymlinks(f); err == nil {
-			f = real
-		}
-		run.Files = append(run.Files, f)
-	}
+	run.Runner, run.Bin, run.Args = t.dir, t.bin, append([]string{}, t.args...)
+	run.Files, run.Related, run.Name = realPaths(files), realPaths(req.Related), jsToolPattern(req.Tests, files)
 	spec, err := json.Marshal(run)
 	if err != nil {
 		return Plan{}, false, err
 	}
-	step := runconfig.NewCommand("node", append(slices.Clone(t.nodeFlags), filepath.Join(programs, t.name+"-run."+map[string]string{"jest": "cjs", "vitest": "mjs"}[t.name]))...)
-	step.Label = t.label(req, files)
+	step := runconfig.NewCommand("node", append(slices.Clone(t.nodeFlags), filepath.Join(dir, t.name+"-run."+map[string]string{"jest": "cjs", "vitest": "mjs"}[t.name]))...)
+	step.Label = t.label(req, files, run.Coverage != "")
 	step.Env = append(slices.Clone(t.env), "FLINT_TEST_RUN="+string(spec))
 	plan.Steps = []runconfig.Command{step}
 	if whole && t.before != "" {
@@ -371,9 +373,52 @@ func (t jsTool) plan(plan Plan, req Request, debug bool) (_ Plan, ok bool, _ err
 	return plan, true, nil
 }
 
+// realPaths follows symbolic links: the tools know files by their real path.
+func realPaths(files []string) []string {
+	out := make([]string, len(files))
+	for i, f := range files {
+		if real, err := filepath.EvalSymlinks(f); err == nil {
+			f = real
+		}
+		out[i] = f
+	}
+	return out
+}
+
+// withoutCoverage drops the script's own coverage options, which a run with
+// coverage replaces.
+func withoutCoverage(args []string) []string {
+	var out []string
+	for i := 0; i < len(args); i++ {
+		if !strings.HasPrefix(args[i], "--coverage") {
+			out = append(out, args[i])
+		} else if args[i] != "--coverage" && !strings.Contains(args[i], "=") {
+			i++ // its value
+		}
+	}
+	return out
+}
+
+// maxLabelFiles bounds the changed files the command line above the output names.
+const maxLabelFiles = 5
+
 // label is the command as someone would type it.
-func (t jsTool) label(req Request, files []string) string {
-	words := append([]string{t.name}, t.args...)
+func (t jsTool) label(req Request, files []string, cover bool) string {
+	args := slices.Clone(t.args)
+	if cover {
+		args = append(withoutCoverage(args), "--coverage")
+	}
+	more := 0
+	if len(req.Related) > 0 {
+		if t.name == "vitest" {
+			args = append([]string{"related", "--run"}, slices.DeleteFunc(args, func(a string) bool { return a == "run" || a == "--run" })...)
+		} else {
+			args = append(args, "--findRelatedTests")
+		}
+		files = req.Related[:min(len(req.Related), maxLabelFiles)]
+		more = len(req.Related) - len(files)
+	}
+	words := append([]string{t.name}, args...)
 	for _, f := range files {
 		if rel, err := filepath.Rel(t.cwd, f); err == nil {
 			f = filepath.ToSlash(rel)
@@ -389,6 +434,9 @@ func (t jsTool) label(req Request, files []string) string {
 	line := strings.Join(words, " ")
 	if len(req.Tests) > 1 {
 		line += fmt.Sprintf("  # %d tests", len(req.Tests))
+	}
+	if more > 0 {
+		line += fmt.Sprintf("  # and %d more files", more)
 	}
 	return line
 }
@@ -424,10 +472,27 @@ func jsToolPattern(tests, files []string) string {
 	return "^ ?(?:" + strings.Join(alternatives, "|") + ")$"
 }
 
-// jsProgramDir writes the programs in js/ to the user's cache directory, once
-// per content, and returns where they are: node needs them as files, and
-// nothing may be written into the project.
-func jsProgramDir() (string, error) {
+// Programs are the files the plans of jest, vitest and pytest run, and the
+// folder of this computer the plans name them in: a run in a container gets
+// copies.
+func Programs() (dir string, files map[string][]byte, err error) {
+	if dir, err = programDir(); err != nil {
+		return "", nil, err
+	}
+	files = map[string][]byte{}
+	return dir, files, fs.WalkDir(programs, ".", func(name string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() {
+			return err
+		}
+		files[path.Base(name)], err = programs.ReadFile(name)
+		return err
+	})
+}
+
+// programDir writes the programs in js/ and py/ to the user's cache directory,
+// once per content, and returns where they are: node and Python need them as
+// files, and nothing may be written into the project.
+func programDir() (string, error) {
 	cache, err := os.UserCacheDir()
 	if err != nil {
 		return "", err
@@ -436,20 +501,16 @@ func jsProgramDir() (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	entries, err := fs.ReadDir(jsPrograms, "js")
-	if err != nil {
-		return "", err
-	}
-	for _, e := range entries {
-		content, err := jsPrograms.ReadFile("js/" + e.Name())
+	return dir, fs.WalkDir(programs, ".", func(name string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() {
+			return err
+		}
+		content, err := programs.ReadFile(name)
 		if err != nil {
-			return "", err
+			return err
 		}
-		if err := writeIfChanged(filepath.Join(dir, e.Name()), content); err != nil {
-			return "", err
-		}
-	}
-	return dir, nil
+		return writeIfChanged(filepath.Join(dir, path.Base(name)), content)
+	})
 }
 
 // writeIfChanged replaces path in one step: a run may be reading it.

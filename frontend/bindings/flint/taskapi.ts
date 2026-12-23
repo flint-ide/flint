@@ -16,6 +16,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as agenttask$0 from "./internal/agenttask/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as risk$0 from "./internal/risk/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -189,6 +192,18 @@ export function RevertFile(id: string, path: string): $CancellablePromise<$model
 }
 
 /**
+ * ReviewOrder lists the files a task changed (those Changes lists) by where a
+ * person is needed, with the reason for each (internal/risk). It reads their
+ * texts, so it is asked only for a task whose changes are shown, and ends with
+ * ctx.
+ */
+export function ReviewOrder(id: string): $CancellablePromise<risk$0.File[]> {
+    return $Call.ByID(1826072911, id).then(($result: any) => {
+        return $$createType13($result);
+    });
+}
+
+/**
  * SetReviewed marks (reviewed true) or unmarks the given files of task id's
  * change list as reviewed by the user, and returns the task's changes as
  * Changes does. A mark records the file's content now. Only files the list
@@ -243,7 +258,7 @@ export function StartQueued(): $CancellablePromise<void> {
  */
 export function UpdateFromBase(id: string): $CancellablePromise<string[]> {
     return $Call.ByID(1406706837, id).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType14($result);
     });
 }
 
@@ -260,4 +275,6 @@ const $$createType8 = $Create.Array($$createType7);
 const $$createType9 = $models.RemoveResult.createFrom;
 const $$createType10 = $models.RemoveInfo.createFrom;
 const $$createType11 = $models.RevertResult.createFrom;
-const $$createType12 = $Create.Array($Create.Any);
+const $$createType12 = risk$0.File.createFrom;
+const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = $Create.Array($Create.Any);

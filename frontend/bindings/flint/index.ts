@@ -79,6 +79,7 @@ export {
     CacheView,
     ChatContext,
     ChatContextSnippet,
+    CodePosition,
     Collected,
     ComparedTask,
     CoverageSummary,

@@ -1,6 +1,7 @@
 package workflows
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 )
@@ -79,42 +80,72 @@ func (a *API) fitBuiltins(checkout string, steps []Step) (fit []Step, left strin
 	return fit, strings.Join(why, " ")
 }
 
-// withScripts fills in the script steps' commands of l, offered in dir with
+// withScripts fills in the commands of l's script steps and gates' servers, offered in dir with
 // the checkout checkout ("": dir is in no git repository), and how they run
 // (Listing.Sandbox).
 func (a *API) withScripts(dir, checkout string, l Listing) Listing {
 	l.Sandbox = a.sandboxState()
 	for wi, w := range l.Workflows {
 		for si, st := range w.Steps {
-			if st.Kind != string(KindScript) {
+			name := cmp.Or(st.Run, st.Server)
+			if name == "" {
 				continue
 			}
 			if checkout == "" {
 				l.Workflows[wi].Steps[si].CommandProblem = fmt.Sprintf("%s is not in a git repository", dir)
 				continue
 			}
-			l.Workflows[wi].Steps[si].Command, l.Workflows[wi].Steps[si].CommandProblem = a.scriptCommand(checkout, st.Run)
+			l.Workflows[wi].Steps[si].Command, l.Workflows[wi].Steps[si].CommandProblem = a.scriptCommand(checkout, name)
 		}
 	}
 	return l
 }
 
 // scriptLines says, for the confirmation of a start, what each script step
-// of c runs and whether the sandbox confines it; "" without script steps.
+// of c, and the server of a gate, runs and whether the sandbox confines it,
+// and what Flint checks itself at a gate; "" without any.
 func (a *API) scriptLines(c checkedRun) string {
+	return a.commandLines(c) + a.checkLines(c)
+}
+
+// checkLines says what Flint sends and runs itself at each gate of c.
+func (a *API) checkLines(c checkedRun) string {
+	var b strings.Builder
+	ctx, cancel := a.ctx(requestTimeout)
+	defer cancel()
+	for _, st := range c.steps {
+		for _, ch := range st.Checks {
+			if b.Len() == 0 {
+				b.WriteString("Flint itself makes these checks when the run waits for approval, outside the sandbox:\n")
+			}
+			p := a.engine.planCheck(ctx, st, ch, c.checkout, c.checkout)
+			line, _, _ := strings.Cut(p.text, "\n")
+			if ch.Kind == checkQuery {
+				line = oneLine(p.text)
+			}
+			if p.why != "" {
+				line = p.why + " (Flint asks you before it uses what the run adds)"
+			}
+			fmt.Fprintf(&b, "- %s: %s: %s\n", st.Title, ch.Name, cut(line, maxConsentLine))
+		}
+	}
+	return b.String()
+}
+
+func (a *API) commandLines(c checkedRun) string {
 	var b strings.Builder
 	for _, st := range c.steps {
-		if st.Kind != KindScript {
+		if st.runs() == "" {
 			continue
 		}
 		if b.Len() == 0 {
 			b.WriteString("Script steps run on the agent's code in the worktree (only the run configuration comes from your checkout):\n")
 		}
-		line, problem := a.scriptCommand(c.stepCheckout(st), st.Run)
+		line, problem := a.scriptCommand(c.stepCheckout(st), st.runs())
 		if problem != "" {
 			line = "cannot be resolved: " + problem
 		}
-		fmt.Fprintf(&b, "- %s: run configuration %q: %s\n", st.Title, st.Run, line)
+		fmt.Fprintf(&b, "- %s: run configuration %q: %s\n", st.Title, st.runs(), line)
 	}
 	if b.Len() == 0 {
 		if c.left != "" {

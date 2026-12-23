@@ -1,4 +1,5 @@
 // Renders quick-open matches; the ranking itself runs in Go (internal/fuzzy).
+import { joinPath } from './paths'
 
 export interface FileMatch {
   path: string
@@ -13,7 +14,7 @@ export interface FileMatch {
 /** Absolute path of a quick-open match. */
 export function matchPath(m: FileMatch, fallbackRoot: string): string {
   const rel = m.offset ? Array.from(m.path).slice(m.offset).join('') : m.path
-  return `${m.root || fallbackRoot}/${rel}`
+  return joinPath(m.root || fallbackRoot, rel)
 }
 
 /** Wraps matched characters in <b>…</b>, escaping everything else. */

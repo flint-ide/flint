@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"flint/internal/proctree"
 	"flint/internal/shellenv"
 )
 
@@ -116,6 +117,7 @@ func runVersion(ctx context.Context, path string, args []string) (string, error)
 	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, args...)
+	proctree.NoWindow(cmd)
 	// Never the project folder (Flint may have been started by `flint .` inside
 	// one): version managers read per-directory files (.tool-versions,
 	// rust-toolchain.toml, .nvmrc) and an untrusted repository must not choose

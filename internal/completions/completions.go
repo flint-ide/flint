@@ -1,6 +1,7 @@
 // Package completions asks a code model for the text at the cursor
-// (fill-in-the-middle: the code before and after it): Ollama's /api/generate
-// with a suffix, or an OpenAI-compatible /v1/completions endpoint. Plain http
+// (fill-in-the-middle: the code before and after it) or for the next edit
+// around it (predict.go): Ollama's /api/generate or an OpenAI-compatible
+// /v1/completions endpoint. Plain http
 // is allowed only to this machine; anything else needs https, and what goes
 // to a remote endpoint has its credentials redacted first.
 package completions
@@ -159,76 +160,75 @@ func (c *Client) Complete(ctx context.Context, cfg Config, apiKey string, r Requ
 	if !IsLocal(cfg.Endpoint) {
 		r = Request{Path: r.Path, Prefix: redact.Secrets(r.Prefix), Suffix: redact.Secrets(r.Suffix)}
 	}
-	req, err := buildRequest(ctx, cfg, apiKey, r)
-	if err != nil {
-		return "", err
-	}
-	resp, err := c.HTTP.Do(req)
-	if err != nil {
-		return "", transportError(ctx, cfg, err)
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
-	if err != nil {
-		return "", transportError(ctx, cfg, err)
-	}
-	if len(body) > maxResponseBytes {
-		return "", fmt.Errorf("the response of %s is too large", cfg.Endpoint)
-	}
-	return parseResponse(cfg, resp.StatusCode, body)
-}
-
-func buildRequest(ctx context.Context, cfg Config, apiKey string, r Request) (*http.Request, error) {
-	base := strings.TrimRight(cfg.Endpoint, "/")
-	var target string
-	var payload any
+	payload := map[string]any{"model": cfg.Model, "prompt": r.Prefix, "stream": false}
 	switch cfg.Provider {
 	case Ollama:
-		target = base + "/api/generate"
 		suffix := r.Suffix
 		if suffix == "" {
 			// Ollama fills in the middle only with a suffix; without one a
 			// coder model's template falls back to chat.
 			suffix = "\n"
 		}
-		payload = map[string]any{
-			"model":  cfg.Model,
-			"prompt": r.Prefix,
-			"suffix": suffix,
-			"stream": false,
-			"options": map[string]any{
-				"num_predict": cfg.MaxTokens,
-				"temperature": temperature,
-			},
-		}
+		payload["suffix"] = suffix
+		payload["options"] = map[string]any{"num_predict": cfg.MaxTokens, "temperature": temperature}
 	case OpenAI:
-		if strings.HasSuffix(base, "/v1") {
-			target = base + "/completions"
-		} else {
-			target = base + "/v1/completions"
-		}
-		payload = map[string]any{
-			"model":       cfg.Model,
-			"prompt":      r.Prefix,
-			"suffix":      r.Suffix,
-			"max_tokens":  cfg.MaxTokens,
-			"temperature": temperature,
-			"stream":      false,
-		}
+		payload["suffix"] = r.Suffix
+		payload["max_tokens"] = cfg.MaxTokens
+		payload["temperature"] = temperature
 	}
+	a, err := c.post(ctx, cfg, apiKey, payload)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimRight(a.text, " \t\r\n"), nil
+}
+
+// answer is the model's text; truncated when it hit the token limit.
+type answer struct {
+	text      string
+	truncated bool
+}
+
+// post sends payload to the provider's completion endpoint and reads its
+// answer.
+func (c *Client) post(ctx context.Context, cfg Config, apiKey string, payload map[string]any) (answer, error) {
 	data, err := json.Marshal(payload)
 	if err != nil {
-		return nil, err
+		return answer{}, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(data))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target(cfg), bytes.NewReader(data))
 	if err != nil {
-		return nil, err
+		return answer{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 	}
-	return req, nil
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return answer{}, transportError(ctx, cfg, err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	if err != nil {
+		return answer{}, transportError(ctx, cfg, err)
+	}
+	if len(body) > maxResponseBytes {
+		return answer{}, fmt.Errorf("the response of %s is too large", cfg.Endpoint)
+	}
+	return parseResponse(cfg, resp.StatusCode, body)
+}
+
+// target is the URL of the provider's completion endpoint.
+func target(cfg Config) string {
+	base := strings.TrimRight(cfg.Endpoint, "/")
+	switch {
+	case cfg.Provider == Ollama:
+		return base + "/api/generate"
+	case strings.HasSuffix(base, "/v1"):
+		return base + "/completions"
+	}
+	return base + "/v1/completions"
 }
 
 func transportError(ctx context.Context, cfg Config, err error) error {
@@ -252,16 +252,18 @@ func isTimeout(err error) bool {
 
 // response covers both providers' answers and errors.
 type response struct {
-	Response string `json:"response"` // Ollama
-	Choices  []struct {
-		Text string `json:"text"`
+	Response   string `json:"response"`    // Ollama
+	DoneReason string `json:"done_reason"` // Ollama: "length" at the token limit
+	Choices    []struct {
+		Text         string `json:"text"`
+		FinishReason string `json:"finish_reason"`
 	} `json:"choices"` // OpenAI
 	Error json.RawMessage `json:"error"` // a string (Ollama) or {"message": …} (OpenAI)
 }
 
 const maxErrorShown = 300
 
-func parseResponse(cfg Config, status int, body []byte) (string, error) {
+func parseResponse(cfg Config, status int, body []byte) (answer, error) {
 	var r response
 	jsonErr := json.Unmarshal(body, &r)
 	if status < 200 || status > 299 {
@@ -270,24 +272,23 @@ func parseResponse(cfg Config, status int, body []byte) (string, error) {
 			msg = http.StatusText(status)
 		}
 		if cfg.Provider == Ollama && status == http.StatusNotFound && strings.Contains(msg, "not found") {
-			return "", fmt.Errorf("model %s not found: run ollama pull %s", cfg.Model, cfg.Model)
+			return answer{}, fmt.Errorf("model %s not found: run ollama pull %s", cfg.Model, cfg.Model)
 		}
-		return "", fmt.Errorf("%s answered %d: %s", cfg.Endpoint, status, shorten(redact.String(msg)))
+		return answer{}, fmt.Errorf("%s answered %d: %s", cfg.Endpoint, status, shorten(redact.String(msg)))
 	}
 	if jsonErr != nil {
-		return "", fmt.Errorf("invalid response from %s", cfg.Endpoint)
+		return answer{}, fmt.Errorf("invalid response from %s", cfg.Endpoint)
 	}
 	if msg := errorMessage(r.Error); msg != "" {
-		return "", fmt.Errorf("%s: %s", cfg.Endpoint, shorten(redact.String(msg)))
+		return answer{}, fmt.Errorf("%s: %s", cfg.Endpoint, shorten(redact.String(msg)))
 	}
-	text := r.Response
-	if cfg.Provider == OpenAI {
-		if len(r.Choices) == 0 {
-			return "", nil
-		}
-		text = r.Choices[0].Text
+	if cfg.Provider == Ollama {
+		return answer{r.Response, r.DoneReason == "length"}, nil
 	}
-	return strings.TrimRight(text, " \t\r\n"), nil
+	if len(r.Choices) == 0 {
+		return answer{}, nil
+	}
+	return answer{r.Choices[0].Text, r.Choices[0].FinishReason == "length"}, nil
 }
 
 func errorMessage(raw json.RawMessage) string {

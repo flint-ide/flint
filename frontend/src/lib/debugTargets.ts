@@ -4,6 +4,7 @@
 // addresses of its own machine and folder, so a breakpoint of one never leaks
 // into the other. Pure, so it is testable with node:test.
 import { isRemoteUri, toAddress, type RemoteAddress } from './remoteUri'
+import { isAbsolute } from './paths'
 
 /** Where a debug session runs: nothing for this computer, else the machine and folder. */
 export interface DebugTarget {
@@ -12,7 +13,7 @@ export interface DebugTarget {
 
 /** An absolute local path on any OS: POSIX, a Windows drive path or a UNC path. Remote addresses are handled before this is asked. */
 function isLocalAbsolute(path: string): boolean {
-  return !path.includes('\0') && (path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\'))
+  return !path.includes('\0') && isAbsolute(path)
 }
 
 /** The breakpoints of a session: a local one gets the local paths, a remote one only the addresses of its machine and folder. */

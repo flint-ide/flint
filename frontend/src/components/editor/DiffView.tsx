@@ -15,10 +15,14 @@ import { ThreadLayout, setThreadAnchors, threadDecorations } from '../../lib/prT
 import { findingThreads, type PlacedFinding } from '../../lib/agentReview'
 import { cancelReview, reviewChanges, useAgentReview } from '../../store/agentReview'
 import { coverageGutter } from '../../lib/coverageGutter'
-import { changedCoverage, type ChangedCoverage } from '../../lib/coverage'
-import { coverChangedPackages, isGoFile, testUncoveredWithAgent } from '../../store/coverage'
+import { CHANGED_TESTS, changedCoverage, coverageLang, type ChangedCoverage } from '../../lib/coverage'
+import { coverChanges, testUncoveredWithAgent } from '../../store/coverage'
+import { placesToLook } from '../../lib/riskOrder'
+import { useTasks } from '../../store/agentTasks'
+import { Dropdown } from '../ui/Dropdown'
 import { modifierName } from '../../lib/platform'
 import { FindingCard } from '../review/FindingCard'
+import { relativeTo } from '../../lib/paths'
 
 const COLLAPSE = { margin: 3, minSize: 6 }
 const NO_FINDINGS: PlacedFinding[] = []
@@ -46,10 +50,11 @@ export function DiffView({ tab }: { tab: DiffTab }) {
   // Fixed revisions never change: only a working-tree side follows saves, and only a
   // HEAD base follows commits (a commit diff must not refetch on every git event).
   const working = !tab.rev
+  const lang = coverageLang(tab.path)
   const headBase = !tab.baseRev
   const headVersion = useGit((s) => (headBase ? headVersionOf(s, tab.repoRoot) : 0))
   const openFile = useEditor((s) => s.openFile)
-  const rel = tab.path.startsWith(tab.repoRoot) ? tab.path.slice(tab.repoRoot.length + 1) : tab.path
+  const rel = relativeTo(tab.repoRoot, tab.path) ?? tab.path
 
   // Review findings: only where the Commit panel's view applies (HEAD vs working tree).
   const reviewable = working && headBase
@@ -137,6 +142,17 @@ export function DiffView({ tab }: { tab: DiffTab }) {
 
   useRevealFinding(tab.path, layout, sides)
 
+  // Of an agent task's diff: the blocks the order of its files says to look at, the most pressing first.
+  const order = useTasks((s) => {
+    const task = working && s.tasks.find((t) => t.worktree === tab.repoRoot && s.changes[t.id]?.mergeBase === tab.baseRev)
+    return task ? s.orders[task.id] : undefined
+  })
+  const places = useMemo(() => (Array.isArray(order) && sides ? placesToLook(order, rel, sides.hunks) : []), [order, sides, rel])
+  const showLine = (line: number) => {
+    const view = layout.views[1]
+    if (view) scrollToLine(view, line)
+  }
+
   const showEditors = !!sides && !sides.note
   const detached = placement.detached.map((id) => byId.get(id)).filter((f): f is PlacedFinding => !!f)
   const anchorsByKey = new Map(placement.anchors.map((a) => [a.key, a]))
@@ -148,8 +164,19 @@ export function DiffView({ tab }: { tab: DiffTab }) {
         <span className="truncate" title={tab.path}>{rel}</span>
         <span className="muted">{tab.label ?? (tab.rev ? tab.rev.slice(0, 7) : 'Working tree')}</span>
         <span className="fui-grow" />
+        {places.length > 0 && (
+          <Dropdown
+            align="end"
+            items={places.map((p) => ({ key: String(p.line), label: p.text, onSelect: () => showLine(p.line) }))}
+            trigger={(props) => (
+              <Button variant="ghost" size="sm" title="Changed blocks a person should look at, the most pressing first" {...props}>
+                {places.length === 1 ? '1 place' : `${places.length} places`} to look at
+              </Button>
+            )}
+          />
+        )}
         {coverage && coverage.total > 0 && (
-          <span className="muted" title="Changed lines with statements that the last test run with coverage ran">
+          <span className="muted" title="Changed lines with code that the last test run with coverage ran">
             {coverage.covered} of {coverage.total} changed lines tested
           </span>
         )}
@@ -163,8 +190,8 @@ export function DiffView({ tab }: { tab: DiffTab }) {
             ✦ Add tests
           </Button>
         )}
-        {working && isGoFile(tab.path) && (
-          <Button variant="ghost" size="sm" onClick={() => void coverChangedPackages(tab.repoRoot, tab.baseRev)} title="Run the tests of every changed Go package with coverage">
+        {working && lang && (
+          <Button variant="ghost" size="sm" onClick={() => void coverChanges(tab.repoRoot, tab.baseRev, tab.path)} title={CHANGED_TESTS[lang]}>
             Coverage
           </Button>
         )}
@@ -216,9 +243,13 @@ function useRevealFinding(path: string, layout: ThreadLayout, sides: Sides | nul
     const view = layout.views[1]
     if (!reveal || reveal.path !== path || reveal.token === done.current || !view) return
     done.current = reveal.token
-    const line = view.state.doc.line(Math.min(Math.max(reveal.line, 1), view.state.doc.lines))
-    view.dispatch({ effects: EditorView.scrollIntoView(line.from, { y: 'center' }) })
+    scrollToLine(view, reveal.line)
   }, [reveal, path, layout, sides])
+}
+
+function scrollToLine(view: EditorView, n: number): void {
+  const line = view.state.doc.line(Math.min(Math.max(n, 1), view.state.doc.lines))
+  view.dispatch({ effects: EditorView.scrollIntoView(line.from, { y: 'center' }) })
 }
 
 function normalize(text: string): string {

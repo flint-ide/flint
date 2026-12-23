@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"flint/internal/db"
+	"flint/internal/feature"
 	"flint/internal/feature/featuretest"
 	"flint/internal/mcptools"
 )
@@ -56,7 +58,7 @@ func TestSQLToolIsOptIn(t *testing.T) {
 
 // The tool runs a query for real on a SQLite file, the engine that needs no server.
 func TestSQLToolRuns(t *testing.T) {
-	api, _, m := newToolAPI(t)
+	api, h, m := newToolAPI(t)
 	path := filepath.Join(t.TempDir(), "app.db")
 	if err := os.WriteFile(path, nil, 0o600); err != nil { // an empty file is an empty database
 		t.Fatal(err)
@@ -87,6 +89,22 @@ func TestSQLToolRuns(t *testing.T) {
 	}
 	if out, err := p.Run(context.Background()); err == nil {
 		t.Errorf("a write went through: %q", out)
+	}
+	// A workflow's gate reads under the same rules (Instance.ReadSQL).
+	if _, err := api.readSQL(context.Background(), "read", "SELECT * FROM t"); err == nil || !strings.Contains(err.Error(), "switched off") {
+		t.Errorf("with the switch off: %v", err)
+	}
+	s := h.Settings()
+	s.MCPServer.Actions.SQL = true
+	h.SetSettings(s)
+	res, err := api.readSQL(context.Background(), "read", "SELECT * FROM t;\n")
+	if want := (feature.SQLResult{Columns: []string{"a", "b"}, Rows: [][]string{{"1", "x"}, {"2", "NULL"}}}); err != nil || !reflect.DeepEqual(res, want) {
+		t.Errorf("read %+v, %v", res, err)
+	}
+	for name, sql := range map[string]string{"write": "SELECT 1", "none": "SELECT 1", "read": "DELETE FROM t"} {
+		if res, err := api.readSQL(context.Background(), name, sql); err == nil {
+			t.Errorf("%s on %s gave %+v", sql, name, res)
+		}
 	}
 }
 

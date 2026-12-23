@@ -312,12 +312,15 @@ An agent chat in Flint can also look things up by itself. Flint runs a small [MC
 | `get_diagnostics` | The errors and warnings the language servers report, for the chat's folder, a subfolder or a file. Only files a language server has checked are included: usually the open files and, for Go, their packages. | On |
 | `get_editor_state` | The files open in the editor (and which have unsaved changes), the active file, and your selection with its text, or the cursor position. Ask about "this function" and the agent can see which one. | On |
 | `get_test_results` | The last test run in Flint: totals, and each failed test with its location and output. | On |
+| `query_code` | Where a symbol is declared, used or implemented, who calls a function and what it calls, or the symbols of a file or the folder. The language server answers, so it is more exact than a text search. | On, where a language server can answer |
+| `find_call_path` | The [chains of calls](editor-and-navigation.md#language-servers) that lead from one function to another. | On, where a language server can answer |
 | `get_project` | The [Flint projects](projects.md) (folders of work items) Flint knows whose folder is trusted, and their items: id, title, status, priority, agent, repositories, the items each waits for and whether it is ready, and text. Asked by the agent of a project's item, its project comes first, in full, with that item marked. | On with the Projects feature |
 | `get_terminal_output` | The recent output your terminals and run consoles printed while they were in the chat's folder (dev servers, builds), as plain text without colors. | Off |
 
 These tools only read. Claude Code shows them as `mcp__flint__…`.
 
-- Diagnostics, editor state and test results show only the state of the chat's own folder. With the default approval policy ("Read and search the folder" on) Claude Code runs them without asking, so the agent can look at what you are looking at without a prompt each time.
+- Diagnostics, editor state, test results and answers about code show only the state of the chat's own folder. With the default approval policy ("Read and search the folder" on) Claude Code runs them without asking, so the agent can look at what you are looking at without a prompt each time.
+- A language server can run a project's code and works outside the [sandbox](#the-sandbox-for-agent-tasks). So the code tools don't answer about a folder in Restricted Mode, about one a sandboxed agent wrote, or to a sandboxed agent; those search the files themselves. For Go and TypeScript Flint starts the server when an agent asks; any other server must already run, which it does once you open a file of that language.
 - `get_project` shows every trusted project Flint knows to any chat, not only one that belongs to the folder the chat works in, so it isn't one of the read tools that run without asking: like Flint's other tools outside that list, Claude Code asks before each call, unless you chose "Do everything". Projects whose folder is in Restricted Mode are left out. It has no switch under Agent Context; it goes with the Projects feature (Settings ▸ Extensions ▸ **Built-in**). See [What agents can see](projects.md#what-agents-can-see). Adding items is a separate tool that acts, below.
 - An agent that a project's **Delegate** starts doesn't need to call it first: its first message already starts with the project's context (its `PROJECT.md`, its item, what the item depends on and what else is in progress). See [Project context](projects.md#project-context-what-every-agent-knows).
 - Terminal output can show anything you saw, such as a token printed in a terminal. It is off until you turn it on, and then the agent asks before each call, even with "Read and search" on. This keeps Flint's rule that nothing goes to an AI provider without you seeing it.
@@ -449,11 +452,34 @@ The panel lists the tasks of every repository open in the window, newest first. 
 The actions:
 
 - **Open** shows the task's folder and its chat (a new chat if you closed it).
-- **Show diff** lists the changed files; click one for a side-by-side diff against the point where the branch started.
+- **Show diff** lists the changed files, first [those a person should look at](#what-to-look-at-first); click one for a side-by-side diff against the point where the branch started.
 - **✦ Ask agent** (failed tasks) puts the error into the task's chat draft, so you can add a hint and send it.
 - **Merge** merges the branch into its base, in the checkout where the base is checked out. Flint refuses while the task or that checkout has uncommitted changes, or while the agent is working. When the merge would conflict, nothing is changed: Flint offers to merge the base into the task's branch instead (always with a merge commit) and let an agent resolve the conflicts there, in a terminal (as **Resolve with claude** does); then merge again.
 - **Create PR** pushes the task's branch (whatever the worktree has checked out at the moment) and creates a pull request into its base on GitHub (with your [GitHub account](git-and-github.md#signing-in); a branch pushed to your fork becomes `you:branch`), titled with the task's first line and described by its text. Flint asks first, because it publishes the branch. **PR ↗** opens it afterwards.
 - **✕** removes the task: it stops the task's chats, closes its folder and deletes the worktree. Uncommitted work, new files, ignored files such as `.env` or build output, and a branch with commits its base doesn't have are deleted only if you confirm; otherwise the branch is kept.
+
+### What to look at first
+
+The files under **Show diff** are ordered by where you are needed. Each section shows its count, and the reasons stand under a file's row:
+
+| Section | What is in it |
+|---|---|
+| **Not run by tests** | Changed lines that no test ran, or that ran only in part. |
+| **Changed API** | An exported declaration that changed or is gone (Go, JavaScript, TypeScript, Python), or a file that describes an API, such as `*.proto`. |
+| **Sensitive** | CI and builds, dependencies and lockfiles, what tools and agents run or read (`CLAUDE.md`, `.vscode`, Git hooks), authentication and permissions, cryptography, data migrations. Also a test that was removed or skipped, and a file that became executable. |
+| **Large changes** | 400 changed lines or more, or a file too large for Flint to check. |
+| **Other changes** | No rule marks them. |
+| **Mechanical** | Pure renames, formatting, and code that was generated before this change too. Folded at first. |
+
+Files outside the task's expected paths, or outside its agent's scope, stay above all of these.
+
+- **By risk** at the top switches to **By file**, the plain file order, and back. Flint remembers your choice.
+- **Tests not measured** means Flint doesn't know which lines the tests ran: coverage counts only for exactly the code you see. Click it to run the tests of what changed [with coverage](run-debug-test.md#test-coverage).
+- In the diff of a file, **2 places to look at** lists the marked blocks. Choose one to go there.
+
+The rules are fixed; no model is asked. They say where to start, not that the rest is fine: "tests ran this line" doesn't say that a test checks it. To add paths of your own or take some out, use **Sensitive paths** in Settings ▸ Agents ▸ Agent tasks ([`sensitivePaths`](../reference/settings.md#agenttasks)).
+
+On the command line, `flint task diff` prints the same order and `flint task coverage` runs the tests.
 
 ### Compare agents
 

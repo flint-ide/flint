@@ -17,6 +17,7 @@ import (
 	as "flint/internal/agentsession"
 	"flint/internal/agentsession/acpdriver"
 	"flint/internal/cli/clisock"
+	"flint/internal/codenav/codenavtest"
 	"flint/internal/extensions/sandbox"
 	"flint/internal/settings"
 )
@@ -28,6 +29,7 @@ func TestMain(m *testing.M) {
 	if len(os.Args) == 2 && os.Args[1] == "--remote-stdio" {
 		clisock.Main() // the bridge ssh starts, in the remote workspace tests (remote_e2e_test.go); exits
 	}
+	codenavtest.MaybeRun()   // a fake gopls (api_code_test.go); exits
 	if codetest.MaybeRun() { // a fake language server or debug adapter (remote_code_e2e_test.go)
 		os.Exit(0)
 	}

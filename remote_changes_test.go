@@ -21,7 +21,8 @@ func TestRemoteTopicMapsAFixedListOfEvents(t *testing.T) {
 		{eventTasksChanged, nil, remoteproto.Changed{Tasks: true}, true},
 		{eventChatQuestions, nil, remoteproto.Changed{Questions: true}, true},
 		{eventChatOpened, []any{ChatOpened{}}, remoteproto.Changed{Chats: true}, true},
-		{eventAgentEvent, []any{as.Event{SessionID: "c1", Seq: 4}}, remoteproto.Changed{ChatSeqs: map[string]uint64{"c1": 4}}, true},
+		{eventAgentEvent, []any{as.Event{SessionID: "c1", Seq: 4, Kind: as.KindTurnEnd}}, remoteproto.Changed{ChatSeqs: map[string]uint64{"c1": 4}}, true},
+		{eventAgentEvent, []any{as.Event{SessionID: "c1", Seq: 4}}, remoteproto.Changed{}, false}, // only a number: nothing to fetch
 		{eventAgentEvent, []any{as.Event{SessionID: "", Seq: 4}}, remoteproto.Changed{}, false},
 		{eventAgentEvent, []any{"not an event"}, remoteproto.Changed{}, false},
 		{eventAgentEvent, nil, remoteproto.Changed{}, false},

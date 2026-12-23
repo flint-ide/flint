@@ -6,7 +6,7 @@ import (
 )
 
 func TestRootOf(t *testing.T) {
-	roots := []string{"/w/api", "/w/web"}
+	roots := natives("/w/api", "/w/web")
 	cases := map[string]string{
 		"/w/api":            "/w/api",
 		"/w/api/main.go":    "/w/api",
@@ -15,6 +15,7 @@ func TestRootOf(t *testing.T) {
 		"/elsewhere":        "",
 	}
 	for path, want := range cases {
+		path, want := native(path), native(want)
 		got, ok := RootOf(roots, path)
 		if got != want || ok != (want != "") {
 			t.Errorf("RootOf(%q) = %q, %v; want %q", path, got, ok, want)
@@ -23,14 +24,14 @@ func TestRootOf(t *testing.T) {
 }
 
 func TestCheckNewRoot(t *testing.T) {
-	roots := []string{"/w/api", "/w/web"}
+	roots := natives("/w/api", "/w/web")
 	for _, bad := range []string{"/w/api", "/w/api/", "/w/api/internal", "/w", "/", "relative"} {
-		if CheckNewRoot(roots, bad) == nil {
+		if CheckNewRoot(roots, native(bad)) == nil {
 			t.Errorf("CheckNewRoot(%q) accepted", bad)
 		}
 	}
 	for _, good := range []string{"/w/apix", "/other/api"} {
-		if err := CheckNewRoot(roots, good); err != nil {
+		if err := CheckNewRoot(roots, native(good)); err != nil {
 			t.Errorf("CheckNewRoot(%q): %v", good, err)
 		}
 	}

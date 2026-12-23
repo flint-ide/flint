@@ -312,6 +312,16 @@ func TestLatestCancelsThePreviousRequestOfAnEditor(t *testing.T) {
 	}
 }
 
+// remoteClient reaches srv as https://example.com (a name in httptest's
+// certificate), an endpoint that is not on this machine.
+func remoteClient(srv *httptest.Server) *Client {
+	transport := srv.Client().Transport.(*http.Transport).Clone()
+	transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
+	}
+	return &Client{HTTP: &http.Client{Transport: transport}}
+}
+
 func TestRedactsForRemoteEndpoints(t *testing.T) {
 	var got map[string]any
 	var calls atomic.Int32
@@ -321,12 +331,7 @@ func TestRedactsForRemoteEndpoints(t *testing.T) {
 		_, _ = io.WriteString(w, `{"choices":[{"text":"x"}]}`)
 	}))
 	defer srv.Close()
-	// example.com is in httptest's certificate; dial the test server for it.
-	transport := srv.Client().Transport.(*http.Transport).Clone()
-	transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
-	}
-	c := &Client{HTTP: &http.Client{Transport: transport}}
+	c := remoteClient(srv)
 	secret := "token = ghp_abcdefghijklmnopqrstuvwxyz0123"
 	cfg := Config{Provider: OpenAI, Endpoint: "https://example.com", Model: "m", MaxTokens: 8}
 	if _, err := c.Complete(context.Background(), cfg, "", Request{Prefix: secret, Suffix: secret}); err != nil {

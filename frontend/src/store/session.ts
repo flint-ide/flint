@@ -6,7 +6,7 @@ import { sessionSaver } from '../lib/sessionSave'
 import * as Diagnostics from '../../bindings/flint/diagnosticsapi'
 import { tabKind } from '../lib/contributions'
 import { tabKeyOf, webviewTabId } from '../features/extensions/webviewEvents'
-import { diffTabId, fileTabId, historyTabId, remoteFileTabId, revisionDiffTabId, scratchTabId, useEditor, viewFor, type Tab } from './editor'
+import { diffTabId, fileTabId, historyTabId, isPeeked, remoteFileTabId, revisionDiffTabId, scratchTabId, useEditor, viewFor, type Tab } from './editor'
 import { addressName, remoteUri } from '../lib/remoteUri'
 import { recentOutput, terminalTabId, TerminalBackend, useTerminal } from './terminal'
 import { chatTabId, useAgentChat } from './agentChat'
@@ -18,6 +18,7 @@ import { restoreMode } from '../lib/backgroundTerminals'
 import { isRemoteTermId, restoreRemoteTab } from '../lib/machines'
 import { configuredMachineIds } from './machines'
 import { liveTerminalIds, noteUnclaimedTerminals } from './backgroundTerminals'
+import { basename } from '../lib/paths'
 
 // What was open in a project (tabs, terminals, agent chats) is saved per project
 // so a restart comes back as it was left. Terminals reopen as new shells in their
@@ -58,7 +59,8 @@ async function capture(root: string): Promise<Fit> {
 
 async function captureAll(root: string): Promise<Snapshot> {
   const roots = root ? (workspaceRoots[0] === root ? workspaceRoots : [root]) : []
-  const { tabs, activeId } = useEditor.getState()
+  const { tabs: all, activeId, hidden } = useEditor.getState()
+  const tabs = all.filter((t) => !isPeeked(hidden, t))
   const saved: (SavedTab | null)[] = await Promise.all(tabs.map((t) => captureTab(t, roots)))
   const kept = tabs.flatMap((t, i) => (saved[i] ? [{ id: t.id, tab: saved[i]! }] : []))
   const { selected } = useRun.getState()
@@ -99,7 +101,8 @@ async function captureTab(t: Tab, roots: string[]): Promise<SavedTab | null> {
       return inWorkspace(t.path) ? { kind: 'history', path: t.path } : null
     case 'terminal': {
       const term = useTerminal.getState().tabs.find((x) => x.id === t.termId)
-      if (!term || (!roots.includes(term.project ?? '') && !inWorkspace(term.cwd))) return null
+      // A shell in a container is not reopened as one of this computer.
+      if (!term || term.container || (!roots.includes(term.project ?? '') && !inWorkspace(term.cwd))) return null
       const live = term.exitCode === null
       const cwd = live ? await TerminalBackend.Cwd(t.termId).catch(() => '') : ''
       // Only while a command runs: at the prompt there is no agent to come back to.
@@ -178,7 +181,7 @@ async function apply(root: string, snap: Snapshot, roots: string[]): Promise<voi
           kind: 'file',
           path: t.path,
           openedIn: root,
-          title: t.path.split('/').pop() ?? t.path,
+          title: basename(t.path),
           dirty: false,
           reveal: t.line ? { line: t.line, from: t.col ?? 0, to: t.col ?? 0, nonce: 0, quiet: true } : undefined,
         })
@@ -211,7 +214,7 @@ async function apply(root: string, snap: Snapshot, roots: string[]): Promise<voi
         break
       }
       case 'history':
-        editor.addTab({ id: historyTabId(t.path), kind: 'history', path: t.path, title: `History: ${t.path.split('/').pop() ?? t.path}`, dirty: false })
+        editor.addTab({ id: historyTabId(t.path), kind: 'history', path: t.path, title: `History: ${basename(t.path)}`, dirty: false })
         ids.push(historyTabId(t.path))
         break
       case 'terminal': {

@@ -10,6 +10,7 @@ import { FileIcon } from './icons/FileIcon'
 import { formatKeys } from '../lib/commands'
 import { useListCursor } from '../lib/useListCursor'
 import { PaletteSearch } from './ui/PaletteSearch'
+import { folderName } from '../lib/paths'
 
 const tildify = (p: string) => p.replace(/^\/Users\/[^/]+/, '~')
 
@@ -94,7 +95,7 @@ export function RecentProjects() {
             <div key="add" className={`quick-item${i === cursor ? ' selected' : ''}`} onMouseMove={() => hover(i)} onClick={() => void addProject()}>
               <FileIcon name="folder" isDir />
               <span className="file-name">Add Folder to Workspace…</span>
-              <span className="muted path-hint">open it next to {root?.split('/').pop()}</span>
+              <span className="muted path-hint">open it next to {root && folderName(root)}</span>
               <Kbd>{formatKeys('Mod+Shift+O')}</Kbd>
             </div>
           ) : path === null ? (
@@ -112,8 +113,8 @@ export function RecentProjects() {
               onClick={(e) => void choose(path, e)}
               title={path}
             >
-              <FileIcon name={path.split('/').pop() ?? path} isDir />
-              <span className="file-name">{path.split('/').pop()}</span>
+              <FileIcon name={folderName(path)} isDir />
+              <span className="file-name">{folderName(path)}</span>
               <span className="muted path-hint">{tildify(path)}</span>
               {path === root && <Badge size="sm">open</Badge>}
               {path !== root && roots.includes(path) && <Badge size="sm">in workspace</Badge>}

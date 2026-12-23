@@ -135,7 +135,11 @@ func (g *GitAPI) HeadFile(path string) (git.Revision, error) {
 // Commit commits the given repo-relative paths and returns the new short hash.
 func (g *GitAPI) Commit(dir, message string, paths []string, amend bool) (string, error) {
 	return with(g, dir, gitRemoteTimeout, func(ctx context.Context, r *git.Repo) (string, error) {
-		return r.Commit(ctx, message, paths, amend) // hooks may run for a while
+		short, err := r.Commit(ctx, message, paths, amend) // hooks may run for a while
+		if err == nil {
+			g.app.committed(ctx, r, short)
+		}
+		return short, err
 	})
 }
 
@@ -148,7 +152,10 @@ func (g *GitAPI) LastCommitMessage(dir string) (string, error) {
 
 // Rollback discards local changes of repo-relative paths.
 func (g *GitAPI) Rollback(dir string, paths []string) error {
-	return do(g, dir, gitTimeout, func(ctx context.Context, r *git.Repo) error { return r.Rollback(ctx, paths) })
+	return do(g, dir, gitTimeout, func(ctx context.Context, r *git.Repo) error {
+		defer g.app.features.FileWrites(fileWrites("rollback", absPaths(r.Root, paths))...)()
+		return r.Rollback(ctx, paths)
+	})
 }
 
 // Branches lists local and remote branches.

@@ -24,6 +24,10 @@ type serverSpec struct {
 	// code, a tool the folder names, or fetches what the folder names);
 	// "" runs it anywhere.
 	Trust string
+	// Settings answer the server's workspace/configuration requests, by
+	// section: what the server must be told before it offers a feature Flint
+	// shows (inlay hints are off by default in gopls and vtsls).
+	Settings map[string]any
 }
 
 // ext builds an Extensions map from one languageId and its extensions.
@@ -46,7 +50,10 @@ func merge(maps ...map[string]string) map[string]string {
 }
 
 var specs = []serverSpec{
-	{Language: "go", Label: "Go", Extensions: ext("go", ".go"), Candidates: [][]string{{"gopls"}}, Install: "go install golang.org/x/tools/gopls@latest"},
+	{
+		Language: "go", Label: "Go", Extensions: ext("go", ".go"), Candidates: [][]string{{"gopls"}}, Install: "go install golang.org/x/tools/gopls@latest",
+		Settings: goSettings,
+	},
 	{
 		Language: "typescript", Label: "TypeScript and JavaScript",
 		Extensions: merge(
@@ -54,6 +61,7 @@ var specs = []serverSpec{
 			ext("javascript", ".js", ".mjs", ".cjs"), ext("javascriptreact", ".jsx")),
 		Candidates: [][]string{{"vtsls", "--stdio"}, {"typescript-language-server", "--stdio"}},
 		Install:    "npm i -g @vtsls/language-server   (or typescript-language-server typescript)",
+		Settings:   map[string]any{"typescript": tsSettings, "javascript": tsSettings},
 	},
 	{
 		Language: "python", Label: "Python", Extensions: ext("python", ".py", ".pyi"),
@@ -66,6 +74,38 @@ var specs = []serverSpec{
 		Install: "rustup component add rust-analyzer",
 		Trust:   "rust-analyzer runs the folder's build scripts and proc macros",
 	},
+}
+
+// goSettings turn on what gopls has but leaves off.
+var goSettings = map[string]any{"gopls": map[string]any{
+	"semanticTokens": true, // on by default only in newer versions
+	"hints": map[string]any{
+		"assignVariableTypes":    true,
+		"compositeLiteralFields": true,
+		"constantValues":         true,
+		"functionTypeParameters": true,
+		"parameterNames":         true,
+		"rangeVariableTypes":     true,
+	},
+}}
+
+// tsSettings are vtsls's hints, in VS Code's setting names; the other server
+// takes the same choices as tslsPreferences.
+var tsSettings = map[string]any{"inlayHints": map[string]any{
+	"parameterNames":          map[string]any{"enabled": "literals"},
+	"parameterTypes":          map[string]any{"enabled": true},
+	"variableTypes":           map[string]any{"enabled": true},
+	"functionLikeReturnTypes": map[string]any{"enabled": true},
+	"enumMemberValues":        map[string]any{"enabled": true},
+}}
+
+// tslsPreferences are typescript-language-server's, sent in initialize.
+var tslsPreferences = map[string]any{
+	"includeInlayParameterNameHints":          "literals",
+	"includeInlayFunctionParameterTypeHints":  true,
+	"includeInlayVariableTypeHints":           true,
+	"includeInlayFunctionLikeReturnTypeHints": true,
+	"includeInlayEnumMemberValueHints":        true,
 }
 
 // builtinByExt indexes specs by file extension. A test checks that no

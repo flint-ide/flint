@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 
+	"flint/internal/proctree"
 	"flint/internal/ripgrep"
 )
 
@@ -35,6 +36,7 @@ func ListFiles(ctx context.Context, root string) ([]string, error) {
 
 func listWithRipgrep(ctx context.Context, rg, root string) ([]string, error) {
 	cmd := exec.CommandContext(ctx, rg, "--files", "--hidden", "--glob", "!.git")
+	proctree.NoWindow(cmd)
 	cmd.Dir = root
 	out, err := cmd.StdoutPipe()
 	if err != nil {

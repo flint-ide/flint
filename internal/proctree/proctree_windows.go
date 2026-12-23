@@ -16,9 +16,12 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Isolate keeps a child of the GUI build from opening a console window.
-// There is no process group to create.
-func Isolate(cmd *exec.Cmd) {
+// Isolate is NoWindow: there is no process group to create.
+func Isolate(cmd *exec.Cmd) { NoWindow(cmd) }
+
+// NoWindow keeps cmd (not started yet) from opening a console window, which a
+// console program started by the GUI build otherwise does.
+func NoWindow(cmd *exec.Cmd) {
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}

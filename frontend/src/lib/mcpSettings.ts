@@ -8,6 +8,8 @@ export interface McpTools {
   editor: boolean
   terminals: boolean
   tests: boolean
+  /** query_code and find_call_path: questions to the language servers */
+  code: boolean
 }
 
 export type McpToolKey = keyof McpTools
@@ -54,7 +56,7 @@ export const TEST_WAIT_SECONDS = { min: 10, max: 540 }
 /** Mirrors Go's defaultMCPServer. */
 export const DEFAULT_MCP_SERVER: McpServerSettings = Object.freeze({
   enabled: true,
-  tools: Object.freeze({ diagnostics: true, editor: true, terminals: false, tests: true }),
+  tools: Object.freeze({ diagnostics: true, editor: true, terminals: false, tests: true, code: true }),
   actions: Object.freeze({ tests: false, run: false, http: false, sql: false, projects: false, workflows: false, delegate: false }),
   terminalLines: 200,
   testWaitSeconds: 120,
@@ -82,6 +84,7 @@ export function coerceMcpServer(v: unknown): McpServerSettings {
       editor: bool(t.editor, d.tools.editor),
       terminals: bool(t.terminals, d.tools.terminals),
       tests: bool(t.tests, d.tools.tests),
+      code: bool(t.code, d.tools.code),
     },
     // Only a literal true switches an acting tool on.
     actions: { tests: a.tests === true, run: a.run === true, http: a.http === true, sql: a.sql === true, projects: a.projects === true, workflows: a.workflows === true, delegate: a.delegate === true },

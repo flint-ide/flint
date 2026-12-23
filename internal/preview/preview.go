@@ -6,6 +6,10 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/gif" // the formats GivenImage measures
+	_ "image/jpeg"
+	_ "image/png"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -61,7 +65,7 @@ type Image struct {
 	DataURL string `json:"dataUrl"` // empty when TooLarge
 	Mime    string `json:"mime"`
 	Size    int64  `json:"size"`
-	// TooLarge: over MaxImageBytes, not sent.
+	// TooLarge: over MaxImageBytes, or too many pixels (GivenImage), not sent.
 	TooLarge bool `json:"tooLarge"`
 }
 
@@ -143,7 +147,54 @@ func readImage(real, mime string) (Image, error) {
 			img.Mime = sniffed
 		}
 	}
-	img.DataURL = "data:" + img.Mime + ";base64," + base64.StdEncoding.EncodeToString(data)
+	img.DataURL = dataURL(img.Mime, data)
+	return img, nil
+}
+
+func dataURL(mime string, data []byte) string {
+	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)
+}
+
+// maxPixels bounds the picture GivenImage hands out: a small file can hold
+// one that takes gigabytes to draw.
+const maxPixels = 50_000_000
+
+// measured reports whether GivenImage knows the size of the picture before
+// anything draws it.
+func measured(path string) bool {
+	switch imageTypes[strings.ToLower(filepath.Ext(path))] {
+	case "image/png", "image/jpeg", "image/gif":
+		return true
+	}
+	return false
+}
+
+// GivenImage is data, the content of a file called name that an agent or a
+// script made, for an <img>, which runs no script of an SVG and loads nothing
+// it names. Unlike a file the user opened it is shown without their asking,
+// so a PNG, JPEG or GIF must be one, of at most maxPixels.
+func GivenImage(name string, data []byte) (Image, error) {
+	mime, err := imageMime(name)
+	if err != nil {
+		return Image{}, err
+	}
+	img := Image{Mime: mime, Size: int64(len(data))}
+	if img.Size > MaxImageBytes {
+		img.TooLarge = true
+		return img, nil
+	}
+	if measured(name) {
+		c, format, err := image.DecodeConfig(bytes.NewReader(data))
+		if err != nil {
+			return Image{}, fmt.Errorf("%s holds no image", filepath.Base(name))
+		}
+		if int64(c.Width)*int64(c.Height) > maxPixels {
+			img.TooLarge = true
+			return img, nil
+		}
+		img.Mime = "image/" + format
+	}
+	img.DataURL = dataURL(img.Mime, data)
 	return img, nil
 }
 

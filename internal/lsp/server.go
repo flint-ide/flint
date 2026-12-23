@@ -23,32 +23,132 @@ type server struct {
 	cmd      *exec.Cmd
 	conn     *conn
 	out      *outbox // ordered, non-blocking document notifications
-	onDiag   func(path string, diags []Diagnostic)
+	hooks    serverHooks
 	// initOptions go into initialize (see initializationOptions).
 	initOptions map[string]any
-	// onApplyEdit receives a workspace/applyEdit the server sends outside a
-	// code action (see collectEdits); nil refuses it.
-	onApplyEdit func(raw json.RawMessage) error
 
 	// caps are the server's capabilities from initialize, by name.
 	caps map[string]json.RawMessage
 
 	stateMu sync.Mutex
+	// registered are the capabilities the server added later, by the id it
+	// can take each back with.
+	registered map[string]registration
 	// rawDiags are the published diagnostics as the server sent them, by
 	// path: code actions must get them back unchanged (code, data).
 	rawDiags map[string][]rawDiagnostic
 	// collecting, while a code action's command runs, receives the edits the
 	// server asks Flint to apply.
 	collecting *[]json.RawMessage
+	lens       *lensRun // nil when no message is expected (see message)
 
 	stderrMu sync.Mutex
 	stderr   bytes.Buffer // last bytes of stderr, for error messages
+
+	// program is what was started: cmd is docker's for one in a container.
+	program string
+	// place is where it runs when not on this computer; stopThere ends it
+	// there (nil on this computer).
+	place     *Place
+	stopThere func()
+	stopOnce  sync.Once
+	goneThere chan struct{} // closed when stopThere returned
+	// note is said about a server that is ready ("" for nothing).
+	note string
 }
 
-// startServer spawns argv in root and performs the initialize handshake.
-func startServer(ctx context.Context, language, root string, argv []string, onDiag func(string, []Diagnostic), onApplyEdit func(json.RawMessage) error) (*server, error) {
-	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Dir = root
+// serverHooks are what a server reports on its own; nil ones are not told.
+type serverHooks struct {
+	diagnostics func(path string, diags []Diagnostic)
+	// applyEdit receives a workspace/applyEdit the server sends outside a
+	// code action (see collectEdits); nil refuses it.
+	applyEdit func(raw json.RawMessage) error
+	// refresh says that answers of a kind (KindInlayHints, …) are out of date.
+	refresh func(kind string)
+	// message says how the command of a code lens went (see lensRun).
+	message func(Message)
+}
+
+// Message is what a server says about a command that went on after its
+// request.
+type Message struct {
+	// Title is the code lens that started it.
+	Title string `json:"title"`
+	Text  string `json:"text"`
+	Error bool   `json:"error"`
+}
+
+const maxMessageText = 500
+
+// lensRun is the last code lens whose command ran, until the server has said
+// how it went. Without one its messages are dropped: servers use them for
+// news of their own too.
+type lensRun struct {
+	title string
+	// answered is set once the request is over; a message before that is kept
+	// in said, as the request's own error may say it better.
+	answered bool
+	said     *Message
+}
+
+// startLens expects the messages about a code lens whose command runs now.
+// The returned function ends its request: it returns what the server said so
+// far and whether it is still expected to say something.
+func (s *server) startLens(title string) (finish func(done bool) (said *Message, running bool)) {
+	run := &lensRun{title: title}
+	s.stateMu.Lock()
+	s.lens = run
+	s.stateMu.Unlock()
+	return func(done bool) (*Message, bool) {
+		s.stateMu.Lock()
+		defer s.stateMu.Unlock()
+		run.answered = true
+		if s.lens == run && (done || run.said != nil) {
+			s.lens = nil
+		}
+		return run.said, s.lens == run
+	}
+}
+
+// message handles window/showMessage.
+func (s *server) message(params json.RawMessage) {
+	var p struct {
+		Type    int    `json:"type"` // 1 error, 2 warning, 3 info, 4 log
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(params, &p) != nil || p.Message == "" || p.Type > 3 {
+		return
+	}
+	s.stateMu.Lock()
+	run := s.lens
+	if run == nil {
+		s.stateMu.Unlock()
+		return
+	}
+	msg := Message{Title: run.title, Text: clip(p.Message, maxMessageText), Error: p.Type == 1}
+	if !run.answered {
+		run.said = &msg
+		s.stateMu.Unlock()
+		return
+	}
+	s.lens = nil
+	s.stateMu.Unlock()
+	if s.hooks.message != nil {
+		s.hooks.message(msg)
+	}
+}
+
+// startServer spawns argv in root, on this computer or in place, and performs
+// the initialize handshake.
+func startServer(ctx context.Context, language, root string, argv []string, place *Place, hooks serverHooks) (*server, error) {
+	var cmd *exec.Cmd
+	var stopThere func()
+	if place != nil {
+		cmd, stopThere = place.Command(argv)
+	} else {
+		cmd = exec.Command(argv[0], argv[1:]...)
+		cmd.Dir = root
+	}
 	cmd.Env = os.Environ()
 	proctree.Isolate(cmd)       // kill helper processes with it
 	cmd.WaitDelay = time.Second // a helper holding stderr must not keep Wait (and the pipes) open
@@ -60,16 +160,22 @@ func startServer(ctx context.Context, language, root string, argv []string, onDi
 	if err != nil {
 		return nil, err
 	}
-	initOptions, err := initializationOptions(argv[0])
-	if err != nil {
-		return nil, err
+	var initOptions map[string]any
+	if place == nil { // they name files next to the server's program
+		if initOptions, err = initializationOptions(argv[0]); err != nil {
+			return nil, err
+		}
 	}
-	s := &server{language: language, root: root, cmd: cmd, onDiag: onDiag, onApplyEdit: onApplyEdit, initOptions: initOptions, rawDiags: map[string][]rawDiagnostic{}}
+	s := &server{
+		place: place, stopThere: stopThere, goneThere: make(chan struct{}), program: argv[0],
+		language: language, root: root, cmd: cmd, hooks: hooks, initOptions: initOptions,
+		rawDiags: map[string][]rawDiagnostic{}, registered: map[string]registration{},
+	}
 	cmd.Stderr = (*tailWriter)(s)
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("couldn't start the language server %s (%w). Check that it is installed and runs from a terminal, then reopen the file", argv[0], err)
 	}
-	s.conn = newConn(stdout, stdin, s.handle)
+	s.conn = newConn(stdout, stdin, s.handle, place)
 	go func() { _ = cmd.Wait() }()
 
 	ctx, cancel := context.WithTimeout(ctx, initTimeout)
@@ -84,8 +190,12 @@ func startServer(ctx context.Context, language, root string, argv []string, onDi
 
 func (s *server) initialize(ctx context.Context) error {
 	rootURI := PathToURI(s.root)
+	var pid any = os.Getpid()
+	if s.place != nil {
+		pid = nil // a server ends when it finds no such process
+	}
 	params := map[string]any{
-		"processId":  os.Getpid(),
+		"processId":  pid,
 		"clientInfo": map[string]any{"name": "flint"},
 		"rootUri":    rootURI,
 		"workspaceFolders": []map[string]any{
@@ -135,6 +245,21 @@ func (s *server) initialize(ctx context.Context) error {
 					"dataSupport":        true,
 					"resolveSupport":     map[string]any{"properties": []string{"edit", "command"}},
 				},
+				"inlayHint": map[string]any{
+					"dynamicRegistration": true,
+					"resolveSupport":      map[string]any{"properties": []string{"tooltip", "label.tooltip"}},
+				},
+				"callHierarchy": map[string]any{"dynamicRegistration": true},
+				"codeLens":      map[string]any{"dynamicRegistration": true},
+				"semanticTokens": map[string]any{
+					"dynamicRegistration":  true,
+					"requests":             map[string]any{"range": true, "full": map[string]any{"delta": true}},
+					"tokenTypes":           announcedTokenTypes,
+					"tokenModifiers":       []string{},
+					"formats":              []string{"relative"},
+					"augmentsSyntaxTokens": true,
+					"serverCancelSupport":  true,
+				},
 			},
 			"workspace": map[string]any{
 				"workspaceFolders": true,
@@ -144,7 +269,10 @@ func (s *server) initialize(ctx context.Context) error {
 				// send file creations, renames or deletions.
 				"workspaceEdit":  map[string]any{"documentChanges": true},
 				"symbol":         map[string]any{},
-				"executeCommand": map[string]any{},
+				"executeCommand": map[string]any{"dynamicRegistration": true},
+				"codeLens":       map[string]any{"refreshSupport": true},
+				"inlayHint":      map[string]any{"refreshSupport": true},
+				"semanticTokens": map[string]any{"refreshSupport": true},
 			},
 			"window": map[string]any{"workDoneProgress": false},
 		},
@@ -173,8 +301,8 @@ func (s *server) handle(method string, params json.RawMessage) (any, error) {
 				if p.Diagnostics == nil {
 					p.Diagnostics = []Diagnostic{}
 				}
-				if s.onDiag != nil {
-					s.onDiag(path, p.Diagnostics)
+				if s.hooks.diagnostics != nil {
+					s.hooks.diagnostics(path, p.Diagnostics)
 				}
 			}
 		}
@@ -193,26 +321,49 @@ func (s *server) handle(method string, params json.RawMessage) (any, error) {
 			return map[string]any{"applied": true}, nil
 		}
 		s.stateMu.Unlock()
-		if s.onApplyEdit == nil {
+		if s.hooks.applyEdit == nil {
 			return map[string]any{"applied": false, "failureReason": "not supported"}, nil
 		}
-		if err := s.onApplyEdit(p.Edit); err != nil {
+		if err := s.hooks.applyEdit(p.Edit); err != nil {
 			return map[string]any{"applied": false, "failureReason": err.Error()}, nil
 		}
 		return map[string]any{"applied": true}, nil
 	case "workspace/configuration":
-		// One null per requested item: "use your defaults".
 		var p struct {
-			Items []json.RawMessage `json:"items"`
+			Items []struct {
+				Section string `json:"section"`
+			} `json:"items"`
 		}
 		_ = json.Unmarshal(params, &p)
-		return make([]any, len(p.Items)), nil
+		spec, _ := specFor(s.language)
+		out := make([]any, len(p.Items))
+		for i, item := range p.Items {
+			out[i] = settingsSection(spec.Settings, item.Section)
+		}
+		return out, nil
 	case "workspace/workspaceFolders":
 		return []map[string]any{{"uri": PathToURI(s.root), "name": filepath.Base(s.root)}}, nil
-	case "client/registerCapability", "client/unregisterCapability",
-		"window/workDoneProgress/create", "window/showMessageRequest":
+	case "client/registerCapability":
+		s.register(params)
 		return nil, nil
-	case "window/logMessage", "window/showMessage", "$/progress", "telemetry/event", "$/logTrace":
+	case "client/unregisterCapability":
+		s.unregister(params)
+		return nil, nil
+	case "workspace/inlayHint/refresh":
+		s.refresh(KindInlayHints)
+		return nil, nil
+	case "workspace/codeLens/refresh":
+		s.refresh(KindCodeLens)
+		return nil, nil
+	case "workspace/semanticTokens/refresh":
+		s.refresh(KindSemanticTokens)
+		return nil, nil
+	case "window/workDoneProgress/create", "window/showMessageRequest":
+		return nil, nil
+	case "window/showMessage":
+		s.message(params)
+		return nil, nil
+	case "window/logMessage", "$/progress", "telemetry/event", "$/logTrace":
 		return nil, nil
 	}
 	return nil, fmt.Errorf("method not supported: %s", method)
@@ -253,6 +404,22 @@ func (s *server) keepDiagnostics(path string, params json.RawMessage) {
 	}
 }
 
+// published are the problems the server last reported, by path.
+func (s *server) published() map[string][]Diagnostic {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	out := make(map[string][]Diagnostic, len(s.rawDiags))
+	for path, kept := range s.rawDiags {
+		for _, k := range kept {
+			var d Diagnostic
+			if json.Unmarshal(k.raw, &d) == nil {
+				out[path] = append(out[path], d)
+			}
+		}
+	}
+	return out
+}
+
 // diagnosticsIn returns the server's own diagnostics of path that touch rng.
 func (s *server) diagnosticsIn(path string, rng Range) []json.RawMessage {
 	s.stateMu.Lock()
@@ -285,24 +452,6 @@ func (s *server) collectEdits() func() []json.RawMessage {
 	}
 }
 
-// capability returns the server's capability by name (nil when absent).
-func (s *server) capability(name string) json.RawMessage { return s.caps[name] }
-
-// can reports whether the server announced a capability (true or options).
-func (s *server) can(name string) bool {
-	raw := s.caps[name]
-	return len(raw) > 0 && string(raw) != "null" && string(raw) != "false"
-}
-
-// canSub reports whether a capability's options turn on a boolean field.
-func (s *server) canSub(name, field string) bool {
-	var opts map[string]json.RawMessage
-	if json.Unmarshal(s.caps[name], &opts) != nil {
-		return false
-	}
-	return string(opts[field]) == "true"
-}
-
 func (s *server) alive() bool {
 	select {
 	case <-s.conn.done:
@@ -321,9 +470,17 @@ func (s *server) shutdown() {
 		_ = s.conn.Notify("exit", nil)
 	}
 	s.kill()
+	if s.stopThere != nil {
+		<-s.goneThere
+	}
 }
 
 func (s *server) kill() {
+	if s.stopThere != nil {
+		s.stopOnce.Do(func() {
+			go func() { defer close(s.goneThere); s.stopThere() }() // callers may hold the manager's lock
+		})
+	}
 	if s.cmd.Process != nil {
 		_ = proctree.Kill(s.cmd.Process)
 	}

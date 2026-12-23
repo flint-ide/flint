@@ -1,5 +1,5 @@
 import type { DropdownItem } from '../ui/Dropdown'
-import { dirname, type TreeEntry } from '../../lib/fileTree'
+import type { TreeEntry } from '../../lib/fileTree'
 import { rootOf } from '../../lib/workspaceRoots'
 import { attachPathsToAgent } from '../../lib/agentContext'
 import { copyPaths, findInFolder, removeFromWorkspace, revealInFinder, trashEntries, type NewKind } from '../../store/fileOps'
@@ -13,13 +13,15 @@ import { coverTestsInFile } from '../../store/coverage'
 import { profileTestsInFile } from '../../store/profile'
 import { debugFile, debugTestsInFile } from '../../store/debug'
 import { testLang } from '../../lib/testFiles'
+import { coverableTests } from '../../lib/coverage'
 import { extensionDebuggerFor, extensionTestRunnerFor } from '../../lib/extensionTools'
 import { builtinDebugger, canDebugFile, DEBUGGER_LABELS } from '../../lib/debugFiles'
 import { formatKeys } from '../../lib/commands'
-import { fileManagerName } from '../../lib/platform'
+import { fileManagerName, trashName } from '../../lib/platform'
 import { fileMenuFor, useContributions } from '../../lib/contributions'
 import { showToast } from '../../store/dialog'
 import { errorMessage } from '../../api/backend'
+import { basename, dirname, joinPath } from '../../lib/paths'
 
 export interface MenuActions {
   /** Starts inline creation of a file or folder in dir. */
@@ -43,8 +45,8 @@ export function fileTreeMenu(roots: string[], targets: TreeEntry[], actions: Men
   const root = rootOf(roots, folder) ?? roots[0]
   const changeGroups = changesUnder(paths)
   const changes = changeGroups.flatMap((g) => g.files)
-  const changedGroup = single && !single.isDir ? changeGroups.find((g) => g.files.some((f) => `${g.root}/${f.path}` === single.path)) : undefined
-  const changedFile = changedGroup?.files.find((f) => `${changedGroup.root}/${f.path}` === single?.path)
+  const changedGroup = single && !single.isDir ? changeGroups.find((g) => g.files.some((f) => joinPath(g.root, f.path) === single.path)) : undefined
+  const changedFile = changedGroup?.files.find((f) => joinPath(changedGroup.root, f.path) === single?.path)
 
   const items: DropdownItem[] = [
     { label: 'New File…', onSelect: () => actions.startCreate(folder, 'file') },
@@ -54,7 +56,7 @@ export function fileTreeMenu(roots: string[], targets: TreeEntry[], actions: Men
   if (!isRoot) {
     items.push(
       { label: 'Rename…', kbd: 'F2', disabled: !single, onSelect: () => single && actions.startRename(single.path) },
-      { label: 'Move to Trash', kbd: formatKeys('Mod+Backspace'), danger: true, onSelect: () => void trashEntries(paths.filter((p) => !roots.includes(p))) },
+      { label: `Move to ${trashName()}`, kbd: formatKeys('Mod+Backspace'), danger: true, onSelect: () => void trashEntries(paths.filter((p) => !roots.includes(p))) },
       { type: 'separator' },
     )
   }
@@ -66,8 +68,8 @@ export function fileTreeMenu(roots: string[], targets: TreeEntry[], actions: Men
   if (single) {
     items.push(
       { label: `Reveal in ${fileManagerName()}`, onSelect: () => void revealInFinder(single.path) },
-      { label: 'Open in Terminal', hint: shortName(folder), onSelect: () => void useTerminal.getState().create(folder, { project: root }) },
-      { label: 'Find in Folder…', hint: shortName(folder), onSelect: () => findInFolder(folder) },
+      { label: 'Open in Terminal', hint: basename(folder), onSelect: () => void useTerminal.getState().create(folder, { project: root }) },
+      { label: 'Find in Folder…', hint: basename(folder), onSelect: () => findInFolder(folder) },
       { type: 'separator' },
     )
   }
@@ -80,9 +82,12 @@ export function fileTreeMenu(roots: string[], targets: TreeEntry[], actions: Men
     items.push({ type: 'separator' }, { label: 'Run Tests', hint: single!.name, onSelect: () => void runTestsInFile(single!.path) })
     items.push({ label: 'Debug Tests', hint: single!.name, onSelect: () => void debugTestsInFile(single!.path) })
     if (lang === 'go') {
-      items.push({ label: 'Run Tests with Coverage', hint: single!.name, onSelect: () => void coverTestsInFile(single!.path) })
       items.push({ label: 'Profile Tests', hint: single!.name, onSelect: () => void profileTestsInFile(single!.path) })
     }
+  }
+  if (single && !single.isDir && coverableTests(single.path)) {
+    if (!lang) items.push({ type: 'separator' })
+    items.push({ label: 'Run Tests with Coverage', hint: single.name, onSelect: () => void coverTestsInFile(single.path) })
   }
   // Debuggers and test runners extensions add for the file's language.
   const runner = single && !single.isDir && extensionTestFile(single.path) ? extensionTestRunnerFor(single.path) : undefined
@@ -99,7 +104,7 @@ export function fileTreeMenu(roots: string[], targets: TreeEntry[], actions: Men
   if (changes.length > 0) {
     const gitRoot = changedGroup?.root ?? useGit.getState().root ?? root
     if (changedFile && changedFile.kind !== 'conflicted') {
-      const base = changedFile.origPath ? `${gitRoot}/${changedFile.origPath}` : single!.path
+      const base = changedFile.origPath ? joinPath(gitRoot, changedFile.origPath) : single!.path
       items.push({ label: 'Show Diff', onSelect: () => useEditor.getState().openDiff(gitRoot, single!.path, base) })
     }
     items.push({
@@ -123,4 +128,3 @@ function inRepo(root: string): boolean {
   return git.folder === root ? git.isRepo : root in git.counts
 }
 
-const shortName = (path: string) => path.slice(path.lastIndexOf('/') + 1)

@@ -3,7 +3,7 @@ package settings
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
+	"runtime"
 	"strings"
 	"unicode"
 )
@@ -39,7 +39,15 @@ func CheckDebug(d Debug) error {
 // CheckToolPath accepts a program as a bare name (looked up on PATH), an
 // absolute path or a path under ~/ — never one relative to the project,
 // which would run the project's file, nor one that reads as an option.
-func CheckToolPath(p string) error {
+func CheckToolPath(p string) error { return checkToolPath(runtime.GOOS, p) }
+
+func checkToolPath(goos, p string) error {
+	// "tools\x.exe" and "C:x.exe" (in the drive's current folder) are relative
+	// paths on Windows, and a name like any other elsewhere.
+	separators, abs := "/", strings.HasPrefix(p, "/")
+	if goos == "windows" {
+		separators, abs = `/\:`, !abs && absolutePath(p) // "/x" is on the current drive
+	}
 	switch {
 	case p == "":
 		return nil
@@ -49,7 +57,7 @@ func CheckToolPath(p string) error {
 		return fmt.Errorf("invalid path %q", p)
 	case strings.HasPrefix(p, "-"):
 		return fmt.Errorf("path %q may not start with -", p)
-	case strings.ContainsRune(p, '/') && !filepath.IsAbs(p) && !strings.HasPrefix(p, "~/"):
+	case strings.ContainsAny(p, separators) && !abs && !strings.HasPrefix(p, "~/"):
 		return errors.New("must be a name on your PATH, an absolute path or a path under ~/")
 	}
 	return nil

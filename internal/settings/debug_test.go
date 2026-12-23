@@ -42,3 +42,29 @@ func TestDebugSettingsLoadForgivinglySaveStrictly(t *testing.T) {
 		t.Error("Validate accepted an option as the interpreter")
 	}
 }
+
+func TestCheckToolPathPerSystem(t *testing.T) {
+	tests := []struct {
+		goos, path string
+		ok         bool
+	}{
+		{"linux", "/usr/bin/node", true},
+		{"linux", "tools/node", false},
+		{"linux", "C:/tools/node", false},
+		{"windows", `C:\Program Files\nodejs\node.exe`, true},
+		{"windows", "C:/tools/node.exe", true},
+		{"windows", `\\srv\tools\node.exe`, true},
+		{"windows", "node", true},
+		{"windows", "~/tools/node.exe", true},
+		{"windows", `tools\node.exe`, false},
+		{"windows", `.\node.exe`, false},
+		{"windows", `\node.exe`, false},
+		{"windows", "/node.exe", false},
+		{"windows", "C:node.exe", false},
+	}
+	for _, tt := range tests {
+		if err := checkToolPath(tt.goos, tt.path); (err == nil) != tt.ok {
+			t.Errorf("checkToolPath(%s, %q) = %v, want ok %v", tt.goos, tt.path, err, tt.ok)
+		}
+	}
+}

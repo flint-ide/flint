@@ -3,6 +3,7 @@ package search
 import (
 	"errors"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -134,7 +135,11 @@ func TestRipgrepArgs(t *testing.T) {
 
 func exitErr(t *testing.T, code int) error {
 	t.Helper()
-	err := exec.Command("sh", "-c", "exit "+string(rune('0'+code))).Run()
+	shell, flag := "sh", "-c"
+	if runtime.GOOS == "windows" {
+		shell, flag = "cmd", "/c"
+	}
+	err := exec.Command(shell, flag, "exit "+string(rune('0'+code))).Run()
 	var ee *exec.ExitError
 	if !errors.As(err, &ee) {
 		t.Fatalf("expected ExitError, got %v", err)
@@ -184,6 +189,19 @@ func TestRipgrepArgsDashGlob(t *testing.T) {
 	for i, a := range args {
 		if a == "--files" || a == "-x" {
 			t.Errorf("a glob stands alone at %d: %q", i, args)
+		}
+	}
+}
+
+func TestMatchPath(t *testing.T) {
+	for _, tt := range [][3]string{
+		{"linux", "./src/a.go", "src/a.go"},
+		{"linux", `./src/a\b.go`, `src/a\b.go`},
+		{"windows", `.\src\a.go`, "src/a.go"},
+		{"windows", `./src\a.go`, "src/a.go"},
+	} {
+		if got := matchPath(tt[0], tt[1]); got != tt[2] {
+			t.Errorf("matchPath(%s, %q) = %q, want %q", tt[0], tt[1], got, tt[2])
 		}
 	}
 }

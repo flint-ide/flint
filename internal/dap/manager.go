@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"flint/internal/proctree"
 )
 
 // ErrNoSession is returned for requests to a session that ended or never started.
@@ -143,7 +145,9 @@ func FindDelve() (string, error) {
 		return p, nil
 	}
 	dirs := []string{os.Getenv("GOBIN")}
-	if out, err := exec.Command("go", "env", "GOBIN", "GOPATH").Output(); err == nil {
+	goEnv := exec.Command("go", "env", "GOBIN", "GOPATH")
+	proctree.NoWindow(goEnv)
+	if out, err := goEnv.Output(); err == nil {
 		lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 		dirs = append(dirs, lines[0])
 		if len(lines) > 1 {

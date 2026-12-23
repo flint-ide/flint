@@ -2,13 +2,9 @@
 // The text never carries more than the tool's title; Go redacts secrets from
 // every notification again before it reaches the OS (api_alerts.go).
 import type { PermissionRequest } from './agentReducer'
+import { folderName } from './paths'
 
 const MAX_BODY = 140
-
-const folderName = (p: string) => {
-  const trimmed = p.replace(/\/+$/, '')
-  return trimmed.slice(trimmed.lastIndexOf('/') + 1)
-}
 
 /** Title and body of the notification for one permission request. */
 export function approvalNotice(agent: string, cwd: string, req: PermissionRequest): { title: string; body: string } {

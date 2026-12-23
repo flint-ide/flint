@@ -352,6 +352,7 @@ func (a *App) promptChat(id, text string, attachments []as.Attachment, fromWeb b
 		a.tasks.Prompted(id)
 		a.orch.Prompted(id)
 	}
+	a.notePrompt(id, text)
 	err := a.agents.Prompt(id, text, attachments)
 	if err != nil && charged {
 		a.orchGrants.refundTurn(id)

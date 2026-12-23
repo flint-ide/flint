@@ -110,9 +110,11 @@ type App struct {
 	stopSessionsOnQuit atomic.Bool
 	runs               *runner.Manager // run configurations and test runs
 	runEvents          *runEvents
-	debugs             *dap.Manager // debug sessions (dlv dap)
+	containerPrograms  containerPrograms // dev_containers.go
+	debugs             *dap.Manager      // debug sessions (dlv dap)
 	debugEvents        *debugEvents
 	profiles           *profiles // temporary profiles and recordings in progress
+	coverage           coverageReports
 	lsp                *lsp.Manager
 	agents             sessions.Agents
 	// agentMgr is the in-process manager behind agents, for what only it can
@@ -131,6 +133,7 @@ type App struct {
 	sessions      *restore.Store
 	usage         *usage.Store // agent usage per day (usage_state.go)
 	usageChats    usageChats
+	chatPrompts   sync.Map         // chat id to the message its next turn answers (chat_events.go)
 	usageAnnounce sync.WaitGroup   // usageSettled runs, for tests to wait for
 	chatSandboxes chatSandboxes    // the confined chats' views (agents_sandbox.go)
 	reopened      reopenedChats    // the conversations resumeChat reopened, one at a time each (chat_open.go)
@@ -248,7 +251,8 @@ func NewApp() (*App, error) {
 	a.debugEvents = newDebugEvents(a)
 	a.debugs = dap.NewManager(a.debugEvents)
 	a.lsp = lsp.NewManager()
-	a.lsp.Trusted = a.runTrusted // not a confined agent's worktree
+	a.lsp.Trusted = a.runTrusted  // not a confined agent's worktree
+	a.lsp.Place = a.languagePlace // the dev container
 	a.lsp.Config = func(language string) lsp.ServerConfig { return a.currentSettings().ServerConfig(language) }
 	git.Untrusted = a.gitUntrusted
 	git.Guard = a.gitGuard // a confined agent's worktree (agents_sandbox.go)

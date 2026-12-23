@@ -7,7 +7,7 @@
 import { createStore } from '../lib/store'
 import * as TaskAPI from '../../bindings/flint/taskapi'
 import { EventsOn } from '../wails/runtime'
-import { git, main } from '../wails/models'
+import { git, main, risk } from '../wails/models'
 import { errorMessage } from '../api/backend'
 import {
   failurePrompt,
@@ -36,6 +36,8 @@ import { useEditor } from './editor'
 import { chatTabId, setTaskFolderOpener, useAgentChat } from './agentChat'
 import { resolveConflictsWithAgent } from './agent'
 import { activeRoot } from './activeRoot'
+import { useCoverage } from './coverage'
+import { joinPath } from '../lib/paths'
 
 export type TaskChanges = main.TaskChanges
 export type TaskComparison = main.TaskComparison
@@ -59,6 +61,10 @@ interface TasksState {
   tasks: TaskView[]
   /** What each task changed since its base, once loaded. */
   changes: Record<string, TaskChanges>
+  /** The order to review an expanded task's files in (lib/riskOrder), or why there is none. */
+  orders: Record<string, risk.File[] | string>
+  /** The change lists follow that order; false: plain file order. Remembered. */
+  byRisk: boolean
   /** Per task: the other live tasks that changed some of the same files (file level, a hint of a conflict). */
   overlaps: Record<string, TaskOverlap>
   /** Tasks whose changed files are listed in the panel. */
@@ -70,9 +76,21 @@ interface TasksState {
   compare: CompareState | null
 }
 
+const BY_RISK_KEY = 'flint.tasks.byRisk'
+
+function storedByRisk(): boolean {
+  try {
+    return localStorage.getItem(BY_RISK_KEY) !== 'false'
+  } catch {
+    return true
+  }
+}
+
 export const useTasks = createStore<TasksState>(() => ({
   tasks: [],
   changes: {},
+  orders: {},
+  byRisk: storedByRisk(),
   overlaps: {},
   expanded: {},
   busy: {},
@@ -86,7 +104,7 @@ export async function loadTasks(): Promise<void> {
   const roots = useWorkspace.getState().roots
   try {
     const tasks = mergeTaskLists([((await TaskAPI.ListAll(roots)) ?? []) as TaskView[]])
-    useTasks.setState((s) => ({ tasks, changes: pruneChanges(s.changes, tasks), error: null }))
+    useTasks.setState((s) => ({ tasks, changes: pruneChanges(s.changes, tasks), orders: pruneChanges(s.orders, tasks), error: null }))
   } catch (err) {
     useTasks.setState({ error: errorMessage(err) })
   }
@@ -100,12 +118,41 @@ export async function loadChanges(ids?: string[]): Promise<void> {
       try {
         const stat = await TaskAPI.Changes(t.id)
         useTasks.setState((s) => ({ changes: { ...s.changes, [t.id]: stat } }))
+        if (useTasks.getState().expanded[t.id]) void loadOrder(t.id)
       } catch {
         // A worktree removed meanwhile: the next list shows it as stale.
       }
     }),
   )
   await loadOverlaps()
+}
+
+const orderRequests = new Map<string, ReturnType<typeof TaskAPI.ReviewOrder>>()
+
+/** Re-reads the order to review a task's files in; a newer request takes the place of one still running. */
+async function loadOrder(id: string): Promise<void> {
+  void orderRequests.get(id)?.cancel()
+  const request = TaskAPI.ReviewOrder(id)
+  orderRequests.set(id, request)
+  let order: risk.File[] | string
+  try {
+    order = (await request) ?? []
+  } catch (err) {
+    order = errorMessage(err)
+  }
+  if (orderRequests.get(id) !== request) return
+  orderRequests.delete(id)
+  useTasks.setState((s) => ({ orders: { ...s.orders, [id]: order } }))
+}
+
+/** Lists the changed files by risk, or in plain file order; remembered. */
+export function setByRisk(byRisk: boolean): void {
+  useTasks.setState({ byRisk })
+  try {
+    localStorage.setItem(BY_RISK_KEY, String(byRisk))
+  } catch {
+    // Storage blocked: the choice holds for this session.
+  }
 }
 
 /** Re-reads which live tasks share changed files; asked whenever the counts are (events, never a timer). */
@@ -163,7 +210,14 @@ export function followTasks(): () => void {
   const offRoots = useWorkspace.subscribe((s, prev) => {
     if (s.roots !== prev.roots) relist()
   })
+  // Tests ran with coverage, or their report was cleared: what they ran decides the order.
+  const offCoverage = useCoverage.subscribe((s, prev) => {
+    if (s.summary === prev.summary) return
+    const { expanded, tasks } = useTasks.getState()
+    for (const t of tasks) if (expanded[t.id] && !t.stale) void loadOrder(t.id)
+  })
   return () => {
+    offCoverage()
     clearTimeout(listTimer)
     clearTimeout(changeTimer)
     offs.forEach((off) => off())
@@ -314,8 +368,8 @@ export function openTaskFileDiff(t: TaskView, f: git.FileStat): void {
   if (!changes) return
   useEditor.getState().openRevisionDiff({
     repoRoot: t.worktree,
-    path: `${t.worktree}/${f.path}`,
-    basePath: `${t.worktree}/${f.origPath || f.path}`,
+    path: joinPath(t.worktree, f.path),
+    basePath: joinPath(t.worktree, f.origPath || f.path),
     baseRev: changes.mergeBase,
     baseLabel: t.base,
   })
@@ -524,8 +578,8 @@ export async function setComparePair(pair: [string, string]): Promise<void> {
 export function openComparedFileDiff(c: main.ComparedTask, path: string, origPath: string): void {
   useEditor.getState().openRevisionDiff({
     repoRoot: c.task.worktree,
-    path: `${c.task.worktree}/${path}`,
-    basePath: `${c.task.worktree}/${origPath || path}`,
+    path: joinPath(c.task.worktree, path),
+    basePath: joinPath(c.task.worktree, origPath || path),
     baseRev: c.mergeBase,
     baseLabel: c.task.base,
   })

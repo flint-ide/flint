@@ -14,6 +14,8 @@ import (
 	"unicode"
 
 	"runtime"
+
+	"flint/internal/pathcmp"
 )
 
 const (
@@ -140,18 +142,10 @@ func worktreePath(goos, dir, home, mainCheckout, branch string) string {
 }
 
 // safeFolder makes name usable as a folder on goos. On Windows a folder may
-// not be a reserved device name (CON, PRN, AUX, NUL, COM0-9, LPT0-9, with or
-// without an extension, any case) and may not end in "." or a space: git
-// would fail, or open the device. Such a name gets "-task" appended.
+// not have a device's name (pathcmp.DeviceName): git would fail, or open the
+// device. Such a name gets "-task" appended.
 func safeFolder(goos, name string) string {
-	if goos != "windows" {
-		return name
-	}
-	stem, _, _ := strings.Cut(name, ".")
-	switch up := strings.ToUpper(strings.TrimRight(stem, " ")); {
-	case up == "CON", up == "PRN", up == "AUX", up == "NUL",
-		len(up) == 4 && (strings.HasPrefix(up, "COM") || strings.HasPrefix(up, "LPT")) && up[3] >= '0' && up[3] <= '9',
-		strings.HasSuffix(name, "."), strings.HasSuffix(name, " "):
+	if goos == "windows" && pathcmp.DeviceName(name) {
 		return name + "-task"
 	}
 	return name

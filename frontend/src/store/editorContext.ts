@@ -6,7 +6,7 @@ import * as EditorContextAPI from '../../bindings/flint/editorcontextapi'
 import { EditorSnapshot } from '../../bindings/flint/internal/mcptools/models'
 import { editorContext, sameContext, selectionInfo, type EditorContext } from '../lib/editorContext'
 import { sharesEditor } from '../lib/mcpSettings'
-import { useEditor, viewFor } from './editor'
+import { isPeeked, useEditor, viewFor } from './editor'
 import { useSettings } from './settings'
 
 const DELAY_MS = 300
@@ -23,8 +23,8 @@ export function scheduleEditorContextSync(): void {
 }
 
 function current(): EditorContext {
-  const { tabs, activeId } = useEditor.getState()
-  return editorContext(tabs, activeId, (tabId) => {
+  const { tabs, activeId, hidden } = useEditor.getState()
+  return editorContext(tabs.filter((t) => !isPeeked(hidden, t)), activeId, (tabId) => {
     const view = viewFor(tabId)
     if (!view) return null
     const { from, to } = view.state.selection.main

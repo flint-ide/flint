@@ -1,6 +1,7 @@
 // The terminal.shell setting: the shell new terminal tabs start, and its
 // arguments. Go validates the same rules (internal/settings/terminal.go); this
 // is for the field to say why a value would not be saved.
+import { isAbsolute } from './paths'
 
 const MAX_SHELL = 1024
 const MAX_ARGS = 16
@@ -12,7 +13,7 @@ export function checkShell(shell: string): string {
   if (shell === '') return ''
   if (shell.length > MAX_SHELL) return `At most ${MAX_SHELL} characters.`
   if (/[\0\r\n]/.test(shell)) return 'One line, please.'
-  const absolute = shell.startsWith('/') || shell.startsWith('\\\\') || /^[A-Za-z]:[\\/]/.test(shell)
+  const absolute = isAbsolute(shell)
   if (!absolute && !NAME.test(shell)) return 'An absolute path, or a program name such as pwsh.'
   return ''
 }

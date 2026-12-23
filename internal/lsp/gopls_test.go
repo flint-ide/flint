@@ -26,8 +26,8 @@ func main() {
 }
 `
 
-// TestGoplsEndToEnd drives a real gopls (skipped when it isn't installed).
-func TestGoplsEndToEnd(t *testing.T) {
+func lookGopls(t *testing.T) string {
+	t.Helper()
 	gopls, err := exec.LookPath("gopls")
 	if err != nil {
 		if home, _ := os.UserHomeDir(); home != "" {
@@ -37,6 +37,12 @@ func TestGoplsEndToEnd(t *testing.T) {
 			t.Skip("gopls not installed")
 		}
 	}
+	return gopls
+}
+
+// TestGoplsEndToEnd drives a real gopls (skipped when it isn't installed).
+func TestGoplsEndToEnd(t *testing.T) {
+	gopls := lookGopls(t)
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module demo\n\ngo 1.22\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -236,4 +242,85 @@ func hasLabel(list CompletionList, label string) bool {
 		}
 	}
 	return false
+}
+
+// TestGoplsDrawing asks a real gopls for what the editor draws by itself, the
+// call hierarchy and a code lens (skipped when it isn't installed).
+func TestGoplsDrawing(t *testing.T) {
+	gopls := lookGopls(t)
+	root := t.TempDir()
+	const text = `package main
+
+//go:generate go version
+
+func double(value int) int { return value * 2 }
+
+func main() {
+	total := double(21)
+	println(total)
+}
+`
+	path := filepath.Join(root, "main.go")
+	for name, content := range map[string]string{"go.mod": "module demo\n\ngo 1.22\n", "main.go": text} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	messages := make(chan Message, 10)
+	m := NewManager()
+	m.lookPath = func(string) (string, error) { return gopls, nil }
+	m.OnMessage = func(msg Message) { messages <- msg }
+	defer m.Shutdown()
+	m.Open(root, path, text)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	all := Range{End: Position{Line: 10}}
+
+	var labels []string
+	hints, ok, err := m.InlayHints(ctx, path, all)
+	for _, h := range hints {
+		labels = append(labels, h.Label)
+	}
+	if got := strings.Join(labels, " "); err != nil || !ok || !strings.Contains(got, "int") || !strings.Contains(got, "value:") {
+		t.Errorf("hints = %q, %v, %v", got, ok, err)
+	}
+
+	tokens, ok, err := m.SemanticTokens(ctx, path, all)
+	if err != nil || !ok {
+		t.Fatalf("tokens = %v, %v", ok, err)
+	}
+	styles := map[string]string{} // by text
+	lines := strings.Split(text, "\n")
+	for i := 0; i+3 < len(tokens.Data); i += 4 {
+		d := tokens.Data[i : i+4]
+		styles[lines[d[0]][d[1]:d[1]+d[2]]] = tokens.Styles[d[3]]
+	}
+	if styles["double"] != "function" || styles["int"] != "type" || styles["func"] != "keyword" || styles["total"] != "" {
+		t.Errorf("tokens = %v", styles)
+	}
+
+	roots, err := m.CallHierarchy(ctx, path, Position{Line: 4, Character: 6})
+	if err != nil || len(roots) != 1 || roots[0].Name != "double" {
+		t.Fatalf("call hierarchy = %+v, %v", roots, err)
+	}
+	callers, err := m.Calls(ctx, path, roots[0].ID, false)
+	if err != nil || len(callers.Items) != 1 || callers.Items[0].Name != "main" || callers.Items[0].Sites[0].Preview != "total := double(21)" {
+		t.Errorf("callers = %+v, %v", callers, err)
+	}
+
+	lenses, ok, err := m.CodeLenses(ctx, path, all)
+	if err != nil || !ok || len(lenses) != 2 || lenses[1].Title != "run go generate" || lenses[1].Action != LensRun {
+		t.Fatalf("lenses = %+v, %v, %v", lenses, ok, err)
+	}
+	if _, err := m.RunCodeLens(ctx, path, lenses[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case msg := <-messages:
+		if msg.Title != "run go generate" || msg.Error {
+			t.Errorf("message = %+v", msg)
+		}
+	case <-ctx.Done():
+		t.Error("gopls said nothing about go generate")
+	}
 }

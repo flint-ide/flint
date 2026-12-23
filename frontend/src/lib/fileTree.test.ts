@@ -129,3 +129,11 @@ describe('rescanPaths', () => {
     assert.deepEqual(rescanPaths('/p', ['/p/a.go', '/q/b.go', '/p/a.go'], ['/p', '/p/src', '/pp']), ['/p', '/p/src', '/p/a.go'])
   })
 })
+
+describe('Windows paths in the tree', () => {
+  it('follows renames and scopes a search', () => {
+    assert.equal(remapPath('C:\\p\\old\\a.go', 'C:\\p\\old', 'C:\\p\\new'), 'C:\\p\\new\\a.go')
+    assert.deepEqual(topLevel(['C:\\p\\a', 'C:\\p\\a\\x.go', 'C:\\p\\ab']), ['C:\\p\\a', 'C:\\p\\ab'])
+    assert.equal(folderGlob('C:\\p', 'C:\\p\\src\\db'), 'src/db/**')
+  })
+})

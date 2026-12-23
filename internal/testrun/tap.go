@@ -2,7 +2,9 @@ package testrun
 
 import (
 	"fmt"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -283,19 +285,48 @@ func failureText(d map[string]string) string {
 	return strings.TrimSpace(b.String())
 }
 
-var stackFrame = regexp.MustCompile(`(?:file://)?(/[^\s():]+):(\d+):(\d+)`)
+var (
+	stackFrame        = regexp.MustCompile(`(?:file://)?(/[^\s():]+):(\d+):(\d+)`)
+	stackFrameWindows = regexp.MustCompile(`(?:file:///)?([A-Za-z]:[\\/][^\s():]+):(\d+):(\d+)`)
+)
+
+// frame is a place a stack or location line names.
+type frame struct {
+	path      string
+	line, col int
+}
+
+// stackFrames finds the absolute paths with a position in src, in order. On
+// Windows Node writes file:///C:/a.js in a module's stack, C:\a.js in others,
+// and doubles the backslashes of a quoted location.
+func stackFrames(goos, src string) []frame {
+	re := stackFrame
+	if goos == "windows" {
+		re = stackFrameWindows
+		src = strings.ReplaceAll(src, `\\`, `\`)
+	}
+	var out []frame
+	for _, m := range re.FindAllStringSubmatch(src, 8) {
+		f := frame{path: m[1]}
+		if goos == "windows" {
+			f.path = strings.ReplaceAll(f.path, "/", `\`)
+		}
+		f.line, _ = strconv.Atoi(m[2])
+		f.col, _ = strconv.Atoi(m[3])
+		out = append(out, f)
+	}
+	return out
+}
 
 // tapLocation prefers the first stack frame in an existing file (with source
 // maps, the original source), then the reported test location.
 func tapLocation(d map[string]string) *Location {
 	for _, src := range []string{d["stack"], d["location"]} {
-		for _, m := range stackFrame.FindAllStringSubmatch(src, 8) {
-			if existingPath(m[1]) == "" || strings.Contains(m[1], "/node_modules/") {
+		for _, f := range stackFrames(runtime.GOOS, src) {
+			if existingPath(f.path) == "" || strings.Contains(filepath.ToSlash(f.path), "/node_modules/") {
 				continue
 			}
-			line, _ := strconv.Atoi(m[2])
-			col, _ := strconv.Atoi(m[3])
-			return &Location{Path: m[1], Line: line, Column: col}
+			return &Location{Path: f.path, Line: f.line, Column: f.col}
 		}
 	}
 	return nil

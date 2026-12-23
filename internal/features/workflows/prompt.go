@@ -20,6 +20,7 @@ const (
 	promptStep     = "===== Your step ====="
 	promptTask     = "===== The task ====="
 	promptFiles    = "===== Files earlier steps left ====="
+	promptCriteria = "===== Acceptance criteria ====="
 	cutNote        = "[cut: too long]"
 
 	// defaultReview is what a review step says when its file says nothing.
@@ -50,7 +51,7 @@ func stepPromptWith(r Run, m int, withTask bool, repos string) string {
 		text = defaultReview
 	}
 	p := promptParts{
-		head:     promptIntro(r, m) + repos + filesBlock(r, m),
+		head:     promptIntro(r, m) + repos + filesBlock(r, m) + criteriaBlock(r, m),
 		feedback: strings.TrimSpace(r.Feedback),
 		text:     text,
 		desc:     strings.TrimSpace(r.Description),
@@ -130,7 +131,7 @@ func continueMessage(r Run, m int) string {
 	if m < 0 || m >= len(r.Steps) {
 		return ""
 	}
-	return continueText + "\n" + resultRule(r.Steps[m].Kind)
+	return continueText + "\n" + resultRule(r.Steps[m].Kind) + evidenceReminder(r, m)
 }
 
 // stepList is "1. Plan (done) · 2. Implement (now) · 3. Test (script) · …",

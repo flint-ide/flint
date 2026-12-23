@@ -93,7 +93,7 @@ func planText(c Config, folder, goal string, agents []string, def string, pc Pro
 	b.WriteString("Each item:\n")
 	fmt.Fprintf(&b, "- project: %q\n", folder)
 	fmt.Fprintf(&b, "- title: one line, at most %d characters; the item's id (its file name) is made from it\n", MaxTitle)
-	fmt.Fprintf(&b, "- text: what to do and how to tell it is done (\"Done when:\" and a list); title and text together are at most %d bytes\n", MaxDescription)
+	fmt.Fprintf(&b, "- text: what to do, then a section \"## Acceptance criteria\" with a list, one thing to check per line (a workflow shows them with their evidence when it asks for approval); title and text together are at most %d bytes\n", MaxDescription)
 	b.WriteString("- priority: low, normal or high (default normal)\n")
 	if len(agents) > 0 {
 		list := agents

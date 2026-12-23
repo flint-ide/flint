@@ -165,7 +165,7 @@ func (f *fixture) taskChat(id, chat string) string {
 // chatOf waits for the chat of step i to be opened and returns it.
 func (f *fixture) chatOf(id string, i int) string {
 	f.t.Helper()
-	r := f.waitFor(id, "a chat for step "+strconv(i), func(r Run) bool {
+	r := f.waitFor(id, "a chat for step "+digit(i), func(r Run) bool {
 		return r.Current == i && r.Records[i].State == StepRunning && r.Records[i].Chat != ""
 	})
 	return r.Records[i].Chat
@@ -187,7 +187,7 @@ func (f *fixture) endChat(id string, i int, res feature.ChatResult, output strin
 	})
 }
 
-func strconv(i int) string { return string(rune('0' + i)) }
+func digit(i int) string { return string(rune('0' + i)) }
 
 // savedRuns decodes what the engine saved.
 func (f *fixture) savedRuns() []Run {

@@ -78,10 +78,57 @@ func gateCLIText(s GateSummary) string {
 		}
 		add("Cost so far: %s", cost)
 	}
+	criteria := evidenceCLIText(s)
 	if len(lines) == 0 {
+		return criteria
+	}
+	return criteria + "\nAt this gate:\n  " + strings.Join(lines, "\n  ") + "\n"
+}
+
+// stateWords are the states of a criterion as the user reads them (the run
+// tab's STATE_WORDS).
+var stateWords = map[string]string{
+	EvidenceMissing: "missing",
+	EvidenceStale:   "out of date",
+	EvidenceClaimed: "claimed by the agent",
+	EvidenceChecked: "checked by Flint",
+}
+
+// evidenceNote closes the list of criteria: what Flint cannot check.
+const evidenceNote = "Flint checks that a step passed on this code, not that the step shows the criterion."
+
+// evidenceCLIText is the "Acceptance criteria" part of run show, "" for a
+// run without criteria.
+func evidenceCLIText(s GateSummary) string {
+	if len(s.Evidence) == 0 {
 		return ""
 	}
-	return "\nAt this gate:\n  " + strings.Join(lines, "\n  ") + "\n"
+	count := map[string]int{}
+	checked := false
+	var rows strings.Builder
+	for _, g := range s.Evidence {
+		count[g.State]++
+		checked = checked || g.State == EvidenceChecked
+		fmt.Fprintf(&rows, "  [%s] %d. %s\n", stateWords[g.State], g.Criterion, g.Text)
+		if g.Claim != "" {
+			fmt.Fprintf(&rows, "      %s says: %q\n", g.By, g.Claim)
+		}
+		fmt.Fprintf(&rows, "      %s\n", g.Detail)
+	}
+	var parts []string
+	for _, st := range evidenceStates {
+		if count[st] > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", count[st], stateWords[st]))
+		}
+	}
+	text := "\nAcceptance criteria (" + strings.Join(parts, ", ") + "):\n" + rows.String()
+	if s.CriteriaCut > 0 {
+		text += fmt.Sprintf("  %d more not listed: a run follows at most %d criteria.\n", s.CriteriaCut, MaxCriteria)
+	}
+	if checked {
+		text += "  " + evidenceNote + "\n"
+	}
+	return text
 }
 
 // changedText is "12 files, +340 −25" ("no files" when nothing changed).

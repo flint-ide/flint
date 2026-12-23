@@ -79,6 +79,8 @@ type engine struct {
 	// changedPaths lists the files a task's worktree changed since its base
 	// (conditions); tests replace it.
 	changedPaths func(ctx context.Context, worktree, base string) ([]string, error)
+	// codeState reads a worktree's code (gitCodeState); tests replace it.
+	codeState func(ctx context.Context, worktree, base string, skip []string) (codeRead, error)
 
 	// chats are the chats each run's steps opened, by run id, so Stop ends
 	// every one still open (a step's record keeps only its latest attempt's).
@@ -121,6 +123,7 @@ func newEngine(h feature.Host) *engine {
 
 		waiting:      newWaitHook(),
 		changedPaths: gitChangedPaths,
+		codeState:    gitCodeState,
 	}
 }
 

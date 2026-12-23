@@ -36,6 +36,7 @@ func runFakeServer() {
 	handle := func(method string, params json.RawMessage) (any, error) {
 		<-ready
 		raw := func(s string) (any, error) { return json.RawMessage(s), nil }
+		logDocument(method, params)
 		switch method {
 		case "initialize":
 			switch os.Getenv("FLINT_FAKE_LSP") {

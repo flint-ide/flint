@@ -26,6 +26,10 @@ interface LspState {
   calls: { path: string; roots: lsp.CallItem[] } | null
   showCalls: (path: string, roots: lsp.CallItem[]) => void
   closeCalls: () => void
+  /** Call path: the function one end is at (null = closed). */
+  callPath: { start: lsp.CallItem } | null
+  showCallPath: (start: lsp.CallItem) => void
+  closeCallPath: () => void
   /** Symbol picker: the outline of one file, or a search of the whole workspace (null = closed). */
   symbols: { path: string; outline: lsp.Symbol[] } | { workspace: true } | null
   showOutline: (path: string, outline: lsp.Symbol[]) => void
@@ -42,6 +46,9 @@ export const useLsp = createStore<LspState>((set) => ({
   calls: null,
   showCalls: (path, roots) => set({ calls: { path, roots } }),
   closeCalls: () => set({ calls: null }),
+  callPath: null,
+  showCallPath: (start) => set({ calls: null, callPath: { start } }),
+  closeCallPath: () => set({ callPath: null }),
   symbols: null,
   showOutline: (path, outline) => set({ symbols: { path, outline } }),
   showWorkspaceSymbols: () => set({ symbols: { workspace: true } }),

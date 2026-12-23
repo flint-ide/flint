@@ -404,6 +404,22 @@ func (s *server) keepDiagnostics(path string, params json.RawMessage) {
 	}
 }
 
+// published are the problems the server last reported, by path.
+func (s *server) published() map[string][]Diagnostic {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	out := make(map[string][]Diagnostic, len(s.rawDiags))
+	for path, kept := range s.rawDiags {
+		for _, k := range kept {
+			var d Diagnostic
+			if json.Unmarshal(k.raw, &d) == nil {
+				out[path] = append(out[path], d)
+			}
+		}
+	}
+	return out
+}
+
 // diagnosticsIn returns the server's own diagnostics of path that touch rng.
 func (s *server) diagnosticsIn(path string, rng Range) []json.RawMessage {
 	s.stateMu.Lock()

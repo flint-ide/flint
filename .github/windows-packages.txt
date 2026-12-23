@@ -44,6 +44,8 @@ test flint/internal/cli/clisock
 test flint/internal/clickhouse
 test flint/internal/completions
 skip flint/internal/config - tests assert Unix file modes and use HOME
+skip flint/internal/codenav - tests run a fake language server through sh
+skip flint/internal/codenav/codenavtest - no tests: the fake language server
 test flint/internal/conpty
 test flint/internal/console
 skip flint/internal/coverage - tests not yet run on Windows (candidates for a later widening)

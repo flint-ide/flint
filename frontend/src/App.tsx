@@ -36,6 +36,7 @@ import { useVSCodeImport } from './store/vscodeImport'
 import { usePrompts } from './store/prompts'
 import { useAgentDefs } from './store/agentDefs'
 import type { DroppedPath } from './lib/drop'
+import { CallPathModal } from './components/lsp/CallPathModal'
 import { CallsModal } from './components/lsp/CallsModal'
 import { UsagesModal } from './components/lsp/UsagesModal'
 import { SymbolsModal } from './components/lsp/SymbolsModal'
@@ -239,6 +240,7 @@ subscribeUsageEvents()
       )}
       <UsagesModal />
       <CallsModal />
+      <CallPathModal />
       <SymbolsModal />
       {trailOpen && <TrailModal />}
       <Overlays />

@@ -638,6 +638,8 @@ func (m *Manager) docVersion(path string) (int, bool) {
 	return 0, false
 }
 
+var errNoEditor = errors.New("no editor to apply the edit")
+
 // applyEdit handles a workspace/applyEdit a server sent on its own (outside
 // ApplyCodeAction): the edit goes to the UI.
 func (m *Manager) applyEdit(raw json.RawMessage) error {
@@ -646,7 +648,7 @@ func (m *Manager) applyEdit(raw json.RawMessage) error {
 		return err
 	}
 	if m.OnApplyEdit == nil {
-		return errors.New("no editor to apply the edit")
+		return errNoEditor
 	}
 	if len(edit.Files) > 0 {
 		m.OnApplyEdit(edit)

@@ -119,6 +119,12 @@ To format every file as you save it, turn on **Format on save** (and **Organize 
 
 **Call hierarchy** (`⇧⌥H`, with the cursor on a function's name) shows who calls it as a tree; open a caller to see its own callers. **Calls** at the top turns it around: what the function calls. `↑` `↓` move, `→` `←` open and close, `↵` goes there.
 
+**Call path** (`⌥⇧⌘H`, "Find Call Path…", or **Find path…** in a call hierarchy) answers how one function gets to another. Put the cursor on the first, press the shortcut and pick the second by name; **is reached from…** turns the question around. You get up to three chains of calls, the shortest first, and `↵` goes to the call of the chosen step.
+
+- **may call** marks a step through an interface or an overridden method: which function runs is decided when the program runs.
+- *No chain of calls found* doesn't mean there is none. Flint then shows where the calls it knows end, for example at a function that is stored or passed on as a value; nobody can tell from there who calls it. It also says when it stopped at a limit.
+- **✦ Explain with agent** puts the chain and the code of its functions in the chat draft. Nothing is sent until you send it.
+
 **Semantic highlighting** (Settings ▸ Editor; on by default): once the language server is up, it refines the syntax colors, so a type, a function or a package is colored as one wherever it is used. The colors are those of your theme.
 
 **Inlay hints** (Settings ▸ Editor, or "Toggle Inlay Hints" in the palette; off by default) show the server's hints inside the lines, small and muted: the names of parameters at a call's arguments, the types of variables that don't state one, the values of constants. They are not part of the text, so they are never copied or saved. Hover one that ends in `…` to read all of it.

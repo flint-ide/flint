@@ -272,7 +272,7 @@ func TestFlintToolClassification(t *testing.T) {
 	call := func(name string, flintMCP bool) agentsession.ToolCall {
 		return flintTool(describeTool("id", name, json.RawMessage(`{}`), cwd), name, cwd, flintMCP)
 	}
-	for _, tool := range []string{"get_diagnostics", "get_editor_state", "get_test_results"} {
+	for _, tool := range []string{"get_diagnostics", "get_editor_state", "get_test_results", "query_code", "find_call_path"} {
 		if tc := call("mcp__flint__"+tool, true); tc.Kind != agentsession.ToolRead || tc.Title != "Flint: "+tool || len(tc.Paths) != 1 || tc.Paths[0] != cwd {
 			t.Errorf("%s: %+v", tool, tc)
 		}

@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { Segment, TreeRow } from '@flint-ide/ui'
+import { Button, Segment, TreeRow } from '@flint-ide/ui'
 import * as LSP from '../../../bindings/flint/lspapi'
 import { errorMessage } from '../../api/backend'
 import type { lsp } from '../../wails/models'
@@ -102,6 +102,9 @@ function Hierarchy({ path, roots, close }: { path: string; roots: lsp.CallItem[]
             listRef.current?.focus()
           }}
         />
+        <Button variant="ghost" size="sm" onClick={() => useLsp.getState().showCallPath(roots[0])}>
+          Find path…
+        </Button>
       </div>
       <div
         className="quick-list"

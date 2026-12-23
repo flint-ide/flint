@@ -9,6 +9,7 @@ const TOOLS: { key: McpToolKey; label: string; hint: string }[] = [
   { key: 'editor', label: 'Open editors and selection', hint: 'Which files are open, the active one, and the selected text.' },
   { key: 'terminals', label: 'Terminal output', hint: 'Recent output printed in the chat\'s folder by terminals and run consoles. Off by default; the agent asks before each call.' },
   { key: 'tests', label: 'Test results', hint: 'The last test run: totals and failed tests with their output.' },
+  { key: 'code', label: 'Code', hint: 'Definitions, usages, callers and call paths from the language servers, where one can answer. Not for sandboxed agents.' },
 ]
 
 const ACTIONS: { key: McpActionKey; label: string; hint: string; feature?: string }[] = [

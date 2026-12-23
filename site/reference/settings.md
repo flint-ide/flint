@@ -310,6 +310,7 @@ Flint's own MCP server for agent chats: read-only tools, and tools that act when
 | `tools.editor` | boolean | | `true` | `get_editor_state`: open files, the active file and the selection. When `false`, Flint also stops sending the editor state to its backend. |
 | `tools.terminals` | boolean | | `false` | `get_terminal_output`: recent output terminals and run consoles printed in the chat's folder. The agent asks before each call. |
 | `tools.tests` | boolean | | `true` | `get_test_results`: the last test run. |
+| `tools.code` | boolean | | `true` | `query_code` and `find_call_path`: definitions, usages, implementations, callers, calls, symbols and call paths from the language servers. Offered only where a server could answer, and never to a sandboxed agent. |
 | `actions.tests` | boolean | | `false` | `run_tests`: run tests in Flint's test runner. Like every `actions` tool, it isn't offered while `false`, and you are asked before each call. |
 | `actions.run` | boolean | | `false` | `run_configuration` (start a run configuration by name) and `get_run_output` (read a run's output and state). |
 | `actions.http` | boolean | | `false` | `send_http_request`: send a named request of a `.http` file in the chat's folder. |

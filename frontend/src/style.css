@@ -2603,6 +2603,19 @@ body:has(.toast.attention) [data-slot='toast-viewport'][data-position='bottom-ri
   font-size: 11px;
   color: var(--fg-muted);
 }
+.call-path-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.call-path-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 6px 8px 6px 14px;
+  border-top: 1px solid var(--border);
+}
 .usage-preview {
   flex: 1;
   min-width: 0;

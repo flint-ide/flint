@@ -21,7 +21,7 @@ export interface EditorMenuInput {
   file: { copyPath: () => void; copyRelativePath: () => void; reveal: () => void } | null
 }
 
-const NAVIGATION = ['nav.goToDeclaration', 'nav.peekDefinition', 'nav.goToImplementation', 'nav.findUsages', 'nav.callHierarchy']
+const NAVIGATION = ['nav.goToDeclaration', 'nav.peekDefinition', 'nav.goToImplementation', 'nav.findUsages', 'nav.callHierarchy', 'nav.callPath']
 const REFACTOR = ['editor.rename', 'editor.quickFix', 'editor.format']
 // run.context ("Run Test at Cursor") only makes sense in a test file, i.e. when test.file is available.
 const TESTS = ['run.context', 'test.file', 'debug.testsInFile', 'debug.file']

@@ -73,7 +73,7 @@ const (
 // decides by this list alone whether `flint <word>` is a command or a folder
 // to open, before anything of the app starts; a test checks that every
 // registered command belongs to one.
-var Groups = []string{"workflow", "run", "project", "task", "chat", "file", "devcontainer"}
+var Groups = []string{"workflow", "run", "project", "task", "chat", "file", "code", "devcontainer"}
 
 // groupTitles head each group in `flint help`.
 var groupTitles = map[string]string{
@@ -83,6 +83,7 @@ var groupTitles = map[string]string{
 	"task":         "Agent tasks",
 	"chat":         "Agent chats",
 	"file":         "Files",
+	"code":         "Code",
 	"devcontainer": "Dev containers",
 }
 

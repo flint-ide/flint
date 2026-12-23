@@ -15,7 +15,7 @@ import (
 	"flint/internal/testrun"
 )
 
-var allOn = Config{Diagnostics: true, Editor: true, Terminals: true, Tests: true, TerminalLines: 200}
+var allOn = Config{Diagnostics: true, Editor: true, Terminals: true, Tests: true, Code: true, TerminalLines: 200}
 
 func toolNamed(t *testing.T, s *Sources, cfg Config, name string) mcpserver.Tool {
 	t.Helper()
@@ -35,6 +35,7 @@ func run(t *testing.T, s *Sources, name, root, args string) (string, error) {
 
 func TestToolsFollowConfigAndHaveSchemas(t *testing.T) {
 	s := NewSources()
+	s.Code = &fakeCoder{}
 	tools := s.Tools(allOn)
 	if len(tools) != len(Names) {
 		t.Fatalf("%d tools", len(tools))
@@ -56,7 +57,7 @@ func TestToolsFollowConfigAndHaveSchemas(t *testing.T) {
 // The tools agents may run without asking (agentsession.MCPReadTools) exist
 // and are only the ones showing the project's own state.
 func TestReadToolsAreProjectState(t *testing.T) {
-	want := []string{ToolDiagnostics, ToolEditor, ToolTests}
+	want := []string{ToolDiagnostics, ToolEditor, ToolTests, ToolQueryCode, ToolCallPath}
 	if !slices.Equal(agentsession.MCPReadTools, want) {
 		t.Fatalf("MCPReadTools = %v, want %v", agentsession.MCPReadTools, want)
 	}

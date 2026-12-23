@@ -41,6 +41,8 @@ export interface LspHooks {
   menu: (x: number, y: number, items: MenuItem[], onClose: () => void) => void
   /** Show the call hierarchy of a function. */
   showCalls: (roots: lsp.CallItem[]) => void
+  /** Look for the calls between a function and another one; absent where Flint can't. */
+  showCallPath?: (start: lsp.CallItem) => void
   /** Open the outline of this file. */
   showOutline: (symbols: lsp.Symbol[]) => void
   /** Tab width and whether the file indents with spaces, for the formatter. */
@@ -507,14 +509,14 @@ export function lspExtension(client: LspClient, hooks: LspHooks): Extension {
     return { from, options, validFor: list.incomplete ? undefined : /^[\w$]*$/ }
   }
 
-  const callHierarchy = async (view: EditorView) => {
+  const callHierarchy = async (view: EditorView, show: (roots: lsp.CallItem[]) => void) => {
     const pos = view.state.selection.main.head
     await flushed(view)
     const { line, character } = toLsp(view.state.doc, pos)
     try {
       const roots = await client.callHierarchy!(line, character)
       if (!roots?.length) hooks.notify('No function here: put the cursor on the name of one')
-      else hooks.showCalls(roots)
+      else show(roots)
     } catch (err) {
       hooks.notify(errorText(err))
     }
@@ -601,9 +603,12 @@ export function lspExtension(client: LspClient, hooks: LspHooks): Extension {
       // IntelliJ ⌃⌥H / VS Code ⇧⌥H: who calls this function, and what it calls.
       ...(features.callHierarchy
         ? [
-            { key: 'Ctrl-Alt-h', run: (v: EditorView) => (void callHierarchy(v), true) },
-            { key: 'Shift-Alt-h', run: (v: EditorView) => (void callHierarchy(v), true) },
+            { key: 'Ctrl-Alt-h', run: (v: EditorView) => (void callHierarchy(v, hooks.showCalls), true) },
+            { key: 'Shift-Alt-h', run: (v: EditorView) => (void callHierarchy(v, hooks.showCalls), true) },
           ]
+        : []),
+      ...(features.callHierarchy && hooks.showCallPath
+        ? [{ key: 'Mod-Alt-Shift-h', run: (v: EditorView) => (void callHierarchy(v, (roots) => hooks.showCallPath!(roots[0])), true) }]
         : []),
       ...lintKeymap, // ⇧⌘M problems panel, F8 next problem
       // ⌥⇧⌘L: fix all problems in the file with the agent (a local file's: it never reaches an agent from a remote one).

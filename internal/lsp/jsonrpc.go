@@ -56,19 +56,32 @@ type conn struct {
 	nextID  atomic.Int64
 
 	mu      sync.Mutex
-	pending map[int64]chan *message
+	pending map[int64]call
 	closed  bool
 	done    chan struct{}
 }
 
+// call is a request that waits for its response.
+type call struct {
+	response chan *message
+	answered func() // may be nil
+}
+
 func newConn(r io.Reader, w io.Writer, handle incoming, place *Place) *conn {
-	c := &conn{w: w, handle: handle, place: place, pending: map[int64]chan *message{}, done: make(chan struct{})}
+	c := &conn{w: w, handle: handle, place: place, pending: map[int64]call{}, done: make(chan struct{})}
 	go c.readLoop(bufio.NewReaderSize(r, 64<<10))
 	return c
 }
 
 // Call sends a request and decodes the result into out (which may be nil).
 func (c *conn) Call(ctx context.Context, method string, params, out any) error {
+	return c.callThen(ctx, method, params, out, nil)
+}
+
+// callThen is Call with a function that runs when the response arrives,
+// before any later message of the server is handled: the caller itself wakes
+// up only some time after that. It must not block.
+func (c *conn) callThen(ctx context.Context, method string, params, out any, answered func()) error {
 	id := c.nextID.Add(1)
 	ch := make(chan *message, 1)
 	c.mu.Lock()
@@ -76,7 +89,7 @@ func (c *conn) Call(ctx context.Context, method string, params, out any) error {
 		c.mu.Unlock()
 		return ErrClosed
 	}
-	c.pending[id] = ch
+	c.pending[id] = call{response: ch, answered: answered}
 	c.mu.Unlock()
 	defer func() {
 		c.mu.Lock()
@@ -158,10 +171,13 @@ func (c *conn) readLoop(r *bufio.Reader) {
 				continue
 			}
 			c.mu.Lock()
-			ch := c.pending[id]
+			waiting, ok := c.pending[id]
 			c.mu.Unlock()
-			if ch != nil {
-				ch <- &m
+			if ok {
+				if waiting.answered != nil {
+					waiting.answered()
+				}
+				waiting.response <- &m
 			}
 		}
 	}

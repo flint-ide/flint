@@ -37,6 +37,9 @@ func runFakeServer() {
 		<-ready
 		raw := func(s string) (any, error) { return json.RawMessage(s), nil }
 		logDocument(method, params)
+		if method == "textDocument/hover" && laterRan.Load() {
+			fakeLensNews(c)
+		}
 		switch method {
 		case "initialize":
 			switch os.Getenv("FLINT_FAKE_LSP") {

@@ -85,24 +85,34 @@ const maxMessageText = 500
 // news of their own too.
 type lensRun struct {
 	title string
-	// answered is set once the request is over; a message before that is kept
-	// in said, as the request's own error may say it better.
+	// over is set once the request is over; a message before that is kept in
+	// said, as the request's own error may say it better.
+	over bool
+	said *Message
+	// answered is set when the server's answer arrives, a moment before over.
+	// Before it the last message says how the command went, after it the first:
+	// the next may be news of the server's own.
 	answered bool
-	said     *Message
 }
 
 // startLens expects the messages about a code lens whose command runs now.
-// The returned function ends its request: it returns what the server said so
-// far and whether it is still expected to say something.
-func (s *server) startLens(title string) (finish func(done bool) (said *Message, running bool)) {
+// answered is for the moment its request is answered; finish ends the request:
+// it returns what the server said so far and whether it is still expected to
+// say something.
+func (s *server) startLens(title string) (answered func(), finish func(done bool) (said *Message, running bool)) {
 	run := &lensRun{title: title}
 	s.stateMu.Lock()
 	s.lens = run
 	s.stateMu.Unlock()
-	return func(done bool) (*Message, bool) {
+	answered = func() {
+		s.stateMu.Lock()
+		run.answered = true
+		s.stateMu.Unlock()
+	}
+	return answered, func(done bool) (*Message, bool) {
 		s.stateMu.Lock()
 		defer s.stateMu.Unlock()
-		run.answered = true
+		run.over = true
 		if s.lens == run && (done || run.said != nil) {
 			s.lens = nil
 		}
@@ -126,8 +136,10 @@ func (s *server) message(params json.RawMessage) {
 		return
 	}
 	msg := Message{Title: run.title, Text: clip(p.Message, maxMessageText), Error: p.Type == 1}
-	if !run.answered {
-		run.said = &msg
+	if !run.over {
+		if !run.answered || run.said == nil {
+			run.said = &msg
+		}
 		s.stateMu.Unlock()
 		return
 	}

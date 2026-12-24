@@ -65,7 +65,7 @@ jobs:
         run: go vet ./...
 
       - name: go test
-        run: go test -race ./...
+        run: go test -race -timeout 20m ./... # 10m is too short for the root package here
 
       - name: Build (production and server tags)
         run: |

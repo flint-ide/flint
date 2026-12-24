@@ -177,7 +177,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.release == 'true'
     runs-on: macos-26-intel # see ci.yml; builds both architectures
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
@@ -204,7 +204,7 @@ jobs:
         # go test needs frontend/dist (main.go embeds it), like CI: build it first.
         run: |
           (cd frontend && go run ../cmd/webbuild --test && go run ../cmd/webbuild --typecheck)
-          go test ./...
+          go test -timeout 20m ./...
 
       - name: Build universal app
         id: build

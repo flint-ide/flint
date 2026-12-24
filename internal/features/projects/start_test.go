@@ -424,9 +424,11 @@ func TestCloseForgetsWaitingStarts(t *testing.T) {
 func TestStarterRunsOnStatusChanges(t *testing.T) {
 	f := depFixture(t, nil)
 	ctx, cancel := context.WithCancel(t.Context())
+	var loops sync.WaitGroup
+	loops.Go(func() { f.api.watch(ctx) })
+	loops.Go(func() { f.api.starter(ctx) })
+	defer loops.Wait() // they write to the project a moment after the request
 	defer cancel()
-	go f.api.watch(ctx)
-	go f.api.starter(ctx)
 	if _, err := f.api.StartWhenReady(f.plan, "w", ""); err != nil {
 		t.Fatal(err)
 	}

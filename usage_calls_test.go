@@ -26,12 +26,12 @@ func (f usageFake) call(model string, in, out, read, write int) {
 
 func (f usageFake) totals(u *as.Usage) {
 	f.a.agentEvent(as.Event{SessionID: f.sid, Kind: as.KindUsage, Usage: u})
-	f.a.usageAnnounce.Wait()
+	f.a.usageAnnounce.wait()
 }
 
 func (f usageFake) end(stop string) {
 	f.a.agentEvent(as.Event{SessionID: f.sid, Kind: as.KindTurnEnd, StopReason: stop})
-	f.a.usageAnnounce.Wait()
+	f.a.usageAnnounce.wait()
 }
 
 // usageFakeApp binds a Claude chat "s" and counts what reaches the web view.
@@ -110,7 +110,7 @@ func TestUsageEndingKillAndError(t *testing.T) {
 		f, _ := usageFakeApp(t, func(*settings.Usage) {})
 		f.call("claude-haiku-5-5", 2, 1, 27781, 5154)
 		f.a.forgetChat("s") // the session is gone: no turn_end, no totals
-		f.a.usageAnnounce.Wait()
+		f.a.usageAnnounce.wait()
 		if got := f.today(t); got.CutTurns != 1 || got.Tokens() != 2+27781+5154+1 {
 			t.Errorf("today = %+v", got)
 		}

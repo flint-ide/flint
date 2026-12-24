@@ -448,11 +448,7 @@ func (t *TaskAPI) startChat(id string) {
 		return
 	}
 	a := t.app
-	a.queue.starts.Add(1)
-	go func() {
-		defer a.queue.starts.Done()
-		a.startTaskChat(task)
-	}()
+	a.queue.starts.run(func() { a.startTaskChat(task) })
 }
 
 func (t *TaskAPI) cliStart(_ context.Context, c *cli.Call) (cli.Result, error) {

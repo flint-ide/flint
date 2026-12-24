@@ -305,11 +305,7 @@ func (a *App) endUsageTurn(sessionID string) {
 // announceUsage runs usageSettled off the event goroutine (it takes
 // settings and may write).
 func (a *App) announceUsage(sessionID string, c usageChat) {
-	a.usageAnnounce.Add(1)
-	go func() {
-		defer a.usageAnnounce.Done()
-		a.usageSettled(sessionID, c)
-	}()
+	a.usageAnnounce.run(func() { a.usageSettled(sessionID, c) })
 }
 
 // usageSettled tells the UI the numbers changed and announces the budgets a

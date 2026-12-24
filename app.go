@@ -144,7 +144,7 @@ type App struct {
 	watches       turnWatches      // progress_state.go
 	away          away.List        // the chats the user left (away_state.go)
 	chatPrompts   sync.Map         // chat id to the message its next turn answers (chat_events.go)
-	usageAnnounce sync.WaitGroup   // usageSettled runs, for tests to wait for
+	usageAnnounce working          // usageSettled runs, for tests to wait for
 	chatSandboxes chatSandboxes    // the confined chats' views (agents_sandbox.go)
 	reopened      reopenedChats    // the conversations resumeChat reopened, one at a time each (chat_open.go)
 	queue         taskQueue        // slots of agent tasks being started (tasks_queue.go)

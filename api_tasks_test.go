@@ -108,7 +108,7 @@ func installChats(t *testing.T, a *App) *chatDriver {
 // waitStarts waits for the chats Go is starting for tasks that left the queue.
 func (f *taskFixture) waitStarts() {
 	f.t.Helper()
-	f.app.queue.starts.Wait()
+	f.app.queue.starts.wait()
 }
 
 func (f *taskFixture) create(desc string) TaskView {

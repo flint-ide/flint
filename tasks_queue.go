@@ -56,7 +56,7 @@ type taskQueue struct {
 	down  map[string]string
 	first map[string]*firstTurn
 	// starts counts the chats being started in the background (tests wait on it).
-	starts sync.WaitGroup
+	starts working
 	// afterRequest runs after each request of CreateAgentTasks was created
 	// (tests: to interleave the queue deterministically).
 	afterRequest func(done int)
@@ -198,11 +198,7 @@ func (a *App) startQueuedTasks() {
 			a.logf("start queued task: %v", err)
 			return
 		}
-		a.queue.starts.Add(1)
-		go func() {
-			defer a.queue.starts.Done()
-			a.startTaskChat(task)
-		}()
+		a.queue.starts.run(func() { a.startTaskChat(task) })
 	}
 	if len(next) > 0 {
 		a.tasksChanged()
@@ -621,11 +617,7 @@ func (t *TaskAPI) StartNow(id string) (TaskView, error) {
 	a.tasksChanged()
 	if flintStarts(task) {
 		lead := members[0]
-		a.queue.starts.Add(1)
-		go func() {
-			defer a.queue.starts.Done()
-			a.startTaskChat(lead)
-		}()
+		a.queue.starts.run(func() { a.startTaskChat(lead) })
 	}
 	ctx, cancel := t.ctx(gitTimeout)
 	defer cancel()

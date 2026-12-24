@@ -43,7 +43,7 @@ var (
 type ciRepairs struct {
 	mu      sync.Mutex
 	running map[string]*ciRepairRun
-	loops   sync.WaitGroup // tests wait for it
+	loops   working // tests wait for it
 	// pause, in tests, shortens the wait between two reads.
 	pause func(time.Duration) time.Duration
 }
@@ -138,9 +138,7 @@ func (a *App) wakeCIRepairs() {
 	if len(on) == 0 {
 		return
 	}
-	a.ciRepairs.loops.Add(1)
-	go func() {
-		defer a.ciRepairs.loops.Done()
+	a.ciRepairs.loops.run(func() {
 		ctx, cancel := context.WithTimeout(a.ctx, gitTimeout)
 		defer cancel()
 		open := a.openRepos(ctx)
@@ -154,7 +152,7 @@ func (a *App) wakeCIRepairs() {
 				}
 			}
 		}
-	}()
+	})
 }
 
 func (a *App) ciRepairRuns(id string) bool {
@@ -178,9 +176,7 @@ func (a *App) runCIRepair(id string) {
 		m.running = map[string]*ciRepairRun{}
 	}
 	m.running[id] = run
-	m.loops.Add(1)
-	go func() {
-		defer m.loops.Done()
+	m.loops.run(func() {
 		defer cancel()
 		a.repairCI(ctx, id)
 		m.mu.Lock()
@@ -192,7 +188,7 @@ func (a *App) runCIRepair(id string) {
 		if again {
 			a.runCIRepair(id)
 		}
-	}()
+	})
 }
 
 // repairCI follows the task's checks until its loop is not watching any more

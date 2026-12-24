@@ -13,6 +13,7 @@ import (
 	as "flint/internal/agentsession"
 	"flint/internal/agenttask"
 	"flint/internal/config"
+	"flint/internal/git/gittest"
 	"flint/internal/github"
 	"flint/internal/orchestrate"
 	"flint/internal/settings"
@@ -28,6 +29,15 @@ type taskFixture struct {
 	// driver is the fake agent behind app's session manager.
 	driver *chatDriver
 }
+
+// The repositories of the tests, on main: one with a.txt committed and one
+// without commits.
+const testIdentity = "[user]\n\tname = T\n\temail = t@example.com\n[commit]\n\tgpgsign = false\n"
+
+var (
+	oneCommit = &gittest.Template{Config: testIdentity, Files: map[string]string{"a.txt": "one\n"}, Message: "initial"}
+	noCommits = &gittest.Template{Config: testIdentity}
+)
 
 func gitT(t *testing.T, dir string, args ...string) string {
 	t.Helper()
@@ -70,11 +80,7 @@ func newTaskFixture(t *testing.T) *taskFixture {
 	if err := os.MkdirAll(repo, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	gitT(t, repo, "init", "-q", "-b", "main")
-	gitT(t, repo, "config", "user.name", "T")
-	gitT(t, repo, "config", "user.email", "t@example.com")
-	gitT(t, repo, "config", "commit.gpgsign", "false")
-	commitT(t, repo, "a.txt", "one\n", "initial")
+	oneCommit.Copy(t, repo)
 
 	a := &App{configDir: t.TempDir(), settings: settings.Default(), ctx: context.Background()}
 	a.settings.CustomAgents = []settings.CustomAgent{{ID: "fake", Command: "sh"}}

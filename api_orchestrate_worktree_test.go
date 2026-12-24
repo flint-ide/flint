@@ -19,11 +19,7 @@ func gitProject(t *testing.T, dir string) {
 	t.Helper()
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	gitT(t, dir, "init", "-q", "-b", "main")
-	gitT(t, dir, "config", "user.name", "T")
-	gitT(t, dir, "config", "user.email", "t@example.com")
-	gitT(t, dir, "config", "commit.gpgsign", "false")
-	commitT(t, dir, "a.txt", "one\n", "initial")
+	oneCommit.Copy(t, dir)
 }
 
 // worktreeApp is an orchestration app whose project is a git repository the
@@ -113,7 +109,8 @@ func TestParentReachesItsWorktreeChild(t *testing.T) {
 		t.Fatalf("list_agents does not show the worktree child: %+v", list.Agents)
 	}
 	o.ok(t, "send_prompt", `{"id":"`+id+`","text":"and tests please"}`)
-	o.ok(t, "wait_for_agent", `{"id":"`+id+`","until":["idle","finished","failed"],"timeoutSeconds":5}`)
+	// Nothing ends this turn: the wait runs out, which is an answer too.
+	o.ok(t, "wait_for_agent", `{"id":"`+id+`","until":["idle","finished","failed"],"timeoutSeconds":1}`)
 	o.ok(t, "read_agent_output", `{"id":"`+id+`"}`)
 	o.idle(t, id)
 	o.ok(t, "stop_agent", `{"id":"`+id+`"}`)

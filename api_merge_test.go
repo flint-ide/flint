@@ -20,10 +20,7 @@ func conflictedRepo(t *testing.T, base, name string) string {
 	if err := os.MkdirAll(repo, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	gitT(t, repo, "init", "-q", "-b", "main")
-	gitT(t, repo, "config", "user.name", "T")
-	gitT(t, repo, "config", "user.email", "t@example.com")
-	gitT(t, repo, "config", "commit.gpgsign", "false")
+	noCommits.Copy(t, repo)
 	commitT(t, repo, "f.txt", "a\nb\nc\n", "base")
 	gitT(t, repo, "switch", "-q", "-c", "feature")
 	commitT(t, repo, "f.txt", "a\nfeature\nc\n", "feature")

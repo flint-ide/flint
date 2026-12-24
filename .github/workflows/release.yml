@@ -204,7 +204,7 @@ jobs:
         # go test needs frontend/dist (main.go embeds it), like CI: build it first.
         run: |
           (cd frontend && go run ../cmd/webbuild --test && go run ../cmd/webbuild --typecheck)
-          go test -timeout 20m ./...
+          scripts/go-test.sh
 
       - name: Build universal app
         id: build

@@ -121,11 +121,7 @@ func initRepoT(t *testing.T, repo string) {
 	if err := os.MkdirAll(repo, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	gitT(t, repo, "init", "-q", "-b", "main")
-	gitT(t, repo, "config", "user.name", "T")
-	gitT(t, repo, "config", "user.email", "t@example.com")
-	gitT(t, repo, "config", "commit.gpgsign", "false")
-	commitT(t, repo, "a.txt", "one\n", "initial")
+	oneCommit.Copy(t, repo)
 }
 
 func newJointFixture(t *testing.T, n, maxParallel int) *jointFixture {

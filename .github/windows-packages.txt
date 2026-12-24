@@ -85,6 +85,7 @@ skip flint/internal/features/workflows - newCLIFixture and the fixtures are darw
 skip flint/internal/filehistory - tests not yet run on Windows (candidates for a later widening)
 test flint/internal/fuzzy
 skip flint/internal/git - tests drive fake git scripts written for sh
+test flint/internal/git/gittest
 skip flint/internal/github - tests drive fake gh scripts written for sh
 test flint/internal/github/githubtest
 skip flint/internal/httpfile - tests not yet run on Windows (candidates for a later widening)

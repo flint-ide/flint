@@ -179,11 +179,7 @@ func (a *App) startJointTasks(tasks []agenttask.Task) {
 		return
 	}
 	lead := tasks[0]
-	a.queue.starts.Add(1)
-	go func() {
-		defer a.queue.starts.Done()
-		a.startTaskChat(lead)
-	}()
+	a.queue.starts.run(func() { a.startTaskChat(lead) })
 }
 
 // discardJointTasks undoes a joint group createJointTasks made whose chat has

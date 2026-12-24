@@ -388,7 +388,7 @@ func (m *Manager) ApplyCodeAction(ctx context.Context, path string, id int) (Wor
 	if err := json.Unmarshal(command, &cmd); err != nil || cmd.Command == "" {
 		return edit, nil
 	}
-	more, err := m.runCommand(ctx, a.srv, cmd.Command, cmd.Arguments)
+	more, err := m.runCommand(ctx, a.srv, cmd.Command, cmd.Arguments, nil)
 	if err != nil {
 		return none, err
 	}
@@ -399,14 +399,14 @@ func (m *Manager) ApplyCodeAction(ctx context.Context, path string, id int) (Wor
 // runCommand has the server run one of its commands. The command's changes
 // arrive as workspace/applyEdit requests while it runs; they are collected
 // and returned.
-func (m *Manager) runCommand(ctx context.Context, srv *server, name string, arguments json.RawMessage) (WorkspaceEdit, error) {
+func (m *Manager) runCommand(ctx context.Context, srv *server, name string, arguments json.RawMessage, answered func()) (WorkspaceEdit, error) {
 	none := WorkspaceEdit{Files: []FileEdit{}}
 	params := map[string]any{"command": name}
 	if !isNull(arguments) {
 		params["arguments"] = arguments
 	}
 	collected := srv.collectEdits()
-	err := srv.conn.Call(ctx, "workspace/executeCommand", params, nil)
+	err := srv.conn.callThen(ctx, "workspace/executeCommand", params, nil, answered)
 	raws := collected()
 	if err != nil {
 		return none, err

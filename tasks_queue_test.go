@@ -249,7 +249,7 @@ func TestTaskQueueAfterRestart(t *testing.T) {
 	}
 	next.openProject(f.repo, nil)
 	api.StartQueued()
-	next.queue.starts.Wait()
+	next.queue.starts.wait()
 	if queued() {
 		t.Fatal("the queued task did not start once its repository was open and a slot free")
 	}

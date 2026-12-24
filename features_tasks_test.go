@@ -26,10 +26,7 @@ func (f *taskFixture) addRepoT(name, remote string) string {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		f.t.Fatal(err)
 	}
-	gitT(f.t, dir, "init", "-q", "-b", "main")
-	gitT(f.t, dir, "config", "user.name", "T")
-	gitT(f.t, dir, "config", "user.email", "t@example.com")
-	gitT(f.t, dir, "config", "commit.gpgsign", "false")
+	noCommits.Copy(f.t, dir)
 	commitT(f.t, dir, "b.txt", "one\n", "initial")
 	gitT(f.t, dir, "remote", "add", "origin", remote)
 	if err := f.app.addRoot(dir, nil); err != nil {

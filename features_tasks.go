@@ -155,11 +155,7 @@ func (h featureHost) createFeatureTasks(ctx context.Context, reqs []feature.NewA
 			if task.Queued {
 				continue
 			}
-			a.queue.starts.Add(1)
-			go func() {
-				defer a.queue.starts.Done()
-				a.startTaskChat(task)
-			}()
+			a.queue.starts.run(func() { a.startTaskChat(task) })
 		}
 	}
 	a.startQueuedTasks() // queued ones it held back while slots came free

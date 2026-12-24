@@ -96,7 +96,7 @@ func newRepairFixture(t *testing.T) *repairFixture {
 				_ = f.api.StopCIRepair(task.ID)
 			}
 		}
-		f.app.ciRepairs.loops.Wait()
+		f.app.ciRepairs.loops.wait()
 	})
 
 	f.bare = filepath.Join(t.TempDir(), "origin.git")
@@ -510,7 +510,7 @@ func TestCIRepairStop(t *testing.T) {
 	}
 	close(release)
 	<-ended
-	f.app.ciRepairs.loops.Wait()
+	f.app.ciRepairs.loops.wait()
 	if _, l := f.app.ciRepair(f.task.ID); l != nil {
 		t.Errorf("the loop is back: %+v", l)
 	}
@@ -548,7 +548,7 @@ func TestCIRepairAfterARestart(t *testing.T) {
 			f.app.openProject(f.repo, nil)
 			f.app.openProject(f.repo, nil) // twice: still one loop
 			l := f.wait(want)
-			f.app.ciRepairs.loops.Wait()
+			f.app.ciRepairs.loops.wait()
 			prompts := 0
 			if state == agenttask.RepairWatching {
 				prompts = 1
@@ -569,7 +569,7 @@ func TestCIRepairSleepsWhileTheRepositoryIsClosed(t *testing.T) {
 	f.build(f.tip(), "")
 	f.start()
 	f.app.openProject(t.TempDir(), nil)
-	f.app.ciRepairs.loops.Wait() // it ends by itself
+	f.app.ciRepairs.loops.wait() // it ends by itself
 	if l := f.loop(); l.State != agenttask.RepairWatching {
 		t.Fatalf("loop = %+v", l)
 	}

@@ -83,14 +83,16 @@ func TestCompletionsOffByDefault(t *testing.T) {
 
 func TestCompletionsNewRequestCancelsTheEditorsPrevious(t *testing.T) {
 	started := make(chan struct{}, 2)
+	done := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		started <- struct{}{}
 		select {
 		case <-r.Context().Done():
-		case <-time.After(5 * time.Second):
+		case <-done: // the second request, which nothing cancels
 		}
 	}))
 	defer srv.Close()
+	defer close(done) // before Close, which waits for the requests
 	api := completionsApp(srv.URL, true)
 	first := make(chan error, 1)
 	go func() {

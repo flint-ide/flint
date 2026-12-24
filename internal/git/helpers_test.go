@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"flint/internal/git/gittest"
 )
 
 // isolateGit keeps the user's global/system git config (hooks, signing, aliases,
@@ -45,6 +47,8 @@ func configure(t *testing.T, dir string) {
 	mustGit(t, dir, "config", "tag.gpgsign", "false")
 }
 
+var noCommits = &gittest.Template{Config: "[user]\n\tname = Test User\n\temail = test@example.com\n[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n"}
+
 // initRepo creates an empty repository with branch main in dir.
 func initRepo(t *testing.T, dir string) {
 	t.Helper()
@@ -52,8 +56,7 @@ func initRepo(t *testing.T, dir string) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mustGit(t, dir, "init", "-q", "-b", "main", dir)
-	configure(t, dir)
+	noCommits.Copy(t, dir)
 }
 
 // openRepo opens dir as a Repo, failing the test on error.

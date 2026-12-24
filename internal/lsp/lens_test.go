@@ -1,9 +1,10 @@
 package lsp
 
 import (
-	"context"
+	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"reflect"
 	"strings"
 	"sync"
@@ -56,6 +57,9 @@ func fakeLenses(method string, params json.RawMessage) (any, error) {
 	}, ",") + `]`), nil
 }
 
+// laterRan: the fake server ran fake.later.
+var laterRan atomic.Bool
+
 // fakeLensCommand runs the commands above that are not an edit (runFakeServer
 // has that one).
 func fakeLensCommand(c *conn, params json.RawMessage) (done bool, err error) {
@@ -68,19 +72,23 @@ func fakeLensCommand(c *conn, params json.RawMessage) (done bool, err error) {
 	}
 	switch p.Command {
 	case "fake.later":
-		go func() {
-			// After the answer: a request of its own makes sure of the order.
-			_ = c.Call(context.Background(), "workspace/workspaceFolders", nil, nil)
-			say(4, "a log line")
-			say(3, "completed")
-			say(3, "news of its own")
-		}()
+		laterRan.Store(true) // it says so with the next hover (fakeLensNews)
 		return true, nil
 	case "fake.fail":
 		say(1, "failed")
 		return true, fmt.Errorf("exit status 1")
 	}
 	return false, nil
+}
+
+// fakeLensNews is what the server says a while after it answered fake.later.
+// The test's next request is what makes sure of "after".
+func fakeLensNews(c *conn) {
+	for _, m := range []map[string]any{
+		{"type": 4, "message": "a log line"}, {"type": 3, "message": "completed"}, {"type": 3, "message": "news of its own"},
+	} {
+		_ = c.Notify("window/showMessage", m)
+	}
 }
 
 func TestCodeLenses(t *testing.T) {
@@ -157,12 +165,10 @@ func TestRunCodeLens(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 
-	if _, err := m.RunCodeLens(ctx, path, lensTitled(t, m, path, "later")); err != nil {
-		t.Fatal(err)
+	if later, err := m.RunCodeLens(ctx, path, lensTitled(t, m, path, "later")); err != nil || !later.Running {
+		t.Fatalf("later = %+v, %v", later, err)
 	}
-	count := func() int { mu.Lock(); defer mu.Unlock(); return len(messages) }
-	waitFor(t, func() bool { return count() > 0 })
-	if _, err := m.Hover(ctx, path, Position{}); err != nil { // everything before it has arrived
+	if _, err := m.Hover(ctx, path, Position{}); err != nil { // the server's news come before its answer
 		t.Fatal(err)
 	}
 	mu.Lock()
@@ -185,13 +191,14 @@ func TestLensMessages(t *testing.T) {
 	say := func(text string) { s.message(mustJSON(map[string]any{"type": 1, "message": text})) }
 
 	say("nobody asked")
-	finish := s.startLens("one")
+	_, finish := s.startLens("one")
 	say("early")
 	if said, running := finish(false); said == nil || said.Text != "early" || !said.Error || running || len(got) != 0 {
 		t.Errorf("early: %+v, %v, %+v", said, running, got)
 	}
 	say("too late")
-	if said, running := s.startLens("two")(false); said != nil || !running {
+	_, finish = s.startLens("two")
+	if said, running := finish(false); said != nil || !running {
 		t.Errorf("no message yet: %+v, %v", said, running)
 	}
 	say(strings.Repeat("x", 2*maxMessageText))
@@ -199,12 +206,66 @@ func TestLensMessages(t *testing.T) {
 	if len(got) != 1 || got[0].Title != "two" || len(got[0].Text) != maxMessageText {
 		t.Errorf("messages = %+v", got)
 	}
-	if _, running := s.startLens("three")(true); running {
+	_, finish = s.startLens("three")
+	if _, running := finish(true); running {
 		t.Error("an answer that said it all still waits for a message")
 	}
 	say("more")
 	if len(got) != 1 {
 		t.Errorf("messages = %+v", got)
+	}
+}
+
+// Between the server's answer and the moment RunCodeLens wakes up, more than
+// one message can come. The first is about the command.
+func TestLensMessagesRightAfterTheAnswer(t *testing.T) {
+	s := &server{hooks: serverHooks{message: func(m Message) { t.Errorf("a message of its own: %+v", m) }}}
+	say := func(text string) { s.message(mustJSON(map[string]any{"type": 3, "message": text})) }
+
+	answered, finish := s.startLens("generate")
+	answered()
+	say("completed")
+	say("news of its own")
+	if said, running := finish(false); said == nil || said.Text != "completed" || running {
+		t.Errorf("said %+v, running %v", said, running)
+	}
+
+	answered, finish = s.startLens("generate") // progress first
+	say("working")
+	say("completed")
+	answered()
+	say("news of its own")
+	if said, _ := finish(false); said == nil || said.Text != "completed" {
+		t.Errorf("said %+v", said)
+	}
+}
+
+// callThen's function runs before the message after the response is handled.
+func TestCallThenRunsBeforeTheNextMessage(t *testing.T) {
+	fromServer, toClient := io.Pipe()
+	fromClient, toServer := io.Pipe()
+	var order []string
+	handled := make(chan struct{})
+	c := newConn(fromServer, toServer, func(method string, _ json.RawMessage) (any, error) {
+		order = append(order, method)
+		close(handled)
+		return nil, nil
+	}, nil)
+	defer toClient.Close()
+	go func() {
+		if _, err := readMessage(bufio.NewReader(fromClient)); err != nil {
+			return
+		}
+		for _, body := range []string{`{"jsonrpc":"2.0","id":1,"result":null}`, `{"jsonrpc":"2.0","method":"news"}`} {
+			_, _ = fmt.Fprintf(toClient, "Content-Length: %d\r\n\r\n%s", len(body), body)
+		}
+	}()
+	if err := c.callThen(testCtx(t), "ask", nil, nil, func() { order = append(order, "answered") }); err != nil {
+		t.Fatal(err)
+	}
+	<-handled
+	if want := []string{"answered", "news"}; !reflect.DeepEqual(order, want) {
+		t.Errorf("order = %v, want %v", order, want)
 	}
 }
 

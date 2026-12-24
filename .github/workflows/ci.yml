@@ -21,8 +21,10 @@ jobs:
     name: Build and test (macOS)
     # Not macos-latest: GitHub cancels its arm64 jobs after 15 minutes when it
     # has no computer free, for hours at a time. Same macOS and SDK, on Intel.
+    # Without ripgrep, like the release build and many users' computers: this
+    # job tests the built-in search, the Linux ones test ripgrep.
     runs-on: macos-26-intel
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,9 +43,6 @@ jobs:
       - name: Install frontend dependencies (no install scripts)
         working-directory: frontend
         run: npm ci --ignore-scripts
-
-      - name: Install ripgrep (Flint's search engine; the built-in fallback is tested too)
-        run: brew install ripgrep
 
       - name: Install wails3
         run: go install "github.com/wailsapp/wails/v3/cmd/wails3@${WAILS_VERSION}"
@@ -66,7 +65,7 @@ jobs:
         run: go vet ./...
 
       - name: go test
-        run: go test -race ./...
+        run: scripts/go-test.sh -race # go test ./..., the root package in parts
 
       - name: Build (production and server tags)
         run: |
@@ -141,7 +140,7 @@ jobs:
           scripts/windows-packages.sh check
 
       - name: go test
-        run: go test -race ./...
+        run: scripts/go-test.sh -race
 
       - name: Build the server tag
         run: go build -tags server -o /dev/null .

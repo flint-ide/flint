@@ -234,8 +234,8 @@ func (m *Manager) RunCodeLens(ctx context.Context, path string, id int) (LensRes
 	if err := it.srv.out.barrier(ctx); err != nil {
 		return none, err
 	}
-	finish := it.srv.startLens(cmd.Title)
-	edit, err := m.runCommand(ctx, it.srv, cmd.Command, cmd.Arguments)
+	answered, finish := it.srv.startLens(cmd.Title)
+	edit, err := m.runCommand(ctx, it.srv, cmd.Command, cmd.Arguments, answered)
 	said, running := finish(err != nil || len(edit.Files) > 0)
 	if err != nil {
 		return none, fmt.Errorf("%s: %w", cmd.Title, err)
